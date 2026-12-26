@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomInt, randomUUID } from 'node:crypto';
 
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
@@ -2096,6 +2097,69 @@ describe('maintenance from corrections', () => {
           ? kept.classification.patterns.map((each) => each.key)
           : [],
       ).toEqual(['endpoint-without-tests']);
+    });
+
+    it('sorts a correction again whose cause a second reading finds already known', async () => {
+      const taskId = withPullRequest();
+      pushes = [{ head: 'abc1234', baseMoved: false }];
+      await reviewOf(taskId);
+      const [recorded] = await corrections.ofTask(taskId);
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value });
+      pushes = [{ head: 'abc1234', baseMoved: true }];
+      const reads = gate();
+      const commits = gate();
+      let isReading = false;
+      let isReadyToCommit = false;
+      const find = corrections.find.bind(corrections);
+      const isSecond = new AsyncLocalStorage<boolean>();
+      const finding = vi
+        .spyOn(corrections, 'find')
+        .mockImplementation(async (ids) => {
+          if (isSecond.getStore() === true) {
+            isReading = true;
+            await reads.opened;
+          }
+
+          return find(ids);
+        });
+      const transaction = app.get<TransactionPort>(TRANSACTION);
+      // The second reading, as that of the background worker, on a connection of its own.
+      const second = isSecond.run(true, () =>
+        transaction.inTransaction(async () => {
+          await app.get(ReadOutsideCauses).processDue();
+          isReadyToCommit = true;
+          await commits.opened;
+        }),
+      );
+
+      try {
+        await eventually(async () => isReading);
+        await app.get(ReadOutsideCauses).processDue();
+        await recording.decided(taskId);
+        reads.open();
+        await eventually(async () => isReadyToCommit);
+
+        // The sorting begins at once, and may only wait for the patterns of the line.
+        await grouping.processDue();
+        const sorted = grouping.idle();
+        await Promise.race([sorted, aLockIsAwaitedIn('select "id"')]);
+        commits.open();
+        await sorted;
+
+        const [kept] = await corrections.ofTask(taskId);
+        expect(kept).toMatchObject({
+          outside: 'base-moved',
+          classification: { verdict: 'none' },
+        });
+      } finally {
+        pushes = [];
+        reads.open();
+        commits.open();
+        finding.mockRestore();
+        await second;
+      }
     });
 
     it('takes a conflict recorded before commit order was read out of its pattern once the base is found to have moved (R11-P3-13)', async () => {

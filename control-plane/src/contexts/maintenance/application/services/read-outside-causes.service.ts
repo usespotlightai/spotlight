@@ -409,10 +409,13 @@ export class ReadOutsideCauses implements PendingJobsPort {
       return true;
     }
 
+    let changed = false;
+
     for (const pattern of holding) {
       const without = pattern.without(correction.id, now);
 
       if (without !== pattern) {
+        changed = true;
         await this.patterns.save(without);
       }
     }
@@ -420,9 +423,15 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const caused = correction.causedOutside(cause);
 
     if (caused !== correction) {
+      changed = true;
       await this.corrections.save(caused);
     }
     await this.corrections.causeRead([correction.id]);
+
+    // Another reading was first, and has the task sorted again. Its grouping stays unlocked, or the sorting that is due would pass it over.
+    if (!changed) {
+      return false;
+    }
 
     const grouping = await this.groupings.ofTaskLocked(correction.taskId);
     const again = grouping?.decidedAgain();
