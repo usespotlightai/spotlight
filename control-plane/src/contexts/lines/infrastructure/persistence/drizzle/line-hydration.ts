@@ -54,6 +54,7 @@ import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/workin
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { eq, inArray, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 export type LineRow = typeof line.$inferSelect;
 type StationRow = typeof station.$inferSelect;
@@ -182,7 +183,9 @@ type PartRows = {
   >[];
 };
 
-// Each query starts at the line and brings its version along, also for a line without such parts, so that the parts can be told from those of another version without one more query.
+const nextStation = alias(station, 'next_station');
+
+// Each query starts at the line and brings its version along, also for a line without such parts, so that the parts can be told from those of another version without one more query. All parts come in a fixed order, as briefings list them and a changed briefing misses the prompt cache.
 const partRowsOf = async (
   context: DrizzleContext,
   lineIds: readonly string[],
@@ -204,7 +207,9 @@ const partRowsOf = async (
           .from(line)
           .leftJoin(station, eq(station.lineId, line.id))
           .leftJoin(stationRoute, eq(stationRoute.stationId, station.id))
-          .where(among),
+          .leftJoin(nextStation, eq(nextStation.id, stationRoute.toStationId))
+          .where(among)
+          .orderBy(nextStation.position, nextStation.id),
       () =>
         context.db
           .select({ ...ofLine, part: stationTool })
@@ -226,13 +231,15 @@ const partRowsOf = async (
           .select({ ...ofLine, part: lineReaction })
           .from(line)
           .leftJoin(lineReaction, eq(lineReaction.lineId, line.id))
-          .where(among),
+          .where(among)
+          .orderBy(lineReaction.happening, lineReaction.fromStationId),
       () =>
         context.db
           .select({ ...ofLine, part: lineRepository })
           .from(line)
           .leftJoin(lineRepository, eq(lineRepository.lineId, line.id))
-          .where(among),
+          .where(among)
+          .orderBy(lineRepository.repository),
     );
 
   return { stations, routes, tools, skills, reactions, repositories };
