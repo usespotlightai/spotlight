@@ -26,7 +26,7 @@ export const INVITE_LASTS_FOR_DAYS = 14;
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// Whoever takes up an invite is put on the roster a moment later. Longer than this means that it failed, and an admin may invite them again.
+// Joining is tried again for a little over four minutes. After ten it has most likely failed, and a second invite then does no harm.
 const JOINING_TAKES_AT_MOST = 10 * 60 * 1000;
 
 export type InviteOffer =
