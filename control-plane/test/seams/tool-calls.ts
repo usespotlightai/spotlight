@@ -138,7 +138,7 @@ const workedTask = (now: Date): Task =>
     currentRunId: RUN,
   });
 
-export const ANSWERED = 'https://linear.app/acme/issue/ENG-12#comment-1';
+const ANSWERED = 'https://linear.app/acme/issue/ENG-12#comment-1';
 
 /** What the service does with a call. Only the last two leave Spotlight without an answer. */
 export type Served =
