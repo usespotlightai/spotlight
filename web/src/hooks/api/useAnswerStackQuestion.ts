@@ -12,6 +12,7 @@ type AnswerStackQuestionInput = {
   teamId: string;
   stackId: string;
   questionId: string;
+  asked: string;
   reply: string | null;
 };
 
@@ -29,11 +30,12 @@ export function useAnswerStackQuestion(): UseMutationResult<
       teamId,
       stackId,
       questionId,
+      asked,
       reply,
     }: AnswerStackQuestionInput) => {
       const { data } = await answerStackQuestion({
         path: { teamId, stackId, questionId },
-        body: { reply },
+        body: { reply, asked },
         throwOnError: true,
       });
       return data;

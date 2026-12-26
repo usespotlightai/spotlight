@@ -40,6 +40,7 @@ export interface JudgeConsistencyDto {
   readonly agreement: number | null;
   readonly unstable: boolean;
   readonly unread: boolean;
+  readonly unstableBelow: number;
 }
 
 export interface FlakyCheckDto {

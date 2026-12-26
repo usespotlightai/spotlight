@@ -77,6 +77,25 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('names no ceiling for the pattern’s tasks that nobody can set', () => {
+    expect(
+      stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
+        patternCost: {
+          tasks: 10,
+          runs: 20,
+          perRun: Money.of(15, 'USD'),
+          needed: Money.of(300, 'USD'),
+          judging: null,
+          ceiling: Money.of(2, 'USD'),
+          searchCeiling: Money.of(1001, 'USD'),
+          searchCeilingNow: Money.of(10, 'USD'),
+        },
+      }),
+    ).toMatch(
+      /Raise the search ceiling of the station or the line in Terraform; it is 10\.00 USD\. A search ceiling goes up to 1,000 USD, so lower the iterations or the candidates per iteration too\.$/,
+    );
+  });
+
   it('says how many control tasks gate (b) has and needs at the measured A/A discordance (DOP-74)', () => {
     expect(
       stationChangeRefusalReason('control-underpowered', NEXT_MONTH, {
@@ -542,6 +561,29 @@ describe('stationChangeRefusalReason', () => {
       }),
     ).toBe(
       'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of first runs people accepted succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
+    );
+  });
+
+  it('shows a figure that is enough on its own side of the bar', () => {
+    const reason = stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+      warning: {
+        ...OFF_LIVE,
+        shortfalls: ['discordance'],
+        discordance: 0.5,
+        success: 31 / 44,
+        runs: 44,
+        succeeded: 31,
+        sentBackRuns: 44,
+        sentBackSucceeded: 13,
+        sidesRead: ['accepted', 'sent-back'],
+      },
+    });
+
+    expect(reason).toContain(
+      'succeeded in 70.5% of 44 runs, enough against the 70%',
+    );
+    expect(reason).toContain(
+      'The judge passed 29.5% of 44 replays of first runs people sent back, within the 30%',
     );
   });
 

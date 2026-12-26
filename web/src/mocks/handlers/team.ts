@@ -116,6 +116,7 @@ const memoryHandlers = [
         acceptedBy: null,
         closedBy: null,
         settledAt: null,
+        ending: null,
         harness: run.harness,
         steps: [
           {

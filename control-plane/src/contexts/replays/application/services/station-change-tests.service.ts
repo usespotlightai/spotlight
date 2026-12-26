@@ -56,7 +56,7 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
-  patternCeilingNeeded,
+  patternSearchCeiling,
   patternSeedJudging,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
@@ -1183,7 +1183,14 @@ export class StationChangeTests {
     const needed = perRun && perRun.scaled(runs, 1);
     const searchCeiling =
       needed &&
-      patternCeilingNeeded(ready.budget, ready.split, ready.calibrates, needed);
+      patternSearchCeiling({
+        budget: ready.budget,
+        split: ready.split,
+        calibrates: ready.calibrates,
+        price,
+        claimMarks: aim.claimMarksPerRun,
+        cost: needed,
+      });
 
     return perRun && needed && searchCeiling
       ? this.refused('pattern-unaffordable', {
