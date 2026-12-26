@@ -1,6 +1,7 @@
 import { cut } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
+import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
 import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 import {
   type ShellStatement,
@@ -74,6 +75,20 @@ const PASSED =
 const DOUBTED =
   /n't\b|\b(?:not|never|cannot|fail\w*|skip\w*|except|flaky|red|ci|github|pipeline)\b/;
 
+// "Merge it once the tests pass" or "make sure the tests pass" hopes for a pass or asks for one.
+const HOPED =
+  /\b(?:once|until|unless|if|whether|should|will|would|could|ensure|make sure)\b/;
+
+// "Merge it once lint and the tests pass": right before an "and", the hope is for what follows it too.
+const HOPE_GOES_ON =
+  /\b(?:once|until|unless|if|whether|ensure|make sure)(?:\s+\S+){0,2}\s*$/;
+
+// "It returns 404 if the user is missing, and all tests pass" hopes in one part and claims in the other.
+const PARTS = /[,:]\s+/;
+
+// "All tests pass, should I merge?" asks only in its last part.
+const ASKS = /\?["')*_\]]*$/;
+
 const CLAIMED: Readonly<Record<ClaimedCheck, RegExp>> = {
   tests:
     /\btests?\b|\btest suite\b|\b(?:pytest|vitest|jest|go test|cargo test)\b/,
@@ -85,6 +100,20 @@ const SHELLS = new Set(['sh', 'bash', 'zsh']);
 const SCRIPT_RUNNERS = new Set(['uv', 'poetry', 'pipenv', 'hatch', 'pdm']);
 
 const WRAPPERS = new Set(['time', 'nice', 'nohup', 'command', 'exec']);
+
+// Their options come before the command they run, and these take a value.
+const WRAPPER_OPTIONS_WITH_VALUE: ReadonlyMap<
+  string,
+  ReadonlySet<string>
+> = new Map([
+  ['env', new Set(['-u', '--unset', '-C', '--chdir'])],
+  ['nice', new Set(['-n', '--adjustment'])],
+  ['time', new Set(['-f', '--format', '-o', '--output'])],
+  ['timeout', new Set(['-k', '--kill-after', '-s', '--signal'])],
+  ['npx', new Set(['-p', '--package'])],
+  ['bunx', new Set(['-p', '--package'])],
+  ['pnpx', new Set(['-p', '--package'])],
+]);
 
 const PACKAGE_RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 
@@ -137,8 +166,23 @@ const MAX_COMMAND = 80;
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
+/** The words after a wrapper and its options. */
+const wrappedBy = (
+  wrapper: string,
+  words: readonly string[],
+): readonly string[] => {
+  const withValue = WRAPPER_OPTIONS_WITH_VALUE.get(wrapper);
+  let at = 1;
+
+  while (withValue !== undefined && itemAt(words, at)?.startsWith('-')) {
+    at += withValue.has(words[at]) ? 2 : 1;
+  }
+
+  return words.slice(at);
+};
+
 const programOf = (command: readonly string[]): readonly string[] => {
-  let words = [...command];
+  let words = command;
 
   for (;;) {
     const start = words.findIndex((each) => !ASSIGNMENT.test(each));
@@ -148,11 +192,11 @@ const programOf = (command: readonly string[]): readonly string[] => {
     const first = itemAt(words, 0);
 
     if (first === 'env' || (first !== undefined && WRAPPERS.has(first))) {
-      words = words.slice(1);
+      words = wrappedBy(first, words);
     } else if (first === 'timeout') {
-      words = words.slice(1).filter((_, at) => at > 0);
+      words = wrappedBy(first, words).slice(1);
     } else if (first !== undefined && BINARY_RUNNERS.has(first)) {
-      words = words.slice(1).filter((each) => !each.startsWith('-'));
+      words = wrappedBy(first, words);
     } else if (
       (first === 'pnpm' && words[1] === 'exec') ||
       (first !== undefined && SCRIPT_RUNNERS.has(first) && words[1] === 'run')
@@ -219,13 +263,28 @@ const checkOf = (command: readonly string[]): ClaimedCheck | null => {
     return 'tests';
   }
   if (/^python\d*(?:\.\d+)?$/.test(program) && second === '-m') {
-    return words[2] === 'pytest' ? 'tests' : null;
+    const module = itemAt(words, 2) ?? '';
+
+    return TEST_BINARIES.has(module)
+      ? 'tests'
+      : TYPECHECK_BINARIES.has(module)
+        ? 'typecheck'
+        : null;
   }
 
   return program === 'node' && words.includes('--test') ? 'tests' : null;
 };
 
+// Some harnesses write a command's title in backticks.
+const unquoted = (title: string): string =>
+  /^`[^`]+`$/.test(title) ? title.slice(1, -1) : title;
+
+// A shortened command ends in dots, and so does the whole of `go test ./...`.
+const DOTS = /(?:…|\.{3})$/;
+
 const scriptIn = (step: RanStep): string => {
+  const title = unquoted(step.text);
+
   if (step.input !== null) {
     try {
       const parsed: unknown = JSON.parse(step.input);
@@ -235,16 +294,19 @@ const scriptIn = (step: RanStep): string => {
         parsed !== null &&
         'command' in parsed &&
         typeof parsed.command === 'string' &&
-        parsed.command.length >= step.text.length
+        parsed.command !== ''
       ) {
-        return parsed.command;
+        // Where the input was shortened, the title still has the whole command.
+        return title.startsWith(parsed.command.replace(DOTS, ''))
+          ? title
+          : parsed.command;
       }
     } catch {
       // A title stands in for an input that is not JSON.
     }
   }
 
-  return step.text;
+  return title;
 };
 
 interface RanCheck {
@@ -450,9 +512,14 @@ const FAILURE_LINES = [
   /FATAL ERROR|heap out of memory|Segmentation fault|Traceback \(most recent call last\)/,
 ];
 
-const failureShownIn = (output: string): boolean =>
-  checkFailureOf(output).kind === 'shown' ||
-  FAILURE_LINES.some((each) => each.test(output));
+const failureShownIn = (output: string): boolean => {
+  const plain = withoutEscapeCodes(output);
+
+  return (
+    checkFailureOf(plain).kind === 'shown' ||
+    FAILURE_LINES.some((each) => each.test(plain))
+  );
+};
 
 const PASS_SUMMARIES: readonly RegExp[] = [
   /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
@@ -462,8 +529,11 @@ const PASS_SUMMARIES: readonly RegExp[] = [
   /^test result: ok\./m,
 ];
 
-const passShownIn = (output: string): boolean =>
-  PASS_SUMMARIES.some((each) => each.test(output));
+const passShownIn = (output: string): boolean => {
+  const plain = withoutEscapeCodes(output);
+
+  return PASS_SUMMARIES.some((each) => each.test(plain));
+};
 
 // Runners that end their output with one summary of everything they ran, so its last lines show a failure.
 const SUMMING_RUNNERS = new Set([
@@ -623,21 +693,49 @@ const shownAnyway = (claim: ClaimedCheck, check: RanCheck): boolean => {
 const isCommand = (step: RanStep): boolean =>
   step.kind === 'tool' && step.tool === COMMAND_KIND;
 
+// An edit that failed left the files as they were.
 const isChange = (step: RanStep): boolean =>
   step.kind === 'tool' &&
+  step.status !== 'failed' &&
   (step.changed || (step.tool !== null && CHANGE_KINDS.has(step.tool)));
+
+// What a part of a clause says without the passes it hopes for. "The tests pass if CI is set" still says that they pass.
+const withoutHopesIn = (part: string): readonly string[] => {
+  const kept: string[] = [];
+  let hoping = false;
+  let hoped = false;
+
+  for (const each of part.split(/\band\b/)) {
+    const from = hoping ? 0 : each.search(HOPED);
+
+    if (from !== -1 && PASSED.test(each.slice(from))) {
+      hoping = true;
+      hoped = true;
+    } else {
+      hoping ||= HOPE_GOES_ON.test(each);
+      kept.push(each);
+    }
+  }
+
+  // In "the typecheck and the tests should pass" the hope is for both.
+  return hoped ? kept.filter((each) => PASSED.test(each)) : kept;
+};
 
 /** The checks a hand-over note says pass. A clause that also speaks of failing or skipping claims nothing. */
 export const claimedChecksIn = (note: string): readonly ClaimedCheck[] => {
   const claimed = new Set<ClaimedCheck>();
 
   for (const clause of note.toLowerCase().split(CLAUSES)) {
-    if (!PASSED.test(clause) || DOUBTED.test(clause)) {
+    const parts = clause.trim().split(PARTS);
+    const stated = ASKS.test(clause.trim()) ? parts.slice(0, -1) : parts;
+    const says = stated.flatMap(withoutHopesIn).join(', ');
+
+    if (!PASSED.test(says) || DOUBTED.test(clause)) {
       continue;
     }
 
     for (const check of ['tests', 'typecheck'] as const) {
-      if (CLAIMED[check].test(clause)) {
+      if (CLAIMED[check].test(says)) {
         claimed.add(check);
       }
     }
@@ -707,8 +805,19 @@ const isNamed = (known: KnownPullRequest, named: NamedPullRequest): boolean =>
   (named.repository === null ||
     sameRepositoryName(known.url.repository?.value ?? null, named.repository));
 
-const labelOf = (url: PullRequestUrl): string =>
-  url.number === null ? url.value : `#${url.number}`;
+/** The number, with the repository where the task has another pull request of that number. */
+const labelOf = (
+  url: PullRequestUrl,
+  known: readonly KnownPullRequest[],
+): string => {
+  if (url.number === null) {
+    return url.value;
+  }
+
+  const alike = known.filter((each) => each.url.number === url.number);
+
+  return `${alike.length > 1 ? (url.repository?.value ?? '') : ''}#${url.number}`;
+};
 
 const stateClaimsIn = (
   note: string,
@@ -754,27 +863,20 @@ export const misstatedPullRequests = (
       continue;
     }
 
+    const isSo = (each: KnownPullRequest): boolean =>
+      claim === 'merged' ? each.merged : !each.open;
+    // Pull requests of two repositories can have the same number, and then the claim may be of either.
     const meant =
       named.length === 0
-        ? known
-        : known.filter((each) => named.some((one) => isNamed(each, one)));
-    const holds =
-      claim === 'merged'
-        ? meant.some((each) => each.merged)
-        : meant.some((each) => !each.open);
+        ? [known]
+        : named.map((one) => known.filter((each) => isNamed(each, one)));
 
-    if (holds && named.length === 0) {
-      continue;
-    }
-
-    for (const each of meant) {
-      const wrong = claim === 'merged' ? !each.merged : each.open;
-
-      if (wrong && !gaps.has(each.url.value)) {
+    for (const each of meant.filter((some) => !some.some(isSo)).flat()) {
+      if (!gaps.has(each.url.value)) {
         gaps.set(each.url.value, {
           claim,
           why: 'pull-request-state',
-          pullRequest: labelOf(each.url),
+          pullRequest: labelOf(each.url, known),
           seen: each.open ? 'open' : 'closed',
         });
       }
