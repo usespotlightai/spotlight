@@ -47,6 +47,7 @@ import { RequestLimitReachedError } from '@replays/domain/exceptions/request-lim
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchTakesNoRequestsError } from '@replays/domain/exceptions/search-takes-no-requests.error';
+import { StationMovedOnError } from '@replays/domain/exceptions/station-moved-on.error';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import { UnsearchableRequestError } from '@replays/domain/exceptions/unsearchable-request.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
@@ -77,6 +78,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
@@ -113,13 +115,17 @@ interface ReadinessAsk {
   readonly aim: PatternAim | null;
 }
 
-// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason.
+// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason. While a scheduled search still holds it: as it will be once that one stops.
 type SetRefresh =
   | { readonly kind: 'before' | 'refreshed' | 'not-refreshed' }
+  | { readonly kind: 'once-stopped'; readonly set: ReplaySet }
   | { readonly kind: 'held'; readonly holder: SetHolder };
 
 // How often a request tries to join a search that goes on to its next iteration each time.
 const JOIN_ATTEMPTS = 3;
+
+// How often a request to replace a scheduled search looks at the station again when it changed before the new one started.
+const REPLACE_ATTEMPTS = 3;
 
 // What another request may hold while the search it starts or joins is not saved yet.
 const isSpent = (outcome: StationChangeTestOutcome): boolean =>
@@ -181,6 +187,10 @@ const joinedAt = (
   mode: request.mode,
   iteration,
 });
+
+// What a scheduled search still holds of the month while it goes on.
+const keptBy = (scheduled: Search | null): Money | null =>
+  scheduled && scheduled.spent.leftUnder(scheduled.budget.ceiling);
 
 export class StationChangeTests {
   constructor(
@@ -244,6 +254,7 @@ export class StationChangeTests {
 
   private async answered(
     request: StationChangeTestRequest,
+    attempt = 1,
   ): Promise<StationChangeTestOutcome> {
     const lineId = request.lineId;
     const stationId = request.stationId;
@@ -298,7 +309,7 @@ export class StationChangeTests {
         'ask' in checked
           ? { ask: checked.ask }
           : { proposal: checked.proposal },
-        active,
+        active && { search: active, attempt },
       ),
       request,
       station,
@@ -400,7 +411,10 @@ export class StationChangeTests {
     station: StationView,
     opening: { readonly proposal: Proposal } | { readonly ask: Ask },
     // A scheduled search that gives the station to this pattern's search.
-    givingWay: Search | null = null,
+    replacing: {
+      readonly search: Search;
+      readonly attempt: number;
+    } | null,
   ): Promise<StationChangeTestOutcome> {
     const stationId = request.stationId;
     const schedule = await this.schedules.ofStation(stationId);
@@ -472,6 +486,7 @@ export class StationChangeTests {
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });
     }
+    const givingWay = replacing?.search ?? null;
     const checkedFor = async (refresh: SetRefresh) =>
       this.readyFor({
         set,
@@ -482,6 +497,7 @@ export class StationChangeTests {
         aim,
         refresh,
         month: await this.monthRoomOf(request.lineId, policy, poolOf(aim)),
+        givingWay,
       });
     // Where replays do not track live work, Spotlight's low-risk change goes on to a canary of live work, which proves it instead (R11-P2-61).
     const readyFor = async (refresh: SetRefresh) => {
@@ -504,34 +520,11 @@ export class StationChangeTests {
       return checked;
     };
 
-    if (givingWay) {
-      // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.
-      const before = await readyFor({ kind: 'before' });
-
-      if ('outcome' in before) {
-        return before.outcome;
-      }
-      if (!(await this.superseded(givingWay))) {
-        // Another request took its place meanwhile, which may be this one sent twice.
-        const active = await this.searches.activeAtStation(stationId);
-
-        if (active) {
-          return this.joinedOrEarlier(active, request, station, policy);
-        }
-
-        // It ended by itself or a person stopped it, so what it left behind is checked as for any new search.
-        const latest = await this.configs.live(request.lineId, stationId);
-
-        return latest?.search?.enabled === true
-          ? this.started(request, live, station, opening)
-          : this.refused(latest ? 'search-off' : 'not-replayable');
-      }
-    }
-
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
     const refresh = await this.refreshed(
       set.id,
       aim && !aim.provesOnCanary ? aim.tasks : [],
+      givingWay?.id ?? null,
     );
     let checked = await readyFor(refresh);
 
@@ -579,7 +572,19 @@ export class StationChangeTests {
               }
             : null,
         asked: 'ask' in opening ? this.searchAskOf(opening.ask, 1) : null,
+        replaces: givingWay && {
+          id: givingWay.id,
+          refreshed: refresh.kind === 'once-stopped' ? refresh.set : null,
+        },
       });
+
+      // Its replays stop here already, rather than only after its event, which stops those that started since.
+      if (givingWay) {
+        await this.cancelling.cancelled(
+          givingWay.activeRun,
+          givingWay.unendedReplays,
+        );
+      }
 
       return {
         outcome: 'started',
@@ -589,32 +594,15 @@ export class StationChangeTests {
         iterations: ready.budget.iterations,
       };
     } catch (error) {
-      return this.afterFailedStart(error, request, station, policy);
-    }
-  }
-
-  // Its replays stop here rather than after the event, so that the set can take the pattern's tasks in before the pattern's search starts.
-  private async superseded(seen: Search): Promise<boolean> {
-    const stopped = await this.transaction.inTransaction(async () => {
-      const search = await this.searches.locked(seen.id);
-
-      if (search?.givesWayToPattern !== 'now') {
-        return null;
+      // The scheduled search ended by itself, a person stopped it, or another request took its place, which may be this one sent twice: what is there now is looked at as for any request.
+      if (error instanceof StationMovedOnError && replacing) {
+        return replacing.attempt < REPLACE_ATTEMPTS
+          ? this.answered(request, replacing.attempt + 1)
+          : this.refused('search-running');
       }
 
-      await this.searches.save(search.supersededByPattern(this.clock.now()));
-
-      return search;
-    });
-
-    if (stopped) {
-      await this.cancelling.cancelled(
-        stopped.activeRun,
-        stopped.unendedReplays,
-      );
+      return this.afterFailedStart(error, request, station, policy, givingWay);
     }
-
-    return stopped !== null;
   }
 
   private async afterFailedStart(
@@ -622,6 +610,7 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     station: StationView,
     policy: SearchPolicy,
+    givingWay: Search | null,
   ): Promise<StationChangeTestOutcome> {
     if (error instanceof MonthlyCeilingReachedError) {
       const month = await this.monthRoomOf(request.lineId, policy, error.pool);
@@ -634,6 +623,7 @@ export class StationChangeTests {
           planned: error.planned,
           awaitsVerdicts: error.fitsOnceJudged,
         },
+        scheduledKeeps: keptBy(givingWay),
         revert: await this.pendingRevertAt(station.stationId),
       });
     }
@@ -1044,6 +1034,7 @@ export class StationChangeTests {
             input.policy,
             'search',
           ),
+          givingWay: null,
         }));
 
     return opens ? quiet : quiet.forCanary();
@@ -1069,7 +1060,9 @@ export class StationChangeTests {
     );
   }
 
-  private readinessOf(input: ReadinessAsk): Promise<SearchReadiness> {
+  private readinessOf(
+    input: ReadinessAsk & { readonly refresh: SetRefresh },
+  ): Promise<SearchReadiness> {
     const { aim } = input;
 
     return this.readiness.check({
@@ -1081,6 +1074,8 @@ export class StationChangeTests {
       perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
+      refreshed:
+        input.refresh.kind === 'once-stopped' ? input.refresh.set : null,
     });
   }
 
@@ -1089,6 +1084,7 @@ export class StationChangeTests {
     input: ReadinessAsk & {
       readonly refresh: SetRefresh;
       readonly month: MonthRoom;
+      readonly givingWay: Search | null;
     },
   ): Promise<
     | { readonly ready: Extract<SearchReadiness, { kind: 'go' }> }
@@ -1102,6 +1098,7 @@ export class StationChangeTests {
         outcome: this.refused(ready.reason, {
           ...ready,
           month: ready.month ?? input.month,
+          scheduledKeeps: keptBy(input.givingWay),
           // A search still needed after a person closed the revert points back to it (R11-P3-45).
           revert:
             ready.reason === 'monthly-ceiling'
@@ -1177,15 +1174,34 @@ export class StationChangeTests {
   private async refreshed(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
+    // A scheduled search that still holds the set, and lets go of it only as the new one starts.
+    givingWay: SearchId | null,
   ): Promise<SetRefresh> {
-    if (await this.refreshing.refreshBefore(setId, patternTasks)) {
-      return { kind: 'refreshed' };
+    const once = async (): Promise<SetRefresh | null> => {
+      if (givingWay) {
+        const set = await this.refreshing.refreshedWithout(
+          setId,
+          patternTasks,
+          givingWay,
+        );
+
+        return set && { kind: 'once-stopped', set };
+      }
+
+      return (await this.refreshing.refreshBefore(setId, patternTasks))
+        ? { kind: 'refreshed' }
+        : null;
+    };
+    const refreshed = await once();
+
+    if (refreshed) {
+      return refreshed;
     }
     if (patternTasks.length === 0) {
       return { kind: 'not-refreshed' };
     }
 
-    const holder = await this.usage.holderOf(setId);
+    const holder = await this.usage.holderOf(setId, givingWay);
 
     if (holder) {
       return (await this.refreshing.ranPatternTasks(setId, patternTasks))
@@ -1193,9 +1209,7 @@ export class StationChangeTests {
         : { kind: 'not-refreshed' };
     }
 
-    return (await this.refreshing.refreshBefore(setId, patternTasks))
-      ? { kind: 'refreshed' }
-      : { kind: 'not-refreshed' };
+    return (await once()) ?? { kind: 'not-refreshed' };
   }
 
   // Spotlight's revert of a worse pick, which a refused search points to (R11-P3-45).

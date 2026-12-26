@@ -2,6 +2,7 @@
 //
 //   a person asks for a test; the same call is sent again before the first is answered // → both say it started, once
 //   two people ask for two changes at the same moment                                  // → one starts, the other joins
+//   a fix for a pattern is to replace a scheduled search, and breaks off               // → the scheduled search runs on
 import type { StationChangeTestRequest } from '@replays/application/contracts/station-change-tests.contract';
 import { STATION } from '@replays/domain/replays.fake-spec';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -380,10 +381,10 @@ const overlapping: readonly History[] = pairs.flatMap((requests) => [
   ),
 ]);
 
-// The day counts a search of the schedule once somebody joins it: two different requests that join it at the same moment are left out. So is one that asks while the search gives way to a fix for a pattern.
+// The day counts a search of the schedule once somebody joins it: two different requests that join it at the same moment are left out.
 const joiningTheSchedule: readonly History[] = pairs.flatMap((requests) =>
   [
-    ...(isSent(...requests) || requests[1].pattern !== null
+    ...(isSent(...requests) || requests.some((each) => each.pattern !== null)
       ? upTo(STARTS + 2)
       : []),
     TO_ITS_END,
@@ -430,17 +431,25 @@ const atTheLast: readonly History[] = FIRSTS.flatMap((first) =>
         })),
       ),
   ),
+  ...upTo(STARTS).flatMap((first) =>
+    upTo(STARTS).map((second) => ({
+      running: 'a search of the schedule' as const,
+      requests,
+      turns: [first, second],
+      meanwhile: null,
+      left: 'one request of the day' as const,
+    })),
+  ),
+  // The month pays for the search of the schedule, and for no fix beside it.
   ...(requests.some((each) => each.pattern !== null)
-    ? []
-    : upTo(JOINS).flatMap((first) =>
-        upTo(JOINS).map((second) => ({
-          running: 'a search of the schedule' as const,
-          requests,
-          turns: [first, second],
-          meanwhile: null,
-          left: 'one request of the day' as const,
-        })),
-      )),
+    ? upTo(STARTS).map((first) => ({
+        running: 'a search of the schedule' as const,
+        requests,
+        turns: [first, TO_ITS_END],
+        meanwhile: null,
+        left: 'one search of the month' as const,
+      }))
+    : []),
 ]);
 
 const interrupted: readonly History[] = pairs.flatMap((requests) =>
@@ -448,26 +457,24 @@ const interrupted: readonly History[] = pairs.flatMap((requests) =>
     [
       ['nothing', STARTS],
       ['a search of Cleo', JOINS],
-      ['a search of the schedule', JOINS],
+      ['a search of the schedule', STARTS],
     ] as const
   ).flatMap(([running, most]) =>
-    running === 'a search of the schedule' && requests[0].pattern !== null
-      ? []
-      : upTo(most).flatMap((first) =>
-          (
-            [
-              'a person stops the search',
-              'the station leaves the line',
-              'the first request fails',
-              'the first request is never finished',
-            ] as const
-          ).map((meanwhile) => ({
-            running,
-            requests,
-            turns: [first, TO_ITS_END],
-            meanwhile,
-          })),
-        ),
+    upTo(most).flatMap((first) =>
+      (
+        [
+          'a person stops the search',
+          'the station leaves the line',
+          'the first request fails',
+          'the first request is never finished',
+        ] as const
+      ).map((meanwhile) => ({
+        running,
+        requests,
+        turns: [first, TO_ITS_END],
+        meanwhile,
+      })),
+    ),
   ),
 );
 
@@ -531,11 +538,11 @@ oracleProperty({
   id: 'station-change-requests',
   law: {
     statement:
-      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again, for the same pattern or again for none, gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it. Each search counts once as a request of the day, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing, and one that had not joined when the search stopped is not told that it did: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
+      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again, for the same pattern or again for none, gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it, as it starts and not before: while the month has no room for both, or where the fix breaks off or another request comes first, the search of the schedule runs on. Each search counts once as a request of the day, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing, and one that had not joined when the search stopped is not told that it did: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
     authority:
       "station-change-tests.spec.ts: 'answers a retry of the same change by the same person with the earlier answer', 'adds a change to a running search, and refuses a name another candidate has', 'adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', 'counts a running search once a day: a change that joins it after the requests of the day takes no other (DOP-12)' and 'gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts'. station-change-tests.contract.ts: 'The search compares on this pattern, for Spotlight’s ask or a person’s own fix: it starts its own search, never joins one.' That a request which broke off leaves nothing is the code’s own, at PendingSearchSteps.",
     limits:
-      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as open questions: two different requests that join a search of the schedule at the same moment while the day has room for more, which count twice; and a fix for a pattern that a search of the schedule gave way to, but that breaks off or finds that another request took the station first, so that the search stopped for nothing. A search that ends with a result of its own while a request comes is left to plain specs. Who may ask is not checked here.',
+      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as an open question: two different requests that join a search of the schedule at the same moment while the day has room for more, which count twice. What the replay set takes in for a fix that replaces a search, and one that it cannot take in, are left to plain specs. A search that ends with a result of its own while a request comes is left to plain specs. Who may ask is not checked here.',
   },
   owns: [
     'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.request',

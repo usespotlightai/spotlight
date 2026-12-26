@@ -195,6 +195,7 @@ const tests = () => {
       clock,
       TRANSACTION,
       judgesReading(),
+      usageFor(memory),
     ),
     memory.months(),
     snapshotsFor(memory, suppliers),
@@ -255,6 +256,18 @@ const unchanged = (): void => {
       : validated;
   };
 };
+
+// A run a replay can start from, of a task the replay set does not hold yet.
+const ranOnce = (task: string) => ({
+  runId: RunId.of(`run_of_${task}`),
+  taskId: TaskId.of(task),
+  stationId: STATION.stationId,
+  unreplayableReason: null,
+  reason: null,
+  sentBackOnly: false,
+  replyToFirstAsk: null,
+  endedAt: NOW,
+});
 
 const searches = (): Search[] => [...memory.searches.values()];
 
@@ -1667,18 +1680,7 @@ describe('StationChangeTests', () => {
 
     it('is refused as in use, naming the search, while an earlier search’s replay still holds the set', async () => {
       await heldByEarlier();
-      suppliers.trialableRuns.recent = [
-        {
-          runId: RunId.of('run_of_pattern'),
-          taskId: TaskId.of('task_unreplayed'),
-          stationId: STATION.stationId,
-          unreplayableReason: null,
-          reason: null,
-          sentBackOnly: false,
-          replyToFirstAsk: null,
-          endedAt: NOW,
-        },
-      ];
+      suppliers.trialableRuns.recent = [ranOnce('task_unreplayed')];
       unchanged();
 
       expect(await asked(patternAsk)).toEqual({
@@ -1827,7 +1829,7 @@ describe('StationChangeTests', () => {
     });
 
     it('answers a person’s own fix that was sent twice at once with the same answer, and starts one search', async () => {
-      policy = policyOf({ monthlyCeiling: 200 });
+      policy = policyOf({ monthlyCeiling: 1_000 });
       await memory.searchRepository.add(scheduled(true));
 
       const { locked } = memory.searchRepository;
@@ -1976,6 +1978,170 @@ describe('StationChangeTests', () => {
 
       expect(await asked(canaryAsk)).toMatchObject({ code: 'source-drifted' });
       expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    describe('that a person’s own fix would replace', () => {
+      const fixFor = (...tasks: readonly string[]) => ({
+        pattern: PatternAim.of({
+          code: 'cat-missing-path',
+          shows: 'The run calls cat on a path that is not there',
+          gate: 'yes',
+          tasks: tasks.map((each) => TaskId.of(each)),
+          runs: [],
+        }),
+      });
+      const FIX = fixFor('task_0', 'task_1', 'task_2', 'task_3');
+      const stays = () => {
+        expect(searches().map((each) => each.isActive)).toEqual([true]);
+        expect(suppliers.dispatch.cancelledSearchRuns).toEqual([]);
+        expect(
+          present(memory.schedules.get(STATION.stationId.value)),
+        ).toMatchObject({ requests: null, pendingSteps: [] });
+        expect(
+          [...memory.budgets.values()].flatMap((each) => each.admissions),
+        ).toEqual([]);
+      };
+      const running = (): Promise<void> =>
+        memory.searchRepository.add(scheduled(true));
+      // Just before the fix would start in its place.
+      const meanwhile = (happens: () => Promise<void>) => {
+        const { locked } = memory.searchRepository;
+
+        Object.assign(memory.searchRepository, {
+          locked: async (id: SearchId) => {
+            Object.assign(memory.searchRepository, { locked });
+            await happens();
+
+            return locked(id);
+          },
+        });
+      };
+
+      beforeEach(() => {
+        policy = policyOf({ monthlyCeiling: 1_000 });
+      });
+
+      it('stays when the replay set could take in none of the pattern’s tasks once it stopped', async () => {
+        await running();
+
+        expect(await asked(fixFor('task_unreplayed'))).toMatchObject({
+          code: 'pattern-tasks-unreplayable',
+        });
+        stays();
+      });
+
+      it('stays when a replay a person started holds the set too', async () => {
+        await running();
+        await memory.replayRepository.add(aReplay());
+        suppliers.trialableRuns.recent = [ranOnce('task_new')];
+
+        expect(await asked(fixFor('task_new'))).toMatchObject({
+          code: 'replay-set-in-use',
+        });
+        stays();
+      });
+
+      it('hands the set over with the pattern’s tasks in it as the fix starts, and not before', async () => {
+        await running();
+        suppliers.trialableRuns.recent = [ranOnce('task_new')];
+        suppliers.insights.acceptedLater.set('run_of_task_new', 'accepted_new');
+
+        const holdsNew = () =>
+          [...memory.sets.values()].some((each) =>
+            each.entries.some((entry) => entry.taskId.value === 'task_new'),
+          );
+        let heldBefore: boolean | null = null;
+
+        meanwhile(async () => {
+          heldBefore = holdsNew();
+        });
+
+        expect(
+          await asked(
+            fixFor('task_0', 'task_1', 'task_2', 'task_3', 'task_new'),
+          ),
+        ).toMatchObject({ outcome: 'started' });
+        expect(heldBefore).toBe(false);
+        expect(holdsNew()).toBe(true);
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+        expect(searches()[0]?.stopReason).toBe('superseded');
+      });
+
+      it('stays when the month has no room for both, and says what it holds of it', async () => {
+        policy = policyOf({ monthlyCeiling: 100 });
+        await running();
+
+        const answer = await asked(FIX);
+
+        expect(answer).toMatchObject({
+          code: 'monthly-ceiling',
+          reason: expect.stringMatching(
+            /^This search needs .+ left until .+\. The scheduled search of the station goes on and holds up to .+ of it until it ends: ask for this again then, or raise monthly_ceiling to at least .+\.$/,
+          ) as unknown,
+        });
+        stays();
+      });
+
+      it('stays when its month fills up just before the fix would start', async () => {
+        await running();
+
+        // Another search of the line spent it once the fix was checked.
+        memory.beforeMonthLock = async () => {
+          memory.searches.set('search_spent', finished('search_spent', 995));
+        };
+
+        expect(await asked(FIX)).toMatchObject({ code: 'monthly-ceiling' });
+        expect(searches().map((each) => each.isActive)).toEqual([true, false]);
+        memory.searches.delete('search_spent');
+        stays();
+      });
+
+      it('stays for a person who asked it for something just before the fix would start', async () => {
+        await running();
+        meanwhile(async () => {
+          await asked({ mode: 'search', name: 'theirs' });
+        });
+
+        expect(await asked(FIX)).toMatchObject({ code: 'search-running' });
+        expect(searches().map((each) => each.isActive)).toEqual([true]);
+        expect(searches()[0]?.requested.map((each) => each.name.value)).toEqual(
+          ['theirs'],
+        );
+      });
+
+      it('looks again when the set changed just before the fix would start', async () => {
+        await running();
+        meanwhile(async () => {
+          const [set] = memory.sets.values();
+
+          await memory.setRepository.save(set.askedAs(new Map()));
+        });
+
+        expect(await asked(FIX)).toMatchObject({ outcome: 'started' });
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+      });
+
+      it('gives up when the station changes each time the fix would start', async () => {
+        await running();
+
+        const { locked } = memory.searchRepository;
+        let changes = 0;
+
+        Object.assign(memory.searchRepository, {
+          locked: async (id: SearchId) => {
+            const [set] = memory.sets.values();
+
+            changes += 1;
+            await memory.setRepository.save(set.askedAs(new Map()));
+
+            return locked(id);
+          },
+        });
+
+        expect(await asked(FIX)).toMatchObject({ code: 'search-running' });
+        expect(changes).toBe(3);
+        stays();
+      });
     });
   });
 

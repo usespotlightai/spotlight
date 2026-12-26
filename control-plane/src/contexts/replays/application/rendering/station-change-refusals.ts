@@ -60,6 +60,8 @@ export interface RefusalDetail {
   readonly shortfall?: SearchShortfall | null;
   readonly patternCost?: PatternCost;
   readonly month?: MonthRoom;
+  // What the station's scheduled search holds of the month while it goes on, when the search asked for would have replaced it.
+  readonly scheduledKeeps?: Money | null;
   /** The tasks a search could split, when there were too few. */
   readonly setTasks?: SplitTasks | null;
   readonly liveRuns?: LiveRunsAwaited | null;
@@ -450,6 +452,7 @@ const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
 const monthlyCeiling = (
   room: MonthRoom | undefined,
   nextMonthStart: Date,
+  scheduledKeeps: Money | null,
 ): string => {
   const until = day(nextMonthStart);
 
@@ -475,7 +478,15 @@ const monthlyCeiling = (
     return `This search needs ${money(planned)}, but the month has ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} left while it keeps room for judging replays a second time. ${ROOM_RETURNS} Please ask for the search again then.`;
   }
 
-  return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}.`;
+  const left = room.committed.leftUnder(room.ceiling);
+  const said = `This search needs ${money(planned)}, but ${spenders} have ${money(left)} of ${money(room.ceiling)} ${setting} left until ${until}`;
+  const raised = `${verb} ${setting} to at least ${money(room.committed.plus(planned))}`;
+
+  return scheduledKeeps &&
+    room.pool === 'search' &&
+    planned.isWithin(left.plus(scheduledKeeps))
+    ? `${said}. The scheduled search of the station goes on and holds up to ${money(scheduledKeeps)} of it until it ends: ask for this again then, or ${raised}.`
+    : `${said}; ${raised}.`;
 };
 
 const REASONS: Readonly<
@@ -552,7 +563,11 @@ export const stationChangeRefusalReason = (
 ): string => {
   if (refusal === 'monthly-ceiling') {
     return orReopened(
-      monthlyCeiling(detail.month, nextMonthStart),
+      monthlyCeiling(
+        detail.month,
+        nextMonthStart,
+        detail.scheduledKeeps ?? null,
+      ),
       detail.revert,
     );
   }

@@ -7,6 +7,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import {
   type SearchBeginning,
@@ -78,6 +79,7 @@ const starting = () =>
     CLOCK,
     TRANSACTION,
     judgesReading(),
+    usageFor(memory),
   );
 
 const begin = (over: Partial<SearchBeginning> = {}) =>

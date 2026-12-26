@@ -2410,6 +2410,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       JUDGES,
+      SetUsage,
     ],
     useFactory: (
       snapshots: LiveCandidates,
@@ -2424,6 +2425,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       judges: JudgesPort,
+      usage: SetUsage,
     ) =>
       new StartSearch(
         snapshots,
@@ -2438,6 +2440,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         judges,
+        usage,
       ),
   },
   {
