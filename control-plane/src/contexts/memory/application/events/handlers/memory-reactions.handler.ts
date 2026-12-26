@@ -92,10 +92,13 @@ export class MemoryReactions {
       });
     }
 
+    // An apply heard late may name a file that a later one brought back.
+    const left = gone.filter((each) => !memorySet?.standing(each));
+
     for (const retirement of await this.retirements.openedFor(event.id)) {
       await this.transaction.inTransaction(async () => {
         const locked = await this.retirements.withIdLocked(retirement.id);
-        const next = locked?.gone(event.id, gone, at);
+        const next = locked?.gone(event.id, left, at);
 
         if (locked && next && next !== locked) {
           await this.retirements.save(next);
