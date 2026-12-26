@@ -1,4 +1,5 @@
 import type { DatabaseEnv, Env } from '@platform/config/env.schema';
+import { unavailabilityReason } from '@platform/persistence/drizzle/violations';
 import {
   guardConnections,
   type PoolErrorHandler,
@@ -52,8 +53,27 @@ export const createReadPool = (
     ? openPool(env, env.DATABASE_READ_URL, logPoolError(logger))
     : pool;
 
+// Drizzle takes a client from the pool and sends `begin` before its own `try`, so a `begin` that fails
+// never gives the client back, and the pool has one client fewer until the process ends.
+const inOwnClient =
+  (pool: Pool): DrizzleDatabase['transaction'] =>
+  async (work, config) => {
+    const client = await pool.connect();
+    let isLost = false;
+
+    try {
+      return await drizzle({ client }).transaction(work, config);
+    } catch (error) {
+      isLost = unavailabilityReason(error) !== null;
+      throw error;
+    } finally {
+      // The socket of a lost client can close later, and until then the pool would hand it out again.
+      client.release(isLost);
+    }
+  };
+
 export const createDatabase = (pool: Pool): DrizzleDatabase =>
-  drizzle({ client: pool });
+  Object.assign(drizzle({ client: pool }), { transaction: inOwnClient(pool) });
 
 export const createRelationalDatabase = <
   Schema extends Record<string, unknown>,
