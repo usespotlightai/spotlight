@@ -408,18 +408,38 @@ export class ConcludeCanaries {
   }
 
   // A pull request that merged or closed takes its canary with it.
-  async pullRequestEnded(
-    pullRequestId: ConfigPullRequestId,
-    merged: boolean,
-  ): Promise<void> {
+  async pullRequestMerged(pullRequestId: ConfigPullRequestId): Promise<void> {
     for (const canary of await this.canaries.ofPullRequest(pullRequestId)) {
       if (canary.isRunning) {
         await this.canaries.save(
-          canary.stop(
-            merged ? 'pull-request-merged' : 'pull-request-closed',
-            this.clock.now(),
-          ),
+          canary.stop('pull-request-merged', this.clock.now()),
         );
+      }
+    }
+  }
+
+  async pullRequestClosed(
+    pullRequestId: ConfigPullRequestId,
+    closedAt: Date,
+  ): Promise<void> {
+    const canaries = await this.canaries.ofPullRequest(pullRequestId);
+
+    if (!canaries.some((each) => each.isRunning)) {
+      return;
+    }
+
+    // Read after its canaries, so that one started once it was open again is never judged by the pull request as it was before.
+    const pullRequest = await this.pullRequests.find(pullRequestId);
+
+    for (const canary of canaries) {
+      const next = canary.pullRequestClosed(
+        closedAt,
+        pullRequest?.current === 'opened',
+        this.clock.now(),
+      );
+
+      if (next !== canary) {
+        await this.canaries.save(next);
       }
     }
   }
