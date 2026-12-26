@@ -1443,6 +1443,22 @@ export class Replay extends EventRecorder {
     return this.haltedBy(recorded, why, at, by);
   }
 
+  // Spotlight could not ask the judge for anything on the run, as without an accepted change to compare with.
+  recordJudgingNotAsked(
+    run: RunId,
+    why: Unjudged,
+    at: Date,
+    by: ChangeActor,
+  ): Replay {
+    const recorded = this.changing(
+      run,
+      (entry) => entry.judgingNotAsked(why),
+      at,
+    );
+
+    return this.haltedBy(recorded, why, at, by);
+  }
+
   private haltedBy(
     recorded: Replay,
     why: Unjudged | Unpaired,

@@ -2082,8 +2082,72 @@ describe('Replay', () => {
         expect(stopped.outcome().entries[0]?.claimShown).toBeNull();
       });
 
-      it('fails the marks with a judging that failed, so the run concludes without waiting for them', () => {
-        const failed = searched().recordJudgingFailure(
+      it('reads a run on its mark whether or not judging the run failed, whichever comes first', () => {
+        const judging = searched(ONE_CLAIM_MARK);
+        const failing = (replay: Replay) =>
+          replay.recordJudgingFailure(run(0), 'ungrounded', later(64_000), BY);
+
+        for (const [met, shown] of [
+          [true, false],
+          [false, true],
+        ] as const) {
+          const marking = (replay: Replay) =>
+            replay.recordClaimMark(run(0), 0, claimMarked(met), later(64_000));
+
+          for (const replay of [
+            failing(marking(judging)),
+            marking(failing(judging)),
+          ]) {
+            expect(replay.current).toBe('finished');
+            expect(replay.outcome().entries[0]).toMatchObject({
+              succeeded: null,
+              claimShown: shown,
+            });
+          }
+        }
+        expect(failing(judging).current).toBe('running');
+      });
+
+      it('reads a run whose mark failed as well as telling nothing, whichever failed first', () => {
+        const judging = searched(ONE_CLAIM_MARK);
+        const failing = (replay: Replay) =>
+          replay.recordJudgingFailure(run(0), 'ungrounded', later(64_000), BY);
+        const unmarked = (replay: Replay) =>
+          replay.recordClaimMarkFailure(run(0), 0, 'errored', later(64_000));
+
+        for (const replay of [
+          failing(unmarked(judging)),
+          unmarked(failing(judging)),
+        ]) {
+          expect(replay.current).toBe('finished');
+          expect(replay.outcome().entries[0]?.claimShown).toBeNull();
+        }
+      });
+
+      it('still ends the marks of a replay that stopped as its judge had no credits', () => {
+        const stopped = searched(ONE_CLAIM_MARK).recordJudgingFailure(
+          run(0),
+          'insufficient-credits',
+          later(64_000),
+          BY,
+        );
+        const ended = stopped.recordClaimMarkFailure(
+          run(0),
+          0,
+          'stopped-before-judging',
+          later(65_000),
+        );
+
+        expect(stopped.wasStopped).toBe(true);
+        expect(ended.outcome().entries[0]).toMatchObject({
+          concluded: true,
+          claimShown: null,
+          claimMarking: false,
+        });
+      });
+
+      it('fails the marks with a judging that was never asked for, so the run concludes without waiting for them', () => {
+        const failed = searched().recordJudgingNotAsked(
           run(0),
           'no-reference',
           later(63_000),

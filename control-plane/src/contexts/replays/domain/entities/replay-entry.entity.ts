@@ -620,13 +620,21 @@ export class ReplayEntry {
       : this.with({ judging: EntryJudging.judged(verdict) });
   }
 
-  // Its pattern claim's marks fail with it, as the run can no longer be read on the claim.
+  // Its pattern claim's marks have sessions of their own: they count, and one still due is waited for.
   judgingFailed(why: Unjudged): ReplayEntry {
     return (this.state.judging && !this.state.judging.pending) ||
       this.state.run === null
       ? this
-      : this.with({
-          judging: EntryJudging.failed(why),
+      : this.with({ judging: EntryJudging.failed(why) });
+  }
+
+  // No session was asked for, neither to judge the run nor to mark its pattern claim, so no mark will come either.
+  judgingNotAsked(why: Unjudged): ReplayEntry {
+    const failed = this.judgingFailed(why);
+
+    return failed === this
+      ? this
+      : failed.with({
           claimJudgings: this.state.claimJudgings.map((each) =>
             each.pending ? EntryJudging.failed(why) : each,
           ),

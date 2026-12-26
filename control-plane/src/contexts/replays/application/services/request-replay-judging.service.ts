@@ -46,7 +46,7 @@ export class RequestReplayJudging {
 
     await this.transaction.inTransaction(async () => {
       const replay = await this.replays.find(event.replayId);
-      const failed = replay?.recordJudgingFailure(
+      const failed = replay?.recordJudgingNotAsked(
         event.run,
         ordered,
         this.clock.now(),
