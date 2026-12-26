@@ -633,8 +633,7 @@ const searchJudging = (
   needed: Money,
 ): Money | null => price.judging && judgingPartOf(needed, budget.judgingShare);
 
-// One figure that covers every part, so that a person raises the ceiling once. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it.
-export const searchShortfall = (input: {
+export interface SearchShortfallInput {
   readonly budget: SearchBudget;
   readonly split: HeldOutSplit;
   readonly calibrates: boolean;
@@ -643,7 +642,12 @@ export const searchShortfall = (input: {
   readonly patternTasks: number;
   // The marks of the pattern's claim the judge makes on every run beside judging it.
   readonly claimMarks: number;
-}): SearchShortfall | null => {
+}
+
+// One figure that covers every part. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it; the share kept for judging is the one of the ceiling as it is, so the figure can be some cents short.
+export const shortfallAtItsShare = (
+  input: SearchShortfallInput,
+): SearchShortfall | null => {
   const { split, calibrates, price, calibrationTasks } = input;
 
   if (price?.kind !== 'priced') {
@@ -718,4 +722,111 @@ export const searchShortfall = (input: {
     patternTasks: input.patternTasks,
     judging: searchJudging(price, budget, needed),
   };
+};
+
+const READINGS = 20;
+
+// The ceiling to name from the first one found: raised until neededAt, which answers as the next start would under it, asks for no more. When the readings do not settle, or ask for nothing higher, it goes on by whole amounts, so a ceiling a person can set is never named while it is known to be too low.
+export const ceilingThatSuffices = (
+  first: Money,
+  neededAt: (ceiling: Money) => Money | null,
+): Money => {
+  let named = first;
+
+  for (let reading = 0; named.amount <= MAX_CEILING; reading += 1) {
+    const needed = neededAt(named);
+
+    if (needed === null) {
+      break;
+    }
+
+    named =
+      reading < READINGS && !needed.isWithin(named)
+        ? needed
+        : Money.of(Math.floor(named.amount) + 1, named.currency);
+  }
+
+  return named;
+};
+
+type PatternCeilingInput = Pick<
+  SearchShortfallInput,
+  'budget' | 'split' | 'calibrates' | 'price' | 'claimMarks'
+> & { readonly cost: Money };
+
+// What the pattern's pairs need of a ceiling, read as a start under it would, its share for judging included.
+const patternNeededAt = (
+  { budget, split, calibrates, price, claimMarks, cost }: PatternCeilingInput,
+  ceiling: Money,
+): Money | null =>
+  patternCeilingNeeded(
+    judgedSearchBudget(
+      budget.withCeiling(ceiling),
+      split,
+      calibrates,
+      price,
+      claimMarks,
+    ),
+    split,
+    calibrates,
+    cost,
+  );
+
+// The ceiling a search needs, so that a person raises it once: read as the next start would read it, its share for judging included, and enough for the pattern's pairs too.
+export const searchShortfall = (
+  input: SearchShortfallInput,
+): SearchShortfall | null => {
+  const { budget, split, calibrates, price, patternTasks, claimMarks } = input;
+  const short = shortfallAtItsShare(input);
+
+  if (short === null) {
+    return null;
+  }
+
+  const cost = short.perRun.scaled(
+    patternSeedRuns(patternTasks, budget.seedRepeats),
+    1,
+  );
+  const needed = ceilingThatSuffices(
+    short.needed,
+    (ceiling) =>
+      shortfallAtItsShare({ ...input, budget: budget.withCeiling(ceiling) })
+        ?.needed ??
+      (patternTasks > 0 ? patternNeededAt({ ...input, cost }, ceiling) : null),
+  );
+  // No ceiling can be set past the most, so a larger need is read at that.
+  const raised = judgedSearchBudget(
+    budget.withCeiling(
+      needed.amount > MAX_CEILING
+        ? Money.ceiling(MAX_CEILING, needed.currency)
+        : needed,
+    ),
+    split,
+    calibrates,
+    price,
+    claimMarks,
+  );
+
+  return {
+    ...short,
+    needed,
+    judging: short.judging && judgingPartOf(needed, raised.judgingShare),
+  };
+};
+
+// The ceiling a search needs whose first calibration cannot pay for the pattern's pairs, read the same way; null when it can.
+export const patternSearchCeiling = (
+  input: PatternCeilingInput,
+): Money | null => {
+  const first = patternCeilingNeeded(
+    input.budget,
+    input.split,
+    input.calibrates,
+    input.cost,
+  );
+
+  return (
+    first &&
+    ceilingThatSuffices(first, (ceiling) => patternNeededAt(input, ceiling))
+  );
 };

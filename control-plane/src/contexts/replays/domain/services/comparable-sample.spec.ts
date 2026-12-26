@@ -21,10 +21,12 @@ import {
   calibrationShortfall,
   type ConfigPrice,
   comparableShortfall,
+  ceilingThatSuffices,
   configPriceOf,
   MIN_LIVE_RUNS_OF_CONFIG,
   observedCostPerRun,
   patternCeilingNeeded,
+  patternSearchCeiling,
   patternSeedJudging,
   perRunOf,
   runPricesOf,
@@ -43,7 +45,11 @@ import {
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
+import {
+  MAX_CEILING,
+  Money,
+  wholeCeilingOf,
+} from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
@@ -359,6 +365,54 @@ describe('searchShortfall (DOP-54)', () => {
     expect(shortOf(shortfall.needed.amount, 20)).toBeNull();
   });
 
+  it('names a ceiling that is enough once it is set, though the share kept for judging grows with it', () => {
+    const refusedAt = (ceiling: number) =>
+      searchShortfall({
+        budget: aBudget({ ceiling, iterations: 1, perIteration: 1 }),
+        split: SPLIT,
+        calibrates: true,
+        price: {
+          kind: 'priced',
+          perRun: usd(0.41),
+          p90: usd(0.902),
+          from: 'replay',
+          judging: usd(0.45),
+        },
+        calibrationTasks: 10,
+        patternTasks: 0,
+        claimMarks: 1,
+      });
+    const named = present(refusedAt(20));
+
+    expect(named.ceiling).toEqual(Money.ceiling(20, 'USD'));
+    expect(refusedAt(named.needed.amount)).toBeNull();
+    expect(refusedAt(wholeCeilingOf(named.needed).amount)).toBeNull();
+    expect(refusedAt(named.needed.amount * 0.95)).not.toBeNull();
+  });
+
+  it('names what a search needs past the highest ceiling a person can set', () => {
+    const short = present(
+      searchShortfall({
+        budget: aBudget({ ceiling: 100, iterations: 1, perIteration: 2 }),
+        split: SPLIT,
+        calibrates: true,
+        price: {
+          kind: 'priced',
+          perRun: usd(0.68),
+          p90: usd(0.68),
+          from: 'replay',
+          judging: usd(4.5),
+        },
+        calibrationTasks: 10,
+        patternTasks: 12,
+        claimMarks: 2,
+      }),
+    );
+
+    expect(short.needed.amount).toBeGreaterThan(MAX_CEILING);
+    expect(present(short.judging).isWithin(short.needed)).toBe(true);
+  });
+
   it('names no calibration when the search does not calibrate, and nothing at a ceiling that pays for all', () => {
     expect(present(shortOf(5, null)).calibratedTasks).toBeNull();
     expect(shortOf(500, 10)).toBeNull();
@@ -399,6 +453,63 @@ describe('searchShortfall (DOP-54)', () => {
       ),
     ).toBeNull();
     expect(withPattern(pattern.needed.amount, 20)).toBeNull();
+  });
+});
+
+describe('patternSearchCeiling', () => {
+  const PRICE: ConfigPrice = {
+    kind: 'priced',
+    perRun: usd(0.41),
+    p90: usd(0.41),
+    from: 'replay',
+    judging: usd(0.45),
+  };
+  const refusedAt = (ceiling: Money) => {
+    const input = {
+      split: SPLIT,
+      calibrates: false,
+      price: PRICE,
+      claimMarks: 1,
+    };
+
+    return patternSearchCeiling({
+      ...input,
+      budget: judgedSearchBudget(
+        aBudget({ ceiling: ceiling.amount, iterations: 1, perIteration: 1 }),
+        SPLIT,
+        false,
+        PRICE,
+        1,
+      ),
+      cost: usd(0.41 * 36),
+    });
+  };
+
+  it('names a ceiling that is enough once it is set, though the share kept for judging grows with it', () => {
+    const named = present(refusedAt(usd(20)));
+
+    expect(refusedAt(named)).toBeNull();
+    expect(refusedAt(wholeCeilingOf(named))).toBeNull();
+    expect(refusedAt(usd(named.amount * 0.95))).not.toBeNull();
+  });
+});
+
+describe('ceilingThatSuffices', () => {
+  it('goes on by whole amounts when cents do not settle it, so it never names a ceiling known to be too low', () => {
+    const until = (enough: number, step: number) =>
+      ceilingThatSuffices(usd(5), (ceiling) =>
+        ceiling.amount >= enough ? null : usd(ceiling.amount + step),
+      );
+
+    expect(until(5.1, 0.01)).toEqual(usd(5.1));
+    expect(until(50, 0.01)).toEqual(usd(50));
+    expect(until(50, 0)).toEqual(usd(50));
+  });
+
+  it('stops above the highest ceiling a person can set', () => {
+    expect(ceilingThatSuffices(usd(5), (ceiling) => ceiling)).toEqual(
+      usd(MAX_CEILING + 1),
+    );
   });
 });
 
@@ -603,7 +714,13 @@ describe('judging inside the ceiling (R10-21)', () => {
       searchShortfall({ ...input, price: pricey(null) }),
     );
     const judged = present(searchShortfall({ ...input, price: pricey(0.23) }));
-    const kept = judgedSearchBudget(input.budget, SPLIT, true, pricey(0.23), 0);
+    const kept = judgedSearchBudget(
+      input.budget.withCeiling(judged.needed),
+      SPLIT,
+      true,
+      pricey(0.23),
+      0,
+    );
 
     expect(runsOnly.judging).toBeNull();
     expect(judged.needed.amount).toBeCloseTo(
