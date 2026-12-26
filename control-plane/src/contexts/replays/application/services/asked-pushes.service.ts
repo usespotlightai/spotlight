@@ -4,7 +4,7 @@ import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-
 import {
   AskedPush,
   type PushStanding,
-} from '@replays/domain/value-objects/asked-push.vo';
+} from '@replays/domain/services/asked-push';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 

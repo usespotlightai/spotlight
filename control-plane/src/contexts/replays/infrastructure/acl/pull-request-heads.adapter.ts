@@ -1,7 +1,7 @@
 import type { BranchActivityPort } from '@github/application/ports/branch-activity.port';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import type { PullRequestHeadsPort } from '@replays/application/ports/pull-request-heads.port';
-import type { PullRequestHead } from '@replays/domain/value-objects/asked-push.vo';
+import type { PullRequestHead } from '@replays/domain/services/asked-push';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 

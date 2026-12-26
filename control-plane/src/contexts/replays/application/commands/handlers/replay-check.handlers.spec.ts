@@ -71,9 +71,9 @@ import {
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import type { PullRequestHead } from '@replays/domain/services/asked-push';
 import { noiseRegressionsOf } from '@replays/domain/services/regression-noise';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
-import type { PullRequestHead } from '@replays/domain/value-objects/asked-push.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { DependencyFacts } from '@replays/domain/value-objects/dependency-facts';
@@ -2109,6 +2109,18 @@ describe('StopSupersededChecks', () => {
 
       expect(checkOf(between).ref.pullRequest).toBeNull();
       expect((await read(running)).result).toBe('running');
+    });
+
+    it('is checked anew once its check was replaced before its replay existed', async () => {
+      const first = idOf(await push('A'));
+      memory.replays.delete(ownReplayOf(first).value);
+      const between = idOf(await push('B'));
+      memory.replays.delete(ownReplayOf(first).value);
+      await stoppingSuperseded();
+      expect(checkOf(first).supersededAt).not.toBeNull();
+      await stop(between);
+
+      expect(idOf(await push('A', 'push-1'))).not.toBe(first);
     });
 
     it('answers a check that a person stopped to its key, and starts nothing', async () => {

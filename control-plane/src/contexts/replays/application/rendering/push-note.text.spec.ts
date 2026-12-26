@@ -1,5 +1,5 @@
 import { pushNoteOf } from '@replays/application/rendering/push-note.text';
-import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
+import { AskedPush } from '@replays/domain/services/asked-push';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { describe, expect, it } from 'vitest';
 

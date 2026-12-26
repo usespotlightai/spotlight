@@ -47,6 +47,7 @@ import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { AskedPush } from '@replays/domain/services/asked-push';
 import { perRunOf } from '@replays/domain/services/comparable-sample';
 import {
   dependenciesChanged,
@@ -63,7 +64,6 @@ import {
   checkShortfallOf,
 } from '@replays/domain/services/replay-check-plan';
 import { checkThresholdOf } from '@replays/domain/services/sized-ceilings';
-import type { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';

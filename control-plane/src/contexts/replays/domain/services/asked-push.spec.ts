@@ -2,7 +2,7 @@ import { aCheck } from '@replays/domain/replays.fake-spec';
 import {
   AskedPush,
   type PushStanding,
-} from '@replays/domain/value-objects/asked-push.vo';
+} from '@replays/domain/services/asked-push';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { describe, expect, it } from 'vitest';
 

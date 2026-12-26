@@ -1,4 +1,4 @@
-import type { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
+import type { AskedPush } from '@replays/domain/services/asked-push';
 
 export const pushNoteOf = ({ ref, standing }: AskedPush): string => {
   const pullRequest = `PR #${ref.pullRequest}`;
