@@ -54,12 +54,10 @@ import {
 import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
 import {
   allEnded,
-  dismissedBetween,
   type FixPullRequest,
   type FixTask,
   landedAgainAt,
   lastMergedAt,
-  leftSinceRevert,
 } from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
@@ -2905,7 +2903,7 @@ export class Pattern extends EventRecorder {
     revert: TimedRevert,
     task: FixTask,
     now: Date,
-    configFiles: readonly string[] = [],
+    configFiles: readonly string[] | null = null,
   ): Pattern {
     const { stage } = this.s;
 
@@ -2914,19 +2912,13 @@ export class Pattern extends EventRecorder {
     }
 
     if (this.fixedAfter(revert)) {
-      if (this.leftBeforeItsFix(revert, task)) {
-        return this.fixReverted(revert, now);
-      }
-
-      return landedAgainAt(task, revert) === null
+      return configFiles === null || landedAgainAt(task, revert) === null
         ? this
         : this.configFixIn(configFiles);
     }
 
     if (stage.kind === 'surfaced') {
-      return stage.fixRevert === null ||
-        !revertedAfter(revert, stage.fixRevert) ||
-        leftSinceRevert(task, stage.fixRevert, revert)
+      return stage.fixRevert === null || !revertedAfter(revert, stage.fixRevert)
         ? this
         : this.revertedAgain(stage, stage.fixRevert, revert, now).landedAgain(
             task,
@@ -2943,16 +2935,7 @@ export class Pattern extends EventRecorder {
 
     return stage.kind === 'fixing' || stage.kind === 'resolved'
       ? this.fixedAgain(task.id, landedAt, configFiles)
-      : this.merged(landedAt, configFiles);
-  }
-
-  // Whether a person dismissed the task between a revert and the merge its fix counts from: Spotlight followed that merge before it heard of the revert.
-  private leftBeforeItsFix(revert: TimedRevert, task: FixTask): boolean {
-    return (
-      this.fixingSince !== null &&
-      revert.madeAt !== null &&
-      dismissedBetween(task, revert.madeAt, this.fixingSince)
-    );
+      : this.merged(landedAt, configFiles ?? []);
   }
 
   // The files its merged fix changed, once those of a pull request that was reverted before are left out: the runs never take these.
@@ -3007,12 +2990,12 @@ export class Pattern extends EventRecorder {
     return again;
   }
 
-  // It waits for the team because a fix of this task was reverted, and the task landed a fix again with another pull request since: that fix counts as merged and is checked as any other. Whatever a person decided about it meanwhile, as to dismiss it or its task, or to file it to another task, ended the wait, so nothing moves.
+  // It waits for the team because a fix of this task was reverted, and the task landed a fix again with another pull request since: that fix counts as merged and is checked as any other. Whatever a person decided about it meanwhile, as to dismiss it or to file it to another task, ended the wait, so nothing moves.
   // revertMadeAt: when the revert was made, for a pattern that went back to the team before Spotlight knew it.
   landedAgain(
     task: FixTask,
     now: Date,
-    configFiles: readonly string[] = [],
+    configFiles: readonly string[] | null = null,
     revertMadeAt: Date | null = null,
   ): Pattern {
     const revert = this.fixRevert;
@@ -3073,7 +3056,7 @@ export class Pattern extends EventRecorder {
   private fixedAgain(
     taskId: TaskId,
     landedAt: Date,
-    configFiles: readonly string[],
+    configFiles: readonly string[] | null,
   ): Pattern {
     const { evidence, history, stage } = this.s;
     const { surfacedAt } = this;
@@ -3098,7 +3081,10 @@ export class Pattern extends EventRecorder {
         ? { ...history, closed: Math.max(0, history.closed - 1) }
         : { ...history, merged: Math.max(0, history.merged - 1) },
       landedAt,
-      configFiles,
+      // Those it already checks may be of the reverted fix, but to check none would pass over a config that never changed.
+      configFiles ??
+        (stage.kind === 'fixing' ? stage.configFix?.files : null) ??
+        [],
     );
   }
 

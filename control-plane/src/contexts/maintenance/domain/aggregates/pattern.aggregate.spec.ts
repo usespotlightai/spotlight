@@ -775,12 +775,8 @@ describe('a pattern from corrections', () => {
     PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`);
 
   // The task of the fix, with when each of its pull requests merged; null while it is open.
-  const taskWith = (
-    merges: Readonly<Record<number, Date | null>>,
-    dismissals: readonly Date[] = [],
-  ) => ({
+  const taskWith = (merges: Readonly<Record<number, Date | null>>) => ({
     id: TaskId.of('task_fix'),
-    dismissals,
     pullRequests: Object.entries(merges).map(([number, mergedAt]) => ({
       url: urlOf(Number(number)),
       merged: mergedAt !== null,
@@ -921,44 +917,6 @@ describe('a pattern from corrections', () => {
     expect(known.landedAgain(task, at(4))).toBe(known);
   });
 
-  it('stays with the team, whatever merges later, once a person dismissed the task after the revert', () => {
-    const left = taskWith({ 155: NOW, 170: at(3) }, [at(2)]);
-    const waiting = sentBack();
-
-    expect(waiting.landedAgain(left, at(4))).toBe(waiting);
-
-    for (const late of [
-      surfaced().filed(TASK_ROUTE, NOW),
-      surfaced()
-        .filed(TASK_ROUTE, NOW)
-        .followed([{ merged: false, closed: true }], at(0.1)),
-      fixedByTask(),
-    ]) {
-      const heard = late.taskFixReverted(TASK_REVERT, left, at(4));
-      expect(heard.state).toBe('surfaced');
-      expect(heard.fixRevert).toEqual(waiting.fixRevert);
-    }
-
-    // Nor does a revert of what merged later start the wait anew.
-    const second = {
-      by: urlOf(171),
-      reason: null,
-      fix: urlOf(170),
-      madeAt: at(5),
-    };
-    expect(waiting.taskFixReverted(second, left, at(6))).toBe(waiting);
-
-    // Dismissed before the revert, or once the fix had landed again: no decision about the reverted fix.
-    for (const dismissal of [at(0.5), at(4)]) {
-      expect(
-        waiting.landedAgain(
-          taskWith({ 155: NOW, 170: at(3) }, [dismissal]),
-          at(5),
-        ).state,
-      ).toBe('fixing');
-    }
-  });
-
   it('leaves the files of the reverted fix out of the config it checks, also when it hears the revert after the new fix', () => {
     const landed = taskWith({ 155: NOW, 170: at(2) });
     const both = surfaced()
@@ -974,6 +932,18 @@ describe('a pattern from corrections', () => {
     expect(
       both.taskFixReverted(TASK_REVERT, landed, at(4), []).configFix,
     ).toBeNull();
+  });
+
+  it('keeps the files whose config it checks when nobody knows which files the new fix changed', () => {
+    const landed = taskWith({ 155: NOW, 170: at(2) });
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const later = filed.followed(landed.pullRequests, at(3), ['line.md']);
+    const first = filed.merged(NOW, ['line.md']);
+
+    expect(later.taskFixReverted(TASK_REVERT, landed, at(4), null)).toBe(later);
+    expect(
+      first.taskFixReverted(TASK_REVERT, landed, at(4), null).configFix,
+    ).toEqual({ ...first.configFix, mergedAt: at(2) });
   });
 
   it('stays with the team when nothing says when the fix was reverted, until something does', () => {

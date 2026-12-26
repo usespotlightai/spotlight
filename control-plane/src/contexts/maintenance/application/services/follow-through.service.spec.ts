@@ -657,7 +657,7 @@ describe('following maintenance through', () => {
               throw configFiles;
             }
 
-            return configFiles instanceof Error ? [] : configFiles;
+            return configFiles instanceof Error ? null : configFiles;
           },
         }),
         NO_LINES,
@@ -943,6 +943,7 @@ describe('following maintenance through', () => {
     }[] = [{ url: FIX, mergedAt: FIXED_AT }],
     configFilesOf: StationConfigChecks['configFilesOf'] = async () => [],
     madeAt: ReadonlyMap<string, Date> = new Map([[REVERT, REVERTED_AT]]),
+    now: () => Date = () => FIXED_AT,
   ) =>
     new FollowThrough(
       partial<PatternRepository>({
@@ -986,7 +987,6 @@ describe('following maintenance through', () => {
             closed: each.mergedAt !== null,
           })),
         }),
-        dismissals: async () => [],
         mergedPullRequests: async (taskIds) =>
           pullRequests.flatMap(({ url, mergedAt }) =>
             mergedAt
@@ -995,13 +995,23 @@ describe('following maintenance through', () => {
           ),
       }),
       partial<RoutesPort>({}),
-      partial<StationConfigChecks>({ configFilesOf }),
+      partial<StationConfigChecks>({
+        configFilesOf,
+        // No run began since the fix merged.
+        read: async () => ({
+          before: {
+            agentFingerprint: 'before',
+            config: { prompt: 'prompt', skills: [], settings: 'settings' },
+          },
+          since: [],
+        }),
+      }),
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
       outcomesFake,
       partial<PatternSignals>({}),
-      { now: () => FIXED_AT, sleep: async () => {} },
+      { now, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
@@ -1238,6 +1248,105 @@ describe('following maintenance through', () => {
       configFilesOf,
     ).processDue();
     expect(read.splice(0)).toEqual(landedIn);
+  });
+
+  describe('the files of a fix that landed again while GitHub does not send them', () => {
+    const DAY_MS = 24 * 60 * 60_000;
+    const checked = () =>
+      aFiledPattern('pattern_old', FIXED_AT).merged(LANDED_AT, ['line.md']);
+    const unanswered = () => {
+      const givingUp: boolean[] = [];
+      const configFilesOf: StationConfigChecks['configFilesOf'] = async (
+        _pattern,
+        _merged,
+        givesUp,
+      ) => {
+        givingUp.push(givesUp);
+
+        if (!givesUp) {
+          throw new Error('GitHub does not answer');
+        }
+
+        return null;
+      };
+
+      return { givingUp, configFilesOf };
+    };
+    const following = (
+      pattern: Pattern,
+      saved: Pattern[],
+      configFilesOf: StationConfigChecks['configFilesOf'],
+      now: () => Date,
+    ) =>
+      followingReverts(
+        pattern,
+        [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+        saved,
+        LANDED_AGAIN,
+        configFilesOf,
+        undefined,
+        now,
+      );
+
+    it('keeps the files it checks when the revert is heard and the outbox has retried enough', async () => {
+      const { givingUp, configFilesOf } = unanswered();
+      const saved: Pattern[] = [];
+      let now = new Date(heard.recordedAt.getTime() + 60_000);
+      const service = following(checked(), saved, configFilesOf, () => now);
+
+      await expect(service.reverted(heard)).rejects.toThrow(
+        'GitHub does not answer',
+      );
+      now = new Date(heard.recordedAt.getTime() + 3 * 60_000);
+      await service.reverted(heard);
+
+      expect(givingUp).toEqual([false, true]);
+      expect(saved).toEqual([]);
+    });
+
+    it('checks the new fix by the files it kept when the sweep hears the revert a day late', async () => {
+      const { configFilesOf } = unanswered();
+      const saved: Pattern[] = [];
+
+      await followingReverts(
+        aFiledPattern('pattern_old', FIXED_AT).merged(FIXED_AT, ['line.md']),
+        [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+        saved,
+        LANDED_AGAIN,
+        configFilesOf,
+        undefined,
+        () => new Date(LANDED_AT.getTime() + DAY_MS),
+      ).processDue();
+
+      expect(saved[0]?.state).toBe('fixing');
+      expect(saved[0]?.configFix).toMatchObject({
+        mergedAt: LANDED_AT,
+        files: ['line.md'],
+      });
+    });
+
+    it('asks GitHub on its sweeps for a day after the merge, and no longer', async () => {
+      const reads: Date[] = [];
+      const saved: Pattern[] = [];
+      let now = LANDED_AT;
+      const service = following(
+        checked(),
+        saved,
+        async () => {
+          reads.push(now);
+          return ['line.md'];
+        },
+        () => now,
+      );
+
+      for (let hours = 1; hours <= 72; hours += 1) {
+        now = new Date(LANDED_AT.getTime() + hours * 60 * 60_000);
+        await service.processDue();
+      }
+
+      expect(reads).toHaveLength(23);
+      expect(saved).toEqual([]);
+    });
   });
 
   const followingCompletions = (
@@ -1651,7 +1760,7 @@ describe('following maintenance through', () => {
                 throw configFiles;
               }
 
-              return [];
+              return null;
             }
 
             return configFiles;
