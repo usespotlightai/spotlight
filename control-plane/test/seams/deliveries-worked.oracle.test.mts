@@ -355,7 +355,7 @@ oracleProperty({
     authority:
       "inbound-delivery.repository.ts, 'The first ones to claim, in the order they are due.'; process-due-deliveries.service.spec.ts: 'works off everything waiting, oldest first', 'goes on to the next delivery where another server claims the first, or has finished with it', 'waits longer each time the same delivery fails', 'gives a delivery up once it has had its attempts', 'gives a delivery up at once when no retry would mend it' and 'leaves a delivery to the worker that claimed it again after the lease ran out'; inbound-delivery.aggregate.ts, 'Queues a delivery that Spotlight gave up on again, with all its attempts, once its cause is mended.'",
     limits:
-      'Two deliveries of one integration, both of which can be loaded, from five beginnings, with three or four more steps. A server that dies while it reads counts as one that never answers, and spends no try. What a reading does is left out; github-deliveries-tried-again has it.',
+      'Two deliveries of one integration, both of which can be loaded, from five beginnings, with three or four more steps. A server that dies while it reads counts as one that never answers, and spends no try. The table is a stand-in that claims by the same rule, so the SQL of claimCandidates is not checked here; inbound-deliveries.e2e-spec.ts runs it. What a reading does is left out; github-deliveries-tried-again has it.',
   },
   owns: [
     'src/contexts/integrations/application/services/process-due-deliveries.service.ts#ProcessDueDeliveries.workOne',
