@@ -153,7 +153,7 @@ describe('a picked change whose config pull request the repository stops (DOP-15
 
         return notices.find((each) =>
           each.headline.startsWith(
-            'The config pull request for the Build station waits for its file in the repository',
+            'Waiting for the configuration file before opening a pull request for the Build station',
           ),
         );
       }, WITHIN),

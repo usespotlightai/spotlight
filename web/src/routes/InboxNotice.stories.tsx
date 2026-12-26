@@ -53,7 +53,7 @@ export const Notices: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('heading', {
-        name: 'The search of the Implementation station stalled on causes outside the config',
+        name: 'Issues outside the configuration blocked the search for the Implementation station',
       }),
     ).toBeVisible();
     await expect(

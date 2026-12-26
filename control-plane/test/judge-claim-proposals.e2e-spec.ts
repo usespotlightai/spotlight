@@ -1680,7 +1680,7 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
       // The waiting proposal says what to do, so the reading asks for no judge fix by hand.
       expect(
         (await searchabilityOf()).reasons.map((each) => each.todo).join(' '),
-      ).not.toContain('Then start a calibration again.');
+      ).not.toContain('Then recalibrate the station.');
     } finally {
       await monthlyCeiling(100);
     }

@@ -333,7 +333,7 @@ const NOTICES: StoredNotice[] = [
     teamId: PLATFORM_ID,
     form: 'advice',
     headline:
-      'The search of the Implementation station stalled on causes outside the config',
+      'Issues outside the configuration blocked the search for the Implementation station',
     points: [
       '“Reconcile open invoices after the retry drain”: the cause is the check. The reconcile script needs the billing database, which the runner cannot reach. Fix the station’s check.',
       '“Drain the stuck retry queues”: the cause is the judge. It wants a test for every change, but this change has nothing to test. Update the judge’s claims.',

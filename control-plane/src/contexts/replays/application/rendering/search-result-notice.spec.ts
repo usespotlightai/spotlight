@@ -424,7 +424,7 @@ describe('SearchResultWording', () => {
         set: { lack: 'sides' },
       }),
     ).toBe(
-      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Let more tasks be decided at this station on their first run, accepted or sent back.',
+      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Review more first runs at this station and accept them or send them back.',
     );
     expect(
       uncalibrated({
@@ -497,8 +497,7 @@ describe('SearchResultWording', () => {
       'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
     ]);
     expect(SearchResultWording.needsAPerson('Build', flagged)).toEqual({
-      headline:
-        'A candidate for the Build station needs a person before it becomes a config change',
+      headline: 'Review the proposed configuration for the Build station',
       points: [
         'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
         expect.stringContaining(

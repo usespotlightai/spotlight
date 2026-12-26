@@ -28,13 +28,13 @@ export class UserEmailVerificationByMail implements UserEmailMailPort {
       subject: SUBJECT,
       text: [
         `The Spotlight account ${verification.signInEmail} added this email address.`,
-        'Once verified, Spotlight can recognize you by this email across connected services.',
+        'Verify this address so Spotlight can match your account across connected services.',
         '',
-        'Verify the email:',
+        'Verify email:',
         link,
         '',
-        'The link stops working in 24 hours.',
-        'If you did not add this address, you can ignore this message.',
+        'This link expires in 24 hours.',
+        'If you didn’t add this address, ignore this email.',
       ].join('\n'),
       html: this.body(verification, link),
     });
@@ -46,10 +46,10 @@ export class UserEmailVerificationByMail implements UserEmailMailPort {
       heading: 'Verify your email',
       lead: `The Spotlight account ${escaped(verification.signInEmail)} added this email address.`,
       detail:
-        'Once verified, Spotlight can recognize you by this email across connected services.',
-      action: { label: 'Verify the email', href: link },
+        'Verify this address so Spotlight can match your account across connected services.',
+      action: { label: 'Verify email', href: link },
       footnote:
-        'The link stops working in 24 hours. If you did not add this address, you can ignore this message.',
+        'This link expires in 24 hours. If you didn’t add this address, ignore this email.',
     });
   }
 }

@@ -865,9 +865,7 @@ describe('ReactToHappenings, with a review request', () => {
     for (const each of commented) {
       expect(each.at.repository.value).toBe('acme/api');
       expect(each.at.number).toBe(7);
-      expect(each.body).toBe(
-        'This pull request is already merged, so Spotlight will not review it.',
-      );
+      expect(each.body).toBe('Spotlight can’t review a merged pull request.');
     }
   });
 

@@ -187,7 +187,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'listInbox',
     summary:
-      'What waits on a person, newest first: the tasks put to them, the runs working on their tasks, and notices about their team’s work. Open entries come in one page; resolved entries come a page at a time',
+      'List inbox tasks, active runs and team notices, newest first. Open items appear on one page. Resolved items are paginated',
   })
   @ApiParam({ name: 'slug', example: 'acme' })
   @ApiQuery({
@@ -230,7 +230,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'readInboxChanges',
     summary:
-      'The open inbox entries that changed since a position, or every open entry',
+      'List open inbox items, optionally limited to changes since a given position',
   })
   @ApiParam({ name: 'slug', example: 'acme' })
   @ApiQuery(SINCE_QUERY)
@@ -261,7 +261,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'readInboxItem',
     summary:
-      'One task’s inbox item, open or resolved: the conversation it opens on with all its notes, and its parts. The id is the task, or one of its parts, so older links still open it',
+      'Get a task’s inbox item, conversation, notes and parts by task ID or part ID',
   })
   @ApiParam({ name: 'slug', example: 'acme' })
   @ApiParam({ name: 'itemId' })
@@ -292,7 +292,7 @@ export class InboxController {
   @Get('notices/:noticeId')
   @ApiOperation({
     operationId: 'readInboxNotice',
-    summary: 'One notice, open or resolved',
+    summary: 'Get an open or resolved notice',
   })
   @ApiParam({ name: 'slug', example: 'acme' })
   @ApiParam({ name: 'noticeId' })
@@ -320,7 +320,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'answerInboxItem',
     summary:
-      'Answer what a conversation is waiting on, and let it carry on. On a task with no assignee, the first member of the team who answers becomes its assignee',
+      'Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'itemId', type: String, example: 'task_1:0' })
@@ -368,11 +368,11 @@ export class InboxController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     operationId: 'markInboxItemRead',
-    summary: 'Mark what was put to a person as seen',
+    summary: 'Mark a conversation as seen',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'itemId', type: String, example: 'task_1:0' })
-  @ApiNoContentResponse({ description: 'It is no longer unread' })
+  @ApiNoContentResponse({ description: 'Marked as read' })
   @ApiNotFoundResponse({ description: 'No such conversation for this caller' })
   async markInboxItemRead(
     @Param('itemId') itemId: string,
@@ -388,7 +388,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'resolveInboxItem',
     summary:
-      'Close a conversation without an answer, stopping any run of its task. On a task with no assignee, the first member of the team who resolves it becomes its assignee',
+      'Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'itemId', type: String, example: 'task_1:0' })
@@ -438,7 +438,7 @@ export class InboxController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     operationId: 'reopenInboxItem',
-    summary: 'Reopen a conversation a person resolved without an answer',
+    summary: 'Reopen a conversation resolved without a reply',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'itemId', type: String, example: 'task_1:0' })
@@ -492,7 +492,7 @@ export class InboxController {
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'requestId', type: String, example: 'request_1' })
-  @ApiNoContentResponse({ description: 'It is no longer unread' })
+  @ApiNoContentResponse({ description: 'Marked as read' })
   @ApiNotFoundResponse({ description: 'No such inbox request for this caller' })
   async markInboxRequestRead(
     @Param('requestId') requestId: string,
@@ -507,7 +507,7 @@ export class InboxController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     operationId: 'resolveInboxNotice',
-    summary: 'Resolve a notice, once its person has dealt with it',
+    summary: 'Resolve a notice',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'noticeId', type: String })
@@ -605,7 +605,7 @@ export class InboxController {
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'chatId', type: String })
-  @ApiNoContentResponse({ description: 'It is no longer unread' })
+  @ApiNoContentResponse({ description: 'Marked as read' })
   @ApiNotFoundResponse({ description: 'No such chat for this caller' })
   async markInboxChatRead(
     @Param('slug') slug: string,
@@ -620,7 +620,7 @@ export class InboxController {
   @Get('tasks/:taskId/journal')
   @ApiOperation({
     operationId: 'listTaskJournalRuns',
-    summary: 'The runs of a task that have a journal, oldest first',
+    summary: 'List task runs with journals, oldest first',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'taskId' })
@@ -645,7 +645,7 @@ export class InboxController {
   @Get('tasks/:taskId/journal/:runId')
   @ApiOperation({
     operationId: 'readTaskJournal',
-    summary: 'What one run of a task did to arrive at its result, per attempt',
+    summary: 'Show the journal for each attempt in a task run',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'taskId' })

@@ -12,7 +12,7 @@ var urlFlag = help.Flag{Name: "url", Value: "<address>", Usage: "Spotlight URL. 
 var sshHelp = help.Command{
 	Path:    "ssh",
 	Group:   true,
-	Summary: "Open the working copy of a task or chat in VS Code, Cursor or ssh.",
+	Summary: "Open a task or chat’s working copy in VS Code, Cursor or SSH.",
 	Usage:   []string{"spotlight ssh <command> [flags]"},
 	Examples: []help.Example{
 		{Comment: "One time, after spotlight login", Command: "spotlight ssh setup"},
@@ -23,7 +23,7 @@ var sshHelp = help.Command{
 
 var setupHelp = help.Command{
 	Path:    "ssh setup",
-	Summary: "Configure ssh to reach Spotlight sandboxes at <task-or-chat>.<workspace>.spotlight.",
+	Summary: "Configure SSH to connect to Spotlight sandboxes at <task-or-chat>.<workspace>.spotlight.",
 	Usage:   []string{"spotlight ssh setup [--url <address>] [--editor-timeout | --no-editor-timeout] [--print]"},
 	Flags: []help.Flag{
 		urlFlag,
@@ -48,7 +48,7 @@ var setupHelp = help.Command{
 
 var proxyHelp = help.Command{
 	Path:    "ssh proxy",
-	Summary: "Connect stdin and stdout to the SSH server of a sandbox. ssh runs it as the ProxyCommand.",
+	Summary: "Connect stdin and stdout to a sandbox’s SSH server. SSH runs this command as its ProxyCommand.",
 	Usage:   []string{"spotlight ssh proxy [--url <address>] <task-or-chat>.<workspace>.spotlight"},
 	Flags:   []help.Flag{urlFlag},
 	Env:     []help.Flag{{Name: credentials.URLVar, Usage: "The Spotlight address, if --url is not set."}},
@@ -70,11 +70,11 @@ var proxyHelp = help.Command{
 
 var forwardHelp = help.Command{
 	Path:    "forward",
-	Summary: "Open a server that an agent runs in the sandbox of a task on a port of this computer.",
+	Summary: "Forward a server port from a task’s sandbox to this computer.",
 	Usage:   []string{"spotlight forward [--url <address>] [--local-port <port>] <task-id> <port>"},
 	Flags: []help.Flag{
 		urlFlag,
-		{Name: "local-port", Value: "<port>", Usage: "The port of this computer to listen on. Default: the same port, else a free one."},
+		{Name: "local-port", Value: "<port>", Usage: "Local port to listen on. Defaults to the remote port if available, otherwise a free port."},
 	},
 	Env: []help.Flag{{Name: credentials.URLVar, Usage: "The Spotlight address, if --url is not set."}},
 	Examples: []help.Example{

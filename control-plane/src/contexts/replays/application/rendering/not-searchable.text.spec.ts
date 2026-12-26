@@ -33,7 +33,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     expect(notSearchableText({ kind: 'no-replay-check' })).toEqual({
       kind: 'no-replay-check',
       reason: 'The line has no replay_check block.',
-      todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+      todo: 'Add a replay_check block to the line to set the budget for calibration.',
       blocking: true,
       severity: 'warning',
       retryCeiling: null,
@@ -55,7 +55,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         leftOut: [asked],
       }),
     ).toMatchObject({
-      reason: 'The station has no runs Spotlight can replay.',
+      reason: 'No runs at this station qualify for replay.',
       todo: '8 of 8 runs: it went on with a person’s answer, which a replay cannot give.',
       blocking: true,
       severity: 'warning',
@@ -74,7 +74,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ],
       }).todo,
     ).toBe(
-      '8 of 10 runs: it went on with a person’s answer, which a replay cannot give. 1 run: its task was deleted. Please accept work done at this station.',
+      '8 of 10 runs: it went on with a person’s answer, which a replay cannot give. 1 run: its task was deleted. Review and accept eligible work at this station.',
     );
     expect(
       notSearchableText({
@@ -83,8 +83,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         leftOut: [],
       }),
     ).toMatchObject({
-      reason: 'The station has no accepted runs to replay.',
-      todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+      reason: 'No accepted runs to replay.',
+      todo: 'Review the work at this station. Only accepted tasks are eligible for replay.',
       blocking: true,
       severity: 'info',
     });
@@ -127,7 +127,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       }),
     ).toMatchObject({
       reason: 'Too few tasks were replayed twice to calibrate.',
-      todo: 'Tasks replayed twice: 4 of 10 needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.',
+      todo: 'Tasks replayed twice: 4 of 10 needed. Calibrate the station or raise the ceiling in the line’s replay_check block.',
     });
   });
 
@@ -151,7 +151,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     expect(notSearchableText(tooFew, retry)).toMatchObject({
       reason:
         'The calibration stopped at its $9.26 limit before it read enough tasks.',
-      todo: 'Please calibrate again for about $22.00.',
+      todo: 'Run calibration again. Estimated cost: $22.00.',
       retryCeiling: Money.ceiling(22, 'USD'),
     });
     expect(notSearchableText(tooFew).retryCeiling).toBeNull();
@@ -182,7 +182,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ),
       ),
     ).toMatchObject({
-      todo: 'Please raise the replay_check ceiling to about $18.00.',
+      todo: 'Raise the replay_check ceiling to about $18.00.',
       retryCeiling: null,
     });
   });
@@ -215,7 +215,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       ),
     ).toMatchObject({
       reason: 'Runs cost $0.22, not $0.08; calibrating needs $18.00.',
-      todo: 'Please calibrate again for about $18.00.',
+      todo: 'Run calibration again. Estimated cost: $18.00.',
       retryCeiling: Money.ceiling(18, 'USD'),
     });
   });
@@ -273,7 +273,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         unattributedRuns: 1,
       }).todo,
     ).toBe(
-      'Sent back: 2 of 5 needed. Send back first runs that need corrections. 2 runs were sent back only for a conflict with the base, which no replay meets, so the reading leaves them out. 1 run came back with nothing faulting its own change, so the reading leaves it out.',
+      'Sent back: 2 of 5 needed. Send back first runs that need corrections. 2 runs were sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves them out. 1 run came back for reasons unrelated to its change, so calibration leaves it out.',
     );
   });
 
@@ -290,8 +290,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         measured: true,
       }),
     ).toMatchObject({
-      reason: 'Too few first runs at the station were decided to calibrate.',
-      todo: 'The replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 4; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back. Then start a calibration of the station.',
+      reason: 'Calibration needs more reviews of first runs.',
+      todo: 'The replay set has 17 tasks. Reviewers accepted 4 first runs unchanged and sent back or corrected 4. Calibration needs 10 decisions in total and at least 5 to evaluate a group. Review more first runs at this station and accept them or send them back. Then calibrate the station.',
     });
   });
 
@@ -341,7 +341,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       });
 
       expect(todo).toBe(
-        'The judge passes work people sent back (it passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it: accepted replays succeeded 2 of 8, down from 4 of 8.',
+        'The judge approved work reviewers sent back (passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it: accepted replays succeeded 2 of 8, down from 4 of 8.',
       );
       expect(todo).not.toContain('give the judge a claim');
     });
@@ -368,7 +368,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
           { at, claims: [], result: null },
         ).todo,
       ).toBe(
-        'The judge passes work people sent back (it passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. Two replays of a task disagree on 50% of tasks. Maximum: 20%. Check that the station’s judge and check give consistent results for the same work. Then start a calibration again.',
+        'The judge approved work reviewers sent back (passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. Two replays of a task disagree on 50% of tasks. Maximum: 20%. Check that the station’s judge and check give consistent results for the same work. Then recalibrate the station.',
       );
     });
 
@@ -381,8 +381,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
 
   it('names only the figures that fell short, and what fixes them (DOP-50)', () => {
     expect(notSearchableText(OFF_LIVE)).toMatchObject({
-      reason: 'Replays of the live config don’t track live runs.',
-      todo: 'Two replays of a task disagree on 50% of tasks. Maximum: 20%. Check that the station’s judge and check give consistent results for the same work. Then start a calibration again.',
+      reason: 'Replay results differ from live runs.',
+      todo: 'Two replays of a task disagree on 50% of tasks. Maximum: 20%. Check that the station’s judge and check give consistent results for the same work. Then recalibrate the station.',
     });
     expect(
       notSearchableText({
@@ -392,7 +392,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         shortfalls: ['success'],
       }).todo,
     ).toBe(
-      'The judge fails work people accepted (10 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed). Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then start a calibration again.',
+      'The judge rejected work reviewers accepted (10 of 20 replays of unchanged, accepted first runs. At least 70% must pass). Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then recalibrate the station.',
     );
   });
 
@@ -414,7 +414,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ],
       }).todo,
     ).toBe(
-      'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claims “Adds tests that fail without it.” (failed in 14) and “Typecheck and tests pass.” (failed in 6) may be stricter than the team. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures, and check that the station’s judge and check give consistent results for the same work. Then start a calibration again.',
+      'The judge rejected work reviewers accepted (12 of 20 replays of unchanged, accepted first runs. At least 70% must pass) — the claims “Adds tests that fail without it.” (failed in 14) and “Typecheck and tests pass.” (failed in 6) may be stricter than the team. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures, and check that the station’s judge and check give consistent results for the same work. Then recalibrate the station.',
     );
   });
 
@@ -431,7 +431,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ],
       }).todo,
     ).toBe(
-      'The judge fails work people accepted (11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the comparison with the accepted run failed in 9; the claim “The run changed no file.” (failed in 3) may be stricter than the team. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then start a calibration again.',
+      'The judge rejected work reviewers accepted (11 of 20 replays of unchanged, accepted first runs. At least 70% must pass) — the comparison with the accepted run failed in 9; the claim “The run changed no file.” (failed in 3) may be stricter than the team. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then recalibrate the station.',
     );
   });
 
@@ -448,7 +448,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ],
       }).todo,
     ).toBe(
-      'The judge fails work people accepted (10 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the must-hold claim “Adds a CHANGELOG entry.” (failed in 9) fails a run on its own; the claim “Typecheck and tests pass.” (failed in 3) may be stricter than the team. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then start a calibration again.',
+      'The judge rejected work reviewers accepted (10 of 20 replays of unchanged, accepted first runs. At least 70% must pass) — the must-hold claim “Adds a CHANGELOG entry.” (failed in 9) fails a run on its own; the claim “Typecheck and tests pass.” (failed in 3) may be stricter than the team. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then recalibrate the station.',
     );
   });
 
@@ -467,7 +467,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         sidesRead: ['sent-back'],
       }).todo,
     ).toBe(
-      'The judge passes work people sent back (it passed 30 of 54 replays of first runs people sent back; Spotlight allows at most 30%). The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Add a claim so the judge catches the issues reviewers send back. Then start a calibration again.',
+      'The judge approved work reviewers sent back (passed 30 of 54 replays of first runs people sent back; Spotlight allows at most 30%). Calibration used only returned tasks because reviewers accepted only 3 tasks without changes on the first run. The minimum per group is 5. Add a claim so the judge catches the issues reviewers send back. Then recalibrate the station.',
     );
   });
 
@@ -483,7 +483,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         sidesRead: ['sent-back'],
       }).todo,
     ).toContain(
-      'The judge passes work people sent back (it passed 6 of 9 runs people sent back, as they received them; Spotlight allows at most 30%).',
+      'The judge approved work reviewers sent back (passed 6 of 9 runs people sent back, as they received them; Spotlight allows at most 30%).',
     );
   });
 
@@ -587,7 +587,7 @@ describe('a station refused because the judge passed every sent-back task it saw
     ).toMatchObject({
       kind: 'replay-off-live',
       reason: 'The judge passed every sent-back task it saw.',
-      todo: 'The judge passed every sent-back task it saw (2 of 2 runs people sent back, as they received them). Add a claim so the judge catches the issues reviewers send back. Then start a calibration again.',
+      todo: 'The judge passed every sent-back task it saw (2 of 2 runs people sent back, as they received them). Add a claim so the judge catches the issues reviewers send back. Then recalibrate the station.',
       blocking: true,
     });
   });
@@ -634,7 +634,7 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
   ]);
 
   const BY_HAND =
-    'Add a claim so the judge catches the issues reviewers send back. Then start a calibration again.';
+    'Add a claim so the judge catches the issues reviewers send back. Then recalibrate the station.';
   const loose = (
     over: Partial<JudgeDraftFacts> = {},
     claim: string | null = CLAIM,
@@ -669,7 +669,7 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
     const said = notSearchableText(LOOSE, null, false, loose());
 
     expect(said.todo).toBe(
-      `The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). People sent back 2 of these 3 runs for “${SPEC.summary}”. Propose the must-hold claim “${CLAIM}” to fail them.`,
+      `The judge approved work reviewers sent back (passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). People sent back 2 of these 3 runs for “${SPEC.summary}”. Propose the must-hold claim “${CLAIM}” to fail them.`,
     );
     expect(said.draft).toEqual({
       sentBack: {
@@ -700,7 +700,7 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
     });
 
     expect(said.todo).toBe(
-      `The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. People sent back 2 of these 3 runs for “${SPEC.summary}”.`,
+      `The judge approved work reviewers sent back (passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. People sent back 2 of these 3 runs for “${SPEC.summary}”.`,
     );
     expect(
       notSearchableText(LOOSE, null, false, loose(), {
@@ -724,7 +724,7 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
     const said = notSearchableText(STRICT, null, true, strict());
 
     expect(said.todo).toBe(
-      'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “The note says how the team will know when it fails.” (failed in 12) may be stricter than the team. Propose limiting it to where the task asks for it.',
+      'The judge rejected work reviewers accepted (12 of 20 replays of unchanged, accepted first runs. At least 70% must pass) — the claim “The note says how the team will know when it fails.” (failed in 12) may be stricter than the team. Propose limiting it to where the task asks for it.',
     );
     expect(said.draft).toMatchObject({
       accepted: {

@@ -90,7 +90,7 @@ export const tooFewSides = ({
   minTasks,
   minSideTasks,
 }: SideCounts): string =>
-  `the replay set of the station has ${tasks} tasks, but too few of their first runs at the station were decided to read a calibration: people accepted ${uncorrected} as the first run left the work and sent back or corrected ${sentBack}; Spotlight reads a side once it has ${minSideTasks} tasks and needs ${minTasks} across both`;
+  `the replay set has ${tasks} tasks. Reviewers accepted ${uncorrected} first runs unchanged and sent back or corrected ${sentBack}. Calibration needs ${minTasks} decisions in total and at least ${minSideTasks} to evaluate a group`;
 
 // A station judged on the handover question reads its claims against runs people sent back, so it calibrates only once it has enough.
 export const NEEDS_SENT_BACK =
@@ -106,7 +106,7 @@ export const sentBackLackSaid = (sentBack: number, needed: number): string =>
   `Calibration needs ${needed} runs people sent back; this station has ${sentBack}.`;
 
 export const MORE_DECIDED =
-  'let more tasks be decided at this station on their first run, accepted or sent back';
+  'Review more first runs at this station and accept them or send them back';
 
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
@@ -132,7 +132,7 @@ const listed = (kind: string, claims: readonly string[]): string | null => {
 
 // The judge fails replays of work people accepted: its comparison with the accepted run fails some, and the claims it failed most may ask more than the team does; a must-hold one fails a run on its own.
 export const judgeStricterThanTeam = (warning: OffLive): string => {
-  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
+  const said = `the judge rejected work reviewers accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of unchanged, accepted first runs. At least ${percent(warning.minSuccess)} must pass)`;
   const named = (mustHold: boolean): readonly string[] =>
     warning.missedClaims
       .filter((each) => each.mustHold === mustHold)
@@ -179,7 +179,7 @@ export const sentBackScoredOf = (
 export const judgeLooserThanTeam = (warning: OffLive): string =>
   refusedOnSentBackSeen(warning)
     ? `the judge passed every sent-back task it saw (${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)})`
-    : `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+    : `the judge approved work reviewers sent back (passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
 
 const tasksCount = (count: number): string =>
   count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;
@@ -204,8 +204,8 @@ export const oneSidedReading = (
   }
 
   return sidesRead[0] === 'accepted'
-    ? `the reading decided on the accepted side alone: ${tasksCount(sentBackTasks)} had a first run people sent back or corrected, and a side needs ${minSideTasks}`
-    : `the reading decided on the sent-back side alone: people accepted ${tasksCount(uncorrectedTasks)} as their first run left the work, and a side needs ${minSideTasks}`;
+    ? `calibration used only accepted tasks because ${tasksCount(sentBackTasks)} had a first run sent back or corrected. The minimum per group is ${minSideTasks}`
+    : `calibration used only returned tasks because reviewers accepted ${tasksCount(uncorrectedTasks)} without changes on the first run. The minimum per group is ${minSideTasks}`;
 };
 
 // The figures that fell short, then the others.
@@ -357,19 +357,19 @@ const BORDERLINE_NEXT = {
 const unreachedText = (unreachedRuns = 0): string | null =>
   unreachedRuns === 0
     ? null
-    : `${unreachedRuns} of its replays never reached the agent, so the reading leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
+    : `${unreachedRuns} of its replays never reached the agent, so calibration leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
 
 // First runs a reading left out because people sent them back only for a conflict with their base, which no replay meets (R11-P3-47).
 const conflictOnlyText = (conflictOnlyRuns = 0): string | null =>
   conflictOnlyRuns === 0
     ? null
-    : `${conflictOnlyRuns === 1 ? '1 run was' : `${conflictOnlyRuns} runs were`} sent back only for a conflict with the base, which no replay meets, so the reading leaves ${conflictOnlyRuns === 1 ? 'it' : 'them'} out.`;
+    : `${conflictOnlyRuns === 1 ? '1 run was' : `${conflictOnlyRuns} runs were`} sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves ${conflictOnlyRuns === 1 ? 'it' : 'them'} out.`;
 
-// First runs a reading left out because their work came back with nothing faulting their own change, such as checks that failed (R11-P3-49).
+// First runs a reading left out because their work came back for reasons unrelated to their own change, such as checks that failed (R11-P3-49).
 const unattributedText = (unattributedRuns = 0): string | null =>
   unattributedRuns === 0
     ? null
-    : `${unattributedRuns === 1 ? '1 run came' : `${unattributedRuns} runs came`} back with nothing faulting ${unattributedRuns === 1 ? 'its' : 'their'} own change, so the reading leaves ${unattributedRuns === 1 ? 'it' : 'them'} out.`;
+    : `${unattributedRuns === 1 ? '1 run came' : `${unattributedRuns} runs came`} back for reasons unrelated to ${unattributedRuns === 1 ? 'its' : 'their'} change, so calibration leaves ${unattributedRuns === 1 ? 'it' : 'them'} out.`;
 
 // What a reading left out of its sides, one sentence each.
 export const leftOutText = (reading: {

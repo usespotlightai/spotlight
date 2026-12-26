@@ -140,14 +140,14 @@ const offLiveWords = (
     reason:
       reason.shortfalls.length === 1 && refusedOnSentBackSeen(reason)
         ? 'The judge passed every sent-back task it saw.'
-        : 'Replays of the live config don’t track live runs.',
+        : 'Replay results differ from live runs.',
     todo: [
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),
       ...leftOutText(reason),
       ...(proposalWaits || byHand.length === 0
         ? []
-        : [`${offLiveFixes(byHand)}. Then start a calibration again.`]),
+        : [`${offLiveFixes(byHand)}. Then recalibrate the station.`]),
     ].join(' '),
     ...(draft ? { draft: judgeDraftText(draft) } : {}),
   };
@@ -169,8 +169,8 @@ const retryWords = ({
       ? `Runs cost ${money(stop.measured)}, not ${money(stop.planned)}; calibrating needs ${money(needed)}.`
       : `The calibration stopped at its ${money(stop.ceiling)} limit before it read enough tasks.`,
   todo: retryCeiling
-    ? `Please calibrate again for about ${money(retryCeiling)}.`
-    : `Please raise the replay_check ceiling to about ${money(needed)}.`,
+    ? `Run calibration again. Estimated cost: ${money(retryCeiling)}.`
+    : `Raise the replay_check ceiling to about ${money(needed)}.`,
   ...(retryCeiling ? { retryCeiling } : {}),
 });
 
@@ -214,7 +214,7 @@ const uncalibratedWords = (
   }
   if (lack === 'sides') {
     return {
-      reason: 'Too few first runs at the station were decided to calibrate.',
+      reason: 'Calibration needs more reviews of first runs.',
       todo: `${sentence(
         tooFewSides({
           tasks,
@@ -223,9 +223,9 @@ const uncalibratedWords = (
           minTasks,
           minSideTasks,
         }),
-      )} Please ${MORE_DECIDED}. ${
+      )} ${MORE_DECIDED}. ${
         measured
-          ? 'Then start a calibration of the station.'
+          ? 'Then calibrate the station.'
           : 'The next search then calibrates the station by itself.'
       }`,
     };
@@ -237,7 +237,7 @@ const uncalibratedWords = (
       todo: [
         `The replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back.`,
         ...leftOutText(reason),
-        'Please start a calibration of the station.',
+        'Calibrate the station.',
       ].join(' '),
     };
   }
@@ -247,7 +247,7 @@ const uncalibratedWords = (
 
   return {
     reason: 'Too few tasks were replayed twice to calibrate.',
-    todo: `Tasks replayed twice: ${pairedTasks} of ${minTasks} needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.`,
+    todo: `Tasks replayed twice: ${pairedTasks} of ${minTasks} needed. Calibrate the station or raise the ceiling in the line’s replay_check block.`,
   };
 };
 
@@ -306,20 +306,20 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
 
   if (leftOut === 0) {
     return {
-      reason: 'The station has no accepted runs to replay.',
-      todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+      reason: 'No accepted runs to replay.',
+      todo: 'Review the work at this station. Only accepted tasks are eligible for replay.',
     };
   }
 
   return {
-    reason: 'The station has no runs Spotlight can replay.',
+    reason: 'No runs at this station qualify for replay.',
     todo: [
       ...reason.leftOut.map(
         (each, index) =>
           `${each.runs}${index === 0 ? ` of ${reason.recentRuns}` : ''} ${index === 0 ? runsOf(reason.recentRuns) : runsOf(each.runs)}: ${clauseOf(each.reason)}`,
       ),
       ...(leftOut < reason.recentRuns
-        ? ['Please accept work done at this station.']
+        ? ['Review and accept eligible work at this station.']
         : []),
     ].join(' '),
   };
@@ -336,7 +336,7 @@ const wordsOf = (
     case 'searches-off':
       return {
         reason: 'Searches are off for this station.',
-        todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
+        todo: 'Turn on search for this line or station to compare configurations.',
       };
     case 'no-judge':
       return {
@@ -346,7 +346,7 @@ const wordsOf = (
     case 'no-replay-check':
       return {
         reason: 'The line has no replay_check block.',
-        todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+        todo: 'Add a replay_check block to the line to set the budget for calibration.',
       };
     case 'no-runs-to-replay':
       return noRunsWords(reason);

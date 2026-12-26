@@ -411,7 +411,7 @@ class Editing {
 
     const computed = {
       ok: false as const,
-      why: `Terraform computes \`${name}\` from \`${existing.sourceText}\`. Please change it by hand.`,
+      why: `Terraform computes \`${name}\` from \`${existing.sourceText}\`. Edit it manually in the Terraform source.`,
     };
     const literalOf = (read: ParsedValue): HclLiteral | undefined =>
       read.kind === 'literal'
@@ -440,7 +440,7 @@ class Editing {
         if (!read.fromModule) {
           return {
             ok: false,
-            why: `\`${name}\` reads \`${existing.sourceText}\`. Terraform resolves this path from its working directory. Please write it as file("\${path.module}/${read.path}") or change it by hand.`,
+            why: `\`${name}\` reads \`${existing.sourceText}\`. Terraform resolves this path from its working directory. Use file("\${path.module}/${read.path}") or edit the file manually.`,
           };
         }
 
@@ -702,7 +702,7 @@ class Editing {
       if (existing.read.kind === 'file' && typeof field.desired === 'string') {
         fail(
           'edit-failed',
-          `\`${field.name}\` reads \`${existing.sourceText}\`. Spotlight writes only the ${this.blockType} block's own files. Please change it by hand.`,
+          `\`${field.name}\` reads \`${existing.sourceText}\`. Spotlight writes only the ${this.blockType} block's own files. Edit it manually in the Terraform source.`,
           {
             attribute: field.name,
             expression: existing.sourceText,
@@ -848,7 +848,7 @@ class Editing {
       if (!existing || existing.read.kind !== 'literal') {
         return fail(
           'edit-failed',
-          `\`${path}\` is not a plain value in the file. Spotlight changes only plain values. Please change it by hand.`,
+          `\`${path}\` is an expression. Spotlight can only update literal values. Edit it manually in the Terraform source.`,
           {
             attribute: path,
             expression: existing?.sourceText ?? null,
@@ -900,7 +900,7 @@ class Editing {
 
       return fail(
         'edit-failed',
-        `The \`${guarded.type}\` block is written on one line, so Spotlight cannot add \`${inserted.map((each) => each.name).join('`, `')}\` to it. Please change it by hand.`,
+        `The \`${guarded.type}\` block is written on one line, so Spotlight cannot add \`${inserted.map((each) => each.name).join('`, `')}\` to it. Edit it manually in the Terraform source.`,
         { attribute: `${guarded.type}.${firstOf(inserted)?.name ?? ''}` },
       );
     }
@@ -921,7 +921,7 @@ class Editing {
       if (error instanceof HclSyntaxError) {
         fail(
           'edit-failed',
-          `Spotlight's edit of the file ${error.message}. Please change the file by hand.`,
+          `Spotlight's edit of the file ${error.message}. Edit the Terraform file manually.`,
         );
       }
       throw error;
@@ -949,7 +949,7 @@ class Editing {
       if (!read.ok || !same(read.value, field.desired)) {
         fail(
           'edit-failed',
-          `Spotlight's edit of \`${field.name}\` reads back with a different value. Please change it by hand.`,
+          `Spotlight's edit of \`${field.name}\` reads back with a different value. Edit it manually in the Terraform source.`,
           { attribute: field.name, wanted: field.desired },
         );
       }
@@ -971,7 +971,7 @@ class Editing {
       if (!read?.ok || !same(read.value, change.desired)) {
         fail(
           'edit-failed',
-          `Spotlight's edit of \`${attribute}\` reads back with a different value. Please change it by hand.`,
+          `Spotlight's edit of \`${attribute}\` reads back with a different value. Edit it manually in the Terraform source.`,
           { attribute, wanted: change.desired },
         );
       }

@@ -201,10 +201,10 @@ const replayUncalibrated = (
       ? 'then start a calibration of the station'
       : 'once enough are, the next search calibrates the station by itself';
 
-    return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: ${tooFewSides(sidesOf(warning))}. Please ${MORE_DECIDED}; ${then}.`;
+    return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: ${tooFewSides(sidesOf(warning))}. ${MORE_DECIDED}; ${then}.`;
   }
   if (lack === 'reading-sides') {
-    return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the last calibration read too few first runs on either side, and the replay set now has ${warning.uncorrectedTasks} people accepted as they were and ${warning.sentBackTasks} they sent back or corrected. Please start a calibration of the station.`;
+    return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the last calibration read too few first runs on either side, and the replay set now has ${warning.uncorrectedTasks} people accepted as they were and ${warning.sentBackTasks} they sent back or corrected. Calibrate the station.`;
   }
   if (lack === 'paired') {
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
@@ -235,13 +235,13 @@ const capitalized = (text: string): string =>
 
 const setTooSmall = (split: SplitTasks | null | undefined): string => {
   if (!split) {
-    return `${REASONS['set-too-small']} Please merge or accept more tasks at this station.`;
+    return `${REASONS['set-too-small']} Merge or accept more tasks at this station.`;
   }
 
   const { tasks, outsidePattern } = split;
   const which = outsidePattern ? ' outside the pattern’s own' : '';
 
-  return `The replay set of the station has ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${which} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreMergedOrAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
+  return `The station’s replay set has ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${which} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreMergedOrAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
 };
 
 const money = (amount: {
@@ -264,10 +264,10 @@ const judgingUnpriced = (judging: Money | null): string =>
 const awaitedText = (live: LiveRunsAwaited): string => {
   const ran =
     live.runs === 0
-      ? 'no run of it has ended live yet'
-      : `only ${runsOf(live.runs)} of it ${live.runs === 1 ? 'has' : 'have'} ended live so far`;
+      ? 'no live runs have finished yet'
+      : `only ${runsOf(live.runs)} ${live.runs === 1 ? 'has' : 'have'} finished so far`;
 
-  return `The live config of the station changed, and ${ran}. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for ${live.needed} of its own before it calibrates the station.`;
+  return `The station’s live configuration changed and ${ran}. Spotlight needs ${live.needed} completed runs with this configuration to estimate replay costs before calibration.`;
 };
 
 const awaitingLiveRuns = (live: LiveRunsAwaited | null | undefined): string =>
@@ -358,7 +358,7 @@ const ceilingTooLow = (
 
 // Why a calibration started by hand does not start: its set has no runs yet.
 export const CALIBRATION_HAS_NO_RUNS =
-  'The replay set of the station has no runs yet.';
+  'The station’s replay set has no runs yet.';
 
 // Why a calibration started by hand does not start: a search of the station is running.
 export const CALIBRATION_SEARCHING =
@@ -383,8 +383,8 @@ export const calibrationStartRefusal = (
       return `${NEEDS_SENT_BACK} ${sentBackNeeded(refusal.sentBack, refusal.minSideTasks)}`;
     case 'too-few-tasks':
       return refusal.tasks >= refusal.minTasks
-        ? `${capitalized(tooFewSides({ ...refusal }))}. Please ${MORE_DECIDED}, then start the calibration again.`
-        : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreMergedOrAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
+        ? `${capitalized(tooFewSides({ ...refusal }))}. ${MORE_DECIDED}, then start the calibration again.`
+        : `The station’s replay set has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreMergedOrAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Restart calibration when those runs finish.`;
     case 'ceiling-too-low':
@@ -512,7 +512,7 @@ const REASONS: Readonly<
   'pull-request-open':
     'A config pull request for the station is open. A person must merge or close it first.',
   'no-agent': advised('no-agent'),
-  'set-too-small': `The replay set of the station has too few tasks to measure a change. Spotlight needs at least ${FEWEST_SEARCH_TASKS}.`,
+  'set-too-small': `The station’s replay set has too few tasks to measure a change. Spotlight needs at least ${FEWEST_SEARCH_TASKS}.`,
   'no-fresh-held-out':
     'Too few tasks of the replay set can be held out: never those an earlier gate for the pattern used, nor its own unless it is on nearly every task.',
   'ceiling-too-low': advised('ceiling-too-low'),

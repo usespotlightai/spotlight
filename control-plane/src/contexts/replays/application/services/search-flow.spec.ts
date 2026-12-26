@@ -883,7 +883,7 @@ describe('a stalled search looking into why', () => {
       stationId: STATION.stationId,
       about: `stalled ${theSearch().id.value}`,
       headline:
-        'The search of the Build station stalled on causes outside the config',
+        'Issues outside the configuration blocked the search for the Build station',
       points: [
         '“Drain the queue”: the cause is the judge. Loosen the claims. Update the judge’s claims.',
         `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Fix the run’s environment.`,

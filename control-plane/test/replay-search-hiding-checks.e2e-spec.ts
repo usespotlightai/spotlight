@@ -167,8 +167,7 @@ describe('a search checking its candidates for changes that hide the failure', (
     );
 
     expect(advised).toMatchObject({
-      headline:
-        'A candidate for the Build station needs a person before it becomes a config change',
+      headline: 'Review the proposed configuration for the Build station',
       points: [
         expect.stringMatching(
           /^Candidate quiet: Its replays show 0% of steps failing against \d+% of steps failing for the live config, on the same \d+ tasks, while it succeeds no more often\./,

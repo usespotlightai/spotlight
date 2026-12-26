@@ -625,7 +625,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'set-too-small',
       reason: expect.stringContaining(
-        'The replay set of the station has 4 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 1 more task at this station.',
+        'The station’s replay set has 4 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 1 more task at this station.',
       ) as unknown,
     });
 

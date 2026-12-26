@@ -4,7 +4,7 @@ import "usespotlight.ai/data-plane/help"
 
 var loginHelp = help.Command{
 	Path:    "login",
-	Summary: "Sign in to Spotlight in the browser.",
+	Summary: "Sign in to Spotlight in your browser.",
 	Usage:   []string{"spotlight login [--url <address>] [--no-browser]"},
 	Flags: []help.Flag{
 		{Name: "url", Value: "<address>", Usage: "Spotlight URL. Defaults to " + urlVar + ", then your only saved account, then " + defaultAddress + "."},

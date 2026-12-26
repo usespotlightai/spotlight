@@ -51,3 +51,13 @@ In these examples, a middle dot separates pieces of UI. An arrow shows a change 
 - Keep placeholders, rich text tags, and plural forms intact when editing. Use i18next plural rules with count. Check zero, one, and multiple items, long names, and missing optional values.
 - Read the rendered message alongside its heading, icon, and controls. Remove repetition. Check how it sounds aloud and whether it fits on a narrow screen.
 - Verify the behavior behind each label. Preserve permission boundaries, side effects, timing, uncertainty, and recovery steps. If a shorter version loses a detail someone needs, keep the detail.
+
+## Beyond the app
+
+- **CLI and API help** — Start command summaries with a verb. Show the exact flag, field or command needed. Say when a command can delete data, what it waits for and how to check the outcome.
+- **Configuration errors** — Identify the setting and the constraint. Give a valid example where it helps. Distinguish changes Spotlight can apply from edits the reader must make in the source file.
+- **Email and push** — Lead with the event and the task or workspace it affects. Make the subject useful on its own. Put deadlines and who can act in the body. Keep private details out of lock screen previews.
+- **Chat** — Explain who can reply and where to continue. Match the names people see in the destination app.
+- **Replays** — Say what blocked the search, then give the observed count, required threshold and next step. Distinguish missing evidence from a failed check.
+
+Keep machine-readable fields, exit codes and command names stable. Before changing an error message, check whether a client parses it. Prefer stable identifiers for new integrations and test compatibility with older clients.

@@ -174,7 +174,7 @@ describe('a search for a better station config, when it stalls or loses its stat
       teamId: team.teamId.value,
       form: 'advice',
       headline:
-        'The search of the Build station stalled on causes outside the config',
+        'Issues outside the configuration blocked the search for the Build station',
       link: `lines/${DELIVERY}/stations/${BUILD}`,
       linkLabel: 'Open the station',
       externalLink: null,

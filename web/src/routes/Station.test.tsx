@@ -554,7 +554,7 @@ const TOO_FEW_PAIRED = {
   blocking: true,
   severity: 'warning',
   reason: 'Too few tasks were replayed twice to calibrate.',
-  todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
+  todo: 'Tasks replayed twice: 3 of 10 needed. Calibrate the station.',
 };
 
 const CALIBRATION_PLAN = {
@@ -1150,7 +1150,7 @@ describe('Station', () => {
           blocking: true,
           severity: 'warning',
           reason: 'The line has no replay_check block.',
-          todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+          todo: 'Add a replay_check block to the line to set the budget for calibration.',
         },
       ]);
 
@@ -1309,8 +1309,8 @@ describe('Station', () => {
           kind: 'no-runs-to-replay',
           blocking: true,
           severity: 'info',
-          reason: 'The station has no accepted runs to replay.',
-          todo: 'Please accept work done at this station.',
+          reason: 'No accepted runs to replay.',
+          todo: 'Review and accept eligible work at this station.',
         },
       ]);
 
@@ -1318,9 +1318,7 @@ describe('Station', () => {
 
       const attention = sectionTitled('What needs attention');
       expect(attention).toHaveTextContent('All signals are healthy');
-      expect(attention).toHaveTextContent(
-        'The station has no accepted runs to replay.',
-      );
+      expect(attention).toHaveTextContent('No accepted runs to replay.');
     });
 
     it('keeps the shape of the activity while its config search status loads, and says nothing about health', () => {

@@ -28,25 +28,26 @@ fail() {
   exit 1
 }
 
-command -v jq >/dev/null 2>&1 || fail "the pando working copy hook needs jq on this host"
-command -v pando >/dev/null 2>&1 || fail "the pando working copy hook needs pando on this host's PATH"
-command -v docker >/dev/null 2>&1 || fail "the pando working copy hook needs docker on this host's PATH"
+command -v jq >/dev/null 2>&1 || fail "Install jq on this host to use the Pando working copy hook."
+command -v pando >/dev/null 2>&1 || fail "Add pando to PATH on this host."
+command -v docker >/dev/null 2>&1 || fail "Add docker to PATH on this host."
 
 request=$(cat)
 field() { printf '%s' "$request" | jq -r --arg key "$1" '.[$key] // empty'; }
 
 store=$(field store)
-[ -n "$store" ] || fail "the request names no store"
+[ -n "$store" ] || fail "Specify a store in the request."
 
 volume_of() { printf 'spotlight-%s' "$1"; }
 
 # Pando prints its JSON events on stdout, and repeats an error on stderr as "Error: <message>".
+# Prefer stable checkpoint identifiers. Older daemons only provide the message.
 # The error event is the reason; the stderr line is a last resort, for an argument error or a crash with no event.
 pando_json() {
   out=$(pando --json "$@" 2>&1)
   status=$?
   if [ "$status" -ne 0 ]; then
-    message=$(printf '%s\n' "$out" | jq -rR 'fromjson? | select(.event? == "error") | .message' 2>/dev/null | tail -n 1)
+    message=$(printf '%s\n' "$out" | jq -rR 'fromjson? | select(.event? == "error") | if .reason == "checkpoint-exists" then "[pando:checkpoint-exists] " + .message else .message end' 2>/dev/null | tail -n 1)
     [ -n "$message" ] || message=$(printf '%s\n' "$out" | grep -v '^{' | sed 's/^Error: //' | tail -n 1)
     printf '%s' "${message:-pando $1 $2 exited with status $status}"
     return "$status"
@@ -67,7 +68,7 @@ reachable() {
     unlisted=$(checkpoints) && return 0
     ;;
   esac
-  fail "pando could not list the checkpoints of the store $store: $unlisted"
+  fail "Couldn’t list checkpoints in store $store: $unlisted"
 }
 
 create() {
@@ -80,14 +81,14 @@ exists() {
   case "$inspected" in
   *[Nn]o\ such\ volume*) return 1 ;;
   esac
-  fail "docker cannot inspect the volume $1: $inspected"
+  fail "Docker couldn’t inspect volume $1: $inspected"
 }
 
 release() {
   deadline=$(($(date +%s) + $2))
   while exists "$1"; do
     removed=$(docker volume rm "$1" 2>&1) && return 0
-    [ "$(date +%s)" -lt "$deadline" ] || fail "remove the volume $1: $removed"
+    [ "$(date +%s)" -lt "$deadline" ] || fail "Couldn’t remove volume $1: $removed"
     sleep 2
   done
 }
@@ -97,12 +98,12 @@ release() {
 restore() {
   made=$(create -o checkpoint="$from") && return 0
   case "$made" in
-  *"no checkpoint $from") return 1 ;;
+  *"[pando:checkpoint-not-found]"* | *"no checkpoint $from") return 1 ;;
   esac
   release "$volume" 0
   sleep 2
   made=$(create -o checkpoint="$from") && return 0
-  unrestored="; the snapshot $from did not open: $made"
+  unrestored=" Couldn’t open snapshot $from: $made"
   release "$volume" 0
   return 1
 }
@@ -115,7 +116,7 @@ check)
 
 open)
   name=$(field name)
-  [ -n "$name" ] || fail "the request names no working copy"
+  [ -n "$name" ] || fail "Specify a working copy in the request."
   volume=$(volume_of "$name")
   from=$(field from)
   base=$(field base)
@@ -131,12 +132,12 @@ open)
   if [ -n "$base" ]; then
     if ! made=$(create -o checkpoint="$base"); then
       case "$made" in
-      *"no checkpoint $base") fail "the store $store holds no checkpoint $base, the base the pool or trust names$unrestored" ;;
+      *"[pando:checkpoint-not-found]"* | *"no checkpoint $base") fail "Base checkpoint $base not found in store $store. Check the pool or trust configuration.$unrestored" ;;
       esac
-      fail "open $volume from $base: $made$unrestored"
+      fail "Couldn’t open $volume from $base: $made$unrestored"
     fi
   else
-    made=$(create -o size="$size") || fail "open $volume: $made"
+    made=$(create -o size="$size") || fail "Couldn’t open $volume: $made"
   fi
   jq -cn --arg volume "$volume" '{volume: $volume, restored: false}'
   ;;
@@ -144,7 +145,7 @@ open)
 snapshot)
   name=$(field name)
   snapshot=$(field snapshot)
-  [ -n "$name" ] && [ -n "$snapshot" ] || fail "the request names no working copy or no snapshot"
+  [ -n "$name" ] && [ -n "$snapshot" ] || fail "Specify both a working copy and a snapshot."
   # Pando refuses a name the store already holds, and changes nothing.
   # While the device is held, such a name may answer in-use first; snapshot names are unique, so that is rare.
   # Right after a sandbox goes, its mount can hold the device for a moment, and pando cannot detach the volume yet.
@@ -157,29 +158,29 @@ snapshot)
       continue
     fi
     case "$made" in
-    *"checkpoint $snapshot already exists") fail "the store $store already holds the checkpoint $snapshot" ;;
+    "[pando:checkpoint-exists] "* | *"checkpoint $snapshot already exists") fail "Checkpoint $snapshot already exists in store $store." ;;
     esac
-    fail "checkpoint $snapshot: $made"
+    fail "Couldn’t create checkpoint $snapshot: $made"
   done
   echo '{}'
   ;;
 
 close)
   name=$(field name)
-  [ -n "$name" ] || fail "the request names no working copy"
+  [ -n "$name" ] || fail "Specify a working copy in the request."
   release "$(volume_of "$name")" "$wait"
   echo '{}'
   ;;
 
 remove)
   snapshot=$(field snapshot)
-  [ -n "$snapshot" ] || fail "the request names no snapshot"
+  [ -n "$snapshot" ] || fail "Specify a snapshot in the request."
   # Pando deletes a checkpoint the store does not hold without complaint.
-  deleted=$(pando_json volume delete-checkpoint --store "$store" "$snapshot") || fail "delete $snapshot: $deleted"
+  deleted=$(pando_json volume delete-checkpoint --store "$store" "$snapshot") || fail "Couldn’t delete checkpoint $snapshot: $deleted"
   echo '{}'
   ;;
 
 *)
-  fail "no such event: ${1:-none}"
+  fail "Unknown working copy event: ${1:-none}"
   ;;
 esac

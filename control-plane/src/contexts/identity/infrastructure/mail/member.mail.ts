@@ -9,15 +9,14 @@ import type { MailTransport } from '@identity/infrastructure/mail/mail.transport
 import { publicUrlOf } from '@platform/config/env';
 import type { Env } from '@platform/config/env.schema';
 
-const FOOTNOTE =
-  'If you think this is a mistake, ask an admin of the workspace.';
+const FOOTNOTE = 'If this looks wrong, contact a workspace admin.';
 
 const subjectOf = (kind: MemberMailKind, workspaceName: string): string => {
   switch (kind) {
     case 'suspended':
       return `Your access to ${workspaceName} on Spotlight is suspended`;
     case 'unsuspended':
-      return `Your access to ${workspaceName} on Spotlight is back`;
+      return `Your access to ${workspaceName} on Spotlight has been restored`;
     case 'left':
       return `You left ${workspaceName} on Spotlight`;
   }
@@ -30,7 +29,7 @@ const detailOf = (mail: MemberMailToSend): string => {
     case 'unsuspended':
       return `${mail.by ?? 'An admin'} restored your access. You can sign in to the workspace again.`;
     case 'left':
-      return 'You left the workspace. Your work stays in the workspace, and an admin can restore your access.';
+      return 'Your work stays in the workspace. An admin can restore your access.';
   }
 };
 

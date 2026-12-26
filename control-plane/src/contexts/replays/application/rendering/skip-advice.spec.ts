@@ -53,7 +53,7 @@ describe('calibrationCaveatText', () => {
         maxDiscordance: 0.2,
       }),
     ).toMatch(
-      / 2 of its replays never reached the agent, so the reading leaves them out\.$/,
+      / 2 of its replays never reached the agent, so calibration leaves them out\.$/,
     );
   });
 
@@ -69,15 +69,15 @@ describe('calibrationCaveatText', () => {
       });
 
     expect(caveat(4)).toMatch(
-      / 4 runs were sent back only for a conflict with the base, which no replay meets, so the reading leaves them out\.$/,
+      / 4 runs were sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves them out\.$/,
     );
     expect(caveat(1)).toMatch(
-      / 1 run was sent back only for a conflict with the base, which no replay meets, so the reading leaves it out\.$/,
+      / 1 run was sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves it out\.$/,
     );
     expect(caveat(0)).not.toMatch(/conflict/);
   });
 
-  it('says in one sentence how many runs it left out as coming back with nothing faulting their own change (R11-P3-49)', () => {
+  it('says in one sentence how many runs it left out as coming back for reasons unrelated to their own change (R11-P3-49)', () => {
     const caveat = (unattributedRuns: number) =>
       calibrationCaveatText({
         kind: 'replay-borderline',
@@ -89,10 +89,10 @@ describe('calibrationCaveatText', () => {
       });
 
     expect(caveat(3)).toMatch(
-      / 3 runs came back with nothing faulting their own change, so the reading leaves them out\.$/,
+      / 3 runs came back for reasons unrelated to their change, so calibration leaves them out\.$/,
     );
     expect(caveat(1)).toMatch(
-      / 1 run came back with nothing faulting its own change, so the reading leaves it out\.$/,
+      / 1 run came back for reasons unrelated to its change, so calibration leaves it out\.$/,
     );
     expect(caveat(0)).not.toMatch(/faulting/);
   });

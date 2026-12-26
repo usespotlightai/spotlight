@@ -601,8 +601,7 @@ describe('NoticeSearchResults', () => {
     expect(advised).toMatchObject([
       {
         about: `needs a person ${search.id.value}`,
-        headline:
-          'A candidate for the Build station needs a person before it becomes a config change',
+        headline: 'Review the proposed configuration for the Build station',
         points: [flag, expect.stringContaining('yourself')],
       },
     ]);

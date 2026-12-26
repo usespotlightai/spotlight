@@ -33,7 +33,7 @@ vi.mock('@/hooks/api/useCalibration', () => ({
 const UNCALIBRATED: NotSearchableResponseDto = {
   kind: 'replay-uncalibrated',
   reason: 'Too few tasks were replayed twice to calibrate.',
-  todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
+  todo: 'Tasks replayed twice: 3 of 10 needed. Calibrate the station.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
@@ -43,7 +43,7 @@ const UNCALIBRATED: NotSearchableResponseDto = {
 const SEARCHES_OFF: NotSearchableResponseDto = {
   kind: 'searches-off',
   reason: 'Searches are off for this station.',
-  todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
+  todo: 'Turn on search for this line or station to compare configurations.',
   blocking: true,
   severity: 'info',
   retryCeiling: null,
@@ -52,8 +52,8 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
 
 const NO_RUNS: NotSearchableResponseDto = {
   kind: 'no-runs-to-replay',
-  reason: 'The station has no accepted runs to replay.',
-  todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+  reason: 'No accepted runs to replay.',
+  todo: 'Review the work at this station. Only accepted tasks are eligible for replay.',
   blocking: true,
   severity: 'info',
   retryCeiling: null,
@@ -63,7 +63,7 @@ const NO_RUNS: NotSearchableResponseDto = {
 const NO_REPLAY_CHECK: NotSearchableResponseDto = {
   kind: 'no-replay-check',
   reason: 'The line has no replay_check block.',
-  todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+  todo: 'Add a replay_check block to the line to set the budget for calibration.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
@@ -73,7 +73,7 @@ const NO_REPLAY_CHECK: NotSearchableResponseDto = {
 const NO_JUDGE: NotSearchableResponseDto = {
   kind: 'no-judge',
   reason: 'The station has no judge.',
-  todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+  todo: 'Searches can only compare replays with the accepted change. Add a judge block that defines what a successful run should do.',
   blocking: false,
   severity: 'info',
   retryCeiling: null,
@@ -396,7 +396,7 @@ describe('StationSearchability', () => {
         {
           ...UNCALIBRATED,
           reason: 'The calibration stopped at its 9.26 USD ceiling.',
-          todo: 'Tasks replayed twice: 7 of 10 needed. Please calibrate again for about 22.00 USD.',
+          todo: 'Tasks replayed twice: 7 of 10 needed. Run calibration again. Estimated cost: 22.00 USD.',
           retryCeiling: { amount: 22, currency: 'USD' },
         },
       ]),
@@ -494,7 +494,7 @@ describe('StationSearchability', () => {
 
     const OFF_LIVE: NotSearchableResponseDto = {
       kind: 'replay-off-live',
-      reason: 'Replays of the live config don’t track live runs.',
+      reason: 'Replay results differ from live runs.',
       todo: 'The judge passes 15 of 27 runs people sent back. People sent 9 of the 15 runs it passed back for api-spec-not-updated. Propose the must-hold claim “The change updates openapi.yaml.” to fail them.',
       blocking: true,
       severity: 'warning',
