@@ -38,6 +38,7 @@ import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import {
   roomIn,
@@ -287,12 +288,20 @@ const pulling = (
     checks,
     clock,
     partial<ClaimGate>({ mayStart: mayStart }),
-    new ClaimsTaken(runs, checks, partial<RunnersPort>(runners), clock, {
-      debug: () => {},
-      info: () => {},
-      warn: () => {},
-      error: () => {},
-    }),
+    new ClaimsTaken(
+      runs,
+      checks,
+      partial<RunnersPort>(runners),
+      clock,
+      {
+        debug: () => {},
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+      },
+      partial<RunGrantsPort>({ handedBack: async () => {} }),
+      { inTransaction: (work) => work() },
+    ),
     new LongPoll(clock, telemetryInMemory(), signals),
     sandboxes,
     { hosts: () => ['archives.example.com'] },

@@ -167,7 +167,7 @@ export class ConnectionRefresh {
       );
     } catch (error) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshReleased(),
+        current.refreshReleasedBy(claimed),
       );
       throw error;
     }
@@ -186,7 +186,7 @@ export class ConnectionRefresh {
       (result.kind === 'moved-token-url' && over)
     ) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshFailed(at),
+        current.refreshFailedFor(claimed, at),
       );
     }
 
@@ -196,7 +196,7 @@ export class ConnectionRefresh {
       (result.kind === 'moved-token-url' && !over)
     ) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshReleased(),
+        current.refreshReleasedBy(claimed),
       );
     }
 
@@ -208,11 +208,26 @@ export class ConnectionRefresh {
     used: AccessToken,
     change: (current: IntegrationConnection) => IntegrationConnection,
   ): Promise<void> {
-    let current: IntegrationConnection | null = claimed;
+    for (let attempt = 1; ; attempt++) {
+      // Read again also the first time, as another server can have written it since it was claimed.
+      const current = await this.connections.of(
+        claimed.teamId,
+        claimed.integration,
+        claimed.owner,
+      );
 
-    for (let attempt = 1; current; attempt++) {
+      if (!current?.refreshesWith(used)) {
+        return;
+      }
+
+      const changed = change(current);
+
+      if (changed === current) {
+        return;
+      }
+
       try {
-        await this.connections.save(change(current));
+        await this.connections.save(changed);
         return;
       } catch (error) {
         if (
@@ -222,14 +237,6 @@ export class ConnectionRefresh {
           throw error;
         }
       }
-
-      const reloaded = await this.connections.of(
-        claimed.teamId,
-        claimed.integration,
-        claimed.owner,
-      );
-
-      current = reloaded?.refreshesWith(used) ? reloaded : null;
     }
   }
 }
