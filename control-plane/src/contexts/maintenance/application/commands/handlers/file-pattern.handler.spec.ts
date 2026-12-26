@@ -3,6 +3,7 @@ import {
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
+import type { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import type {
   PatternFiling,
   TaskEdit,
@@ -16,7 +17,10 @@ import { describe, expect, it } from 'vitest';
 
 const PATTERN = aSurfacedPattern('pattern_1', new Date('2026-12-04T12:00:00Z'));
 
-const filingWith = (refusal: Error | null = null) => {
+const filingWith = (
+  refusal: Error | null = null,
+  mayFile: (teamId: string, person: string) => boolean = () => true,
+) => {
   const asked: unknown[] = [];
   const seen: unknown[] = [];
   const handler = new FilePatternHandler(
@@ -45,6 +49,9 @@ const filingWith = (refusal: Error | null = null) => {
 
         return PATTERN;
       },
+    }),
+    partial<MaintenanceAccess>({
+      mayFile: async (teamId, person) => mayFile(teamId.value, person.value),
     }),
   );
 
@@ -93,5 +100,20 @@ describe('filing a pattern a person chose', () => {
       message:
         'The pattern cannot be filed: its cause is in the station config.',
     });
+  });
+
+  it('files nothing for a person who sees the pattern but is not on its team, and says who can', async () => {
+    const team = PATTERN.teamId.value;
+    const { handler, asked } = filingWith(
+      null,
+      (teamId, person) => !(teamId === team && person === 'user_1'),
+    );
+
+    await expect(handler.execute(command())).rejects.toMatchObject({
+      kind: 'not-allowed',
+      message:
+        'Only members of the team and workspace admins can file its patterns.',
+    });
+    expect(asked).toEqual([]);
   });
 });
