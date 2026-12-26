@@ -630,6 +630,7 @@ const walked = async ({
     groupings,
     kept,
     partial<PatternRepository>({
+      lockLines: async () => {},
       ofLine: async () => [...patterns.values()],
       ofLineLocked: async () => [...patterns.values()],
       withKey: async (_line, _source, key) =>
