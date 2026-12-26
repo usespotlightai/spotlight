@@ -6,6 +6,7 @@ import type { GrantAttachmentUploadCommand } from '@work/application/commands/gr
 import type { AttachmentUploadDto } from '@work/application/dto/attachment.dto';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
+import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 
 export class GrantAttachmentUploadHandler implements CommandHandlerPort<
@@ -33,11 +34,18 @@ export class GrantAttachmentUploadHandler implements CommandHandlerPort<
       }
 
       const file = Attachment.of({
-        id: this.ids.generate(),
+        id: command.id ?? this.ids.generate(),
         name: command.name,
         contentType: command.contentType,
         size: command.size,
       });
+
+      if (
+        command.id !== null &&
+        (await this.files.uploadedByAnother(workspaceId, file.id, uploader))
+      ) {
+        throw new InvalidAttachmentError('id is already taken');
+      }
 
       const grant = await this.files.grant(workspaceId, uploader, file);
 

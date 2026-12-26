@@ -15,6 +15,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -50,7 +51,7 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     );
 
   const claimNext = async (now: Date): Promise<InboundDelivery | null> => {
-    const next = firstOf(await deliveries.claimCandidates(now, 20));
+    const next = firstOf(await deliveries.claimCandidates(now, 20, []));
     const found = next ? await deliveries.current(next) : null;
 
     if (!next || !found) {
@@ -79,6 +80,15 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
       .where(eq(schema.inboundDelivery.id, id));
 
     return row;
+  };
+
+  const progressOf = async (id: string) => {
+    const [row] = await db
+      .select({ state: schema.inboundDelivery.state })
+      .from(schema.inboundDelivery)
+      .where(eq(schema.inboundDelivery.id, id));
+
+    return row.state;
   };
 
   beforeAll(async () => {
@@ -214,7 +224,7 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     });
 
     const next = present(
-      (await deliveries.claimCandidates(at(3), 20)).find(
+      (await deliveries.claimCandidates(at(3), 20, [])).find(
         (each) => each.id.value === id,
       ),
     );
@@ -262,9 +272,15 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     }
 
     const now = new Date(start.getTime() + 60_000);
-    const due = await deliveries.claimCandidates(now, 20);
+    const due = await deliveries.claimCandidates(now, 20, []);
 
     expect(due.map((each) => each.id.value)).toEqual(ids);
+    // One of the team and one of nobody.
+    expect(
+      (await deliveries.claimCandidates(now, 3, due.slice(0, 2))).map(
+        (each) => each.id.value,
+      ),
+    ).toEqual(ids.slice(2, 5));
     expect(JSON.stringify(due)).not.toContain('word');
     expect(JSON.stringify(due)).not.toContain('x-github-delivery');
 
@@ -283,6 +299,7 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
         { now: () => now, sleep: async () => {} },
         { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
         telemetryInMemory(),
+        entriesApart(() => now).apart,
       );
 
     const [one, other] = [server(), server()];
@@ -295,6 +312,43 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     expect(read).toHaveLength(ids.length);
     expect(new Set(read)).toEqual(new Set(ids));
   });
+
+  it('reads the deliveries behind one that cannot be read, and leaves that one waiting', async () => {
+    const minuteAgo = new Date(Date.now() - 60_000);
+    const [bad, good] = [randomUUID(), randomUUID()];
+    const arrived = (id: string, body: unknown, when: Date) =>
+      deliveries.add(
+        InboundDelivery.receive(
+          {
+            integration: IntegrationKey.of('github'),
+            to: null,
+            id: InboundDeliveryId.of(id),
+            headers: { 'x-github-delivery': id },
+            body,
+            causeFiringId: null,
+          },
+          when,
+        ),
+      );
+
+    await arrived(bad, {}, minuteAgo);
+    await db
+      .update(schema.inboundDelivery)
+      .set({ workspaceId: '', teamId: 'team_bad', teamKey: 'BAD' })
+      .where(eq(schema.inboundDelivery.id, bad));
+    await arrived(good, {}, new Date(minuteAgo.getTime() + 1));
+
+    try {
+      await app.get(ProcessDueDeliveries).processDue();
+
+      expect(await progressOf(good)).not.toBe('pending');
+      expect(await progressOf(bad)).toBe('pending');
+    } finally {
+      await db
+        .delete(schema.inboundDelivery)
+        .where(eq(schema.inboundDelivery.id, bad));
+    }
+  }, 60_000);
 
   describe('a large signed body', () => {
     const send = (id: string, body: string) =>

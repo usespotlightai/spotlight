@@ -126,7 +126,8 @@
     "chat": "Chat"
   },
   "useAttachments": {
-    "uploadError": "Upload failed"
+    "uploadError": "Upload failed",
+    "missingError": "No longer on this device"
   },
   "useAvatar": {
     "uploadError": "Couldn’t upload avatar.",
@@ -319,7 +320,8 @@
     "error": "Upload failed with status {{status}}."
   },
   "writeQueue": {
-    "loggedOut": "Sign in to edit a task."
+    "loggedOut": "Sign in to edit a task.",
+    "waitingForFilesError": "Can’t save this change. Files from an earlier edit haven’t uploaded yet."
   },
   "stackRepository": {
     "unnamedRepository": "the repository"

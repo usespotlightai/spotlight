@@ -19,6 +19,19 @@ const saved = vi.hoisted(() => new Map<string, unknown>());
 const closed = vi.hoisted(() => vi.fn<(id: string) => void>());
 const added = vi.hoisted(() => vi.fn<(shown: unknown) => string>());
 
+const upload = vi.hoisted(() => vi.fn<(id: string) => Promise<void>>());
+
+vi.mock('@/lib/device-files', () => ({
+  uploadFromDevice: async (ids: readonly string[]) => {
+    await Promise.all(ids.map(async (id) => upload(id)));
+  },
+  filesArrived: async (ids: readonly string[]) => {
+    await Promise.all(ids.map(async (id) => upload(id)));
+    return true;
+  },
+  forgetOnDevice: async () => {},
+  watchDeviceFiles: () => () => {},
+}));
 vi.mock('@/lib/api', () => api);
 vi.mock('@/lib/toast', () => ({ toast: { add: added, close: closed } }));
 vi.mock('idb-keyval', async (importOriginal) => ({
@@ -63,6 +76,7 @@ beforeEach(() => {
   for (const each of Object.values(api)) {
     each.mockReset().mockResolvedValue({ data: {} });
   }
+  upload.mockReset().mockResolvedValue(undefined);
   added.mockReset().mockReturnValue('toast_1');
   closed.mockReset();
   saved.clear();
@@ -263,5 +277,43 @@ describe('a read mark without a network', () => {
 
     expect(await sentOrKept(new QueryClient(), READ, send)).toBe('direct');
     expect(send).toHaveBeenCalledWith({ headers: { 'Spotlight-User': 'ada' } });
+  });
+});
+
+describe('a message with a file', () => {
+  const FILE = {
+    id: 'file_1',
+    name: 'shot.png',
+    size: 3,
+    contentType: 'image/png',
+  };
+  const WITH_FILE = { ...MESSAGE, attachments: ['file_1'], files: [FILE] };
+
+  it('waits as a whole until the file can go up', async () => {
+    const writes = savedInboxWrites(new QueryClient());
+    upload.mockRejectedValueOnce(failure(null));
+
+    await expect(writes.keep(WITH_FILE, { sentBefore: false })).resolves.toBe(
+      'kept',
+    );
+    expect(api.sendMessage).not.toHaveBeenCalled();
+
+    await writes.flush();
+    expect(upload).toHaveBeenLastCalledWith('file_1');
+    expect(api.sendMessage.mock.calls[0]?.[0].body).toMatchObject({
+      attachments: ['file_1'],
+    });
+  });
+
+  it('uploads the file also when the message is never sent late', async () => {
+    const send = vi.fn(async () => {});
+
+    await sentOrKept(new QueryClient(), null, send, {
+      stillOpen: () => true,
+      message: { body: 'Hold it', files: [FILE] },
+    });
+
+    expect(upload).toHaveBeenCalledWith('file_1');
+    expect(send).toHaveBeenCalledOnce();
   });
 });

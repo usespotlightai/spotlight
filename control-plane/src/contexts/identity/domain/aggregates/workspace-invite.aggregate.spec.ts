@@ -347,6 +347,21 @@ describe('WorkspaceInvite', () => {
     expect(invite?.statusAt(LATER, ACME)).toBe('pending');
   });
 
+  it('sends no second invite to somebody who took theirs up moments ago and is about to be in the workspace', () => {
+    const minutesAgo = (minutes: number) =>
+      stored({
+        stage: {
+          kind: 'accepted',
+          at: new Date(LATER.getTime() - minutes * 60_000),
+          by: ada,
+        },
+      });
+
+    expect(offered(minutesAgo(0)).outcome).toBe('already-a-member');
+    expect(offered(minutesAgo(9)).outcome).toBe('already-a-member');
+    expect(offered(minutesAgo(10)).outcome).toBe('invited');
+  });
+
   it('invites nobody whose address belongs to somebody already in the workspace', () => {
     expect(offered(null, { holder: inviter }).outcome).toBe('already-a-member');
     expect(offered(null, { holder: UserId.of('user_elsewhere') }).outcome).toBe(

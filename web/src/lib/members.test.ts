@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addableToTeam,
   describeInviter,
   describeOutcomes,
   expiryOfInvite,
@@ -110,6 +111,42 @@ describe('the members filter', () => {
       { role: 'admin', suspendedAt: null },
     ]);
     expect(visibleMembers(people, 'invited')).toBeNull();
+  });
+});
+
+describe('addableToTeam', () => {
+  const PLATFORM = { id: 'team_1', name: 'Platform' };
+  const onIt = partial<WorkspaceMember>({
+    id: 'user_1',
+    teams: [PLATFORM],
+    suspendedAt: null,
+  });
+  const free = partial<WorkspaceMember>({
+    id: 'user_2',
+    teams: [{ id: 'team_2', name: 'Growth' }],
+    suspendedAt: null,
+  });
+  const suspended = partial<WorkspaceMember>({
+    id: 'user_3',
+    teams: [],
+    suspendedAt: '2026-11-01',
+  });
+
+  it('offers who is not on the team yet, and nobody suspended', () => {
+    expect(addableToTeam([onIt, free, suspended], 'team_1')).toEqual({
+      addable: [free],
+      onlySuspendedLeft: false,
+    });
+  });
+
+  it('tells only suspended people being left from everyone being on the team', () => {
+    expect(addableToTeam([onIt, suspended], 'team_1')).toEqual({
+      addable: [],
+      onlySuspendedLeft: true,
+    });
+    expect(
+      addableToTeam([onIt, { ...suspended, teams: [PLATFORM] }], 'team_1'),
+    ).toEqual({ addable: [], onlySuspendedLeft: false });
   });
 });
 

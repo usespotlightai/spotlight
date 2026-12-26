@@ -1,4 +1,5 @@
 import type { SubmitReviewCommand } from '@change-review/application/commands/submit-review.command';
+import type { ReviewedCommits } from '@change-review/application/services/reviewed-commits.service';
 import type { SubmitReview } from '@change-review/application/services/submit-review.service';
 import type { TeamWorkAccess } from '@change-review/application/services/team-work-access.service';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -12,6 +13,7 @@ export class SubmitReviewHandler implements CommandHandlerPort<
   constructor(
     private readonly access: TeamWorkAccess,
     private readonly submitting: SubmitReview,
+    private readonly reviewed: ReviewedCommits,
   ) {}
 
   async execute(command: SubmitReviewCommand): Promise<string> {
@@ -22,13 +24,20 @@ export class SubmitReviewHandler implements CommandHandlerPort<
         command.viewerId,
       );
 
+      const repository = RepositoryName.optional(command.repository);
+
       return (
         await this.submitting.submit({
           task,
-          repository: RepositoryName.optional(command.repository),
+          repository,
           author,
           verdict: command.verdict,
           body: command.body,
+          reviewedCommit: await this.reviewed.onPage(
+            task,
+            repository,
+            command.changeStack,
+          ),
         })
       ).value;
     } catch (error) {

@@ -26,6 +26,9 @@ export const INVITE_LASTS_FOR_DAYS = 14;
 
 const DAY = 24 * 60 * 60 * 1000;
 
+// Joining is tried again for a little over four minutes. After ten it has most likely failed, and a second invite then does no harm.
+const JOINING_TAKES_AT_MOST = 10 * 60 * 1000;
+
 export type InviteOffer =
   | { readonly outcome: 'already-a-member' }
   | {
@@ -122,6 +125,10 @@ export class WorkspaceInvite extends EventRecorder implements State {
     },
   ): InviteOffer {
     if (input.holder && input.workspace.isListed(input.holder)) {
+      return { outcome: 'already-a-member' };
+    }
+
+    if (existing?.isBringingSomebodyInAt(input.now)) {
       return { outcome: 'already-a-member' };
     }
 
@@ -229,6 +236,13 @@ export class WorkspaceInvite extends EventRecorder implements State {
 
     return (
       this.invitedBy !== null && workspace.isAdministeredBy(this.invitedBy)
+    );
+  }
+
+  private isBringingSomebodyInAt(now: Date): boolean {
+    return (
+      this.acceptedAt !== null &&
+      now.getTime() - this.acceptedAt.getTime() < JOINING_TAKES_AT_MOST
     );
   }
 

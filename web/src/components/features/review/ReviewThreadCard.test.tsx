@@ -38,6 +38,7 @@ const within_ = (review: CodeReview, children: ReactNode) => (
         teamId: 'team_1',
         taskId: 'task_1',
         repository: null,
+        changeStack: null,
         review,
         threads: threadsOf(review.comments),
         composing: null,

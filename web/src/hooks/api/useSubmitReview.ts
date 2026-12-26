@@ -13,6 +13,7 @@ type SubmitReviewInput = {
   teamId: string;
   taskId: string;
   repository: string | null;
+  changeStack: string | null;
   verdict: ReviewVerdict;
   body: string;
 };
@@ -29,6 +30,7 @@ export function useSubmitReview(): UseMutationResult<
       teamId,
       taskId,
       repository,
+      changeStack,
       verdict,
       body,
     }: SubmitReviewInput) => {
@@ -38,6 +40,7 @@ export function useSubmitReview(): UseMutationResult<
           verdict,
           body,
           ...(nonEmpty(repository) ? { repository } : {}),
+          ...(nonEmpty(changeStack) ? { changeStack } : {}),
         },
         throwOnError: true,
       });

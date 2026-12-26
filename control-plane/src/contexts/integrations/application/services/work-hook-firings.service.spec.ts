@@ -44,6 +44,10 @@ import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occur
 import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -64,6 +68,7 @@ const setUp = (
   {
     condition = () => 'holds',
     stored = null,
+    behind = [],
     task = TASK,
     repeats = 0,
     notice = 'reported',
@@ -71,6 +76,8 @@ const setUp = (
   }: {
     condition?: () => HookCondition;
     stored?: HookFiring | null;
+    // Due after the stored one.
+    behind?: readonly HookFiring[];
     task?: LinkedTaskView | null;
     repeats?: number;
     notice?: HookFailureNotice;
@@ -80,7 +87,9 @@ const setUp = (
   const telemetry = telemetryInMemory();
   const runtime = runtimeOf(hooks, condition);
   const steps = stepsOf(step);
-  const inMemory = firingsInMemory(stored);
+  const inMemory = firingsInMemory(...(stored ? [stored] : []), ...behind);
+  let now = NOW;
+  const { apart, logged, reported } = entriesApart(() => now);
   const history = {
     recentRepeats: vi.fn(async () => repeats),
     firedAs: vi.fn(async () => null),
@@ -125,6 +134,22 @@ const setUp = (
   return {
     runtime,
     ...inMemory,
+    // Loading any of them fails so.
+    unreadable: (ids: readonly string[], error: unknown): void => {
+      const { withId } = inMemory.firings;
+      const found = withId.getMockImplementation();
+      withId.mockImplementation(async (id) => {
+        if (ids.includes(id.value)) {
+          throw error;
+        }
+        return found?.(id) ?? null;
+      });
+    },
+    restOver: (): void => {
+      now = new Date(now.getTime() + 60_000);
+    },
+    logged,
+    reported,
     take: steps.take,
     notes,
     tasks,
@@ -157,6 +182,7 @@ const setUp = (
       causation,
       logger(),
       telemetry,
+      apart,
     ),
   };
 };
@@ -912,5 +938,111 @@ describe('WorkHookFirings, reading a merged pull request', () => {
       Repository.of('acme/api'),
       PullRequestUrl.of('https://github.com/acme/api/pull/7'),
     );
+  });
+});
+
+describe('WorkHookFirings.processDue', () => {
+  const firingNamed = (id: string): HookFiring =>
+    stored({
+      id: HookFiringId.of(id),
+      occurrence: HookOccurrenceKey.of(`of ${id}`),
+    });
+
+  it('works off the firings behind one that cannot be loaded, leaves it waiting, and tries it again after its rest', async () => {
+    const { hooked, saved, unreadable, restOver, logged, reported } = setUp(
+      [hookNamed('audit', ['a'])],
+      () => done('a'),
+      { stored: firingNamed('bad'), behind: [firingNamed('good')] },
+    );
+    const refused = new Error('failed in a way no hook can');
+    unreadable(['bad'], refused);
+
+    await expect(hooked.processDue()).resolves.toBe(1);
+    await hooked.processDue();
+
+    expect(new Set(saved.map((each) => each.id.value))).toEqual(
+      new Set(['good']),
+    );
+    expect(logged).toMatchObject([
+      { firingId: 'bad', workspaceId: 'workspace_1', err: refused },
+    ]);
+    expect(reported).toMatchObject([
+      {
+        error: refused,
+        about: {
+          source: 'Claiming hook firings',
+          workspaceId: 'workspace_1',
+        },
+      },
+    ]);
+
+    restOver();
+    await hooked.processDue();
+    expect(logged).toHaveLength(2);
+    expect(reported).toHaveLength(1);
+  });
+
+  it('works off the firings behind more bad ones than it looks at in one go', async () => {
+    const bad = Array.from({ length: 45 }, (_, at) => `bad_${at}`);
+    const { hooked, last, unreadable } = setUp(
+      [hookNamed('audit', ['a'])],
+      () => done('a'),
+      { behind: [...bad, 'good'].map(firingNamed) },
+    );
+    unreadable(bad, new Error('it cannot be read'));
+
+    await hooked.processDue();
+    await hooked.processDue();
+    await hooked.processDue();
+
+    expect(last()).toMatchObject({
+      id: HookFiringId.of('good'),
+      progress: { kind: 'done' },
+    });
+  });
+
+  it('works off the firings behind one whose claim cannot be stored, or that another server claims', async () => {
+    const { hooked, firings, last, logged } = setUp(
+      [hookNamed('audit', ['a'])],
+      () => done('a'),
+      { behind: ['refused', 'taken', 'good'].map(firingNamed) },
+    );
+    firings.save
+      .mockRejectedValueOnce(new Error('the row is refused'))
+      .mockRejectedValueOnce(new HookFiringVersionConflictError('taken'));
+
+    await hooked.workOne();
+
+    expect(last()?.id.value).toBe('good');
+    expect(logged).toMatchObject([{ firingId: 'refused' }]);
+  });
+
+  it('leaves a firing to the server that claimed it since it was listed, and reports nothing', async () => {
+    const firing = firingNamed('taken');
+    const { hooked, firings, logged, reported } = setUp(
+      [hookNamed('audit', ['a'])],
+      () => done('a'),
+      { behind: [firing] },
+    );
+    firings.withId.mockResolvedValue(firing.claimed(NOW));
+
+    await expect(hooked.workOne()).resolves.toBe(false);
+
+    expect(firings.save).not.toHaveBeenCalled();
+    expect([...logged, ...reported]).toEqual([]);
+  });
+
+  it('stops while the database is down, which is no failure of one firing', async () => {
+    const { hooked, firings, unreadable, logged, reported } = setUp(
+      [hookNamed('audit', ['a'])],
+      () => done('a'),
+      { behind: ['one', 'other'].map(firingNamed) },
+    );
+    unreadable(['one', 'other'], new FakeOutage('the database is down'));
+
+    await expect(hooked.processDue()).rejects.toThrow('the database is down');
+
+    expect(firings.withId).toHaveBeenCalledOnce();
+    expect([...logged, ...reported]).toEqual([]);
   });
 });

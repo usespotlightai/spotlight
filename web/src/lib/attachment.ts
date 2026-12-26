@@ -7,7 +7,9 @@ export type Attachment = AttachmentResponseDto;
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
-export type ImageSource = { readonly blob: Blob } | { readonly url: string };
+export type ImageSource =
+  | { readonly blob: Blob }
+  | { readonly url: string; readonly id: string };
 
 export type PendingAttachment = {
   readonly key: string;
@@ -22,6 +24,8 @@ export type PendingAttachment = {
       readonly id: string;
       readonly uploadedAt?: number;
       readonly restored?: boolean;
+      // The device has the file as well: before its upload, and until it is sent.
+      readonly onDevice?: 'waiting' | 'uploaded';
     }
   | { readonly state: 'failed'; readonly problem: string }
 );
@@ -42,7 +46,23 @@ export const uploadedImage = (
   attachmentId: string,
   image: boolean,
 ): ImageSource | null =>
-  image ? { url: attachmentPath(slug, attachmentId) } : null;
+  image ? { url: attachmentPath(slug, attachmentId), id: attachmentId } : null;
+
+export const filesOf = (
+  attachments: readonly PendingAttachment[],
+): Attachment[] =>
+  attachments.flatMap((each) =>
+    each.state === 'ready'
+      ? [
+          {
+            id: each.id,
+            name: each.name,
+            size: each.size,
+            contentType: each.contentType ?? '',
+          },
+        ]
+      : [],
+  );
 
 export const downloadPath = (slug: string, attachmentId: string): string =>
   `${attachmentPath(slug, attachmentId)}?download=1`;

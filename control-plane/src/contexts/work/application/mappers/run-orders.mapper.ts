@@ -236,6 +236,9 @@ const commandOf = (value: JsonValue | undefined): RunCommandShape => {
         };
       }),
     ),
+    ...present('priceProbe', command.priceProbe, (each) =>
+      textsAt(each, 'spec command price probe'),
+    ),
   };
 };
 

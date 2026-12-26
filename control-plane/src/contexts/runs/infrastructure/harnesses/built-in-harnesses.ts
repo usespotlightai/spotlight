@@ -71,6 +71,7 @@ interface Definition {
   readonly efforts: readonly string[];
   readonly discovery: readonly string[];
   readonly versionProbe: readonly string[];
+  readonly priceProbe?: readonly string[];
   readonly harnessKeys: readonly string[];
   readonly skills: SkillsHome;
   readonly profile: ProfileTranslator;
@@ -81,7 +82,7 @@ const BRIEFED_SKILLS: SkillsHome = {
   readByHarness: false,
 };
 
-const CLAUDE_CLI_VERSION = [
+const CLAUDE_CLI = [
   "const { createRequire } = require('node:module');",
   "const { execFileSync } = require('node:child_process');",
   "const { realpathSync } = require('node:fs');",
@@ -93,7 +94,53 @@ const CLAUDE_CLI_VERSION = [
   "const named = process.platform === 'linux' ? (musl ? [base + '-musl', base] : [base, base + '-musl']) : [base];",
   "const ext = process.platform === 'win32' ? '.exe' : '';",
   "const cli = process.env.CLAUDE_CODE_EXECUTABLE || found(named.map((each) => each + '/claude' + ext));",
+];
+
+const CLAUDE_CLI_VERSION = [
+  ...CLAUDE_CLI,
   "process.stdout.write(execFileSync(cli, ['--version']));",
+].join('\n');
+
+// Claude Code prices a model it does not know at the rate of its default model, and only its own result says so
+// (`modelUsage[].costBasis`): the bridge leaves that out. So this asks the CLI that the bridge runs, with one request to a
+// server of its own. It needs no key and no network, and none of the run's settings or telemetry reach it.
+const CLAUDE_PRICE_PROBE = [
+  ...CLAUDE_CLI,
+  "const { createServer } = require('node:http');",
+  "const { execFile } = require('node:child_process');",
+  "const { mkdtempSync, rmSync } = require('node:fs');",
+  'const model = process.argv[1];',
+  'const usage = { input_tokens: 1000, output_tokens: 1000 };',
+  'const server = createServer((request, response) => {',
+  '  request.resume();',
+  "  if (request.method !== 'POST' || !/\\/v1\\/messages(\\?|$)/.test(request.url)) { response.writeHead(404).end('{}'); return; }",
+  "  response.writeHead(200, { 'content-type': 'text/event-stream' });",
+  "  const send = (type, data) => response.write('event: ' + type + '\\ndata: ' + JSON.stringify({ type, ...data }) + '\\n\\n');",
+  "  send('message_start', { message: { id: 'msg_probe', type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage } });",
+  "  send('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });",
+  "  send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'ok' } });",
+  "  send('content_block_stop', { index: 0 });",
+  "  send('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage });",
+  "  send('message_stop', {});",
+  '  response.end();',
+  '});',
+  "server.listen(0, '127.0.0.1', () => {",
+  "  const home = mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'price-probe-'));",
+  "  const env = { PATH: process.env.PATH, HOME: home, ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + server.address().port, ANTHROPIC_API_KEY: 'price-probe', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };",
+  "  const args = ['-p', 'price', '--model', model, '--output-format', 'json', '--settings', JSON.stringify({ disableAllHooks: true })];",
+  '  const asked = execFile(cli, args, { cwd: home, env, timeout: 25000 }, (error, out) => {',
+  "    let answer = 'unknown';",
+  '    try {',
+  '      const used = Object.values([].concat(JSON.parse(out)).pop().modelUsage);',
+  "      if (used.length > 0 && used.every((each) => each.costBasis === 'list' || each.costBasis === 'managed')) answer = 'known';",
+  '    } catch {}',
+  '    process.stdout.write(answer);',
+  '    rmSync(home, { recursive: true, force: true });',
+  '    server.closeAllConnections();',
+  '    server.close();',
+  '  });',
+  '  asked.stdin.end();',
+  '});',
 ].join('\n');
 
 const CLAUDE_CODE: Definition = {
@@ -117,6 +164,7 @@ const CLAUDE_CODE: Definition = {
       '-H "$auth" -H "anthropic-version: 2023-06-01" | jq -r ".data[].id"',
   ],
   versionProbe: ['node', '-e', CLAUDE_CLI_VERSION],
+  priceProbe: ['node', '-e', CLAUDE_PRICE_PROBE],
   harnessKeys: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'],
   env: {
     // oxlint-disable-next-line no-template-curly-in-string -- expanded by the runner
@@ -485,6 +533,7 @@ const commandOf = (
     protocol: def.protocol,
     env,
     sessionOptions,
+    priceProbe: def.priceProbe,
   });
 };
 

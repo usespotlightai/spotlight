@@ -1,3 +1,4 @@
+import { LinesKeepChangingError } from '@lines/application/errors/lines-keep-changing.error';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { Station } from '@lines/domain/entities/station.entity';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
@@ -52,7 +53,8 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 export type LineRow = typeof line.$inferSelect;
 type StationRow = typeof station.$inferSelect;
@@ -159,56 +161,89 @@ const grouped = <Row extends { readonly stationId: string }, Value>(
   return found;
 };
 
-const linePartsOf = async (
+interface PartRow<Part> {
+  readonly lineId: string;
+  readonly version: number;
+  // Null when the line has none, or a station of it has none.
+  readonly part: Part | null;
+}
+
+interface LineParts {
+  readonly stations: readonly StationRow[];
+  readonly routes: readonly (typeof stationRoute.$inferSelect)[];
+  readonly tools: readonly (typeof stationTool.$inferSelect)[];
+  readonly skills: readonly (typeof stationSkill.$inferSelect)[];
+  readonly reactions: readonly (typeof lineReaction.$inferSelect)[];
+  readonly repositories: readonly (typeof lineRepository.$inferSelect)[];
+}
+
+type PartRows = {
+  readonly [Kind in keyof LineParts]: readonly PartRow<
+    LineParts[Kind][number]
+  >[];
+};
+
+const nextStation = alias(station, 'next_station');
+
+// Each query starts at the line and brings its version along, also for a line without such parts, so that the parts can be told from those of another version without one more query. All parts come in a fixed order, as briefings list them and a changed briefing misses the prompt cache.
+const partRowsOf = async (
   context: DrizzleContext,
   lineIds: readonly string[],
-) => {
-  const ids = [...lineIds];
-  const stationsOfLines = context.db
-    .select({ id: station.id })
-    .from(station)
-    .where(inArray(station.lineId, ids));
+): Promise<PartRows> => {
+  const among = inArray(line.id, [...lineIds]);
+  const ofLine = { lineId: line.id, version: line.version };
   const [stations, routes, tools, skills, reactions, repositories] =
     await context.concurrently(
       () =>
         context.db
-          .select()
-          .from(station)
-          .where(inArray(station.lineId, ids))
+          .select({ ...ofLine, part: station })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .where(among)
           .orderBy(station.position),
       () =>
         context.db
-          .select()
-          .from(stationRoute)
-          .where(inArray(stationRoute.stationId, stationsOfLines)),
+          .select({ ...ofLine, part: stationRoute })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .leftJoin(stationRoute, eq(stationRoute.stationId, station.id))
+          .leftJoin(nextStation, eq(nextStation.id, stationRoute.toStationId))
+          .where(among)
+          .orderBy(nextStation.position, nextStation.id),
       () =>
         context.db
-          .select()
-          .from(stationTool)
-          .where(inArray(stationTool.stationId, stationsOfLines))
+          .select({ ...ofLine, part: stationTool })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .leftJoin(stationTool, eq(stationTool.stationId, station.id))
+          .where(among)
           .orderBy(stationTool.position),
       () =>
         context.db
-          .select()
-          .from(stationSkill)
-          .where(inArray(stationSkill.stationId, stationsOfLines))
+          .select({ ...ofLine, part: stationSkill })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .leftJoin(stationSkill, eq(stationSkill.stationId, station.id))
+          .where(among)
           .orderBy(stationSkill.position),
       () =>
         context.db
-          .select()
-          .from(lineReaction)
-          .where(inArray(lineReaction.lineId, ids)),
+          .select({ ...ofLine, part: lineReaction })
+          .from(line)
+          .leftJoin(lineReaction, eq(lineReaction.lineId, line.id))
+          .where(among)
+          .orderBy(lineReaction.happening, lineReaction.fromStationId),
       () =>
         context.db
-          .select()
-          .from(lineRepository)
-          .where(inArray(lineRepository.lineId, ids)),
+          .select({ ...ofLine, part: lineRepository })
+          .from(line)
+          .leftJoin(lineRepository, eq(lineRepository.lineId, line.id))
+          .where(among)
+          .orderBy(lineRepository.repository),
     );
 
   return { stations, routes, tools, skills, reactions, repositories };
 };
-
-type LineParts = Awaited<ReturnType<typeof linePartsOf>>;
 
 const lineAssembler = ({
   stations,
@@ -251,22 +286,152 @@ const lineAssembler = ({
     );
 };
 
-export const lineAssemblerFor = async (
-  context: DrizzleContext,
-  rows: readonly LineRow[],
-): Promise<(row: LineRow) => Line> =>
-  lineAssembler(
-    await linePartsOf(
-      context,
-      rows.map((each) => each.id),
-    ),
+// Reads the rows that are asked for, or those of them that the condition names too.
+type ReadRows = (among?: SQL) => Promise<readonly LineRow[]>;
+
+const MOST_READS = 5;
+
+const NO_PARTS: LineParts = {
+  stations: [],
+  routes: [],
+  tools: [],
+  skills: [],
+  reactions: [],
+  repositories: [],
+};
+
+const idsOf = (rows: readonly LineRow[]): string[] =>
+  rows.map((each) => each.id);
+
+const partsWithin = (
+  found: PartRows,
+  lineIds: ReadonlySet<string>,
+): LineParts => {
+  const within = <Part>(rows: readonly PartRow<Part>[]): Part[] =>
+    rows.flatMap(({ lineId, part }) =>
+      part !== null && lineIds.has(lineId) ? [part] : [],
+    );
+
+  return {
+    stations: within(found.stations),
+    routes: within(found.routes),
+    tools: within(found.tools),
+    skills: within(found.skills),
+    reactions: within(found.reactions),
+    repositories: within(found.repositories),
+  };
+};
+
+// The version of a line that each of the queries met, undefined where the line was gone.
+const versionsMetIn = (
+  found: PartRows,
+): ((lineId: string) => (number | undefined)[]) => {
+  const met = Object.values(found).map(
+    (rows: readonly PartRow<unknown>[]) =>
+      new Map(rows.map(({ lineId, version }) => [lineId, version])),
   );
+
+  return (lineId) => met.map((versions) => versions.get(lineId));
+};
+
+const together = (one: LineParts, other: LineParts): LineParts => ({
+  stations: [...one.stations, ...other.stations],
+  routes: [...one.routes, ...other.routes],
+  tools: [...one.tools, ...other.tools],
+  skills: [...one.skills, ...other.skills],
+  reactions: [...one.reactions, ...other.reactions],
+  repositories: [...one.repositories, ...other.repositories],
+});
+
+interface ReadLines {
+  // In the order they were first read in.
+  readonly rows: readonly LineRow[];
+  readonly parts: LineParts;
+  // Those that were saved during each of their reads.
+  readonly changing: readonly LineRow[];
+}
+
+// The rows and their parts are read one after the other, so a line that is saved or deleted in between comes with the parts of another version, or with none. Every save raises the version of a line: one whose version all the queries for its parts met is kept, one that is gone for any of them is left out, and only the others are read again. Each line is whole, but the list is not one moment: its lines can be from different reads.
+const linesWithParts = async (
+  context: DrizzleContext,
+  read: ReadRows,
+): Promise<ReadLines> => {
+  let reading = await read();
+  let parts = NO_PARTS;
+  const order = idsOf(reading);
+  const kept = new Map<string, LineRow>();
+
+  for (let reads = 1; reading.length > 0; reads += 1) {
+    const found = await partRowsOf(context, idsOf(reading));
+    const versionsOf = versionsMetIn(found);
+    const whole = reading.filter((each) =>
+      versionsOf(each.id).every((version) => version === each.version),
+    );
+    const changed = reading.filter((each) => {
+      const versions = versionsOf(each.id);
+
+      return (
+        !versions.includes(undefined) &&
+        versions.some((version) => version !== each.version)
+      );
+    });
+
+    parts = together(parts, partsWithin(found, new Set(idsOf(whole))));
+
+    for (const each of whole) {
+      kept.set(each.id, each);
+    }
+
+    if (changed.length > 0 && reads === MOST_READS) {
+      reading = changed;
+      break;
+    }
+
+    reading =
+      changed.length > 0 ? await read(inArray(line.id, idsOf(changed))) : [];
+  }
+
+  return {
+    rows: order.flatMap((id) => kept.get(id) ?? []),
+    parts,
+    changing: reading,
+  };
+};
+
+const settledLines = async (
+  context: DrizzleContext,
+  read: ReadRows,
+): Promise<ReadLines> => {
+  const found = await linesWithParts(context, read);
+
+  if (found.changing.length > 0) {
+    throw new LinesKeepChangingError(idsOf(found.changing));
+  }
+
+  return found;
+};
+
+export const linesToAssemble = async (
+  context: DrizzleContext,
+  read: ReadRows,
+): Promise<
+  Pick<ReadLines, 'rows' | 'changing'> & {
+    readonly lineOf: (row: LineRow) => Line;
+  }
+> => {
+  const { rows, parts, changing } = await linesWithParts(context, read);
+
+  return { rows, changing, lineOf: lineAssembler(parts) };
+};
 
 export const hydratedLines = async (
   context: DrizzleContext,
-  rows: readonly LineRow[],
-): Promise<Line[]> =>
-  rows.length === 0 ? [] : rows.map(await lineAssemblerFor(context, rows));
+  read: ReadRows,
+): Promise<Line[]> => {
+  const { rows, parts } = await settledLines(context, read);
+
+  return rows.map(lineAssembler(parts));
+};
 
 // What a line keeps under a name that is no repository, as it is stored.
 export interface NamelessParts {
@@ -277,16 +442,9 @@ export interface NamelessParts {
 // The lines without the repositories whose stored name is none, and those apart, so that a change can put others in their place. A line read like this is not the whole line: never run it, and save it only once all its repositories are written anew.
 export const linesToReplace = async (
   context: DrizzleContext,
-  rows: readonly LineRow[],
+  read: ReadRows,
 ): Promise<{ readonly line: Line; readonly nameless: NamelessParts }[]> => {
-  if (rows.length === 0) {
-    return [];
-  }
-
-  const parts = await linePartsOf(
-    context,
-    rows.map((each) => each.id),
-  );
+  const { rows, parts } = await settledLines(context, read);
   const isNamed = ({ repository }: { readonly repository: string }) =>
     Repository.parsed(repository) !== null;
   const lineOf = lineAssembler({

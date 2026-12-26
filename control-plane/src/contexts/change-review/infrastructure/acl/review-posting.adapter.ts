@@ -7,6 +7,7 @@ import type {
 } from '@change-review/application/ports/review-posting.port';
 import type { OnGitHub } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewVerdict } from '@change-review/domain/aggregates/review.aggregate';
+import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
 import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
@@ -71,6 +72,18 @@ const placed = (github: { id: number; url: string }): OnGitHub => ({
 export class GitHubReviewPosting implements ReviewPostingPort {
   constructor(private readonly github: PullRequestReviewsPort) {}
 
+  async headOf(target: PostingTarget): Promise<CommitSha> {
+    const head = CommitSha.parsed(
+      await posted(() => this.github.headOf(onPullRequest(target))),
+    );
+
+    if (!head) {
+      throw new ReviewPostingFailedError(DeliveryFailure.of('unexpected'));
+    }
+
+    return head;
+  }
+
   async submit(
     input: Parameters<ReviewPostingPort['submit']>[0],
   ): Promise<PostedReview> {
@@ -79,6 +92,9 @@ export class GitHubReviewPosting implements ReviewPostingPort {
         ...onPullRequest(input),
         event: EVENT_OF[input.verdict],
         body: input.body,
+        commit: input.commit.value,
+        otherwiseOn: input.otherwiseOn?.value ?? null,
+        placesLines: input.placesLines,
         comments: input.comments.map((comment) => ({
           path: comment.path,
           side: comment.side,

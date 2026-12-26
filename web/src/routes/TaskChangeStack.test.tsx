@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,21 +62,22 @@ vi.mock('@/components/shared/PatchCodeDiff', () => ({
   PatchCodeDiff: ({ patch }: { patch: string }) => <pre>{patch}</pre>,
 }));
 
-const renderAt = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter
-        initialEntries={['/w/acme/team/team_1/tasks/task_1/changes']}
-      >
-        <Routes>
-          <Route
-            path="/w/:slug/team/:teamId/tasks/:taskId/changes"
-            element={<TaskChangeStack />}
-          />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+const client = new QueryClient();
+
+const page = () => (
+  <QueryClientProvider client={client}>
+    <MemoryRouter initialEntries={['/w/acme/team/team_1/tasks/task_1/changes']}>
+      <Routes>
+        <Route
+          path="/w/:slug/team/:teamId/tasks/:taskId/changes"
+          element={<TaskChangeStack />}
+        />
+      </Routes>
+    </MemoryRouter>
+  </QueryClientProvider>
+);
+
+const renderAt = () => render(page());
 
 const serving = (value: ChangeStacks | undefined) =>
   stacks.mockReturnValue(value);
@@ -131,5 +133,35 @@ describe('TaskChangeStack', () => {
     expect(
       screen.getByRole('link', { name: 'Back to the task' }),
     ).toHaveAttribute('href', '/w/acme/team/team_1/tasks/task_1');
+  });
+
+  it('keeps the review a person is writing while a newer change is prepared', async () => {
+    serving({ stacks: [INVITATIONS] });
+    const { rerender } = render(page());
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /Finish review/ }),
+    );
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Review summary' }),
+      'Good',
+    );
+
+    serving({
+      stacks: [
+        { ...INVITATIONS, id: 'stack_newer', state: 'generating', cohorts: [] },
+        INVITATIONS,
+      ],
+    });
+    rerender(page());
+
+    expect(screen.getByRole('textbox', { name: 'Review summary' })).toHaveValue(
+      'Good',
+    );
+    expect(
+      screen.getByText(
+        'A newer change is here. This review covers the one you opened it on.',
+      ),
+    ).toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import {
   HOOK_FIRING_HISTORY,
   type HookFiringHistoryPort,
 } from '@integrations/application/ports/hook-firing-history.port';
+import { WorkHookFirings } from '@integrations/application/services/work-hook-firings.service';
 import { HookFiring } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import { HookFiringVersionConflictError } from '@integrations/domain/exceptions/hook-firing-version-conflict.error';
 import {
@@ -105,11 +106,8 @@ describe('hook firings, stored in the database (e2e)', () => {
     });
 
   const claimNext = async (now: Date): Promise<HookFiring | null> => {
-    const next = firstOf(
-      (await firings.claimCandidates(now, 20)).filter((candidate) =>
-        candidate.isClaimableAt(now),
-      ),
-    );
+    const due = firstOf(await firings.claimCandidates(now, 20, []));
+    const next = due ? await firings.withId(due.id) : null;
 
     if (!next) {
       return null;
@@ -296,6 +294,34 @@ describe('hook firings, stored in the database (e2e)', () => {
       ['failed', 'rejected'],
       ['superseded', 'superseded'],
     ]);
+  });
+
+  it('works off the firings behind one that cannot be read, and leaves that one waiting', async () => {
+    const minuteAgo = new Date(Date.now() - 60_000);
+    const bad = firing('occurrence_12', minuteAgo);
+    const good = firing('occurrence_13', new Date(minuteAgo.getTime() + 1));
+    await firings.add(bad);
+    await firings.add(good);
+    // As a newer version leaves it that knows one more way to fail, and is rolled back or not yet on every server.
+    await db
+      .update(schema.hookFiring)
+      .set({ attempts: 1, failure: 'over-quota', failed: 'sent too much' })
+      .where(eq(schema.hookFiring.id, bad.id.value));
+
+    await expect(firings.withId(bad.id)).rejects.toThrow(
+      'failed in a way no hook can',
+    );
+
+    await app.get(WorkHookFirings).processDue();
+
+    expect(await stateOf(good.id)).toBe('failed');
+    expect(await stateOf(bad.id)).toBe('pending');
+    await expect(firings.claimCandidates(new Date(), 20, [])).resolves.toEqual([
+      { id: bad.id, workspaceId: bad.workspaceId },
+    ]);
+    await expect(
+      firings.claimCandidates(new Date(), 20, [bad.id]),
+    ).resolves.toEqual([]);
   });
 
   it('loads a firing whose event holds numbers that jsonb would write out in 309 digits each', async () => {

@@ -248,6 +248,29 @@ describe('renderLine', () => {
     expect(compileLine(definition).ok).toBe(true);
   });
 
+  it('renders a canary window as it is written, also where it is as long as the default', () => {
+    const canaryOf = (canary: object) =>
+      rendered({
+        ...withBuild({ tools: ['pull-request'] }),
+        maintenance: { canary },
+      }).maintenance?.canary;
+
+    expect(canaryOf({ window: '336h' })).toEqual({
+      enabled: true,
+      share: 0.3,
+      window: '336h',
+      margin: 0.05,
+      harmMargin: 0.1,
+      onPass: 'suggest',
+    });
+    expect(canaryOf({ share: 0.4 })).toMatchObject({
+      share: 0.4,
+      window: '14d',
+    });
+    expect(canaryOf({ window: '14d' })).toBeUndefined();
+    expect(canaryOf({})).toBeUndefined();
+  });
+
   it('renders where the line’s Terraform lives only where it says', () => {
     expect(
       rendered({

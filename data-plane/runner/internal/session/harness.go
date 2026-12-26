@@ -25,6 +25,7 @@ type Turn struct {
 type Work struct {
 	Seen       bool
 	Gone       bool
+	Busy       bool
 	Background []protocol.BackgroundTask
 }
 

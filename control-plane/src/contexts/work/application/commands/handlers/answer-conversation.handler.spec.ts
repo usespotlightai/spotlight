@@ -244,6 +244,7 @@ const dispatch: TaskDispatching = {
 
 const store = {
   grant: vi.fn(),
+  uploadedByAnother: vi.fn(async () => false),
   received: vi.fn(async (_at, ids: readonly AttachmentId[]) =>
     ids.map((id) =>
       Attachment.of({

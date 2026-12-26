@@ -1400,6 +1400,7 @@ describe('InboxItem', () => {
       {
         slug: 'acme',
         itemId: 'task_1:0',
+        taskId: 'task_1',
         body: 'The retry queue.',
         attachments: [],
         files: [],

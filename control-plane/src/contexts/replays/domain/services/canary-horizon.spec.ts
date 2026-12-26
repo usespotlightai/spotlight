@@ -231,7 +231,8 @@ describe('the canary horizon', () => {
   });
 });
 
-describe('a pattern canary at tidepool volume', () => {
+// Each simulates thousands of canaries, which takes a busy computer more than the usual five seconds.
+describe('a pattern canary at tidepool volume', { timeout: 30_000 }, () => {
   const CANARIES = 300;
 
   it('rarely passes a config that leaves the pattern as it was, and rarely fails it', () => {

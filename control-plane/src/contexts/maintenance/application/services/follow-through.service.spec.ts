@@ -983,8 +983,9 @@ describe('following maintenance through', () => {
     expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
   });
 
-  const revertRecorded = (at: Date) =>
-    Correction.noted({
+  // Null for a revert recorded before Spotlight kept what it undid.
+  const revertRecorded = (at: Date, reverted: PullRequestUrl | null = null) =>
+    Correction.rehydrate({
       id: CorrectionId.of('corr_revert'),
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -995,12 +996,18 @@ describe('following maintenance through', () => {
       source: 'revert',
       key: revertKeyOf(PullRequestUrl.of(REVERT)),
       text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
+      reverted,
       place: null,
       pair: null,
       reviewedHead: null,
       notePosition: null,
       author: null,
       at,
+      classification: null,
+      outside: null,
+      retraction: null,
+      restoration: null,
+      version: 1,
     });
 
   it('finds on its sweep a fix reverted before Spotlight followed reverts through, by the revert its corrections recorded', async () => {
@@ -1019,7 +1026,30 @@ describe('following maintenance through', () => {
     expect(saved[0]?.fixRevert).toMatchObject({
       by: PullRequestUrl.of(REVERT),
       reason: null,
+      fix: null,
     });
+  });
+
+  it('keeps the same revert, with the fix it undid, whether its sweep or the event is first', async () => {
+    const FIX = 'https://github.com/acme/api/pull/155';
+    const swept: Pattern[] = [];
+    const heard: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_old', FIXED_AT);
+
+    await followingReverts(
+      fixing,
+      [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+      swept,
+    ).processDue();
+    await followingReverts(fixing, [], heard).reverted({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: FIX,
+      revertedBy: REVERT,
+      reason: null,
+    });
+
+    expect(swept[0]?.fixRevert).toMatchObject({ fix: PullRequestUrl.of(FIX) });
+    expect(swept[0]?.fixRevert).toEqual(heard[0]?.fixRevert);
   });
 
   it('leaves a relanded fix fixing on its sweep: a revert from before the fix merged last reverted an earlier one', async () => {

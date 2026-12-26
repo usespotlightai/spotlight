@@ -20,7 +20,11 @@ export interface InboundDeliveryRepository {
   ): Promise<ReadonlySet<string>>;
 
   // The first ones to claim, in the order they are due. A delivery can be large, so only the one that is claimed is loaded.
-  claimCandidates(now: Date, max: number): Promise<readonly DeliveryKey[]>;
+  claimCandidates(
+    now: Date,
+    max: number,
+    except: readonly DeliveryKey[],
+  ): Promise<readonly DeliveryKey[]>;
 
   current(delivery: DeliveryKey): Promise<InboundDelivery | null>;
 

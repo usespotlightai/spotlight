@@ -853,6 +853,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-terraform-names-1",
+      "comment": "What does the exported Terraform call a resource? is configuration's to answer; contexts/configuration/application/contracts/terraform-names.contract.ts is for configuration, memory. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(configuration|memory)/"
+      },
+      "to": {
+        "path": "^src/contexts/configuration/application/contracts/terraform-names\\.contract\\.ts$"
+      }
+    },
+    {
       "name": "concept-station-success-1",
       "comment": "Did a run succeed at its station? is insights's to answer; contexts/insights/application/ports/run-acceptance.port.ts is for insights, replays, maintenance. Add a consumer to src/context-map.ts first.",
       "severity": "error",

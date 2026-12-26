@@ -9,12 +9,6 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
 export const terraformTypeOf = (kind: string): string =>
   `${TERRAFORM_PROVIDER}_${TYPE_NAMES[kind] ?? kind.replaceAll('-', '_')}`;
 
-export const terraformNameOf = (...keys: readonly string[]): string => {
-  const joined = keys.join('_');
-
-  return /^[A-Za-z_]/.test(joined) ? joined : `_${joined}`;
-};
-
 export const terraformAttributeOf = (field: string): string =>
   field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 

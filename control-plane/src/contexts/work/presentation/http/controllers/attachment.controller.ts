@@ -28,6 +28,7 @@ import type { AttachmentUploadDto } from '@work/application/dto/attachment.dto';
 import { ReadAttachmentQuery } from '@work/application/queries/read-attachment.query';
 import { GrantAttachmentUploadRequestDto } from '@work/presentation/http/dto/attachment.request.dto';
 import { AttachmentUploadResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
+import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
 
 interface Redirectable {
   redirect(url: string): void;
@@ -55,7 +56,8 @@ export class AttachmentController {
   @ApiCreatedResponse({ type: AttachmentUploadResponseDto })
   @ApiNotFoundResponse({ description: 'No such workspace for this caller' })
   @ApiUnprocessableEntityResponse({
-    description: 'Too large to attach, or nowhere to store it',
+    description:
+      'Too large to attach, nowhere to store it, or an id that someone else has used',
   })
   async grant(
     @Param('slug') slug: string,
@@ -72,6 +74,7 @@ export class AttachmentController {
         body.name ?? '',
         body.contentType ?? '',
         body.size,
+        clientIdInput(body.id),
       ),
     );
 

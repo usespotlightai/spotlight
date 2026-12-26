@@ -3,7 +3,9 @@ import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { addTeamMember } from '@/lib/api';
 import { teamSettingsPath } from '@/lib/settings';
-import { GROWTH_ID, PLATFORM_ID, SLUG } from '@/mocks/world';
+import { daysAgo } from '@/mocks/clock';
+import { GROWTH_ID, PLATFORM_ID, SLUG, world } from '@/mocks/world';
+import { membersWorld } from '@/mocks/world/members';
 import { PRIYA } from '@/mocks/world/people';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 import type { Interaction } from '@/stories/interaction';
@@ -117,6 +119,28 @@ export const AddingAMember: Story = {
     await expect(
       screen.getByRole('menuitem', { name: 'Invite someone new' }),
     ).toBeVisible();
+  },
+};
+
+export const OnlySuspendedPeopleLeft: Story = {
+  beforeEach: () => {
+    const onTheTeam = new Set(
+      (world().members[PLATFORM_ID] ?? []).map((each) => each.id),
+    );
+
+    for (const person of membersWorld().people) {
+      if (!onTheTeam.has(person.id)) {
+        person.suspendedAt = daysAgo(1);
+      }
+    }
+  },
+  play: async ({ userEvent }) => {
+    await openAdd(screen, userEvent);
+    const text = await screen.findByText(
+      'Everyone else in the workspace is suspended.',
+    );
+    await waitFor(() => expect(text).toBeVisible());
+    await expect(screen.queryByRole('menuitem', { name: /@/ })).toBeNull();
   },
 };
 

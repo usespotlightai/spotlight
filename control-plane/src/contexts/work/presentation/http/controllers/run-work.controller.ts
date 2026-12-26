@@ -51,7 +51,7 @@ import { PendingMessagesQuery } from '@work/application/queries/pending-messages
 import { ReadRunAttachmentQuery } from '@work/application/queries/read-run-attachment.query';
 import { ReadRunnerHistoryQuery } from '@work/application/queries/read-runner-history.query';
 import { ReadRunnerTraceQuery } from '@work/application/queries/read-runner-trace.query';
-import { GrantAttachmentUploadRequestDto } from '@work/presentation/http/dto/attachment.request.dto';
+import { GrantRunAttachmentUploadRequestDto } from '@work/presentation/http/dto/attachment.request.dto';
 import { AttachmentUploadResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import {
   PendingMessageResponseDto,
@@ -166,7 +166,7 @@ export class RunWorkController {
   async grantAttachment(
     @Param('runId') runId: string,
     @CurrentMachine() runnerId: string,
-    @Body() body: GrantAttachmentUploadRequestDto,
+    @Body() body: GrantRunAttachmentUploadRequestDto,
   ): Promise<AttachmentUploadResponseDto> {
     const granted = await this.commandBus.execute<
       GrantRunAttachmentUploadCommand,

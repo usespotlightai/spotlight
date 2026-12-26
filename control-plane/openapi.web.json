@@ -817,7 +817,7 @@
         ]
       },
       "post": {
-        "description": "The person must already be a member of the workspace.",
+        "description": "The person must already be a member of the workspace, and not suspended.",
         "operationId": "addTeamMember",
         "parameters": [
           {
@@ -853,7 +853,7 @@
             "description": "They are already on the team"
           },
           "422": {
-            "description": "They are not in the workspace"
+            "description": "They are not in the workspace, or suspended in it"
           }
         },
         "summary": "Add a team member",
@@ -2656,7 +2656,7 @@
             "description": "No such workspace for this caller"
           },
           "422": {
-            "description": "Too large to attach, or nowhere to store it"
+            "description": "Too large to attach, nowhere to store it, or an id that someone else has used"
           }
         },
         "summary": "Somewhere to upload one file, before attaching it",
@@ -7224,7 +7224,7 @@
             "description": "The caller is not a member of the team, nor a workspace admin"
           },
           "422": {
-            "description": "A comment or request for changes that says nothing"
+            "description": "A comment or request for changes that says nothing, or a change stack that is not of the task and repository"
           }
         },
         "summary": "Submit your drafts as a review; it posts to the pull request, once the task has one",
@@ -10294,29 +10294,6 @@
           "readyToRun"
         ]
       },
-      "GrantAttachmentUploadRequestDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "queue-stuck.png"
-          },
-          "contentType": {
-            "type": "string",
-            "example": "image/png",
-            "description": "Left out where the browser could not tell"
-          },
-          "size": {
-            "type": "number",
-            "example": 48213,
-            "description": "In bytes, at most 25 MB"
-          }
-        },
-        "required": [
-          "name",
-          "size"
-        ]
-      },
       "AttachmentUploadResponseDto": {
         "type": "object",
         "properties": {
@@ -13061,6 +13038,34 @@
           "spent",
           "activity",
           "background"
+        ]
+      },
+      "GrantAttachmentUploadRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "queue-stuck.png"
+          },
+          "contentType": {
+            "type": "string",
+            "example": "image/png",
+            "description": "Left out where the browser could not tell"
+          },
+          "size": {
+            "type": "number",
+            "example": 48213,
+            "description": "In bytes, at most 25 MB"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the file. With it, the same upload can be sent again. Left out, Spotlight makes one."
+          }
+        },
+        "required": [
+          "name",
+          "size"
         ]
       },
       "TaskReviewResponseDto": {
@@ -21766,6 +21771,10 @@
             "type": "string",
             "example": "docs",
             "description": "The repository the review is on; it takes that repository’s drafts and goes to its pull request"
+          },
+          "changeStack": {
+            "type": "string",
+            "description": "The change stack that was on the page. The review covers its commit: an approval is an approval on GitHub only while the pull request is at that commit, and a comment otherwise. Without it, an approval is always a comment"
           }
         },
         "required": [

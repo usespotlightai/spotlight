@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
+import { SpotlightCredentials } from '@integrations/infrastructure/acl/spotlight-credentials.adapter';
 import {
   McpQuestionUnsupportedError,
   McpUnauthorizedError,
@@ -14,12 +15,14 @@ import {
 import { McpSessions } from '@integrations/infrastructure/mcp/mcp-sessions';
 import { allowingOutbound } from '@integrations/infrastructure/outbound/outbound-policy.fake-spec';
 import { errorOf } from '@integrations/integrations.requests.fake-spec';
+import { injecting } from '@integrations/integrations.secrets.fake-spec';
 import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { fieldOf } from '@platform/json/field-of';
 import { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
 import { injectedSecretsOf } from '@secrets/application/contracts/injected-secrets.fake-spec';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const injectingKey = {
@@ -327,6 +330,29 @@ describe('McpSessions', () => {
     expect(injectedFor).toHaveBeenCalledWith(server.url, [
       SecretName.of('TRACKER_KEY'),
     ]);
+  });
+
+  it('calls no server on another port than 443 with a secret', async () => {
+    const { injection } = injecting({
+      TRACKER_KEY: { host: new URL(server.url).hostname, value: 'tk_live' },
+    });
+
+    await expect(
+      sessions.call(
+        'team_1:tracker:team:port',
+        server.url,
+        'search_issues',
+        { query: 'queue' },
+        {
+          connection: null,
+          secrets: [SecretName.of('TRACKER_KEY')],
+          credentials: new SpotlightCredentials(injection, async () =>
+            WorkspaceId.of('ws_1'),
+          ),
+        },
+      ),
+    ).rejects.toThrow(/goes only to port 443/);
+    expect(server.received).toEqual([]);
   });
 
   it('sends no token to a server that the owner did not agree to', async () => {

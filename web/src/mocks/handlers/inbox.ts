@@ -11,6 +11,7 @@ import type {
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
+import { attachmentsOf } from '@/mocks/handlers/work';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf, wholeList } from '@/mocks/paging';
 import { taskOfRun, teamOfTask, world } from '@/mocks/world';
@@ -139,7 +140,7 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     stationPosition: item.stationPosition,
     runId: null,
     body: reply.body,
-    attachments: [],
+    attachments: attachmentsOf(reply.attachments),
     at: now(),
     author: SAM,
     coAuthors: [],
@@ -635,10 +636,8 @@ const reviewHandlers = [
       const landsOn = review.landings.find(
         (each) => each.repository === (submitted.repository ?? null),
       )?.pullRequest;
-
-      if (!nonEmpty(landsOn)) {
-        return problem(409, 'Sorry, there is no pull request to review yet.');
-      }
+      // Without a pull request, the review waits until the task opens one.
+      const state = nonEmpty(landsOn) ? 'posted' : 'sending';
       const id = nextId('review');
 
       for (const comment of review.comments) {
@@ -649,8 +648,10 @@ const reviewHandlers = [
             comment.repository === null ||
             comment.repository === submitted.repository)
         ) {
-          comment.state = 'posted';
-          comment.url = `${landsOn}#discussion_${comment.id}`;
+          comment.state = state;
+          comment.url = nonEmpty(landsOn)
+            ? `${landsOn}#discussion_${comment.id}`
+            : null;
         }
       }
       review.reviews.push({
@@ -661,7 +662,7 @@ const reviewHandlers = [
         isAgentAuthored: false,
         verdict: submitted.verdict,
         body: submitted.body ?? '',
-        state: 'posted',
+        state,
         failure: null,
         submittedAt: now(),
       });

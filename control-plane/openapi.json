@@ -5301,7 +5301,7 @@
         ]
       },
       "post": {
-        "description": "The person must already be a member of the workspace.",
+        "description": "The person must already be a member of the workspace, and not suspended.",
         "operationId": "addTeamMember",
         "parameters": [
           {
@@ -5337,7 +5337,7 @@
             "description": "They are already on the team"
           },
           "422": {
-            "description": "They are not in the workspace"
+            "description": "They are not in the workspace, or suspended in it"
           }
         },
         "summary": "Add a team member",
@@ -13097,7 +13097,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantAttachmentUploadRequestDto"
+                "$ref": "#/components/schemas/GrantRunAttachmentUploadRequestDto"
               }
             }
           }
@@ -14392,7 +14392,7 @@
             "description": "No such workspace for this caller"
           },
           "422": {
-            "description": "Too large to attach, or nowhere to store it"
+            "description": "Too large to attach, nowhere to store it, or an id that someone else has used"
           }
         },
         "summary": "Somewhere to upload one file, before attaching it",
@@ -27445,7 +27445,7 @@
             "description": "The caller is not a member of the team, nor a workspace admin"
           },
           "422": {
-            "description": "A comment or request for changes that says nothing"
+            "description": "A comment or request for changes that says nothing, or a change stack that is not of the task and repository"
           }
         },
         "summary": "Submit your drafts as a review; it posts to the pull request, once the task has one",
@@ -31451,7 +31451,7 @@
           "subject": {
             "type": "string",
             "example": "repo:acme/platform:ref:refs/heads/main",
-            "description": "The subject the workload’s token must carry; * matches any run of characters"
+            "description": "The subject the workload’s token must carry. * matches any run of characters, and one owner must stand in full before it, as in organization:acme:*"
           },
           "claims": {
             "type": "object",
@@ -34794,7 +34794,7 @@
             "description": "What integrations call it. Immutable: changing it means replacing the secret"
           },
           "bindings": {
-            "description": "The only hosts the secret is ever sent to, and how; a request anywhere else goes without it",
+            "description": "The only hosts the secret is ever sent to, and how; a request anywhere else goes without it. Spotlight sends the secret only over https on port 443.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecretBindingResponseDto"
@@ -36331,7 +36331,7 @@
           "attachments"
         ]
       },
-      "GrantAttachmentUploadRequestDto": {
+      "GrantRunAttachmentUploadRequestDto": {
         "type": "object",
         "properties": {
           "name": {
@@ -39617,6 +39617,34 @@
           "spent",
           "activity",
           "background"
+        ]
+      },
+      "GrantAttachmentUploadRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "queue-stuck.png"
+          },
+          "contentType": {
+            "type": "string",
+            "example": "image/png",
+            "description": "Left out where the browser could not tell"
+          },
+          "size": {
+            "type": "number",
+            "example": 48213,
+            "description": "In bytes, at most 25 MB"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the file. With it, the same upload can be sent again. Left out, Spotlight makes one."
+          }
+        },
+        "required": [
+          "name",
+          "size"
         ]
       },
       "TaskReviewResponseDto": {
@@ -60106,6 +60134,10 @@
             "type": "string",
             "example": "docs",
             "description": "The repository the review is on; it takes that repository’s drafts and goes to its pull request"
+          },
+          "changeStack": {
+            "type": "string",
+            "description": "The change stack that was on the page. The review covers its commit: an approval is an approval on GitHub only while the pull request is at that commit, and a comment otherwise. Without it, an approval is always a comment"
           }
         },
         "required": [

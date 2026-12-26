@@ -444,15 +444,18 @@ const memberHandlers = [
         return notFound();
       }
       if (!person) {
-        return problem(
-          422,
-          'This person is not a member of this workspace. Please invite them first.',
-        );
+        return problem(422, 'Invite this person to the workspace first.');
       }
       if (team.some((each) => each.id === userId)) {
         return problem(
           409,
           `${teamNamed(teamId)} already includes this person.`,
+        );
+      }
+      if (person.suspendedAt !== null) {
+        return problem(
+          422,
+          'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
         );
       }
 

@@ -5,6 +5,10 @@ import {
   type ContentHashPort,
 } from '@lines/application/ports/content-hash.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
+import {
+  PUBLISHED_LINE_VIEWS,
+  type PublishedLineViewsPort,
+} from '@lines/application/ports/published-line-views.port';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
@@ -1007,6 +1011,71 @@ describe('a line, created through the resource API (e2e)', () => {
         expect.objectContaining({ id: good.body.id }),
       ]),
     );
+  });
+
+  // The primary key also gives this order, so without the ORDER BY this fails only while the database reads the rows as they were written.
+  it('hands out the repositories of a line by name, whatever order they were written in', async () => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const names = ['acme/api', 'acme/docs', 'acme/web'];
+    const made = await create({ ...DELIVERY, repositories: [] });
+    const lineId = made.body.id;
+
+    for (const repository of [...names].reverse()) {
+      await db.insert(schema.lineRepository).values({ lineId, repository });
+    }
+
+    const view = await app
+      .get<PublishedLineViewsPort>(PUBLISHED_LINE_VIEWS)
+      .withId(LineId.of(lineId));
+
+    expect(view?.repositories.map((each) => each.repository)).toEqual(names);
+  });
+
+  it('hands out where a station passes to by the position of those stations, whatever order it was written in', async () => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const targets = ['spec', 'implementation', 'code-review'];
+    const made = await create({
+      ...DELIVERY,
+      stations: DELIVERY.stations.map((each) =>
+        each.key === 'triage' ? { ...each, passesTo: targets } : each,
+      ),
+    });
+    const lineId = made.body.id;
+    const stations = await db
+      .select({
+        id: schema.station.id,
+        key: schema.station.key,
+        position: schema.station.position,
+      })
+      .from(schema.station)
+      .where(eq(schema.station.lineId, lineId))
+      .orderBy(schema.station.id);
+    const triage = present(stations.find((each) => each.key === 'triage'));
+    const passedTo = stations.filter((each) => targets.includes(each.key));
+    const lastPosition = Math.max(...passedTo.map((each) => each.position));
+
+    // Neither the order of the rows nor that of their ids is the one of the positions.
+    await db
+      .delete(schema.stationRoute)
+      .where(eq(schema.stationRoute.stationId, triage.id));
+
+    for (const [at, { id }] of passedTo.entries()) {
+      await db
+        .update(schema.station)
+        .set({ position: lastPosition - at })
+        .where(eq(schema.station.id, id));
+      await db
+        .insert(schema.stationRoute)
+        .values({ stationId: triage.id, toStationId: id });
+    }
+
+    const view = await app
+      .get<PublishedLineViewsPort>(PUBLISHED_LINE_VIEWS)
+      .withId(LineId.of(lineId));
+
+    expect(
+      view?.stations.find((each) => each.id === triage.id)?.passesTo,
+    ).toEqual(passedTo.map((each) => each.id).reverse());
   });
 
   it('lets a line whose stored repository has no name be read, corrected and deleted, and keeps no other line of the team from changing', async () => {

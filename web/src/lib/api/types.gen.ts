@@ -735,7 +735,7 @@ export type OidcTrustResourceResponseDto = {
    */
   audience: string;
   /**
-   * The subject the workload’s token must carry; * matches any run of characters
+   * The subject the workload’s token must carry. * matches any run of characters, and one owner must stand in full before it, as in organization:acme:*
    */
   subject: string;
   /**
@@ -2248,7 +2248,7 @@ export type SecretResourceResponseDto = {
    */
   name: string;
   /**
-   * The only hosts the secret is ever sent to, and how; a request anywhere else goes without it
+   * The only hosts the secret is ever sent to, and how; a request anywhere else goes without it. Spotlight sends the secret only over https on port 443.
    */
   bindings: Array<SecretBindingResponseDto>;
   /**
@@ -3008,7 +3008,7 @@ export type PendingMessageResponseDto = {
   attachments: Array<RunAttachmentResponseDto>;
 };
 
-export type GrantAttachmentUploadRequestDto = {
+export type GrantRunAttachmentUploadRequestDto = {
   name: string;
   /**
    * Left out where the browser could not tell
@@ -4345,6 +4345,22 @@ export type RunJournalResponseDto = {
    * The background work the harness last listed. Empty for a harness that lists none
    */
   background: Array<BackgroundTaskResponseDto>;
+};
+
+export type GrantAttachmentUploadRequestDto = {
+  name: string;
+  /**
+   * Left out where the browser could not tell
+   */
+  contentType?: string;
+  /**
+   * In bytes, at most 25 MB
+   */
+  size: number;
+  /**
+   * The id of the file. With it, the same upload can be sent again. Left out, Spotlight makes one.
+   */
+  id?: string;
 };
 
 export type TaskReviewResponseDto = {
@@ -13105,6 +13121,10 @@ export type SubmitReviewRequestDto = {
    * The repository the review is on; it takes that repository’s drafts and goes to its pull request
    */
   repository?: string;
+  /**
+   * The change stack that was on the page. The review covers its commit: an approval is an approval on GitHub only while the pull request is at that commit, and a comment otherwise. Without it, an approval is always a comment
+   */
+  changeStack?: string;
 };
 
 export type SubmitAssistResultRequestDto = {
@@ -16290,7 +16310,7 @@ export type AddTeamMemberErrors = {
    */
   409: unknown;
   /**
-   * They are not in the workspace
+   * They are not in the workspace, or suspended in it
    */
   422: unknown;
 };
@@ -20346,7 +20366,7 @@ export type ReadRunAttachmentResponses = {
 };
 
 export type GrantRunAttachmentUploadData = {
-  body: GrantAttachmentUploadRequestDto;
+  body: GrantRunAttachmentUploadRequestDto;
   path: {
     runId: string;
   };
@@ -21178,7 +21198,7 @@ export type GrantAttachmentUploadErrors = {
    */
   404: unknown;
   /**
-   * Too large to attach, or nowhere to store it
+   * Too large to attach, nowhere to store it, or an id that someone else has used
    */
   422: unknown;
 };
@@ -27949,7 +27969,7 @@ export type SubmitReviewErrors = {
    */
   403: unknown;
   /**
-   * A comment or request for changes that says nothing
+   * A comment or request for changes that says nothing, or a change stack that is not of the task and repository
    */
   422: unknown;
 };

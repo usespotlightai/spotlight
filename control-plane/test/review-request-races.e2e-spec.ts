@@ -63,6 +63,7 @@ const unused = async (): Promise<never> => {
 
 const files: AttachmentStorePort = {
   grant: unused,
+  uploadedByAnother: unused,
   received: unused,
   stored: unused,
   taken: unused,

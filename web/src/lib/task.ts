@@ -4,6 +4,7 @@ import type {
   TaskHandMoveResponseDto,
   TaskResponseDto,
 } from '@/lib/api';
+import type { Attachment } from '@/lib/attachment';
 import { formatDate } from '@/lib/date-format';
 import { t } from '@/lib/i18n';
 import { listOf, listWithCommaOf } from '@/lib/list-format';
@@ -17,7 +18,7 @@ export type Task = TaskResponseDto;
 export type NewTask = {
   readonly title: string;
   readonly description: string;
-  readonly attachments: string[];
+  readonly attachments: Attachment[];
 };
 
 export const taskPath = (

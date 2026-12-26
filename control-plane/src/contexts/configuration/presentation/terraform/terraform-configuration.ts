@@ -1,3 +1,7 @@
+import {
+  terraformMemoriesNameOf,
+  terraformNameOf as nameOf,
+} from '@configuration/application/contracts/terraform-names.contract';
 import type {
   ExportableConfigurationDto,
   ExportableProviderDto,
@@ -11,7 +15,6 @@ import type {
 } from '@configuration/application/ports/hook-configs.port';
 import {
   IMPORTS_FILE,
-  terraformNameOf as nameOf,
   stationFileOf,
   TERRAFORM_FILE,
   TERRAFORM_PROVIDER,
@@ -23,6 +26,7 @@ import {
 import {
   LINE_DEFINITION_SEARCH_DEFAULTS,
   type LineDefinitionAlert,
+  type LineDefinitionCanary,
   type LineDefinitionJudge,
   type LineDefinitionReaction,
   type LineDefinitionMaintenance,
@@ -586,6 +590,20 @@ const line = (
       ],
     );
 
+  const canary = (policy: LineDefinitionCanary): HclBlock =>
+    block(
+      'canary',
+      [],
+      [
+        ...present('enabled', policy.enabled),
+        ...present('share', policy.share),
+        ...present('window', policy.window),
+        ...present('margin', policy.margin),
+        ...present('harm_margin', policy.harmMargin),
+        ...present('on_pass', policy.onPass),
+      ],
+    );
+
   const maintenance = (policy: LineDefinitionMaintenance): HclBlock =>
     block(
       'maintenance',
@@ -597,6 +615,7 @@ const line = (
         attribute('search_max_open', policy.searchMaxOpen),
         attribute('file', policy.file),
         attribute('search', policy.search),
+        ...(policy.canary ? [canary(policy.canary)] : []),
       ],
     );
 
@@ -607,6 +626,7 @@ const line = (
       [
         ...present('enabled', policy.enabled),
         ...present('monthly_ceiling', policy.monthlyCeiling),
+        ...present('canary_monthly_ceiling', policy.canaryMonthlyCeiling),
         ...present('currency', policy.currency),
         ...present('ceiling', policy.ceiling),
         ...present('period', policy.period),
@@ -732,7 +752,7 @@ const memorySet = (
 
   return withImportBlock(
     resource,
-    nameOf(resource.teamKey, ...(scope.length > 0 ? scope : ['team'])),
+    terraformMemoriesNameOf(resource.teamKey, line, station),
     importedAs,
     [
       ...refer.owner(resource),

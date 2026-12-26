@@ -398,11 +398,13 @@ export class LineSearchPolicy {
   ): SearchOverrideProblem | null {
     const resolved = this.resolved(station);
 
-    const room = roomProblem(
-      resolved.ceiling,
-      this.monthlyCeiling,
-      this.writtenCanaryMonthlyCeiling,
-    );
+    const room = resolved.ceilingSized
+      ? null
+      : roomProblem(
+          resolved.ceiling,
+          this.monthlyCeiling,
+          this.writtenCanaryMonthlyCeiling,
+        );
 
     if (room !== null) {
       return {
