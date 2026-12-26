@@ -12753,6 +12753,10 @@ export type AnswerQuestionRequestDto = {
    * The answer in the reviewer’s own words; null to say they do not know
    */
   reply: string | null;
+  /**
+   * The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept
+   */
+  asked?: string;
 };
 
 export type LatestChangeStackResponseDto = {
@@ -27586,7 +27590,7 @@ export type AnswerStackQuestionData = {
 
 export type AnswerStackQuestionErrors = {
   /**
-   * The reply is not words or null, or it is too long
+   * The reply is not words or null, it is too long, or the question it names is not words
    */
   400: unknown;
   /**
@@ -27602,7 +27606,7 @@ export type AnswerStackQuestionErrors = {
    */
   404: unknown;
   /**
-   * The caller already answered it
+   * The caller already answered it, or the stack asks another question in its place since the caller read it
    */
   409: unknown;
 };

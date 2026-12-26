@@ -179,7 +179,7 @@ describe('answers to the questions of a change stack', () => {
     });
     expect((await questionsFor(BEA))?.[0].answered).toBeNull();
 
-    const found = await answers.of(ready.id, question.id, ADA);
+    const found = firstOf(await answers.ofStackBy(ready.id, ADA));
     expect(found?.usage.inputTokens).toBe(200);
   });
 
@@ -229,18 +229,22 @@ describe('answers to the questions of a change stack', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('refuses an answer given anew as a version conflict when the task already holds that answer', async () => {
-    const reworded = await answers.of(pushed.id, question.id, ADA);
+  it('keeps the answer to a question beside the one to the question that took its place', async () => {
+    const taking = { ...question, question: 'Who signs it from now on?' };
 
-    await expect(
-      answers.save(
-        present(reworded).answeredAgain({
-          question,
-          reply: null,
-          now: NOW,
-        }),
-      ),
-    ).rejects.toThrow(QuestionAnswerVersionConflictError);
+    await answers.add(answered('answer_ada_taking', ADA, taking));
+
+    const given = await answers.ofStackBy(ready.id, ADA);
+
+    expect(
+      given.map((each) => [each.questionId, each.asked, each.reply]),
+    ).toEqual(
+      expect.arrayContaining([
+        [question.id, question.question, 'The bot.'],
+        [question.id, taking.question, 'The bot.'],
+      ]),
+    );
+    expect(given).toHaveLength(2);
   });
 
   it('keeps an answer waiting for its grade, and hands it to the grading job only while it is due', async () => {
