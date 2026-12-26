@@ -856,7 +856,7 @@ describe('the improve-station chat testing its change', () => {
         state: 'surfaced',
         searchClaimedAt: null,
         searchRefusalReason:
-          'A search of the station is running and takes no more candidates.',
+          'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.',
       });
 
       // Once the search lets go of the set, a line that searches by itself would ask for the refused pattern's search again.

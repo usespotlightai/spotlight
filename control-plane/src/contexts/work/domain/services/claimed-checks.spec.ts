@@ -31,15 +31,15 @@ const ran = (
   changed: false,
 });
 
-const edited = (): RanStep => ({
+const edited = (status = 'completed'): RanStep => ({
   index: (next += 1),
   kind: 'tool',
   tool: 'edit',
-  status: 'completed',
+  status,
   text: 'Edit api/src/routes/services.ts',
   input: null,
   output: null,
-  changed: true,
+  changed: status === 'completed',
 });
 
 const PASSES = '`npm run typecheck` and `npm test` pass.';
@@ -86,6 +86,40 @@ describe('claimedChecksIn', () => {
       ),
     ).toEqual([]);
     expect(claimedChecksIn('Tests pass in CI.')).toEqual([]);
+  });
+
+  it('claims nothing where the note hopes for a pass or asks for one', () => {
+    for (const note of [
+      'Merge it once the tests pass.',
+      'The tests should pass now.',
+      'Make sure the typecheck passes.',
+      'Do the tests pass?',
+      '**Do the tests pass?**',
+      'Merge it once lint and the tests pass.',
+      'The typecheck and the tests should pass.',
+      'Make sure the typecheck passes and the tests pass.',
+    ]) {
+      expect(claimedChecksIn(note), note).toEqual([]);
+    }
+    expect(claimedChecksIn('Tests pass if `CI_URL` is unset.')).toEqual([
+      'tests',
+    ]);
+  });
+
+  it('reads a claim beside a hope for something else', () => {
+    for (const note of [
+      'It returns 404 if the user is missing, and all tests pass.',
+      'It returns 404 if the user is missing and all tests pass.',
+      'Fixed the bug where a retry would crash, and the tests pass.',
+      'Once I fixed the import, all tests passed.',
+      'I ran them to make sure: all tests pass.',
+      'I will hand over now: tests pass.',
+      'All tests pass, and the typecheck and lint should pass too.',
+      'The tests pass, see https://acme.dev/runs?id=7 for the log.',
+      'All tests pass, should I merge?',
+    ]) {
+      expect(claimedChecksIn(note), note).toEqual(['tests']);
+    }
   });
 });
 
@@ -148,6 +182,78 @@ describe('unbackedClaims', () => {
     ]);
   });
 
+  it('takes an edit that failed for no change', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test', 'Tests  3 passed (3)'),
+        edited('failed'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('reads the command where the title quotes it, describes it, or has more of it', () => {
+    const titled = (text: string, command: string) =>
+      unbackedClaims('Tests pass.', [{ ...ran(command), text }]);
+
+    expect(titled('`npm test`', 'npm test')).toEqual([]);
+    expect(titled('Run every test of the api', 'npm test')).toEqual([]);
+    expect(titled('cd api && npm test', 'cd api')).toEqual([]);
+    expect(titled('cd api && npm test', 'cd api && npm…')).toEqual([]);
+    expect(titled('`cd api && npm test`', 'cd api && npm...')).toEqual([]);
+    expect(titled('Run every test of the api', 'go test ./...')).toEqual([]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        {
+          ...ran('cd api && npm…', null, 'failed'),
+          text: 'cd api && npm test',
+        },
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'step-failed', command: 'npm test' }]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        { ...ran('npm test'), text: '`npm test`', input: null },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('sees a pass in an output in colour', () => {
+    const escape = String.fromCharCode(27);
+
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran(
+          'npx vitest run | tail -5',
+          `${escape}[2m      Tests ${escape}[22m ${escape}[32m3 passed${escape}[39m (3)`,
+        ),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('sees a failure in an output in colour, whatever its pipe hides', () => {
+    const escape = String.fromCharCode(27);
+    const red = (text: string) => `${escape}[31m${text}${escape}[39m`;
+
+    for (const [command, output] of [
+      ['npx mocha', `  5 passing (9ms)\n${red('  1 failing')}`],
+      [
+        'npx jest',
+        `${red('Test Suites: ')}${red('1 failed')}, 1 total\nTests:       3 passed, 3 total`,
+      ],
+      [
+        'npx vitest run',
+        `      Tests  3 passed (3)\n${red('     Errors ')} ${red('1 error')}`,
+      ],
+      [
+        'pytest',
+        `${red('=== ')}3 passed, ${red('1 error')} in 0.1s ${red('===')}`,
+      ],
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(`${command} | tail -5`, output)]),
+      ).toEqual([{ claim: 'tests', why: 'failed', command }]);
+    }
+  });
+
   it('blames a failed step only on the command whose status it is', () => {
     expect(
       unbackedClaims('Tests pass.', [
@@ -167,6 +273,11 @@ describe('unbackedClaims', () => {
       'pnpm vitest run',
       'pnpm --filter api test',
       'uv run pytest -q',
+      'python3 -m pytest -q',
+      'timeout -k 5 --signal=INT 300 npm test',
+      'nice -n 10 npm test',
+      'env -u CI npm test',
+      'npx --yes -p vitest vitest run',
       'timeout 300 env CI=1 npx vitest run',
       'bash -lc "cd api && npm test"',
       'cargo nextest run',
@@ -174,6 +285,13 @@ describe('unbackedClaims', () => {
     ]) {
       expect(unbackedClaims('Tests pass.', [ran(command)])).toEqual([]);
     }
+    expect(
+      unbackedClaims('The typecheck passes.', [ran('python -m mypy src')]),
+    ).toEqual([]);
+    // It only says where the program is.
+    expect(unbackedClaims('Tests pass.', [ran('command -v vitest')])).toEqual([
+      { claim: 'tests', why: 'not-run' },
+    ]);
     expect(
       unbackedClaims('Tests pass.', [ran('bash -c "npm test | tail -3"')]),
     ).toEqual([
@@ -529,6 +647,29 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
         pullRequest(699, 'open'),
       ]),
     ).toEqual([]);
+  });
+
+  it('takes a number that two pull requests have for either of them', () => {
+    const docs = (state: 'open' | 'merged') => ({
+      ...pullRequest(699, state),
+      url: PullRequestUrl.of('https://github.com/usespotlightai/docs/pull/699'),
+    });
+
+    expect(
+      misstatedPullRequests('PR #699 merged.', [
+        pullRequest(699, 'merged'),
+        docs('open'),
+      ]),
+    ).toEqual([]);
+    expect(
+      misstatedPullRequests('PR #699 merged.', [
+        pullRequest(699, 'open'),
+        docs('open'),
+      ]),
+    ).toMatchObject([
+      { pullRequest: 'usespotlightai/qa-tidepool#699' },
+      { pullRequest: 'usespotlightai/docs#699' },
+    ]);
   });
 
   it('flags a close of a pull request that is open', () => {

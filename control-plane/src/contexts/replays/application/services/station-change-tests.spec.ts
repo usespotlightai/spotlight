@@ -29,6 +29,7 @@ import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
+  aBudget,
   aReplay,
   aSearch,
   aSet,
@@ -58,6 +59,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -103,7 +105,16 @@ let harnessModels: readonly string[];
 // Who may start a search now, asked by team and person.
 let mayStart: (teamId: string, person: string) => boolean;
 
-const clock: ClockPort = { now: () => now, sleep: async () => {} };
+let slept: number[];
+let whileAsleep: () => void;
+
+const clock: ClockPort = {
+  now: () => now,
+  sleep: async (ms) => {
+    slept.push(ms);
+    whileAsleep();
+  },
+};
 
 const NO_SPENDING = {
   searches: [],
@@ -341,6 +352,8 @@ const judgedTwice = async (
 };
 
 beforeEach(async () => {
+  slept = [];
+  whileAsleep = () => {};
   harnessModels = [];
   mayStart = () => true;
   drift = { kind: 'matches' };
@@ -445,6 +458,326 @@ describe('StationChangeTests', () => {
     expect(again).toEqual(first);
     expect(searches()).toHaveLength(1);
     expect(searches()[0]?.requests).toHaveLength(1);
+  });
+
+  it('answers a retry of a person’s own fix for a pattern with the earlier answer, and refuses the same change for another pattern', async () => {
+    const aimedAt = (failure: string, claim: string | null = null) =>
+      PatternAim.of({
+        code: JSON.stringify({ mode: 'failing-tool-call', failure }),
+        shows: 'The run calls cat on a path that is not there',
+        gate: 'yes',
+        tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+        runs: [],
+        claim,
+      });
+    const first = await asked({ pattern: aimedAt('f') });
+
+    expect(first).toMatchObject({ outcome: 'started', mode: 'test' });
+    expect(await asked({ pattern: aimedAt('f') })).toEqual(first);
+
+    for (const other of [
+      aimedAt('g'),
+      aimedAt('f', 'It reads no such path.'),
+    ]) {
+      expect(await asked({ pattern: other })).toMatchObject({
+        outcome: 'refused',
+        code: 'search-running',
+        reason:
+          'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.',
+      });
+    }
+
+    expect(searches()).toHaveLength(1);
+  });
+
+  it('takes a change for a pattern and the same change for none as two requests, whichever came first', async () => {
+    const pattern = PatternAim.of({
+      code: 'cat-missing-path',
+      shows: 'The run calls cat on a path that is not there',
+      gate: 'yes',
+      tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+      runs: [],
+    });
+
+    for (const [first, second] of [
+      [{ pattern }, {}],
+      [{}, { pattern }],
+    ]) {
+      memory.searches.clear();
+
+      expect(await asked(first)).toMatchObject({ outcome: 'started' });
+      expect(await asked(second)).toMatchObject({ code: 'search-running' });
+    }
+  });
+
+  it('answers a change and an ask that were sent twice at once with the same answer, and counts and keeps each once', async () => {
+    const { locked } = memory.searchRepository;
+    // The same request is answered whole just before the first one joins.
+    const sentTwice = async (over: Partial<StationChangeTestRequest>) => {
+      const answers: StationChangeTestOutcome[] = [];
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          answers.push(await asked(over));
+
+          return locked(id);
+        },
+      });
+      answers.push(await asked(over));
+
+      return answers;
+    };
+
+    await asked({ mode: 'search', name: 'first' });
+
+    const [change, changeAgain] = await sentTwice({});
+
+    expect(change).toMatchObject({ outcome: 'joined', mode: 'test' });
+    expect(changeAgain).toEqual(change);
+    expect(memory.candidates.size).toBe(3);
+
+    unchanged();
+
+    const [ask, askAgain] = await sentTwice({
+      mode: 'search',
+      name: 'pattern-p2',
+      fields: {},
+    });
+
+    expect(ask).toMatchObject({ outcome: 'joined', iteration: 2 });
+    expect(askAgain).toEqual(ask);
+    expect(searches()[0]?.asks).toHaveLength(1);
+
+    const schedule = present(memory.schedules.get(STATION.stationId.value));
+
+    expect(schedule.pendingSteps).toEqual([]);
+    expect(schedule.requests?.counted).toHaveLength(1);
+  });
+
+  it.each([
+    ['a change', {}],
+    ['an ask', { mode: 'search' as const, fields: {} }],
+  ])(
+    'does not say that %s joined when the search it joined a moment ago was stopped since',
+    async (kind, over) => {
+      await asked({ mode: 'search', name: 'first' });
+
+      if (kind === 'an ask') {
+        unchanged();
+      }
+
+      const { locked } = memory.searchRepository;
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          expect(await asked(over)).toMatchObject({ outcome: 'joined' });
+          await memory.searchRepository.save(
+            present(await locked(id)).stop(NOW, BY),
+          );
+
+          return locked(id);
+        },
+      });
+
+      expect(await asked(over)).toMatchObject({ code: 'search-running' });
+    },
+  );
+
+  describe('when a search that is not saved yet took the last of it', () => {
+    // The search of the first request shows only once the second one waited.
+    const showsOnceAsked = async () => {
+      const first = await asked();
+      const { activeAtStation } = memory.searchRepository;
+
+      Object.assign(memory.searchRepository, {
+        activeAtStation: async () => null,
+      });
+      whileAsleep = () => {
+        Object.assign(memory.searchRepository, { activeAtStation });
+      };
+
+      return first;
+    };
+
+    it.each([
+      ['request of the day', { requestsPerDay: 1 }],
+      ['room of the month', { monthlyCeiling: 10 }],
+    ])(
+      'answers the same request, for the last %s, with what became of it',
+      async (_last, left) => {
+        policy = policyOf(left);
+
+        const first = await showsOnceAsked();
+
+        expect(first).toMatchObject({ outcome: 'started' });
+        expect(await asked()).toEqual(first);
+        expect(slept).toEqual([200]);
+        expect(searches()).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      ['request of the day', { requestsPerDay: 1 }],
+      ['room of the month', { monthlyCeiling: 10 }],
+    ])(
+      'joins the search with another change, for the last %s, and counts no other request',
+      async (_last, left) => {
+        policy = policyOf(left);
+        await showsOnceAsked();
+
+        expect(await asked({ name: 'second' })).toMatchObject({
+          outcome: 'joined',
+        });
+        expect(searches()).toHaveLength(1);
+        expect(
+          memory.schedules.get(STATION.stationId.value)?.requests?.counted,
+        ).toHaveLength(1);
+      },
+    );
+
+    it('refuses after three looks, and starts no search even where the last request came back meanwhile', async () => {
+      policy = policyOf({ requestsPerDay: 1 });
+
+      const schedule = present(memory.schedules.get(STATION.stationId.value));
+
+      memory.schedules.set(
+        STATION.stationId.value,
+        schedule.requested(joinOf('a')),
+      );
+      whileAsleep = () => {
+        memory.schedules.set(STATION.stationId.value, schedule);
+      };
+
+      expect(await asked()).toMatchObject({ code: 'request-limit' });
+      expect(slept).toEqual([200, 400]);
+      expect(searches()).toEqual([]);
+    });
+  });
+
+  describe('while the running search goes on to its next iteration', () => {
+    const AN_ASK = { mode: 'search' as const, fields: {} };
+    const goneOn = (search: Search): Search =>
+      search.recordReplayEndState(
+        ReplayId.of('replay_seed'),
+        'finished',
+        { spent: Money.of(5, 'USD'), unpriced: 0 },
+        NOW,
+        searchRunIds(),
+        true,
+      );
+    const counted = () =>
+      memory.schedules.get(STATION.stationId.value)?.requests?.counted ?? [];
+
+    beforeEach(async () => {
+      await memory.candidateRepository.add(
+        candidateOf('live', 'candidate_live', null, null, LIVE_FINGERPRINT),
+      );
+      await memory.searchRepository.add(
+        aSearch({ set: aSet(10), budget: aBudget({ iterations: 3 }) }),
+      );
+    });
+
+    it.each([
+      ['a change', {}],
+      ['an ask', AN_ASK],
+    ])('takes %s into that one, and counts it once', async (kind, over) => {
+      if (kind === 'an ask') {
+        unchanged();
+      }
+
+      const { locked } = memory.searchRepository;
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          await memory.searchRepository.save(goneOn(present(await locked(id))));
+
+          return locked(id);
+        },
+      });
+
+      expect(await asked(over)).toMatchObject({
+        outcome: 'joined',
+        iteration: 2,
+      });
+      expect(counted()).toHaveLength(1);
+      expect(memory.candidates.size).toBe(kind === 'an ask' ? 1 : 2);
+      expect(
+        memory.schedules.get(STATION.stationId.value)?.pendingSteps,
+      ).toEqual([]);
+    });
+
+    it('refuses a change once it went on three times, and leaves nothing of it', async () => {
+      const { locked } = memory.searchRepository;
+      let looks = 0;
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          looks += 1;
+
+          return goneOn(present(await locked(id)));
+        },
+      });
+
+      expect(await asked()).toMatchObject({ code: 'search-running' });
+      expect(looks).toBe(3);
+      expect(counted()).toEqual([]);
+      expect(memory.candidates.size).toBe(1);
+    });
+  });
+
+  it('says that the station is gone once its set was told so', async () => {
+    const [set] = memory.sets.values();
+
+    await memory.setRepository.save(set.stationLeft(now));
+
+    expect(await asked()).toMatchObject({ code: 'station-gone' });
+  });
+
+  it('says that the station is gone when it leaves the line after its set was refreshed', async () => {
+    const live = suppliers.configs.live.bind(suppliers.configs);
+    let looks = 0;
+
+    suppliers.configs.live = async (...of) => {
+      looks += 1;
+
+      return looks === 1 ? live(...of) : null;
+    };
+
+    expect(await asked()).toMatchObject({ code: 'station-gone' });
+    expect(searches()).toEqual([]);
+    expect(memory.budgets.size).toBe(0);
+  });
+
+  it('says that the station is gone when it leaves the line while a search starts, and leaves nothing of the start', async () => {
+    const { locked } = memory.setRepository;
+
+    Object.assign(memory.setRepository, {
+      locked: async (id: ReplaySetId) =>
+        (await locked(id))?.stationLeft(now) ?? null,
+    });
+
+    expect(await asked()).toMatchObject({
+      outcome: 'refused',
+      code: 'station-gone',
+      reason: 'The station is no longer on the line.',
+    });
+    expect(searches()).toEqual([]);
+    expect(memory.candidates.size).toBe(0);
+    expect(memory.schedules.get(STATION.stationId.value)?.pendingSteps).toEqual(
+      [],
+    );
+  });
+
+  it('answers a retry of a test that joined a search as a test', async () => {
+    await asked({ mode: 'search', name: 'first' });
+
+    const joined = await asked();
+
+    expect(joined).toMatchObject({ outcome: 'joined', mode: 'test' });
+    expect(await asked()).toEqual(joined);
   });
 
   it('validates the change with the fields it leaves out taken from the live config', async () => {
@@ -1544,6 +1877,129 @@ describe('StationChangeTests', () => {
       expect(started.asks.map((each) => each.name.value)).toEqual([
         'pattern-unused-skill',
       ]);
+    });
+
+    it('answers a person’s own fix that was sent twice at once with the same answer, and starts one search', async () => {
+      policy = policyOf({ monthlyCeiling: 200 });
+      await memory.searchRepository.add(scheduled(true));
+
+      const { locked } = memory.searchRepository;
+      const fix = {
+        pattern: PatternAim.of({
+          code: 'cat-missing-path',
+          shows: 'The run calls cat on a path that is not there',
+          gate: 'yes',
+          tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+          runs: [],
+        }),
+      };
+      const answers: StationChangeTestOutcome[] = [];
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          answers.push(await asked(fix));
+
+          return locked(id);
+        },
+      });
+      answers.push(await asked(fix));
+
+      expect(answers[0]).toMatchObject({ outcome: 'started', mode: 'test' });
+      expect(answers[1]).toEqual(answers[0]);
+      expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+    });
+
+    describe('that ends just before it would give way', () => {
+      const endsAs = async (ends: () => Promise<void> | void) => {
+        await memory.searchRepository.add(scheduled(true));
+
+        const { locked } = memory.searchRepository;
+
+        Object.assign(memory.searchRepository, {
+          locked: async (id: SearchId) => {
+            Object.assign(memory.searchRepository, { locked });
+            await ends();
+
+            return locked(id);
+          },
+        });
+        unchanged();
+
+        return asked(canaryAsk);
+      };
+      const withResult = () => {
+        memory.searches.set(
+          'search_scheduled',
+          finished('search_scheduled', 0),
+        );
+      };
+      const stoppedByPerson = async () => {
+        const search = present(
+          await memory.searchRepository.find(SearchId.of('search_scheduled')),
+        );
+
+        await memory.searchRepository.save(search.stop(NOW, BY));
+      };
+
+      it('starts the pattern’s search when a person stopped it', async () => {
+        expect(await endsAs(stoppedByPerson)).toMatchObject({
+          outcome: 'started',
+        });
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+      });
+
+      it('starts none while its result is pending', async () => {
+        expect(await endsAs(withResult)).toMatchObject({
+          code: 'result-pending',
+        });
+        expect(searches()).toHaveLength(1);
+      });
+
+      it('starts none while the config pull request of its result is open', async () => {
+        const opened = async () => {
+          await stoppedByPerson();
+          await pullRequests.add(
+            ConfigPullRequest.pick({
+              id: ConfigPullRequestId.of('pull_1'),
+              searchId: SearchId.of('search_scheduled'),
+              candidateId: CandidateId.of('candidate_one'),
+              station: STATION,
+              stationKey: 'build',
+              candidateName: CandidateName.rehydrate('one'),
+              lineKey: 'delivery',
+              source: {
+                repository: Repository.of('acme/platform'),
+                path: 'teams/core/delivery.tf',
+              },
+              at: NOW,
+              by: BY,
+            }),
+          );
+        };
+
+        expect(await endsAs(opened)).toMatchObject({
+          code: 'pull-request-open',
+        });
+        expect(searches()).toHaveLength(1);
+      });
+
+      it('starts none once search was turned off meanwhile', async () => {
+        const turnedOff = async () => {
+          await stoppedByPerson();
+
+          const live = suppliers.configs.live.bind(suppliers.configs);
+
+          suppliers.configs.live = async (...of) => {
+            const config = await live(...of);
+
+            return config && { ...config, search: null };
+          };
+        };
+
+        expect(await endsAs(turnedOff)).toMatchObject({ code: 'search-off' });
+        expect(searches()).toHaveLength(1);
+      });
     });
 
     it('stays when the pattern’s search would be refused for its readiness, which is checked before the scheduled search gives way', async () => {

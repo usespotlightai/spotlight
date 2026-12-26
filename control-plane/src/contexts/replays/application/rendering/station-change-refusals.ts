@@ -66,6 +66,8 @@ export interface RefusalDetail {
   readonly holder?: SetHolder | null;
   readonly control?: ControlShortfall | null;
   readonly revert?: PendingRevert | null;
+  // A fix for a pattern joins no search, not even one that still takes candidates.
+  readonly needsOwnSearch?: boolean;
 }
 
 // Spotlight's revert of a pick that made the station worse: open, its link null until it opens, or closed by a person while the pick is still live.
@@ -530,6 +532,9 @@ const requestLimit = (limit: RequestLimit | undefined): string =>
     ? `${REASONS['request-limit']} Maximum requests a day: ${limit.perDay}. The count resets at ${time(limit.resetsAt)}. To allow more, set requests_per_day in the search block of the station or of the line in Terraform.`
     : REASONS['request-limit'];
 
+const NEEDS_OWN_SEARCH =
+  'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.';
+
 const revertOpen = (revert: PendingRevert): string =>
   `Spotlight proposes reverting the change that made the station worse${revert.url === null ? '' : ` in ${revert.url}`}; a person must merge or close it first.`;
 
@@ -557,6 +562,9 @@ export const stationChangeRefusalReason = (
     return revertOpen(detail.revert);
   }
 
+  if (refusal === 'search-running' && detail.needsOwnSearch === true) {
+    return NEEDS_OWN_SEARCH;
+  }
   if (refusal === 'request-limit') {
     return requestLimit(detail.requestLimit);
   }
