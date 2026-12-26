@@ -249,7 +249,7 @@ export class SharedJudgings {
 
   // Runs what is still to come between: the point was never reached.
   async letPass(): Promise<void> {
-    for (const point of [...this.between.keys()]) {
+    for (const point of this.between.keys()) {
       await this.comesBetween(point);
     }
   }
@@ -300,7 +300,7 @@ export class SharedJudgings {
     return Math.round(tally.search.amount * 100);
   }
 
-  judgeRead() {
+  judgeRead(): ReturnType<SetHealths['judgeOf']> {
     return this.healths.judgeOf(this.set);
   }
 
