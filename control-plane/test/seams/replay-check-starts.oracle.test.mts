@@ -5,6 +5,7 @@
 //   A passes, B is checked, A is pushed again                    // → the check of A answers, that of B stops
 //   A is checked, B replaces it, A is pushed again               // → A is checked anew, also under its old key
 //   A passes, B is checked, the old CI job of A runs again       // → the check of A answers, that of B runs on
+//   A, B and C are pushed before a job asks                      // → only C is checked
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
@@ -30,9 +31,19 @@ interface History {
   readonly heardLate: boolean;
   // Each step is taken by a server whose clock is behind that of the step before.
   readonly clocksDiffer: boolean;
-  // GitHub does not say which commit is at the head of a pull request.
-  readonly headsUnknown: boolean;
+  readonly heads: Heads;
 }
+
+// What GitHub says is at the head of a pull request when a push asks for its check: that push, nothing, the push after it, the last push of all, or the one before until it asks a second time.
+type Heads = 'own' | 'unknown' | 'next' | 'last' | 'behind';
+
+const HEADS: Record<Heads, string | null> = {
+  own: null,
+  unknown: 'GitHub never says what is at the head',
+  next: 'each next push is there before a job asks',
+  last: 'every push is there before a job asks',
+  behind: 'GitHub shows a push only when it asks again',
+};
 
 const CHANGES: readonly Change[] = ['A', 'B'];
 const PULL_REQUESTS = [1, 2, null] as const;
@@ -90,12 +101,23 @@ const withOldJobs = (count: number): (readonly CheckRequest[])[] =>
         ),
     );
 
-// Whose check of its commit was asked for before.
-const isAskedAgain = (
-  requests: readonly CheckRequest[],
-  { key }: CheckRequest,
-  at: number,
-): boolean => requests.slice(0, at).some((each) => each.key === key);
+// Pushes of one pull request in quick succession, the first of them for change A.
+const pushesOf = (count: number): (readonly CheckRequest[])[] => {
+  let made: (readonly CheckRequest[])[] = [[]];
+
+  for (let at = 0; at < count; at += 1) {
+    made = made.flatMap((before) =>
+      (['A', 'B', 'C'] as const)
+        .filter((change) => at > 0 || change === 'A')
+        .map((change) => [
+          ...before,
+          { change, pullRequest: 1, key: `request-${at}` },
+        ]),
+    );
+  }
+
+  return made;
+};
 
 // Every way in which requests that are made in this order overlap: each writes some time after it asked.
 const overlapsOf = (count: number): (readonly Step[])[] => {
@@ -152,9 +174,12 @@ const historiesOf = (
   {
     heardLate = false,
     clocksDiffer = false,
-    headsUnknown = false,
+    heads = 'own',
     made = requestsOf(count),
     overlaps = overlapsOf(count),
+  }: Partial<Pick<History, 'heardLate' | 'clocksDiffer' | 'heads'>> & {
+    readonly made?: readonly (readonly CheckRequest[])[];
+    readonly overlaps?: readonly (readonly Step[])[];
   } = {},
 ): readonly History[] =>
   made
@@ -175,7 +200,7 @@ const historiesOf = (
             steps,
             heardLate,
             clocksDiffer,
-            headsUnknown,
+            heads,
           })),
         ),
       ),
@@ -201,7 +226,6 @@ interface Checked {
 }
 
 interface Said {
-  // The pull request that each check is of, if it does not stand beside the others.
   readonly pullRequests: readonly (number | null)[];
   // What each request was answered: which check, counted as they started, and whether it started it.
   readonly answers: readonly string[];
@@ -226,22 +250,58 @@ interface Look {
   // The check that its key answers, or that its change has.
   readonly before: number | null;
   readonly has: number | null;
-  // A new check would stop another, as it looked.
-  readonly stops: boolean;
 }
 
-const modelOf = ({
-  requests,
-  steps,
-  heardLate,
-  headsUnknown,
-}: History): Said => {
+// What GitHub names at the head from when this request asks, by the key of its request; undefined when it stays as it was.
+const headFor = (
+  { requests, steps, heads }: History,
+  asks: number,
+): CheckRequest | undefined => {
+  const request = requests[asks];
+  const pushes = requests.filter((each) => !each.isOldJob);
+
+  if (request.isOldJob || request.pullRequest === null) {
+    return undefined;
+  }
+  if (heads === 'next' || heads === 'last') {
+    const at = pushes.indexOf(request);
+
+    return pushes[
+      heads === 'last' ? pushes.length - 1 : Math.min(at + 1, pushes.length - 1)
+    ];
+  }
+  if (heads === 'behind') {
+    const asked = steps
+      .slice(
+        0,
+        steps.findIndex(
+          (step) =>
+            typeof step === 'object' && 'asks' in step && step.asks === asks,
+        ),
+      )
+      .flatMap((step) =>
+        typeof step === 'object' && 'asks' in step ? [requests[step.asks]] : [],
+      )
+      .filter((each) => each.pullRequest === request.pullRequest);
+
+    return asked.includes(request)
+      ? request
+      : (asked.slice(-1)[0] ?? { ...request, key: 'a push from before' });
+  }
+
+  return request;
+};
+
+const OVERTAKEN = 'no check, as a newer push is there';
+
+const modelOf = (history: History): Said => {
+  const { requests, steps, heardLate } = history;
   const checks: Checked[] = [];
   const answers: string[] = requests.map(() => 'none');
   // The checks each key was answered, the newest last.
   const keys = new Map<string, readonly number[]>();
   // The commit at the head of each pull request, by the key of its request.
-  const heads = new Map<number, string>();
+  const atHead = new Map<number, string>();
   const looks = new Map<number, Look>();
   let ceiling = 30;
 
@@ -261,7 +321,7 @@ const modelOf = ({
     );
   };
 
-  // To an old CI job, a check that is about to stop is still the answer.
+  // Where the head cannot be known, a check that is about to stop is still the answer.
   const checkOf = (
     request: CheckRequest,
     under: number,
@@ -277,7 +337,7 @@ const modelOf = ({
         each.change === request.change &&
         each.ceiling === under &&
         each.result !== 'undecided' &&
-        (standing === 'older' || !isReplaced(at)) &&
+        (standing === 'unknown' || !isReplaced(at)) &&
         (each.result === 'passed' || own)
       ) {
         newest = at;
@@ -319,13 +379,15 @@ const modelOf = ({
     keys.get(key) ?? [];
 
   const lookOf = (request: CheckRequest): Look => {
-    const { change, pullRequest, key } = request;
+    const { pullRequest, key } = request;
     const known = checksOf(pullRequest);
-    const isFirst = pullRequest === null || known === 0;
-    const atHead = pullRequest !== null && heads.get(pullRequest) === key;
-    const others: Standing = headsUnknown ? 'unknown' : 'older';
+    const head =
+      pullRequest === null || history.heads === 'unknown'
+        ? undefined
+        : atHead.get(pullRequest);
+    const beside: Standing = head === undefined ? 'unknown' : 'older';
     const standing: Standing =
-      isFirst || (atHead && !headsUnknown) ? 'newest' : others;
+      pullRequest === null || head === key ? 'newest' : beside;
     const [last = null] = keyedTo(request).slice(-1);
 
     return {
@@ -334,11 +396,10 @@ const modelOf = ({
       known,
       ceiling,
       before:
-        last !== null && (standing === 'older' || !isReplaced(last))
+        last !== null && (standing === 'unknown' || !isReplaced(last))
           ? last
           : null,
       has: checkOf(request, ceiling, standing),
-      stops: running(change, pullRequest).length > 0,
     };
   };
 
@@ -364,14 +425,7 @@ const modelOf = ({
         stop(running(change, pullRequest));
       }
 
-      const beside =
-        standing === 'older' ||
-        (standing === 'unknown' &&
-          pullRequest !== null &&
-          checks[check].pullRequest === null);
-
-      answers[at] =
-        `check ${check}, ${how}${beside ? `, beside the newest as it is ${standing}` : ''}`;
+      answers[at] = `check ${check}, ${how}`;
 
       return true;
     };
@@ -382,29 +436,29 @@ const modelOf = ({
     if (look.before !== null) {
       return answer(look.before, 'as before');
     }
+    if (standing === 'older' && look.has === null) {
+      answers[at] = OVERTAKEN;
+
+      return true;
+    }
 
     // The same request, sent twice at once, wrote first.
     if (keyedTo(request).length > look.keyed) {
       return answer(keyedTo(request).slice(-1)[0], 'as before');
     }
 
-    const stops = running(change, pullRequest).length > 0;
-
-    if (look.has === null) {
-      const isAgain = look.keyed > 0;
-
-      if (
-        isOutdated ||
-        (standing === 'unknown' && isAgain && stops !== look.stops)
-      ) {
-        return false;
-      }
+    if (look.has === null && isOutdated) {
+      return false;
     }
 
     const has = look.has ?? checkOf(request, look.ceiling, standing);
 
     if (has !== null) {
-      if (look.has === null && mayStop && stops) {
+      if (
+        look.has === null &&
+        mayStop &&
+        running(change, pullRequest).length > 0
+      ) {
         return false;
       }
       if (!answer(has, 'which it has already')) {
@@ -415,20 +469,15 @@ const modelOf = ({
       return true;
     }
 
-    const isBeside =
-      standing === 'older' ||
-      (standing === 'unknown' && look.keyed > 0 && stops);
-
     checks.push({
       change,
-      pullRequest: isBeside ? null : pullRequest,
+      pullRequest,
       ceiling: look.ceiling,
       result: 'running',
       answered: 0,
     });
     starts(checks.length - 1);
-    answers[at] =
-      `check ${checks.length - 1}, started${isBeside ? `, beside the newest as it is ${standing}` : ''}`;
+    answers[at] = `check ${checks.length - 1}, started`;
     if (!heardLate) {
       heard(checks.length - 1);
     }
@@ -444,12 +493,12 @@ const modelOf = ({
     } else if (step === RAISE) {
       ceiling = 60;
     } else if ('asks' in step) {
-      const request = requests[step.asks];
+      const pushed = headFor(history, step.asks);
 
-      if (!request.isOldJob && request.pullRequest !== null) {
-        heads.set(request.pullRequest, request.key);
+      if (pushed && pushed.pullRequest !== null) {
+        atHead.set(pushed.pullRequest, pushed.key);
       }
-      looks.set(step.asks, lookOf(request));
+      looks.set(step.asks, lookOf(requests[step.asks]));
     } else {
       let look = looks.get(step.writes) ?? lookOf(requests[step.writes]);
 
@@ -483,13 +532,13 @@ const labelOf = ({
   steps,
   heardLate,
   clocksDiffer,
-  headsUnknown,
+  heads,
 }: History): string =>
   [
     ...steps,
     ...(heardLate ? ['only then are the checks heard of'] : []),
     ...(clocksDiffer ? ['each clock is behind the one before'] : []),
-    ...(headsUnknown ? ['GitHub never says what is at the head'] : []),
+    ...[HEADS[heads]].filter((each) => each !== null),
   ]
     .map((step) => {
       if (typeof step === 'string') {
@@ -509,11 +558,11 @@ oracleProperty({
   id: 'replay-check-starts',
   law: {
     statement:
-      'A change that already has a check, under the same ceiling and passed or still running for the same pull request or for none, is answered that check, also when both were asked for at the same moment; any other change starts one. A running check that a later push of its pull request replaced, or is about to, answers no more: the change is checked anew, once, also for a request with the key of the replaced check. A request sent again is otherwise answered as the first time. The newest push of a pull request, which is the one at its head, stops the running checks of its other changes, whether its own check is new or answers again, so the check that the newest push was answered always runs on or has passed. An old CI job, whose commit is not at the head, stops no check: it is answered the check that its key has, also one that was replaced, or that its change has, and a check it starts stands beside the others, stops none, is stopped by none, and says so. Where the head cannot be known, a request whose check was replaced is checked anew beside those that run, and an answer stops none. Each check is replayed once, the live config is replayed once for all of them, and only the configs of these checks are kept.',
+      'A change that already has a check, under the same ceiling and passed or still running for the same pull request or for none, is answered that check, also when both were asked for at the same moment; any other change of the newest push starts one. A running check that a later push of its pull request replaced, or is about to, answers the newest push no more: the change is checked anew, once, also for a request with the key of the replaced check. A request sent again is otherwise answered as the first time. The newest push of a pull request, which is the one that GitHub names at its head, stops the running checks of its other changes, whether its own check is new or answers again, so the check that the newest push was answered always runs on or has passed. An older push stops no check and starts none, however many there are: it is answered the check that its key or its change has, if that runs or passed, and otherwise is told that a newer push is there; if GitHub names it at the head by the time it asks again, it is the newest. Where GitHub does not name the head, a request is answered as if nobody had asked for it: with the check of its key, also one that was replaced, or with one of its change that runs or passed, and it stops none; only a change without any starts one, which stops the others. So a push that is not known to be the newest never starts a check while its change has an answer, however often and under however many keys it asks. Each check is replayed once, the live config is replayed once for all of them, and only the configs of these checks are kept.',
     authority:
-      "The owner decided on 26 December 2026 that the answer to a push that comes back stops the checks of the pushes in between, and that a replaced check answers no more; an old CI job that runs again is no such push. replay-checks.controller.ts: 'a change already checked against the same live config answers its check', and 'a retry with the same key and body answers the check the first attempt started, and starts nothing more'. replay-check.handlers.spec.ts: 'answers the check a change already has while it runs, passed or failed on the same set runs and threshold, even once the set was renamed', 'stops the replay of an earlier check of the same pull request once a later change of it starts a check', 'stops the check of the push in between when a check that passed answers again, asked with %s', 'starts a check of its own while the first runs, once a later push has one that will stop the first', 'is checked anew under the key of a check that was replaced, and answers that one from then on', 'answers the check that the newest push replaced, and starts nothing under its key', 'checks a replaced change anew beside the newest push’s check when the head cannot be read, and says so', 'leaves alone the check of a push that came after it read the head' and 'never points two checks at a baseline that will not exist: the second waits for the first one’s, and both compare against it'. That a running check is shared only by its own pull request, or by all when it names none, is the code’s own, at mayBeSharedWith.",
+      "The owner decided on 26 December 2026 that the answer to a push that comes back stops the checks of the pushes in between, and that a replaced check answers no more; the coordinator of this work that only the newest push gets such a new check, that an older one starts none, and that one whose place is unknown is checked as before. replay-checks.controller.ts: 'a change already checked against the same live config answers its check', and 'a retry with the same key and body answers the check the first attempt started, and starts nothing more'. replay-check.handlers.spec.ts: 'answers the check a change already has while it runs, passed or failed on the same set runs and threshold, even once the set was renamed', 'stops the replay of an earlier check of the same pull request once a later change of it starts a check', 'stops the check of the push in between when a check that passed answers again, asked with %s', 'starts a check of its own while the first runs, once a later push has one that will stop the first', 'is checked anew under the key of a check that was replaced, and answers that one from then on', 'starts no check and stops none when its commit has none, and says that a newer push is there', 'starts no check for the first of two quick pushes, when the second is there before it asks', 'is checked under the same key once GitHub shows that it was the newest push after all', 'answers the check that a later push replaced to its key, and starts nothing', 'starts one check for a replaced change however many keys ask, and stops those before it' and 'never points two checks at a baseline that will not exist: the second waits for the first one’s, and both compare against it'. That a running check is shared only by its own pull request, or by all when it names none, is the code’s own, at mayBeSharedWith.",
     limits:
-      'One station with one task, two changes, two pull requests and, when only two ask, requests by none; four requests are all for one pull request, and come one after the other. Requests take turns to write, as the lock of the replay set makes them, and may write in another order than they were pushed in. The head is read when a request asks, and again when it looks again; no other push comes in between. A pull request without any check reads no head. Where the head is unknown, requests come one after the other and an old CI job had a check before: an old job that never had one, or a late first try, still stops the newer check there, as before this rule. No commit is a merge of the head, and no head is one that another commit was built on. Everyone hears of a new check before the next writes, or only after all wrote. The set and its prices stay as they are: a threshold is sized before a request waits for the lock, so if they change in between, two requests can still start a check each. No check fails, no person stops one, no baseline runs on alone, and no search has replays to reuse. A request that is refused, or fails after it kept its config, is in no history.',
+      'One station with one task, three changes, two pull requests and, when only two ask, requests by none; four and five requests are all for one pull request, and come one after the other. Requests take turns to write, as the lock of the replay set makes them, and may write in another order than they were pushed in. The head is read when a request asks, and again when it looks again; no other push comes in between. That the CLI asks a second time is tested there. A push that GitHub does not show yet always looks older, as after a force push: after another push it holds the head and its place is unknown. No commit is a try merge. If GitHub is silent, the newest push can be left with a stopped check, as before this rule. Everyone hears of a new check before the next writes, or only after all wrote. The set and its prices stay as they are: a threshold is sized before a request waits for the lock, so if they change in between, two requests can still start a check each. No check fails, no person stops one, no baseline runs on alone, and no search has replays to reuse. A request that is refused for another reason, or fails after it kept its config, is in no history.',
   },
   owns: [
     'src/contexts/replays/application/commands/handlers/start-replay-check.handler.ts#StartReplayCheckHandler.execute',
@@ -559,32 +608,84 @@ oracleProperty({
       made: withOldJobs(3),
       overlaps: inTurn(3),
     }),
-    ...[requestsOf, withOldJobs].flatMap((madeOf) =>
-      [3, 4].flatMap((count) =>
+    ...[2, 3, 4].flatMap((count) =>
+      [requestsOf, withOldJobs].flatMap((madeOf) =>
         historiesOf(count, 1, [FINISH], {
-          headsUnknown: true,
-          made: madeOf(count).filter((requests) =>
-            requests.every(
-              (each, at) => !each.isOldJob || isAskedAgain(requests, each, at),
-            ),
-          ),
+          heads: 'unknown',
+          made: madeOf(count),
           overlaps: inTurn(count),
         }),
       ),
     ),
+    ...historiesOf(3, 0, [], { heads: 'unknown' }),
+    ...historiesOf(3, 0, [], {
+      heads: 'unknown',
+      heardLate: true,
+      overlaps: inTurn(3),
+    }),
+    // Pushes of up to three changes, each checked when it is pushed, or overtaken before its job asks.
+    ...(['own', 'next', 'last', 'unknown'] as const).flatMap((heads) => [
+      ...historiesOf(3, 1, [FINISH], { heads, made: pushesOf(3) }),
+      ...historiesOf(5, 1, [FINISH], {
+        heads,
+        made: pushesOf(5),
+        overlaps: inTurn(5),
+      }),
+    ]),
+    ...[3, 4].flatMap((count) =>
+      historiesOf(count, 1, [FINISH], {
+        heads: 'behind',
+        overlaps: inTurn(count),
+      }),
+    ),
+    ...historiesOf(3, 0, [], { heads: 'behind' }),
   ].filter(endsWhatRuns),
   label: labelOf,
   model: modelOf,
   driver: noting(async (history: History, observe) => {
-    const { requests, steps, heardLate, clocksDiffer, headsUnknown } = history;
+    const { requests, steps, heardLate, clocksDiffer, heads } = history;
     const station = new CheckedStation(true, 1);
     const answers = requests.map(() => 'none');
-    // The check that the newest push of each pull request was answered, by the request that pushed it.
-    const pushed = new Map<number | null, number>();
-    const answered = new Map<number, number>();
+    // The push at the head of each pull request, and the check that each was answered last.
+    const atHead = new Map<number, string>();
+    const answered = new Map<string, number>();
+    // How many checks were started for a push that was not known to be the newest, though it had an answer or was older.
+    let needless = 0;
     const started = () => [...station.checks.stored.values()];
+    // Which requests asked for the newest push, as far as GitHub said.
+    const askedAsNewest = new Set<number>();
 
-    station.headsAreKnown = !headsUnknown;
+    station.headsAreKnown = heads !== 'unknown';
+
+    // Whether the change has a check now that answers whoever asks for it: that runs for the same pull request or for none, or passed.
+    const hasAnswer = async (
+      { change, pullRequest }: CheckRequest,
+      under: number,
+    ): Promise<boolean> => {
+      for (const each of started()) {
+        const result = await station.resultOf(each);
+        const isOwn =
+          each.ref.pullRequest === null || each.ref.pullRequest === pullRequest;
+
+        if (
+          station.isCheckOf(each, change) &&
+          each.threshold.ceiling.amount === under &&
+          (result === 'passed' || (result === 'running' && isOwn))
+        ) {
+          return true;
+        }
+      }
+
+      return false;
+    };
+    const headOf = ({ pullRequest }: CheckRequest): string | undefined =>
+      pullRequest === null || heads === 'unknown'
+        ? undefined
+        : atHead.get(pullRequest);
+    const isAtHead = (request: CheckRequest): boolean =>
+      request.pullRequest === null || headOf(request) === request.key;
+    const ceilings = new Map<number, number>();
+    let ceiling = 30;
 
     for (const step of steps) {
       if (clocksDiffer) {
@@ -596,34 +697,56 @@ oracleProperty({
       if (step === FINISH) {
         station.finishes();
       } else if (step === RAISE) {
-        station.writes(60);
+        ceiling = 60;
+        station.writes(ceiling);
       } else if ('asks' in step) {
         const request = requests[step.asks];
+        const pushed = headFor(history, step.asks);
 
-        if (!request.isOldJob) {
-          station.comesToHead(request);
-          pushed.set(request.pullRequest, step.asks);
+        if (pushed && pushed.pullRequest !== null) {
+          station.comesToHead(pushed);
+          atHead.set(pushed.pullRequest, pushed.key);
+        }
+        ceilings.set(step.asks, ceiling);
+        if (isAtHead(request)) {
+          askedAsNewest.add(step.asks);
         }
         await station.asks(step.asks, request);
       } else {
+        const request = requests[step.writes];
+        const { key } = request;
+        const head = headOf(request);
+        const had =
+          answered.has(key) ||
+          (await hasAnswer(request, ceilings.get(step.writes) ?? ceiling));
+        const before = started().length;
         const answer = await station.writesDown(step.writes);
 
+        if (
+          !askedAsNewest.has(step.writes) &&
+          !isAtHead(request) &&
+          (head !== undefined || had)
+        ) {
+          needless += started().length - before;
+        }
+
+        if (answer.outcome === 'not-newest-push') {
+          answers[step.writes] = OVERTAKEN;
+          continue;
+        }
         if (answer.outcome !== 'created' && answer.outcome !== 'reused') {
           throw new Error(answer.outcome);
         }
 
         const at = started().findIndex((each) => each.id.value === answer.id);
 
-        answered.set(step.writes, at);
-        const how =
-          answer.outcome === 'reused'
-            ? `check ${at}, which it has already`
-            : answer.replayed
-              ? `check ${at}, as before`
-              : `check ${at}, started`;
-
-        answers[step.writes] =
-          `${how}${answer.pushNote !== undefined ? `, beside the newest as it is ${answer.pushNote.includes('not the newest push') ? 'older' : 'unknown'}` : ''}`;
+        answered.set(key, at);
+        if (answer.outcome === 'reused') {
+          answers[step.writes] = `check ${at}, which it has already`;
+        } else {
+          answers[step.writes] =
+            `check ${at}, ${answer.replayed ? 'as before' : 'started'}`;
+        }
 
         if (!heardLate) {
           await station.hears();
@@ -652,9 +775,22 @@ oracleProperty({
       ).length,
     } satisfies Said);
 
-    const given = [...pushed.values()].map(
-      (each) => results[answered.get(each) ?? -1],
-    );
+    observe('needless', needless);
+
+    // Where the head is known, what each newest push that asked was answered.
+    const given =
+      heads === 'unknown'
+        ? []
+        : [...atHead].flatMap(([pullRequest, key]) =>
+            requests.some(
+              (each, at) =>
+                each.pullRequest === pullRequest &&
+                each.key === key &&
+                askedAsNewest.has(at),
+            )
+              ? [results[answered.get(key) ?? -1]]
+              : [],
+          );
 
     observe(
       'newest',
@@ -670,6 +806,12 @@ oracleProperty({
       'the newest push has a check that runs or passed',
       seen(observations, 'newest') === 'undecided',
       false,
+    ) ??
+    differs(
+      'needless',
+      'an older push starts no check, and one of an unknown place none while its change has an answer',
+      seen(observations, 'needless'),
+      0,
     ) ??
     differs(
       'said',
@@ -690,6 +832,12 @@ oracleProperty({
       law: 'the newest push has a check that runs or passed',
       history: { enumerated: 0 },
       corrupt: saying('newest', 'undecided'),
+    },
+    {
+      name: 'an older push started a check',
+      law: 'an older push starts no check, and one of an unknown place none while its change has an answer',
+      history: { enumerated: 0 },
+      corrupt: saying('needless', 1),
     },
     {
       name: 'nothing is checked',
