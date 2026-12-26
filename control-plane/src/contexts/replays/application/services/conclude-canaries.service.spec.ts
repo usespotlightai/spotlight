@@ -134,6 +134,7 @@ const concluding = async (
     live?: (pullRequests: InMemoryConfigPullRequests) => Promise<Live | null>;
     known?: boolean;
     host?: 'open' | 'closed' | 'merged';
+    head?: string;
     stored?: (opened: ConfigPullRequest) => ConfigPullRequest;
     statusOf?: ConfigRepositoryPort['statusOf'];
     merged?: ConfigRepositoryPort['merged'];
@@ -178,6 +179,7 @@ const concluding = async (
         (async () => ({
           state: over.host ?? 'open',
           closedAt: null,
+          head: over.head ?? 'commit_1',
         })),
       merged:
         over.merged ??
@@ -560,29 +562,140 @@ describe('ConcludeCanaries on a pass', () => {
     expect(merges).toEqual([]);
   });
 
+  it('says the merge was refused when GitHub would not merge it', async () => {
+    const { headline } = await said(MERGE, {
+      merged: async () => {
+        throw new Error('the head moved on');
+      },
+    });
+
+    expect(headline).toBe(REFUSED);
+  });
+
+  it('says that it did not try to merge when GitHub does not say how the pull request stands', async () => {
+    const { headline, merges } = await said(MERGE, {
+      statusOf: async () => {
+        throw new Error('GitHub is down');
+      },
+    });
+
+    expect(headline).toBe(
+      'The canary passed, but Spotlight could not ask GitHub, so it did not try to merge the config pull request: look there first',
+    );
+    expect(merges).toEqual([]);
+  });
+
+  const UNTESTED =
+    'The canary passed, but its config pull request was merged with a commit the canary did not run';
+
   it.each([
     {
-      name: 'tell where it is',
-      over: {
+      name: 'was merged meanwhile as the canary ran it, or its answer was lost',
+      found: { state: 'merged', head: 'commit_1' },
+      headline:
+        'The canary passed and Spotlight merged the config pull request',
+    },
+    {
+      name: 'was merged meanwhile with a newer commit',
+      found: { state: 'merged', head: 'commit_2' },
+      headline: UNTESTED,
+    },
+    {
+      name: 'was merged meanwhile with a commit GitHub does not name',
+      found: { state: 'merged', head: null },
+      headline: 'The canary passed',
+    },
+    {
+      name: 'was closed meanwhile',
+      found: { state: 'closed', head: 'commit_1' },
+      headline: 'The canary passed',
+    },
+    {
+      name: 'cannot be asked about either',
+      found: null,
+      headline:
+        'The canary passed, but Spotlight could not tell whether GitHub merged the config pull request: look there first',
+    },
+  ] as const)(
+    'does not say that it could not merge a pull request that $name',
+    async ({ found, headline }) => {
+      let tried = false;
+
+      expect(
+        (
+          await said(MERGE, {
+            statusOf: async () => {
+              if (!tried) {
+                return { state: 'open', closedAt: null, head: 'commit_1' };
+              }
+              if (!found) {
+                throw new Error('GitHub is down');
+              }
+
+              return { ...found, closedAt: null };
+            },
+            merged: async () => {
+              tried = true;
+              throw new Error('Pull Request is not mergeable');
+            },
+          })
+        ).headline,
+      ).toBe(headline);
+    },
+  );
+
+  it.each(WAYS)(
+    'on $name: says that a pull request GitHub has merged already merged with a commit the canary did not run',
+    async ({ how }) => {
+      expect(
+        (await said(how, { host: 'merged', head: 'commit_2' })).headline,
+      ).toBe(UNTESTED);
+    },
+  );
+
+  const NEWER =
+    'The pull request has a newer commit that the canary did not run: merge it only if you trust that commit.';
+
+  it.each([
+    { name: 'on suggest', how: SUGGEST, points: [NEWER] },
+    { name: 'at medium confidence', how: MEDIUM, points: [WIDER, NEWER] },
+    {
+      name: 'once another field of the live config changed',
+      how: SUGGEST,
+      live: LIVES['another field changed'],
+      points: [PENDING, NEWER],
+    },
+  ])(
+    'says that the canary did not run the newest commit, $name, where it leaves the merge to a person',
+    async ({ how, live, points }) => {
+      const over = live === undefined ? {} : { live: async () => live };
+
+      expect((await said(how, { ...over, head: 'commit_2' })).points).toEqual(
+        points,
+      );
+    },
+  );
+
+  it('advises the merge as before when GitHub does not say how the pull request stands', async () => {
+    expect(
+      await said(SUGGEST, {
         statusOf: async () => {
           throw new Error('GitHub is down');
         },
-      },
-    },
-    {
-      name: 'merge it',
-      over: {
-        merged: async () => {
-          throw new Error('the head moved on');
-        },
-      },
-    },
-  ])(
-    'says the merge was refused when GitHub would not $name',
-    async ({ over }) => {
-      expect((await said(MERGE, over)).headline).toBe(REFUSED);
-    },
-  );
+      }),
+    ).toMatchObject({
+      headline: 'The canary passed: merge the config pull request',
+      points: [],
+    });
+  });
+
+  it('advises no merge of a pull request that GitHub has merged or closed already', async () => {
+    for (const host of ['merged', 'closed'] as const) {
+      expect((await said(SUGGEST, { host })).headline).toBe(
+        'The canary passed',
+      );
+    }
+  });
 });
 
 describe('ConcludeCanaries on a stop', () => {
