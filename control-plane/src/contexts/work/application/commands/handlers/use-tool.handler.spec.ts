@@ -9,6 +9,7 @@ import type {
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
+import type { Effect } from '@shared-kernel/application/ports/effects.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -1187,6 +1188,29 @@ describe('UseToolHandler', () => {
       ).resolves.toEqual(answer);
       expect(called).toEqual([]);
       expect(hooked.before).toEqual([]);
+    });
+
+    it('hands the approval back where Spotlight cannot look the changed call up', async () => {
+      class Unreadable extends InMemoryEffects {
+        override async find(effect: Effect) {
+          if (JSON.stringify(effect.request).includes('Fixed in #41.')) {
+            throw new Error('the ledger is unreachable');
+          }
+
+          return super.find(effect);
+        }
+      }
+      const { useTool, called, current } = changed({
+        effects: new Unreadable(),
+      });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toThrow('the ledger is unreachable');
+      expect(called).toEqual([]);
+      expect(
+        current().notes.find((note) => note.approval)?.approval?.spent,
+      ).toBe(false);
     });
 
     it('is sent once where all calls of the tool have one key', async () => {

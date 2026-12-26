@@ -137,6 +137,13 @@ describe('TaskProposalSet', () => {
     expect(set.newestOpenOf(NEXT_RUN)).toBeNull();
   });
 
+  it('goes by the time of the newest proposal, not by their order, as each server has its own clock', () => {
+    const later = new Date(NOW.getTime() + 1_000);
+    const set = proposed(proposed(fresh(), 'Back off', { at: later }), 'Log');
+
+    expect(set.newestOpenOf(RUN)).toEqual(later);
+  });
+
   it('replaces open proposals and tells each run whose proposals it replaced', () => {
     const set = proposed(
       proposed(proposed(fresh(), 'Back off'), 'Log', { runId: NEXT_RUN }),
