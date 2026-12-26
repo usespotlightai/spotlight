@@ -1003,6 +1003,7 @@ describe('a pattern from corrections', () => {
       const reverted = sorted.taskFixReverted(TASK_REVERT, merged, at(40));
 
       expect(sorted.state).toBe(before.state);
+      expect(sorted.members).toHaveLength(before.members.length + 1);
       expect(kinds(sorted)).toEqual([]);
       expect(reverted.stage).toEqual(unsorted.stage);
       expect(reverted.fixRevert).toEqual({ ...TASK_REVERT, at: at(1) });
