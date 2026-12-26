@@ -578,18 +578,16 @@ describe('a held task whose turn asks another person (e2e)', () => {
       .assignRun(turn, line)
       .putToAPerson(turn, said('Which queue?', Voice.station(turn)));
     const from = asking.openConversation?.from ?? NotePosition.of(0);
-    const next = RunId.of(randomUUID());
-    const read = asking
+    const answered = asking
       .read(from, NOW)
       .answerAs(
         onTeam(holder),
         from,
         said('The main one.', Voice.person(holder)),
-      )
-      .assignRun(next, line);
-    const task = askingApproval(read, next, holder);
+      );
+    const task = askingApproval(answered, turn, holder);
 
-    expect(asking.read(from, NOW).unreadFrom(from)).toBe(false);
+    expect(answered.unreadFrom(from)).toBe(false);
     await tasks.add(task);
 
     expect(
@@ -598,7 +596,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
   });
 
   it('shows an open request as unread again to whoever read it before its newest question', async () => {
-    const task = added();
+    const task = added().unassign();
     const minute = (after: number) => new Date(NOW.getTime() + after * 60_000);
     const id = InboxRequestId.of(randomUUID());
     const shownTo = async (viewer: UserId) =>
@@ -623,7 +621,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
     );
     for (const [by, at] of [
       [holder, 1],
-      [bystander, 3],
+      [asked, 3],
     ] as const) {
       await requests.save(
         present(await requests.find(id)).readBy(by, minute(at)),
@@ -638,9 +636,9 @@ describe('a held task whose turn asks another person (e2e)', () => {
       ),
     );
 
-    const asked = { asks: 2, interactedAt: minute(2) };
-    expect(await shownTo(holder)).toEqual([{ ...asked, unread: true }]);
-    expect(await shownTo(bystander)).toEqual([{ ...asked, unread: false }]);
+    const shown = { asks: 2, interactedAt: minute(2) };
+    expect(await shownTo(holder)).toEqual([{ ...shown, unread: true }]);
+    expect(await shownTo(asked)).toEqual([{ ...shown, unread: false }]);
   });
 
   it('lets only a person who acts on the team resolve or reopen an inbox request', async () => {
