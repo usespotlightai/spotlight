@@ -103,7 +103,16 @@ let drift: SourceDrift;
 // The models the workspace's runners report for the station's harness.
 let harnessModels: readonly string[];
 
-const clock: ClockPort = { now: () => now, sleep: async () => {} };
+let slept: number[];
+let whileAsleep: () => void;
+
+const clock: ClockPort = {
+  now: () => now,
+  sleep: async (ms) => {
+    slept.push(ms);
+    whileAsleep();
+  },
+};
 
 const NO_SPENDING = {
   searches: [],
@@ -334,6 +343,8 @@ const judgedTwice = async (
 };
 
 beforeEach(async () => {
+  slept = [];
+  whileAsleep = () => {};
   harnessModels = [];
   drift = { kind: 'matches' };
   memory = new InMemoryReplays();
@@ -510,6 +521,77 @@ describe('StationChangeTests', () => {
 
     expect(schedule.pendingSteps).toEqual([]);
     expect(schedule.requests?.counted).toHaveLength(1);
+  });
+
+  describe('when a search that is not saved yet took the last of it', () => {
+    // The search of the first request shows only once the second one waited.
+    const showsOnceAsked = async () => {
+      const first = await asked();
+      const { activeAtStation } = memory.searchRepository;
+
+      Object.assign(memory.searchRepository, {
+        activeAtStation: async () => null,
+      });
+      whileAsleep = () => {
+        Object.assign(memory.searchRepository, { activeAtStation });
+      };
+
+      return first;
+    };
+
+    it.each([
+      ['request of the day', { requestsPerDay: 1 }],
+      ['room of the month', { monthlyCeiling: 10 }],
+    ])(
+      'answers the same request, for the last %s, with what became of it',
+      async (_last, left) => {
+        policy = policyOf(left);
+
+        const first = await showsOnceAsked();
+
+        expect(first).toMatchObject({ outcome: 'started' });
+        expect(await asked()).toEqual(first);
+        expect(slept).toEqual([200]);
+        expect(searches()).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      ['request of the day', { requestsPerDay: 1 }],
+      ['room of the month', { monthlyCeiling: 10 }],
+    ])(
+      'joins the search with another change, for the last %s, and counts no other request',
+      async (_last, left) => {
+        policy = policyOf(left);
+        await showsOnceAsked();
+
+        expect(await asked({ name: 'second' })).toMatchObject({
+          outcome: 'joined',
+        });
+        expect(searches()).toHaveLength(1);
+        expect(
+          memory.schedules.get(STATION.stationId.value)?.requests?.counted,
+        ).toHaveLength(1);
+      },
+    );
+
+    it('refuses after three looks, and starts no search even where the last request came back meanwhile', async () => {
+      policy = policyOf({ requestsPerDay: 1 });
+
+      const schedule = present(memory.schedules.get(STATION.stationId.value));
+
+      memory.schedules.set(
+        STATION.stationId.value,
+        schedule.requested(joinOf('a')),
+      );
+      whileAsleep = () => {
+        memory.schedules.set(STATION.stationId.value, schedule);
+      };
+
+      expect(await asked()).toMatchObject({ code: 'request-limit' });
+      expect(slept).toEqual([200, 400]);
+      expect(searches()).toEqual([]);
+    });
   });
 
   describe('while the running search goes on to its next iteration', () => {

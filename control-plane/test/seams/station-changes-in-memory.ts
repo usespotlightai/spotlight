@@ -40,8 +40,11 @@ import {
   sha256,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
@@ -49,6 +52,14 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+
+// What the station's day and its line's month have left.
+export type Left =
+  | 'plenty'
+  | 'one request of the day'
+  | 'one search of the month';
+
+const REQUESTS_PER_DAY = 5;
 
 const DAY = 24 * 60 * 60_000;
 
@@ -65,26 +76,37 @@ const LIVE_BLOCK = {
   prompt: 'Build it.',
 };
 
-const POLICY = SearchPolicy.of({
-  enabled: true,
-  monthlyCeiling: 1_000,
-  currency: 'USD',
-  ceiling: 100,
-  periodMilliseconds: 7 * DAY,
-  onAlert: true,
-  cooldownMilliseconds: 3 * DAY,
-  agent: null,
-  iterations: 3,
-  repeats: null,
-  objective: null,
-  requestsPerDay: 5,
-});
+const policyFor = (left: Left): SearchPolicy =>
+  SearchPolicy.of({
+    enabled: true,
+    monthlyCeiling: left === 'one search of the month' ? 100 : 1_000,
+    currency: 'USD',
+    ceiling: 100,
+    periodMilliseconds: 7 * DAY,
+    onAlert: true,
+    cooldownMilliseconds: 3 * DAY,
+    agent: null,
+    iterations: 3,
+    repeats: null,
+    objective: null,
+    requestsPerDay: REQUESTS_PER_DAY,
+  });
 
-// Something that runs until it wants to write, and again until the next time.
+// Something that runs until it wants to write, or waits, and again until the next time.
 class Turns {
   private waiting: ((fails: boolean) => void) | null = null;
   private reached: () => void = () => {};
   private inside = false;
+  // It waits for what another does, not to write.
+  waits = false;
+
+  readonly pause = async (): Promise<void> => {
+    this.waits = true;
+    await new Promise<boolean>((resolve) => {
+      this.waiting = resolve;
+      this.reached();
+    });
+  };
 
   readonly transaction: TransactionPort = {
     inTransaction: async (work) => {
@@ -128,6 +150,7 @@ class Turns {
       const goOn = this.waiting;
 
       this.waiting = null;
+      this.waits = false;
       if (!goOn) {
         return;
       }
@@ -166,18 +189,17 @@ export class AskedStation {
     sleep: async () => {},
   };
 
-  constructor() {
+  constructor(left: Left = 'plenty') {
     const set = withAcceptedChanges(this.suppliers.insights, aSet(10));
 
     set.pullEvents();
     this.memory.sets.set(set.id.value, set);
     this.memory.schedules.set(
       STATION.stationId.value,
-      StationSearchSchedule.create({
-        station: STATION,
-        setId: set.id,
-        at: NOW,
-      }),
+      this.scheduleWith(
+        set.id,
+        left === 'one request of the day' ? REQUESTS_PER_DAY - 1 : 0,
+      ),
     );
     this.suppliers.configs.live = async () => ({
       lineKey: 'delivery',
@@ -187,7 +209,7 @@ export class AskedStation {
       scoring: SCORING,
       hashes: LIVE_HASHES,
       threshold: null,
-      search: POLICY,
+      search: policyFor(left),
       agent: SearchAgent.of({
         harness: 'claude-code',
         model: null,
@@ -218,6 +240,30 @@ export class AskedStation {
         block: written,
       };
     };
+  }
+
+  // Its searches of today ended, each of which counted one request.
+  private scheduleWith(
+    setId: ReplaySetId,
+    counted: number,
+  ): StationSearchSchedule {
+    const searchId = SearchId.of('search_ended');
+
+    return Array.from({ length: counted }, (_, at) =>
+      CandidateId.of(`ended_${at}`),
+    ).reduce(
+      (schedule, request) =>
+        schedule
+          .requested({
+            searchId,
+            request,
+            at: NOW,
+            requestsPerDay: REQUESTS_PER_DAY,
+            ofSearch: () => false,
+          })
+          .stepConfirmed({ kind: 'join', searchId, request }),
+      StationSearchSchedule.create({ station: STATION, setId, at: NOW }),
+    );
   }
 
   // A search the schedule started before today: no request of the day counts for it.
@@ -258,6 +304,11 @@ export class AskedStation {
     return this.asking.get(request)?.answer ?? null;
   }
 
+  // Whether the request waits to see what became of another one.
+  waits(request: number): boolean {
+    return this.asking.get(request)?.turns.waits ?? false;
+  }
+
   // The request goes on up to where it next writes, or to its answer. When it fails, it cannot write what it waited to.
   async goesOn(
     request: number,
@@ -277,7 +328,7 @@ export class AskedStation {
     this.asking.set(request, begun);
     await turns.next(async () => {
       try {
-        begun.answer = await this.testsWithin(turns.transaction).request(asked);
+        begun.answer = await this.testsWithin(turns).request(asked);
       } catch {
         begun.answer = 'failed';
       }
@@ -341,8 +392,9 @@ export class AskedStation {
     );
   }
 
-  private testsWithin(transaction: TransactionPort): StationChangeTests {
-    const { memory, suppliers, ids, clock } = this;
+  private testsWithin({ transaction, pause }: Turns): StationChangeTests {
+    const { memory, suppliers, ids } = this;
+    const clock = { ...this.clock, sleep: pause };
     const snapshots = this.snapshotsWithin(transaction);
     const steps = this.stepsWithin(transaction);
 

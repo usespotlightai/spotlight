@@ -10,7 +10,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
-import { AskedStation } from './station-changes-in-memory';
+import { AskedStation, type Left } from './station-changes-in-memory';
 
 type Mode = 'test' | 'search';
 
@@ -37,6 +37,8 @@ interface History {
   readonly requests: readonly Request[];
   readonly turns: readonly number[];
   readonly meanwhile: Meanwhile | null;
+  // What the day and the month have left for the two.
+  readonly left?: Left;
 }
 
 interface Taken extends Request {
@@ -53,6 +55,8 @@ interface State {
   } | null;
   readonly gone: boolean;
   readonly counted: number;
+  // Whether the month pays for no other search while this one runs.
+  readonly tight: boolean;
   // Copies of configs that are kept: the live one each search starts from, and one for each change.
   readonly configs: number;
 }
@@ -76,7 +80,15 @@ const ANN: Request = {
 
 const CLEO: Request = { ...ANN, by: 'Cleo', name: 'zero', change: 'Y' };
 
-const EMPTY: State = { search: null, gone: false, counted: 0, configs: 0 };
+const EMPTY: State = {
+  search: null,
+  gone: false,
+  counted: 0,
+  tight: false,
+  configs: 0,
+};
+
+const REQUESTS_PER_DAY = 5;
 
 // A test with no agent has one iteration; a search has the three the line writes.
 const ITERATIONS: Record<Mode, number> = { test: 1, search: 3 };
@@ -120,6 +132,9 @@ const joining = (
   ) {
     return [state, 'refused'];
   }
+  if (!search.counted && state.counted === REQUESTS_PER_DAY) {
+    return [state, 'refused'];
+  }
   if (search.taken.some((each) => each.name === asked.name)) {
     return [state, 'name taken'];
   }
@@ -139,7 +154,7 @@ const joining = (
 
 const asking = (state: State, asked: Request): readonly [State, string] => {
   if (state.gone) {
-    return [state, 'refused'];
+    return [state, 'station gone'];
   }
   // A search of the schedule that nobody joined gives way to a fix for a pattern.
   if (
@@ -147,6 +162,13 @@ const asking = (state: State, asked: Request): readonly [State, string] => {
     (state.search.counted || state.search.taken.length > 0 || !asked.pattern)
   ) {
     return joining(state, state.search, asked);
+  }
+
+  if (
+    state.counted === REQUESTS_PER_DAY ||
+    (state.tight && state.search !== null)
+  ) {
+    return [state, 'refused'];
   }
 
   const taken = { ...asked, joinedAt: null };
@@ -165,15 +187,23 @@ const asking = (state: State, asked: Request): readonly [State, string] => {
   return [started, answered(started, taken, asked)];
 };
 
-const begunWith = (running: Running): State => {
+const withLeft = (left: Left): State => ({
+  ...EMPTY,
+  counted: left === 'one request of the day' ? REQUESTS_PER_DAY - 1 : 0,
+  tight: left === 'one search of the month',
+});
+
+const begunWith = (running: Running, left: Left): State => {
+  const empty = withLeft(left);
+
   switch (running) {
     case 'nothing':
-      return EMPTY;
+      return empty;
     case 'a search of Cleo':
-      return asking(EMPTY, CLEO)[0];
+      return asking(empty, CLEO)[0];
     case 'a search of the schedule':
       return {
-        ...EMPTY,
+        ...empty,
         search: { mode: 'search', pattern: null, counted: false, taken: [] },
         configs: 1,
       };
@@ -208,9 +238,14 @@ interface Expected {
   readonly during: readonly Said[];
 }
 
-const expectedOf = ({ running, requests, meanwhile }: History): Expected => {
+const expectedOf = ({
+  running,
+  requests,
+  meanwhile,
+  left = 'plenty',
+}: History): Expected => {
   const [first, second] = requests;
-  const begun = begunWith(running);
+  const begun = begunWith(running, left);
   const [once, answer] = asking(begun, first);
 
   switch (meanwhile) {
@@ -229,7 +264,7 @@ const expectedOf = ({ running, requests, meanwhile }: History): Expected => {
     case 'the station leaves the line': {
       const stopped = ended(begun, meanwhile);
       const took = asking(ended(once, meanwhile), second);
-      const left = asking(stopped, second);
+      const none = asking(stopped, second);
       const after = saidOf(took[0], [answer, took[1]]);
 
       return {
@@ -237,15 +272,14 @@ const expectedOf = ({ running, requests, meanwhile }: History): Expected => {
         during: [
           after,
           inTurn(stopped, requests),
-          saidOf(left[0], ['refused', left[1]]),
-          saidOf(left[0], ['failed', left[1]]),
+          saidOf(none[0], ['refused', none[1]]),
         ],
       };
     }
     case 'the first request fails':
     case 'the first request is never finished': {
       const took = asking(once, second);
-      const left = asking(begun, second);
+      const without = asking(begun, second);
       const none = meanwhile === 'the first request fails' ? 'failed' : null;
       const after = saidOf(took[0], [answer, took[1]]);
 
@@ -254,7 +288,7 @@ const expectedOf = ({ running, requests, meanwhile }: History): Expected => {
         during: [
           after,
           saidOf(took[0], [none, took[1]]),
-          saidOf(left[0], [none, left[1]]),
+          saidOf(without[0], [none, without[1]]),
         ],
       };
     }
@@ -332,6 +366,37 @@ const joiningTheSchedule: readonly History[] = pairs.flatMap((requests) =>
   })),
 );
 
+// The first takes the last request of the day, or what the month still pays for, while the second asks.
+const atTheLast: readonly History[] = FIRSTS.flatMap((first) =>
+  [first, { ...first, by: 'Bo' as const, name: 'two' }].map(
+    (second) => [first, second] as const,
+  ),
+).flatMap((requests) => [
+  ...(['one request of the day', 'one search of the month'] as const).flatMap(
+    (left) =>
+      upTo(STARTS).flatMap((first) =>
+        upTo(STARTS + JOINS + 1).map((second) => ({
+          running: 'nothing' as const,
+          requests,
+          turns: [first, second],
+          meanwhile: null,
+          left,
+        })),
+      ),
+  ),
+  ...(requests.some((each) => each.pattern !== null)
+    ? []
+    : upTo(JOINS).flatMap((first) =>
+        upTo(JOINS).map((second) => ({
+          running: 'a search of the schedule' as const,
+          requests,
+          turns: [first, second],
+          meanwhile: null,
+          left: 'one request of the day' as const,
+        })),
+      )),
+]);
+
 const interrupted: readonly History[] = pairs.flatMap((requests) =>
   (
     [
@@ -395,7 +460,7 @@ const wordsOf = (station: AskedStation, request: number): string | null => {
     case 'joined':
       return `joined iteration ${answer.iteration} as a ${answer.mode}`;
     case 'refused':
-      return 'refused';
+      return answer.code === 'station-gone' ? 'station gone' : 'refused';
     case 'invalid':
       return answer.problems.every((each) =>
         each.reason.startsWith('names another candidate'),
@@ -412,11 +477,11 @@ oracleProperty({
   id: 'station-change-requests',
   law: {
     statement:
-      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it. Each search counts once as a request of the day. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
+      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it. Each search counts once as a request of the day, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
     authority:
       "station-change-tests.spec.ts: 'answers a retry of the same change by the same person with the earlier answer', 'adds a change to a running search, and refuses a name another candidate has', 'adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', 'counts a running search once a day: a change that joins it after the requests of the day takes no other (DOP-12)' and 'gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts'. station-change-tests.contract.ts: 'The search compares on this pattern, for Spotlight’s ask or a person’s own fix: it starts its own search, never joins one.' That a request which broke off leaves nothing is the code’s own, at PendingSearchSteps.",
     limits:
-      'Two requests, of which one overlaps the other once, in a day and a month with room for both, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. The one that a stop or the end of the station overtakes may be refused, or fail. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as open questions: two requests that join a search of the schedule at the same moment, which count twice; two at the last request of the day, of which the second can be refused; and a fix for a pattern that breaks off after a search of the schedule gave way to it, which leaves the station without either. Who may ask is not checked here.',
+      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as open questions: two requests that join a search of the schedule at the same moment while the day has room for more, which count twice; and a fix for a pattern that breaks off after a search of the schedule gave way to it, which leaves the station without either. Who may ask is not checked here.',
   },
   owns: [
     'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.request',
@@ -426,18 +491,25 @@ oracleProperty({
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.requestedAs',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.askedAs',
   ],
-  histories: [...overlapping, ...joiningTheSchedule, ...interrupted],
-  label: ({ running, requests, turns, meanwhile }) =>
-    `${running} runs; ${inWords(requests[0])}, for ${turns[0]} turns; ${meanwhile === null ? '' : `${meanwhile}; `}${inWords(requests[1])}, for ${turns[1]} turns; both go on`,
+  histories: [
+    ...overlapping,
+    ...joiningTheSchedule,
+    ...atTheLast,
+    ...interrupted,
+  ],
+  label: ({ running, requests, turns, meanwhile, left = 'plenty' }) =>
+    `${running} runs, ${left} left; ${inWords(requests[0])}, for ${turns[0]} turns; ${meanwhile === null ? '' : `${meanwhile}; `}${inWords(requests[1])}, for ${turns[1]} turns; both go on`,
   model: expectedOf,
   driver: noting(
-    async ({ running, requests, turns, meanwhile }: History, observe) => {
-      const station = new AskedStation();
+    async ({ running, requests, turns, meanwhile, left }: History, observe) => {
+      const station = new AskedStation(left);
       const asked = requests.map(requestOf);
       const goesOn = async (request: number, most: number) => {
         for (
           let turn = 0;
-          turn < most && station.answerOf(request) === null;
+          turn < most &&
+          station.answerOf(request) === null &&
+          (turn === 0 || !station.waits(request));
           turn += 1
         ) {
           await station.goesOn(request, asked[request]);
@@ -477,6 +549,11 @@ oracleProperty({
         await goesOn(0, TO_ITS_END);
       }
       await goesOn(1, TO_ITS_END);
+      // One that waited for the other goes on once that one is done.
+      while (station.waits(0) || station.waits(1)) {
+        await goesOn(0, TO_ITS_END);
+        await goesOn(1, TO_ITS_END);
+      }
 
       // Only what nobody finished is left to the job that settles it.
       if (

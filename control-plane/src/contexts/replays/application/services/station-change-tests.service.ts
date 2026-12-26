@@ -120,6 +120,16 @@ type SetRefresh =
 // How often a request tries to join a search that goes on to its next iteration each time.
 const JOIN_ATTEMPTS = 3;
 
+// What another request may hold while the search it starts or joins is not saved yet.
+const isSpent = (outcome: StationChangeTestOutcome): boolean =>
+  outcome.outcome === 'refused' &&
+  (outcome.code === 'request-limit' || outcome.code === 'monthly-ceiling');
+
+// How often a request that found nothing left looks for a search to join, waiting longer each time.
+const LOOKS = 3;
+
+const LOOK_PAUSE_MS = 200;
+
 const NAME_TAKEN = 'names another candidate of the running search already';
 
 interface Proposal {
@@ -262,7 +272,12 @@ export class StationChangeTests {
       return this.refused('calibrating');
     }
     if (active && givesWay !== 'now') {
-      return this.joinedOrEarlier(active, request, station, live.search);
+      return this.orJoined(
+        await this.joinedOrEarlier(active, request, station, live.search),
+        request,
+        station,
+        live.search,
+      );
     }
 
     const checked = await this.checked(request, live, station);
@@ -271,15 +286,44 @@ export class StationChangeTests {
       return checked.outcome;
     }
 
-    return 'ask' in checked
-      ? this.started(request, live, station, { ask: checked.ask }, active)
-      : this.started(
-          request,
-          live,
-          station,
-          { proposal: checked.proposal },
-          active,
-        );
+    return this.orJoined(
+      await this.started(
+        request,
+        live,
+        station,
+        'ask' in checked
+          ? { ask: checked.ask }
+          : { proposal: checked.proposal },
+        active,
+      ),
+      request,
+      station,
+      live.search,
+    );
+  }
+
+  // The last request of the day or room of the month may have gone to a search that starts at this moment: this request then joins it, or is the one that started it. It never starts one itself.
+  private async orJoined(
+    outcome: StationChangeTestOutcome,
+    request: StationChangeTestRequest,
+    station: StationView,
+    policy: SearchPolicy,
+  ): Promise<StationChangeTestOutcome> {
+    let latest = outcome;
+
+    for (let look = 1; isSpent(latest) && look <= LOOKS; look += 1) {
+      if (look > 1) {
+        await this.clock.sleep((look - 1) * LOOK_PAUSE_MS);
+      }
+
+      const active = await this.searches.activeAtStation(request.stationId);
+
+      if (active && !(request.pattern && active.givesWayToPattern)) {
+        latest = await this.joinedOrEarlier(active, request, station, policy);
+      }
+    }
+
+    return latest;
   }
 
   // A search that went on to its next iteration while the request joined takes it into that one.
