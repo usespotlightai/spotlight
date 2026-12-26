@@ -136,7 +136,7 @@ export function AgentSettings({
                 name: agent.name,
               })}
               body={t('agents.agentSettings.deleteBody')}
-              confirmLabel={t('agents.agentSettings.deleteConfirm')}
+              confirmLabel={t('agents.agentSettings.delete')}
               onConfirm={onDelete}
               failure={null}
             />

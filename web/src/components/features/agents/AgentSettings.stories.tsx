@@ -196,7 +196,7 @@ export const Deleting: Story = {
     );
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Delete' }),
+      within(dialog).getByRole('button', { name: 'Delete agent' }),
     );
     await waitFor(() =>
       expect(canvas.queryByRole('link', { name: /^Juno/ })).toBeNull(),
