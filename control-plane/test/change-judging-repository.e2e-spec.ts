@@ -56,7 +56,7 @@ describe('the pending judgings among those asked for', () => {
         .leaseJob(NOW)
         .waitJob(NOW),
     );
-    await judgings.add(ChangeJudging.ownWork(askOf(waiting)));
+    await judgings.add(ChangeJudging.ownWork({ ...askOf(waiting), judgedBy: 'judge_1' }));
     await judgings.add(
       ChangeJudging.requested({ ...askOf(done), judgedBy: null })
         .leaseJob(NOW)

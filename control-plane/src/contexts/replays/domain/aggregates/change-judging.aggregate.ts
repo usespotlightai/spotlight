@@ -129,9 +129,11 @@ export class ChangeJudging
     criteria: JudgeCriteria;
     reference: RunId;
     referenceStacks: readonly string[];
+    // The judge the calibration was started under.
+    judgedBy: string;
     now: Date;
   }): ChangeJudging {
-    const first = ChangeJudging.requested({ ...input, judgedBy: null });
+    const first = ChangeJudging.requested(input);
 
     return new ChangeJudging({ ...first.state, attempt: OWN_WORK_ATTEMPT });
   }

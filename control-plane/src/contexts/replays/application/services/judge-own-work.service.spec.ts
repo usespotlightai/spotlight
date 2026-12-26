@@ -103,6 +103,17 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
     expect(changes.wanted).toEqual(['original_1', 'original_2']);
   });
 
+  it('asks only the judge the calibration was started under', async () => {
+    await started('replay_live');
+
+    const asked = await judgings.of(RunId.of('original_1'), OWN_WORK_ATTEMPT);
+
+    expect(asked?.judgedBy).toBe(memory.replays.get('replay_live')?.judgedBy);
+    expect(asked?.judgedOn('another judge', NOW).failure?.code).toBe(
+      'judge-changed',
+    );
+  });
+
   it('drafts no stack of work pinned to its own run, which the judge cannot score (R11-P1-88)', async () => {
     const own = ReplaySet.create({
       id: ReplaySetId.of('set_own'),
