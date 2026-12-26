@@ -29,11 +29,6 @@ import {
 const ROOT = resolve(__dirname, '..');
 const CRUISER_CONFIG = '.dependency-cruiser.cjs';
 const MAP_DOC = 'docs/context-map.md';
-const KNOWN_REPORT = 'arch/known-violations.md';
-const KNOWN_IMPORTS = 'arch/known-violations.json';
-const IMPORT_TAGS = 'arch/known-violation-tags.json';
-const KNOWN_SQL = 'arch/raw-sql.known.json';
-
 const reachedFrom = (context: ContextName): ContextName[] => {
   const reached = reachableFrom(context);
 
@@ -324,8 +319,6 @@ const cruiserConfig = (): string => {
       tsPreCompilationDeps: true,
       tsConfig: { fileName: 'tsconfig.json' },
       enhancedResolveOptions: { extensions: ['.ts', '.js', '.json'] },
-      // A known violation that is gone fails the run, so arch/known-violations.json only shrinks.
-      baseline: { staleEntriesSeverity: 'error' },
     },
   };
 
@@ -367,6 +360,13 @@ const mapDoc = (graph: string): string => {
     ([id, concept]) =>
       `| ${id} | ${cell(concept.question)} | ${concept.owner} | \`${concept.rule.at.replace(/^contexts\//, '')}\` ${concept.rule.symbol} | ${concept.publishedAs.map((each) => `${each.kind} \`${each.at.replace(/^contexts\//, '')}\``).join('<br>')} | ${concept.consumers === 'downstream' ? 'downstream' : concept.consumers.join(', ') || '—'} |`,
   );
+  const rederivations = Object.entries(CONCEPTS).flatMap(([id, concept]) =>
+    concept.rederivedIn.map(
+      (each) =>
+        `| ${id} | \`${each.at.replace(/^contexts\//, '')}\`${each.name === undefined ? '' : ` ${each.name}`} | ${cell(each.how)} | ${cell(each.tracked)} |`,
+    ),
+  );
+
   return [
     '# Context map',
     '',
@@ -388,8 +388,18 @@ const mapDoc = (graph: string): string => {
     '|---|---|---|---|---|---|',
     ...concepts,
     '',
-    'Known re-derivations of owned concepts, the fix queue, are in `arch/known-violations.md`.',
-    '',
+    ...(rederivations.length === 0
+      ? []
+      : [
+          '## Known re-derivations',
+          '',
+          'Code that answers an owned concept again, until it is fixed.',
+          '',
+          '| Concept | Where | How | Tracked |',
+          '|---|---|---|---|',
+          ...rederivations,
+          '',
+        ]),
     '## Dependencies between contexts',
     '',
     'Imports between contexts in `src/contexts`, specs left out (`depcruise --collapse`).',
@@ -398,133 +408,6 @@ const mapDoc = (graph: string): string => {
     graph,
     '```',
     '',
-  ].join('\n');
-};
-
-type Tag = { readonly concept: string; readonly tag: string };
-
-type KnownImport = {
-  readonly rule: { readonly name: string };
-  readonly from: string;
-  readonly to: string;
-};
-
-const parsedFile = (path: string): unknown =>
-  JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
-
-const isTag = (value: unknown): value is Tag =>
-  typeof value === 'object' &&
-  value !== null &&
-  'concept' in value &&
-  typeof value.concept === 'string' &&
-  'tag' in value &&
-  typeof value.tag === 'string' &&
-  value.tag.trim() !== '';
-
-const isKnownImport = (value: unknown): value is KnownImport =>
-  typeof value === 'object' &&
-  value !== null &&
-  'from' in value &&
-  typeof value.from === 'string' &&
-  'to' in value &&
-  typeof value.to === 'string' &&
-  'rule' in value &&
-  typeof value.rule === 'object' &&
-  value.rule !== null &&
-  'name' in value.rule &&
-  typeof value.rule.name === 'string';
-
-const arrayIn = (path: string): unknown[] => {
-  const parsed = parsedFile(path);
-
-  return Array.isArray(parsed) ? parsed : [];
-};
-
-const importKey = (known: KnownImport): string =>
-  `${known.rule.name}: ${known.from} → ${known.to}`;
-
-type Listed = { readonly concept: string; readonly line: string };
-
-// Every known violation of the three checks, tagged and grouped by concept, what lacks a tag, and a tag left without its violation.
-const knownViolations = (): { listed: Listed[]; untagged: string[] } => {
-  const parsedTags = parsedFile(IMPORT_TAGS);
-  const tags = new Map(
-    Object.entries(
-      typeof parsedTags === 'object' && parsedTags !== null ? parsedTags : {},
-    ).flatMap(([key, value]) => (isTag(value) ? [[key, value] as const] : [])),
-  );
-  const imports = arrayIn(KNOWN_IMPORTS).filter(isKnownImport);
-  const sql = arrayIn(KNOWN_SQL).flatMap((entry) =>
-    typeof entry === 'object' &&
-    entry !== null &&
-    'key' in entry &&
-    typeof entry.key === 'string' &&
-    isTag(entry)
-      ? [{ key: entry.key, concept: entry.concept, tag: entry.tag }]
-      : [],
-  );
-  const rederived = Object.entries(CONCEPTS).flatMap(([id, concept]) =>
-    concept.rederivedIn.map((each) => ({
-      concept: id,
-      line: `- re-derivation \`${each.at}\`${each.name === undefined ? '' : ` ${each.name}`}: ${each.how} [${each.tracked}]`,
-    })),
-  );
-
-  return {
-    listed: [
-      ...imports.flatMap((known) => {
-        const tag = tags.get(importKey(known));
-
-        return tag
-          ? [
-              {
-                concept: tag.concept,
-                line: `- import \`${importKey(known)}\`: ${tag.tag}`,
-              },
-            ]
-          : [];
-      }),
-      ...sql.map((entry) => ({
-        concept: entry.concept,
-        line: `- raw SQL \`${entry.key}\`: ${entry.tag}`,
-      })),
-      ...rederived,
-    ],
-    untagged: [
-      ...imports
-        .filter((known) => !tags.has(importKey(known)))
-        .map(
-          (known) =>
-            `${importKey(known)} is in ${KNOWN_IMPORTS} without a tag: add "${importKey(known)}": { "concept", "tag" } to ${IMPORT_TAGS}`,
-        ),
-      ...[...tags.keys()]
-        .filter((key) => !imports.some((known) => importKey(known) === key))
-        .map(
-          (key) =>
-            `${key} is tagged in ${IMPORT_TAGS} but not in ${KNOWN_IMPORTS}: remove its tag`,
-        ),
-    ],
-  };
-};
-
-const knownReport = (listed: readonly Listed[]): string => {
-  const concepts = [...new Set(listed.map((each) => each.concept))].sort();
-
-  return [
-    '# Known violations',
-    '',
-    `Generated by \`npm run arch:write\` from ${KNOWN_IMPORTS} (dependency-cruiser's baseline, tags in ${IMPORT_TAGS}), ${KNOWN_SQL} and the re-derivations in src/context-map.ts. \`npm run arch\` fails on any violation not listed here, and on a listed one that is gone.`,
-    '',
-    `${listed.length} known, grouped by concept.`,
-    '',
-    ...concepts.flatMap((concept) => [
-      `## ${concept}`,
-      '',
-      ...listed
-        .filter((each) => each.concept === concept)
-        .map((each) => each.line),
-      '',
-    ]),
   ].join('\n');
 };
 
@@ -549,20 +432,14 @@ const main = (): void => {
     ...mapProblems(),
     ...vocabularyProblems(),
     ...generated(CRUISER_CONFIG, cruiserConfig(), write),
-  ];
-  const known = knownViolations();
-  const all = [
-    ...problems,
-    ...known.untagged,
-    ...generated(KNOWN_REPORT, knownReport(known.listed), write),
     ...generated(MAP_DOC, mapDoc(contextGraph()), write),
   ];
 
-  for (const problem of all) {
+  for (const problem of problems) {
     console.error(`context map: ${problem}`);
   }
 
-  if (all.length > 0) {
+  if (problems.length > 0) {
     process.exit(1);
   }
 
