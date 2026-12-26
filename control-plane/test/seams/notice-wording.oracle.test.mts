@@ -59,7 +59,8 @@ const HISTORIES = ALL_TEXTS.flatMap((text) =>
 
 const given = ({ text, headline, short, long, longFirst }: History) => {
   const shorts = Array.from({ length: short }, (_, at) => `Point ${at + 1}.`);
-  const longs = long === null ? [] : [TEXTS[text](long, 'Long')];
+  // A name of an odd length, so that the border of a point falls within an emoji.
+  const longs = long === null ? [] : [TEXTS[text](long, 'Longest')];
 
   return {
     headline: TEXTS[text](headline, 'Headline'),
