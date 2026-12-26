@@ -361,6 +361,16 @@ export class Canary extends EventRecorder {
     return this.ended(because, at, by);
   }
 
+  // Its pull request closed at that time, which can be heard only once it is open again. By then somebody may have approved a new canary, the only one that goes on: it started after the close.
+  pullRequestClosed(closedAt: Date, isOpenAgain: boolean, at: Date): Canary {
+    const isNew =
+      isOpenAgain && this.state.startedAt.getTime() > closedAt.getTime();
+
+    return this.isRunning && !isNew
+      ? this.stop('pull-request-closed', at)
+      : this;
+  }
+
   // Runs settled on both arms, enough for the comparison to decide anything.
   get decides(): boolean {
     const reading = this.state.reading;
