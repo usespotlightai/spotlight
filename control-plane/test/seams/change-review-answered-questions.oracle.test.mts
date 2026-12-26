@@ -29,7 +29,7 @@ import {
 } from './change-stacks-in-memory';
 import { noting, saying, seen } from './histories';
 
-// Every question, and what is expected. The fourth asks what the first does, and expects something else.
+// Every question, and what is expected. The last two ask what the first does, and expect something else.
 const QUESTIONS = {
   who: { question: 'Who signs?', answer: 'The member.' },
   when: { question: 'When is it sent?', answer: 'At once.' },
@@ -38,6 +38,7 @@ const QUESTIONS = {
     question: 'Who signs?',
     answer: 'The integration.',
   },
+  'who, expecting a third': { question: 'Who signs?', answer: 'Nobody.' },
 } as const;
 
 type Asked = keyof typeof QUESTIONS;
@@ -54,6 +55,10 @@ const REDRAFTS = {
     'who, expecting another',
     'when',
   ],
+  'drafted again: who expecting a third, when': [
+    'who, expecting a third',
+    'when',
+  ],
   'drafted again: when, why': ['when', 'why'],
 } as const satisfies Readonly<Record<string, Draft>>;
 
@@ -65,6 +70,7 @@ const ANSWERS = [
   'the first is not known',
   'the first is answered twice at once',
   'the first is answered on the page of the first draft',
+  'the first is not known on the page of the first draft',
   'the first of the push is answered',
 ] as const;
 
@@ -75,6 +81,7 @@ type Step = Redraft | Answering | 'a push is stacked' | 'answers are graded';
 const ALL: readonly Step[] = [
   'drafted again: why, who',
   'drafted again: who expecting another, when',
+  'drafted again: who expecting a third, when',
   'drafted again: when, why',
   ...ANSWERS,
   'a push is stacked',
@@ -82,6 +89,11 @@ const ALL: readonly Step[] = [
 ];
 
 const isRedraft = (step: Step): step is Redraft => step in REDRAFTS;
+
+const ALREADY = 'You already answered this question.';
+
+const CHANGED =
+  'This question changed since you read it. Please read it again, then answer.';
 
 interface Given {
   readonly asked: Asked;
@@ -92,10 +104,11 @@ interface Sofar {
   readonly draft: Draft;
   readonly pushed: boolean;
   readonly given: readonly Given[];
-  readonly refused: number;
+  // What the person is told, for each answer that is not kept.
+  readonly refused: readonly string[];
 }
 
-const BEGUN: Sofar = { draft: FIRST, pushed: false, given: [], refused: 0 };
+const BEGUN: Sofar = { draft: FIRST, pushed: false, given: [], refused: [] };
 
 const replyAt = (at: number): string => `Reply ${at + 1}.`;
 
@@ -104,9 +117,11 @@ const answeredWith = (
   asked: Asked | null,
   reply: string | null,
 ): Sofar =>
-  asked === null || now.given.some((each) => each.asked === asked)
-    ? { ...now, refused: now.refused + 1 }
-    : { ...now, given: [...now.given, { asked, reply }] };
+  asked === null
+    ? { ...now, refused: [...now.refused, CHANGED] }
+    : now.given.some((each) => each.asked === asked)
+      ? { ...now, refused: [...now.refused, ALREADY] }
+      : { ...now, given: [...now.given, { asked, reply }] };
 
 // What each step leaves, by the rule: a question is answered once, and an answer is about the question that was read.
 const after = (now: Sofar, step: Step, at: number): Sofar | null => {
@@ -133,11 +148,14 @@ const after = (now: Sofar, step: Step, at: number): Sofar | null => {
     case 'the first is answered twice at once':
       return answeredWith(answeredWith(now, first, reply), first, reply);
     case 'the first is answered on the page of the first draft':
+    case 'the first is not known on the page of the first draft':
       // The page shows the words of a question, not what is expected.
       return answeredWith(
         now,
         QUESTIONS[first].question === QUESTIONS.who.question ? first : null,
-        reply,
+        step === 'the first is answered on the page of the first draft'
+          ? reply
+          : null,
       );
     case 'the first of the push is answered':
       return now.pushed ? answeredWith(now, PUSHED[0], reply) : null;
@@ -189,7 +207,7 @@ oracleProperty({
   id: 'change-review-answered-questions',
   law: {
     statement:
-      'A person answers each question of a task once, in whichever stack it stands and wherever a new draft puts it. Under each question stands their own answer to it, with its grade, also after they answered the question that took its place. A question that asks the same and now expects something else shows the earlier answer as outdated until it is answered again. An answer is about the question that the person read: when another one stands in its place by then, it is refused and nothing is kept. Each answer in words is graded once, against its own question; one that is not known is not graded.',
+      'A person answers each question of a task once, in whichever stack it stands and wherever a new draft puts it. Under each question stands their own answer to it, with its grade, also after they answered the question that took its place. A question that asks the same and now expects something else shows the earlier answer as outdated until it is answered again. An answer is about the question that the person read: when another one stands in its place by then, it is refused and nothing is kept, also when it says that the person does not know. Whoever is refused is told which of the two it was. An outdated answer does not show what is expected now. Each answer in words is graded once, against its own question; one that is not known is not graded.',
     authority:
       "shown-answer.spec.ts: 'is the answer to the question as it is asked now, from any stack of the task and repository' and 'is the latest earlier answer once the expected answer changed, without its feedback or expected answer'. answer-question.handler.spec.ts: 'refuses a second answer to the same question' and 'refuses an answer the reviewer already gave on the task’s earlier stack'. question-answer.aggregate.spec.ts: 'counts “I don’t know” as missed at once, with nothing to grade'. That an answer is not lost to the question that took its place, and is never filed under a question the person did not read, are the rules this oracle came with.",
     limits:
@@ -225,13 +243,32 @@ oracleProperty({
               own?.reply === undefined || own.reply === null
                 ? null
                 : feedbackOn(question, answer, own.reply),
+            // What is expected now stays hidden until the question as it is now is answered.
+            expected: own ? answer : null,
+            grading: 'graded',
             outdated: own === undefined,
           }
         : null;
     };
+    const standing = [...last.draft, ...(last.pushed ? PUSHED : [])].map(shown);
 
     return {
-      shown: [...last.draft, ...(last.pushed ? PUSHED : [])].map(shown),
+      shown: standing,
+      // As long as no server graded any, an answer in words waits for its grade.
+      ungraded: steps.includes('answers are graded')
+        ? null
+        : standing.map(
+            (each) =>
+              each &&
+              (each.reply === null
+                ? each
+                : {
+                    ...each,
+                    verdict: null,
+                    feedback: null,
+                    grading: 'pending',
+                  }),
+          ),
       refused: last.refused,
       graded: last.given
         .flatMap(({ asked, reply }) =>
@@ -251,7 +288,7 @@ oracleProperty({
   driver: noting(async (steps, observe) => {
     let time = Date.UTC(2026, 11, 16, 10);
     let ids = 0;
-    let refused = 0;
+    const refused: string[] = [];
     // What another server does just before the next answer is written.
     const meanwhile: (() => Promise<void>)[] = [];
     const clock = { now: () => new Date(time), sleep: async () => undefined };
@@ -325,7 +362,7 @@ oracleProperty({
         if (!(error instanceof ApplicationError)) {
           throw error;
         }
-        refused += 1;
+        refused.push(error.message);
       }
     };
     const grade = async () => {
@@ -382,16 +419,14 @@ oracleProperty({
         case 'the first is answered on the page of the first draft':
           await answer('first', 0, reply, QUESTIONS.who.question);
           break;
+        case 'the first is not known on the page of the first draft':
+          await answer('first', 0, null, QUESTIONS.who.question);
+          break;
         case 'the first of the push is answered':
           await answer('pushed', 0, reply);
       }
     }
-    for (let left = 6; left > 0; left -= 1) {
-      await grade();
-    }
-
-    observe(
-      'shown',
+    const shownNow = () =>
       [stackNamed('first'), stackNamed('pushed')].flatMap((stack) =>
         questionsOf(stack).map((question) => {
           const shown =
@@ -411,12 +446,24 @@ oracleProperty({
                 reply: shown.reply,
                 verdict: shown.verdict,
                 feedback: shown.feedback,
+                expected: shown.expected,
+                grading: shown.grading,
                 outdated: shown.outdated,
               }
             : null;
         }),
-      ),
+      );
+
+    observe(
+      'ungraded',
+      steps.includes('answers are graded') ? null : shownNow(),
     );
+
+    for (let left = 6; left > 0; left -= 1) {
+      await grade();
+    }
+
+    observe('shown', shownNow());
     observe('refused', refused);
     observe('graded', [...sessions.values()].sort());
   }),
@@ -427,6 +474,12 @@ oracleProperty({
       'each question shows its own answer',
       seen(observations, 'shown'),
       expected.shown,
+    ) ??
+    differs(
+      'ungraded',
+      'an answer in words waits for its grade',
+      seen(observations, 'ungraded'),
+      expected.ungraded,
     ) ??
     differs(
       'refused',
@@ -455,10 +508,16 @@ oracleProperty({
       corrupt: saying('shown', []),
     },
     {
+      name: 'an answer is graded at once',
+      law: 'an answer in words waits for its grade',
+      history: { enumerated: 0 },
+      corrupt: saying('ungraded', []),
+    },
+    {
       name: 'one is refused for nothing',
       law: 'a question is answered once, and as it was read',
       history: { enumerated: 0 },
-      corrupt: saying('refused', 7),
+      corrupt: saying('refused', [ALREADY, ALREADY]),
     },
     {
       name: 'one is graded for nothing',

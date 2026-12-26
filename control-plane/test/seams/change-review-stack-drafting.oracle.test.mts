@@ -129,6 +129,9 @@ interface Stood {
     readonly saw: 'open' | Settling;
   } | null;
   readonly ordered: number;
+  // What the last draft broke, for the next session to be told, and what each session was told.
+  readonly broke: readonly string[];
+  readonly briefed: readonly (readonly string[])[];
   readonly layers: 'none' | 'drafted' | 'mended';
   readonly failure: Failure | null;
   readonly told: {
@@ -146,6 +149,8 @@ const HELD: Stood = {
   session: 'none',
   slow: null,
   ordered: 0,
+  broke: [],
+  briefed: [],
   layers: 'none',
   failure: null,
   told: { completed: 0, mended: 0, ended: 0 },
@@ -162,6 +167,7 @@ const givenUp = (now: Stood, failure: Failure): Stood =>
         ...now,
         phase: 'ready',
         session: 'none',
+        broke: [],
         told: { ...now.told, ended: now.told.ended + 1 },
       }
     : { ...now, phase: 'failed', session: 'none', failure };
@@ -171,6 +177,7 @@ const ordering = (now: Stood): Stood => ({
   session: 'open',
   sessions: now.sessions + 1,
   ordered: now.ordered + 1,
+  briefed: [...now.briefed, now.broke],
 });
 
 const taken = (now: Stood, found: 'open' | Settling): Stood => {
@@ -183,6 +190,7 @@ const taken = (now: Stood, found: 'open' | Settling): Stood => {
             ...now,
             phase: 'ready',
             session: 'none',
+            broke: [],
             layers: 'mended',
             told: { ...now.told, mended: now.told.mended + 1 },
           }
@@ -190,6 +198,7 @@ const taken = (now: Stood, found: 'open' | Settling): Stood => {
             ...now,
             phase: 'ready',
             session: 'none',
+            broke: [],
             layers: 'drafted',
             told: { ...now.told, completed: now.told.completed + 1 },
           };
@@ -198,7 +207,14 @@ const taken = (now: Stood, found: 'open' | Settling): Stood => {
     case 'the session breaks the rules':
     case 'the session fails':
       return now.sessions < MOST_SESSIONS
-        ? { ...now, session: 'none' }
+        ? {
+            ...now,
+            session: 'none',
+            broke:
+              found === 'the session breaks the rules'
+                ? ['leaves h1 out']
+                : now.broke,
+          }
         : givenUp(
             now,
             found === 'the session fails' ? 'not-generated' : 'broke-rules',
@@ -355,7 +371,7 @@ oracleProperty({
   id: 'change-review-stack-drafting',
   law: {
     statement:
-      'A change stack is drafted once someone looks at it, by at most four sessions one after another, each ordered once. The first draft that keeps the rules gives it its layers, and that is told once. Without one it fails, at once when no harness can run a session. A layer that fails gets the stack drafted again in the same way; when nothing mends it, the layers stay and that is told once. A server that does not come back within half an hour is taken over by another with a session of its own, and what it brings later changes nothing. Another stack of the same change takes the layers and needs no session.',
+      'A change stack is drafted once someone looks at it, by at most four sessions one after another, each ordered once and told what the last draft broke. The first draft that keeps the rules gives it its layers, and that is told once. Without one it fails, at once when no harness can run a session. A layer that fails gets the stack drafted again in the same way; when nothing mends it, the layers stay and that is told once. A server that does not come back within half an hour is taken over by another with a session of its own, and what it brings later changes nothing. Another stack of the same change takes the layers and needs no session.',
     authority:
       "work-change-stacks.service.spec.ts and change-stack.aggregate.spec.ts: 'drafts again' in a new round, 'broke-rules' and 'not-generated' once the attempts run out, and the layers of a stack stay when its redraft fails. pending-job.vo.ts holds the four attempts and the half hour. That late servers change nothing is the promise of the version of a stack.",
     limits:
@@ -376,12 +392,14 @@ oracleProperty({
   label: ({ start, steps }) =>
     [`${start}:`, steps.join('; ') || 'nothing more'].join(' '),
   model: (history) => {
-    const { phase, failure, layers, ordered, told, twin } = stoodAfter(history);
+    const { phase, failure, layers, ordered, briefed, told, twin } =
+      stoodAfter(history);
 
     return {
       stands: { phase, failure },
       layers: layers === 'none' ? [] : [`${layers} 1`, `${layers} 2`],
       ordered,
+      briefed,
       told,
       twin,
     };
@@ -391,18 +409,20 @@ oracleProperty({
     const clock = { now: () => new Date(time), sleep: async () => undefined };
     const stacks = stacksInMemory();
     const sessions: { key: string; settled: Settling | null }[] = [];
+    const briefed: (readonly string[])[] = [];
     const slow = { starts: false, isDone: () => undefined as void };
     let slowServer: WorkChangeStacks | null = null;
 
     const keyOf = ({ stackId, redrafting, attempt }: DraftingRound) =>
       `${stackId.value} ${redrafting ? 'mends' : 'drafts'} ${attempt}`;
     const generator: ChangeStackGeneratorPort = {
-      generate: async ({ round }) => {
+      generate: async ({ round, problems }) => {
         const key = keyOf(round);
         const session = sessions.find((each) => each.key === key);
 
         if (!session) {
           sessions.push({ key, settled: null });
+          briefed.push(problems.map((each) => each.message));
         }
 
         const found = session?.settled
@@ -419,26 +439,28 @@ oracleProperty({
         return found;
       },
     };
+    const checked = () =>
+      partial<StackCheck>({
+        id: StackCheckId.first(FIRST),
+        request: CheckRequest.of('npm test', null),
+        outcome: {
+          status: 'checked',
+          skip: null,
+          whole: null,
+          checkedAt: clock.now(),
+          layers: [
+            {
+              step: LayerId.of('c1.l1'),
+              passed: false,
+              output: 'It fails.',
+              durationMs: 1,
+            },
+          ],
+        },
+      });
     const checks = partial<StackCheckRepository>({
-      find: async () =>
-        partial<StackCheck>({
-          id: StackCheckId.first(FIRST),
-          request: CheckRequest.of('npm test', null),
-          outcome: {
-            status: 'checked',
-            skip: null,
-            whole: null,
-            checkedAt: clock.now(),
-            layers: [
-              {
-                step: LayerId.of('c1.l1'),
-                passed: false,
-                output: 'It fails.',
-                durationMs: 1,
-              },
-            ],
-          },
-        }),
+      find: async (id) =>
+        id.equals(StackCheckId.first(FIRST)) ? checked() : null,
     });
     const aServer = () =>
       new WorkChangeStacks(
@@ -548,6 +570,7 @@ oracleProperty({
       stack.cohorts.flatMap((each) => each.layers).map((each) => each.title),
     );
     observe('ordered', sessions.length);
+    observe('briefed', briefed);
     observe('told', {
       completed: told('change-stack.completed'),
       mended: told('change-stack.redrafted'),
@@ -577,6 +600,12 @@ oracleProperty({
       'no session more than the rule orders',
       seen(observations, 'ordered'),
       expected.ordered,
+    ) ??
+    differs(
+      'briefed',
+      'the next session is told what the last draft broke',
+      seen(observations, 'briefed'),
+      expected.briefed,
     ) ??
     differs(
       'told',
@@ -615,6 +644,12 @@ oracleProperty({
       law: 'no session more than the rule orders',
       history: { enumerated: 0 },
       corrupt: saying('ordered', 9),
+    },
+    {
+      name: 'told of what nothing broke',
+      law: 'the next session is told what the last draft broke',
+      history: { enumerated: 0 },
+      corrupt: saying('briefed', [['leaves h1 out']]),
     },
     {
       name: 'told twice',

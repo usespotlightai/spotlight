@@ -154,6 +154,7 @@ export const stacksInMemory = (): StoredStacks => {
     events.push(...stack.pullEvents());
   };
   const all = () => [...stored.values()];
+  const copies = () => all().map((each) => stackAgain(each, each.version));
 
   return {
     all,
@@ -166,12 +167,14 @@ export const stacksInMemory = (): StoredStacks => {
         }
         kept(stack, stack.version + 1);
       },
-      find: async (id) => stored.get(id.value) ?? null,
-      ofTask: async () => all(),
+      find: async (id) => copies().find((each) => each.id.equals(id)) ?? null,
+      ofTask: async (taskId) =>
+        copies().filter((each) => each.taskId?.equals(taskId) ?? false),
       ofRun: async (runId) =>
-        all().filter((each) => each.runId?.equals(runId) ?? false),
+        copies().filter((each) => each.runId?.equals(runId) ?? false),
       nextDueJob: async (now) =>
-        all().find((each) => each.hasPendingJob && each.job.isDue(now)) ?? null,
+        copies().find((each) => each.hasPendingJob && each.job.isDue(now)) ??
+        null,
     }),
   };
 };
@@ -223,6 +226,7 @@ export const answersInMemory = (
 ): StoredAnswers => {
   const stored = new Map<string, QuestionAnswer>();
   const all = () => [...stored.values()];
+  const copies = () => all().map((each) => answerAgain(each, each.version));
   const kept = (answer: QuestionAnswer, version: number) => {
     if (all().some((each) => takes(each, answer))) {
       throw new QuestionAnswerVersionConflictError(answer.id.value);
@@ -244,11 +248,21 @@ export const answersInMemory = (
         }
         kept(answer, answer.version + 1);
       },
-      find: async (id) => stored.get(id.value) ?? null,
-      ofTaskBy: async (_taskId, personId) =>
-        all().filter((each) => each.personId.equals(personId)),
+      find: async (id) => copies().find((each) => each.id.equals(id)) ?? null,
+      ofTaskBy: async (taskId, personId) =>
+        copies().filter(
+          (each) =>
+            each.personId.equals(personId) &&
+            each.taskId?.equals(taskId) === true,
+        ),
+      ofStackBy: async (stackId, personId) =>
+        copies().filter(
+          (each) =>
+            each.personId.equals(personId) && each.stackId.equals(stackId),
+        ),
       nextDueGrading: async (now) =>
-        all().find((each) => each.hasPendingJob && each.job.isDue(now)) ?? null,
+        copies().find((each) => each.hasPendingJob && each.job.isDue(now)) ??
+        null,
     }),
   };
 };

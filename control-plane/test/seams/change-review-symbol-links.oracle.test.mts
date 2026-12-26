@@ -102,11 +102,20 @@ const LEFT = [
 
 type Left = (typeof LEFT)[number];
 
+// A definition has three lines, and is named on the first.
+const CHANGES = [
+  'both',
+  'only the definition',
+  'only the use',
+  'the use, and the last line of the definition',
+  'the use, and the line below the definition',
+] as const;
+
 interface History {
   readonly way: Way;
   readonly kind: (typeof KINDS)[number];
   readonly exported: Exported;
-  readonly changes: 'both' | 'only the definition' | 'only the use';
+  readonly changes: (typeof CHANGES)[number];
   // Null in the code after the change.
   readonly left: Left | null;
   readonly tests: 'none' | 'the using file' | 'the defining file';
@@ -115,20 +124,19 @@ interface History {
 const HISTORIES = ALL_WAYS.flatMap((way) =>
   KINDS.flatMap((kind) =>
     ALL_EXPORTS.flatMap((exported) =>
-      (['both', 'only the definition', 'only the use'] as const).flatMap(
-        (changes) =>
-          [null, ...LEFT].flatMap((left) =>
-            (['none', 'the using file', 'the defining file'] as const).map(
-              (tests): History => ({
-                way,
-                kind,
-                exported,
-                changes,
-                left,
-                tests,
-              }),
-            ),
+      CHANGES.flatMap((changes) =>
+        [null, ...LEFT].flatMap((left) =>
+          (['none', 'the using file', 'the defining file'] as const).map(
+            (tests): History => ({
+              way,
+              kind,
+              exported,
+              changes,
+              left,
+              tests,
+            }),
           ),
+        ),
       ),
     ),
   ),
@@ -179,14 +187,21 @@ const DEFINES = HunkId.at(1);
 
 const USES = HunkId.at(2);
 
-// A change on the line of the definition or the use, or below it.
+const CHANGED_LINE = {
+  both: 1,
+  'only the definition': 1,
+  'only the use': 9,
+  'the use, and the last line of the definition': 3,
+  'the use, and the line below the definition': 4,
+} as const;
+
+// A change of one line.
 const fileOf = (
   path: string,
   id: HunkId,
   side: SourceSide,
-  touches: boolean,
+  line: number,
 ): DiffFile => {
-  const line = touches ? 1 : 5;
   const [oldLines, newLines, sign] =
     side === 'after' ? ([0, 1, '+'] as const) : ([1, 0, '-'] as const);
   const at = { oldStart: line - newLines, newStart: line - oldLines };
@@ -227,7 +242,7 @@ const definition = (kind: SymbolKind, exported: Exported) => ({
   name: NAME,
   kind,
   line: 1,
-  endLine: 1,
+  endLine: 3,
   exportedAs: EXPORTS[exported],
 });
 
@@ -295,11 +310,11 @@ oracleProperty({
   id: 'change-review-symbol-links',
   law: {
     statement:
-      'A changed use of a definition that changed too is linked to it: new code uses the definition, and a definition that is removed goes after the removal of its use. A use means the definition when it imports it as that is exported, under any name of its own, or names it within the package; a call on an object means a method of the package. There is no link when one of them did not change, when the change keeps the definition as a value, a type or a method as it was, when the code after the change was not read, or from code to a test. A test that imports what changed also covers that change. An import within the project that leads nowhere in the change is named beside the code.',
+      'A changed use of a definition that changed too is linked to it: new code uses the definition, and a definition that is removed goes after the removal of its use. A use means the definition when it imports it as that is exported, under any name of its own, or names it within the package; a call on an object means a method of the package. There is no link when one of them did not change, when the change keeps the definition as a value, a type or a method as it was, when the code after the change was not read, or from code to a test. The change of a definition is one of its first line, where it is named. A test that imports what changed also covers that change, on whichever line of the definition it is. An import within the project that leads nowhere in the change is named beside the code.',
     authority:
       "symbol-links.spec.ts: 'links a use to the import it resolves through, not to any same-named symbol', 'links a method call to the few changes that define that method', 'keeps a removed definition after the removal of what used it', 'links no removal when a function becomes an arrow function constant', 'links a removal of a value that the change leaves only as a type', 'links no removal where the changed file was not indexed after the change' and 'draws no link from product code to a test file'.",
     limits:
-      'One definition and one use, in a file each, on a line each. Routes, classes that hold a method of the same name, renamed files, and names with too many definers are in symbol-links.spec.ts. How the index is read from code is in the specs of the indexer.',
+      'One definition and one use, in a file each; the definition has three lines, and one line of a file changes. Routes, classes that hold a method of the same name, renamed files, and names with too many definers are in symbol-links.spec.ts. How the index is read from code is in the specs of the indexer.',
   },
   owns: [
     'src/contexts/change-review/domain/services/symbol-links.ts#indexedFacts',
@@ -326,7 +341,8 @@ oracleProperty({
       covers:
         isMeant(history) &&
         isImport(way) &&
-        changes === 'both' &&
+        (changes === 'both' ||
+          changes === 'the use, and the last line of the definition') &&
         left === null &&
         tests === 'the using file',
       outside:
@@ -342,8 +358,8 @@ oracleProperty({
     const { imports, reference } = useOf(way);
     const facts = indexedFacts(
       Diff.of([
-        fileOf(DEFINING, DEFINES, side, changes !== 'only the use'),
-        fileOf(USING, USES, side, changes !== 'only the definition'),
+        fileOf(DEFINING, DEFINES, side, CHANGED_LINE[changes]),
+        fileOf(USING, USES, side, changes === 'only the definition' ? 9 : 1),
       ]),
       {
         files: [

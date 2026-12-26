@@ -115,6 +115,39 @@ const canBeOrdered = ({ placed, uses, mayGo }: History): boolean => {
   );
 };
 
+// How far hunks went, in layers, at the least: layers that are gone leave their place empty.
+const distanceOf = (layout: Layout, placed: readonly Layer[]): number =>
+  Math.min(
+    ...placements(layout.length)
+      .filter((levels) =>
+        levels.every((level, at) => at === 0 || level >= (levels[at - 1] ?? 0)),
+      )
+      .map((levels) =>
+        layout
+          .flatMap((hunks, at) =>
+            hunks.map((hunk) =>
+              Math.abs((levels[at] ?? 0) - (placed[hunk - 1] ?? 0)),
+            ),
+          )
+          .reduce((sum, each) => sum + each, 0),
+      ),
+  );
+
+const leastDistance = ({ placed, uses }: History): number =>
+  Math.min(
+    ...placements(HUNKS.length)
+      .filter((other) =>
+        uses.every(
+          ({ user, used }) => (other[used - 1] ?? 0) <= (other[user - 1] ?? 0),
+        ),
+      )
+      .map((other) =>
+        other
+          .map((level, at) => Math.abs(level - (placed[at] ?? 0)))
+          .reduce((sum, each) => sum + each, 0),
+      ),
+  );
+
 const DIFF = Diff.of(
   HUNKS.map((hunk) => ({
     path: `src/${hunk}.ts`,
@@ -162,7 +195,7 @@ const cohortOf = (history: History): ProposedCohort => ({
   joinedBecause: 'One feature',
   layers: layoutOf(history).map((hunks) => ({
     title: `Layer of ${hunks.join(', ')}`,
-    summary: 'It changes things.',
+    summary: `It changes ${hunks.join(', ')}.`,
     dependsOn: [],
     hunks: hunks.map((hunk) => ({ hunk: HunkId.at(hunk) })),
     notes: hunks.map((hunk) => ({
@@ -182,15 +215,27 @@ const cohortOf = (history: History): ProposedCohort => ({
 const same = (one: unknown, other: unknown): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
 
+// Two layers that use each other, and one of them may go.
+const USING_EACH_OTHER = HISTORIES.findIndex(
+  ({ placed, uses, mayGo }) =>
+    mayGo === layersIn(placed) - 1 &&
+    uses.length === 2 &&
+    uses.every(
+      ({ user, used }) =>
+        placed[user - 1] !== placed[used - 1] &&
+        uses.some((each) => each.user === used && each.used === user),
+    ),
+);
+
 oracleProperty({
   id: 'change-review-layer-order',
   law: {
     statement:
-      'Layers in which every change comes with or after what it uses stay as they are. When only the layers stand in the wrong order, they are put in order whole, each as early as it may stand. When layers use each other, hunks change their layer until all are in order, and no more layers go than may go; when that cannot be, the layers stay. Hunks of one layer that have no part in this are not parted to make up for a layer that goes. Every hunk is in one layer, with the note on its file, and no question is lost: each stands where all it asks about was shown.',
+      'Layers in which every change comes with or after what it uses stay as they are. When only the layers stand in the wrong order, they are put in order whole, each as early as it may stand. When layers use each other, hunks change their layer until all are in order, going no further than they must when any layer may go, and no more layers go than may go; when that cannot be, the layers stay. Hunks of one layer that have no part in this are not parted to make up for a layer that goes. Every hunk is in one layer, with the note on its file, the summary of a layer that goes stays, and no question is lost: each stands where all it asks about was shown.',
     authority:
       "layer-order.spec.ts: 'puts a layer after the layer of the code it uses', 'pulls what a hunk uses back into its layer when the layers depend on each other' and 'empties no more layers than it may'.",
     limits:
-      'Four hunks of one line in up to three layers, with up to two uses among them. Which hunks change their layer when layers use each other is in layer-order.spec.ts. So are tests, moved code, removals and what the agent says a layer depends on. The size of a layer is in the specs of nearest-levels.',
+      'Four hunks of one line in up to three layers, with up to two uses among them. Which hunks change their layer when not every layer may go is checked nowhere, only that the result is in order. In layer-order.spec.ts are tests, moved code, removals and what the agent says a layer depends on. The size of a layer is in the specs of nearest-levels.',
   },
   owns: [
     'src/contexts/change-review/domain/services/layer-order.ts#withLayersInOrder',
@@ -215,6 +260,11 @@ oracleProperty({
     return {
       whole,
       stays: whole ? same(whole, layout) : !canBeOrdered(history),
+      // Any layer but one may go, so nothing keeps the hunks from their nearest places.
+      distance:
+        whole === null && history.mayGo === layout.length - 1
+          ? leastDistance(history)
+          : null,
     };
   },
   driver: noting((history, observe) => {
@@ -234,6 +284,16 @@ oracleProperty({
     observe('layout', layout);
     observe('stays', cohort === proposed);
     observe('in order', isInOrder(layout, history.uses));
+    observe('distance', distanceOf(layout, history.placed));
+    observe(
+      'summaries',
+      proposed.layers
+        .map(({ summary }) => summary)
+        .filter(
+          (summary) =>
+            !cohort.layers.some((each) => each.summary.includes(summary)),
+        ),
+    );
     observe('gone', {
       withinWhatMay:
         proposed.layers.length - cohort.layers.length <= history.mayGo,
@@ -285,6 +345,18 @@ oracleProperty({
       expected.whole ?? seen(observations, 'layout'),
     ) ??
     differs(
+      'distance',
+      'hunks go no further than they must',
+      seen(observations, 'distance'),
+      expected.distance ?? seen(observations, 'distance'),
+    ) ??
+    differs(
+      'summaries',
+      'the summary of a layer that goes stays',
+      seen(observations, 'summaries'),
+      [],
+    ) ??
+    differs(
       'gone',
       'no more layers go than may go',
       seen(observations, 'gone'),
@@ -327,6 +399,18 @@ oracleProperty({
       law: 'layers that can stay whole do',
       history: { enumerated: 0 },
       corrupt: saying('layout', [[1], [2, 3, 4]]),
+    },
+    {
+      name: 'a hunk goes too far',
+      law: 'hunks go no further than they must',
+      history: { enumerated: USING_EACH_OTHER },
+      corrupt: saying('distance', 9),
+    },
+    {
+      name: 'a summary is lost',
+      law: 'the summary of a layer that goes stays',
+      history: { enumerated: 0 },
+      corrupt: saying('summaries', ['It changes 1.']),
     },
     {
       name: 'too many go',
