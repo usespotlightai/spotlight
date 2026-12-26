@@ -279,6 +279,25 @@ const keptAtStation = (set: ReplaySet = aSet(3)): ReplaySet => {
   return set;
 };
 
+const withOneRunMore = (set: ReplaySet): ReplaySet =>
+  set.refresh(
+    referenced({
+      add: [
+        {
+          runId: RunId.of('original_9'),
+          taskId: TaskId.of('task_9'),
+          stationId: STATION.stationId,
+          unreplayableReason: null,
+          reason: null,
+          endedAt: NOW,
+        },
+      ],
+      remove: [],
+    }),
+    NOW,
+    SetUsers.none(),
+  );
+
 const evaluations = () =>
   new CheckEvaluations(
     memory.replayRepository,
@@ -564,6 +583,27 @@ describe('StartReplayCheckHandler', () => {
     ).toHaveLength(1);
   });
 
+  it('finds the check another started at once on a set that gained a run since this one read it', async () => {
+    const set = keptAtStation();
+    const { add } = memory.candidateRepository;
+    const other: ReplayCheckStartedOutcome[] = [];
+    vi.spyOn(memory.candidateRepository, 'add').mockImplementationOnce(
+      async (candidate) => {
+        memory.sets.set(set.id.value, withOneRunMore(set));
+        other.push(await start());
+        await add(candidate);
+      },
+    );
+
+    const late = await start();
+
+    expect(late).toEqual({
+      outcome: 'reused',
+      id: idOf(present(other[0])),
+    });
+    expect(checks.stored.size).toBe(1);
+  });
+
   it('starts another attempt once the earlier one is undecided, the threshold changed, or the set changed', async () => {
     const set = keptAtStation();
     const first = idOf(await start());
@@ -584,26 +624,7 @@ describe('StartReplayCheckHandler', () => {
     const third = idOf(await start());
     expect(checkOf(third).attempt).toBe(3);
 
-    memory.sets.set(
-      set.id.value,
-      set.refresh(
-        referenced({
-          add: [
-            {
-              runId: RunId.of('original_9'),
-              taskId: TaskId.of('task_9'),
-              stationId: STATION.stationId,
-              unreplayableReason: null,
-              reason: null,
-              endedAt: NOW,
-            },
-          ],
-          remove: [],
-        }),
-        NOW,
-        SetUsers.none(),
-      ),
-    );
+    memory.sets.set(set.id.value, withOneRunMore(set));
     const fourth = idOf(await start());
     expect(checkOf(fourth).attempt).toBe(4);
     expect(await start()).toEqual({ outcome: 'reused', id: fourth });
