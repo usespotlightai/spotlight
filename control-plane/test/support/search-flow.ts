@@ -70,7 +70,7 @@ import {
 } from './auto-searches';
 import { bodyOf } from './body';
 import { insertRuns } from './ended-runs';
-import { eventually } from './eventually';
+import { eventually, patienceOf } from './eventually';
 import { posted, said, spent, toolChanged } from './harness-events';
 import { scoredVerdict, tiedPairJudge } from './judges';
 import { keptSet } from './kept-sets';
@@ -629,7 +629,7 @@ export const turnedOff = async (id: string): Promise<void> => {
       await searches.save(search.turnOff(new Date()));
     }
   });
-  await eventually(() => searchRunsSettled(db, id));
+  await eventually(() => searchRunsSettled(db, id), WITHIN);
 };
 
 export const searchRow = async (
@@ -828,11 +828,17 @@ type Plan = (
 
 const SETTLE_PAUSE_MS = 200;
 
-const SETTLE_WITHIN_MS = 20_000;
+const SETTLE_PATIENCE = { still: 20_000, atMost: 120_000 };
 
 const unsettledReplayEntries = async () =>
   db
-    .select({ runId: schema.replayEntry.runId })
+    .select({
+      replayId: schema.replayEntry.replayId,
+      position: schema.replayEntry.position,
+      runId: schema.replayEntry.runId,
+      waiting: schema.replayEntry.waiting,
+      claimJudgings: schema.replayEntry.claimJudgings,
+    })
     .from(schema.replayEntry)
     .innerJoin(schema.replay, eq(schema.replay.id, schema.replayEntry.replayId))
     .where(
@@ -850,7 +856,8 @@ const unsettledReplayEntries = async () =>
           sql`${schema.replayEntry.claimJudgings} @> '[{"verdict": null, "unjudged": null}]'::jsonb`,
         ),
       ),
-    );
+    )
+    .orderBy(schema.replayEntry.replayId, schema.replayEntry.position);
 
 const REPLAY_STARTS = [
   'replays.start-planned-search-replays',
@@ -912,23 +919,27 @@ const isOracle = async (replayId: string): Promise<boolean> => {
 };
 
 const settled = async (): Promise<boolean> => {
-  const deadline = Date.now() + SETTLE_WITHIN_MS;
+  const waitsOnFor = patienceOf(SETTLE_PATIENCE);
 
-  while (Date.now() < deadline) {
+  for (;;) {
     await judged();
     await app.get(DispatchReplayRuns).processDue();
 
     if ((await queuedReplayRuns()).length > 0) {
       return false;
     }
-    if ((await unsettledReplayEntries()).length === 0) {
+
+    const open = await unsettledReplayEntries();
+
+    if (open.length === 0) {
       return true;
+    }
+    if (!waitsOnFor(open)) {
+      throw new Error('the replay entries never settled');
     }
 
     await new Promise((resolve) => setTimeout(resolve, SETTLE_PAUSE_MS));
   }
-
-  throw new Error('the replay entries never settled');
 };
 
 export const oraclesForgotten = async (): Promise<void> => {

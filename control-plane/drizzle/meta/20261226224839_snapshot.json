@@ -1,6 +1,6 @@
 {
-  "id": "7344abf0-ba72-4de3-ab28-7b133d271249",
-  "prevId": "32cbb9b2-5cf4-4a0d-b1ad-5d04f84024d9",
+  "id": "adea0cc0-706d-4f8b-bc86-7ad4f7f19316",
+  "prevId": "b4ec21bf-8b65-4e7d-a4a3-d4cb94146523",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -928,6 +928,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "session_number": {
+          "name": "session_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "draft_problems": {
           "name": "draft_problems",
           "type": "jsonb",
@@ -1030,6 +1036,10 @@
         "change_stack_job_attempts_not_negative": {
           "name": "change_stack_job_attempts_not_negative",
           "value": "\"change_stack\".\"job_attempts\" >= 0"
+        },
+        "change_stack_session_number_positive": {
+          "name": "change_stack_session_number_positive",
+          "value": "\"change_stack\".\"session_number\" IS NULL OR \"change_stack\".\"session_number\" >= 1"
         },
         "change_stack_one_origin": {
           "name": "change_stack_one_origin",
@@ -27276,7 +27286,8 @@
         "not-generated",
         "too-large",
         "broke-rules",
-        "insufficient-credits"
+        "insufficient-credits",
+        "no-draft-in-time"
       ]
     },
     "public.change_stack_state": {

@@ -57272,6 +57272,11 @@
                 "$ref": "#/components/schemas/JudgeDraftResponseDto"
               }
             ]
+          },
+          "pendingJudgings": {
+            "type": "number",
+            "description": "On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason",
+            "example": 0
           }
         },
         "required": [
@@ -57281,7 +57286,8 @@
           "blocking",
           "severity",
           "retryCeiling",
-          "draft"
+          "draft",
+          "pendingJudgings"
         ]
       },
       "SentBackLackResponseDto": {
@@ -59179,6 +59185,12 @@
             "nullable": true,
             "example": "Waiting for the usage limit to reset.",
             "description": "What the stack still drafting waits for, in one sentence, or null"
+          },
+          "awaitingDraftSince": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "Since when the stack waits for the session that drafts it, or null. After a day it stops waiting"
           }
         },
         "required": [
@@ -59192,7 +59204,8 @@
           "check",
           "runId",
           "push",
-          "waiting"
+          "waiting",
+          "awaitingDraftSince"
         ]
       },
       "ChangeStacksResponseDto": {

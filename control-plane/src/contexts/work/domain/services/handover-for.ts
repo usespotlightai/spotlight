@@ -23,6 +23,26 @@ const bodyOf = (handover: Handover, fallback: string) =>
 const ownWords = (handover: Handover): TaskNoteBody | null =>
   handover.note === '' ? null : TaskNoteBody.of(handover.note);
 
+// A person looks before the task goes where the run said: they read why, then what the run wrote, then what Spotlight found under that.
+const keptOpen = (
+  noted: Pick<ResolvedHandover, 'account' | 'attachments' | 'notice'>,
+  because: string,
+  suggestsClosing = false,
+): ResolvedHandover =>
+  ResolvedHandover.withNotice(
+    ResolvedHandover.review(
+      TaskNoteBody.of(
+        noted.account
+          ? `${because}\n\nThe run's note:\n\n${noted.account.value}`
+          : because,
+      ),
+      noted.account,
+      noted.attachments,
+      suggestsClosing,
+    ),
+    noted.notice ?? null,
+  );
+
 const UNROUTED =
   'The run finished without saying where the task should go next.';
 
@@ -106,42 +126,37 @@ export const HandoverFor = {
       );
     }
 
+    const noted = {
+      account: ownWords(handover),
+      attachments: handover.attachments,
+    };
+
     if (handover.isDone()) {
       return line?.endsAt(currentStation)
         ? ResolvedHandover.done(
             bodyOf(handover, 'The work is done.'),
-            ownWords(handover),
-            handover.attachments,
+            noted.account,
+            noted.attachments,
           )
-        : ResolvedHandover.review(
-            TaskNoteBody.of(
-              'The run handed over the task as done. The task is not at the end of its line.',
-            ),
-            ownWords(handover),
-            handover.attachments,
+        : keptOpen(
+            noted,
+            'The run handed over the task as done. The task is not at the end of its line.',
           );
     }
 
     const named = line?.stations.find((each) => handover.names(each.key));
 
     if (!line || !named) {
-      return ResolvedHandover.review(
-        TaskNoteBody.of(
-          `The run requested station "${handover.next}". This line has no such station.`,
-        ),
-        ownWords(handover),
-        handover.attachments,
+      return keptOpen(
+        noted,
+        `The run requested station "${handover.next}". This line has no such station.`,
       );
     }
 
     const denial = line.passDenial(currentStation, named);
 
     if (denial) {
-      return ResolvedHandover.review(
-        TaskNoteBody.of(DENIALS[denial](named.key.value)),
-        ownWords(handover),
-        handover.attachments,
-      );
+      return keptOpen(noted, DENIALS[denial](named.key.value));
     }
 
     return ResolvedHandover.pass(
@@ -249,12 +264,9 @@ export const HandoverFor = {
       return handover;
     }
 
-    return ResolvedHandover.review(
-      TaskNoteBody.of(
-        `The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have ${station.name.value} open one, or close it if nothing needs to land.`,
-      ),
-      handover.account,
-      handover.attachments,
+    return keptOpen(
+      handover,
+      `The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have ${station.name.value} open one, or close it if nothing needs to land.`,
       true,
     );
   },
@@ -279,12 +291,9 @@ export const HandoverFor = {
         ? `Its pull request ${named} was closed without merging`
         : `Its pull requests ${named} were closed without merging`;
 
-    return ResolvedHandover.review(
-      TaskNoteBody.of(
-        `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
-      ),
-      handover.account,
-      handover.attachments,
+    return keptOpen(
+      handover,
+      `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
     );
   },
 
@@ -307,12 +316,9 @@ export const HandoverFor = {
           ? `the head of its pull request ${named}`
           : `the heads of its pull requests ${named}`;
 
-      return ResolvedHandover.review(
-        TaskNoteBody.of(
-          `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
-        ),
-        handover.account,
-        handover.attachments,
+      return keptOpen(
+        handover,
+        `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
         true,
       );
     }
@@ -333,12 +339,9 @@ export const HandoverFor = {
         ? `Checks fail on the head of its pull request ${named}`
         : `Checks fail on the heads of its pull requests ${named}`;
 
-    return ResolvedHandover.review(
-      TaskNoteBody.of(
-        `The run handed over the task as done. ${red}, so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.`,
-      ),
-      handover.account,
-      handover.attachments,
+    return keptOpen(
+      handover,
+      `The run handed over the task as done. ${red}, so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.`,
     );
   },
 

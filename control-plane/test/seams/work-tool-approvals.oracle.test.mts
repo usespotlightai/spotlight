@@ -3,19 +3,17 @@
 //   approved, the service refuses; again  // → sent both times on the one approval
 //   approved, a hook denies it; again     // → sent once, on the approval that was handed back
 //   approved, answered; again             // → sent once
+//   approved with changes, no answer; the run asks for the changed call // → sent once, may have taken effect
 //   the person blocks it                  // → never sent, nobody is asked
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { LeaseLostError } from '@work/domain/exceptions/lease-lost.error';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
-import { NotePosition } from '@work/domain/value-objects/note-position.vo';
-import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
-import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolRule } from '@work/domain/value-objects/tool-rule.vo';
-import { Voice } from '@work/domain/value-objects/voice.vo';
 
 import { noting, saying, seen } from './histories';
 import {
+  ALICE,
   COMMENT,
   commentTool,
   runWithTool,
@@ -25,7 +23,8 @@ import {
 } from './tool-calls';
 
 const NOW = new Date(Date.UTC(2026, 8, 12, 9));
-const ALICE = UserId.of('user_alice');
+const nameOf = (person: UserId | null): string =>
+  person === null ? 'the team' : person.equals(ALICE) ? 'Alice' : person.value;
 const ASKED = 'Fixed.';
 const EDITED = 'Fixed in #41.';
 
@@ -62,6 +61,10 @@ interface History extends Gates {
   readonly hook: (typeof HOOKS)[number];
   readonly runner: (typeof RUNNERS)[number];
   readonly served: Served;
+  // What the run calls next, where the person changed the first call.
+  readonly next: 'the same' | 'the changed call';
+  // Whether all calls of the tool have one key, as those of a tool that runs once, or each its own.
+  readonly key: 'each its own' | 'one for all';
 }
 
 const BOTH = [false, true];
@@ -93,7 +96,17 @@ const HISTORIES: readonly History[] = GATES.flatMap((gates) =>
       ? DECISIONS
       : (['was not asked'] as const)
     ).flatMap((decision) =>
-      WAYS.map((way) => ({ ...gates, isolated, decision, ...way })),
+      WAYS.flatMap((way) =>
+        (decision === 'approved it with changes'
+          ? (['the same', 'the changed call'] as const)
+          : (['the same'] as const)
+        ).flatMap((next) =>
+          (decision === 'approved it with changes'
+            ? (['each its own', 'one for all'] as const)
+            : (['each its own'] as const)
+          ).map((key) => ({ ...gates, isolated, decision, ...way, next, key })),
+        ),
+      ),
     ),
   ),
 );
@@ -104,21 +117,23 @@ interface Expected {
   readonly hooked: readonly string[];
   // The uses that were recorded, each with the text that went out.
   readonly recorded: readonly string[];
-  // What the task asked of a person, an earlier call included.
-  readonly questions: readonly ('approve' | 'connect')[];
+  // What the task asked, and of whom, an earlier call included.
+  readonly questions: readonly string[];
 }
 
-const answeredBy = (decision: History['decision']) => {
+const answeredBy = (
+  decision: History['decision'],
+): Parameters<ReturnType<typeof runWithTool>['answer']> => {
   switch (decision) {
     case 'approved it':
-      return { decided: 'approved', edits: null } as const;
+      return ['approved'];
     case 'approved it with changes':
-      return { decided: 'approved', edits: { body: EDITED } } as const;
+      return ['approved', { body: EDITED }];
     case 'dismissed it':
-      return { decided: 'dismissed', edits: null } as const;
+      return ['dismissed'];
     case 'only said something':
     case 'was not asked':
-      return null;
+      return [];
   }
 };
 
@@ -126,11 +141,11 @@ oracleProperty({
   id: 'work-tool-approvals',
   law: {
     statement:
-      'A tool is called only once nothing is in its way, and the first thing in its way is what the run hears. A run that acts on nothing beyond its own result calls only what reads and what its team lets it call, and it asks no person for anything. Next a missing connection is asked for, and a tool that the person blocks is refused without a question. Where the person or the team asks to approve it, a person is asked once, and the call waits. What they dismissed stays refused. What they approved goes to the hooks and to the service as they changed it, once: a call that did not go through, or that the service failed, hands the approval back, so the next one needs no new question. Each call that reached the service is recorded with what went out and what came back, unless its run lost its runner or works on its own.',
+      'A tool is called only once nothing is in its way, and the first thing in its way is what the run hears. A run that acts on nothing beyond its own result calls only what reads and what its team lets it call, and it asks no person for anything. Next a missing connection is asked for, and a tool that the person blocks is refused without a question. Where the person or the team asks to approve it, one question is asked, and the call waits: of that person alone where their rule asks, and of the team where only the team does. The person whose connection is missing is the one asked for it. What they dismissed stays refused. What they approved goes to the hooks and to the service as they changed it, once: a call that did not go through, or that the service failed, hands the approval back, so the next one needs no new question. If the run then asks for the changed call itself, that counts as sent too: it hears the same outcome, and nothing goes out. Each call that reached the service is recorded with what went out and what came back, unless its run lost its runner or works on its own.',
     authority:
-      "use-tool.handler.spec.ts: 'refuses a tool that can change data before it asks anyone to connect, and calls nothing', 'asks no person to approve a read-only tool that a person’s rule gates, and calls nothing', 'sends nothing and asks nobody where they block it, whatever the team says', 'asks once while an answer from a person is still pending', 'calls the tool with what the person changed it to, where they approved it with changes', 'hands the approval back where the call it was spent on failed', 'hands a person’s approval back when a hook denies the call it was spent on', 'hands a person’s approval back when the hooks could not be called', 'calls nothing where the run moved on to another attempt while the hooks were called' and 'does not call a tool the person rejected, in their own words, without asking again'.",
+      "use-tool.handler.spec.ts: 'asks them first where they ask to approve a tool the team allows', 'still asks the team where they allow a tool the team gates', 'asks only them, for the team’s reason, where both ask', 'asks that person to connect, sends nothing, and never asks for approval', 'refuses a tool that can change data before it asks anyone to connect, and calls nothing', 'asks no person to approve a read-only tool that a person’s rule gates, and calls nothing', 'sends nothing and asks nobody where they block it, whatever the team says', 'asks once while an answer from a person is still pending', 'calls the tool with what the person changed it to, where they approved it with changes', 'hands the approval back where the call it was spent on failed', 'hands a person’s approval back when a hook denies the call it was spent on', 'hands a person’s approval back when the hooks could not be called', 'calls nothing where the run moved on to another attempt while the hooks were called' and 'does not call a tool the person rejected, in their own words, without asking again'.",
     limits:
-      'One tool of an integration, called twice with the same input. When and of whom a question is asked, and in which words, is not observed, nor the reason that a failed call is recorded with. Nobody connects, answers or changes a rule between the two calls. A tool that is not enabled, one that nothing provides and the calls of a chat are checked by the unit tests. A call that was approved with changes and got no answer is known by what the run asked for: if the run itself then asks for the changed call, that one goes out on the approval that was handed back.',
+      'One tool of an integration, called twice, the second time with the same input or as the person changed it. Of one person only: that somebody else may not answer for them is not here. When a question is asked, and in which words, is not observed, nor the reason that a failed call is recorded with. Nobody connects, answers or changes a rule between the two calls. A tool that is not enabled, one that nothing provides and the calls of a chat are checked by the unit tests. A call that a person changed is known both by what the run asked for and by what was sent. Where the tool has one key for all its calls, it is known only by what the run asked for, so the changed call is refused with the answer.',
   },
   owns: [
     'src/contexts/work/application/commands/handlers/use-tool.handler.ts#UseToolHandler.execute',
@@ -153,13 +168,19 @@ oracleProperty({
       `the hook ${each.hook}`,
       `the runner ${each.runner}`,
       `the service ${each.served}`,
+      ...(each.decision === 'approved it with changes'
+        ? [`then it calls ${each.next}`, `the keys: ${each.key}`]
+        : []),
     ].join('; '),
   model: (history): Expected => {
     const { readOnly, connected, teamAsks, rule, isolated } = history;
     const { decision, hook, runner, served } = history;
     const gated = isGated(history);
+    // Where the rule of the person asks, nobody else is asked.
+    const approve =
+      rule === 'needs-approval' ? 'approve, of Alice' : 'approve, of the team';
     const before: Expected['questions'] =
-      decision === 'was not asked' ? [] : ['approve'];
+      decision === 'was not asked' ? [] : [approve];
     const never = (says: string, questions = before): Expected => ({
       outcomes: [says, says],
       sent: [],
@@ -174,7 +195,7 @@ oracleProperty({
     if (!connected) {
       return isolated
         ? never('asks no person')
-        : never('waits for a connection', [...before, 'connect']);
+        : never('waits for a connection', [...before, 'connect, of Alice']);
     }
     if (rule === 'blocked') {
       return never('blocked by the person');
@@ -186,7 +207,7 @@ oracleProperty({
       return never('dismissed');
     }
     if (gated && !decision.startsWith('approved')) {
-      return never('waits for approval', [...before, 'approve']);
+      return never('waits for approval', [...before, approve]);
     }
 
     const body = decision === 'approved it with changes' ? EDITED : ASKED;
@@ -235,7 +256,13 @@ oracleProperty({
     }
     if (!readOnly) {
       return {
-        outcomes: ['answered', 'answered'],
+        // Under one key Spotlight knows the call by what the run asked for.
+        outcomes: [
+          'answered',
+          history.key === 'one for all' && history.next === 'the changed call'
+            ? 'used with other inputs'
+            : 'answered',
+        ],
         sent: [body],
         hooked,
         recorded: recorded('answered'),
@@ -250,7 +277,7 @@ oracleProperty({
           sent: [body],
           hooked,
           recorded: recorded('answered'),
-          questions: [...before, 'approve'],
+          questions: [...before, approve],
         }
       : {
           outcomes: ['answered', 'answered'],
@@ -308,6 +335,7 @@ oracleProperty({
                 personId: ALICE,
                 personName: 'Alice',
               },
+        effectKey: () => (history.key === 'one for all' ? 'one' : null),
         call: async (inputs) => {
           if (!clear && history.runner === 'is lost during it') {
             throw new LeaseLostError('run_1', 1);
@@ -321,35 +349,13 @@ oracleProperty({
 
     if (decision !== 'was not asked') {
       await run.call(ASKED);
-      const answer = answeredBy(decision);
-
-      run.change((task) =>
-        task.answerAs(
-          {
-            person: ALICE,
-            team: TeamStanding.of({
-              seesTeam: true,
-              actsOnTeam: true,
-              memberOfTeam: true,
-            }),
-          },
-          NotePosition.of(task.notes.length - 1),
-          {
-            line: null,
-            body: TaskNoteBody.of('Let me see.'),
-            at: NOW,
-            voice: Voice.person(ALICE),
-          },
-          answer?.decided,
-          answer?.edits ?? undefined,
-        ),
-      );
+      run.answer(...answeredBy(decision));
     }
     gates = history;
     const first = await run.call(ASKED);
 
     clear = true;
-    const second = await run.call(ASKED);
+    const second = await run.call(history.next === 'the same' ? ASKED : EDITED);
 
     observe('calls', {
       outcomes: [first, second],
@@ -359,8 +365,12 @@ oracleProperty({
       questions: run
         .task()
         .notes.flatMap((each) => [
-          ...(each.approval ? ['approve'] : []),
-          ...(each.connectionAsk ? ['connect'] : []),
+          ...(each.approval
+            ? [`approve, of ${nameOf(each.approval.askedOf)}`]
+            : []),
+          ...(each.connectionAsk
+            ? [`connect, of ${nameOf(each.connectionAsk.personId)}`]
+            : []),
         ]),
     });
   }),

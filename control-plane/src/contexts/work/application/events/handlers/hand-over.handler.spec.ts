@@ -445,7 +445,7 @@ describe('HandOver', () => {
       expect(saved?.awaitingReview).toBe(true);
       expect(saved?.currentRunId).toBeNull();
       expect(saved?.notes[0]?.body.value).toBe(
-        'The run handed over the task as done. Checks fail on the head of its pull request https://github.com/acme/widgets/pull/61 (api / test), so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.',
+        "The run handed over the task as done. Checks fail on the head of its pull request https://github.com/acme/widgets/pull/61 (api / test), so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.\n\nThe run's note:\n\nReviewed. Merges cleanly.",
       );
     });
 
@@ -499,7 +499,7 @@ describe('HandOver', () => {
       expect(after.awaitingReview).toBe(true);
       expect(after.currentRunId).toBeNull();
       expect(after.notes[0]?.body.value).toBe(
-        'The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Triage open one, or close it if nothing needs to land.',
+        "The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Triage open one, or close it if nothing needs to land.\n\nThe run's note:\n\nThe change is sound.",
       );
     });
 
@@ -570,7 +570,7 @@ describe('HandOver', () => {
       expect(saved?.awaitingReview).toBe(true);
       expect(saved?.currentRunId).toBeNull();
       expect(saved?.notes[0]?.body.value).toBe(
-        'The run handed over the task as done. Its pull request https://github.com/acme/widgets/pull/40 was closed without merging, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.',
+        "The run handed over the task as done. Its pull request https://github.com/acme/widgets/pull/40 was closed without merging, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.\n\nThe run's note:\n\nPR: …/pull/40. Merges cleanly.",
       );
     });
 

@@ -48,13 +48,16 @@ export class PendingJob {
 
   /** Out of attempts, or its next attempt comes more than `MAX_WAIT_MS` after it began to wait. */
   get exhausted(): boolean {
+    return this.attempts >= MAX_JOB_ATTEMPTS || this.waitedTooLong;
+  }
+
+  get waitedTooLong(): boolean {
     const { waitingSince, nextAttemptAt } = this;
 
     return (
-      this.attempts >= MAX_JOB_ATTEMPTS ||
-      (waitingSince !== null &&
-        nextAttemptAt !== null &&
-        nextAttemptAt.getTime() - waitingSince.getTime() > MAX_WAIT_MS)
+      waitingSince !== null &&
+      nextAttemptAt !== null &&
+      nextAttemptAt.getTime() - waitingSince.getTime() > MAX_WAIT_MS
     );
   }
 
@@ -134,6 +137,28 @@ export class PendingJob {
       nextAttemptAt.getTime() - now.getTime() <= HOLD_MS;
 
     return held ? new PendingJob(this.attempts, now, null) : this;
+  }
+
+  /** Hands back the attempt the lease counted and is due at once. It waits from now on, if it did not wait before. */
+  startOver(now: Date): PendingJob {
+    return new PendingJob(
+      Math.max(0, this.attempts - 1),
+      now,
+      this.waitingSince ?? now,
+    );
+  }
+
+  /** As `startOver`, but for the last attempt. */
+  startLastAttempt(now: Date): PendingJob {
+    return new PendingJob(MAX_JOB_ATTEMPTS - 1, now, this.waitingSince ?? now);
+  }
+
+  /** Whether nobody took it for so long after it was due that a job waiting since then would be exhausted. */
+  isLeftAlone(now: Date): boolean {
+    return (
+      this.nextAttemptAt !== null &&
+      now.getTime() + JOB_LEASE_MS - this.nextAttemptAt.getTime() > MAX_WAIT_MS
+    );
   }
 
   scheduleRetryAt(at: Date): PendingJob {

@@ -232,6 +232,15 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     }
   }
 
+  async comment(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    number: number,
+    body: string,
+  ): Promise<void> {
+    await this.pullRequests.comment({ workspaceId, repository, number }, body);
+  }
+
   async close(
     workspaceId: WorkspaceId,
     repository: Repository,

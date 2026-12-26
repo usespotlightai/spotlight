@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { MemoryReactions } from '@memory/application/events/handlers/memory-reactions.handler';
 import type { ReviewsPort } from '@memory/application/ports/reviews.port';
 import type { RunLinksPort } from '@memory/application/ports/run-links.port';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import { CheckMemoryPullRequests } from '@memory/application/services/check-memory-pull-requests.service';
 import { DraftMemoryPullRequests } from '@memory/application/services/draft-memory-pull-requests.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
@@ -387,7 +388,6 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     sets,
     partial<MemoryRetirementRepository>({
       openedIn: async () => [],
-      openedFor: async () => [],
     }),
     transaction,
     clock,
@@ -406,9 +406,12 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   const checking = new CheckMemoryPullRequests(
     proposals.repository,
     partial<MemoryRetirementRepository>({ opened: async () => [] }),
+    sets,
+    partial<StandingMemoriesPort>({}),
     host.port,
     reactions,
     transaction,
+    clock,
     QUIET,
   );
   const untilNothingIsDue = async (): Promise<void> => {

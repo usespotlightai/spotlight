@@ -44,6 +44,10 @@ import type { DomainEventDispatcher } from '@shared-kernel/application/ports/dom
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import {
+  JOB_LEASE_MS,
+  MAX_WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -299,6 +303,41 @@ describe('holding a task’s change stack until someone looks', () => {
       false,
     );
     expect((await stacks.nextDueJob(LATER))?.id.value).toBe('held_stack');
+  });
+
+  it('keeps which session a stack works on for the server that takes over, and drops it at a retry', async () => {
+    const id = ChangeStackId.of('held_stack');
+    const found = async () => present(await stacks.find(id));
+    const over = new Date(LATER.getTime() + JOB_LEASE_MS);
+
+    await stacks.save((await found()).leaseJob(LATER));
+    expect((await found()).session).toBe(1);
+
+    await stacks.save((await found()).leaseJob(over));
+    expect((await found()).job.attempts).toBe(2);
+    expect((await found()).session).toBe(1);
+
+    await stacks.save((await found()).waitJob(over));
+    const [shown] = await reader.ofRun(RunId.of('held_run'), ADA, over);
+    expect(shown.awaitingDraftSince).toBe(over.toISOString());
+
+    await stacks.save((await found()).scheduleRetry(over));
+    expect((await found()).session).toBeNull();
+  });
+
+  it('keeps that a stack was given up because no draft came in time', async () => {
+    const id = ChangeStackId.of('held_stack');
+    const found = async () => present(await stacks.find(id));
+    const asked = new Date(LATER.getTime() + 2 * JOB_LEASE_MS);
+
+    await stacks.save((await found()).leaseJob(asked));
+    await stacks.save((await found()).waitJob(asked));
+    await stacks.save(
+      (await found()).leaseJob(new Date(asked.getTime() + MAX_WAIT_MS)),
+    );
+    await stacks.save((await found()).deadLetter(asked));
+
+    expect((await found()).failure).toBe('no-draft-in-time');
   });
 });
 

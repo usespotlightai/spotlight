@@ -604,6 +604,7 @@ describe('a station’s replay calibration', () => {
         severity: 'info',
         retryCeiling: null,
         draft: null,
+        pendingJudgings: 0,
       });
     } finally {
       await db

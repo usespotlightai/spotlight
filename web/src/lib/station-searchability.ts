@@ -40,7 +40,9 @@ const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'awaiting-live-runs': null,
 };
 
-export const promptOf = (reason: Reason): string | null => PROMPTS[reason.kind];
+// While second verdicts of the judge are still to come, its claims may turn out exact enough, so nobody is asked to change them yet.
+export const promptOf = (reason: Reason): string | null =>
+  reason.pendingJudgings > 0 ? null : PROMPTS[reason.kind];
 
 // The reasons whose fix ends in starting a calibration of the station.
 const CALIBRATES: readonly Kind[] = ['replay-uncalibrated', 'replay-off-live'];
