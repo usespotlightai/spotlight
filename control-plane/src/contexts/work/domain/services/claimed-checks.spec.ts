@@ -191,29 +191,86 @@ describe('unbackedClaims', () => {
     ).toEqual([]);
   });
 
-  it('says where the result of the last run was never shown, as the command did not end', () => {
-    const cutShort = (command: string, output: string | null = null) =>
-      unbackedClaims('Tests pass.', [
-        ran('npm test', 'Tests  462 passed'),
-        ran(command, output, 'in_progress'),
-      ]);
+  it('says where Spotlight did not see the last run end', () => {
+    const lost = (command: string, output: string | null = null) =>
+      unbackedClaims('Tests pass.', [ran(command, output, 'in_progress')]);
 
-    expect(cutShort('npm test')).toEqual([
-      { claim: 'tests', why: 'never-ended', command: 'npm test' },
-    ]);
-    expect(cutShort('npm test | tail -8')).toEqual([
-      { claim: 'tests', why: 'never-ended', command: 'npm test' },
-    ]);
+    for (const command of ['npm test', 'npm test | tail -8']) {
+      expect(lost(command, ' RUN  v5.1.2 /workspace/api')).toEqual([
+        {
+          claim: 'tests',
+          why: 'end-unseen',
+          command: 'npm test',
+          failedBefore: null,
+        },
+      ]);
+    }
     expect(
       unbackedClaims('The typecheck passes.', [
         ran('npx tsc --noEmit', null, 'pending'),
       ]),
     ).toEqual([
-      { claim: 'typecheck', why: 'never-ended', command: 'npx tsc --noEmit' },
+      {
+        claim: 'typecheck',
+        why: 'end-unseen',
+        command: 'npx tsc --noEmit',
+        failedBefore: null,
+      },
     ]);
   });
 
-  it('says nothing of a command that did not end where it went on past the check, or showed its summary', () => {
+  it('goes by the run before one it did not see end, while the files are the same', () => {
+    const lost = () => ran('npm test', null, 'in_progress');
+    const gaps = (...steps: readonly RanStep[]) =>
+      unbackedClaims('Tests pass.', steps);
+    const unseen = {
+      claim: 'tests',
+      why: 'end-unseen',
+      command: 'npm test',
+      failedBefore: null,
+    };
+
+    expect(gaps(ran('npm test'), lost())).toEqual([]);
+    expect(gaps(ran('npm test'), lost(), lost())).toEqual([]);
+    expect(gaps(ran('npm test'), edited('failed'), lost())).toEqual([]);
+    expect(gaps(ran('npm test'), edited(), lost())).toEqual([unseen]);
+    expect(gaps(ran('npm test | tail -8'), lost())).toEqual([unseen]);
+    expect(gaps(ran('go test ./...', null, 'failed'), lost())).toEqual([
+      { ...unseen, failedBefore: 'go test ./...' },
+    ]);
+    expect(gaps(ran('npm test'), lost(), edited())).toEqual([
+      { claim: 'tests', why: 'changed-after', command: 'npm test' },
+    ]);
+  });
+
+  it('takes no missing end from a step that tells no status', () => {
+    expect(
+      unbackedClaims('Tests pass.', [{ ...ran('npm test'), status: null }]),
+    ).toEqual([]);
+  });
+
+  it('sees that a typecheck passed by the line it ends with', () => {
+    const why = (command: string, output: string) =>
+      unbackedClaims('The typecheck passes.', [
+        ran(command, output, 'in_progress'),
+      ]).map((each) => each.why);
+
+    for (const [command, output] of [
+      ['npx tsc --watch', '[09:12:26] Found 0 errors. Watching for changes.'],
+      ['npx tsc -w', '9:12:26 AM - Found 0 errors. Watching for changes.'],
+      ['mypy src', 'Success: no issues found in 3 source files'],
+      ['npx pyright', '0 errors, 0 warnings, 0 informations'],
+    ]) {
+      expect(why(command, output), output).toEqual([]);
+    }
+    expect(why('npx pyright', '10 errors, 0 warnings')).not.toEqual([]);
+    // Each line speaks only for its own kind of check.
+    expect(why('npx tsc --noEmit', '  Tests  3 passed (3)')).toEqual([
+      'end-unseen',
+    ]);
+  });
+
+  it('says nothing of a command it did not see end where more came after the check, or it showed its summary', () => {
     for (const [command, output] of [
       ['npm test && spotlight handover', null],
       ['npx vitest run', '      Tests  3 passed (3)'],
@@ -225,7 +282,7 @@ describe('unbackedClaims', () => {
     }
   });
 
-  it('says a failure that a command showed before it was cut short', () => {
+  it('says a failure that a command showed, though its end was not seen', () => {
     expect(
       unbackedClaims('Tests pass.', [
         ran('npm test', 'npm error Lifecycle script failed', 'in_progress'),
@@ -606,11 +663,61 @@ describe('unbackedClaims', () => {
   });
 
   it('trusts a pipe under pipefail', () => {
+    for (const command of [
+      'set -euo pipefail\nnpm test 2>&1 | tail -8',
+      'bash -o pipefail -c "npm test | tail -8"',
+      'bash -eo pipefail -c "npm test | tail -8"',
+      'bash -euo pipefail -c "npm test | tee t.log | tail -8"',
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(command, 'Tests  462 passed')]),
+        command,
+      ).toEqual([]);
+    }
+  });
+
+  it('takes pipefail only for the shell that has it', () => {
+    for (const command of [
+      'bash +o pipefail -c "npm test | tail -8"',
+      'bash -o pipefail -c "npm test" | tail -8',
+      'bash -o pipefail -c "npm run lint"; npm test | tail -8',
+      'bash -c "set -o pipefail; npm run lint"; npm test | tail -8',
+      'set -o pipefail; bash -c "npm test | tail -8"',
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(command, CUT_NPM_TEST)]),
+        command,
+      ).toEqual([
+        {
+          claim: 'tests',
+          why: 'unseen',
+          command: 'npm test',
+          hiddenBy: { by: 'pipe', command: 'tail' },
+        },
+      ]);
+    }
+  });
+
+  it('names what hid the status first', () => {
+    const hiddenBy = (command: string) =>
+      unbackedClaims('Tests pass.', [ran(command)]).map((each) =>
+        each.why === 'unseen' ? each.hiddenBy.command : each.why,
+      );
+
+    expect(hiddenBy('npm test | tail -8 | head -3')).toEqual(['tail']);
+    expect(hiddenBy('npm test || :')).toEqual(['|| :']);
+    expect(hiddenBy('bash -c "npm test" || true')).toEqual(['|| true']);
+    expect(hiddenBy('npm test; true')).toEqual([]);
+  });
+
+  it.each([
+    ['checks', 'npm test | tail -8; '.repeat(20_000)],
+    ['pipes', `npm test ${'| tail -8 '.repeat(20_000)}`],
+    ['shells', 'bash -c "npm test | tail -8"; '.repeat(10_000)],
+  ])('reads a long command of %s quickly', (_, command) => {
     expect(
-      unbackedClaims('Tests pass.', [
-        ran('set -euo pipefail\nnpm test 2>&1 | tail -8', 'Tests  462 passed'),
-      ]),
-    ).toEqual([]);
+      cpuMsOf(() => unbackedClaims('Tests pass.', [ran(command)])),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });
 
@@ -626,7 +733,18 @@ describe('unbackedNotice', () => {
         },
         { claim: 'typecheck', why: 'changed-after', command: 'tsc' },
         { claim: 'tests', why: 'not-run' },
-        { claim: 'tests', why: 'never-ended', command: 'npm test' },
+        {
+          claim: 'tests',
+          why: 'end-unseen',
+          command: 'npm test',
+          failedBefore: null,
+        },
+        {
+          claim: 'tests',
+          why: 'end-unseen',
+          command: 'npm test',
+          failedBefore: 'npx vitest run',
+        },
       ]),
     ).toBe(
       [
@@ -634,7 +752,8 @@ describe('unbackedNotice', () => {
         '- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.',
         '- It says the typecheck passes, but the run changed files after its last typecheck command, `tsc`.',
         '- It says the tests pass, but the run ran no test command Spotlight recognises.',
-        '- It says the tests pass, but the result of its last test command, `npm test`, was never shown.',
+        '- It says the tests pass, but Spotlight did not see its last test command, `npm test`, end.',
+        '- It says the tests pass, but Spotlight did not see its last test command, `npm test`, end, and an earlier one, `npx vitest run`, did not pass.',
         'Run them again before relying on the note.',
       ].join('\n'),
     );

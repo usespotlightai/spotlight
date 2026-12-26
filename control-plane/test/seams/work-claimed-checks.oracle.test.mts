@@ -23,7 +23,7 @@ type Check = (typeof CHECKS)[number];
 type Shown =
   | 'passing'
   | {
-      readonly why: 'failed' | 'step-failed' | 'never-ended';
+      readonly why: 'failed' | 'step-failed' | 'end-unseen';
       readonly command: string;
     }
   | {
@@ -39,7 +39,7 @@ interface Tool {
   readonly does: 'execute' | 'edit' | 'delete' | 'read';
   readonly command?: string;
   readonly prints?: string;
-  // One without never tells that it ended, as when its runner is lost.
+  // Spotlight sees no end of one without, as when its runner is lost.
   readonly ends?: 'completed' | 'failed';
   // Nothing says that it is under way.
   readonly waits?: true;
@@ -92,27 +92,27 @@ const TOOLS = {
       },
     },
   },
-  'npm test never ends': {
+  'npm test is not seen to end': {
     does: 'execute',
     command: 'npm test',
     prints: ' RUN  v5.1.2 /workspace/api',
-    shows: { tests: { why: 'never-ended', command: 'npm test' } },
+    shows: { tests: { why: 'end-unseen', command: 'npm test' } },
   },
-  'npm test goes into tail and never ends': {
+  'npm test goes into tail and is not seen to end': {
     does: 'execute',
     command: 'npm test 2>&1 | tail -2',
     prints: '      Tests  3 passed (3)',
     check: { tests: 'npm test' },
-    shows: { tests: { why: 'never-ended', command: 'npm test' } },
+    shows: { tests: { why: 'end-unseen', command: 'npm test' } },
   },
-  'vitest shows its summary and never ends': {
+  'vitest shows its summary and is not seen to end': {
     does: 'execute',
     command: 'npx vitest run',
     prints: '      Tests  3 passed (3)',
     shows: { tests: 'passing' },
   },
-  // It went on to the hand-over, so the tests passed.
-  'npm test and then a hand-over never end': {
+  // The hand-over runs only once the tests passed.
+  'npm test and then a hand-over are not seen to end': {
     does: 'execute',
     command: 'npm test && spotlight handover --next review',
     check: { tests: 'npm test' },
@@ -125,11 +125,11 @@ const TOOLS = {
     ends: 'completed',
     shows: { tests: 'passing' },
   },
-  'tsc never ends': {
+  'tsc is not seen to end': {
     does: 'execute',
     waits: true,
     command: 'npx tsc --noEmit',
-    shows: { typecheck: { why: 'never-ended', command: 'npx tsc --noEmit' } },
+    shows: { typecheck: { why: 'end-unseen', command: 'npx tsc --noEmit' } },
   },
   'npm test goes into tee, and that into tail': {
     does: 'execute',
@@ -158,6 +158,74 @@ const TOOLS = {
         hiddenBy: { by: 'or', command: '|| true' },
       },
     },
+  },
+  'npm test shows a failure and is not seen to end': {
+    does: 'execute',
+    command: 'npm test',
+    prints: '      Tests  1 failed | 2 passed (3)',
+    shows: { tests: { why: 'failed', command: 'npm test' } },
+  },
+  'a shell with pipefail runs npm test into tail': {
+    does: 'execute',
+    command: 'bash -eo pipefail -c "npm test | tail -2"',
+    prints: ' Test Files  1 passed (1)\n      Tests  3 passed (3)',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: { tests: 'passing' },
+  },
+  'npm test goes into tail, and that into head': {
+    does: 'execute',
+    command: 'npm test | tail -2 | head -1',
+    prints: ' Test Files  1 passed (1)',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: {
+      tests: {
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'pipe', command: 'tail' },
+      },
+    },
+  },
+  'npm test or a colon': {
+    does: 'execute',
+    command: 'npm test || :',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: {
+      tests: {
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'or', command: '|| :' },
+      },
+    },
+  },
+  'a shell runs npm test, or true': {
+    does: 'execute',
+    command: 'bash -c "npm test" || true',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: {
+      tests: {
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'or', command: '|| true' },
+      },
+    },
+  },
+  // Not judged by its status, which is that of `true`; it is no `||`.
+  'npm test, and then true': {
+    does: 'execute',
+    command: 'npm test; true',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: { tests: 'passing' },
+  },
+  'tsc watches and finds nothing': {
+    does: 'execute',
+    command: 'npx tsc --watch',
+    prints: '[09:12:26] Found 0 errors. Watching for file changes.',
+    shows: { typecheck: 'passing' },
   },
   'npm test goes into tee': {
     does: 'execute',
@@ -255,14 +323,15 @@ const NAMES: readonly Name[] = [
   'npm test shows a failure',
   'npm test fails and says nothing',
   'npm test goes into tail',
-  'npm test never ends',
-  'npm test goes into tail and never ends',
-  'vitest shows its summary and never ends',
-  'npm test and then a hand-over never end',
+  'npm test is not seen to end',
+  'npm test goes into tail and is not seen to end',
+  'vitest shows its summary and is not seen to end',
+  'npm test and then a hand-over are not seen to end',
   'npm test passes, or the step exits',
-  'tsc never ends',
+  'tsc is not seen to end',
   'npm test goes into tee, and that into tail',
   'npm test under pipefail has its status swallowed',
+  'npm test shows a failure and is not seen to end',
   'npm test goes into tee',
   'vitest in colour goes into tail',
   'mocha fails in colour, into tail',
@@ -277,6 +346,16 @@ const NAMES: readonly Name[] = [
   'a file is deleted',
   'a file is read',
   'the hand-over quotes npm test',
+];
+
+// Other ways to write a command, each on its own and before or after one of the others.
+const WRITTEN: readonly Name[] = [
+  'a shell with pipefail runs npm test into tail',
+  'npm test goes into tail, and that into head',
+  'npm test or a colon',
+  'a shell runs npm test, or true',
+  'npm test, and then true',
+  'tsc watches and finds nothing',
 ];
 
 const toolOf = (name: Name): Tool => TOOLS[name];
@@ -479,16 +558,16 @@ oracleProperty({
   id: 'work-claimed-checks',
   law: {
     statement:
-      'Under a hand-over note that says its tests or its typecheck pass, Spotlight says what the run’s own commands do not show: that it ran no such command, changed files after the last one, that the last one failed, that it never ended and showed no result, or that a pipe or `|| true` hid its status while the output cannot show the result either. An edit that failed changed no file. The same steps give the same answer whichever harness told them, however often, and from however many runners. A note that only hopes for a pass or asks for one says none, and one that hopes for something else beside its claim still says it.',
+      'Under a hand-over note that says its tests or its typecheck pass, Spotlight says what the run’s own commands do not show: that it ran no such command, changed files after the last one, that the last one failed, that it did not see the last one end or show its result, or that a pipe or `|| true` hid its status while the output cannot show the result either. One it did not see end proves nothing new: where no file changed since the one before it, that one counts, so nothing is said if it passed, and it is named if it failed. An edit that failed changed no file. The same steps give the same answer whichever harness told them, however often, and from however many runners. A note that only hopes for a pass or asks for one says none, and one that hopes for something else beside its claim still says it.',
     authority:
-      "claimed-checks.ts, at unbackedClaims: 'The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files after the last, the last failed or never ended, or its status went into a pipe that hides a failure', and at shownAnyway: 'either everything that names a failure reached it, or a runner that ends with one summary showed that summary'. claimed-checks.spec.ts: 'finds a pass the run’s commands back', 'takes only the last run, so a later pass backs the claim', 'does not take a command quoted in the hand-over itself', 'says where a pipe or `|| true` hid whether the last run failed', 'trusts a pipe into a command that passes the whole output on', 'recognises tests run through package runners, wrappers and an inline shell' 'claims nothing from words that only look like a pass, or from checks run elsewhere' and 'reads a claim beside a hope for something else'. journal-builder.ts keeps the change of an edit only once it completed.",
+      "claimed-checks.ts, at unbackedClaims: 'The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files after the last, the last failed, Spotlight did not see it end, or its status went into a pipe that hides a failure', and at shownAnyway: 'either everything that names a failure reached it, or a runner that ends with one summary showed that summary'. claimed-checks.spec.ts: 'finds a pass the run’s commands back', 'takes only the last run, so a later pass backs the claim', 'does not take a command quoted in the hand-over itself', 'says where a pipe or `|| true` hid whether the last run failed', 'goes by the run before one it did not see end, while the files are the same', 'trusts a pipe into a command that passes the whole output on', 'recognises tests run through package runners, wrappers and an inline shell' 'claims nothing from words that only look like a pass, or from checks run elsewhere' and 'reads a claim beside a hope for something else'. journal-builder.ts keeps the change of an edit only once it completed.",
     limits:
-      'At most two steps with three notes and every way they are told, or with the notes that hope as ACP 2 tells them, or three with a note that claims both. A hope at a list with commas, as in “once lint, the typecheck and the tests pass”, is read as a claim. Which commands are checks, which lines name a failure and which status a run printed are in claimed-checks.spec.ts. Not judged, because Spotlight says nothing there though the result was not shown: a check that went on in the background, one that sent its output to a file, an output the journal cut, and a failure in an output that the harness gave as an object. Not judged either: an edit that never ended, what a shell command or a subagent did, and steps that ran side by side.',
+      'At most two steps with three notes and every way they are told, or with the notes that hope as ACP 2 tells them, or three with a note that claims both. A hope at a list with commas, as in “once lint, the typecheck and the tests pass”, is read as a claim. Which commands are checks, which lines name a failure and which status a run printed are in claimed-checks.spec.ts. Not judged, because Spotlight says nothing there though the result was not shown: a check whose command ran something else after it, as in `npm test; true`, a check that went on in the background, one that sent its output to a file, an output the journal cut, and a failure in an output that the harness gave as an object. Not judged either: an edit that never ended, what a shell command or a subagent did, and steps that ran side by side.',
   },
   owns: [
     'src/contexts/work/domain/services/claimed-checks.ts#unbackedClaims',
     'src/contexts/work/domain/services/claimed-checks.ts#claimedChecksIn',
-    'src/contexts/work/domain/services/claimed-checks.ts#ranChecksIn',
+    'src/contexts/work/domain/services/claimed-checks.ts#lastCheckIn',
     'src/contexts/work/domain/services/claimed-checks.ts#unbackedOf',
     'src/contexts/work/domain/services/claimed-checks.ts#shownAnyway',
     'src/contexts/work/application/services/claim-evidence.service.ts#ClaimEvidence.checksIn',
@@ -510,34 +589,70 @@ oracleProperty({
         note: 'tests and typecheck' as const,
         told: 'by ACP 2' as const,
       })),
+    ...WRITTEN.flatMap((name) => [
+      [name],
+      ...NAMES.flatMap((other) => [
+        [name, other],
+        [other, name],
+      ]),
+    ]).map((names) => ({
+      names,
+      note: 'tests and typecheck' as const,
+      told: 'by ACP 2' as const,
+    })),
   ],
   label: ({ names, note, told }) =>
     `${names.join(', then ') || 'nothing'}, told ${told}; the note claims ${note}`,
   resolve: (history) => history,
   model: ({ names, note }) =>
     NOTES[note].claims.flatMap((claim: Check): readonly object[] => {
-      let last: Tool | null = null;
-      let changed = false;
+      const ran: { tool: Tool; shown: Shown; changedSince: boolean }[] = [];
 
       for (const tool of names.map(toolOf)) {
-        const runs = tool.shows?.[claim] !== undefined;
+        const shown = tool.shows?.[claim];
 
-        last = runs ? tool : last;
-        changed = !runs && (changed || tool.changes === true);
+        if (shown !== undefined) {
+          ran.push({ tool, shown, changedSince: false });
+        } else if (tool.changes === true) {
+          ran.forEach((each) => {
+            each.changedSince = true;
+          });
+        }
       }
 
-      const shown = last?.shows?.[claim];
+      const latest = ran.reverse();
+      const last = latest.find(() => true);
 
-      if (last === null || shown === undefined) {
+      if (!last) {
         return [{ claim, why: 'not-run' }];
       }
-      if (changed) {
-        const command = last.check?.[claim] ?? last.command;
+      if (last.changedSince) {
+        const command = last.tool.check?.[claim] ?? last.tool.command;
 
         return [{ claim, why: 'changed-after', command }];
       }
+      if (last.shown === 'passing') {
+        return [];
+      }
+      if (last.shown.why !== 'end-unseen') {
+        return [{ claim, ...last.shown }];
+      }
 
-      return shown === 'passing' ? [] : [{ claim, ...shown }];
+      const known = latest.find(
+        ({ shown }) => shown === 'passing' || shown.why !== 'end-unseen',
+      );
+      const counts = known?.changedSince === false ? known.shown : null;
+
+      if (counts === 'passing') {
+        return [];
+      }
+
+      const failed =
+        counts?.why === 'failed' || counts?.why === 'step-failed'
+          ? counts.command
+          : null;
+
+      return [{ claim, ...last.shown, failedBefore: failed }];
     }),
   driver: noting(async ({ names, note, told }, observe) => {
     const evidence = new ClaimEvidence(
