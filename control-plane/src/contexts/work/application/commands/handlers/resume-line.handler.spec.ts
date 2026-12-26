@@ -165,6 +165,7 @@ const resumeLine = async (
       leasedRun({
         runId: TURN,
         startedFrom: {
+          attempt: 1,
           archiveId: null,
           archiveRestoredFrom: null,
           at: NOW,

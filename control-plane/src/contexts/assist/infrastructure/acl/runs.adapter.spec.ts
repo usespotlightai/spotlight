@@ -35,6 +35,7 @@ const BASED_ON = partial<RunFacts>({
   placement: RunnerPlacement.of(['vpc-internal']),
   image: null,
   startedFrom: {
+    attempt: 1,
     archiveId: 'archive_started',
     archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
     at: new Date(0),

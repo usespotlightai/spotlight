@@ -344,6 +344,7 @@ describe('deleting the change review of a task', () => {
       author,
       verdict: 'comment',
       body: '',
+      reviewedCommit: null,
       drafts: [draft],
       now: NOW,
     });

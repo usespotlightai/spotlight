@@ -309,11 +309,11 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
     }
 
     const author = await on(review.author, routeOfReview(task, review));
+    const posting = review.postingOn(await this.github.headOf(author));
     const submitted = await this.sent(delivery, () =>
       this.github.submit({
         ...author,
-        verdict: review.verdict,
-        body: review.body,
+        ...posting,
         comments: plan.onLines.flatMap((comment) =>
           comment.anchor.lines
             ? [

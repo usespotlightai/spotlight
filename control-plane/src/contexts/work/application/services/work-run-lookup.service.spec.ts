@@ -427,4 +427,46 @@ describe('WorkRunLookup, reading how a run reasoned', () => {
   it('knows no reasoning for a run with no journal yet', async () => {
     expect(await lookingUp({ attempts: [] }).reasoning(RUN, 1)).toBeNull();
   });
+
+  describe('the commits of a run’s latest turn', () => {
+    const BEGAN = { path: 'web', commit: 'a'.repeat(40) };
+    const ENDED = { path: 'web', commit: 'b'.repeat(40) };
+    const turnOf = (over: Partial<RunFacts> = {}) =>
+      lookingUp({
+        facts: factsOf({
+          attempt: 2,
+          working: false,
+          startedFrom: {
+            archiveId: null,
+            archiveRestoredFrom: null,
+            attempt: 2,
+            at: new Date(0),
+            checkouts: [BEGAN],
+          },
+          endHeads: [ENDED],
+          ...over,
+        }),
+      }).latestTurnOf(RUN);
+
+    it('are where it began and where it ended', async () => {
+      expect(await turnOf()).toEqual({
+        startedAt: new Date(0),
+        began: [BEGAN],
+        ended: [ENDED],
+      });
+    });
+
+    it('do not say where a later turn began, as a run keeps only where its first one did', async () => {
+      expect(await turnOf({ attempt: 3 })).toMatchObject({ began: [] });
+    });
+
+    it('do not take the end of an earlier turn for that of one that still works or that failed', async () => {
+      expect(await turnOf({ working: true })).toMatchObject({ ended: [] });
+      expect(await turnOf({ failed: true })).toMatchObject({ ended: [] });
+    });
+
+    it('are unknown for a run that is gone', async () => {
+      expect(await lookingUp({ facts: null }).latestTurnOf(RUN)).toBeNull();
+    });
+  });
 });

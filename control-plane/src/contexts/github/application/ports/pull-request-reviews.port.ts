@@ -45,10 +45,17 @@ export interface SubmittedReview {
 }
 
 export interface PullRequestReviewsPort {
+  headOf(on: OnPullRequest): Promise<string>;
+
   submit(
     input: OnPullRequest & {
       readonly event: ReviewEvent;
       readonly body: string;
+      readonly commit: string;
+      /** The commit it goes on where GitHub does not take it on the other one. */
+      readonly otherwiseOn: string | null;
+      /** Whether comments go on their lines, which are lines of the head, or all into the body. */
+      readonly placesLines: boolean;
       readonly comments: readonly LineComment[];
       readonly onFiles: readonly FileComment[];
     },

@@ -109,10 +109,27 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
     private readonly accounts: LinkedAccountsPort,
   ) {}
 
+  async headOf(on: OnPullRequest): Promise<string> {
+    return this.asActor(on, (actor) => this.headSeenBy(on, actor));
+  }
+
+  private async headSeenBy(on: OnPullRequest, actor: Actor): Promise<string> {
+    const { repo, number } = located(on);
+    const pull = await userAnswered<{ head: { sha: string } }>(
+      await call(`/repos/${repo}/pulls/${number}`, actor.token),
+      'read the pull request',
+    );
+
+    return pull.head.sha;
+  }
+
   async submit(
     input: OnPullRequest & {
       event: ReviewEvent;
       body: string;
+      commit: string;
+      otherwiseOn: string | null;
+      placesLines: boolean;
       comments: readonly LineComment[];
       onFiles: readonly FileComment[];
     },
@@ -120,13 +137,9 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
     const { repo, number } = located(input);
 
     return this.asActor(input, async (actor) => {
-      const pull = await userAnswered<{ head: { sha: string } }>(
-        await call(`/repos/${repo}/pulls/${number}`, actor.token),
-        'read the pull request',
-      );
       const bylined = (body: string) => this.withBylineFor(body, input, actor);
       const lines =
-        input.comments.length > 0
+        input.placesLines && input.comments.length > 0
           ? PullRequestLines.of(
               await this.changedFiles(repo, number, actor.token),
             )
@@ -139,11 +152,12 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
       );
 
       let event = input.event;
+      let commit = input.commit;
       const posting = (inline: boolean) =>
         call(`/repos/${repo}/pulls/${number}/reviews`, actor.token, {
           method: 'POST',
           body: JSON.stringify({
-            commit_id: pull.head.sha,
+            commit_id: commit,
             event: GITHUB_EVENTS[event],
             body: bylined(
               folded(
@@ -177,13 +191,24 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
       let inline = true;
 
       // GitHub does not let a user approve or request changes on their own pull request. This is also true for the app.
-      if (
+      const ownPullRequest = async () =>
         response.status === UNPROCESSABLE &&
         event !== 'comment' &&
-        OWN_PULL_REQUEST.test(await response.clone().text())
-      ) {
+        OWN_PULL_REQUEST.test(await response.clone().text());
+
+      if (await ownPullRequest()) {
         event = 'comment';
         response = await posting(true);
+      }
+
+      if (response.status === UNPROCESSABLE && input.otherwiseOn !== null) {
+        commit = input.otherwiseOn;
+        response = await posting(true);
+
+        if (await ownPullRequest()) {
+          event = 'comment';
+          response = await posting(true);
+        }
       }
 
       if (response.status === UNPROCESSABLE && placed.length > 0) {
@@ -288,15 +313,11 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
     const { repo, number } = located(input);
 
     return this.asActor(input, async (actor) => {
-      const pull = await userAnswered<{ head: { sha: string } }>(
-        await call(`/repos/${repo}/pulls/${number}`, actor.token),
-        'read the pull request',
-      );
       const posted = await userAnswered<Posted>(
         await call(`/repos/${repo}/pulls/${number}/comments`, actor.token, {
           method: 'POST',
           body: JSON.stringify({
-            commit_id: pull.head.sha,
+            commit_id: await this.headSeenBy(input, actor),
             path: input.path,
             subject_type: 'file',
             body: this.withBylineFor(input.body, input, actor),

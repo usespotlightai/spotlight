@@ -5,6 +5,7 @@ import {
 } from '@change-review/domain/aggregates/review.aggregate';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
+import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
@@ -61,6 +62,7 @@ const submit = (over: {
   drafts?: ReviewComment[];
   author?: ReviewAuthor;
   repository?: string;
+  reviewedCommit?: CommitSha | null;
 }) =>
   Review.submit({
     id: ReviewId.of('review_1'),
@@ -70,6 +72,7 @@ const submit = (over: {
     author: over.author ?? ReviewAuthor.person(ADA, AuthorName.of('Ada')),
     verdict: over.verdict ?? 'comment',
     body: over.body ?? '',
+    reviewedCommit: over.reviewedCommit ?? null,
     drafts: over.drafts ?? [],
     now: NOW,
   }).review;

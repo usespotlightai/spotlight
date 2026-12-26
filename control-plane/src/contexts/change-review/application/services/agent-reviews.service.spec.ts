@@ -3,13 +3,16 @@ import type {
   WorkPort,
 } from '@change-review/application/ports/work.port';
 import { AgentReviews } from '@change-review/application/services/agent-reviews.service';
+import { ReviewedCommits } from '@change-review/application/services/reviewed-commits.service';
 import { SubmitReview } from '@change-review/application/services/submit-review.service';
 import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { Review } from '@change-review/domain/aggregates/review.aggregate';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
+import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
+import { commitSha } from '@change-review/domain/value-objects/commit-sha.fake-spec';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
@@ -58,8 +61,16 @@ const reviewing = (
     draftsOn: async () =>
       [...comments.values()].filter((each) => each.state === 'draft'),
   });
+  const work = partial<WorkPort>({
+    task: async () => task,
+    commitsOfTurn: async () => ({
+      startedAt: NOW,
+      started: [{ folder: 'api', commit: commitSha('b') }],
+      ended: [{ folder: 'api', commit: commitSha('c') }],
+    }),
+  });
   const agent = new AgentReviews(
-    partial<WorkPort>({ task: async () => task }),
+    work,
     commentRepository,
     new SubmitReview(
       commentRepository,
@@ -70,6 +81,7 @@ const reviewing = (
       { generate: () => `id_${++ids}` },
       { now: () => NOW, sleep: async () => {} },
     ),
+    new ReviewedCommits(partial<ChangeStackRepository>({}), work),
     { generate: () => `id_${++ids}` },
     { now: () => NOW, sleep: async () => {} },
   );
@@ -134,6 +146,14 @@ describe('AgentReviews', () => {
     expect(reviews[0]?.comments.map((each) => each.value)).toEqual([left]);
     expect(comments.get(left)?.state).toBe('sending');
     expect(comments.get('comment_ada')?.state).toBe('draft');
+  });
+
+  it('covers the commit the run began on, not one it came to later', async () => {
+    const { agent, reviews } = reviewing();
+
+    await agent.submit(ON, { verdict: 'approve', body: null });
+
+    expect(reviews[0]?.reviewedCommit?.value).toBe('b'.repeat(40));
   });
 
   it('submits what an earlier run left unsubmitted along with its own', async () => {

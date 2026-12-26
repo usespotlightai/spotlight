@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { DrizzleChangeStackRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/change-stack.repository';
+import { DrizzleReviewRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/review.repository';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -14,6 +16,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -33,6 +36,7 @@ const OUTSIDER = randomUUID();
 const TASK = randomUUID();
 const RUN = randomUUID();
 const STACK = randomUUID();
+const COMMIT = 'b'.repeat(40);
 const QUESTION = 'c1.l1.q1';
 
 const ofTeam = () => `/api/teams/${team.teamId.value}`;
@@ -58,11 +62,11 @@ const deleting = (by: string, commentId: string) =>
     .delete(`${review()}/comments/${commentId}`)
     .set(TEST_USER_HEADER, by);
 
-const submitting = (by: string) =>
+const submitting = (by: string, changeStack?: string) =>
   served(app)
     .post(review())
     .set(TEST_USER_HEADER, by)
-    .send({ verdict: 'approve', body: '' });
+    .send({ verdict: 'approve', body: '', changeStack });
 
 const answering = (by: string) =>
   served(app)
@@ -84,11 +88,11 @@ interface Comment {
 const commentsOnReview = async (): Promise<Comment[]> =>
   bodyOf<{ comments: Comment[] }>(await reading(TEAMMATE)).comments;
 
-const stackOfRun = (): ChangeStack =>
+const stackOfRun = (id = STACK, task = TASK): ChangeStack =>
   ChangeStack.startGeneration({
-    id: ChangeStackId.of(STACK),
+    id: ChangeStackId.of(id),
     origin: StackOrigin.run(RunId.of(RUN)),
-    taskId: TaskId.of(TASK),
+    taskId: TaskId.of(task),
     teamOfRun: null,
     trial: false,
     checkouts: 1,
@@ -201,6 +205,7 @@ beforeAll(async () => {
     startedAt: ranAt,
     firstStartedAt: ranAt,
     endedAt: ranAt,
+    endHeads: [{ path: 'queue', commit: COMMIT }],
   });
   await db.insert(schema.dispatch).values(
     aDispatch({
@@ -301,6 +306,38 @@ describe('a member of the team', () => {
     expect((await answering(TEAMMATE)).status).toBe(201);
     expect((await disputing(TEAMMATE)).status).toBe(404);
     expect((await submitting(TEAMMATE)).status).toBe(201);
+  });
+
+  it('submits a review that covers the commit of the change on the page', async () => {
+    const submitted = await submitting(TEAMMATE, STACK);
+    const { id } = bodyOf<{ id: string }>(submitted);
+
+    expect(submitted.status).toBe(201);
+    expect(
+      await db
+        .select({ commit: schema.review.reviewedCommit })
+        .from(schema.review)
+        .where(eq(schema.review.id, id)),
+    ).toEqual([{ commit: COMMIT }]);
+    expect(
+      (await app.get(DrizzleReviewRepository).find(ReviewId.of(id)))
+        ?.reviewedCommit?.value,
+    ).toBe(COMMIT);
+  });
+
+  it('may not submit a review of a change of another task', async () => {
+    const other = randomUUID();
+
+    await app
+      .get(DrizzleChangeStackRepository)
+      .add(stackOfRun(other, randomUUID()));
+
+    const refused = await submitting(TEAMMATE, other);
+
+    expect(refused.status).toBe(422);
+    expect(bodyOf<{ message: string }>(refused).message).toBe(
+      'This change isn’t part of this task. Reload the page and submit again.',
+    );
   });
 });
 

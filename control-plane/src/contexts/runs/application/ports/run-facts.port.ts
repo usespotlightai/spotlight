@@ -123,6 +123,8 @@ interface RunTimeSpentFact {
 interface RunStartedFromFact {
   readonly archiveId: string | null;
   readonly archiveRestoredFrom: WorkingCopyRequirement | null;
+  /** The attempt that reported it: a run keeps its first starting point. */
+  readonly attempt: number;
   readonly at: Date;
   readonly checkouts: readonly {
     readonly path: string;

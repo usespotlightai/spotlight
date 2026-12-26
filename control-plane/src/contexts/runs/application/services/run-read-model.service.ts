@@ -106,6 +106,7 @@ const factsOf = (
       archiveRestoredFrom: startedFrom.archive
         ? restoredFrom(startedFrom.archive)
         : null,
+      attempt: startedFrom.attempt,
       at: startedFrom.at,
       checkouts: startedFrom.checkouts.map((each) => each.parts),
     },
