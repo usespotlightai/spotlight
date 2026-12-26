@@ -6185,9 +6185,9 @@ export type PatternFromCorrectionsDetailResponseDto = {
   source: 'corrections';
   pattern: PatternFromCorrectionsResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
-  filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  filingBlock: 'may-not-file' | 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
   /**
    * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
    */
@@ -6478,9 +6478,9 @@ export type PatternFromUsageDetailResponseDto = {
   source: 'usage';
   pattern: PatternFromUsageResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
-  filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  filingBlock: 'may-not-file' | 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
   /**
    * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
    */
@@ -23292,6 +23292,10 @@ export type FilePatternErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such team, line, task or pattern for this caller
    */
