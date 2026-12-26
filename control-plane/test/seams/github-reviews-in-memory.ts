@@ -32,6 +32,7 @@ export class GitHubReviewsInMemory {
   readonly refused: string[] = [];
   private commits: string[];
   private trouble: Trouble | null = null;
+  private racing: string | null = null;
 
   constructor(
     head: string,
@@ -54,6 +55,15 @@ export class GitHubReviewsInMemory {
   // Takes every earlier commit out of the pull request.
   forcePush(commit: string): void {
     this.commits = [commit];
+  }
+
+  // The next review finds that this commit replaced all others since Spotlight read the head.
+  forcePushBeforeTheNextReview(commit: string): void {
+    this.racing = commit;
+  }
+
+  nothingRaces(): void {
+    this.racing = null;
   }
 
   // Fails its next answer to a review, until told that all is well.
@@ -79,6 +89,11 @@ export class GitHubReviewsInMemory {
 
   private takes(sent: z.infer<typeof SENT>): Response {
     const trouble = this.trouble;
+
+    if (this.racing !== null) {
+      this.forcePush(this.racing);
+      this.racing = null;
+    }
 
     if (trouble === 'unavailable') {
       return answer(502, { message: 'Server Error' });

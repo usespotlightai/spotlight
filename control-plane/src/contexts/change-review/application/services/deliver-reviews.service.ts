@@ -24,6 +24,7 @@ import {
   routeOfComment,
   routeOfReview,
 } from '@change-review/domain/services/pull-request-routing';
+import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { DeliveryAttempts } from '@change-review/domain/value-objects/delivery-attempts.vo';
 import {
   DeliveryFailure,
@@ -309,11 +310,11 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
     }
 
     const author = await on(review.author, routeOfReview(task, review));
-    const posting = review.postingOn(await this.github.headOf(author));
-    const submitted = await this.sent(delivery, () =>
+    const head = await this.github.headOf(author);
+    const postedOn = (at: CommitSha) =>
       this.github.submit({
         ...author,
-        ...posting,
+        ...review.postingOn(at),
         comments: plan.onLines.flatMap((comment) =>
           comment.anchor.lines
             ? [
@@ -331,8 +332,19 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
           path: comment.anchor.path.value,
           body: comment.sentBody ?? comment.body,
         })),
-      }),
-    );
+      });
+    const submitted = await this.sent(delivery, async () => {
+      try {
+        return await postedOn(head);
+      } catch (error) {
+        const now = await this.headSinceRefusal(error, author);
+
+        if (!now || now.equals(head)) {
+          throw error;
+        }
+        return postedOn(now);
+      }
+    });
 
     try {
       await this.reviews.save(
@@ -351,6 +363,18 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
       );
       throw new DeliveryFailed('not-recorded');
     }
+  }
+
+  // A force push can take the commit away between the reading of the head and the posting. GitHub took nothing then, so the review can go to the new head.
+  private async headSinceRefusal(
+    error: unknown,
+    author: PostingTarget,
+  ): Promise<CommitSha | null> {
+    const refused =
+      error instanceof ReviewPostingFailedError &&
+      error.failure.code === 'github-rejected';
+
+    return refused ? this.github.headOf(author).catch(() => null) : null;
   }
 
   private async sent<T>(

@@ -139,6 +139,18 @@ describe('A review covers its commit', () => {
     expect(review?.postedAsComment).toBe(true);
   });
 
+  it('looks at the head once more where a force push took the commit away just before the posting', async () => {
+    const { posted, review } = await postedAfter(
+      reviewOf('approve'),
+      (github) => github.forcePushBeforeTheNextReview(C.value),
+    );
+
+    expect(posted).toEqual([
+      { event: 'COMMENT', commit: 'c', body: APPROVES_B },
+    ]);
+    expect(review?.state).toBe('posted');
+  });
+
   it('comments on the head where nobody knows which commit the approval covers', async () => {
     const { posted } = await postedAfter(reviewOf('approve', null), () => {});
 
