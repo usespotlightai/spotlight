@@ -3,6 +3,7 @@
 //   the person writes, run 1 is assigned                   // → run 1 took both messages
 //   run 1 is assigned, the person writes, run 1 ends       // → the second message waits for the next run
 //   run 1 is assigned, run 1 ends without a session        // → what it took waits again
+//   run 1 took a message and ended, run 2 leaves nothing   // → only what run 2 took waits again
 //   a task tells the chat something that need not wake it  // → nothing waits for it
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -44,6 +45,7 @@ const STEPS = [
   'run 1 ends',
   'run 1 ends without a session',
   'run 1 does not start',
+  'run 2 ends without a session',
 ] as const;
 
 type Step = (typeof STEPS)[number];
@@ -154,6 +156,7 @@ const after = (state: State, step: Step): State => {
           }
         : kept;
     case 'run 1 ends without a session':
+    case 'run 2 ends without a session':
     case 'run 1 does not start':
       return works
         ? { ...kept, run: null, messages: givenBack(state.messages, run) }
@@ -242,6 +245,7 @@ const taken = (chat: Chat, step: Step): Taken => {
     case 'run 1 ends':
       return ended(HarnessSession.of('session_1'));
     case 'run 1 ends without a session':
+    case 'run 2 ends without a session':
       return ended(null);
     case 'run 1 does not start':
       return going(chat.runNotStarted(runId));
