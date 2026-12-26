@@ -5,6 +5,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
+import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
@@ -39,7 +40,7 @@ import {
 } from '@work/application/ports/attachment-store.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import {
   afterAll,
   beforeAll,
@@ -1029,6 +1030,60 @@ describe('a replay check', { timeout: 180_000 }, () => {
         .set({ check: 'npm test' })
         .where(eq(schema.station.id, BUILD));
     }
+  });
+
+  it('starts one check when two ask for the same change at once, and answers it to both', async () => {
+    await createSet([originals[0], originals[2], await anOriginal()]);
+
+    const snapshots = app.get(LiveCandidates);
+    const keep = snapshots.kept.bind(snapshots);
+    const asked: string[] = [];
+    let bothAsked = (): void => undefined;
+    const overlapping = new Promise<void>((resolve) => {
+      bothAsked = resolve;
+    });
+    // Neither goes on to write its check before both have looked for one and found none.
+    const keeping = vi
+      .spyOn(snapshots, 'kept')
+      .mockImplementation(async (candidate) => {
+        if (candidate.kind === 'planned') {
+          asked.push(candidate.id.value);
+          if (asked.length === 2) {
+            bothAsked();
+          }
+          await overlapping;
+        }
+
+        return keep(candidate);
+      });
+
+    onTestFinished(() => keeping.mockRestore());
+
+    const change = checkBody(planned({ prompt: 'Build it, asked twice.' }));
+    const both = await Promise.all(
+      [1, 2].map(() =>
+        bearing(planToken).post(`${teamPath()}/replay-checks`, change),
+      ),
+    );
+    const [one, two] = both.map((each) => bodyOf<CheckRead>(each));
+
+    expect(asked).toHaveLength(2);
+    expect(
+      await db
+        .select({ id: schema.replayCheck.id })
+        .from(schema.replayCheck)
+        .where(inArray(schema.replayCheck.candidateId, asked)),
+    ).toEqual([{ id: one.id }]);
+    expect(
+      await db
+        .select({ id: schema.replayCandidate.id })
+        .from(schema.replayCandidate)
+        .where(inArray(schema.replayCandidate.id, asked)),
+    ).toEqual([{ id: one.candidateId }]);
+    expect(both.map((each) => each.status).sort((a, b) => a - b)).toEqual([
+      200, 201,
+    ]);
+    expect(two.id).toBe(one.id);
   });
 
   it('is undecided, saying so, once the baseline it found is gone and none can come', async () => {

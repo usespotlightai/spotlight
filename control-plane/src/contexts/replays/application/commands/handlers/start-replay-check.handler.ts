@@ -15,7 +15,10 @@ import type {
   PlannedHookReading,
   PlannedHooksPort,
 } from '@replays/application/ports/planned-hooks.port';
-import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
+import type {
+  CheckEvaluations,
+  EvaluatedCheck,
+} from '@replays/application/services/check-evaluations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
@@ -348,7 +351,13 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       repeats: planned.repeats,
     });
     const gated = await this.sized(noised, planned, reused);
-    const reusable = await this.reusable(gated, prepared, planned, reused);
+    const reusable = await this.reusable(
+      gated,
+      prepared,
+      planned,
+      reused,
+      (each) => this.evaluations.of(each),
+    );
 
     if (!reusable) {
       const short = await this.shortOf(gated, planned, reused);
@@ -362,6 +371,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       ? null
       : this.candidateOf(gated, prepared, planned);
 
+    const checkId = ReplayCheckId.of(this.ids.generate());
+
     if (candidate) {
       await this.snapshots.kept(candidate);
     }
@@ -373,7 +384,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
             return reusable?.value ?? '';
           }
 
-          return this.started(gated, prepared, planned, {
+          return this.startedOnce(gated, prepared, planned, {
+            checkId,
             candidate,
             by,
             aim,
@@ -381,18 +393,16 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         }),
       );
       const started =
-        candidate !== null &&
-        created.outcome === 'created' &&
-        !created.replayed;
+        created.outcome === 'created' && created.id === checkId.value;
 
       if (candidate && !started) {
         await this.snapshots.release(candidate);
       }
       if (started) {
-        await this.replayStarted(ReplayCheckId.of(created.id), by);
+        await this.replayStarted(checkId, by);
       }
 
-      return created.outcome === 'created' && reusable && !created.replayed
+      return created.outcome === 'created' && !started && !created.replayed
         ? { outcome: 'reused', id: created.id }
         : created;
     } catch (error) {
@@ -701,6 +711,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     { validated }: Prepared,
     planned: Planned,
     reused: ReusedReplays | null,
+    evaluated: (check: ReplayCheck) => Promise<EvaluatedCheck>,
   ): Promise<ReplayCheckId | null> {
     const { set, threshold } = gated;
     const setEntries = set.digestOfEntries((text) => this.hash.sha256(text));
@@ -708,7 +719,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     const earlier = await this.checks.ofChange(gated.station.stationId, change);
 
     for (const each of [...earlier].reverse()) {
-      const { evaluation } = await this.evaluations.of(each);
+      const { evaluation } = await evaluated(each);
 
       if (
         each.reusableFor(
@@ -751,11 +762,13 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     });
   }
 
-  private async started(
+  // The locked set lets one request at a time start a check. One that waited for another looks again, and answers the check that the other started for the same change. It then holds the set, so it reads no journals of a pattern's runs.
+  private async startedOnce(
     gated: Gated,
-    { scored, validated }: Prepared,
+    prepared: Prepared,
     planned: Planned,
     made: {
+      readonly checkId: ReplayCheckId;
       readonly candidate: Candidate;
       readonly by: ChangeActor;
       readonly aim: PatternAim | null;
@@ -769,10 +782,29 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
 
     set.stillAtItsStation();
 
+    const { scored, validated } = prepared;
+    const reused = await this.toReuse.for({
+      set,
+      candidate: validated.hashes,
+      live: validated.liveHashes,
+      repeats: planned.repeats,
+    });
+    const already = await this.reusable(
+      { ...gated, set },
+      prepared,
+      planned,
+      reused,
+      (each) => this.evaluations.toStop(each),
+    );
+
+    if (already) {
+      return already.value;
+    }
+
     const change = CheckedChange.of(validated.hashes, validated.liveHashes);
     const earlier = await this.checks.ofChange(gated.station.stationId, change);
     const check = ReplayCheck.start({
-      id: ReplayCheckId.of(this.ids.generate()),
+      id: made.checkId,
       station: set.station,
       stationKey: gated.station.key,
       setId: set.id,
@@ -781,12 +813,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       candidateId: made.candidate.id,
       setRuns: set.runs,
       replayId: ReplayId.of(this.ids.generate()),
-      reused: await this.toReuse.for({
-        set,
-        candidate: validated.hashes,
-        live: validated.liveHashes,
-        repeats: planned.repeats,
-      }),
+      reused,
       ref: planned.ref,
       liveFingerprint: validated.changedFrom.from,
       candidateFingerprint: validated.fingerprint,
