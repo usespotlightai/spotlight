@@ -12,8 +12,6 @@ export const QUESTION_ANSWER_LIFECYCLE = lifecycle(
     states: ANSWER_GRADINGS,
     initial: ['pending', 'graded'],
     transitions: {
-      answer: { from: ['pending', 'graded', 'failed'], to: 'pending' },
-      miss: { from: ['pending', 'graded', 'failed'], to: 'graded' },
       grade: { from: ['pending'], to: 'graded' },
       fail: { from: ['pending'], to: 'failed' },
     },

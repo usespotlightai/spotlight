@@ -40,12 +40,12 @@ export class StationConfigChecks {
     private readonly logger: LoggerPort,
   ) {}
 
-  // The files of the line's station config that the merged pull requests of a pattern's fix changed. When GitHub does not answer, it throws so that the caller asks again, until it gives up: the files then count as none, so the fix still merges, and Spotlight does not check its config.
+  // The files of the line's station config that the merged pull requests of a pattern's fix changed. When GitHub does not answer, it throws so that the caller asks again, until it gives up and answers null: which files changed is then not known, which is not the same as none.
   async configFilesOf(
     pattern: Pattern,
     merged: readonly string[],
     givingUp: boolean,
-  ): Promise<readonly string[]> {
+  ): Promise<readonly string[] | null> {
     const line = await this.lines.line(pattern.lineId);
 
     if (!line?.source || merged.length === 0) {
@@ -69,9 +69,9 @@ export class StationConfigChecks {
 
       this.logger.warn(
         { err: error, patternId: pattern.id.value },
-        'Never checking the config of a merged fix, because GitHub did not send its files after retries',
+        'Following a merged fix without its files, because GitHub did not send them after retries',
       );
-      return [];
+      return null;
     }
   }
 

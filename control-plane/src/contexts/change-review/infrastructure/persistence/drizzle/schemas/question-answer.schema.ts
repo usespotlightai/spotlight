@@ -51,10 +51,13 @@ export const questionAnswer = pgTable(
     version: integer('version').notNull(),
   },
   (table) => [
-    uniqueIndex('question_answer_person_idx').on(
+    // A new draft may put another question in the place of an answered one, so the words are part of the key.
+    uniqueIndex('question_answer_person_question_idx').on(
       table.stackId,
       table.personId,
       table.questionId,
+      sql`md5(${table.asked})`,
+      sql`md5(${table.expected})`,
     ),
     uniqueIndex('question_answer_task_question_idx')
       .on(

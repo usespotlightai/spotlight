@@ -179,6 +179,7 @@ const backfill = (
       now: () => new Date(Date.parse('2026-12-16T00:00:00Z') + APP_AHEAD_MS),
       sleep: async () => {},
     },
+    { mergedAt: async () => new Map() },
   );
   const reviewRecorded = vi.fn(async () => {});
   const service = new RecordMissedReviews(
