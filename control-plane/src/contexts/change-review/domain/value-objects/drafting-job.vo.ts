@@ -69,6 +69,7 @@ export class DraftingJob {
       this.job.attempts > 0 &&
       this.job.waitingSince !== null &&
       this.job.isLeftAlone(now);
+    // A retry forgets how long it waited, so the last session has a day of its own.
     const leased = isLast
       ? this.job.scheduleRetryAt(now).startLastAttempt(now).lease(now)
       : this.job.lease(now);

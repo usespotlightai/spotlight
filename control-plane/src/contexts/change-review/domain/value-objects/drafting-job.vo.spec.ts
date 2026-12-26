@@ -77,6 +77,7 @@ describe('DraftingJob', () => {
     expect(anew.job.waitingSince).toEqual(NOON);
     expect(anew.lease(LOST).round).toBe(2);
     expect(over.askOnceMore(LOST).lease(LOST).round).toBe(MAX_JOB_ATTEMPTS);
+    expect(over.askOnceMore(LOST).job.waitingSince).toEqual(NOON);
   });
 
   it('asks for one more session at the most when no server was there for a day to ask anew', () => {
@@ -94,6 +95,20 @@ describe('DraftingJob', () => {
       expect(last.wait(back).exhausted).toBe(false);
     }
     expect(found.lease(new Date(back.getTime() - JOB_LEASE_MS)).round).toBe(2);
+  });
+
+  it('gives the next session only the time that is left when no server was there for less than a day', () => {
+    const hours = (count: number) => later(count * 60 * 60 * 1000);
+    const anew = waiting
+      .lease(later(WAIT_MS))
+      .lease(hours(20))
+      .askAnew(hours(20));
+    const next = anew.lease(hours(25));
+
+    // The day since noon is over, so it is looked at once and given up.
+    expect(next.round).toBe(2);
+    expect(next.waitedTooLong).toBe(true);
+    expect(next.wait(hours(25)).exhausted).toBe(true);
   });
 
   it('keeps its attempts after a day without a server when it is retried, and its session when it waits', () => {
