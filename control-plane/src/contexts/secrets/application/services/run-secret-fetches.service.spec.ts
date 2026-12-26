@@ -349,7 +349,7 @@ describe('RunSecretFetches', () => {
         async () => false,
       ),
     ).resolves.toBeNull();
-    expect(grants.of('run_1')).toBeUndefined();
+    expect(grants.of('run_1')).toBeNull();
     expect(secrets.opened).toEqual([]);
   });
 
