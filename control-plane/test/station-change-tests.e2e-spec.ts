@@ -922,6 +922,14 @@ describe('the improve-station chat testing its change', () => {
     expect(await replayEnded(scheduled.seedReplayId)).toBe('finished');
 
     const agent = await leasedSearchRun(scheduled.id, 1);
+    const runOf = async () => {
+      const run = (await searchRunsOf(scheduled.id)).find(
+        (each) => each.id === agent.runId,
+      );
+
+      return { state: run?.state, turn: run?.turn };
+    };
+    const running = await runOf();
     const before = await searchRow(scheduled.id);
     const searchesAt = async () =>
       (
@@ -953,10 +961,7 @@ describe('the improve-station chat testing its change', () => {
     expect(stoppedByThen).toEqual(['superseded']);
     expect(await searchRow(scheduled.id)).toEqual(before);
     expect(await searchesAt()).toBe(known);
-    expect(
-      (await searchRunsOf(scheduled.id)).find((each) => each.id === agent.runId)
-        ?.cancelRequestedAt ?? null,
-    ).toBeNull();
+    expect(await runOf()).toEqual(running);
 
     await turnedOff(scheduled.id);
   }, 300_000);
