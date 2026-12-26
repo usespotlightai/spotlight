@@ -2,6 +2,10 @@ import {
   clippedText,
   markdownText,
 } from '@replays/application/rendering/markdown-text';
+import {
+  againstBar,
+  barSaid,
+} from '@replays/application/rendering/skip-advice';
 import type {
   AddedClaim,
   HardenedClaim,
@@ -57,6 +61,9 @@ const quoted = (claim: string): string =>
 const themeLine = (theme: ThemeRef): string =>
   `\`${markdownText(theme.key)}\`: ${markdownText(clippedText(theme.summary, MAX_CLAIM))} (${theme.corrections} corrections on ${theme.tasks} tasks)`;
 
+const againstOf = (share: number | null, bar: number): string =>
+  share === null ? 'not read' : againstBar(share, bar).figure;
+
 const readingRows = (
   before: CalibrationFigures,
   after: CalibrationFigures,
@@ -65,9 +72,9 @@ const readingRows = (
   [
     '| | With the station’s claims | With the proposed claims | Bar |',
     '|---|---|---|---|',
-    `| Replays of first runs people accepted that succeed | ${percent(before.success)} (${before.succeeded} of ${before.runs}) | ${percent(after.success)} (${after.succeeded} of ${after.runs}) | at least ${percent(standard.minSuccess)} |`,
-    `| ${after.sentBackMeasure === 'own-work' ? 'Work people sent back that the judge passes' : 'Replays of first runs people sent back that succeed'} | ${percent(before.sentBackSuccess)} (${before.sentBackSucceeded} of ${before.sentBackRuns}) | ${percent(after.sentBackSuccess)} (${after.sentBackSucceeded} of ${after.sentBackRuns}) | at most ${percent(standard.maxSentBackSuccess)} |`,
-    `| A/A discordance | ${percent(before.discordance)} (${before.discordantTasks} of ${before.pairedTasks} tasks) | ${percent(after.discordance)} (${after.discordantTasks} of ${after.pairedTasks} tasks) | at most ${percent(standard.maxDiscordance)} |`,
+    `| Replays of first runs people accepted that succeed | ${againstOf(before.success, standard.minSuccess)} (${before.succeeded} of ${before.runs}) | ${againstOf(after.success, standard.minSuccess)} (${after.succeeded} of ${after.runs}) | at least ${barSaid(standard.minSuccess)} |`,
+    `| ${after.sentBackMeasure === 'own-work' ? 'Work people sent back that the judge passes' : 'Replays of first runs people sent back that succeed'} | ${againstOf(before.sentBackSuccess, standard.maxSentBackSuccess)} (${before.sentBackSucceeded} of ${before.sentBackRuns}) | ${againstOf(after.sentBackSuccess, standard.maxSentBackSuccess)} (${after.sentBackSucceeded} of ${after.sentBackRuns}) | at most ${barSaid(standard.maxSentBackSuccess)} |`,
+    `| A/A discordance | ${againstOf(before.discordance, standard.maxDiscordance)} (${before.discordantTasks} of ${before.pairedTasks} tasks) | ${againstOf(after.discordance, standard.maxDiscordance)} (${after.discordantTasks} of ${after.pairedTasks} tasks) | at most ${barSaid(standard.maxDiscordance)} |`,
   ].join('\n');
 
 const flip = (
@@ -202,8 +209,12 @@ const rewriteRows = (
     : '';
 };
 
-const agreementLine = (agreement: SelfAgreementReading): string =>
-  `The judge gave the same verdict twice for ${agreed(agreement.before)} of the runs it judged twice with the station's claims, and for ${agreed(agreement.after)} with the proposed ones; Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.`;
+const agreementLine = ({ before, after }: SelfAgreementReading): string => {
+  const said = (agreement: SelfAgreement): string =>
+    `${againstOf(agreementOf(agreement), JUDGE_UNSTABLE_BELOW)} (${agreement.agreed} of ${agreement.compared})`;
+
+  return `The judge gave the same verdict twice for ${said(before)} of the runs it judged twice with the station's claims, and for ${said(after)} with the proposed ones; Spotlight needs at least ${barSaid(JUDGE_UNSTABLE_BELOW)}.`;
+};
 
 const SIDE_TASKS = [
   {

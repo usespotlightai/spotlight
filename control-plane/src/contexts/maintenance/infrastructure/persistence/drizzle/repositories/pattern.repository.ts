@@ -30,6 +30,7 @@ import {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -247,14 +248,29 @@ export class DrizzlePatternRepository implements PatternRepository {
     lineId: LineId,
     unloadable: UnloadablePatterns = 'fail',
   ): Promise<Pattern[]> {
-    const rows = await this.context.db
+    return this.withMembers(await this.rowsLocked([lineId]), unloadable);
+  }
+
+  async lockLines(lineIds: readonly LineId[]): Promise<void> {
+    await this.rowsLocked(lineIds);
+  }
+
+  // The lines before their patterns: a pattern that is added meanwhile has no row to lock yet.
+  private async rowsLocked(lineIds: readonly LineId[]): Promise<Row[]> {
+    const ids = [...new Set(lineIds.map((each) => each.value))].sort();
+
+    for (const id of ids) {
+      await this.context.db.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`line-patterns:${id}`}, 0))`,
+      );
+    }
+
+    return this.context.db
       .select()
       .from(pattern)
-      .where(eq(pattern.lineId, lineId.value))
+      .where(inArray(pattern.lineId, ids))
       .orderBy(pattern.id)
       .for('update');
-
-    return this.withMembers(rows, unloadable);
   }
 
   async lock(ids: readonly PatternId[]): Promise<void> {
@@ -314,6 +330,32 @@ export class DrizzlePatternRepository implements PatternRepository {
         eq(pattern.state, 'dismissed'),
         eq(pattern.routeTaskId, taskId.value),
       ),
+    );
+  }
+
+  revertedIn(
+    workspaceId: WorkspaceId,
+    pullRequests: readonly PullRequestUrl[],
+  ): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.workspaceId, workspaceId.value),
+        eq(pattern.state, 'surfaced'),
+        inArray(
+          pattern.fixRevertedPullRequest,
+          pullRequests.map((each) => each.value),
+        ),
+      ),
+    );
+  }
+
+  waitingAfterReverts(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'surfaced'),
+        isNotNull(pattern.fixRevertedPullRequest),
+      ),
+      'skip',
     );
   }
 
