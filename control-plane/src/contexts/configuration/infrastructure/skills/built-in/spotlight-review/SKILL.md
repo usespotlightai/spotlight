@@ -45,9 +45,9 @@ for something that must not be merged as it is. The review goes onto the pull
 request on GitHub, and every comment shows in Spotlight beside the change it
 is about.
 
-An approval counts only for the commit your run started at. If somebody pushes
-before it is posted, it arrives as a comment, and an earlier request for
-changes stays.
+Spotlight may post an approval as a comment, for example after a push or in a
+later turn. An earlier request for changes then stays. Do not check for it or
+submit again.
 
 Submit once, when you have said everything: a review submitted is on GitHub
 for everyone to read, and cannot be taken back.

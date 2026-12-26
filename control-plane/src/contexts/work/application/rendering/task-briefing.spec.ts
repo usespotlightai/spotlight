@@ -820,14 +820,14 @@ describe('TaskBriefing', () => {
       expect(briefing).toContain('`--verdict approve`');
     });
 
-    it('says which commit an approval counts for, and that a request for changes stays where it does not', () => {
+    it('says that an approval may arrive as a comment, and not to submit again for it', () => {
       expect(
         brief(
           triage(),
           withNotes(reviewing(), handedOver(Voice.station(RunId.of('run_1')))),
         ),
       ).toContain(
-        'An approval counts only for the commit this run started at: if it arrives as a comment, an earlier request for changes stays.',
+        'Spotlight may post an approval as a comment, for example after a push or in a later turn. An earlier request for changes then stays. Do not check for it or submit again.',
       );
     });
 
