@@ -594,6 +594,7 @@ describe('maintenance from runs that spend most of their time in setup', () => {
       teamId: team.teamId,
       lineId: team.line.id,
       title: task.title,
+      finishedAt: null,
       pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
     });
     await app.get(FollowThrough).closed({
