@@ -9,7 +9,7 @@ import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
-import { CheckedStation } from './replay-checks-in-memory';
+import { type CheckRequest, CheckedStation } from './replay-checks-in-memory';
 
 const STEPS = [
   'the start of the first is heard',
@@ -346,7 +346,7 @@ interface Said {
 }
 
 class Lives extends CheckedStation {
-  private pushed = 0;
+  private again = 0;
   private readonly dealtWith = new Set<ReplayBaselineRequested>();
 
   constructor() {
@@ -362,12 +362,17 @@ class Lives extends CheckedStation {
       return;
     }
 
-    await this.asks(at, {
+    await this.pushed(at, {
       change: at === 0 ? 'A' : 'B',
       pullRequest: 1,
       key: `request-${at}`,
     });
     await this.writesDown(at);
+  }
+
+  private async pushed(at: number, request: CheckRequest): Promise<void> {
+    this.comesToHead(request);
+    await this.asks(at, request);
   }
 
   // Answered by the check that its change has.
@@ -378,13 +383,13 @@ class Lives extends CheckedStation {
       return;
     }
 
-    this.pushed += 1;
-    const request = 10 + this.pushed;
+    this.again += 1;
+    const request = 10 + this.again;
 
-    await this.asks(request, {
+    await this.pushed(request, {
       change: at === 0 ? 'A' : 'B',
       pullRequest: 1,
-      key: `again-${this.pushed}`,
+      key: `again-${this.again}`,
     });
 
     const answer = await this.writesDown(request);

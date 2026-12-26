@@ -10,6 +10,8 @@ import {
   A_JUDGE_PROFILE,
   judgesReading,
 } from '@replays/application/ports/judges.fake-spec';
+import type { PullRequestHeadsPort } from '@replays/application/ports/pull-request-heads.port';
+import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import {
@@ -26,6 +28,7 @@ import {
   snapshotsFor,
   TRANSACTION,
   withAcceptedChanges,
+  STATION_VIEW,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -65,6 +68,8 @@ export interface CheckRequest {
   readonly change: Change;
   readonly pullRequest: number | null;
   readonly key: string;
+  // An old CI job that runs again: nobody pushed.
+  readonly isOldJob?: boolean;
 }
 
 interface Pending {
@@ -97,11 +102,16 @@ const hashesOf = (change: Change): StationHashes =>
     scoring: sha256(`${PROMPTS[change]} scored`),
   });
 
+const commitOf = (key: string): string => sha256(key).slice(0, 40);
+
 export class CheckedStation {
   readonly memory = new InMemoryReplays();
   readonly suppliers = new FakeSuppliers();
   readonly checks = new InMemoryChecks(this.memory.events);
   hasJudge = true;
+  // What GitHub has at the head of each pull request, and whether it says so.
+  readonly heads = new Map<number, string>();
+  headsAreKnown = true;
 
   private readonly judges = judgesReading(() =>
     this.hasJudge
@@ -184,6 +194,13 @@ export class CheckedStation {
   // As told by a server whose clock is behind the one that wrote last.
   clockFallsBack(): void {
     this.minutes -= 1;
+  }
+
+  // A commit comes to the head of the pull request: a new one, or one from before.
+  comesToHead({ key, pullRequest }: CheckRequest): void {
+    if (pullRequest !== null) {
+      this.heads.set(pullRequest, commitOf(key));
+    }
   }
 
   // A request that has read all it decides by, and is about to write.
@@ -331,6 +348,24 @@ export class CheckedStation {
     ).processDue();
   }
 
+  private readonly headsSaid: PullRequestHeadsPort = {
+    headOf: async (_workspace, { repository, number }) => {
+      const commit = this.heads.get(number);
+
+      if (
+        repository.value !== STATION_VIEW.source?.repository.value ||
+        commit === undefined
+      ) {
+        throw new Error(`no pull request ${repository.value}#${number}`);
+      }
+
+      return this.headsAreKnown ? { commit, merged: null } : null;
+    },
+    // Each commit was forced onto the branch from the same base.
+    lastSharedBy: async (_workspace, _repository, one, other) =>
+      one === other ? one : '0'.repeat(40),
+  };
+
   private evaluations(): CheckEvaluations {
     return new CheckEvaluations(
       this.memory.replayRepository,
@@ -381,6 +416,7 @@ export class CheckedStation {
         ? this.startingReplays()
         : partial<StartCheckReplays>({ replayOf: async () => {} }),
       this.superseding(transaction),
+      new AskedPushes(this.checks, this.headsSaid, QUIET),
       this.evaluations(),
       new SearchReplaysToReuse(
         this.memory.replayRepository,
@@ -423,7 +459,7 @@ export class CheckedStation {
           station: blockOf(PROMPTS[change]),
           line: undefined,
           changed: {},
-          reference: { commit: null, pullRequest },
+          reference: { commit: commitOf(key), pullRequest },
         },
         1,
         ACTOR,
