@@ -6,6 +6,7 @@ import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
+  CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
@@ -13,9 +14,10 @@ import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import {
   task,
   taskNote,
+  taskPullRequest,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, ne, type SQL } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
@@ -36,6 +38,62 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
       .limit(limit);
 
     return this.read(rows);
+  }
+
+  async completedSince(
+    lineId: LineId,
+    since: Date,
+    limit: number,
+  ): Promise<readonly CompletedTaskReading[]> {
+    const rows = await this.db
+      .select({
+        id: task.id,
+        title: task.title,
+        completedAt: task.finishedAt,
+      })
+      .from(task)
+      .innerJoin(workStation, eq(workStation.stationId, task.stationId))
+      .where(
+        and(
+          eq(workStation.lineId, lineId.value),
+          eq(workStation.kind, 'completed'),
+          eq(task.isSetup, false),
+          gte(task.finishedAt, since),
+        ),
+      )
+      .orderBy(desc(task.finishedAt), desc(task.id))
+      .limit(limit);
+    const ids = rows.map((row) => row.id);
+    const [lastNotes, pullRequests] = await Promise.all([
+      this.lastNotes(ids),
+      this.pullRequestsOf(ids),
+    ]);
+
+    return rows.flatMap((row) =>
+      row.completedAt
+        ? [
+            {
+              id: TaskId.of(row.id),
+              title: TaskTitle.of(row.title),
+              completedAt: row.completedAt,
+              pullRequests: pullRequests
+                .filter((each) => each.taskId === row.id)
+                .map((each) => each.url),
+              lastNote: lastNotes.get(row.id) ?? null,
+            },
+          ]
+        : [],
+    );
+  }
+
+  private async pullRequestsOf(taskIds: readonly string[]) {
+    return taskIds.length === 0
+      ? []
+      : this.db
+          .select({ taskId: taskPullRequest.taskId, url: taskPullRequest.url })
+          .from(taskPullRequest)
+          .where(inArray(taskPullRequest.taskId, [...taskIds]))
+          .orderBy(taskPullRequest.taskId, taskPullRequest.url);
   }
 
   async find(taskId: TaskId): Promise<OpenTaskReading | null> {

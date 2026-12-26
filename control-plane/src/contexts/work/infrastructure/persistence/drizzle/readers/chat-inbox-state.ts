@@ -15,7 +15,7 @@ export const chatUnresolvedWhere = sql<boolean>`(not ${chatResolvedWhere})`;
 export const chatInboxFacts = {
   waiting: chatWaiting,
   lastNoticeAt:
-    sql<Date | null>`(select max("chat_message"."at") from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" in ('proposed', 'opened', 'happened', 'failed'))`.mapWith(
+    sql<Date | null>`(select max("chat_message"."at") from "chat_message" where "chat_message"."chat_id" = "chat"."id" and ("chat_message"."kind" in ('proposed', 'opened', 'happened', 'failed') or ("chat_message"."kind" = 'task-ended' and "chat_message"."task_ending"->>'by' is distinct from "chat"."started_by_id")))`.mapWith(
       (value: string) => new Date(value),
     ),
 };

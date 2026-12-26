@@ -57,6 +57,7 @@ import type { TaskConversationRead } from '@work/domain/events/task-conversation
 import type { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskHeld } from '@work/domain/events/task-held.event';
@@ -113,6 +114,7 @@ type TaskEvent =
   | LineResumed
   | TaskCompleted
   | TaskHeld
+  | TaskEndingReported
   | TaskNotedForChat
   | InboxRequestResolved
   | InboxRequestAsksChanged
@@ -224,6 +226,7 @@ const TASK_KINDS = [
   'task.marked',
   'task.moved',
   'task.opened',
+  'task.ending-reported',
   'task.noted-for-chat',
   'task.passed',
   'task.proposed-by-run',

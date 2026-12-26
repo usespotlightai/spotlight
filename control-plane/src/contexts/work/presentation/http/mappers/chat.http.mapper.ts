@@ -2,6 +2,7 @@ import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
 import {
   ChatMessageResponseDto,
   ChatPullRequestResponseDto,
+  ChatTaskEndingResponseDto,
   ChatResponseDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
@@ -71,6 +72,16 @@ export const ChatHttpMapper = {
                   message.pullRequest.stationColor,
                   message.pullRequest.stationPosition,
                   message.pullRequest.stationCount,
+                )
+              : null,
+            message.taskEnding
+              ? new ChatTaskEndingResponseDto(
+                  message.taskEnding.taskId,
+                  message.taskEnding.title,
+                  message.taskEnding.state,
+                  message.taskEnding.pullRequests,
+                  message.taskEnding.reason,
+                  message.taskEnding.station,
                 )
               : null,
           ),

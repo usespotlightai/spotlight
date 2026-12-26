@@ -64,6 +64,7 @@ import { ProposalPosition } from '@work/domain/value-objects/proposal-position.v
 import { Resume } from '@work/domain/value-objects/resume.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import type { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { WorkingCopyRelease } from '@work/domain/value-objects/working-copy-release.vo';
@@ -359,7 +360,7 @@ export class Chat extends EventRecorder {
 
   get unread(): boolean {
     const noticedAt = this.messages
-      .filter((message) => message.kind !== 'message')
+      .filter((message) => message.isNewsTo(this.startedBy))
       .map((message) => message.at.getTime());
 
     return chatUnread({
@@ -374,7 +375,11 @@ export class Chat extends EventRecorder {
   }
 
   get wantsFollowUp(): boolean {
-    return !this.running && this.unacknowledged.length > 0;
+    return !this.running && this.waitsForRun;
+  }
+
+  private get waitsForRun(): boolean {
+    return this.messages.some((message) => message.waitsForRun);
   }
 
   get unacknowledged(): readonly ChatMessage[] {
@@ -382,7 +387,9 @@ export class Chat extends EventRecorder {
   }
 
   pendingFor(runId: RunId): readonly ChatMessage[] {
-    return this.hasCurrentRun(runId) ? this.unacknowledged : [];
+    return this.hasCurrentRun(runId) && this.waitsForRun
+      ? this.unacknowledged
+      : [];
   }
 
   toolRefusal(declared: DeclaredTool): ChatRefusal | null {
@@ -572,6 +579,37 @@ export class Chat extends EventRecorder {
     return told;
   }
 
+  // The next run reads it. A task ends at one moment, so the same ending is heard once.
+  heardEnding(ending: TaskEnding, at: Date): Chat {
+    const known = this.messages.some(
+      (message) =>
+        message.taskEnding?.equals(ending) === true &&
+        message.at.getTime() === at.getTime(),
+    );
+
+    if (known) {
+      return this;
+    }
+
+    const told = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.taskEnded({ position: this.nextPosition, ending, at }),
+      ],
+    });
+
+    told.record(
+      new ChatHeardFromTask(
+        this.id,
+        this.workspaceId,
+        this.startedBy,
+        ending.task,
+      ),
+    );
+
+    return told;
+  }
+
   assignRun(runId: RunId, at: Date): Chat {
     if (this.running) {
       throw new InvalidChatTransitionError(
@@ -693,7 +731,7 @@ export class Chat extends EventRecorder {
   }
 
   private get nothingWaits(): boolean {
-    return this.openProposals.length === 0 && this.unacknowledged.length === 0;
+    return this.openProposals.length === 0 && !this.waitsForRun;
   }
 
   private resolvedOnceAnswered(at: Date): Chat {

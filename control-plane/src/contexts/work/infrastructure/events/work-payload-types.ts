@@ -45,6 +45,7 @@ import { TaskConversationRead } from '@work/domain/events/task-conversation-read
 import { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
+import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskHeld } from '@work/domain/events/task-held.event';
@@ -167,6 +168,7 @@ import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { Station } from '@work/domain/value-objects/station.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
@@ -251,6 +253,7 @@ export const WORK_PAYLOAD_TYPES = [
   ProposalPosition,
   ProposalPlacement,
   ReviewComment,
+  TaskEnding,
   TaskFailure,
   RunPriority,
   Anchor,
@@ -339,6 +342,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskPassed,
   TaskActedOn,
   TaskHeld,
+  TaskEndingReported,
   TaskNotedForChat,
   TaskRunNotStarted,
   TaskRunStartDropped,

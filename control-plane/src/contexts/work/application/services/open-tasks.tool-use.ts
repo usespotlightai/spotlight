@@ -1,3 +1,4 @@
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
@@ -27,6 +28,10 @@ const MAX_TASKS = 50;
 
 const EXCERPT_LENGTH = 600;
 
+const MAX_COMPLETED = 20;
+
+const COMPLETED_WITHIN_MS = 14 * 24 * 60 * 60 * 1000;
+
 const CUT_SHORT =
   'A description or last note that ends in … is cut short. Read the whole of one with: spotlight tools call open-tasks --task <id>';
 
@@ -41,6 +46,7 @@ export class OpenTasksToolUse implements BuiltInToolUse {
   constructor(
     private readonly lines: LineMapsPort,
     private readonly tasks: OpenTaskReaderPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async call(context: ToolContext, inputs: ToolInputs): Promise<unknown> {
@@ -70,12 +76,43 @@ export class OpenTasksToolUse implements BuiltInToolUse {
       more:
         listed.length > MAX_TASKS ||
         tasks.length < Math.min(listed.length, MAX_TASKS),
+      ...(context.kind === 'chat' && {
+        completed: await this.completedOf(context),
+      }),
       ...(shown.some(
         ({ task }) =>
           exceeds(task.description, EXCERPT_LENGTH) ||
           exceeds(task.lastNote, EXCERPT_LENGTH),
       ) && { next: CUT_SHORT }),
     };
+  }
+
+  private async completedOf({ teamId }: ChatToolContext) {
+    const since = new Date(this.clock.now().getTime() - COMPLETED_WITHIN_MS);
+    const lines = await this.lines.ofTeam(teamId);
+    const each = await Promise.all(
+      lines.map(async (line) =>
+        (await this.tasks.completedSince(line.id, since, MAX_COMPLETED)).map(
+          (task) => ({ line, task }),
+        ),
+      ),
+    );
+
+    return each
+      .flat()
+      .sort(
+        (one, other) =>
+          other.task.completedAt.getTime() - one.task.completedAt.getTime(),
+      )
+      .slice(0, MAX_COMPLETED)
+      .map(({ line, task }) => ({
+        id: task.id.value,
+        title: task.title.value,
+        line: line.key.value,
+        completedAt: task.completedAt.toISOString(),
+        pullRequests: task.pullRequests,
+        lastNote: excerptOf(task.lastNote, EXCERPT_LENGTH),
+      }));
   }
 
   private async whole(context: ToolContext, taskId: TaskId) {

@@ -24,6 +24,8 @@ export type Proposal = ProposalResponseDto;
 
 export type ChatPullRequest = NonNullable<ChatMessage['pullRequest']>;
 
+export type ChatTaskEnding = NonNullable<ChatMessage['taskEnding']>;
+
 export type SharedTrace = ChatTraceResponseDto;
 
 const isSharedTrace = (value: unknown): value is SharedTrace =>
@@ -103,6 +105,12 @@ export type ChatMoment =
       readonly reason: string;
     }
   | {
+      readonly kind: 'task-ended';
+      readonly key: string;
+      readonly at: string;
+      readonly ending: ChatTaskEnding;
+    }
+  | {
       readonly kind: 'answered';
       readonly key: string;
       readonly at: string;
@@ -136,6 +144,15 @@ const momentOf = (message: ChatMessage): ChatMoment => {
 
   if (message.kind === 'failed') {
     return { kind: 'failed', key, at: message.at, reason: message.body };
+  }
+
+  if (message.taskEnding) {
+    return {
+      kind: 'task-ended',
+      key,
+      at: message.at,
+      ending: message.taskEnding,
+    };
   }
 
   return message.proposal
@@ -373,6 +390,7 @@ export const sentTo = (chat: Chat, sent: SentMessage, at: string): Chat => ({
       traces: [],
       proposal: null,
       pullRequest: null,
+      taskEnding: null,
     },
   ],
 });

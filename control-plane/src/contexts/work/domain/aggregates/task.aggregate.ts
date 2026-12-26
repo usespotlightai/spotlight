@@ -8,6 +8,7 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -34,6 +35,7 @@ import { TaskConversationRead } from '@work/domain/events/task-conversation-read
 import { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
+import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskHeld } from '@work/domain/events/task-held.event';
@@ -196,6 +198,10 @@ import {
 import { RunNotStarted } from '@work/domain/value-objects/run-not-started.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import {
+  TaskEnding,
+  type TaskEndingState,
+} from '@work/domain/value-objects/task-ending.vo';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
@@ -1106,6 +1112,12 @@ export class Task extends EventRecorder {
     moved.record(
       new TaskCompleted(moved.id, moved.workspaceId, into.id, newNote.at),
     );
+
+    if (!this.finished) {
+      moved.reportEnding('completed', newNote.at, {
+        by: handMove?.mover ?? null,
+      });
+    }
 
     return moved.blockedOnlyBy([], handMove?.mover ?? null);
   }
@@ -2597,8 +2609,42 @@ export class Task extends EventRecorder {
         newNote.at,
       ),
     );
+    finished.reportEnding('completed', newNote.at);
 
     return finished;
+  }
+
+  // The chat that proposed the task hears how it ended. A task from anywhere else has nobody to tell.
+  private reportEnding(
+    state: TaskEndingState,
+    at: Date,
+    more: {
+      readonly reason?: TaskNoteBody;
+      readonly station?: StationName;
+      readonly by?: UserId | null;
+    } = {},
+  ): void {
+    if (this.proposedIn?.kind !== 'chat') {
+      return;
+    }
+
+    this.record(
+      new TaskEndingReported(
+        this.id,
+        this.workspaceId,
+        this.proposedIn.chatId,
+        TaskEnding.of({
+          task: this.id,
+          title: this.title,
+          state,
+          pullRequests: this.pullRequests,
+          reason: more.reason?.value ?? null,
+          station: more.station ?? null,
+          by: more.by ?? null,
+        }),
+        at,
+      ),
+    );
   }
 
   assignRun(runId: RunId, line: LineMap): Task {
@@ -3654,7 +3700,10 @@ export class Task extends EventRecorder {
     const deferredMoveTo = by || !this.running ? null : this.deferredMoveTo;
 
     if (deferredMoveTo && deferredMoveRank && line.stationAt(deferredMoveTo)) {
-      return this.failing(failure, by, newNote.at, line.teamId)
+      return this.failing(failure, by, newNote.at, line.teamId, {
+        reason: newNote.body,
+        station: Task.stationOn(line, this.stationId).name,
+      })
         .relocated(
           line,
           deferredMoveTo,
@@ -3700,7 +3749,10 @@ export class Task extends EventRecorder {
       free.awaitingReview
         ? free.noted(reported, 'message')
         : free.askedAbout(reported, by)
-    ).failing(following, by, newNote.at, line.teamId);
+    ).failing(following, by, newNote.at, line.teamId, {
+      reason: newNote.body,
+      station: Task.stationOn(line, this.stationId).name,
+    });
   }
 
   private failing(
@@ -3708,6 +3760,11 @@ export class Task extends EventRecorder {
     by: RunId | null,
     at: Date,
     team: TeamId,
+    // Null when the same failure came again, which the chat already heard.
+    told: {
+      readonly reason: TaskNoteBody;
+      readonly station: StationName;
+    } | null = null,
   ): Task {
     const failing = this.with({});
 
@@ -3723,6 +3780,10 @@ export class Task extends EventRecorder {
         by ? this.driverOf(by) : 'line',
       ),
     );
+
+    if (told) {
+      failing.reportEnding('failed', at, told);
+    }
 
     return failing;
   }
@@ -4489,7 +4550,7 @@ export class Task extends EventRecorder {
     );
   }
 
-  deleted(line: LineMap): Task {
+  deleted(line: LineMap, at: Date, by: UserId | null = null): Task {
     const gone = this.with({ currentRunId: null }).detachRun(this.currentRunId);
 
     gone.record(
@@ -4501,6 +4562,10 @@ export class Task extends EventRecorder {
         this.completedOn(line),
       ),
     );
+
+    if (!this.finished) {
+      gone.reportEnding('deleted', at, { by });
+    }
 
     return gone;
   }

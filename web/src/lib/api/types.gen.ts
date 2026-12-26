@@ -5358,12 +5358,27 @@ export type ChatPullRequestResponseDto = {
   stationCount: number | null;
 };
 
+export type ChatTaskEndingResponseDto = {
+  taskId: string;
+  title: string;
+  state: 'completed' | 'failed' | 'deleted';
+  pullRequests: Array<string>;
+  /**
+   * What the task said when it failed
+   */
+  reason: string | null;
+  /**
+   * The station where the task failed
+   */
+  station: string | null;
+};
+
 export type ChatMessageResponseDto = {
   position: number;
   /**
-   * What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.
+   * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, or failed run. A failed message holds the reason the run gave in its body.
    */
-  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed';
+  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended';
   body: string;
   at: string;
   author: InboxAuthorResponseDto | null;
@@ -5385,6 +5400,10 @@ export type ChatMessageResponseDto = {
    * The pull request the agent opened, on an opened message
    */
   pullRequest: ChatPullRequestResponseDto | null;
+  /**
+   * How a task that this chat proposed ended, on a task-ended message
+   */
+  taskEnding: ChatTaskEndingResponseDto | null;
 };
 
 export type ChatResponseDto = {

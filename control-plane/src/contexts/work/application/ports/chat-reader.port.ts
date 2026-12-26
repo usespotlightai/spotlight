@@ -8,6 +8,7 @@ import type { ProposalView } from '@work/application/ports/proposal-view';
 import type { ChatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { Progress } from '@work/domain/value-objects/progress';
+import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 
 export const CHAT_READER = Symbol('CHAT_READER');
 
@@ -65,6 +66,15 @@ interface ChatPullRequestView {
   readonly stationCount: number | null;
 }
 
+interface ChatTaskEndingView {
+  readonly taskId: string;
+  readonly title: string;
+  readonly state: TaskEndingState;
+  readonly pullRequests: readonly string[];
+  readonly reason: string | null;
+  readonly station: string | null;
+}
+
 interface ChatMessageView {
   readonly position: number;
   readonly kind: string;
@@ -77,6 +87,7 @@ interface ChatMessageView {
   readonly traces: readonly ChatTraceView[];
   readonly proposal: ProposalView | null;
   readonly pullRequest: ChatPullRequestView | null;
+  readonly taskEnding: ChatTaskEndingView | null;
 }
 
 export interface ChatView extends ChatSummary {

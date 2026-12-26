@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   CHAT_MESSAGE_KIND_NAMES,
   CHAT_PULL_REQUEST_STATE_NAMES,
+  TASK_ENDING_STATE_NAMES,
 } from '@work/application/dto/chat.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
@@ -197,6 +198,55 @@ export class ChatPullRequestResponseDto {
   }
 }
 
+export class ChatTaskEndingResponseDto {
+  @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
+  readonly taskId: string;
+
+  @ApiProperty({ example: 'Retries back off exponentially' })
+  readonly title: string;
+
+  @ApiProperty({ enum: TASK_ENDING_STATE_NAMES, example: 'completed' })
+  readonly state: string;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['https://github.com/acme/web/pull/7'],
+  })
+  readonly pullRequests: readonly string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the task said when it failed',
+  })
+  readonly reason: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Build',
+    description: 'The station where the task failed',
+  })
+  readonly station: string | null;
+
+  constructor(
+    taskId: string,
+    title: string,
+    state: string,
+    pullRequests: readonly string[],
+    reason: string | null,
+    station: string | null,
+  ) {
+    this.taskId = taskId;
+    this.title = title;
+    this.state = state;
+    this.pullRequests = pullRequests;
+    this.reason = reason;
+    this.station = station;
+  }
+}
+
 export class ChatTraceResponseDto {
   @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
   readonly taskId: string;
@@ -218,7 +268,7 @@ export class ChatMessageResponseDto {
     enum: CHAT_MESSAGE_KIND_NAMES,
     example: 'message',
     description:
-      'What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.',
+      'What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, or failed run. A failed message holds the reason the run gave in its body.',
   })
   readonly kind: string;
 
@@ -265,6 +315,14 @@ export class ChatMessageResponseDto {
   })
   readonly pullRequest: ChatPullRequestResponseDto | null;
 
+  @ApiProperty({
+    type: ChatTaskEndingResponseDto,
+    nullable: true,
+    description:
+      'How a task that this chat proposed ended, on a task-ended message',
+  })
+  readonly taskEnding: ChatTaskEndingResponseDto | null;
+
   constructor(
     position: number,
     kind: string,
@@ -277,6 +335,7 @@ export class ChatMessageResponseDto {
     traces: readonly ChatTraceResponseDto[],
     proposal: ProposalResponseDto | null,
     pullRequest: ChatPullRequestResponseDto | null,
+    taskEnding: ChatTaskEndingResponseDto | null,
   ) {
     this.position = position;
     this.kind = kind;
@@ -289,6 +348,7 @@ export class ChatMessageResponseDto {
     this.traces = traces;
     this.proposal = proposal;
     this.pullRequest = pullRequest;
+    this.taskEnding = taskEnding;
   }
 }
 

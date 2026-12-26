@@ -1,3 +1,4 @@
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -16,6 +17,7 @@ import type {
 } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
+  CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
@@ -108,9 +110,12 @@ const reading = (
   ...more,
 });
 
+const NOW = new Date('2026-11-20T09:00:00.000Z');
+
 const using = (
   line: typeof delivery | null,
   found: readonly OpenTaskReading[],
+  completed: readonly CompletedTaskReading[] = [],
 ) => {
   const lines = partial<LineMapsPort>({
     findByStation: vi.fn(async () => line),
@@ -121,9 +126,19 @@ const using = (
     find: vi.fn<OpenTaskReaderPort['find']>(
       async (id) => found.find((each) => each.id.equals(id)) ?? null,
     ),
+    completedSince: vi.fn<OpenTaskReaderPort['completedSince']>(
+      async () => completed,
+    ),
   } satisfies OpenTaskReaderPort;
 
-  return { tasks, tool: new OpenTasksToolUse(lines, tasks) };
+  return {
+    tasks,
+    tool: new OpenTasksToolUse(
+      lines,
+      tasks,
+      partial<ClockPort>({ now: () => NOW }),
+    ),
+  };
 };
 
 const answerOf = (answer: unknown) =>
@@ -142,6 +157,47 @@ const answerOf = (answer: unknown) =>
     .parse(answer);
 
 describe('OpenTasksToolUse', () => {
+  it('lists for a chat what was completed in the last 14 days, newest first', async () => {
+    const one = {
+      id: TaskId.of('task_8'),
+      title: TaskTitle.of('Back off'),
+      completedAt: new Date('2026-11-18T09:00:00.000Z'),
+      pullRequests: ['https://github.com/acme/web/pull/7'],
+      lastNote: 'Merged.',
+    };
+    const { tool, tasks } = using(
+      delivery,
+      [],
+      [
+        one,
+        {
+          ...one,
+          id: TaskId.of('task_9'),
+          completedAt: new Date('2026-11-19T09:00:00.000Z'),
+        },
+      ],
+    );
+
+    expect(await tool.call(IN_CHAT, NONE)).toMatchObject({
+      completed: [
+        { id: 'task_9' },
+        {
+          id: 'task_8',
+          title: 'Back off',
+          line: 'delivery',
+          completedAt: '2026-11-18T09:00:00.000Z',
+          pullRequests: ['https://github.com/acme/web/pull/7'],
+          lastNote: 'Merged.',
+        },
+      ],
+    });
+    expect(tasks.completedSince).toHaveBeenCalledWith(
+      LineId.of('line_1'),
+      new Date('2026-11-06T09:00:00.000Z'),
+      20,
+    );
+  });
+
   it('is the open-tasks tool', () => {
     expect(using(delivery, []).tool.tool.value).toBe('open-tasks');
   });
@@ -180,6 +236,7 @@ describe('OpenTasksToolUse', () => {
     ]);
 
     expect(await tool.call(IN_CHAT, NONE)).toEqual({
+      completed: [],
       tasks: [
         {
           id: 'task_2',

@@ -2055,7 +2055,7 @@ describe('Task, what it is doing', () => {
     it('says when it is deleted whether it was completed', () => {
       const saidCompleted = (task: Task) =>
         task
-          .deleted(LINE)
+          .deleted(LINE, NOW)
           .pullEvents()
           .flatMap((each) =>
             each instanceof TaskDeleted ? [each.completed] : [],
@@ -2072,7 +2072,7 @@ describe('Task, what it is doing', () => {
     });
 
     it('detaches its current run when deleted', () => {
-      const gone = assigned().deleted(LINE);
+      const gone = assigned().deleted(LINE, NOW);
 
       expect(gone.currentRunId).toBeNull();
       expect(detached(gone)).toEqual([RUN]);
@@ -2089,7 +2089,7 @@ describe('Task, what it is doing', () => {
           ),
         ),
       ).toEqual([]);
-      expect(detached(added().deleted(LINE))).toEqual([]);
+      expect(detached(added().deleted(LINE, NOW))).toEqual([]);
     });
 
     it('detaches nothing when its current run passes it on', () => {

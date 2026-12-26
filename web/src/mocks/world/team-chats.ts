@@ -156,6 +156,7 @@ export const messageBy = (
   traces,
   proposal: null,
   pullRequest: null,
+  taskEnding: null,
 });
 
 export const proposalAt = (
@@ -208,6 +209,7 @@ const proposed = (
   traces: [],
   proposal,
   pullRequest: null,
+  taskEnding: null,
 });
 
 const chatOf = (
@@ -614,6 +616,7 @@ const pullRequestChat = (): ChatRecord => {
             stationPosition: station?.position ?? null,
             stationCount: line?.stations.length ?? null,
           },
+          taskEnding: null,
         },
         {
           position: 2,
@@ -627,6 +630,7 @@ const pullRequestChat = (): ChatRecord => {
           traces: [],
           proposal: null,
           pullRequest: null,
+          taskEnding: null,
         },
       ],
     }),
@@ -831,6 +835,7 @@ const failedRunChat = (): ChatRecord => {
           traces: [],
           proposal: null,
           pullRequest: null,
+          taskEnding: null,
         },
       ],
     }),

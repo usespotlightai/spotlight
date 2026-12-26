@@ -383,7 +383,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
 
     await block(web, [api]);
     await context.inTransaction(async () =>
-      tasks.remove((await found(api.id)).deleted(line)),
+      tasks.remove((await found(api.id)).deleted(line, new Date())),
     );
 
     for (const each of committed) {
@@ -420,7 +420,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
     await block(web, [api]);
     await completing(api);
     await context.inTransaction(async () =>
-      tasks.remove((await found(api.id)).deleted(line)),
+      tasks.remove((await found(api.id)).deleted(line, new Date())),
     );
 
     for (const each of committed) {

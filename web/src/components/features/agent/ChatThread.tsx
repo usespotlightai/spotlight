@@ -7,6 +7,7 @@ import { ChatPersonMessage } from '@/components/features/agent/ChatPersonMessage
 import { ChatProposal } from '@/components/features/agent/ChatProposal';
 import { ChatPullRequest } from '@/components/features/agent/ChatPullRequest';
 import { ChatRunFailed } from '@/components/features/agent/ChatRunFailed';
+import { ChatTaskEnding } from '@/components/features/agent/ChatTaskEnding';
 import {
   StepsWork,
   StepsWorkPending,
@@ -231,6 +232,14 @@ export function ChatThread({
 
                           {moment.kind === 'failed' && (
                             <ChatRunFailed reason={moment.reason} />
+                          )}
+
+                          {moment.kind === 'task-ended' && (
+                            <ChatTaskEnding
+                              slug={slug}
+                              teamId={teamId}
+                              ending={moment.ending}
+                            />
                           )}
 
                           {moment.kind === 'pending' && (

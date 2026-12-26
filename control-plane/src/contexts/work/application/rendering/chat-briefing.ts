@@ -7,6 +7,7 @@ import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
 import { Learned } from '@work/application/rendering/learned';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
+import { TaskEndings } from '@work/application/rendering/task-endings';
 import { TeamLines } from '@work/application/rendering/team-lines';
 import { Traced } from '@work/application/rendering/traced';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -103,8 +104,12 @@ const proposedSoFar = (
   ].join('\n\n');
 };
 
-const words = (message: ChatMessage): string =>
-  message.kind === 'happened'
+const words = (message: ChatMessage): string => {
+  if (message.taskEnding) {
+    return TaskEndings.told(message.taskEnding);
+  }
+
+  return message.kind === 'happened'
     ? `From the pull request's task:\n\n${message.body.value}`
     : [
         Attached.beside(message.body.value, message.attachments),
@@ -112,6 +117,7 @@ const words = (message: ChatMessage): string =>
       ]
         .filter(Boolean)
         .join('\n\n');
+};
 
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
@@ -126,7 +132,10 @@ export const ChatBriefing = {
     extensions: readonly string[];
   }): string {
     const messages = input.chat.messages.filter(
-      (message) => message.kind === 'message' || message.kind === 'happened',
+      (message) =>
+        message.kind === 'message' ||
+        message.kind === 'happened' ||
+        message.kind === 'task-ended',
     );
 
     return [

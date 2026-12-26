@@ -90,6 +90,7 @@ import {
   type TaskProposalsChanged,
 } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import type { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
+import type { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
 import type { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
 import type { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import {
@@ -119,6 +120,7 @@ import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.e
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
@@ -189,6 +191,7 @@ export const workSubscribers = (reactions: {
   taskPullRequests: TrackTaskPullRequests;
   stackedTasks: RetargetStackedTasks;
   chatsOfTasks: TellChatOfTask;
+  chatsOfTaskEndings: TellChatOfTaskEnding;
   blockedTasks: ReleaseBlockedTasks;
   hostOutages: TellAdminsOfHostOutages;
 }): readonly DomainEventSubscriber[] => [
@@ -303,6 +306,17 @@ export const workSubscribers = (reactions: {
     'work.tell-chat-of-task',
     ['task.noted-for-chat'],
     (event) => reactions.chatsOfTasks.on(event),
+  ),
+  subscribing<TaskEndingReported>(
+    'work.tell-chat-of-task-ending',
+    ['task.ending-reported'],
+    (event) => reactions.chatsOfTaskEndings.on(event),
+  ),
+  subscribing<TaskEndingReported>(
+    'work.notify-channel.task-ending-reported',
+    ['task.ending-reported'],
+    (event) => reactions.channel.onTaskEnding(event),
+    { callsOut: true },
   ),
   subscribing<TaskOpened>(
     'work.complete-accepted-proposal',

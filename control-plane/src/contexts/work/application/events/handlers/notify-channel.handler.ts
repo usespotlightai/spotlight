@@ -6,6 +6,7 @@ import type { ChannelNoticesPort } from '@work/application/ports/channel-notices
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
+import { TaskEndings } from '@work/application/rendering/task-endings';
 import {
   RunEndedFacts,
   type RunEndingReactions,
@@ -16,6 +17,7 @@ import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.even
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import type { ChatStarted } from '@work/domain/events/chat-started.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { NumberedProposal } from '@work/domain/services/proposal-list';
@@ -122,6 +124,19 @@ export class NotifyChannel implements RunEndingReactions {
       ChannelReplies.created(proposal.title.value),
       event.taskId.value,
     );
+  }
+
+  async onTaskEnding(event: TaskEndingReported): Promise<void> {
+    const chat = await this.fromChannel(event.chatId);
+
+    if (chat) {
+      await this.post(
+        chat,
+        'chat.replied',
+        TaskEndings.posted(event.ending),
+        event.taskId.value,
+      );
+    }
   }
 
   async onProposalDismissed(event: ProposalDismissed): Promise<void> {

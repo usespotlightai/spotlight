@@ -324,6 +324,14 @@ export class DrizzleChatReader implements ChatReaderPort {
               ? places.stationCount(openedAt.lineId)
               : null,
           },
+          taskEnding: message.taskEnding && {
+            taskId: message.taskEnding.taskId,
+            title: message.taskEnding.title,
+            state: message.taskEnding.state,
+            pullRequests: message.taskEnding.pullRequests,
+            reason: message.taskEnding.reason,
+            station: message.taskEnding.station,
+          },
         };
       }),
     };

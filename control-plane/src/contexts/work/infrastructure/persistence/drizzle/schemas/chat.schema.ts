@@ -1,6 +1,7 @@
 import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { CHAT_MESSAGE_KINDS } from '@work/domain/entities/chat-message.entity';
 import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
+import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -48,6 +49,16 @@ export interface TargetStationRow {
 export interface ChatPullRequestRow {
   readonly taskId: string;
   readonly url: string;
+}
+
+export interface TaskEndingRow {
+  readonly taskId: string;
+  readonly title: string;
+  readonly state: TaskEndingState;
+  readonly pullRequests: readonly string[];
+  readonly reason: string | null;
+  readonly station: string | null;
+  readonly by: string | null;
 }
 
 export const chatMessageKind = pgEnum('chat_message_kind', CHAT_MESSAGE_KINDS);
@@ -105,6 +116,7 @@ export const chatMessage = pgTable(
     traces: jsonb('traces').$type<TraceRow[]>().notNull().default([]),
     proposal: jsonb('proposal').$type<ProposalRow>(),
     pullRequest: jsonb('pull_request').$type<ChatPullRequestRow>(),
+    taskEnding: jsonb('task_ending').$type<TaskEndingRow>(),
     acknowledgedAt: timestamptz('acknowledged_at'),
     acknowledgedByRunId: text('acknowledged_by_run_id'),
   },
@@ -115,6 +127,10 @@ export const chatMessage = pgTable(
     check(
       'chat_message_opened_names_a_pull_request',
       sql`(${table.kind}::text = 'opened') = (${table.pullRequest} is not null)`,
+    ),
+    check(
+      'chat_message_task_ended_names_an_ending',
+      sql`(${table.kind}::text = 'task-ended') = (${table.taskEnding} is not null)`,
     ),
   ],
 );

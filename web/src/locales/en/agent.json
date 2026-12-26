@@ -37,6 +37,13 @@
   "chatPullRequest": {
     "handToLineError": "Sorry, the task was not handed to the line"
   },
+  "chatTaskEnding": {
+    "completed": "Completed <task/>.",
+    "completedInPullRequest": "Completed <task/> in <pr/>.",
+    "failed": "<task/> failed.",
+    "failedAtStation": "<task/> failed at <station/>.",
+    "deleted": "Deleted <task/>."
+  },
   "chatPullRequestCard": {
     "openTask": "Open task",
     "handToLine": "Hand to the line",

@@ -11,6 +11,7 @@ import type { MessagePosition } from '@work/domain/value-objects/message-positio
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 
@@ -20,6 +21,7 @@ export const CHAT_MESSAGE_KINDS = [
   'opened',
   'happened',
   'failed',
+  'task-ended',
 ] as const;
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
@@ -38,6 +40,7 @@ export class ChatMessage {
     readonly acknowledgedAt: Date | null,
     readonly acknowledgedBy: RunId | null,
     readonly pullRequest: ChatPullRequest | null,
+    readonly taskEnding: TaskEnding | null = null,
   ) {}
 
   static sent(input: {
@@ -162,6 +165,28 @@ export class ChatMessage {
     );
   }
 
+  static taskEnded(input: {
+    position: MessagePosition;
+    ending: TaskEnding;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'task-ended',
+      ChatMessageBody.of(input.ending.title.value),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+      input.ending,
+    );
+  }
+
   static rehydrate(input: {
     position: MessagePosition;
     kind: ChatMessageKind;
@@ -175,6 +200,7 @@ export class ChatMessage {
     acknowledgedAt: Date | null;
     acknowledgedBy: RunId | null;
     pullRequest: ChatPullRequest | null;
+    taskEnding?: TaskEnding | null;
   }): ChatMessage {
     if (
       input.proposal &&
@@ -240,6 +266,23 @@ export class ChatMessage {
       );
     }
 
+    if ((input.kind === 'task-ended') !== Boolean(input.taskEnding)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.taskEnding ? 'with' : 'without'} how a task ended`,
+      );
+    }
+
+    if (
+      input.kind === 'task-ended' &&
+      (input.runId !== null || input.author !== null)
+    ) {
+      throw new InconsistentStateError(
+        'chat message',
+        'is the end of a task with a person or a run as its author',
+      );
+    }
+
     if (
       input.kind === 'failed' &&
       (input.runId === null || input.author !== null)
@@ -270,13 +313,28 @@ export class ChatMessage {
       input.acknowledgedAt,
       input.acknowledgedBy,
       input.pullRequest,
+      input.taskEnding ?? null,
     );
   }
 
   get unacknowledged(): boolean {
     return (
-      (this.kind === 'message' || this.kind === 'happened') &&
+      (this.kind === 'message' ||
+        this.kind === 'happened' ||
+        this.kind === 'task-ended') &&
       this.acknowledgedAt === null
+    );
+  }
+
+  // Whether it needs a run now. The end of a task is only read by the next run.
+  get waitsForRun(): boolean {
+    return this.unacknowledged && this.kind !== 'task-ended';
+  }
+
+  // A person does not need to be told what they said or did themself.
+  isNewsTo(person: UserId): boolean {
+    return (
+      this.kind !== 'message' && !(this.taskEnding?.by?.equals(person) ?? false)
     );
   }
 
@@ -342,6 +400,7 @@ export class ChatMessage {
         ? part.acknowledgedBy
         : this.acknowledgedBy,
       this.pullRequest,
+      this.taskEnding,
     );
   }
 }

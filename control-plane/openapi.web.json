@@ -15512,6 +15512,56 @@
           "stationCount"
         ]
       },
+      "ChatTaskEndingResponseDto": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13"
+          },
+          "title": {
+            "type": "string",
+            "example": "Retries back off exponentially"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "deleted"
+            ],
+            "example": "completed"
+          },
+          "pullRequests": {
+            "example": [
+              "https://github.com/acme/web/pull/7"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the task said when it failed"
+          },
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "Build",
+            "description": "The station where the task failed"
+          }
+        },
+        "required": [
+          "taskId",
+          "title",
+          "state",
+          "pullRequests",
+          "reason",
+          "station"
+        ]
+      },
       "ChatMessageResponseDto": {
         "type": "object",
         "properties": {
@@ -15526,10 +15576,11 @@
               "proposed",
               "opened",
               "happened",
-              "failed"
+              "failed",
+              "task-ended"
             ],
             "example": "message",
-            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body."
+            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, or failed run. A failed message holds the reason the run gave in its body."
           },
           "body": {
             "type": "string",
@@ -15589,6 +15640,16 @@
                 "$ref": "#/components/schemas/ChatPullRequestResponseDto"
               }
             ]
+          },
+          "taskEnding": {
+            "nullable": true,
+            "description": "How a task that this chat proposed ended, on a task-ended message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatTaskEndingResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -15602,7 +15663,8 @@
           "attachments",
           "traces",
           "proposal",
-          "pullRequest"
+          "pullRequest",
+          "taskEnding"
         ]
       },
       "ChatResponseDto": {

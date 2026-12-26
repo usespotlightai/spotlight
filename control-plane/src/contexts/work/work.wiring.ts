@@ -325,6 +325,7 @@ import { RetireTaskSandbox } from '@work/application/events/handlers/retire-task
 import { TakeUpAnsweredRun } from '@work/application/events/handlers/take-up-answered-run.handler';
 import { TaskProposalInbox } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
+import { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
 import { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
 import { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import { WelcomeTeam } from '@work/application/events/handlers/welcome-team.handler';
@@ -2606,6 +2607,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             clock,
           ),
           chatsOfTasks: new TellChatOfTask(chats, chatDispatch, transaction),
+          chatsOfTaskEndings: new TellChatOfTaskEnding(chats, transaction),
           hostOutages: new TellAdminsOfHostOutages(hostOutages, notices),
           stackedTasks: new RetargetStackedTasks(
             tasks,
@@ -2866,6 +2868,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     TASK_REPOSITORY,
     LineLoader,
     TRANSACTION,
+    CLOCK,
   ]),
 
   ...bindCommandHandler(AnswerConversationCommand, AnswerConversationHandler, [
@@ -3071,7 +3074,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       return [
         new PullRequestToolUse(opening, proposer),
         new ChecksToolUse(tasks, checkRuns),
-        new OpenTasksToolUse(lines, openTasks),
+        new OpenTasksToolUse(lines, openTasks, clock),
         new ProposeTaskToolUse(
           new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
           proposer,

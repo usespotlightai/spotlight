@@ -48,6 +48,7 @@ import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
@@ -145,6 +146,21 @@ const toMessage = (
       ? ChatPullRequest.of({
           task: TaskId.of(row.pullRequest.taskId),
           url: PullRequestUrl.of(row.pullRequest.url),
+        })
+      : null,
+    taskEnding: row.taskEnding
+      ? TaskEnding.of({
+          task: TaskId.of(row.taskEnding.taskId),
+          title: TaskTitle.of(row.taskEnding.title),
+          state: row.taskEnding.state,
+          pullRequests: row.taskEnding.pullRequests.map((each) =>
+            PullRequestUrl.of(each),
+          ),
+          reason: row.taskEnding.reason,
+          station: nonEmpty(row.taskEnding.station)
+            ? StationName.of(row.taskEnding.station)
+            : null,
+          by: nonEmpty(row.taskEnding.by) ? UserId.of(row.taskEnding.by) : null,
         })
       : null,
     acknowledgedAt: row.acknowledgedAt,
@@ -457,6 +473,19 @@ export class DrizzleChatRepository implements ChatRepository {
             ? {
                 taskId: message.pullRequest.task.value,
                 url: message.pullRequest.url.value,
+              }
+            : null,
+          taskEnding: message.taskEnding
+            ? {
+                taskId: message.taskEnding.task.value,
+                title: message.taskEnding.title.value,
+                state: message.taskEnding.state,
+                pullRequests: message.taskEnding.pullRequests.map(
+                  (each) => each.value,
+                ),
+                reason: message.taskEnding.reason,
+                station: message.taskEnding.station?.value ?? null,
+                by: message.taskEnding.by?.value ?? null,
               }
             : null,
           acknowledgedAt: message.acknowledgedAt,

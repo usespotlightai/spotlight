@@ -1,0 +1,166 @@
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
+import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
+import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import {
+  lineMapOf,
+  routesOf,
+  stationOf,
+} from '@work/domain/value-objects/line-map.fake-spec';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-12-27T09:00:00.000Z');
+const LATER = new Date('2026-12-27T10:00:00.000Z');
+const BUILD = StationId.of('station_build');
+const RUN = RunId.of('run_1');
+const URL = PullRequestUrl.of('https://github.com/acme/web/pull/7');
+
+const LINE = lineMapOf({
+  id: LineId.of('line_1'),
+  workspaceId: WorkspaceId.of('ws_1'),
+  teamId: TeamId.of('team_1'),
+  key: LineKey.of('delivery'),
+  name: LineName.of('Delivery'),
+  stations: [
+    stationOf({
+      id: StationId.of('station_backlog'),
+      key: StationKey.of('backlog'),
+      name: StationName.of('Backlog'),
+      position: 0,
+      kind: 'backlog',
+    }),
+    stationOf({
+      id: BUILD,
+      key: StationKey.of('build'),
+      name: StationName.of('Build'),
+      position: 1,
+      harness: HarnessId.of('dev'),
+      routes: routesOf({ stations: [], ends: true }),
+    }),
+    stationOf({
+      id: StationId.of('station_completed'),
+      key: StationKey.of('completed'),
+      name: StationName.of('Completed'),
+      position: 2,
+      kind: 'completed',
+    }),
+  ],
+});
+
+const IN_CHAT = ProposalOrigin.inChat({
+  chatId: ChatId.of('chat_1'),
+  position: MessagePosition.of(1),
+});
+
+const task = (proposedIn: ProposalOrigin | null = IN_CHAT) =>
+  Task.add({
+    line: LINE,
+    at: BUILD,
+    title: TaskTitle.of('Back off'),
+    rank: TaskRank.of('i'),
+    createdBy: UserId.of('user_1'),
+    proposedIn,
+    now: NOW,
+    newId: () => 'task_1',
+  });
+
+const note = (body: string) => ({
+  line: LINE,
+  body: TaskNoteBody.of(body),
+  at: LATER,
+  voice: Voice.world(),
+});
+
+const reported = (from: Task) =>
+  from
+    .pullEvents()
+    .filter(
+      (each): each is TaskEndingReported => each instanceof TaskEndingReported,
+    );
+
+describe('how a task ended, for the chat that proposed it', () => {
+  it('names the task, its pull requests and the chat when the task finishes', () => {
+    const finished = task()
+      .assignRun(RUN, LINE)
+      .recordPullRequest(RUN, URL, NOW, LINE)
+      .finishHere(RUN, LINE, note('Done.'));
+    const [event, ...more] = reported(finished);
+
+    expect(more).toEqual([]);
+    expect(event.chatId.value).toBe('chat_1');
+    expect(event.at).toEqual(LATER);
+    expect(event.ending.state).toBe('completed');
+    expect(event.ending.task.equals(TaskId.of('task_1'))).toBe(true);
+    expect(event.ending.title.value).toBe('Back off');
+    expect(event.ending.pullRequests.map((each) => each.value)).toEqual([
+      URL.value,
+    ]);
+  });
+
+  it('says why the task failed, and says it once while the same failure comes again', () => {
+    const failed = task()
+      .assignRun(RUN, LINE)
+      .failed(
+        TaskFailure.fromRun('timed-out'),
+        note('The run took too long.'),
+        RUN,
+        LINE,
+      );
+
+    expect(reported(failed).map((each) => each.ending.reason)).toEqual([
+      'The run took too long.',
+    ]);
+    expect(
+      reported(
+        failed.failed(
+          TaskFailure.fromRun('timed-out'),
+          note('The run took too long.'),
+          null,
+          LINE,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('says that an open task was deleted, and nothing more of one that finished', () => {
+    expect(
+      reported(task().deleted(LINE, LATER)).map((each) => each.ending.state),
+    ).toEqual(['deleted']);
+
+    const finished = task()
+      .assignRun(RUN, LINE)
+      .finishHere(RUN, LINE, note('Done.'));
+    finished.pullEvents();
+
+    expect(reported(finished.deleted(LINE, LATER))).toEqual([]);
+  });
+
+  it('tells nobody of a task that no chat proposed', () => {
+    const byTask = ProposalOrigin.byTask({
+      taskId: TaskId.of('task_0'),
+      number: 1,
+    });
+
+    expect(reported(task(null).deleted(LINE, LATER))).toEqual([]);
+    expect(reported(task(byTask).deleted(LINE, LATER))).toEqual([]);
+  });
+});

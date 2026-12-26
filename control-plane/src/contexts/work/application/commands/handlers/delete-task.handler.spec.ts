@@ -1,4 +1,5 @@
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -108,6 +109,10 @@ const lines = (teamId = 'team_1', seen = access()) =>
     }),
   );
 
+const CLOCK = partial<ClockPort>({
+  now: () => new Date('2026-08-29T12:00:00.000Z'),
+});
+
 const inOneTransaction = () => {
   const transaction = {
     open: false,
@@ -137,7 +142,7 @@ describe('DeleteTaskHandler', () => {
       seen.push(transaction.open);
     });
 
-    await new DeleteTaskHandler(stored, lines(), transaction).execute(
+    await new DeleteTaskHandler(stored, lines(), transaction, CLOCK).execute(
       new DeleteTaskCommand('team_1', 'task_1', 'user_1'),
     );
 
@@ -147,9 +152,12 @@ describe('DeleteTaskHandler', () => {
   it('takes the task away', async () => {
     const stored = tasks();
 
-    await new DeleteTaskHandler(stored, lines(), inOneTransaction()).execute(
-      new DeleteTaskCommand('team_1', 'task_1', 'user_1'),
-    );
+    await new DeleteTaskHandler(
+      stored,
+      lines(),
+      inOneTransaction(),
+      CLOCK,
+    ).execute(new DeleteTaskCommand('team_1', 'task_1', 'user_1'));
 
     expect(stored.remove.mock.calls[0]?.[0].id).toEqual(TaskId.of('task_1'));
   });
@@ -157,9 +165,12 @@ describe('DeleteTaskHandler', () => {
   it('says the task was deleted, so what others store of it can go too', async () => {
     const stored = tasks();
 
-    await new DeleteTaskHandler(stored, lines(), inOneTransaction()).execute(
-      new DeleteTaskCommand('team_1', 'task_1', 'user_1'),
-    );
+    await new DeleteTaskHandler(
+      stored,
+      lines(),
+      inOneTransaction(),
+      CLOCK,
+    ).execute(new DeleteTaskCommand('team_1', 'task_1', 'user_1'));
 
     const removed = stored.remove.mock.calls[0]?.[0];
     expect(removed.pullEvents().map((each) => each.kind)).toContain(
@@ -169,16 +180,19 @@ describe('DeleteTaskHandler', () => {
 
   it('rejects a task that is not there', async () => {
     await expect(
-      new DeleteTaskHandler(tasks(null), lines(), inOneTransaction()).execute(
-        new DeleteTaskCommand('team_1', 'task_missing', 'user_1'),
-      ),
+      new DeleteTaskHandler(
+        tasks(null),
+        lines(),
+        inOneTransaction(),
+        CLOCK,
+      ).execute(new DeleteTaskCommand('team_1', 'task_missing', 'user_1')),
     ).rejects.toThrow(ApplicationError);
   });
 
   it('leaves nothing behind when there was nothing to take', async () => {
     const stored = tasks(null);
 
-    await new DeleteTaskHandler(stored, lines(), inOneTransaction())
+    await new DeleteTaskHandler(stored, lines(), inOneTransaction(), CLOCK)
       .execute(new DeleteTaskCommand('team_1', 'task_missing', 'user_1'))
       .catch(() => undefined);
 
@@ -198,6 +212,7 @@ describe('DeleteTaskHandler', () => {
           }),
         ),
         inOneTransaction(),
+        CLOCK,
       ).execute(new DeleteTaskCommand('team_1', 'task_1', 'user_1')),
     ).rejects.toMatchObject({
       refusal: expect.any(TeamMembershipRequiredError) as unknown,
@@ -213,6 +228,7 @@ describe('DeleteTaskHandler', () => {
         stored,
         lines('team_2'),
         inOneTransaction(),
+        CLOCK,
       ).execute(new DeleteTaskCommand('team_1', 'task_1', 'user_1')),
     ).rejects.toThrow(ApplicationError);
     expect(stored.remove).not.toHaveBeenCalled();

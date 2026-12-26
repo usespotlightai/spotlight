@@ -38,6 +38,7 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   traces: [],
   proposal: null,
   pullRequest: null,
+  taskEnding: null,
   ...over,
 });
 
@@ -614,6 +615,7 @@ describe('decidedIn', () => {
         state: 'open',
       }),
       pullRequest: null,
+      taskEnding: null,
     });
     const chat = partial<Chat>({ messages: [message({}), proposed] });
 
