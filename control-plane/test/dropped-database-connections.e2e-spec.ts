@@ -48,9 +48,17 @@ const terminateConnectionsOf = async (app: INestApplication): Promise<void> => {
       );
       return sleeping.rowCount !== null && sleeping.rowCount > 0;
     });
-    await admin.query(
-      'select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()',
+    const terminated = await admin.query<{ pid: number }>(
+      'select pid, pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()',
     );
+    // Each process ends a moment after its signal. Until then a query can still reach it, also through an idle connection that the pooler keeps and the app does not see.
+    await eventually(async () => {
+      const left = await admin.query(
+        'select 1 from pg_stat_activity where pid = any($1)',
+        [terminated.rows.map(({ pid }) => pid)],
+      );
+      return left.rowCount === 0;
+    });
   } finally {
     await admin.end();
   }
@@ -186,6 +194,18 @@ describe('a dropped database connection', () => {
   it('serves the next request on a new connection, and is ready again', async () => {
     expect(await workspaceCreated()).toEqual(expect.any(String));
     await served(app).get('/api/health/ready').expect(200);
+  });
+
+  it('keeps no dropped connection: as many queries at once as the pool holds all succeed', async () => {
+    const { DATABASE_POOL_MAX } = app.get<Env>(ENV);
+
+    await expect(
+      Promise.all(
+        Array.from({ length: DATABASE_POOL_MAX }, () =>
+          db.execute(sql`select pg_sleep(0.05)`),
+        ),
+      ),
+    ).resolves.toHaveLength(DATABASE_POOL_MAX);
   });
 
   it('delivers the events recorded after the drop: the outbox worker resumes', async () => {
