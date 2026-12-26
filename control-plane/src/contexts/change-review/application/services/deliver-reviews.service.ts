@@ -298,6 +298,10 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
     if (review.state !== 'submitted') {
       return;
     }
+    // It may be on GitHub, so it is not discarded either, whatever its author deleted since.
+    if (delivery.sendingSince) {
+      throw new DeliveryFailed('not-recorded');
+    }
 
     const comments = await Promise.all(
       review.comments.map((id) => this.comments.find(id)),
