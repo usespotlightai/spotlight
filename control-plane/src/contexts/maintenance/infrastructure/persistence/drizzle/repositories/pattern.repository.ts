@@ -248,14 +248,29 @@ export class DrizzlePatternRepository implements PatternRepository {
     lineId: LineId,
     unloadable: UnloadablePatterns = 'fail',
   ): Promise<Pattern[]> {
-    const rows = await this.context.db
+    return this.withMembers(await this.rowsLocked([lineId]), unloadable);
+  }
+
+  async lockLines(lineIds: readonly LineId[]): Promise<void> {
+    await this.rowsLocked(lineIds);
+  }
+
+  // The lines before their patterns: a pattern that is added meanwhile has no row to lock yet.
+  private async rowsLocked(lineIds: readonly LineId[]): Promise<Row[]> {
+    const ids = [...new Set(lineIds.map((each) => each.value))].sort();
+
+    for (const id of ids) {
+      await this.context.db.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`line-patterns:${id}`}, 0))`,
+      );
+    }
+
+    return this.context.db
       .select()
       .from(pattern)
-      .where(eq(pattern.lineId, lineId.value))
+      .where(inArray(pattern.lineId, ids))
       .orderBy(pattern.id)
       .for('update');
-
-    return this.withMembers(rows, unloadable);
   }
 
   async lock(ids: readonly PatternId[]): Promise<void> {

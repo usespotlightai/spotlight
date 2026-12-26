@@ -16,10 +16,13 @@ export type UnloadablePatterns = 'fail' | 'skip';
 export interface PatternRepository {
   find(id: PatternId): Promise<Pattern | null>;
   ofLine(lineId: LineId, unloadable?: UnloadablePatterns): Promise<Pattern[]>;
+  // Locked until the transaction ends, and the line with them, so that whoever adds a pattern after this sees those added before.
   ofLineLocked(
     lineId: LineId,
     unloadable?: UnloadablePatterns,
   ): Promise<Pattern[]>;
+  // Locks the lines and all their patterns at once, as ofLineLocked does for one: for whoever changes the patterns of several.
+  lockLines(lineIds: readonly LineId[]): Promise<void>;
   // Locks them until the transaction ends, in the order ofLineLocked takes: whoever saves several patterns at once locks them first, so that no two wait for each other.
   lock(ids: readonly PatternId[]): Promise<void>;
   withKey(
