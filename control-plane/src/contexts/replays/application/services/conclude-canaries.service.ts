@@ -2,6 +2,11 @@ import type { CanaryNoticesPort } from '@replays/application/ports/canary-notice
 import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import type { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
+import {
+  type PullRequestStanding,
+  standingOf,
+  UNKNOWN_STANDING,
+} from '@replays/application/services/pull-request-standing';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type {
@@ -157,6 +162,9 @@ const mediumPoints = (canary: Canary): readonly string[] =>
       ]
     : [];
 
+const NEWER_COMMIT =
+  'The pull request has a newer commit that the canary did not run: merge it only if you trust that commit.';
+
 export interface ApprovedReview {
   readonly workspaceId: WorkspaceId;
   readonly pullRequest: PullRequestUrl;
@@ -247,20 +255,38 @@ export class ConcludeCanaries {
       case 'passed': {
         const merges =
           canary.plan.onPass === 'merge' && canary.confidence !== 'medium';
-        const onHost = merges ? await this.onHost(canary, loaded) : 'not-asked';
-        // Checked last before the merge, and before any advice to merge: the pass is worth what the live config it was compared with still is. One that cannot be read fails, and the event is delivered again.
-        const { move, pullRequest } =
-          onHost === 'merged' || onHost === 'closed'
-            ? { move: null, pullRequest: loaded }
-            : await this.liveMove(canary, loaded);
+        const look = await this.look(canary, loaded);
         // GitHub can have it closed before Spotlight hears of it.
-        const open = pullRequest.current === 'opened' && onHost !== 'closed';
+        const settled = look.state === 'merged' || look.state === 'closed';
+        // Checked last before the merge, and before any advice to merge: the pass is worth what the live config it was compared with still is. One that cannot be read fails, and the event is delivered again.
+        const { move, pullRequest } = settled
+          ? { move: null, pullRequest: loaded }
+          : await this.liveMove(canary, loaded);
+        const open = pullRequest.current === 'opened' && !settled;
+        const newer = open && look.newest === 'other' ? [NEWER_COMMIT] : [];
 
         if (move) {
           await notify(movedHeadline(move, merges), [
             ...movedPoints(move),
+            ...(move === 'pending' ? newer : []),
             ...mediumPoints(canary),
           ]);
+          return;
+        }
+
+        const tries = merges && open && look.state === 'open';
+        const { state, newest } = tries
+          ? await this.merged(canary, pullRequest)
+          : look;
+
+        if (state === 'merged' && newest === 'other') {
+          await notify(
+            'The canary passed, but its config pull request was merged with a commit the canary did not run',
+            [
+              'Somebody pushed to it before it merged. Look at what that commit changes: nothing compared it with live.',
+              ...mediumPoints(canary),
+            ],
+          );
           return;
         }
 
@@ -269,17 +295,31 @@ export class ConcludeCanaries {
             open
               ? 'The canary passed at medium confidence: the pattern went down, so consider merging the config pull request'
               : 'The canary passed at medium confidence',
-            mediumPoints(canary),
+            [...mediumPoints(canary), ...newer],
           );
           return;
         }
 
-        const merge =
-          onHost === 'open' && open
-            ? await this.merged(canary, pullRequest)
-            : onHost;
+        if (merges && state === 'merged' && newest === 'known') {
+          await notify(
+            'The canary passed and Spotlight merged the config pull request',
+          );
+          return;
+        }
 
-        if (merge === 'refused' && open) {
+        if (tries && state === 'unknown') {
+          await notify(
+            'The canary passed, but Spotlight could not tell whether GitHub merged the config pull request: look there first',
+            [
+              'GitHub answered neither the merge nor the question what became of it. If the pull request is still open, merge or close it by hand.',
+            ],
+          );
+          return;
+        }
+
+        const left = open && state !== 'merged' && state !== 'closed';
+
+        if (merges && left) {
           await notify(
             'The canary passed, but Spotlight could not merge the config pull request',
             [
@@ -290,11 +330,10 @@ export class ConcludeCanaries {
         }
 
         await notify(
-          merge === 'merged'
-            ? 'The canary passed and Spotlight merged the config pull request'
-            : open && merge !== 'closed'
-              ? 'The canary passed: merge the config pull request'
-              : 'The canary passed',
+          left
+            ? 'The canary passed: merge the config pull request'
+            : 'The canary passed',
+          left ? newer : [],
         );
         return;
       }
@@ -414,22 +453,22 @@ export class ConcludeCanaries {
     }
   }
 
-  // How GitHub has the pull request of a passed canary, or refused when that cannot be told or the canary ran no known commit.
-  private async onHost(
+  // Where GitHub has the pull request, and whether it has a commit the canary did not run.
+  private async look(
     canary: Canary,
     pullRequest: ConfigPullRequest,
-  ): Promise<'open' | 'closed' | 'merged' | 'refused'> {
+  ): Promise<PullRequestStanding> {
     const at = pullRequest.hostPullRequest;
 
-    if (!at || canary.commit === null) {
-      return 'refused';
-    }
-
-    try {
-      return (await this.configs.statusOf(pullRequest.workspaceId, at)).state;
-    } catch (error) {
-      return this.unmerged(error, pullRequest);
-    }
+    return at
+      ? standingOf(
+          this.configs,
+          this.logger,
+          pullRequest.workspaceId,
+          at,
+          canary.commit,
+        )
+      : UNKNOWN_STANDING;
   }
 
   // The move is null while its station runs the config the canary was compared with, and for a pull request that is not open for another reason. With it, the pull request as it is by then.
@@ -473,32 +512,24 @@ export class ConcludeCanaries {
   private async merged(
     canary: Canary,
     pullRequest: ConfigPullRequest,
-  ): Promise<'merged' | 'closed' | 'refused'> {
+  ): Promise<PullRequestStanding> {
     const at = pullRequest.hostPullRequest;
 
     if (!at || canary.commit === null) {
-      return 'refused';
+      return { state: 'open', newest: 'unknown' };
     }
 
     try {
       await this.configs.merged(pullRequest.workspaceId, at, canary.commit);
-      return 'merged';
+      return { state: 'merged', newest: 'known' };
     } catch (error) {
-      this.unmerged(error, pullRequest);
+      this.logger.warn(
+        { err: error, pullRequestId: pullRequest.id.value },
+        'A config pull request whose canary passed could not be merged',
+      );
 
-      // Somebody may have merged or closed it first, or GitHub merged it and its answer was lost.
-      const onHost = await this.onHost(canary, pullRequest);
-
-      return onHost === 'open' ? 'refused' : onHost;
+      return this.look(canary, pullRequest);
     }
-  }
-
-  private unmerged(error: unknown, pullRequest: ConfigPullRequest): 'refused' {
-    this.logger.warn(
-      { err: error, pullRequestId: pullRequest.id.value },
-      'A config pull request whose canary passed could not be merged',
-    );
-    return 'refused';
   }
 
   // True when Spotlight closes it now or already did; false when it was no longer open.

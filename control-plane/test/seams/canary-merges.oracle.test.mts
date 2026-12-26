@@ -2,6 +2,7 @@
 //
 //   somebody pushes to the pull request before Spotlight merges it   // → nothing merges
 //   a person merges it, or closes it, just before Spotlight would    // → nobody is told to merge it
+//   somebody pushes to it and merges it just before Spotlight would   // → the person hears that an untested commit merged
 //   GitHub merges it, and its answer is lost                         // → the person is not told that it could not be merged
 import {
   canaryOf,
@@ -45,8 +46,8 @@ const WHAT = [
 
 type What = (typeof WHAT)[number];
 
-// One more than Spotlight takes when nothing breaks.
-const STEPS = 9;
+// Spotlight takes up to six calls, and all of them again once it broke off at the last.
+const STEPS = 12;
 
 interface Happening {
   readonly what: What;
@@ -74,25 +75,10 @@ const HISTORIES: readonly History[] = [
     HAPPENINGS.slice(at + 1).map((second) => [first, second]),
   ),
 ].flatMap((happenings) => [
-  ...[true, false].map((heard) => ({
-    onPass: 'merge' as const,
-    confidence: 'high' as const,
-    happenings,
-    heard,
-  })),
-  ...(happenings.length < 2
-    ? (
-        [
-          ['suggest', 'high'],
-          ['merge', 'medium'],
-        ] as const
-      ).map(([onPass, confidence]) => ({
-        onPass,
-        confidence,
-        happenings,
-        heard: true,
-      }))
-    : []),
+  { onPass: 'merge', confidence: 'high', happenings, heard: true },
+  { onPass: 'merge', confidence: 'high', happenings, heard: false },
+  { onPass: 'suggest', confidence: 'high', happenings, heard: false },
+  { onPass: 'merge', confidence: 'medium', happenings, heard: true },
 ]);
 
 const AT = new Date('2026-12-16T12:00:00Z');
@@ -131,27 +117,38 @@ interface OnGitHub {
   readonly live: typeof OLD_LIVE;
 }
 
+// What Spotlight saw last of the pull request, by itself or on GitHub.
+interface Look {
+  readonly state: OnGitHub['state'];
+  // Null where it did not see the newest commit.
+  readonly ran: boolean | null;
+}
+
 // What a notice asks a person to do, or says that Spotlight did.
 type Told =
   | 'Spotlight merged it'
+  | 'a commit merged that did not run'
   | 'Spotlight could not merge it'
+  | 'Spotlight could not tell'
   | 'merge it'
   | 'decide on it'
-  | 'close it'
   | 'only that it passed';
 
 const toldIn = (headline: string): Told => {
   if (headline.includes('Spotlight merged')) {
     return 'Spotlight merged it';
   }
+  if (headline.includes('merged with a commit')) {
+    return 'a commit merged that did not run';
+  }
+  if (headline.includes('could not tell')) {
+    return 'Spotlight could not tell';
+  }
   if (headline.includes('could not merge')) {
     return 'Spotlight could not merge it';
   }
   if (headline.includes('merge or close')) {
     return 'decide on it';
-  }
-  if (headline.includes('close the config pull request')) {
-    return 'close it';
   }
 
   return /merge the config pull request|consider merging/.test(headline)
@@ -176,9 +173,10 @@ const run = async (
   let refuses = false;
   let losesAnswer = false;
   let step = 0;
-  // Whether it was open when Spotlight last looked, or last tried to merge it.
-  let lookedOpen = true;
-  let refused = false;
+  // Null once GitHub answered neither the merge nor the question after it.
+  let look: Look | null = null;
+  // Whether Spotlight asked GitHub to merge it, since it last took up the end of the canary.
+  let asked = false;
   const merges: string[] = [];
   const told: string[] = [];
 
@@ -190,7 +188,16 @@ const run = async (
     find: async (wanted: ConfigPullRequestId) => {
       const found = await find(wanted);
 
-      lookedOpen = found?.current === 'opened';
+      asked = false;
+      look = {
+        state:
+          found?.current === 'opened'
+            ? 'open'
+            : found?.current === 'merged'
+              ? 'merged'
+              : 'closed',
+        ran: null,
+      };
 
       return found;
     },
@@ -213,7 +220,7 @@ const run = async (
   };
   const happens: Record<What, () => void> = {
     'somebody pushes': () => {
-      now = { ...now, ran: false };
+      now = now.state === 'open' ? { ...now, ran: false } : now;
     },
     'a person merges it': () => {
       endedByPerson('merged');
@@ -268,18 +275,23 @@ const run = async (
     partial<Concluding[2]>({ close: calls }),
     partial<Concluding[3]>({
       statusOf: async () => {
-        // Where GitHub does not answer this either, nobody can know.
-        lookedOpen = true;
+        // Before it asked for the merge, what it heard still stands.
+        look = asked ? null : look;
         await calls();
-        lookedOpen = now.state === 'open';
+        look = { state: now.state, ran: now.ran };
 
-        return { state: now.state, closedAt: null };
+        return {
+          state: now.state,
+          closedAt: null,
+          head: now.ran ? 'commit_1' : 'commit_2',
+        };
       },
       merged: async (_workspace, _at, head) => {
+        asked = true;
+        // A merge that fails may have been refused, or have lost its answer.
+        look = null;
         await calls();
         if (now.state !== 'open' || !now.ran || refuses) {
-          lookedOpen = now.state === 'open';
-          refused = true;
           throw new Error('GitHub refused.');
         }
         merges.push(
@@ -288,28 +300,39 @@ const run = async (
             : `${head}, on another live config`,
         );
         now = { ...now, state: 'merged' };
-        lookedOpen = false;
         if (losesAnswer) {
           throw new Error('No answer came.');
         }
       },
     }),
     {
-      notify: async ({ headline }) => {
+      notify: async ({ headline, points }) => {
         await calls();
 
         const said = toldIn(headline);
+        const warns = points.some((each) =>
+          each.includes('a newer commit that the canary did not run'),
+        );
+        const open = look?.state === 'open';
+        const advises = open && !asked && warns === (look?.ran === false);
         const isTrue: Record<Told, boolean> = {
-          'Spotlight merged it': now.state === 'merged',
-          'Spotlight could not merge it': lookedOpen,
-          'merge it': lookedOpen && !refused,
-          'decide on it': lookedOpen,
-          'close it': lookedOpen,
-          'only that it passed': now.state !== 'open',
+          'Spotlight merged it': now.state === 'merged' && now.ran,
+          'a commit merged that did not run':
+            now.state === 'merged' && !now.ran,
+          'Spotlight could not merge it': open,
+          'Spotlight could not tell': look === null,
+          'merge it': advises,
+          'decide on it': advises,
+          'only that it passed':
+            look !== null &&
+            look.state !== 'open' &&
+            (look.state === 'closed' || look.ran !== false),
         };
 
         told.push(
-          isTrue[said] ? 'the truth' : `${said}, while it is ${now.state}`,
+          isTrue[said]
+            ? 'the truth'
+            : `${said}${warns ? ', with a warning' : ''}, while it is ${now.state}${now.ran ? '' : ' with a newer commit'}`,
         );
       },
     },
@@ -338,18 +361,24 @@ const run = async (
 
   observe('merged', merges);
   observe('told', told);
-  observe('steps past the last one tried', Math.max(0, step - STEPS));
+  // One that broke off twice goes on after the last step at which something happens here.
+  observe(
+    'steps past the last one tried',
+    happenings.filter((each) => each.what === 'Spotlight breaks off').length > 1
+      ? 0
+      : Math.max(0, step - STEPS),
+  );
 };
 
 oracleProperty({
   id: 'canary-merges',
   law: {
     statement:
-      'After a canary passed, Spotlight merges only the commit that the canary ran, at most once, only where the line lets it and the pass is at high confidence, and only on the live config that the canary was compared with. The person is told once what became of the pull request, and it is true as of the last look at it: nobody is asked to merge one by hand that is merged or closed already, also when a call to GitHub or a server broke off on the way.',
+      'After a canary passed, Spotlight merges only the commit that the canary ran, at most once, only where the line lets it and the pass is at high confidence, and only on the live config that the canary was compared with. The person is told once what became of the pull request, and it is true as of the last look at it. Spotlight is said to have merged it only if what merged is the commit that the canary ran; where another one merged, the person hears so. Nobody is asked to merge one that is merged or closed already, and whoever is asked hears of a newer commit that the canary did not run. All this also holds when a call to GitHub or a server broke off on the way.',
     authority:
       "conclude-canaries.service.ts: 'Only the commit the canary ran merges: a push after the approval stops it.', 'Checked last before the merge, and before any advice to merge: the pass is worth what the live config it was compared with still is.' and 'GitHub can have it closed before Spotlight hears of it.' conclude-canaries.service.spec.ts: 'advises no merge of a pull request that a person closed, also when GitHub cannot be reached'.",
     limits:
-      'One pull request, one pass, and up to two things that happen meanwhile, each just before one call of a port. A change in the last moment, between the check of the live config and the merge on GitHub, is not seen. Where a line only suggests the merge, or the confidence is medium, GitHub is not asked: Spotlight goes by what it heard, and does not see a newer commit. One that a person merged a moment before Spotlight is told as merged by Spotlight, as the two cannot be told apart. Where GitHub answers neither the merge nor the question after it, the person is told that it could not be merged. The live change is to a field that the pull request leaves alone. A removal of an unused skill, which merges without a canary, is not here.',
+      'One pull request, one pass, and up to two things that happen meanwhile, each just before one call of a port; what follows a second break-off is not disturbed any more. A change in the last moment, between the check of the live config and the merge on GitHub, is not seen. Where GitHub does not say how the pull request stands, Spotlight goes by what it heard, and warns of no newer commit; that it could not merge is then said without a try. One that a person merged a moment before Spotlight, with the commit that the canary ran, is told as merged by Spotlight, as the two cannot be told apart. The live change is to a field that the pull request leaves alone. A removal of an unused skill, which merges without a canary, is not here.',
   },
   owns: [
     'src/contexts/replays/application/services/conclude-canaries.service.ts#ConcludeCanaries.ended',
@@ -381,6 +410,12 @@ oracleProperty({
         seen(observations, 'told'),
         ['the truth'],
       ) ??
+      differs(
+        'steps past the last one tried',
+        'every step has something happen before it',
+        seen(observations, 'steps past the last one tried'),
+        0,
+      ) ??
       pass
     );
   },
@@ -402,6 +437,12 @@ oracleProperty({
       law: 'a person is told once, and the truth',
       history: { enumerated: 1 },
       corrupt: saying('told', []),
+    },
+    {
+      name: 'it takes more steps than were tried',
+      law: 'every step has something happen before it',
+      history: { enumerated: 1 },
+      corrupt: saying('steps past the last one tried', 1),
     },
   ],
 });
