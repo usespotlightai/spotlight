@@ -3,6 +3,7 @@ import { CircleDashed, Layers, TriangleAlert } from 'lucide-react';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useElapsed } from '@/hooks/useElapsed';
 import type { ChangeStack } from '@/lib/change-stack';
 import { t } from '@/lib/i18n';
 
@@ -15,6 +16,38 @@ type ChangeStackNoticeProps = {
   stack: ChangeStack | null;
   back: StackNoticeBack | null;
 };
+
+const LONGER_THAN_USUAL_MS = 30 * 60_000;
+
+function StackGenerating({ stack }: { stack: ChangeStack }) {
+  const { awaitingDraftSince } = stack;
+  // An old server does not send it.
+  const since =
+    typeof awaitingDraftSince === 'string'
+      ? Date.parse(awaitingDraftSince)
+      : null;
+  const elapsed = useElapsed(`${stack.id} ${since}`, since);
+  const hunks = stack.files.reduce(
+    (total, file) => total + file.hunks.length,
+    0,
+  );
+
+  return (
+    <Notice>
+      <EmptyState
+        icon={CircleDashed}
+        title={t('changes.changeStackNotice.generatingTitle')}
+      >
+        {since !== null && elapsed >= LONGER_THAN_USUAL_MS
+          ? t('changes.changeStackNotice.takesLonger')
+          : t('changes.changeStackNotice.generatingDescription', {
+              hunks: t('changes.hunks.count', { count: hunks }),
+              files: t('changes.files.count', { count: stack.files.length }),
+            })}
+      </EmptyState>
+    </Notice>
+  );
+}
 
 export function ChangeStackNotice({
   stack,
@@ -40,24 +73,7 @@ export function ChangeStackNotice({
   }
 
   if (stack?.state === 'generating') {
-    const hunks = stack.files.reduce(
-      (total, file) => total + file.hunks.length,
-      0,
-    );
-
-    return (
-      <Notice>
-        <EmptyState
-          icon={CircleDashed}
-          title={t('changes.changeStackNotice.generatingTitle')}
-        >
-          {t('changes.changeStackNotice.generatingDescription', {
-            hunks: t('changes.hunks.count', { count: hunks }),
-            files: t('changes.files.count', { count: stack.files.length }),
-          })}
-        </EmptyState>
-      </Notice>
-    );
+    return <StackGenerating stack={stack} />;
   }
 
   if (stack?.state === 'failed') {

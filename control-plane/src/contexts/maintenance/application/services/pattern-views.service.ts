@@ -431,7 +431,7 @@ export class PatternViews {
     );
   }
 
-  async detail(pattern: Pattern): Promise<PatternDetailDto> {
+  async detail(pattern: Pattern, mayFile: boolean): Promise<PatternDetailDto> {
     const now = this.clock.now();
     const { evidence } = pattern;
     const onLine = await this.patterns.ofLine(pattern.lineId, 'skip');
@@ -446,6 +446,7 @@ export class PatternViews {
       },
       onLine,
       now,
+      mayFile,
     );
 
     const fixLandedAgain = await this.fixLandedAgainOf(pattern);

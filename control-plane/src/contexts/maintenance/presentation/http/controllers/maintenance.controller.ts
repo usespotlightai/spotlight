@@ -63,6 +63,7 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiExtraModels,
+  ApiForbiddenResponse,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -298,6 +299,10 @@ export class MaintenanceController {
   @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
   @ApiBadRequestResponse({
     description: 'A title, description or station that is not text',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is neither a member of the team nor an admin of its workspace',
   })
   @ApiConflictResponse({
     description:

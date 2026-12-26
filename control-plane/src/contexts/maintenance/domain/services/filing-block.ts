@@ -6,6 +6,7 @@ import {
 } from '@maintenance/domain/services/pattern-links';
 
 export const FILING_BLOCKS = [
+  'may-not-file',
   'not-waiting',
   'search-asked',
   'search-refused',
@@ -25,7 +26,12 @@ export const filingBlockOf = (
   line: FilingLine,
   onLine: readonly Pattern[],
   now: Date,
+  mayFile: boolean,
 ): FilingBlock | null => {
+  if (!mayFile) {
+    return 'may-not-file';
+  }
+
   const own = pattern.filingBlock(now);
 
   if (own !== null) {

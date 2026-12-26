@@ -21,6 +21,7 @@ const handling = (line: { team: string; workspace: string } | null) => {
   const swept: string[] = [];
   const handler = new SweepLineUsageHandler(
     new MaintenanceAccess({
+      maySpend: async () => false,
       viewerOf: async (team, viewer) =>
         viewer.value === 'user_1' && ['team_1', 'team_2'].includes(team.value)
           ? { workspaceId: WorkspaceId.of('ws_1'), by: UserId.of('user_1') }

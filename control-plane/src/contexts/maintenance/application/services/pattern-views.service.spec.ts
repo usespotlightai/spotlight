@@ -178,7 +178,7 @@ describe('the views of usage patterns', () => {
       exampleOf('task_gone'),
     ]);
     const { views, taskNames } = viewsOf([pattern]);
-    const detail = await views.detail(pattern);
+    const detail = await views.detail(pattern, true);
 
     expect(detail.source).toBe('usage');
     expect(
