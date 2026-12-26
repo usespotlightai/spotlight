@@ -214,6 +214,7 @@ describe('setHealthOf', () => {
       pending: 0,
       agreement: 0.75,
       unstable: true,
+      unread: false,
     });
     expect(
       setHealthOf([calibration.outcome()], [SCORED], FINGERPRINT, MIN_GAIN)
@@ -223,6 +224,36 @@ describe('setHealthOf', () => {
       pending: 12,
       agreement: null,
       unstable: false,
+      unread: false,
+    });
+  });
+
+  it('says the judge could not be read once every second judging is back without a verdict, as when the team’s judge changed', () => {
+    const calibration = calibrated(() => true);
+    const healthWhen = (failed: number) =>
+      setHealthOf(
+        [
+          calibration.entries
+            .slice(0, failed)
+            .reduce(
+              (built, { run }) =>
+                built.recordRejudgingFailure(present(run), 'judge-changed'),
+              calibration,
+            )
+            .outcome(),
+        ],
+        [SCORED],
+        FINGERPRINT,
+        MIN_GAIN,
+      ).judge;
+
+    expect(healthWhen(11)).toMatchObject({ pending: 1, unread: false });
+    expect(healthWhen(12)).toMatchObject({
+      compared: 0,
+      pending: 0,
+      agreement: null,
+      unstable: false,
+      unread: true,
     });
   });
 

@@ -17,7 +17,6 @@
     "openapi*.json",
     ".dependency-cruiser.cjs",
     "docs/context-map.md",
-    "arch/known-violations.md",
     "src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts",
     "dist"
   ],
