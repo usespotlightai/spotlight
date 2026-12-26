@@ -246,6 +246,7 @@ const pushing = (
   return {
     added,
     saved,
+    diffs,
     steps,
     prepare,
     start,
@@ -953,13 +954,28 @@ describe('StackPushes', () => {
   });
 
   it('takes the same push recorded at once by another writer as recorded', async () => {
-    const { pushes, added } = pushing({
+    const { pushes, added, diffs, saved } = pushing({
+      stacks: [stack('stack_run', ofRun('run_1'))],
+      diffs: [waitingDiff('diff_1', 'b')],
+      adding: new PushAlreadyWaitingError(sha('b')),
+    });
+    vi.spyOn(diffs, 'ofTask').mockResolvedValueOnce([]);
+
+    await expect(pushes.pushed(push('b'))).resolves.toBeUndefined();
+    expect(diffs.ofTask).toHaveBeenCalledTimes(2);
+    expect(added).toEqual([]);
+    expect(saved).toEqual([]);
+  });
+
+  it('fails, to hear of the push again, where its commit still counts as waiting at the last look', async () => {
+    const { pushes } = pushing({
       stacks: [stack('stack_run', ofRun('run_1'))],
       adding: new PushAlreadyWaitingError(sha('b')),
     });
 
-    await expect(pushes.pushed(push('b'))).resolves.toBeUndefined();
-    expect(added).toEqual([]);
+    await expect(pushes.pushed(push('b'))).rejects.toThrow(
+      PushAlreadyWaitingError,
+    );
   });
 
   it('lets any other failure to record the push through', async () => {

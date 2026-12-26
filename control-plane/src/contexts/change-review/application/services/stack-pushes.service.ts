@@ -124,15 +124,12 @@ export class StackPushes {
         await this.taken(id, task, pullRequest, made);
         return;
       } catch (error) {
-        const waiting = error instanceof PushAlreadyWaitingError;
+        const changedMeanwhile =
+          error instanceof PushAlreadyWaitingError ||
+          error instanceof PushDiffVersionConflictError;
 
-        if (!waiting && !(error instanceof PushDiffVersionConflictError)) {
-          throw error;
-        }
-        if (attempt >= ATTEMPTS) {
-          if (waiting) {
-            return;
-          }
+        // Past the last attempt it throws, so that the push is delivered again and not lost.
+        if (!changedMeanwhile || attempt >= ATTEMPTS) {
           throw error;
         }
       }

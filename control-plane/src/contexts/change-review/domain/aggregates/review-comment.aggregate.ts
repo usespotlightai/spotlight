@@ -26,6 +26,12 @@ const MAX_REVIEW_COMMENT = 65_000;
 
 const MAX_PENDING_OWN_EDITS = 5;
 
+// Stands last among the pending edits for words that GitHub never took. No comment can say it, as each is trimmed, so it is never taken for an edit on GitHub.
+const NEVER_SENT = ' ';
+
+const sentOnly = (edits: readonly string[]): readonly string[] =>
+  edits.filter((each) => each !== NEVER_SENT);
+
 // What happened on GitHub to a comment there.
 export type GitHubAction = 'created' | 'edited' | 'deleted';
 
@@ -614,15 +620,22 @@ export class ReviewComment extends EventRecorder {
     return this.with({
       stage: this.withCopyEditPending(this.editPending && this.body !== body),
       pendingOwnEdits: [
-        ...this.pendingOwnEdits.filter((each) => each !== body),
+        ...sentOnly(this.pendingOwnEdits).filter((each) => each !== body),
         body,
       ].slice(-MAX_PENDING_OWN_EDITS),
     });
   }
 
+  // The words stay here, also when Spotlight hears later that the ones it sent before them arrived.
   editNotSent(): ReviewComment {
     return this.editPending
-      ? this.with({ stage: this.withCopyEditPending(false) })
+      ? this.with({
+          stage: this.withCopyEditPending(false),
+          pendingOwnEdits: [
+            ...sentOnly(this.pendingOwnEdits),
+            NEVER_SENT,
+          ].slice(-MAX_PENDING_OWN_EDITS),
+        })
       : this;
   }
 
@@ -659,16 +672,19 @@ export class ReviewComment extends EventRecorder {
     if (stale) {
       return this;
     }
-    if (this.editPending || edited === this.body) {
+    if (
+      this.editPending ||
+      (edited === this.body && !this.pendingOwnEdits.includes(NEVER_SENT))
+    ) {
       return heard?.getTime() === this.changedOnGitHubAt?.getTime()
         ? this
         : this.with({ changedOnGitHubAt: heard });
     }
 
     return this.with({
-      body: edited,
-      editedAt: at,
+      ...(edited === this.body ? {} : { body: edited, editedAt: at }),
       changedOnGitHubAt: heard,
+      pendingOwnEdits: sentOnly(this.pendingOwnEdits),
     });
   }
 

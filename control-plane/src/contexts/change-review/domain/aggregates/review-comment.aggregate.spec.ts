@@ -392,6 +392,59 @@ describe('ReviewComment', () => {
     ).toBe('Newer');
   });
 
+  it('leaves an edit on GitHub of the same second as its own that comes back, as nothing tells which came last', () => {
+    const sameSecond = new Date(NOW.getTime() + 60_000);
+    const heard = drafted()
+      .submittedIn(ReviewId.of('review_1'))
+      .postedAs({ id: 42, url: 'https://github.com/c/42' })
+      .edited('Mine', ADA, NOW)
+      .editSent('Mine')
+      .editedOnGitHub('Theirs', NOW, sameSecond)
+      .editedOnGitHub('Mine', NOW, sameSecond);
+
+    expect(heard.body).toBe('Theirs');
+  });
+
+  describe('once GitHub refused an edit for good', () => {
+    const at = (minute: number) => new Date(NOW.getTime() + minute * 60_000);
+    const refused = () =>
+      drafted()
+        .submittedIn(ReviewId.of('review_1'))
+        .postedAs({ id: 42, url: 'https://github.com/c/42' })
+        .editedOnGitHub('Theirs', at(1), at(1))
+        .edited('Mine', ADA, at(2))
+        .editSent('Mine')
+        .edited('Newer', ADA, at(3))
+        .editNotSent();
+
+    it('keeps its words when the edit sent before it comes back', () => {
+      expect(refused().editedOnGitHub('Mine', at(4), at(2)).body).toBe('Newer');
+    });
+
+    it('follows what someone else writes on GitHub later, also the refused words', () => {
+      const sent = refused().edited('Last', ADA, at(4)).editSent('Last');
+
+      expect(refused().editedOnGitHub('Again', at(5), at(5)).body).toBe(
+        'Again',
+      );
+      expect(sent.editedOnGitHub('Newer', at(6), at(6)).body).toBe('Newer');
+    });
+
+    it('says the edit sent before it again, where someone else’s edit replaced the refused words', () => {
+      const replaced = drafted()
+        .submittedIn(ReviewId.of('review_1'))
+        .postedAs({ id: 42, url: 'https://github.com/c/42' })
+        .edited('Mine', ADA, NOW)
+        .editSent('Mine')
+        .edited('Newer', ADA, NOW)
+        .editNotSent()
+        .editedOnGitHub('Theirs', at(3), at(1));
+
+      expect(replaced.body).toBe('Theirs');
+      expect(replaced.editedOnGitHub('Mine', at(4), at(2)).body).toBe('Mine');
+    });
+  });
+
   it('ignores an edit made on GitHub while its own is still pending', () => {
     const pending = drafted()
       .submittedIn(ReviewId.of('review_1'))
