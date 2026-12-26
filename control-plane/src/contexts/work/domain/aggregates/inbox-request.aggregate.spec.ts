@@ -6,6 +6,8 @@ import {
   InboxRequest,
   type InboxRequestVisibility,
 } from '@work/domain/aggregates/inbox-request.aggregate';
+import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
+import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
 import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import { inboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
@@ -131,17 +133,76 @@ describe('InboxRequest', () => {
     const since = new Date(LATER.getTime() + 1);
     const read = created().readBy(ADA, NOW).readBy(BEA, since);
     read.pullEvents();
-    const asked = read.asksAgain(InboxRequestAsks.of(2), since, since);
+    const asked = read.asksAgain(
+      InboxRequestAsks.of(2),
+      since,
+      new Date(since.getTime() + 1),
+    );
 
     expect(asked.unreadBy(ADA)).toBe(true);
     expect(asked.unreadBy(BEA)).toBe(false);
     expect(asked.openedAt).toEqual(since);
     expect(asked.createdAt).toEqual(NOW);
-    expect(asked.pullEvents().map((each) => each.kind)).toEqual([
-      'inbox-request.reopened',
-      'inbox-request.asks-changed',
+    expect(asked.pullEvents()).toEqual([
+      new InboxRequestReopened(
+        asked.id,
+        asked.workspaceId,
+        asked.taskId,
+        since,
+      ),
+      new InboxRequestAsksChanged(asked.id, asked.workspaceId, asked.taskId),
     ]);
     expect(InboxRequest.rehydrate(asked).openedAt).toEqual(since);
+  });
+
+  describe('where another server has another clock', () => {
+    const stored = (request: InboxRequest) => InboxRequest.rehydrate(request);
+    const before = (at: Date) => new Date(at.getTime() - 1_000);
+    const AHEAD = new Date(LATER.getTime() + 1_000);
+
+    it('can be read, closed and opened again by a server that is behind, and loads each time', () => {
+      const read = stored(created().readBy(ADA, before(NOW)));
+      const closed = stored(read.resolve(before(NOW), true));
+      const back = stored(closed.reopen(before(NOW)));
+
+      expect(read.unreadBy(ADA)).toBe(false);
+      expect(closed.resolvedAt).toEqual(NOW);
+      expect(closed.pullEvents()).toEqual([]);
+      expect(back.openedAt).toEqual(NOW);
+      expect(back.unreadBy(ADA)).toBe(true);
+    });
+
+    it('is unread and announced once for a question stamped ahead, whatever comes after it was read', () => {
+      const asks = (request: InboxRequest, count: number) =>
+        stored(
+          request.asksAgain(InboxRequestAsks.of(count), AHEAD, LATER),
+        ).readBy(ADA, LATER);
+      const opened = InboxRequest.create({
+        ...created(),
+        newestAt: AHEAD,
+        now: LATER,
+      });
+
+      for (const read of [
+        // The question came on an item that was read, on none, and on one that was closed.
+        asks(created().readBy(ADA, NOW), 2),
+        stored(opened).readBy(ADA, LATER),
+        asks(created().resolve(NOW, true), 2),
+      ]) {
+        expect(read.openedAt).toEqual(AHEAD);
+        expect(read.unreadBy(ADA)).toBe(false);
+        // Dismissed, restored, and told twice.
+        for (const count of [1, 2, 2]) {
+          const told = read.asksAgain(InboxRequestAsks.of(count), AHEAD, LATER);
+
+          expect(told.unreadBy(ADA)).toBe(false);
+          expect(told.openedAt).toEqual(AHEAD);
+        }
+        const closed = stored(read.resolve(LATER, true));
+
+        expect(closed.asksAgain(read.asks, AHEAD, LATER)).toBe(closed);
+      }
+    });
   });
 
   it('becomes unread for a new question also where another one was decided, so that it asks as many as before', () => {

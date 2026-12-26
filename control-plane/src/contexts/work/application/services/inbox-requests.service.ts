@@ -93,6 +93,7 @@ export class InboxRequests implements InboxRequestsPort {
             form: FORMS[input.form],
             about,
             asks,
+            newestAt: input.newestAt,
             now: this.clock.now(),
           }),
         );

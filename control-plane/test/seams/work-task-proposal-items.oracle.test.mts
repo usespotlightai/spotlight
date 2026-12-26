@@ -43,12 +43,14 @@ const MADE = {
   proposes: 1,
   'proposes in the moment of the change before': 0,
   'proposes, by a clock two minutes behind': -1,
+  'proposes, by a clock two minutes ahead': 3,
 } as const;
 
 const STEPS = [
   'proposes',
   'proposes in the moment of the change before',
   'proposes, by a clock two minutes behind',
+  'proposes, by a clock two minutes ahead',
   'another run proposes',
   'a person dismisses its oldest open one',
   'a person restores what they dismissed last',
@@ -71,6 +73,7 @@ interface Proposal {
 }
 
 interface Item {
+  readonly openedAt: number;
   readonly closed: { readonly at: number; readonly byAPerson: boolean } | null;
   readonly asks: number;
   readonly readAt: number | null;
@@ -91,7 +94,7 @@ oracleProperty({
     authority:
       "task-proposal-inbox.handler.spec.ts: 'asks a person about each open proposal of the run, without blocking it' and 'counts what is open now, not what was open when a late event was raised'. task-proposal-set.aggregate.spec.ts: 'knows when the run made its newest proposal that is still open' and 'goes by the time of the newest proposal, not by their order, as each server has its own clock'. inbox-request.aggregate.spec.ts: 'comes back after a person closed it for a question made since, even where it asks fewer' and 'becomes unread, while open, for whoever read it before the newest question was made'.",
     limits:
-      'One task with two runs, one person, up to five changes a minute apart, each told before the next. No proposal is accepted or replaced. The proposals and the item are kept in memory. A proposal that another server stamped earlier than the close, though it came after, neither opens the item again nor makes it unread.',
+      'One task with two runs, one person, up to five changes a minute apart, each told before the next. No proposal is accepted or replaced. The proposals and the item are kept in memory. A proposal that another server stamped earlier than the close, though it came after, neither opens the item again nor makes it unread. One stamped ahead that comes on an open item nobody read makes it unread once after a read before that time. A server that is behind takes proposals here, but no reads or closes; work-inbox-request-lives has these.',
   },
   owns: [
     'src/contexts/work/application/events/handlers/task-proposal-inbox.handler.ts#TaskProposalInbox.on',
@@ -115,14 +118,20 @@ oracleProperty({
       if (step === 'a person reads the item') {
         item =
           item && !item.closed && item.readAt === null
-            ? { ...item, readAt: minute }
+            ? { ...item, readAt: Math.max(minute, item.openedAt) }
             : item;
         continue;
       }
       if (step === 'a person closes the item') {
         item =
           item && !item.closed
-            ? { ...item, closed: { at: minute, byAPerson: true } }
+            ? {
+                ...item,
+                closed: {
+                  at: Math.max(minute, item.openedAt),
+                  byAPerson: true,
+                },
+              }
             : item;
         continue;
       }
@@ -156,20 +165,31 @@ oracleProperty({
 
       if (open.length === 0) {
         item = item && {
-          asks,
-          readAt,
-          closed: { at: closed?.at ?? minute, byAPerson: false },
+          ...item,
+          closed: {
+            at: closed?.at ?? Math.max(minute, item.openedAt),
+            byAPerson: false,
+          },
         };
       } else if (
         !closed?.byAPerson ||
         open.length > asks ||
         newerThan(closed.at)
       ) {
+        const newest = Math.max(...open.map(({ made }) => made));
+        const opens = !item || closed !== null;
+        const unreadAgain = readAt !== null && newerThan(readAt);
+
         item = {
+          openedAt:
+            !item || closed
+              ? Math.max(minute, newest, closed?.at ?? 0)
+              : unreadAgain
+                ? newest
+                : item.openedAt,
           asks: open.length,
           closed: null,
-          readAt:
-            closed || readAt === null || newerThan(readAt) ? null : readAt,
+          readAt: opens || unreadAgain ? null : readAt,
         };
       }
     }

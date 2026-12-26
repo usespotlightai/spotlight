@@ -27,10 +27,15 @@ const NEWEST = {
   'one of them made since': 0.5,
   'one of them made as the change before': 0,
   'one of them made before the change before': -0.5,
+  'one of them stamped by a clock ahead': 1.5,
 } as const;
 
 type Step =
-  | { readonly kind: 'reads'; readonly by: (typeof PEOPLE)[number] }
+  | {
+      readonly kind: 'reads';
+      readonly by: (typeof PEOPLE)[number];
+      readonly behind?: true;
+    }
   | {
       readonly kind: 'asks again';
       readonly asks: number;
@@ -43,6 +48,8 @@ type Step =
         | 'the asker resolves'
         | 'a person resolves'
         | 'reopens';
+      // Through a server whose clock is two minutes behind.
+      readonly behind?: true;
     };
 
 const STEPS: readonly Step[] = [
@@ -56,6 +63,7 @@ const STEPS: readonly Step[] = [
     [
       'one of them made as the change before',
       'one of them made before the change before',
+      'one of them stamped by a clock ahead',
     ] as const
   ).map((newest): Step => ({ kind: 'asks again', asks: 2, newest })),
   { kind: 'still asks', asks: 2 },
@@ -63,14 +71,21 @@ const STEPS: readonly Step[] = [
   { kind: 'the asker resolves' },
   { kind: 'a person resolves' },
   { kind: 'reopens' },
+  { kind: 'reads', by: 'ada', behind: true },
+  { kind: 'a person resolves', behind: true },
+  { kind: 'reopens', behind: true },
 ];
 
 const HISTORIES = sequences(STEPS, 4);
 
+const isBehind = (step: Step): boolean => 'behind' in step;
+
 const says = (step: Step): string => {
+  const behind = isBehind(step) ? ', through a server behind' : '';
+
   switch (step.kind) {
     case 'reads':
-      return `${step.by} reads it`;
+      return `${step.by} reads it${behind}`;
     case 'asks again':
       return `asks again ${step.asks}, ${step.newest}`;
     case 'still asks':
@@ -79,7 +94,7 @@ const says = (step: Step): string => {
     case 'the asker resolves':
     case 'a person resolves':
     case 'reopens':
-      return step.kind;
+      return `${step.kind}${behind}`;
   }
 };
 
@@ -97,6 +112,10 @@ const newestAfter = (step: Step, index: number, before: number): number => {
   return since === null ? before : index + since;
 };
 
+// What the clock says as a change comes, by the server that takes it.
+const clockOf = (step: Step, index: number): number =>
+  index + 1 - (isBehind(step) ? 2 : 0);
+
 // What the news of one change is, by the names that subscribers know.
 const news = (name: string): string => `inbox-request.${name}`;
 
@@ -111,12 +130,19 @@ const after = (
     was.asks === asks
       ? same
       : { is: { ...was, asks }, news: [news('asks-changed')] };
+  // Nobody reads or closes it before it opened, whatever their server's clock says.
+  const actedAt = Math.max(minute, was.openedAt);
   const closing = (byAPerson: boolean) => ({
-    is: { ...was, closed: { at: minute, byAPerson } },
+    is: { ...was, closed: { at: actedAt, byAPerson } },
     news: [news('resolved')],
   });
-  const opening = (asks: number) => ({
-    is: { openedAt: minute, closed: null, asks, reads: [] },
+  const opening = (asks: number, from = minute) => ({
+    is: {
+      openedAt: Math.max(from, was.closed?.at ?? 0),
+      closed: null,
+      asks,
+      reads: [],
+    },
     news: [
       news('reopened'),
       ...(asks === was.asks ? [] : [news('asks-changed')]),
@@ -141,7 +167,7 @@ const after = (
         : {
             is: {
               ...was,
-              reads: [...was.reads, { by: step.by, at: minute }],
+              reads: [...was.reads, { by: step.by, at: actedAt }],
             },
             news: [news('marked-read')],
           };
@@ -156,7 +182,7 @@ const after = (
         newestAt <= was.closed.at &&
         step.asks <= was.asks
         ? same
-        : opening(step.asks);
+        : opening(step.asks, Math.max(minute, newestAt));
     case 'settles':
       if (!was.closed) {
         return closing(false);
@@ -243,11 +269,11 @@ oracleProperty({
   id: 'work-inbox-request-lives',
   law: {
     statement:
-      'An inbox request opens unread, asking one question. While it is open, each person reads it for themselves, and its asker can change how many questions it asks, which alone makes it unread for nobody. Asked again with a question that was made after some people read it, it is unread for these people again, and counts as opened when that question was made; whoever read it since, or in the same moment, has read it. Closed, it is unread for nobody. Asked again, it opens again, unread, except where a person closed it, it asks no more questions than when they did, and none was made since. Once its asker says that nothing is left to ask, what a person closed counts as closed by the asker, so the next question opens it. A change that changes nothing keeps the same request and tells nobody. Each other change tells its subscribers once, but an opening that closes before it was told is never told.',
+      'An inbox request opens unread, asking one question. While it is open, each person reads it for themselves, and its asker can change how many questions it asks, which alone makes it unread for nobody. Asked again with a question that was made after some people read it, it is unread for these people again, and counts as opened when that question was made; whoever read it since, or in the same moment, has read it. No read, close or opening counts as earlier than what it follows, whatever the clock of its server says. Closed, it is unread for nobody. Asked again, it opens again, unread, except where a person closed it, it asks no more questions than when they did, and none was made since. Once its asker says that nothing is left to ask, what a person closed counts as closed by the asker, so the next question opens it. A change that changes nothing keeps the same request and tells nobody. Each other change tells its subscribers once, but an opening that closes before it was told is never told.',
     authority:
-      "inbox-request.aggregate.spec.ts: 'asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', 'comes back after a person closed it for a question made since, even where it asks fewer', 'becomes unread, while open, for whoever read it before the newest question was made', 'becomes unread for a new question also where another one was decided, so that it asks as many as before', 'stays read where no question is newer than the read, however many it asks', 'counts as opened when it was where nobody read it, so that it is not announced again', 'settles: resolves while open, and forgets a person’s resolve once nothing is left to ask', 'is read by each person for themselves, once', 'reopens unread once resolved, opened again but created when it was, and leaves an open inbox request as it is' and 'records nothing of a reopening resolved before it was published'.",
+      "inbox-request.aggregate.spec.ts: 'asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', 'comes back after a person closed it for a question made since, even where it asks fewer', 'becomes unread, while open, for whoever read it before the newest question was made', 'becomes unread for a new question also where another one was decided, so that it asks as many as before', 'is unread and announced once for a question stamped ahead, whatever comes after it was read', 'can be read, closed and opened again by a server that is behind, and loads each time', 'stays read where no question is newer than the read, however many it asks', 'counts as opened when it was where nobody read it, so that it is not announced again', 'settles: resolves while open, and forgets a person’s resolve once nothing is left to ask', 'is read by each person for themselves, once', 'reopens unread once resolved, opened again but created when it was, and leaves an open inbox request as it is' and 'records nothing of a reopening resolved before it was published'.",
     limits:
-      'One request, two people, up to four changes, a minute apart, with a clock that never goes back. A question can be made half a minute before or after the change before, or with it. What a stored request may not be is checked by the unit tests; here each request that these changes make can be stored and read back.',
+      'One request, two people, up to four changes, a minute apart. A question can be made half a minute before or after the change before, or with it, or be stamped half a minute ahead. One server is two minutes behind; it takes reads, closes and openings, but no questions. What a stored request may not be is checked by the unit tests; here each request that these changes make can be stored and read back.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.readBy',
@@ -269,7 +295,7 @@ oracleProperty({
 
     for (const [index, step] of steps.entries()) {
       newestAt = newestAfter(step, index, newestAt);
-      const next = after(is, step, index + 1, newestAt);
+      const next = after(is, step, clockOf(step, index), newestAt);
 
       kept.push(next.is === is);
       told.push(next.news);
@@ -313,11 +339,11 @@ oracleProperty({
 
     for (const [index, step] of steps.entries()) {
       newestAt = newestAfter(step, index, newestAt);
-      const next = taken(request, step, index + 1, newestAt);
+      const next = taken(request, step, clockOf(step, index), newestAt);
 
       kept.push(next === request);
       told.push(next === request ? [] : toldBy(next));
-      quiet = taken(quiet, step, index + 1, newestAt);
+      quiet = taken(quiet, step, clockOf(step, index), newestAt);
       // As the next change finds it: stored and read back.
       request = next === request ? next : InboxRequest.rehydrate(next);
     }
