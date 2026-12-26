@@ -1,20 +1,26 @@
+import { createHash } from 'node:crypto';
+
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
 import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import { MemoryPath } from '@memory/domain/value-objects/memory-path.vo';
 import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import { DrizzleMemoryProposalSetRepository } from '@memory/infrastructure/persistence/drizzle/repositories/memory-proposal-set.repository';
 import { DrizzleMemorySets } from '@memory/infrastructure/persistence/drizzle/repositories/memory-set.repository';
+import { DrizzleStandingMemories } from '@memory/infrastructure/persistence/drizzle/repositories/standing-memories.reader';
+import { DrizzleTeamMemoryUse } from '@memory/infrastructure/persistence/drizzle/repositories/team-memory-use.reader';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -319,6 +325,116 @@ describe('storing a task’s memory proposal set', () => {
       'sending_1',
       'sending_2',
     ]);
+  });
+
+  it('counts a memory the team removed before Spotlight could as forgotten, and one it changed as standing', async () => {
+    const context = new DrizzleContext(database.db);
+    const memorySets = new DrizzleMemorySets(context, {
+      dispatch: async () => {},
+    });
+    const team = TeamId.of('team_first');
+    const workspaceId = WorkspaceId.of('ws_1');
+    const hour = (hours: number) => new Date(NOW.getTime() + hours * 3_600_000);
+    const id = MemorySetId.of('set_first');
+    let revisions = 0;
+    const input = (files: Record<string, string>, at: Date) => ({
+      keys: { line: null, station: null },
+      source: MemorySetSource.of({
+        repository: 'acme/handbook',
+        path: 'first',
+      }),
+      files: Object.entries(files).map(([name, text]) => ({
+        name: MemoryName.of(name),
+        file: MemoryFile.of({
+          content: text,
+          digest: createHash('sha256').update(text).digest('hex'),
+          body: MemoryBody.of(text),
+          repository: null,
+          paths: [],
+        }),
+      })),
+      writable: true,
+      lines: [],
+      revisions: () => {
+        revisions += 1;
+
+        return MemoryRevisionId.of(`first_${revisions}`);
+      },
+      at,
+      by: ChangeActor.spotlight(workspaceId),
+    });
+    const wish = (set: MemoryProposalSet, key: string) =>
+      MemoryProposal.forgetting({
+        id: MemoryProposalId.of(`${set.id.value}_${key}`),
+        forgotten: {
+          key: MemoryKey.parse(key),
+          body: MemoryBody.of('As it was.'),
+          scope: MemoryScope.of({ teamId: team }),
+        },
+        reason: `No more ${key}.`,
+        provenance: provenance(set),
+        recordedAt: NOW,
+      });
+
+    await memorySets.save(
+      MemorySet.create({
+        id,
+        workspaceId,
+        teamId: team,
+        ...input({ removed: 'As it was.', changed: 'As it was.' }, hour(0)),
+      }),
+    );
+    const applied = await memorySets.withId(id);
+    if (!applied) throw new Error('not stored');
+    await memorySets.save(
+      applied.update(input({ changed: 'Another text.' }, hour(1))),
+    );
+
+    const set = newSet();
+    await sets.add(set);
+    const read = await stored(set);
+    await sets.save(
+      ['removed', 'changed'].reduce(
+        (all, key) =>
+          all
+            .remember(wish(read, key))
+            .accept({
+              runId: FIRST,
+              id: MemoryProposalId.of(`${set.id.value}_${key}`),
+              by: UserId.of('user_1'),
+              at: hour(1),
+            })
+            .outdated(MemoryProposalId.of(`${set.id.value}_${key}`), hour(2)),
+        read,
+      ),
+    );
+
+    const known = async (from: Date, to: Date) =>
+      (
+        await new DrizzleTeamMemoryUse(context).between({
+          workspaceId: workspaceId.value,
+          teamId: team.value,
+          from,
+          to,
+        })
+      ).forgotten.map((each) => [each.key, each.body, each.reason]);
+
+    expect(await known(hour(0), hour(3))).toEqual([
+      ['removed', 'As it was.', 'No more removed.'],
+    ]);
+    expect(await known(hour(3), hour(4))).toEqual([]);
+
+    const standing = new DrizzleStandingMemories(context);
+    const stood = await Promise.all(
+      (await stored(set)).proposals.map(async (each) =>
+        each.forgets
+          ? (await standing.withKeys(team, [each.forgets.key], each.settledAt))
+              .length
+          : null,
+      ),
+    );
+
+    expect(stood).toEqual([0, 1]);
   });
 
   it('lists a set whose accepted proposal waits with no drafting due as stalled', async () => {

@@ -13,10 +13,9 @@ describe('MEMORY_PROPOSAL_LIFECYCLE', () => {
     ]);
   });
 
-  it('opens, forgets or closes an accepted proposal, and withdraws an opened one back to accepted', () => {
+  it('opens or closes an accepted proposal, and withdraws an opened one back to accepted', () => {
     expect(MEMORY_PROPOSAL_LIFECYCLE.eventsFrom('accepted')).toEqual([
       'open',
-      'forget',
       'close',
     ]);
     expect(MEMORY_PROPOSAL_LIFECYCLE.transitions.withdraw.to).toBe('accepted');

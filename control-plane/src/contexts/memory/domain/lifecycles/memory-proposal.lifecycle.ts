@@ -21,7 +21,6 @@ export const MEMORY_PROPOSAL_LIFECYCLE = lifecycle(
       open: { from: ['accepted', 'opened'], to: 'opened' },
       withdraw: { from: ['opened'], to: 'accepted' },
       merge: { from: ['opened'], to: 'merged' },
-      forget: { from: ['accepted'], to: 'merged' },
       close: { from: ['proposed', 'accepted', 'opened'], to: 'closed' },
     },
   },

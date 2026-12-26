@@ -64,8 +64,7 @@ export type MemoryProposalStage = StateOf<
     accepted: { acceptance: MemoryAcceptance; unwritable: boolean };
     opened: { written: WrittenMemory; acceptance: MemoryAcceptance };
     merged: {
-      /** Null for one that forgets a memory the team removed itself. */
-      written: WrittenMemory | null;
+      written: WrittenMemory;
       at: Date;
       acceptance: MemoryAcceptance;
       applied: boolean;
@@ -79,19 +78,16 @@ export type MemoryProposalStage = StateOf<
   }
 >;
 
-/** What the team did first to a memory a person agreed to forget. */
-export type TeamFirst = 'changed' | 'removed';
-
 export const MEMORY_PROPOSAL_ENDINGS = [
   /** Its pull request merged. */
   'merged',
   /** The team removed the memory it forgets before Spotlight did. */
   'removed_by_team',
-  /** The team changed the memory it forgets, so Spotlight left it as it is. */
+  /** The team changed the memory it forgets first, so Spotlight left it as it is. */
   'changed_by_team',
   /** A person dismissed it in Spotlight. */
   'dismissed',
-  /** Its pull request closed without merging, or its task was deleted. */
+  /** Its pull request closed without merging. One whose task was deleted is gone soon after, so nobody asks why. */
   'closed',
 ] as const;
 
@@ -267,19 +263,37 @@ export class MemoryProposal {
       : null;
   }
 
-  get ending(): MemoryProposalEnding | null {
+  /**
+   * Accepted to be forgotten and closed by nobody, in no pull request: the team changed or removed the memory first.
+   * Which of the two is not kept here: the memory stood when this settled, or it did not.
+   */
+  get teamWasFirst(): boolean {
+    const { stage } = this;
+
+    return (
+      stage.kind === 'closed' &&
+      this.forgets !== null &&
+      stage.acceptance !== null &&
+      stage.written === null &&
+      stage.by === null
+    );
+  }
+
+  /** Why it is settled, given whether the memory it forgets still stood at that time. */
+  endingWhen(memoryStood: boolean): MemoryProposalEnding | null {
     const { stage } = this;
 
     switch (stage.kind) {
       case 'merged':
-        return stage.written ? 'merged' : 'removed_by_team';
+        return 'merged';
       case 'closed':
         if (stage.by) {
           return 'dismissed';
         }
-        return this.forgets && stage.acceptance && !stage.written
-          ? 'changed_by_team'
-          : 'closed';
+        if (this.teamWasFirst) {
+          return memoryStood ? 'changed_by_team' : 'removed_by_team';
+        }
+        return 'closed';
       case 'proposed':
       case 'accepted':
       case 'opened':
@@ -414,23 +428,6 @@ export class MemoryProposal {
     }
 
     return this.moved({ ...stage, applied: true });
-  }
-
-  /** The team removed the memory it forgets first, so there is nothing left to write or to apply. */
-  removedByTeam(at: Date): MemoryProposal {
-    const { stage } = this;
-
-    if (stage.kind !== 'accepted' || !this.forgets) {
-      throw this.alreadyDecided();
-    }
-
-    return this.moved({
-      kind: MEMORY_PROPOSAL_LIFECYCLE.next('forget', stage.kind),
-      written: null,
-      at,
-      acceptance: stage.acceptance,
-      applied: true,
-    });
   }
 
   closed(at: Date, by: UserId | null): MemoryProposal {

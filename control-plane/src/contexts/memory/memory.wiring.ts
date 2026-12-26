@@ -385,9 +385,13 @@ const services: Provider[] = [
   },
   {
     provide: MemoryReviews,
-    inject: [WORK, PEOPLE, MemoryDrafts],
-    useFactory: (work: WorkPort, people: PeoplePort, drafts: MemoryDrafts) =>
-      new MemoryReviews(work, people, drafts),
+    inject: [WORK, PEOPLE, MemoryDrafts, STANDING_MEMORIES],
+    useFactory: (
+      work: WorkPort,
+      people: PeoplePort,
+      drafts: MemoryDrafts,
+      standing: StandingMemoriesPort,
+    ) => new MemoryReviews(work, people, drafts, standing),
   },
   {
     provide: MemoryViews,

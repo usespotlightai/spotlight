@@ -1312,7 +1312,7 @@ describe('drafting memory pull requests', () => {
     const wishIn = (set: MemoryProposalSet | null) => {
       const wish = set?.proposals.find((each) => each.id.value === 'wish_1');
 
-      return wish?.ending ?? wish?.state;
+      return wish?.teamWasFirst ? 'let go' : wish?.state;
     };
 
     it('deletes its file in the pull request of the task', async () => {
@@ -1347,7 +1347,7 @@ describe('drafting memory pull requests', () => {
         await settle();
 
         expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
-        expect(wishIn(sets.current)).toBe('changed_by_team');
+        expect(wishIn(sets.current)).toBe('let go');
         expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
       },
     );
@@ -1361,13 +1361,13 @@ describe('drafting memory pull requests', () => {
         await settle();
 
         expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
-        expect(wishIn(sets.current)).toBe('changed_by_team');
+        expect(wishIn(sets.current)).toBe('let go');
         expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
       },
     );
 
     it.each(['accepted', 'opened'] as const)(
-      'waits while %s for the apply that tells what became of a file gone from the default branch, and is then forgotten',
+      'waits while %s for the apply that tells what became of a file gone from the default branch, and is then let go',
       async (state) => {
         const { host, sets, folder, settle } = await wished(state);
         host.changedOnMain('memory/queues.md', null);
@@ -1387,17 +1387,59 @@ describe('drafting memory pull requests', () => {
         }
         await settle();
 
-        expect(wishIn(sets.current)).toBe('removed_by_team');
+        expect(wishIn(sets.current)).toBe('let go');
       },
     );
 
-    it('is forgotten once no memory set holds the memory, instead of waiting until a person rejects it', async () => {
+    it('is looked at again by the hourly check while its file is gone, and deletes it once the team brought it back before any apply', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      const alone = sets.current?.reject({
+        runId: RUN,
+        id: MemoryProposalId.of('proposal_1'),
+        by: UserId.of('user_1'),
+        at: new Date(),
+      });
+      if (alone) {
+        sets.put(alone);
+      }
+      host.changedOnMain('memory/queues.md', null);
+
+      await settle();
+
+      expect(host.pulls).toEqual([]);
+      expect(wishIn(sets.current)).toBe('accepted');
+      expect(sets.current?.stalled).toBe(true);
+
+      host.changedOnMain('memory/queues.md', 'Queues drain.\n');
+      const revived = sets.current?.revive();
+      if (revived) {
+        sets.put(revived);
+      }
+      await settle();
+
+      expect(host.changedOn(BRANCH)).toEqual(['memory/queues.md']);
+      expect(wishIn(sets.current)).toBe('opened');
+      expect(sets.current?.stalled).toBe(false);
+    });
+
+    it('is no reason to write the pull request of the task anew every hour while its file is gone', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      host.changedOnMain('memory/queues.md', null);
+
+      await settle();
+
+      expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
+      expect(wishIn(sets.current)).toBe('accepted');
+      expect(sets.current?.stalled).toBe(false);
+    });
+
+    it('is let go once no memory set holds the memory, instead of waiting until a person rejects it', async () => {
       const { sets, folder, settle } = await wished('accepted');
       folder.holds = 'pipelines';
 
       await settle();
 
-      expect(wishIn(sets.current)).toBe('removed_by_team');
+      expect(wishIn(sets.current)).toBe('let go');
     });
 
     it('waits while Spotlight may not write to the folder of a memory that stands as it was', async () => {
@@ -1438,7 +1480,7 @@ describe('drafting memory pull requests', () => {
       await settle();
 
       expect(host.pulls[0]?.state).toBe('closed');
-      expect(wishIn(sets.current)).toBe('changed_by_team');
+      expect(wishIn(sets.current)).toBe('let go');
     });
 
     it.each(['rewrote it', 'merged a rewrite'] as const)(

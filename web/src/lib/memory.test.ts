@@ -147,17 +147,18 @@ describe('proposalTitleOf', () => {
     expect(titled({ ending: 'closed' })).toBe('Dismissed');
   });
 
-  it('says a memory the team removed first is forgotten, though no pull request of Spotlight did it', () => {
-    expect(
-      proposalTitleOf(
-        memory({
-          forgets: FORGETTING,
-          state: 'merged',
-          acceptedBy: { id: 'user_ada', name: 'Ada', image: null },
-          ending: 'removed_by_team',
-        }),
-      ),
-    ).toBe('Forgot delivery/retries');
+  it('says a memory the team removed first is forgotten, though its proposal closed with no pull request', () => {
+    const removed = memory({
+      forgets: FORGETTING,
+      state: 'closed',
+      acceptedBy: { id: 'user_ada', name: 'Ada', image: null },
+      ending: 'removed_by_team',
+    });
+    const merged = { ...removed, state: 'merged', ending: 'merged' } as const;
+
+    expect(proposalTitleOf(removed)).toBe('Forgot delivery/retries');
+    expect(proposalStatusOf(removed)).toBe('approved');
+    expect(proposalStateOf(removed)).toBe(proposalStateOf(merged));
   });
 
   it('says dismissed at once for one that was to be forgotten, before the server answers', () => {

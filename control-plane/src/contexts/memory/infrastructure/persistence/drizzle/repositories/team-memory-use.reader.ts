@@ -26,6 +26,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  or,
 } from 'drizzle-orm';
 
 type RevisionRow = Pick<
@@ -144,8 +145,8 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
       );
     const forgets = await this.context.db
       .select({
-        setId: memoryProposal.writtenSetId,
-        name: memoryProposal.writtenName,
+        key: memoryProposal.forgets,
+        state: memoryProposal.state,
         reason: memoryProposal.forgetReason,
         at: memoryProposal.settledAt,
       })
@@ -153,19 +154,30 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
       .where(
         and(
           eq(memoryProposal.teamId, window.teamId),
-          eq(memoryProposal.state, 'merged'),
           isNotNull(memoryProposal.forgets),
+          or(
+            eq(memoryProposal.state, 'merged'),
+            // See `MemoryProposal.teamWasFirst`.
+            and(
+              eq(memoryProposal.state, 'closed'),
+              isNotNull(memoryProposal.acceptedById),
+              isNull(memoryProposal.closedById),
+              isNull(memoryProposal.pullRequestUrl),
+            ),
+          ),
           gte(memoryProposal.settledAt, window.from),
           lt(memoryProposal.settledAt, window.to),
         ),
       );
     const forgotten = await Promise.all(
       forgets.map(async (row) => {
-        const { setId, name, at } = row;
+        const { at } = row;
 
-        if (!nonEmpty(setId) || !nonEmpty(name) || !at) {
+        if (!nonEmpty(row.key) || !at) {
           return [];
         }
+
+        const key = MemoryKey.parse(row.key);
 
         const revision = firstOf(
           await this.context.db
@@ -173,8 +185,14 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
             .from(memoryRevision)
             .where(
               and(
-                eq(memoryRevision.setId, setId),
-                eq(memoryRevision.name, name),
+                eq(memoryRevision.teamId, window.teamId),
+                key.line === null
+                  ? isNull(memoryRevision.lineKey)
+                  : eq(memoryRevision.lineKey, key.line),
+                key.station === null
+                  ? isNull(memoryRevision.stationKey)
+                  : eq(memoryRevision.stationKey, key.station),
+                eq(memoryRevision.name, key.name.value),
                 lt(memoryRevision.stoodFrom, at),
               ),
             )
@@ -182,7 +200,14 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
             .limit(1),
         );
 
-        return revision ? [{ revision, reason: row.reason ?? '', at }] : [];
+        // One that still stood was changed by the team first, and kept.
+        const isGone =
+          row.state === 'merged' ||
+          (revision?.stoodUntil && revision.stoodUntil <= at);
+
+        return revision && isGone
+          ? [{ revision, reason: row.reason ?? '', at }]
+          : [];
       }),
     );
 

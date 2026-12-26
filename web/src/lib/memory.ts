@@ -93,16 +93,20 @@ export const leftAsItIsText = (memory: ProposedMemory): string => {
     : t('memory.memory.leftAsItIsByUnknown');
 };
 
+/** As it is shown: one to forget a memory that the team removed first is forgotten, like one Spotlight's pull request did. */
+export const shownStateOf = (memory: ProposedMemory): ProposedMemory['state'] =>
+  memory.ending === 'removed_by_team' ? 'merged' : memory.state;
+
 export const proposalTitleOf = (memory: ProposedMemory): string => {
   if (memory.forgets && leftAsItIs(memory)) {
     return t('memory.memory.keptKey', { key: memory.forgets.key });
   }
 
-  if (memory.state === 'closed') {
+  if (shownStateOf(memory) === 'closed') {
     return DISMISSED;
   }
 
-  if (memory.state === 'merged') {
+  if (shownStateOf(memory) === 'merged') {
     return memory.forgets
       ? t('memory.memory.forgotKey', { key: memory.forgets.key })
       : t('memory.memory.remembered');
@@ -120,11 +124,11 @@ export const proposalTitleOf = (memory: ProposedMemory): string => {
 };
 
 export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
-  if (memory.state === 'closed') {
+  if (shownStateOf(memory) === 'closed') {
     return 'dismissed';
   }
 
-  return memory.state === 'merged' ? 'approved' : 'pending';
+  return shownStateOf(memory) === 'merged' ? 'approved' : 'pending';
 };
 
 const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
@@ -138,7 +142,7 @@ const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
 export const proposalStateOf = (proposal: ProposedMemory): string =>
   proposal.state === 'accepted' && proposal.forgets
     ? t('memory.memory.forgetting')
-    : PROPOSAL_STATES[proposal.state];
+    : PROPOSAL_STATES[shownStateOf(proposal)];
 
 export const draftFailureOf = (
   memory: ProposedMemory,

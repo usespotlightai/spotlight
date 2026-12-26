@@ -251,7 +251,7 @@ export class ProposedMemoryResponseDto {
   readonly settledAt: string | null;
 
   @ApiProperty({
-    enum: MEMORY_ENDING_NAMES,
+    enum: [...MEMORY_ENDING_NAMES, null],
     nullable: true,
     example: null,
     description:

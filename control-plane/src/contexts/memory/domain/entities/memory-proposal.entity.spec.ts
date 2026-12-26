@@ -126,34 +126,38 @@ describe('a memory proposal', () => {
     expect(merged.reservesName).toBe(false);
   });
 
-  it('is forgotten with nothing left to write or apply once the team removed the memory first', () => {
-    const removed = forgetting().removedByTeam(AT);
-
-    expect(removed.state).toBe('merged');
-    expect(removed.settledAt).toEqual(AT);
-    expect(removed.acceptance).toEqual(ACCEPTANCE);
-    expect(removed.written).toBeNull();
-    expect(removed.awaitsApply).toBe(false);
-    expect(() => accepted().removedByTeam(AT)).toThrow(
-      MemoryAlreadyDecidedError,
+  it('knows that the team was first only for one to forget that nobody closed, in no pull request', () => {
+    expect(forgetting().closed(AT, null).teamWasFirst).toBe(true);
+    expect(forgetting().closed(AT, ACCEPTER).teamWasFirst).toBe(false);
+    expect(forgetting().opened(WRITTEN).closed(AT, null).teamWasFirst).toBe(
+      false,
     );
-    expect(() => forgetting().opened(WRITTEN).removedByTeam(AT)).toThrow(
-      MemoryAlreadyDecidedError,
-    );
+    expect(accepted().closed(AT, null).teamWasFirst).toBe(false);
+    expect(forgetting().teamWasFirst).toBe(false);
   });
 
-  it('says why it is settled', () => {
-    expect(proposed().ending).toBeNull();
-    expect(accepted().ending).toBeNull();
-    expect(accepted().opened(WRITTEN).ending).toBeNull();
-    expect(accepted().opened(WRITTEN).merged(AT).ending).toBe('merged');
-    expect(forgetting().removedByTeam(AT).ending).toBe('removed_by_team');
-    expect(forgetting().closed(AT, null).ending).toBe('changed_by_team');
-    expect(forgetting().closed(AT, ACCEPTER).ending).toBe('dismissed');
-    expect(proposed().closed(AT, ACCEPTER).ending).toBe('dismissed');
-    expect(forgetting().opened(WRITTEN).closed(AT, null).ending).toBe('closed');
-    expect(proposed().closed(AT, null).ending).toBe('closed');
-    expect(accepted().closed(AT, null).ending).toBe('closed');
+  it('says why it is settled, and whether the team changed or removed the memory by whether it still stood', () => {
+    const endings = (proposal: MemoryProposal) => [
+      proposal.endingWhen(true),
+      proposal.endingWhen(false),
+    ];
+    const both = (ending: string | null) => [ending, ending];
+    const opened = forgetting().opened(WRITTEN);
+
+    expect(endings(proposed())).toEqual(both(null));
+    expect(endings(accepted())).toEqual(both(null));
+    expect(endings(opened)).toEqual(both(null));
+    expect(endings(opened.merged(AT))).toEqual(both('merged'));
+    expect(endings(opened.closed(AT, null))).toEqual(both('closed'));
+    expect(endings(forgetting().closed(AT, ACCEPTER))).toEqual(
+      both('dismissed'),
+    );
+    expect(endings(forgetting().closed(AT, null))).toEqual([
+      'changed_by_team',
+      'removed_by_team',
+    ]);
+    expect(endings(proposed().closed(AT, null))).toEqual(both('closed'));
+    expect(endings(accepted().closed(AT, null))).toEqual(both('closed'));
   });
 
   it('is written in any memory set that sends its folder, and in no other', () => {

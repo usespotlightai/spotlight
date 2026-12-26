@@ -19207,7 +19207,8 @@
               "removed_by_team",
               "changed_by_team",
               "dismissed",
-              "closed"
+              "closed",
+              null
             ],
             "nullable": true,
             "example": null,

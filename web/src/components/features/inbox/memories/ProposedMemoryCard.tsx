@@ -16,6 +16,7 @@ import {
   dismissable,
   leftAsItIs,
   leftAsItIsText,
+  shownStateOf,
   type MemoryDraftFailure,
   type ProposedMemory,
   proposalStatusOf,
@@ -70,7 +71,7 @@ export function ProposedMemoryCard({
   const decided = useFocusAfterDecision(card, `${memory.state}:${pending}`);
   const [unfolded, setUnfolded] = useState(false);
   const docked = use(DockedContext) !== null;
-  const closed = memory.state === 'closed';
+  const closed = shownStateOf(memory) === 'closed';
   const folded = closed && !unfolded;
   const open = dismissable(memory);
   const bodyId = useId();

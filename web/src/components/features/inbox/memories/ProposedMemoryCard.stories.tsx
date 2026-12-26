@@ -223,8 +223,8 @@ export const KeptWithNobodyNamed: Story = {
 };
 
 export const ForgottenSinceTheTeamRemovedIt: Story = {
-  args: { memory: { ...KEPT, state: 'merged', ending: 'removed_by_team' } },
-  play: headed('Forgot delivery/staging-restart', 'merged'),
+  args: { memory: { ...KEPT, ending: 'removed_by_team' } },
+  play: headed('Forgot delivery/staging-restart'),
 };
 
 export const Dismissed: Story = {

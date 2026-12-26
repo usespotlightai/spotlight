@@ -1,7 +1,6 @@
 import type {
   MemoryProposal,
   SendingSet,
-  TeamFirst,
   WrittenMemory,
 } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
@@ -334,14 +333,10 @@ export class MemoryProposalSet
   }
 
   /**
-   * Settles an accepted proposal to forget a memory the team changed or removed first, taking it out of its pull
-   * request before. A changed one closes, as nobody decided to forget the new text; a removed one is forgotten.
+   * Closes an accepted proposal to forget a memory the team changed or removed first, taking it out of its pull
+   * request before: nobody decided to forget the new text, and one that is gone needs no pull request.
    */
-  outdated(
-    id: MemoryProposalId,
-    first: TeamFirst,
-    at: Date,
-  ): MemoryProposalSet {
+  outdated(id: MemoryProposalId, at: Date): MemoryProposalSet {
     return this.with({
       proposals: this.proposals.map((each) => {
         if (!each.id.equals(id)) {
@@ -350,9 +345,7 @@ export class MemoryProposalSet
 
         const accepted = each.state === 'opened' ? each.withdrawn() : each;
 
-        return first === 'removed'
-          ? accepted.removedByTeam(at)
-          : accepted.closed(at, null);
+        return accepted.closed(at, null);
       }),
     });
   }

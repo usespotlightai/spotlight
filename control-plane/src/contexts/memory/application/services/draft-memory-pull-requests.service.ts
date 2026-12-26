@@ -20,7 +20,7 @@ import type { MemoryProposalSetRepository } from '@memory/domain/repositories/me
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import {
   draftsOf,
-  teamFirst,
+  isOutdated,
   type RepositoryDraft,
 } from '@memory/domain/services/memory-drafting';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
@@ -178,7 +178,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
           const { outcome, changed, gone } = await this.wrote(settled, draft);
 
           for (const id of changed) {
-            settled = settled.outdated(id, 'changed', this.clock.now());
+            settled = settled.outdated(id, this.clock.now());
           }
           waiting.push(...gone);
           outcomes.push(...(outcome ? [outcome] : []));
@@ -228,7 +228,11 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         ...placements.flatMap((each) =>
           each.kind === 'unwritable' ? [each.proposal.id] : [],
         ),
-        ...waiting,
+        // Left out, a waiting one is stalled, so the hourly check looks for its file again. Beside others that would
+        // push their pull request anew every hour, so there it waits for the next apply or drafting.
+        ...waiting.filter(() =>
+          outcomes.some((each) => each.kind === 'opened'),
+        ),
       ],
       failed,
       at: this.clock.now(),
@@ -247,14 +251,12 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     let settled = set;
 
     for (const each of set.toWrite) {
-      const first = teamFirst(each, memorySets);
-
-      if (!first) {
+      if (!isOutdated(each, memorySets)) {
         continue;
       }
 
       const letGo = () => {
-        settled = settled.outdated(each.id, first, this.clock.now());
+        settled = settled.outdated(each.id, this.clock.now());
       };
       const pullRequest = set.pullRequests.current.find((one) =>
         each.inPullRequest(one.url),

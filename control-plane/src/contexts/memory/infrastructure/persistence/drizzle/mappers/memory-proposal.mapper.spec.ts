@@ -96,7 +96,48 @@ const forgetting = () =>
 
 const accepted = () => remembering().accepted(UserId.of('user_2'), AT);
 
+const letGo = () =>
+  forgetting().accepted(UserId.of('user_2'), AT).closed(AT, null);
+
+// What the servers of 2026-12-26 ask of a row before they read it, copied: during a deploy they read what this version
+// stores, and one row they cannot read stops the hourly check of every workspace.
+const readable = (row: Row): boolean => {
+  const written =
+    row.writtenSetId !== null &&
+    row.writtenName !== null &&
+    row.pullRequestRepository !== null &&
+    row.pullRequestUrl !== null;
+  const acceptance = row.acceptedById !== null && row.acceptedAt !== null;
+
+  switch (row.state) {
+    case 'proposed':
+      return row.acceptedById === null && row.acceptedAt === null;
+    case 'accepted':
+      return acceptance && !written;
+    case 'opened':
+      return written && acceptance;
+    case 'merged':
+      return written && row.settledAt !== null && acceptance;
+    case 'closed':
+      return row.settledAt !== null;
+  }
+};
+
 describe('a stored memory proposal', () => {
+  it('can be read by servers of the version before when the team changed or removed the memory first, as one closed with nothing left to do', () => {
+    const row = storedRow(letGo());
+
+    expect(readable(row)).toBe(true);
+    expect(row).toMatchObject({
+      state: 'closed',
+      pullRequestUrl: null,
+      applied: false,
+      unwritable: false,
+      closedById: null,
+    });
+    expect(readable({ ...row, state: 'merged', applied: true })).toBe(false);
+  });
+
   it.each([
     ['waiting', () => remembering()],
     ['accepted', () => accepted()],
@@ -124,14 +165,7 @@ describe('a stored memory proposal', () => {
       () => accepted().opened(WRITTEN).closed(AT, null),
     ],
     ['forgetting a memory', () => forgetting()],
-    [
-      'forgetting a memory the team removed first',
-      () => forgetting().accepted(UserId.of('user_2'), AT).removedByTeam(AT),
-    ],
-    [
-      'forgetting a memory the team changed first',
-      () => forgetting().accepted(UserId.of('user_2'), AT).closed(AT, null),
-    ],
+    ['forgetting a memory the team changed or removed first', () => letGo()],
   ])('reads back as it was saved when %s', (_, made) => {
     const proposal = made();
 

@@ -1,8 +1,5 @@
 import type { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
-import type {
-  MemoryProposal,
-  TeamFirst,
-} from '@memory/domain/entities/memory-proposal.entity';
+import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import { slugify } from '@shared-kernel/domain/value-objects/identifier-shapes';
@@ -95,23 +92,19 @@ export const holderOf = (
   return set ? { set, name: key.name } : null;
 };
 
-/** What became of the memory a proposal forgets, or null while it stands as the person who accepted it saw it. */
-export const teamFirst = (
+/** The team changed or removed the memory a proposal forgets since the person who accepted it saw it. */
+export const isOutdated = (
   proposal: MemoryProposal,
   sets: readonly MemorySet[],
-): TeamFirst | null => {
+): boolean => {
   if (!proposal.forgets) {
-    return null;
+    return false;
   }
 
   const holder = holderOf(proposal, sets);
   const memory = holder?.set.standing(holder.name);
 
-  if (!memory) {
-    return 'removed';
-  }
-
-  return proposal.says(memory.file) ? null : 'changed';
+  return !memory || !proposal.says(memory.file);
 };
 
 export const draftedName = (
