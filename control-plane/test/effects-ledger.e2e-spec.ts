@@ -98,6 +98,29 @@ describe('the effects ledger', () => {
     });
   });
 
+  it('frees only the claim that started then, and keeps one that another caller took since', async () => {
+    const effect = anEffect();
+    const startedAt = async (): Promise<Date> => {
+      const found = await effects.find(effect);
+
+      if (found.state !== 'started') {
+        throw new Error(`The effect is ${found.state}`);
+      }
+
+      return found.startedAt;
+    };
+    await effects.claim(effect);
+    const first = await startedAt();
+
+    await effects.release(effect, new Date(first.getTime() - 1));
+    await expect(effects.find(effect)).resolves.toMatchObject({
+      state: 'started',
+    });
+
+    await effects.release(effect, first);
+    await expect(effects.find(effect)).resolves.toEqual({ state: 'none' });
+  });
+
   it('frees the effects under a scope prefix that started before the cutoff, and keeps the settled ones and the other scopes', async () => {
     next += 1;
     const run = `run:release_${next}:`;

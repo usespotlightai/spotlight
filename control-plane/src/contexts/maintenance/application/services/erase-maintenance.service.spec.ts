@@ -79,6 +79,7 @@ describe('erasing the maintenance of a deleted task', () => {
       [{ merged: false, closed: true }],
       NOW,
     );
+    const locked: string[] = [];
     const saved: Pattern[] = [];
     const erase = new EraseMaintenance(
       partial<CorrectionRepository>({ ofTask: async () => [] }),
@@ -88,11 +89,14 @@ describe('erasing the maintenance of a deleted task', () => {
         allClosedIn: async (taskId) =>
           dismissed.closedTask?.equals(taskId) ? [dismissed] : [],
         withTask: async () => [],
+        lock: async (ids) => {
+          locked.push(...ids.map((each) => each.value));
+        },
         save: async (each) => {
           saved.push(each);
         },
       }),
-      partial<TaskGroupingRepository>({ ofTask: async () => null }),
+      partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
       partial<GroupingSpendRepository>({}),
       partial<RepositoryRefusalsRepository>({}),
       partial<RunDigestRepository>({ ofTask: async () => [] }),
@@ -103,6 +107,7 @@ describe('erasing the maintenance of a deleted task', () => {
 
     await erase.taskDeleted(TaskId.of('fix_pattern_closed'));
 
+    expect(locked).toEqual([dismissed.id.value]);
     expect(saved.map((each) => [each.state, each.closedTask])).toEqual([
       ['dismissed', null],
     ]);
