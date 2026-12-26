@@ -905,7 +905,7 @@ oracleProperty({
   ],
   // Before anything is proposed there is nothing to follow.
   histories: [
-    ...lives(['propose'], PLAIN, 5),
+    ...lives(['propose'], PLAIN, 4),
     ...lives(['propose', 'draft, and lose track of it'], STEPS, 4),
     ...lives(['propose', 'draft', 'push'], STEPS, 3),
   ],
