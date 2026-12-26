@@ -631,22 +631,21 @@ describe('maintenance detecting usage patterns of digested runs', () => {
   });
 });
 
+const FINISHED: TaskFinishedIntegrationEvent = {
+  kind: TASK_FINISHED,
+  taskId: 'task_1',
+  workspaceId: 'ws_1',
+  stationId: 'station_1',
+  at: '2026-12-03T15:20:00.000Z',
+};
+
 describe('maintenance sorting the corrections of a finished task', () => {
   it('has them sorted when the task finishes', async () => {
     const finished = vi.fn(async () => {});
 
     await subscriberOf('maintenance.sort-corrections-of-finished-task', {
       recording: { finished },
-    }).handle(
-      {
-        kind: TASK_FINISHED,
-        taskId: 'task_1',
-        workspaceId: 'ws_1',
-        stationId: 'station_1',
-        at: '2026-12-03T15:20:00.000Z',
-      } satisfies TaskFinishedIntegrationEvent,
-      anOutboxRecord(),
-    );
+    }).handle(FINISHED, anOutboxRecord());
 
     expect(finished).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ value: 'task_1' }),

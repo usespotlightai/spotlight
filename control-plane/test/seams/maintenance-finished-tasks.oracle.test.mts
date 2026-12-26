@@ -179,7 +179,7 @@ const answered = (state: State, answer: Answer): State => {
     return state;
   }
 
-  const named = {
+  const named: readonly number[] = {
     'names each': sorting.at,
     'names only the first': sorting.at.slice(0, 1),
     fails: [],
