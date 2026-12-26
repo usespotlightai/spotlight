@@ -114,7 +114,7 @@ export const WAYS = [
 
 export type Way = (typeof WAYS)[number];
 
-export type Answer = 'goes' | 'told who can' | 'not found';
+type Answer = 'goes' | 'told who can' | 'not found';
 
 export interface Outcome {
   readonly answer: Answer;
