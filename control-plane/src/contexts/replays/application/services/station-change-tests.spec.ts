@@ -686,6 +686,14 @@ describe('StationChangeTests', () => {
     });
   });
 
+  it('says that the station is gone once its set was told so', async () => {
+    const [set] = memory.sets.values();
+
+    await memory.setRepository.save(set.stationLeft(now));
+
+    expect(await asked()).toMatchObject({ code: 'station-gone' });
+  });
+
   it('says that the station is gone when it leaves the line after its set was refreshed', async () => {
     const live = suppliers.configs.live.bind(suppliers.configs);
     let looks = 0;
