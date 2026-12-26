@@ -12,6 +12,7 @@ import { ReviewCommentVersionConflictError } from '@change-review/domain/excepti
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
+import { commitSha } from '@change-review/domain/value-objects/commit-sha.fake-spec';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
@@ -127,6 +128,7 @@ const delivering = (over: {
   const conflicts = new Set<string>();
 
   const github: ReviewPostingPort = {
+    headOf: async () => commitSha('a'),
     submit: vi.fn<ReviewPostingPort['submit']>(async (input) => ({
       githubId: 900,
       verdict: input.verdict,
@@ -180,6 +182,7 @@ const delivering = (over: {
     }),
     {
       run: async () => null,
+      commitsOfTurn: async () => null,
       teamOfRun: async () => null,
       repositoriesOfRun: async () => [],
       task: async () => task,
@@ -211,6 +214,7 @@ const submitted = () => {
     author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
     verdict: 'request-changes',
     body: 'A few things',
+    reviewedCommit: null,
     drafts: [draft('comment_1', 3), draft('comment_2', 9)],
     now: NOW,
   });
@@ -280,6 +284,7 @@ describe('DeliverReviews', () => {
       author: agent,
       verdict: 'comment',
       body: 'One thing',
+      reviewedCommit: null,
       drafts: [
         ReviewComment.draft({
           id: ReviewCommentId.of('comment_1'),
@@ -320,6 +325,7 @@ describe('DeliverReviews', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'comment',
       body: 'Again',
+      reviewedCommit: null,
       comments: review.comments,
       stage: { kind: 'submitted' },
       submittedAt: NOW,
@@ -563,6 +569,7 @@ describe('DeliverReviews', () => {
           author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
           verdict: 'comment',
           body: '',
+          reviewedCommit: null,
           drafts: [draft('comment_1', 3), draft('comment_2', 9)],
           now: NOW,
         }).review,
@@ -693,6 +700,7 @@ describe('DeliverReviews', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'request-changes',
       body: 'Two things',
+      reviewedCommit: null,
       drafts: [draft('comment_1', 3), onFile],
       now: NOW,
     });
@@ -1005,6 +1013,7 @@ describe('DeliverReviews, on a task with a pull request per repository', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'comment',
       body: 'Docs read well',
+      reviewedCommit: null,
       drafts: [
         inDocs(
           'comment_1',

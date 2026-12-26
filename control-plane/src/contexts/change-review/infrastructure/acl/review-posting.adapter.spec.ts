@@ -1,4 +1,5 @@
 import { ReviewPostingFailedError } from '@change-review/application/errors/review-posting-failed.error';
+import { commitSha } from '@change-review/domain/value-objects/commit-sha.fake-spec';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { GitHubReviewPosting } from '@change-review/infrastructure/acl/review-posting.adapter';
 import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
@@ -110,6 +111,9 @@ describe('GitHubReviewPosting', () => {
       by: { kind: 'spotlight' },
       verdict: 'request-changes',
       body: 'Please fix',
+      commit: commitSha('b'),
+      otherwiseOn: commitSha('c'),
+      placesLines: false,
       comments: [
         { path: 'a.ts', side: 'new', line: 3, startLine: null, body: 'Here' },
       ],
@@ -119,6 +123,9 @@ describe('GitHubReviewPosting', () => {
     expect(submit).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'request-changes',
+        commit: 'b'.repeat(40),
+        otherwiseOn: 'c'.repeat(40),
+        placesLines: false,
         by: { kind: 'spotlight' },
         comments: [
           { path: 'a.ts', side: 'new', line: 3, startLine: null, body: 'Here' },
@@ -131,6 +138,20 @@ describe('GitHubReviewPosting', () => {
       verdict: 'comment',
       comments: [{ id: 100, url: 'https://github.com/c/100' }, null],
     });
+  });
+
+  it('reads the head of the pull request, and fails where GitHub names no commit', async () => {
+    const headOf = (sha: string) =>
+      new GitHubReviewPosting(
+        partial<PullRequestReviewsPort>({ headOf: async () => sha }),
+      ).headOf({
+        workspaceId: WorkspaceId.of('workspace_1'),
+        pullRequest: PullRequestUrl.of('https://github.com/acme/web/pull/7'),
+        by: { kind: 'spotlight' },
+      });
+
+    expect(await headOf('b'.repeat(40))).toEqual(commitSha('b'));
+    await expect(headOf('main')).rejects.toThrow(ReviewPostingFailedError);
   });
 
   it('replies to a thread as a reply to GitHub’s comment', async () => {

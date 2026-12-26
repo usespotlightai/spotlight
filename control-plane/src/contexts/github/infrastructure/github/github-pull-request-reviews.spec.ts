@@ -7,6 +7,8 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
+
 const JSON_OBJECT = z.record(z.string(), z.unknown());
 
 interface SentRequest {
@@ -64,6 +66,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const ON_HEAD = { commit: 'abc123', otherwiseOn: null, placesLines: true };
+
 const COMMENTS = [
   {
     path: 'src/a.ts',
@@ -115,6 +119,7 @@ describe('GitHubPullRequestReviews', () => {
       by: { kind: 'spotlight' },
       event: 'comment',
       body: 'One thing',
+      ...ON_HEAD,
       comments: [],
       onFiles: [],
     });
@@ -125,7 +130,7 @@ describe('GitHubPullRequestReviews', () => {
     expect(posted?.body?.body).toBe('One thing');
   });
 
-  it('submits a review as the person, on the head of the pull request', async () => {
+  it('submits a review as the person, on the commit it is told', async () => {
     const requests = answering(({ url, method }) => {
       if (method === 'GET' && url.endsWith('/pulls/7')) {
         return { status: 200, body: { head: { sha: 'abc123' } } };
@@ -163,6 +168,7 @@ describe('GitHubPullRequestReviews', () => {
       ...ON,
       event: 'request-changes',
       body: 'Two things',
+      ...ON_HEAD,
       comments: COMMENTS,
       onFiles: [],
     });
@@ -198,6 +204,122 @@ describe('GitHubPullRequestReviews', () => {
     });
   });
 
+  it('leaves one review on GitHub where the person’s token posts it and then may not read it', async () => {
+    const requests = answering(({ url, method, token }) => {
+      if (method === 'POST') {
+        return { status: 200, body: { id: 900, html_url: 'r' } };
+      }
+      if (isFiles(url)) {
+        return { status: 200, body: FILES };
+      }
+      if (url.includes('/reviews/900/comments')) {
+        return token === 'personal'
+          ? { status: 404, body: { message: 'Not Found' } }
+          : { status: 200, body: [] };
+      }
+
+      return { status: 200, body: { head: { sha: 'abc123' } } };
+    });
+
+    await reviews('personal').submit({
+      ...ON,
+      ...ON_HEAD,
+      event: 'approve',
+      body: 'Good',
+      comments: COMMENTS,
+      onFiles: [],
+    });
+
+    expect(
+      requests
+        .filter((each) => each.method === 'POST')
+        .map((each) => [each.token, each.body?.event]),
+    ).toEqual([['personal', 'APPROVE']]);
+  });
+
+  describe('where GitHub took the review but does not list its comments', () => {
+    const submittedWhereListing = async (
+      listing: () => { status: number; body: unknown },
+    ) => {
+      const requests = answering(({ url, method }) => {
+        if (method === 'POST') {
+          return { status: 200, body: { id: 900, html_url: 'r' } };
+        }
+        if (isFiles(url)) {
+          return { status: 200, body: FILES };
+        }
+
+        return url.includes('/reviews/900/comments')
+          ? listing()
+          : { status: 200, body: { head: { sha: 'abc123' } } };
+      });
+      const submitted = await reviews('personal').submit({
+        ...ON,
+        ...ON_HEAD,
+        event: 'approve',
+        body: 'Good',
+        comments: COMMENTS,
+        onFiles: [],
+      });
+
+      return {
+        submitted,
+        posts: requests.filter((each) => each.method === 'POST').length,
+      };
+    };
+
+    it.each([401, 403, 404, 410, 422, 500, 502])(
+      'posts it once and knows no links when the listing answers %i',
+      async (status) => {
+        const { submitted, posts } = await submittedWhereListing(() => ({
+          status,
+          body: { message: 'No' },
+        }));
+
+        expect(posts).toBe(1);
+        expect(submitted).toEqual({
+          githubId: 900,
+          postedAs: 'approve',
+          comments: [null, null],
+        });
+      },
+    );
+
+    it('posts it once when the listing breaks off or is no list', async () => {
+      const brokenOff = await submittedWhereListing(() => {
+        throw new TypeError('fetch failed');
+      });
+      const noList = await submittedWhereListing(() => ({
+        status: 200,
+        body: {},
+      }));
+
+      expect(brokenOff.posts).toBe(1);
+      expect(brokenOff.submitted.comments).toEqual([null, null]);
+      expect(noList.posts).toBe(1);
+      expect(noList.submitted.comments).toEqual([null, null]);
+    });
+
+    it('asks for the listing again where GitHub fails in passing', async () => {
+      const answers = [502, 200];
+      const { submitted, posts } = await submittedWhereListing(() => ({
+        status: answers.shift() ?? 200,
+        body: [
+          {
+            id: 11,
+            html_url: 'c11',
+            path: 'src/a.ts',
+            line: 3,
+            body: 'Rename',
+          },
+        ],
+      }));
+
+      expect(posts).toBe(1);
+      expect(submitted.comments).toEqual([{ id: 11, url: 'c11' }, null]);
+    });
+  });
+
   it('folds the comments into the review where GitHub will not place them on lines', async () => {
     const requests = answering(({ url, method, body }) => {
       if (isFiles(url)) {
@@ -217,11 +339,12 @@ describe('GitHubPullRequestReviews', () => {
       ...ON,
       event: 'comment',
       body: '',
+      ...ON_HEAD,
       comments: COMMENTS,
       onFiles: [],
     });
 
-    const folded = itemAt(requests, 3);
+    const folded = itemAt(requests, 2);
     expect(folded?.body?.comments).toEqual([]);
     expect(folded?.body?.body).toContain('`src/a.ts` lines 1–3');
     expect(folded?.body?.body).toContain('`src/b.ts` line 8');
@@ -251,6 +374,7 @@ describe('GitHubPullRequestReviews', () => {
       ...ON,
       event: 'request-changes',
       body: 'Two things',
+      ...ON_HEAD,
       comments: [],
       onFiles: [{ path: 'src/a.ts', body: 'Split this file' }],
     });
@@ -302,6 +426,7 @@ describe('GitHubPullRequestReviews', () => {
       ...ON,
       event: 'comment',
       body: '',
+      ...ON_HEAD,
       comments: [COMMENTS[0]],
       onFiles: [],
     });
@@ -339,6 +464,7 @@ describe('GitHubPullRequestReviews', () => {
       ...ON,
       event: 'comment',
       body: 'Two things',
+      ...ON_HEAD,
       comments: [
         COMMENTS[0],
         {
@@ -395,6 +521,7 @@ describe('GitHubPullRequestReviews', () => {
       by: { kind: 'spotlight' },
       event: 'request-changes',
       body: 'The rename is backwards.',
+      ...ON_HEAD,
       comments: [],
       onFiles: [],
     });
@@ -408,6 +535,122 @@ describe('GitHubPullRequestReviews', () => {
       '**Requests changes.**\n\nThe rename is backwards.',
     );
     expect(submitted).toMatchObject({ githubId: 904, postedAs: 'comment' });
+  });
+
+  const refusing = (
+    refused: (body: Record<string, unknown>) => string | null,
+  ) =>
+    answering(({ url, method, body }) => {
+      if (method === 'GET') {
+        return isFiles(url)
+          ? { status: 200, body: FILES }
+          : { status: 200, body: [] };
+      }
+      const why = body ? refused(body) : null;
+
+      return why === null
+        ? { status: 200, body: { id: 905, html_url: 'r' } }
+        : { status: 422, body: { message: why } };
+    });
+
+  const EARLIER = { commit: 'b1', otherwiseOn: 'c1', placesLines: false };
+
+  it('keeps every comment in the review where its lines are not those of the head', async () => {
+    const requests = refusing(() => null);
+
+    const submitted = await reviews('personal').submit({
+      ...ON,
+      ...EARLIER,
+      event: 'comment',
+      body: 'Two things',
+      comments: COMMENTS,
+      onFiles: [],
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({ commit_id: 'b1', comments: [] });
+    expect(requests[0]?.body?.body).toContain('`src/a.ts` lines 1–3');
+    expect(requests[0]?.body?.body).toContain('`src/b.ts` line 8');
+    expect(submitted.comments).toEqual([null, null]);
+  });
+
+  it('posts once more on the head where the pull request no longer has the commit, and says the same', async () => {
+    const requests = refusing((body) =>
+      body.commit_id === 'b1' ? 'No commit found' : null,
+    );
+
+    const submitted = await reviews('personal').submit({
+      ...ON,
+      ...EARLIER,
+      event: 'request-changes',
+      body: 'Two things',
+      comments: COMMENTS,
+      onFiles: [],
+    });
+
+    expect(requests.map((each) => each.body?.commit_id)).toEqual(['b1', 'c1']);
+    expect(requests[1]?.body).toEqual({
+      ...requests[0]?.body,
+      commit_id: 'c1',
+    });
+    expect(submitted.postedAs).toBe('request-changes');
+  });
+
+  it('comments on the head where both the commit is gone and the pull request is the reviewer’s own', async () => {
+    const requests = refusing((body) =>
+      body.commit_id === 'b1'
+        ? 'No commit found'
+        : body.event === 'COMMENT'
+          ? null
+          : 'Can not request changes on your own pull request',
+    );
+
+    const submitted = await reviews('personal').submit({
+      ...ON,
+      ...EARLIER,
+      event: 'request-changes',
+      body: 'Two things',
+      comments: [],
+      onFiles: [],
+    });
+
+    expect(requests[requests.length - 1]?.body).toMatchObject({
+      commit_id: 'c1',
+      event: 'COMMENT',
+      body: '**Requests changes.**\n\nTwo things',
+    });
+    expect(submitted.postedAs).toBe('comment');
+  });
+
+  it('gives up where GitHub takes the review on neither commit', async () => {
+    const requests = refusing(() => 'No commit found');
+
+    await expect(
+      reviews('personal').submit({
+        ...ON,
+        ...EARLIER,
+        event: 'comment',
+        body: 'Two things',
+        comments: [],
+        onFiles: [],
+      }),
+    ).rejects.toThrow(UpstreamError);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('reads the head of the pull request as the person', async () => {
+    const requests = answering(() => ({
+      status: 200,
+      body: { head: { sha: 'abc123' } },
+    }));
+
+    expect(await reviews('personal').headOf(ON)).toBe('abc123');
+    expect(requests).toEqual([
+      expect.objectContaining({
+        url: 'https://api.github.com/repos/acme/web/pulls/7',
+        token: 'personal',
+      }),
+    ]);
   });
 
   it('acts as Spotlight, naming the person, where their own token is not accepted', async () => {

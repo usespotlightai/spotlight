@@ -549,6 +549,25 @@ describe('the mock inbox', () => {
     expect(data.reviews.at(-1)?.verdict).toBe('request-changes');
   });
 
+  it('lets a review wait where the repository has no pull request yet', async () => {
+    await submitReview({
+      path: POSTGRES_TASK,
+      body: { verdict: 'approve', repository: 'worker' },
+      throwOnError: true,
+    });
+
+    const { data } = await readTaskReview({
+      path: POSTGRES_TASK,
+      throwOnError: true,
+    });
+
+    expect(data.reviews.at(-1)).toMatchObject({
+      repository: 'worker',
+      verdict: 'approve',
+      state: 'sending',
+    });
+  });
+
   it('reads and disputes a task’s decisions', async () => {
     const { data: before } = await readTaskDecisions({
       path: { teamId: PLATFORM_ID, taskId: 'task_postgres' },

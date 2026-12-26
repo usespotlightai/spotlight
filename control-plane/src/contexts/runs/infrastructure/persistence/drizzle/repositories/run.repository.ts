@@ -491,11 +491,23 @@ const startOf = (saving: Run) => ({
   startedFromCheckouts: saving.startedFrom?.parts.checkouts ?? null,
   startedFromAttempt: saving.startedFrom?.attempt ?? null,
   startedFromAt: saving.startedFrom?.at ?? null,
-  endHeads: saving.endHeads.map((each) => each.parts),
+  endHeads: saving.endHeads.map((each) => ({
+    ...each.parts,
+    ...(saving.endHeadsAttempt === null
+      ? {}
+      : { attempt: saving.endHeadsAttempt }),
+  })),
   firstStartedAt: saving.spent.firstStartedAt,
   queuedMs: saving.spent.queuedMs,
   runningMs: saving.spent.runningMs,
 });
+
+// Where nothing says which attempt reported them, only a run on its first attempt leaves no doubt.
+const endHeadsAttemptOf = (row: Row): number | null => {
+  const reported = firstOf(row.endHeads);
+
+  return reported ? (reported.attempt ?? (row.attempt === 1 ? 1 : null)) : null;
+};
 
 const startFrom = (row: Row): StartingPoint | null => {
   const { startedFromAttempt, startedFromAt, startedFromCheckouts } = row;
@@ -611,6 +623,7 @@ export const toRun = ({ run: row }: Selected): Run =>
     queuedAt: row.queuedAt,
     createdAt: row.createdAt,
     endHeads: row.endHeads.map((each) => CheckoutHead.rehydrate(each)),
+    endHeadsAttempt: endHeadsAttemptOf(row),
     spent: TimeSpent.rehydrate({
       queuedMs: row.queuedMs,
       runningMs: row.runningMs,

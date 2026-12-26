@@ -820,6 +820,17 @@ describe('TaskBriefing', () => {
       expect(briefing).toContain('`--verdict approve`');
     });
 
+    it('says that an approval may arrive as a comment, and not to submit again for it', () => {
+      expect(
+        brief(
+          triage(),
+          withNotes(reviewing(), handedOver(Voice.station(RunId.of('run_1')))),
+        ),
+      ).toContain(
+        'Spotlight may post an approval as a comment, for example after a push or in a later turn. An earlier request for changes then stays. Do not check for it or submit again.',
+      );
+    });
+
     it('says nothing of an earlier review where no run reviewed before', () => {
       expect(
         brief(triage(), withNotes(reviewing(), handedOver(Voice.world()))),

@@ -149,8 +149,9 @@ describe('a correction', () => {
     ).toEqual([]);
   });
 
-  it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
+  it('says which pull request reverted the task’s change, which one it undid, and why, when it records a revert', () => {
     const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
+    const fix = PullRequestUrl.of('https://github.com/acme/api/pull/155');
     const reverted = (
       reason: string | null,
       text = revertTextOf({ by, reason }),
@@ -159,6 +160,7 @@ describe('a correction', () => {
         source: 'revert',
         key: revertKeyOf(by),
         text,
+        reverted: fix,
         notePosition: null,
         author: null,
       }).revert;
@@ -166,15 +168,29 @@ describe('a correction', () => {
     expect(reverted('It hides slow tests.\n\nSee #135.')).toEqual({
       by,
       reason: 'It hides slow tests.\n\nSee #135.',
+      fix,
     });
-    expect(reverted(null)).toEqual({ by, reason: null });
+    expect(reverted(null)).toEqual({ by, reason: null, fix });
     expect(
       reverted(
         null,
         'The change was reverted by https://github.com/acme/api/pull/162',
       ),
-    ).toEqual({ by, reason: null });
+    ).toEqual({ by, reason: null, fix });
     expect(noted().revert).toBeNull();
+  });
+
+  it('names the pull request it undid when it is a new revert, and only then', () => {
+    const undid = PullRequestUrl.of('https://github.com/acme/api/pull/155');
+
+    expect(() => noted({ source: 'revert' })).toThrow(InvalidCorrectionError);
+    expect(() => noted({ source: 'revert', reverted: null })).toThrow(
+      InvalidCorrectionError,
+    );
+    expect(() => noted({ reverted: undid })).toThrow(InvalidCorrectionError);
+    expect(
+      noted({ source: 'revert', reverted: undid }).reverted?.equals(undid),
+    ).toBe(true);
   });
 
   it('goes to the run that wrote what it is about (R8-22)', () => {
@@ -202,6 +218,7 @@ describe('a correction', () => {
           PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`),
         ),
         text: null,
+        reverted: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
         notePosition: null,
         author: null,
         at,
@@ -302,6 +319,7 @@ describe('a correction', () => {
         source: 'revert',
         key: 'revert:octocat',
         text: 'The change was reverted by octocat',
+        reverted: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
       }).uncheckable,
     ).toBe('revert');
     expect(
@@ -378,6 +396,7 @@ describe('a correction', () => {
       noted({
         source: 'revert',
         text: 'The change was reverted by maya',
+        reverted: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
       }).classifiedAs(NOT_A_PATTERN).faultsItsRun,
     ).toBe(true);
   });

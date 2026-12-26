@@ -6,5 +6,6 @@ export class SubmitReviewCommand {
     readonly verdict: string,
     readonly body: string,
     readonly repository: string | null,
+    readonly changeStack: string | null,
   ) {}
 }

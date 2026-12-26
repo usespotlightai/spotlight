@@ -258,6 +258,7 @@ export const leasedRun = (
   waiting: null,
   startedFrom: null,
   endHeads: [],
+  endHeadsAttempt: null,
   manifest: [],
   pins: [],
   ...part,

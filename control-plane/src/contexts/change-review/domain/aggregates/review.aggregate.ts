@@ -12,6 +12,11 @@ import {
   type ReviewState,
 } from '@change-review/domain/lifecycles/review.lifecycle';
 import { isOneOf } from '@change-review/domain/services/one-of';
+import {
+  reviewOn,
+  type ReviewOnCommit,
+} from '@change-review/domain/services/review-coverage';
+import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import type { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import type { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -72,6 +77,8 @@ export class Review extends EventRecorder {
     readonly author: ReviewAuthor,
     readonly verdict: ReviewVerdict,
     readonly body: string,
+    /** The commit it covers; none where Spotlight does not know which. */
+    readonly reviewedCommit: CommitSha | null,
     readonly comments: readonly ReviewCommentId[],
     readonly stage: ReviewStage,
     readonly submittedAt: Date,
@@ -95,6 +102,7 @@ export class Review extends EventRecorder {
     author: ReviewAuthor;
     verdict: string;
     body: string;
+    reviewedCommit: CommitSha | null;
     drafts: readonly ReviewComment[];
     now: Date;
   }): SubmittedReview {
@@ -136,6 +144,7 @@ export class Review extends EventRecorder {
       input.author,
       verdict,
       body,
+      input.reviewedCommit,
       drafts.map((draft) => draft.id),
       { kind: 'submitted' },
       input.now,
@@ -165,6 +174,7 @@ export class Review extends EventRecorder {
     author: ReviewAuthor;
     verdict: ReviewVerdict;
     body: string;
+    reviewedCommit: CommitSha | null;
     comments: readonly ReviewCommentId[];
     stage: ReviewStage;
     submittedAt: Date;
@@ -185,6 +195,7 @@ export class Review extends EventRecorder {
       input.author,
       input.verdict,
       input.body,
+      input.reviewedCommit,
       input.comments,
       input.stage,
       input.submittedAt,
@@ -224,6 +235,14 @@ export class Review extends EventRecorder {
       deleted: own.filter((comment) => comment.state === 'deleted'),
       empty: !hasContent(this.verdict, this.body, sent.length),
     };
+  }
+
+  postingOn(head: CommitSha): ReviewOnCommit {
+    return reviewOn(head, {
+      verdict: this.verdict,
+      body: this.body,
+      commit: this.reviewedCommit,
+    });
   }
 
   get postedAsComment(): boolean {
@@ -322,6 +341,7 @@ export class Review extends EventRecorder {
       this.author,
       this.verdict,
       this.body,
+      this.reviewedCommit,
       this.comments,
       stage,
       this.submittedAt,

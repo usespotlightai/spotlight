@@ -1,10 +1,15 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
-// A revert of the task's change, as a correction says it: the pull request that reverted it, and why when the revert says.
-export interface CorrectionRevert {
+// What a revert of the task's change says: the pull request that reverted it, and why when the revert says.
+interface SaidRevert {
   readonly by: PullRequestUrl;
   readonly reason: string | null;
+}
+
+// A revert as a correction records it, with the pull request it undid: null for one recorded before Spotlight kept that.
+export interface CorrectionRevert extends SaidRevert {
+  readonly fix: PullRequestUrl | null;
 }
 
 const KEY = 'revert:';
@@ -16,7 +21,7 @@ const BECAUSE = '. The reason: ';
 export const revertKeyOf = (by: PullRequestUrl): string => `${KEY}${by.value}`;
 
 // What the correction says, so the grouper and people can judge the revert by the person's reason.
-export const revertTextOf = (revert: CorrectionRevert): string =>
+export const revertTextOf = (revert: SaidRevert): string =>
   revert.reason === null
     ? `${SAYS}${revert.by.value}`
     : `${SAYS}${revert.by.value}${BECAUSE}${revert.reason}`;
@@ -25,6 +30,7 @@ export const revertTextOf = (revert: CorrectionRevert): string =>
 export const revertOf = (said: {
   readonly key: string;
   readonly text: string | null;
+  readonly reverted: PullRequestUrl | null;
 }): CorrectionRevert | null => {
   if (!said.key.startsWith(KEY)) {
     return null;
@@ -43,5 +49,5 @@ export const revertOf = (said: {
     ? said.text.slice(told.length).trim()
     : null;
 
-  return { by, reason: nonEmpty(reason) ? reason : null };
+  return { by, reason: nonEmpty(reason) ? reason : null, fix: said.reverted };
 };

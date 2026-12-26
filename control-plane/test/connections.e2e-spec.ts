@@ -361,6 +361,37 @@ describe('each person’s own connections (e2e)', () => {
     );
   });
 
+  it('never sends the team’s own client secret to another port of the host of the token endpoint', async () => {
+    await as(seat.owner)
+      .post(`/api/v1/resources/workspaces/${workspaceId}/secrets`, {
+        name: 'TRACKER_CLIENT_SECRET',
+        bindings: [{ host: 'tracker.example' }],
+        valueWo: 'own-secret',
+        valueWoVersion: 1,
+      })
+      .expect(201);
+    await as(seat.owner)
+      .post(`/api/v1/resources/teams/${workspaceId}/integrations`, {
+        ...TRACKER,
+        connection: {
+          oauth2: {
+            ...TRACKER.connection.oauth2,
+            token: 'https://tracker.example:8443/oauth/token',
+          },
+        },
+      })
+      .expect(201);
+
+    const started = (await beginning(seat.owner, 'tracker', {
+      actsAs: 'team',
+    })) as Answer<{ readonly message: string }>;
+
+    expect(started.status).toBe(403);
+    expect(started.body.message).toBe(
+      'Secret TRACKER_CLIENT_SECRET is bound to tracker.example, but only on port 443. Spotlight did not send it to port 8443. Serve the address on port 443, and remove the port from the URL.',
+    );
+  });
+
   it('asks to connect the team again once the definition names another OAuth client', async () => {
     await as(seat.owner)
       .post(`/api/v1/resources/teams/${workspaceId}/integrations`, TRACKER)
