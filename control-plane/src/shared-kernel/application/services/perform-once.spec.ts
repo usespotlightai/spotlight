@@ -2,7 +2,12 @@ import { ApplicationError } from '@shared-kernel/application/errors/application-
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import type { Effect } from '@shared-kernel/application/ports/effects.port';
-import { performOnce } from '@shared-kernel/application/services/perform-once';
+import {
+  isSameEffect,
+  performOnce,
+  performOnceAs,
+  type Settling,
+} from '@shared-kernel/application/services/perform-once';
 import { describe, expect, it } from 'vitest';
 
 class Refused extends ApplicationError {
@@ -92,5 +97,86 @@ describe('performOnce', () => {
     await expect(
       performOnce(effects, EFFECT, async () => 'commented'),
     ).resolves.toEqual({ kind: 'may-have-taken-effect' });
+  });
+});
+
+describe('performOnceAs', () => {
+  const SENT: Effect = { ...EFFECT, request: { issue: 'ENG-13' } };
+
+  const performing = async (settling: Settling) => {
+    const effects = new InMemoryEffects();
+    const performed = await performOnceAs(
+      effects,
+      { asked: EFFECT, sent: SENT },
+      async () => 'commented',
+      () => settling,
+    );
+
+    return {
+      performed,
+      states: [
+        (await effects.find(EFFECT)).state,
+        (await effects.find(SENT)).state,
+      ],
+    };
+  };
+
+  it('settles, releases or keeps both together', async () => {
+    const performed = { kind: 'performed', result: 'commented' };
+
+    await expect(
+      performing({ kind: 'settles', stored: 'commented' }),
+    ).resolves.toEqual({ performed, states: ['settled', 'settled'] });
+    await expect(performing({ kind: 'releases' })).resolves.toEqual({
+      performed,
+      states: ['none', 'none'],
+    });
+    await expect(performing({ kind: 'stays-started' })).resolves.toEqual({
+      performed,
+      states: ['started', 'started'],
+    });
+  });
+
+  it('performs nothing where what is sent was done before, and releases what was asked for', async () => {
+    const effects = new InMemoryEffects();
+    await performOnce(effects, SENT, async () => 'commented');
+
+    await expect(
+      performOnceAs(
+        effects,
+        { asked: EFFECT, sent: SENT },
+        async () => {
+          throw new Error('performed again');
+        },
+        () => ({ kind: 'releases' }),
+      ),
+    ).resolves.toEqual({
+      kind: 'replayed',
+      stored: 'commented',
+      sameRequest: true,
+    });
+    await expect(effects.find(EFFECT)).resolves.toEqual({ state: 'none' });
+  });
+
+  it('claims one key once, so that the call does not stop itself', async () => {
+    const keyed = { ...EFFECT, key: 'once-per-run' };
+
+    await expect(
+      performOnceAs(
+        new InMemoryEffects(),
+        { asked: keyed, sent: { ...SENT, key: 'once-per-run' } },
+        async () => 'commented',
+        () => ({ kind: 'releases' }),
+      ),
+    ).resolves.toEqual({ kind: 'performed', result: 'commented' });
+  });
+
+  it('tells effects apart by their key, or by what they ask for where they have none', () => {
+    expect(isSameEffect(EFFECT, { ...EFFECT })).toBe(true);
+    expect(isSameEffect(EFFECT, SENT)).toBe(false);
+    expect(
+      isSameEffect({ ...EFFECT, key: 'one' }, { ...SENT, key: 'one' }),
+    ).toBe(true);
+    expect(isSameEffect(EFFECT, { ...EFFECT, key: 'one' })).toBe(false);
   });
 });

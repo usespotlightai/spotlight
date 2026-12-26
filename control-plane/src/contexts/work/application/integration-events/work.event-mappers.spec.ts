@@ -25,6 +25,7 @@ import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
+import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskHeld } from '@work/domain/events/task-held.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
@@ -367,6 +368,29 @@ describe('WORK_EVENT_MAPPERS', () => {
         from: 'implementation',
         to: 'code-review',
         at: '2026-09-26T09:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('publishes a task finishing, also when its agent ends it before its last station', () => {
+    const at = new Date('2026-10-02T09:15:00.000Z');
+
+    expect(
+      published(
+        new TaskFinished(
+          TaskId.of('task_1'),
+          WorkspaceId.of('ws_1'),
+          StationId.of('station_review'),
+          at,
+        ),
+      ),
+    ).toEqual([
+      {
+        kind: 'work.task-finished.v1',
+        taskId: 'task_1',
+        workspaceId: 'ws_1',
+        stationId: 'station_review',
+        at: at.toISOString(),
       },
     ]);
   });

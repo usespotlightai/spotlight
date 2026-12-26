@@ -38,6 +38,7 @@ const UNCALIBRATED: NotSearchableResponseDto = {
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
@@ -48,6 +49,7 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_RUNS: NotSearchableResponseDto = {
@@ -58,6 +60,7 @@ const NO_RUNS: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_REPLAY_CHECK: NotSearchableResponseDto = {
@@ -68,6 +71,7 @@ const NO_REPLAY_CHECK: NotSearchableResponseDto = {
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
@@ -78,6 +82,7 @@ const NO_JUDGE: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
@@ -88,6 +93,7 @@ const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 type Query = ComponentProps<typeof StationSearchability>['searchability'];
@@ -500,6 +506,7 @@ describe('StationSearchability', () => {
       severity: 'warning',
       retryCeiling: null,
       draft: DRAFT,
+      pendingJudgings: 0,
     };
 
     it('links the sent-back runs the judge passed and their pattern, with a count of the rest', () => {

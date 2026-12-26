@@ -60,7 +60,7 @@ const spending = (over: Partial<MonthSpending> = {}): MonthSpending => ({
   judged: new Map(),
   canaryExtra: usd(0),
   judgeProposals: usd(0),
-  calibrationJudging: usd(0),
+  replayJudging: usd(0),
   secondJudgings: usd(0),
   ...over,
 });
@@ -216,7 +216,7 @@ describe('the month tally', () => {
         judged: new Map([['canary', usd(1)]]),
         canaryExtra: usd(2.5),
         judgeProposals: usd(0),
-        calibrationJudging: usd(0),
+        replayJudging: usd(0),
         secondJudgings: usd(0),
       }),
       'USD',
@@ -358,7 +358,7 @@ describe('the month tally', () => {
       currency: 'USD',
     });
 
-    expect(spent.calibrationJudging).toEqual(usd(0.75));
+    expect(spent.replayJudging).toEqual(usd(0.75));
     expect(monthTallyOf(spent, 'USD')).toEqual({
       search: usd(5.75),
       canary: usd(0),

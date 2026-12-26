@@ -156,6 +156,7 @@ const looksOf = async ({ line, steps }: History): Promise<Expected> => {
         id,
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [],
       }),
     }),

@@ -21,6 +21,7 @@ interface HostedPull {
   title: string | null;
   body: string | null;
   state: 'open' | 'merged' | 'closed';
+  readonly comments: string[];
 }
 
 interface Commit {
@@ -206,7 +207,15 @@ export const memoryHost = (
       const number = pulls.length + 1;
       const url = `https://github.com/${HANDBOOK}/pull/${number}`;
 
-      pulls.push({ number, url, branch, title, body, state: 'open' });
+      pulls.push({
+        number,
+        url,
+        branch,
+        title,
+        body,
+        state: 'open',
+        comments: [],
+      });
       await reached('written');
 
       // Its id is not its number.
@@ -232,6 +241,10 @@ export const memoryHost = (
         mergeCommit: null,
         head: newestOn(pull.branch),
       };
+    },
+    comment: async ({ workspaceId, repository, number }, body) => {
+      here(workspaceId, repository);
+      the((each) => each.number === number).comments.push(body);
     },
     close: async ({ workspaceId, repository, number }) => {
       here(workspaceId, repository);

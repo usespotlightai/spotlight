@@ -2,6 +2,7 @@
 //
 //   asks 2; a person resolves it; asks 2 again  // → stays resolved
 //   asks 2; a person resolves it; asks 3        // → open again, unread, and asks 3
+//   asks 3; a person resolves it; asks 2, one of them new // → open again, unread, and asks 2
 //   a person resolves it; settled; asks 1       // → open again
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -21,7 +22,13 @@ const at = (minute: number): Date => new Date(START + minute * 60_000);
 
 type Step =
   | { readonly kind: 'reads'; readonly by: (typeof PEOPLE)[number] }
-  | { readonly kind: 'asks again' | 'still asks'; readonly asks: number }
+  // Whether one of the questions was made since the change before.
+  | {
+      readonly kind: 'asks again';
+      readonly asks: number;
+      readonly oneIsNew: boolean;
+    }
+  | { readonly kind: 'still asks'; readonly asks: number }
   | {
       readonly kind:
         | 'settles'
@@ -32,7 +39,13 @@ type Step =
 
 const STEPS: readonly Step[] = [
   ...PEOPLE.map((by): Step => ({ kind: 'reads', by })),
-  ...[1, 2, 3].map((asks): Step => ({ kind: 'asks again', asks })),
+  ...[1, 2, 3].flatMap((asks) =>
+    [false, true].map((oneIsNew): Step => ({
+      kind: 'asks again',
+      asks,
+      oneIsNew,
+    })),
+  ),
   { kind: 'still asks', asks: 2 },
   { kind: 'settles' },
   { kind: 'the asker resolves' },
@@ -47,8 +60,9 @@ const says = (step: Step): string => {
     case 'reads':
       return `${step.by} reads it`;
     case 'asks again':
+      return `asks again ${step.asks}${step.oneIsNew ? ', one of them new' : ''}`;
     case 'still asks':
-      return `${step.kind} ${step.asks}`;
+      return `still asks ${step.asks}`;
     case 'settles':
     case 'the asker resolves':
     case 'a person resolves':
@@ -104,7 +118,7 @@ const after = (
         return asking(step.asks);
       }
 
-      return was.closed.byAPerson && step.asks <= was.asks
+      return was.closed.byAPerson && !step.oneIsNew && step.asks <= was.asks
         ? same
         : opening(step.asks);
     case 'settles':
@@ -143,6 +157,7 @@ const taken = (
   request: InboxRequest,
   step: Step,
   minute: number,
+  newestAt: number,
 ): InboxRequest => {
   const now = at(minute);
 
@@ -150,7 +165,11 @@ const taken = (
     case 'reads':
       return request.readBy(UserId.of(step.by), now);
     case 'asks again':
-      return request.asksAgain(InboxRequestAsks.of(step.asks), now);
+      return request.asksAgain(
+        InboxRequestAsks.of(step.asks),
+        at(newestAt),
+        now,
+      );
     case 'still asks':
       return request.stillAsks(InboxRequestAsks.of(step.asks));
     case 'settles':
@@ -188,11 +207,11 @@ oracleProperty({
   id: 'work-inbox-request-lives',
   law: {
     statement:
-      'An inbox request opens unread, asking one question. While it is open, each person reads it for themselves, and its asker can change how many questions it asks, which makes it unread for nobody. Closed, it is unread for nobody. Asked again, it opens again, unread, except where a person closed it and it asks no more questions than when they did. Once its asker says that nothing is left to ask, what a person closed counts as closed by the asker, so the next question opens it. A change that changes nothing keeps the same request and tells nobody. Each other change tells its subscribers once, but an opening that closes before it was told is never told.',
+      'An inbox request opens unread, asking one question. While it is open, each person reads it for themselves, and its asker can change how many questions it asks, which makes it unread for nobody. Closed, it is unread for nobody. Asked again, it opens again, unread, except where a person closed it, it asks no more questions than when they did, and none was made since. Once its asker says that nothing is left to ask, what a person closed counts as closed by the asker, so the next question opens it. A change that changes nothing keeps the same request and tells nobody. Each other change tells its subscribers once, but an opening that closes before it was told is never told.',
     authority:
-      "inbox-request.aggregate.spec.ts: 'asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', 'settles: resolves while open, and forgets a person’s resolve once nothing is left to ask', 'is read by each person for themselves, once', 'reopens unread once resolved, opened again but created when it was, and leaves an open inbox request as it is' and 'records nothing of a reopening resolved before it was published'. That more questions on an open request do not make it unread is the code's own.",
+      "inbox-request.aggregate.spec.ts: 'asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', 'comes back after a person closed it for a question made since, even where it asks fewer', 'settles: resolves while open, and forgets a person’s resolve once nothing is left to ask', 'is read by each person for themselves, once', 'reopens unread once resolved, opened again but created when it was, and leaves an open inbox request as it is' and 'records nothing of a reopening resolved before it was published'. That more questions on an open request do not make it unread is the code's own.",
     limits:
-      'One request, two people, up to four changes, a minute apart, with a clock that never goes back. The count alone tells old questions from new: after a person closed three and two of these were decided, one more new question asks two, and stays closed. What a stored request may not be is checked by the unit tests; here each request that these changes make can be stored and read back.',
+      'One request, two people, up to four changes, a minute apart, with a clock that never goes back. What a stored request may not be is checked by the unit tests; here each request that these changes make can be stored and read back.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.readBy',
@@ -252,13 +271,17 @@ oracleProperty({
     let request = created();
     const told = [toldBy(request)];
     const kept: boolean[] = [];
+    let newestAt = 0;
 
     for (const [index, step] of steps.entries()) {
-      const next = taken(request, step, index + 1);
+      if (step.kind === 'asks again' && step.oneIsNew) {
+        newestAt = index + 0.5;
+      }
+      const next = taken(request, step, index + 1, newestAt);
 
       kept.push(next === request);
       told.push(next === request ? [] : toldBy(next));
-      quiet = taken(quiet, step, index + 1);
+      quiet = taken(quiet, step, index + 1, newestAt);
       // As the next change finds it: stored and read back.
       request = next === request ? next : InboxRequest.rehydrate(next);
     }
