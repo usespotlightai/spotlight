@@ -25,6 +25,7 @@
   "runnerChoice": {
     "addHost": "Add a host",
     "askAdmin": "Ask an owner to set this up.",
+    "askForPool": "Ask an owner to turn on {{name}}.",
     "hosts": "Your own hosts",
     "hostsDescription": "Your computer or your cloud.",
     "hostsOnline": "{{online}} online",

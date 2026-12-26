@@ -43,11 +43,31 @@ describe('RunnerChoice', () => {
     expect(links()).toEqual(['Add a host']);
   });
 
-  it('offers an admin who does not see the page only a host', () => {
+  it('offers an admin who does not see the page a host, and says whom to ask for the pool', () => {
     role.mockReturnValue('admin');
     show(null);
 
     expect(links()).toEqual(['Add a host']);
+    expect(
+      screen.getByText('Ask an owner to turn on Cloud.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(ASK)).toBeNull();
+  });
+
+  it('tells a member who can do neither whom to ask', () => {
+    role.mockReturnValue('member');
+    show(null);
+
+    expect(links()).toEqual([]);
+    expect(screen.getByText(ASK)).toBeInTheDocument();
+  });
+
+  it('sends nobody to an owner once the pool is on', () => {
+    role.mockReturnValue('member');
+    fleet.mockReturnValue({ hosts: [], platformPoolOn: true });
+    show(null);
+
+    expect(screen.getByText('On')).toBeInTheDocument();
     expect(screen.queryByText(ASK)).toBeNull();
   });
 
