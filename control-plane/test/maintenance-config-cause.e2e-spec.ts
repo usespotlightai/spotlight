@@ -60,6 +60,7 @@ const work = partial<WorkPort>({
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'Stop handing over work that fails its check',
+    finishedAt: null,
     pullRequests: [],
   }),
   taskNames: async () => new Map(),

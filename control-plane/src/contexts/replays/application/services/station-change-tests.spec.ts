@@ -124,7 +124,7 @@ const NO_SPENDING = {
   judged: new Map(),
   canaryExtra: Money.none('USD'),
   judgeProposals: Money.none('USD'),
-  calibrationJudging: Money.none('USD'),
+  replayJudging: Money.none('USD'),
   secondJudgings: Money.none('USD'),
 };
 

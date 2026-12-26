@@ -97,6 +97,7 @@ const work = partial<WorkPort>({
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'A maintenance task',
+    finishedAt: null,
     pullRequests: [],
   }),
 });

@@ -358,7 +358,8 @@ oracleProperty({
         station: STATION,
         searchId,
         spendsOwnCeiling: searchId === null,
-        calibratesOutsideSearch: searchId === null,
+        liveCandidate: true,
+        baseline: false,
       });
 
       replays.set(id, replay);

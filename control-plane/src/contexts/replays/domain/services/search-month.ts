@@ -74,8 +74,8 @@ export interface MonthSpending {
   readonly canaryExtra: Money;
   // What judging the line's judge proposals of this month cost, or holds while one proves.
   readonly judgeProposals: Money;
-  // What judging its stations' calibrations outside a search cost this month (DOP-77).
-  readonly calibrationJudging: Money;
+  // What judging its stations' replays outside a search cost this month, as far as monthJudgingOf counts it: calibrations (DOP-77), and the runs of a check's baseline judged a second time.
+  readonly replayJudging: Money;
   // What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.
   readonly secondJudgings: Money;
 }
@@ -115,7 +115,7 @@ const canaryCommitment = (canary: Canary): number => {
   return canary.isRunning ? Math.max(canary.plan.ceiling, extra) : extra;
 };
 
-// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its calibrations outside a search, in the line's currency.
+// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its replays outside a search, in the line's currency.
 export const monthSpendingOf = (input: {
   readonly searches: readonly SpendingSearch[];
   readonly judgeSpends: readonly SearchJudgeSpend[];
@@ -153,7 +153,7 @@ export const monthSpendingOf = (input: {
       (input.proposals ?? []).map(proposalCommitment),
       currency,
     ),
-    calibrationJudging: inCurrency(
+    replayJudging: inCurrency(
       (input.replayJudgeSpends ?? []).map((each) => each.spent),
       currency,
     ),
@@ -215,7 +215,7 @@ export const monthTallyOf = (
       inCurrency(
         [
           spending.judgeProposals,
-          spending.calibrationJudging,
+          spending.replayJudging,
           spending.secondJudgings,
         ],
         currency,

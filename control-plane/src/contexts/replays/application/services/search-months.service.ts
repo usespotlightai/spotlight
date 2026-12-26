@@ -185,7 +185,7 @@ export class SearchMonths {
         searches.map((each) => each.id),
       ),
       canaries: await this.canaries.ofLineStartedSince(lineId, month),
-      replayJudgeSpends: await this.replaySpends.ofLineCalibrationsSince(
+      replayJudgeSpends: await this.replaySpends.ofLineCountedSince(
         lineId,
         month,
       ),
