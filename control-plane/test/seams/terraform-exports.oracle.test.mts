@@ -1187,7 +1187,8 @@ oracleProperty({
   owns: [
     'src/contexts/configuration/presentation/terraform/terraform-configuration.ts#workspaceTerraform',
     'src/contexts/configuration/presentation/terraform/terraform-configuration.ts#resourceHcl',
-    'src/contexts/configuration/application/rendering/terraform-layout.ts#terraformNameOf',
+    'src/contexts/configuration/application/contracts/terraform-names.contract.ts#terraformNameOf',
+    'src/contexts/configuration/application/contracts/terraform-names.contract.ts#terraformMemoriesNameOf',
     'src/contexts/configuration/application/rendering/terraform-layout.ts#terraformFileOf',
   ],
   histories: HISTORIES,

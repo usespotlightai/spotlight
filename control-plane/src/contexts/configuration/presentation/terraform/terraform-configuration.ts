@@ -1,3 +1,7 @@
+import {
+  terraformMemoriesNameOf,
+  terraformNameOf as nameOf,
+} from '@configuration/application/contracts/terraform-names.contract';
 import type {
   ExportableConfigurationDto,
   ExportableProviderDto,
@@ -11,13 +15,11 @@ import type {
 } from '@configuration/application/ports/hook-configs.port';
 import {
   IMPORTS_FILE,
-  terraformNameOf as nameOf,
   stationFileOf,
   TERRAFORM_FILE,
   TERRAFORM_PROVIDER,
   terraformAttributeOf,
   terraformFileOf,
-  terraformMemoriesNameOf,
   terraformTypeOf,
   VARIABLES_FILE,
 } from '@configuration/application/rendering/terraform-layout';
