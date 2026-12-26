@@ -428,22 +428,24 @@ export class PatternViews {
     );
   }
 
-  async detail(pattern: Pattern): Promise<PatternDetailDto> {
+  async detail(pattern: Pattern, mayFile: boolean): Promise<PatternDetailDto> {
     const now = this.clock.now();
     const { evidence } = pattern;
     const onLine = await this.patterns.ofLine(pattern.lineId, 'skip');
     const route = await this.routeOf(pattern);
     const line = await this.lines.line(pattern.lineId);
     const routing = routingOf(line);
-    const filingBlock = filingBlockOf(
-      pattern,
-      {
-        hasStation: (line?.station ?? null) !== null,
-        maxOpen: line?.maxOpen ?? 0,
-      },
-      onLine,
-      now,
-    );
+    const filingBlock = mayFile
+      ? filingBlockOf(
+          pattern,
+          {
+            hasStation: (line?.station ?? null) !== null,
+            maxOpen: line?.maxOpen ?? 0,
+          },
+          onLine,
+          now,
+        )
+      : 'not-on-team';
 
     if (evidence.source === 'usage') {
       return {

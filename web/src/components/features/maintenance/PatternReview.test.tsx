@@ -1193,6 +1193,20 @@ describe('PatternReview', () => {
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
 
+  it.each(['codebase', 'station'] as const)(
+    'tells a person who is not on the team that they cannot file a %s pattern',
+    (type) => {
+      showing(pattern({ type }), 'not-on-team');
+
+      expect(
+        screen.getByRole('button', {
+          description:
+            'Only members of the team and workspace admins can file its patterns.',
+        }),
+      ).toBeDisabled();
+    },
+  );
+
   it('sends a station pattern to a station search, saying why it needs one rather than a task (R7-6)', async () => {
     showing(pattern({ type: 'station' }));
 

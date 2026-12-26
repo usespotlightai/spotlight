@@ -1,0 +1,144 @@
+// Who may spend a team's money on its stations, by every way in, each time they ask.
+//
+//   a member of the team tests a change in a chat    // → it starts
+//   they are taken off the team, and ask again in the same chat    // → told who can, and nothing starts
+//   an admin who is not on the team files a pattern    // → filed
+//   a suspended owner joins a running search    // → told who can
+//   Spotlight searches by itself    // → it starts, whoever is on the team
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, saying, seen } from './histories';
+import {
+  type Outcome,
+  type Place,
+  PLACES,
+  placeText,
+  TeamMoney,
+  type Way,
+  WAYS,
+} from './team-money-ways-in';
+
+interface History {
+  readonly way: Way;
+  // Where the person stands when the chat opens and they first ask, and when they ask again in it.
+  readonly first: Place;
+  readonly later: Place;
+}
+
+const HISTORIES: readonly History[] = WAYS.flatMap((way) =>
+  PLACES.flatMap((first) =>
+    PLACES.map((later): History => ({ way, first, later })),
+  ),
+);
+
+const placeOf = (role: 'owner' | 'admin' | 'member', onTeam: boolean): number =>
+  PLACES.findIndex(
+    (each) =>
+      each !== null &&
+      each.role === role &&
+      each.onTeam === onTeam &&
+      !each.suspended,
+  );
+
+const historyOf = (way: Way, first: number, later: number): number =>
+  WAYS.indexOf(way) * PLACES.length ** 2 + first * PLACES.length + later;
+
+// ---- The rule ----
+
+const hasAccess = (place: Place): boolean => place !== null && !place.suspended;
+
+// The team's own people, and those who run the workspace; nobody whose access has ended.
+const spends = (place: Place): boolean =>
+  hasAccess(place) && (place?.onTeam === true || place?.role !== 'member');
+
+const expectedOf = (way: Way, place: Place): Outcome => {
+  switch (way) {
+    case 'has Spotlight search by itself':
+      return { answer: 'goes', spent: 2 };
+    case 'stops a search':
+      return { answer: spends(place) ? 'goes' : 'not found', spent: 0 };
+    case 'files a pattern':
+    case 'reads whether they may file':
+      return !hasAccess(place)
+        ? { answer: 'not found', spent: 0 }
+        : spends(place)
+          ? { answer: 'goes', spent: way === 'files a pattern' ? 1 : 0 }
+          : { answer: 'told who can', spent: 0 };
+    case 'joins a running search in a chat':
+      return spends(place)
+        ? { answer: 'goes', spent: 1 }
+        : { answer: 'told who can', spent: 0 };
+    default:
+      // The search itself, and the change or the fix asked of it.
+      return spends(place)
+        ? { answer: 'goes', spent: 2 }
+        : { answer: 'told who can', spent: 0 };
+  }
+};
+
+oracleProperty({
+  id: 'team-spending-access',
+  law: {
+    statement:
+      'Who may stop a search of a team’s station may start one, and nobody else may: an active member of the team, or an active owner or admin of its workspace. It is asked each time, of a test or a search from a chat, a change that joins a running search, a search for a pattern and the filing of a pattern alike. Another person who asks is told who can, nothing starts and nothing is filed, and the page says so beforehand. What Spotlight starts by itself asks for nobody’s place.',
+    authority:
+      "station-change-tests.spec.ts: 'starts no %s for a person who is not on the team', 'lets a person removed from the team after their search began add nothing more to it', 'asks for no person’s place on the team when Spotlight asks by itself'. file-pattern.handler.spec.ts: 'files nothing for a person who sees the pattern but is not on its team, and says who can'.",
+    limits:
+      'One person, one team, one station and two requests. The person’s place is set in the stored workspace, not through the requests that change it. What a filed pattern then starts is recorded, not run. API tokens cannot reach these ways in, and are left out.',
+  },
+  owns: [
+    'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.mayStart',
+    'src/contexts/replays/infrastructure/acl/people.adapter.ts#People.membershipOn',
+    'src/contexts/maintenance/application/commands/handlers/file-pattern.handler.ts#FilePatternHandler.execute',
+    'src/contexts/maintenance/application/queries/handlers/read-pattern.handler.ts#ReadPatternHandler.execute',
+    'src/contexts/maintenance/application/services/maintenance-access.service.ts#MaintenanceAccess.mayFile',
+    'src/contexts/maintenance/infrastructure/acl/people.adapter.ts#People.maySpend',
+  ],
+  histories: HISTORIES,
+  label: ({ way, first, later }) =>
+    `${placeText(first)} ${way}, and again as ${placeText(later)}`,
+  resolve: (history: History) => history,
+  model: ({ way, first, later }) => [
+    expectedOf(way, first),
+    expectedOf(way, later),
+  ],
+  driver: noting(async ({ way, first, later }, observe) => {
+    const money = new TeamMoney(first);
+    const before = await money.asked(way);
+
+    money.moved(later);
+    observe('answers', [before, await money.asked(way)]);
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'answers',
+      'only who may stop a search spends',
+      seen(observations, 'answers'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'a person taken off the team goes on',
+      law: 'only who may stop a search spends',
+      history: {
+        enumerated: historyOf(
+          'tests a change in a chat',
+          placeOf('member', true),
+          placeOf('member', false),
+        ),
+      },
+      corrupt: saying('answers', [
+        { answer: 'goes', spent: 2 },
+        { answer: 'goes', spent: 2 },
+      ]),
+    },
+  ],
+});

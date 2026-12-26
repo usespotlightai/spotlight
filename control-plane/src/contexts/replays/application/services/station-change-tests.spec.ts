@@ -100,6 +100,8 @@ let liveBlock: Record<string, unknown>;
 let drift: SourceDrift;
 // The models the workspace's runners report for the station's harness.
 let harnessModels: readonly string[];
+// Who may start a search now, asked by team and person.
+let mayStart: (teamId: string, person: string) => boolean;
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
@@ -151,7 +153,14 @@ const tests = () => {
   return new StationChangeTests(
     suppliers.lines,
     suppliers.configs,
-    peopleWho(true),
+    {
+      ...peopleWho(true),
+      membershipOn: async (teamId, principal) =>
+        principal.kind === 'person' &&
+        mayStart(teamId.value, principal.userId.value)
+          ? { workspaceId: STATION.workspaceId, mayPlan: true }
+          : null,
+    },
     memory.scheduleRepository,
     memory.setRepository,
     memory.searchRepository,
@@ -333,6 +342,7 @@ const judgedTwice = async (
 
 beforeEach(async () => {
   harnessModels = [];
+  mayStart = () => true;
   drift = { kind: 'matches' };
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
@@ -485,6 +495,49 @@ describe('StationChangeTests', () => {
     expect(
       await asked({ name: 'second', requester: UserId.of('user_other') }),
     ).toMatchObject({ outcome: 'joined', iteration: 1, iterations: 2 });
+  });
+
+  const NOT_ON_TEAM = {
+    outcome: 'refused',
+    code: 'not-on-team',
+    reason:
+      'Only members of the team and workspace admins can start or join a test or search of its stations.',
+  };
+
+  it.each(['test', 'search'] as const)(
+    'starts no %s for a person who is not on the team',
+    async (mode) => {
+      mayStart = (teamId, person) =>
+        teamId === STATION.teamId.value && person !== 'user_asking';
+
+      expect(await asked({ mode })).toEqual(NOT_ON_TEAM);
+      expect(searches()).toEqual([]);
+      expect(
+        await asked({ mode, requester: UserId.of('user_other') }),
+      ).toMatchObject({ outcome: 'started' });
+    },
+  );
+
+  it('lets a person removed from the team after their search began add nothing more to it', async () => {
+    await asked({ mode: 'search' });
+    mayStart = () => false;
+
+    expect(await asked({ name: 'second' })).toEqual(NOT_ON_TEAM);
+    expect(searches()[0]?.requests).toHaveLength(1);
+  });
+
+  it('asks for no person’s place on the team when Spotlight asks by itself', async () => {
+    unchanged();
+    mayStart = () => false;
+
+    expect(
+      await asked({
+        mode: 'search',
+        name: 'pattern-p1',
+        fields: {},
+        requester: null,
+      }),
+    ).toMatchObject({ outcome: 'started' });
   });
 
   it('starts a search that asks its agent to fix the problem when a search request changes nothing, with no candidate of its own', async () => {

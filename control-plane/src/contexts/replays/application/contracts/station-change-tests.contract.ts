@@ -27,6 +27,7 @@ export interface StationChangeTestRequest {
 
 export type StationChangeRefusal =
   | 'station-gone'
+  | 'not-on-team'
   | 'not-replayable'
   | 'search-off'
   | 'no-replay-set'
@@ -41,6 +42,7 @@ export type StationChangeRefusal =
 
 export const STATION_CHANGE_REFUSALS = [
   'station-gone',
+  'not-on-team',
   'not-replayable',
   'search-off',
   'no-replay-set',

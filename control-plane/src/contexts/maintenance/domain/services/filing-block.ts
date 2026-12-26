@@ -6,6 +6,7 @@ import {
 } from '@maintenance/domain/services/pattern-links';
 
 export const FILING_BLOCKS = [
+  'not-on-team',
   'not-waiting',
   'search-asked',
   'search-refused',
