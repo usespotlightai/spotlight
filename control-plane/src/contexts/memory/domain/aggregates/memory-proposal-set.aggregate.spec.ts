@@ -654,4 +654,69 @@ describe('a task’s memory proposal set', () => {
       }),
     ).toThrow('after its task was deleted');
   });
+
+  describe('when a drafting ends after the set changed', () => {
+    const minutesOn = (minutes: number) =>
+      new Date(AT.getTime() + minutes * 60_000);
+    const dueAt = (set: MemoryProposalSet) => set.job?.nextAttemptAt;
+    const wrote = (set: MemoryProposalSet, held = false) =>
+      set.drafted({
+        ...NOTHING,
+        opened: [
+          { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
+        ],
+        held: held ? [pullRequestOf(1)] : [],
+      });
+
+    it('writes once more half a minute later, when the drafting held the newest lease or none runs', () => {
+      const leased = stored(accepted('proposal_1').leaseJob(AT));
+      const idle = stored(wrote(leased));
+      const halfAMinuteOn = new Date(AT.getTime() + 30_000);
+
+      expect(dueAt(leased.overtakenBy(wrote(leased), leased.job, AT))).toEqual(
+        halfAMinuteOn,
+      );
+      expect(dueAt(idle.overtakenBy(wrote(leased), leased.job, AT))).toEqual(
+        halfAMinuteOn,
+      );
+    });
+
+    it('leaves it to one that began since, or is still to begin, so that slow ones do not overtake each other without end', () => {
+      const first = stored(accepted('proposal_1').leaseJob(AT));
+      const waits = stored(
+        acceptedIn(
+          stored(first.remember(proposalOf('proposal_2'))),
+          'proposal_2',
+        ),
+      );
+      const second = stored(waits.leaseJob(minutesOn(1)));
+
+      expect(
+        waits.overtakenBy(wrote(first), first.job, minutesOn(2)).job,
+      ).toEqual(waits.job);
+
+      const after = stored(
+        second.overtakenBy(wrote(first), first.job, minutesOn(2)),
+      );
+
+      expect(after.job).toEqual(second.job);
+      expect(statesOf(after)).toEqual([
+        ['proposal_1', 'opened'],
+        ['proposal_2', 'accepted'],
+      ]);
+      expect(
+        dueAt(after.overtakenBy(wrote(second), second.job, minutesOn(9))),
+      ).toEqual(new Date(minutesOn(9).getTime() + 30_000));
+    });
+
+    it('still knows that a person pushed to the pull request it found', () => {
+      const leased = stored(accepted('proposal_1').leaseJob(AT));
+
+      expect(
+        leased
+          .overtakenBy(wrote(leased, true), leased.job, AT)
+          .pullRequests.isHeld(HANDBOOK),
+      ).toBe(true);
+    });
+  });
 });

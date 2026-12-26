@@ -15,6 +15,7 @@ import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
+import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
 import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
@@ -314,6 +315,13 @@ const proposalSets = () => {
     withId: async () => stored,
     forTaskLocked: async () => stored,
     writtenTo: async () => (stored ? [stored] : []),
+    add: async (set) => {
+      if (stored !== null) {
+        throw new MemoryProposalSetAlreadyOpenError(set.taskId.value);
+      }
+
+      stored = saved(set);
+    },
     save: async (set) => {
       if (stored === null || stored.version !== set.version) {
         throw new MemoryProposalSetVersionConflictError(set.id.value);
@@ -1100,15 +1108,62 @@ describe('drafting memory pull requests', () => {
     expect(sets.current?.stalled).toBe(false);
   });
 
-  it('closes a pull request a drafting opened after the set of its deleted task went', async () => {
-    const { host, sets, settle } = drafting();
-    host.hooks.opened = () => sets.remove();
+  it('closes every pull request a drafting opened after the set of its deleted task went, though the code host does not answer at first', async () => {
+    const { host, sets, settle, remember } = drafting();
+    remember('proposal_2', 'Deploys wait for the queue.', OTHER_TEAM);
+    host.hooks.opened = (number) => {
+      if (number === 2) {
+        sets.remove();
+      }
+    };
+    host.failing.close = 2;
 
     await settle();
 
-    expect(host.pulls.map((each) => [each.number, each.state])).toEqual([
-      [1, 'closed'],
+    expect(
+      host.pulls.map((each) => [each.repository, each.number, each.state]),
+    ).toEqual([
+      ['acme/handbook', 1, 'closed'],
+      ['acme/api', 2, 'closed'],
     ]);
+    expect(sets.current).toBeNull();
+  });
+
+  it('closes the pull request in each repository when a task is deleted before Spotlight stored that it opened them', async () => {
+    const { host, sets, settle, remember } = drafting();
+    remember('proposal_2', 'Deploys wait for the queue.', OTHER_TEAM);
+    sets.failing.save = 1;
+
+    await settle(1);
+
+    expect(host.pulls.map((each) => each.state)).toEqual(['open', 'open']);
+    expect(sets.current?.pullRequests.all).toEqual([]);
+
+    const current = sets.current;
+
+    if (current) {
+      sets.put(current.discard(new Date()));
+    }
+
+    await settle();
+
+    expect(
+      host.pulls.map((each) => [each.repository, each.number, each.state]),
+    ).toEqual([
+      ['acme/handbook', 1, 'closed'],
+      ['acme/api', 2, 'closed'],
+    ]);
+    expect(sets.current).toBeNull();
+  });
+
+  it('leaves nothing behind when a drafting that opened nothing ends after the set of its deleted task went', async () => {
+    const { host, sets, read, writable, settle } = drafting();
+    writable.now = false;
+    read.hook = () => sets.remove();
+
+    await settle();
+
+    expect(host.pulls).toEqual([]);
     expect(sets.current).toBeNull();
   });
 

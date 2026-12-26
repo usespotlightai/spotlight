@@ -34,6 +34,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { JobLoop } from '@shared-kernel/application/services/job-loop';
 import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -66,6 +67,9 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
 
   readonly #loop: JobLoop<MemoryProposalSet, MemoryProposalSetId>;
 
+  /** The lease each drafting ran under, by what it made of its set. */
+  readonly #leases = new WeakMap<MemoryProposalSet, PendingJob | null>();
+
   constructor(
     private readonly proposals: MemoryProposalSetRepository,
     private readonly sets: MemorySetRepository,
@@ -90,7 +94,13 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
           taskId: set.taskId.value,
         }),
         about: (set) => ({ toWrite: set.toWrite.length }),
-        process: (set) => this.drafted(set),
+        process: async (set) => {
+          const drafted = await this.drafted(set);
+
+          this.#leases.set(drafted, set.job);
+
+          return drafted;
+        },
         stale: (error) =>
           error instanceof MemoryProposalSetVersionConflictError,
       },
@@ -122,29 +132,21 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     }
   }
 
-  private async overtaken(late: MemoryProposalSet): Promise<void> {
-    const stored = await this.transaction.inTransaction(async () => {
+  private overtaken(late: MemoryProposalSet): Promise<void> {
+    return this.transaction.inTransaction(async () => {
       const locked = await this.proposals.forTaskLocked(late.taskId);
 
       if (locked) {
-        await this.proposals.save(locked.overtakenBy(late, this.clock.now()));
+        const lease = this.#leases.get(late) ?? null;
+
+        await this.proposals.save(
+          locked.overtakenBy(late, lease, this.clock.now()),
+        );
+      } else if (late.pullRequests.current.length > 0) {
+        // Its task was deleted and the set is gone: nothing else would close what this drafting opened.
+        await this.proposals.add(late.leftToClose());
       }
-
-      return locked;
     });
-
-    if (stored) {
-      return;
-    }
-
-    // Its task was deleted and the set is gone: nothing else would close what this drafting opened.
-    for (const each of late.pullRequests.current) {
-      await this.pullRequests.close(
-        late.workspaceId,
-        each.repository,
-        each.number,
-      );
-    }
   }
 
   private async drafted(set: MemoryProposalSet): Promise<MemoryProposalSet> {
