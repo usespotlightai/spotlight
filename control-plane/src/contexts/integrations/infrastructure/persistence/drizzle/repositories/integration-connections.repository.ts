@@ -58,6 +58,13 @@ const inPlace = (connection: ConnectionPlace & { readonly version: number }) =>
     eq(integrationConnection.version, connection.version),
   );
 
+// The version alone does not tell a connection from one that was removed and made again.
+const asRead = (connection: IntegrationConnection) =>
+  and(
+    inPlace(connection),
+    eq(integrationConnection.connectedAt, connection.connectedAtAsRead),
+  );
+
 @Injectable()
 export class DrizzleIntegrationConnections implements IntegrationConnectionRepository {
   constructor(
@@ -100,7 +107,7 @@ export class DrizzleIntegrationConnections implements IntegrationConnectionRepos
     await this.context.inTransaction(async () => {
       const removed = await this.context.db
         .delete(integrationConnection)
-        .where(inPlace(connection))
+        .where(asRead(connection))
         .returning({ integration: integrationConnection.integration });
 
       if (removed.length === 0) {
@@ -297,7 +304,7 @@ export class DrizzleIntegrationConnections implements IntegrationConnectionRepos
     const updated = await this.context.db
       .update(integrationConnection)
       .set({ ...written, version: connection.version + 1 })
-      .where(inPlace(connection))
+      .where(asRead(connection))
       .returning({ integration: integrationConnection.integration });
 
     if (updated.length === 0) {
