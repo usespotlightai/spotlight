@@ -23,24 +23,24 @@ const bodyOf = (handover: Handover, fallback: string) =>
 const ownWords = (handover: Handover): TaskNoteBody | null =>
   handover.note === '' ? null : TaskNoteBody.of(handover.note);
 
-// A person looks before the task finishes: they read why, then what the run wrote, then what Spotlight found under that.
+// A person looks before the task goes where the run said: they read why, then what the run wrote, then what Spotlight found under that.
 const keptOpen = (
-  done: ResolvedHandover,
+  noted: Pick<ResolvedHandover, 'account' | 'attachments' | 'notice'>,
   because: string,
   suggestsClosing = false,
 ): ResolvedHandover =>
   ResolvedHandover.withNotice(
     ResolvedHandover.review(
       TaskNoteBody.of(
-        done.account
-          ? `${because}\n\nThe run's note:\n\n${done.account.value}`
+        noted.account
+          ? `${because}\n\nThe run's note:\n\n${noted.account.value}`
           : because,
       ),
-      done.account,
-      done.attachments,
+      noted.account,
+      noted.attachments,
       suggestsClosing,
     ),
-    done.notice ?? null,
+    noted.notice ?? null,
   );
 
 const UNROUTED =
@@ -126,42 +126,37 @@ export const HandoverFor = {
       );
     }
 
+    const noted = {
+      account: ownWords(handover),
+      attachments: handover.attachments,
+    };
+
     if (handover.isDone()) {
       return line?.endsAt(currentStation)
         ? ResolvedHandover.done(
             bodyOf(handover, 'The work is done.'),
-            ownWords(handover),
-            handover.attachments,
+            noted.account,
+            noted.attachments,
           )
-        : ResolvedHandover.review(
-            TaskNoteBody.of(
-              'The run handed over the task as done. The task is not at the end of its line.',
-            ),
-            ownWords(handover),
-            handover.attachments,
+        : keptOpen(
+            noted,
+            'The run handed over the task as done. The task is not at the end of its line.',
           );
     }
 
     const named = line?.stations.find((each) => handover.names(each.key));
 
     if (!line || !named) {
-      return ResolvedHandover.review(
-        TaskNoteBody.of(
-          `The run requested station "${handover.next}". This line has no such station.`,
-        ),
-        ownWords(handover),
-        handover.attachments,
+      return keptOpen(
+        noted,
+        `The run requested station "${handover.next}". This line has no such station.`,
       );
     }
 
     const denial = line.passDenial(currentStation, named);
 
     if (denial) {
-      return ResolvedHandover.review(
-        TaskNoteBody.of(DENIALS[denial](named.key.value)),
-        ownWords(handover),
-        handover.attachments,
-      );
+      return keptOpen(noted, DENIALS[denial](named.key.value));
     }
 
     return ResolvedHandover.pass(

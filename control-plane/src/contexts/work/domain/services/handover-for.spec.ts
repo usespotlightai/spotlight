@@ -102,6 +102,15 @@ describe('HandoverFor.resolve, with files the run attached', () => {
     expect(attached('backlog')).toEqual([SHOT]);
   });
 
+  it('keeps the files where a person has to look before the task finishes', () => {
+    const done = ResolvedHandover.done(TaskNoteBody.of('Done.'), null, [SHOT]);
+    const closed = PullRequestUrl.of('https://github.com/acme/api/pull/61');
+
+    expect(HandoverFor.finishing(done, [closed], []).attachments).toEqual([
+      SHOT,
+    ]);
+  });
+
   it('has no files on a note the run did not write', () => {
     expect(
       HandoverFor.outcome(
@@ -209,6 +218,24 @@ describe('HandoverFor.resolve', () => {
     expect(handover.kind).toBe('review');
     expect(handover.body.value).toContain('is not at the end of its line');
     expect(ResolvedHandover.suggestsClosing(handover)).toBe(false);
+  });
+
+  it('shows the run’s note behind the reason where it cannot go where the run said', () => {
+    for (const [next, because] of [
+      ['done', 'The task is not at the end of its line.'],
+      ['deployment', 'This line has no such station.'],
+      ['backlog', 'Nothing runs there to take up the task.'],
+      ['triage', 'The task is already there.'],
+      ['code-review', 'Work does not pass there from the task’s station.'],
+    ] as const) {
+      const noted = resolved(next, 'The cap is 3.');
+
+      expect(noted.body.value).toContain(
+        `${because}\n\nThe run's note:\n\nThe cap is 3.`,
+      );
+      expect(noted.account?.value).toBe('The cap is 3.');
+      expect(resolved(next).body.value).not.toContain('note:');
+    }
   });
 
   it('asks a person when the run names nowhere at all', () => {
