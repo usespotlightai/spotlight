@@ -6,46 +6,25 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { RunLinksPort } from '@memory/application/ports/run-links.port';
 import { DraftMemoryPullRequests } from '@memory/application/services/draft-memory-pull-requests.service';
-import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
-import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
-import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
-import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
-import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
-import { MemoryBody } from '@memory/domain/value-objects/memory-body';
-import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
-import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
-import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
-import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
-import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
-import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
-import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
-import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
-import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, type Observe, saying, seen, sequences } from './histories';
-import { HANDBOOK, memoryHost } from './memory-host';
+import { memoryHost } from './memory-host';
+import {
+  BEGUN,
+  decisionOn,
+  memorySetOf,
+  type Name,
+  NAMES,
+  QUIET,
+  storedProposals,
+} from './memory-proposals-in-memory';
 
-const WORKSPACE = WorkspaceId.of('ws_1');
-const TEAM = TeamId.of('team_1');
-const TASK = TaskId.of('task_1');
-const RUN = RunId.of('run_1');
-const PERSON = UserId.of('user_1');
-const BEGUN = new Date('2026-12-01T00:00:00Z');
 const MINUTE = 60_000;
-
-const NAMES = ['one', 'two'] as const;
-
-type Name = (typeof NAMES)[number];
 
 const STEPS = [
   'accept two',
@@ -107,96 +86,6 @@ const possible = (history: History): boolean => {
   );
 };
 
-const memorySet = MemorySet.create({
-  id: MemorySetId.of('set_1'),
-  workspaceId: WORKSPACE,
-  teamId: TEAM,
-  keys: { line: null, station: null },
-  source: MemorySetSource.of({ repository: HANDBOOK, path: 'memory' }),
-  writable: true,
-  files: [],
-  lines: [],
-  revisions: () => MemoryRevisionId.of('revision_1'),
-  at: BEGUN,
-  by: ChangeActor.spotlight(WORKSPACE),
-});
-
-const decision = (name: Name) => ({
-  runId: RUN,
-  id: MemoryProposalId.of(name),
-  by: PERSON,
-  at: BEGUN,
-});
-
-const proposalOf = (name: Name): MemoryProposal =>
-  MemoryProposal.remembering({
-    id: MemoryProposalId.of(name),
-    body: MemoryBody.of(name),
-    scope: MemoryScope.of({ teamId: TEAM }),
-    provenance: MemoryProvenance.of({
-      taskId: TASK,
-      runId: RUN,
-      steps: [1],
-      notes: [],
-    }),
-    recordedAt: BEGUN,
-  });
-
-const written = (set: MemoryProposalSet): MemoryProposalSet =>
-  MemoryProposalSet.rehydrate({
-    id: set.id,
-    taskId: set.taskId,
-    workspaceId: set.workspaceId,
-    proposals: set.proposals,
-    pullRequests: set.pullRequests,
-    job: set.job,
-    version: set.version + 1,
-    discarded: set.isDiscarded,
-    failures: set.failures,
-  });
-
-const oneAccepted = (): MemoryProposalSet =>
-  written(
-    NAMES.reduce<MemoryProposalSet>(
-      (set, name) => set.remember(proposalOf(name)),
-      MemoryProposalSet.create({
-        id: MemoryProposalSetId.of('proposals_1'),
-        taskId: TASK,
-        workspaceId: WORKSPACE,
-      }),
-    ).accept(decision('one')),
-  );
-
-const storedSet = () => {
-  let stored: MemoryProposalSet | null = oneAccepted();
-
-  return {
-    get now(): MemoryProposalSet | null {
-      return stored;
-    },
-    repository: partial<MemoryProposalSetRepository>({
-      nextDueJob: async (now) => (stored?.isDue(now) ? stored : null),
-      withId: async () => stored,
-      forTaskLocked: async () => stored,
-      writtenTo: async () => (stored ? [stored] : []),
-      save: async (set) => {
-        if (stored === null || stored.version !== set.version) {
-          throw new MemoryProposalSetVersionConflictError(set.id.value);
-        }
-
-        stored = set.isDeleted ? null : written(set);
-      },
-    }),
-  };
-};
-
-const QUIET = partial<LoggerPort>({
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-  debug: () => undefined,
-});
-
 // Whatever can go on has gone on.
 const still = (): Promise<void> =>
   new Promise((resolve) => {
@@ -227,12 +116,12 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         waiting = [...waiting, { drafting: drafting.getStore() ?? 0, goOn }];
       }),
   );
-  const sets = storedSet();
+  const sets = storedProposals();
   const service = new DraftMemoryPullRequests(
     sets.repository,
     partial<MemorySetRepository>({
-      ofTeam: async () => [memorySet],
-      sending: async () => [memorySet],
+      ofTeam: async () => [memorySetOf(true)],
+      sending: async () => [memorySetOf(true)],
     }),
     host.port,
     partial<RunLinksPort>({ runPage: async () => null }),
@@ -259,21 +148,14 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     chosen?.goOn();
     await still();
   };
-  const decides = async (
-    change: (set: MemoryProposalSet) => MemoryProposalSet,
-  ): Promise<void> => {
-    if (sets.now) {
-      await sets.repository.save(change(sets.now));
-    }
-  };
   const done = async (step: Step): Promise<void> => {
     switch (step) {
       case 'accept two':
-        return decides((set) => set.accept(decision('two')));
+        return sets.changed((set) => set.accept(decisionOn('two')));
       case 'reject one':
-        return decides((set) => set.reject(decision('one')));
+        return sets.changed((set) => set.reject(decisionOn('one')));
       case 'delete the task':
-        return decides((set) => set.discard(BEGUN));
+        return sets.changed((set) => set.discard(BEGUN));
       case 'start':
         await service.processDue();
         return still();
@@ -283,6 +165,8 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         return goesOn('last');
     }
   };
+
+  await sets.changed((set) => set.accept(decisionOn('one')));
 
   for (const step of history) {
     await done(step);

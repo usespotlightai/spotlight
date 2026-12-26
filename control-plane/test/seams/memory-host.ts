@@ -36,6 +36,8 @@ export interface MemoryHost {
   readonly writtenOn: (pull: HostedPull) => Files;
   // A person commits to the main branch.
   readonly committed: (files: Files) => void;
+  // A person pushes a commit of their own to its branch, which changes no file here.
+  readonly pushedTo: (pull: HostedPull) => void;
   // A person merges it. The host refuses when the main branch changed a file it changes too.
   readonly merged: (pull: HostedPull) => boolean;
 }
@@ -181,6 +183,12 @@ export const memoryHost = (
     },
     committed: (files) => {
       main = files;
+    },
+    pushedTo: (pull) => {
+      branches.set(pull.branch, {
+        ...headOf(pull),
+        message: 'Fix a typo elsewhere',
+      });
     },
     merged: (pull) => {
       const { on } = headOf(pull);
