@@ -1,6 +1,18 @@
+---
+name: ux-writing
+description: Write or review user-facing Spotlight copy for the web and desktop apps, CLI, notifications, emails, server errors and API documentation. Use when adding, changing or reviewing interface text, including English locale strings and messages generated outside the catalog.
+---
+
 # Spotlight UX writing guide
 
 Write for a developer scanning a busy screen. Help them see what happened, whether they need to act, and what their next action will do. Give them only the parts they need in that moment.
+
+## Working in this repository
+
+- Trace the message to its source. For web copy, start in `web/src/locales/en/`. For server messages, check `control-plane/src/` and how the client presents the response. Desktop and CLI copy also live in `desktop/src/` and `data-plane/`.
+- Check the actual state, permissions and available actions before suggesting a next step. Keep placeholders, status codes, command names and machine-readable identifiers intact.
+- Update affected fixtures, story assertions and tests. When API descriptions change, edit the source and run `npm run openapi:generate` from `control-plane/`.
+- Verify the relevant success, failure and retry states. For UI changes, follow the repository’s Storybook guidance in `AGENTS.md`.
 
 ## Voice
 

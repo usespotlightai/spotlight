@@ -24,4 +24,4 @@ For every change to how the UI looks (you create, change, or delete a component,
 
 ## UX writing
 
-Follow the [Spotlight UX writing guide](UX_WRITING.md) for user-facing text across the web and desktop apps, CLI, notifications, emails, server responses and API documentation. Keep examples and tests in sync with the copy.
+Use the [ux-writing skill](.agents/skills/ux-writing/SKILL.md) for user-facing text across the web and desktop apps, CLI, notifications, emails, server responses and API documentation. Keep examples and tests in sync with the copy.
