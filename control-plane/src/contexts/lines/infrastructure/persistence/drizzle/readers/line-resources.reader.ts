@@ -6,7 +6,6 @@ import type {
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import { renderLine } from '@lines/infrastructure/lines/line-definition.render';
 import {
-  type LineRow,
   linesToReplace,
   type NamelessParts,
 } from '@lines/infrastructure/persistence/drizzle/line-hydration';
@@ -91,14 +90,14 @@ export class DrizzleLineResources implements LineResourcesPort {
   private async recordsWhere(
     where: SQL | undefined,
   ): Promise<readonly LineRecord[]> {
-    const rows: LineRow[] = await this.context.db
-      .select()
-      .from(line)
-      .where(where)
-      .orderBy(line.teamId, line.id);
-
-    return (await linesToReplace(this.context, rows)).map((each) =>
-      recordOf(each.line, each.nameless),
+    const found = await linesToReplace(this.context, () =>
+      this.context.db
+        .select()
+        .from(line)
+        .where(where)
+        .orderBy(line.teamId, line.id),
     );
+
+    return found.map((each) => recordOf(each.line, each.nameless));
   }
 }

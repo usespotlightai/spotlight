@@ -251,22 +251,86 @@ const lineAssembler = ({
     );
 };
 
-export const lineAssemblerFor = async (
+type ReadRows = () => Promise<readonly LineRow[]>;
+
+const MOST_READS = 5;
+
+const NO_PARTS: LineParts = {
+  stations: [],
+  routes: [],
+  tools: [],
+  skills: [],
+  reactions: [],
+  repositories: [],
+};
+
+// Every save of a line raises its version, and its parts are saved with it.
+const areUnchanged = async (
   context: DrizzleContext,
   rows: readonly LineRow[],
-): Promise<(row: LineRow) => Line> =>
-  lineAssembler(
-    await linePartsOf(
+): Promise<boolean> => {
+  const now = await context.db
+    .select({ id: line.id, version: line.version })
+    .from(line)
+    .where(
+      inArray(
+        line.id,
+        rows.map((each) => each.id),
+      ),
+    );
+  const versions = new Map(now.map((each) => [each.id, each.version]));
+
+  return rows.every((each) => versions.get(each.id) === each.version);
+};
+
+// The rows and their parts are read one after the other. A line that is saved or deleted in between would come back with the parts of another version, or with none, so all are read again.
+const linesWithParts = async (
+  context: DrizzleContext,
+  read: ReadRows,
+): Promise<{
+  readonly rows: readonly LineRow[];
+  readonly parts: LineParts;
+}> => {
+  for (let reads = 0; reads < MOST_READS; reads += 1) {
+    const rows = await read();
+
+    if (rows.length === 0) {
+      return { rows, parts: NO_PARTS };
+    }
+
+    const parts = await linePartsOf(
       context,
       rows.map((each) => each.id),
-    ),
-  );
+    );
+
+    if (await areUnchanged(context, rows)) {
+      return { rows, parts };
+    }
+  }
+
+  throw new Error(`Lines changed during each of ${MOST_READS} reads`);
+};
+
+export const linesToAssemble = async (
+  context: DrizzleContext,
+  read: ReadRows,
+): Promise<{
+  readonly rows: readonly LineRow[];
+  readonly lineOf: (row: LineRow) => Line;
+}> => {
+  const { rows, parts } = await linesWithParts(context, read);
+
+  return { rows, lineOf: lineAssembler(parts) };
+};
 
 export const hydratedLines = async (
   context: DrizzleContext,
-  rows: readonly LineRow[],
-): Promise<Line[]> =>
-  rows.length === 0 ? [] : rows.map(await lineAssemblerFor(context, rows));
+  read: ReadRows,
+): Promise<Line[]> => {
+  const { rows, lineOf } = await linesToAssemble(context, read);
+
+  return rows.map(lineOf);
+};
 
 // What a line keeps under a name that is no repository, as it is stored.
 export interface NamelessParts {
@@ -277,16 +341,9 @@ export interface NamelessParts {
 // The lines without the repositories whose stored name is none, and those apart, so that a change can put others in their place. A line read like this is not the whole line: never run it, and save it only once all its repositories are written anew.
 export const linesToReplace = async (
   context: DrizzleContext,
-  rows: readonly LineRow[],
+  read: ReadRows,
 ): Promise<{ readonly line: Line; readonly nameless: NamelessParts }[]> => {
-  if (rows.length === 0) {
-    return [];
-  }
-
-  const parts = await linePartsOf(
-    context,
-    rows.map((each) => each.id),
-  );
+  const { rows, parts } = await linesWithParts(context, read);
   const isNamed = ({ repository }: { readonly repository: string }) =>
     Repository.parsed(repository) !== null;
   const lineOf = lineAssembler({
