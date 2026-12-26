@@ -220,7 +220,10 @@ export class StartCanary {
     const spent = month && this.monthSpent(month, ceiling);
 
     if (spent !== null) {
-      return refused('canary-month-spent', spent);
+      return (
+        (await this.startedMeanwhile(pullRequestId)) ??
+        refused('canary-month-spent', spent)
+      );
     }
 
     const baseline = await this.baselines.of(pullRequest.station, searchId);
