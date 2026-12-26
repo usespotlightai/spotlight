@@ -10850,6 +10850,10 @@ export type JudgeConsistencyResponseDto = {
    * It agreed with itself less than 0.8 of the time, so its verdicts are partly chance
    */
   unstable: boolean;
+  /**
+   * No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it
+   */
+  unread: boolean;
 };
 
 export type FlakyCheckResponseDto = {
@@ -27183,7 +27187,7 @@ export type SendHeldJudgeProposalErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The station has no held judge proposal, or has an open config pull request
+   * The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request
    */
   409: ProblemResponseDto;
 };

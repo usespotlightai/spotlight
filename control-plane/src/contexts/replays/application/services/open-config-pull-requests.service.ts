@@ -205,6 +205,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         );
         return;
       }
+      // People are not shown its text, but told that it is in the logs.
+      if (error.code === 'github-error') {
+        this.logger.warn(
+          { err: error, pullRequestId: pullRequest.id.value },
+          'GitHub refused a config pull request for good',
+        );
+      }
 
       opened = stoppedBy(
         ConfigPullRequestReason.of({
@@ -703,10 +710,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       pullRequest.station.stationId,
     );
 
-    if (
-      !live?.fingerprint.equals(proposal.fingerprint) ||
-      live.scoring.rubricVersion !== proposal.rubricVersion
-    ) {
+    if (!live || !proposal.isFor(live)) {
       return { liveMovedOn: true };
     }
 

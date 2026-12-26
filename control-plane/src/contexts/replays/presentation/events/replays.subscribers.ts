@@ -57,6 +57,7 @@ import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
+import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import type { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
 import type { OwnWorkRechecked } from '@replays/domain/events/own-work-rechecked.event';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
@@ -788,6 +789,11 @@ export const replaysSubscribers = (
     ['config-pull-request.blocked'],
     (event) => reactions.noticingResults.pullRequestBlocked(event),
     { callsOut: true },
+  ),
+  subscribing<ConfigPullRequestUnblocked>(
+    'replays.end-notice-of-waiting-config-pull-request',
+    ['config-pull-request.unblocked'],
+    (event) => reactions.noticingResults.pullRequestUnblocked(event),
   ),
   subscribing<ConfigPullRequestOpened>(
     'replays.close-stale-config-pull-request-once-opened',

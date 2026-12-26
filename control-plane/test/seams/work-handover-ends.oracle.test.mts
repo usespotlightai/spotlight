@@ -46,6 +46,9 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { noting, saying, seen } from './histories';
 
 const NOW = new Date(Date.UTC(2026, 8, 29, 12));
+const OPENED = new Date(Date.UTC(2026, 8, 29, 9));
+const SETTLED = new Date(Date.UTC(2026, 8, 29, 10));
+const WORKSPACE = WorkspaceId.of('ws_1');
 const RUN = RunId.of('run_1');
 const HERE = StationId.of('implementation');
 const NEXT = StationId.of('code-review');
@@ -53,7 +56,7 @@ const NEXT = StationId.of('code-review');
 const lineWhoseStation = (opensPullRequests: boolean) =>
   lineMapOf({
     id: LineId.of('line_1'),
-    workspaceId: WorkspaceId.of('ws_1'),
+    workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     key: LineKey.of('delivery'),
     name: LineName.of('Delivery'),
@@ -149,10 +152,12 @@ const HISTORIES: readonly History[] = GIVEN.flatMap((given) =>
 );
 
 const BODY = TaskNoteBody.of('Look.');
+// What a review shows as the run's own report, not as the note.
+const ACCOUNT = TaskNoteBody.of('I retried the uploads.');
 const HANDOVERS: Record<History['given'], ResolvedHandover> = {
-  'is done': ResolvedHandover.done(BODY, BODY),
+  'is done': ResolvedHandover.done(BODY, ACCOUNT),
   'passes on': ResolvedHandover.pass(NEXT, BODY),
-  asks: ResolvedHandover.asked(BODY, BODY, [], false),
+  asks: ResolvedHandover.asked(BODY, ACCOUNT, [], false),
   failed: ResolvedHandover.failed(BODY, TaskFailure.fromRun('exited')),
 };
 
@@ -163,8 +168,8 @@ const owned = ({ slot, stands }: PullRequest): OwnedPullRequest => {
 
   return OwnedPullRequest.of(
     PullRequestUrl.of(urlOf(slot)),
-    NOW,
-    settled ? NOW : null,
+    OPENED,
+    settled ? SETTLED : null,
     settled,
     stands === 'merged',
   );
@@ -229,7 +234,9 @@ const heldByAda = (task: Task, line: LineMap): Task =>
 
 interface Expected {
   readonly ends: 'finished' | 'passed on' | 'put to a person' | 'failed';
-  readonly because: string | null;
+  // Why a person has to look, or that the note has the words of the run.
+  readonly because: string;
+  readonly by: string | null;
   readonly names: readonly string[];
   readonly canClose: boolean;
   readonly reads: readonly string[];
@@ -241,6 +248,8 @@ const REASONS = {
   'Checks fail': 'fail',
   'could not read the checks': 'unread',
 } as const;
+
+const OWN_WORDS = 'the words of the run';
 
 const isOpen = ({ stands }: PullRequest): boolean =>
   stands !== 'merged' && stands !== 'closed';
@@ -255,7 +264,7 @@ oracleProperty({
     authority:
       "handover-for.spec.ts: 'lets a task finish while its checks pass, run or report nothing', 'names only the pull requests whose checks fail', 'puts to a person a done hand-over whose checks could not be read, with a button to close it', 'names failing checks first where others could not be read', 'says first that a pull request was closed without merging', 'puts to a person a done hand-over from a station that opens pull requests, where the task has none' and 'lets a person who drives the run finish the task without one'.",
     limits:
-      'Up to two pull requests in one repository and one in another, on a task with no other question or move waiting. What Spotlight could not confirm of the run’s note is not told to the person whom these reasons call in, as that note is not shown to them: this is what the code does, not a rule that is written down.',
+      'Up to two pull requests in one repository and one in another, on a task with no other question or move waiting. The files of the hand-over are not compared, nor what the next run is ordered for. What Spotlight could not confirm of the run’s note is not told to the person whom these reasons call in, as that note is not shown to them: this is what the code does, not a rule that is written down.',
   },
   owns: [
     'src/contexts/work/domain/services/handover-for.ts#unopened',
@@ -284,7 +293,8 @@ oracleProperty({
             : given === 'passes on' && !driven
               ? 'passed on'
               : 'put to a person',
-        because: null,
+        because: OWN_WORDS,
+        by: RUN.value,
         names: [],
         canClose: false,
         reads: [],
@@ -298,6 +308,7 @@ oracleProperty({
     ): Expected => ({
       ends: 'put to a person',
       because,
+      by: RUN.value,
       names: named(about),
       canClose,
       reads,
@@ -330,7 +341,8 @@ oracleProperty({
 
     return {
       ends: driven ? 'put to a person' : 'finished',
-      because: null,
+      because: OWN_WORDS,
+      by: RUN.value,
       names: [],
       canClose: false,
       reads,
@@ -340,13 +352,24 @@ oracleProperty({
     const line = LINES[station];
     const reads: string[] = [];
     const routing = new RunRouting(
-      partial<TaskPlacementsPort>({ placementsAt: async () => [] }),
+      partial<TaskPlacementsPort>({
+        placementsAt: async (station) => {
+          if (!station.equals(NEXT)) {
+            throw new Error('the task is placed only where it goes next');
+          }
+
+          return [];
+        },
+      }),
       partial<TaskDispatching>({
         runIdFor: async () => RunId.of('run_2'),
       }),
       { now: () => NOW, sleep: async () => {} },
       {
-        onHeads: async (_workspace, urls) => {
+        onHeads: async (workspace, urls) => {
+          if (!workspace.equals(WORKSPACE)) {
+            return [];
+          }
           reads.push(...urls.map((each) => each.value));
 
           return pullRequests
@@ -393,7 +416,8 @@ oracleProperty({
               : 'nothing',
       because:
         Object.entries(REASONS).find(([says]) => body.includes(says))?.[1] ??
-        null,
+        (body === BODY.value ? OWN_WORDS : body),
+      by: note?.voice.run?.value ?? null,
       names: SLOTS.map(urlOf).filter((each) => body.includes(each)),
       canClose: note?.suggestsClosing ?? false,
       reads,
@@ -421,7 +445,8 @@ oracleProperty({
       history: { enumerated: 0 },
       corrupt: saying('ended', {
         ends: 'finished',
-        because: null,
+        because: OWN_WORDS,
+        by: RUN.value,
         names: [],
         canClose: false,
         reads: [],
