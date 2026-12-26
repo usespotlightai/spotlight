@@ -28,7 +28,7 @@ const show = (path: string | null) =>
 const links = () =>
   screen.queryAllByRole('link').map((link) => link.textContent);
 
-const ASK = 'Ask an owner or admin to set this up.';
+const ASK = 'Ask an owner to set this up.';
 
 beforeEach(() => {
   role.mockReturnValue('owner');

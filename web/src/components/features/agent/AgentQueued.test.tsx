@@ -7,6 +7,7 @@ import { AgentQueued } from '@/components/features/agent/AgentQueued';
 import type { PlatformPool } from '@/hooks/usePlatformPool';
 
 const platformPool = vi.fn<() => PlatformPool | null>(() => null);
+const readyToRun = vi.fn<() => boolean>(() => true);
 const platformPoolOn = vi.fn<() => boolean>(() => false);
 
 vi.mock('@/hooks/usePlatformPool', () => ({
@@ -18,7 +19,7 @@ vi.mock('@/hooks/api/useRunners', () => ({
     data: {
       hosts: [],
       pools: [],
-      readyToRun: true,
+      readyToRun: readyToRun(),
       platformPoolOn: platformPoolOn(),
     },
   }),
@@ -95,6 +96,11 @@ describe('AgentQueued of a chat that cannot start until something changes', () =
 });
 
 describe('AgentQueued of a chat that only the platform pool can take', () => {
+  const POOL = {
+    name: 'Cloud sandboxes',
+    description: 'No setup.',
+    path: null,
+  };
   const waiting = {
     reason: 'platform-pool-disabled',
     since: '2026-12-19T09:00:00.000Z',
@@ -105,15 +111,34 @@ describe('AgentQueued of a chat that only the platform pool can take', () => {
   } as const;
 
   it('says whom to ask when a workspace turns the pool on itself', () => {
-    platformPool.mockReturnValue({
-      name: 'Cloud sandboxes',
-      description: 'No setup.',
-      path: null,
-    });
+    platformPool.mockReturnValue(POOL);
     const { container } = render(<AgentQueued slug="acme" waiting={waiting} />);
 
     expect(container).toHaveTextContent(
-      'Ask an owner or admin to turn on Cloud sandboxes to start this chat.',
+      'Ask an owner to turn on Cloud sandboxes.',
     );
+  });
+
+  it('says so too while no reason is known and nothing can run', () => {
+    platformPool.mockReturnValue(POOL);
+    readyToRun.mockReturnValue(false);
+    const { container } = render(<AgentQueued slug="acme" waiting={null} />);
+
+    expect(container).toHaveTextContent(
+      'Ask an owner to turn on Cloud sandboxes.',
+    );
+  });
+
+  it('does not offer the pool to a chat that it cannot take', () => {
+    platformPool.mockReturnValue(POOL);
+    readyToRun.mockReturnValue(false);
+    const { container } = render(
+      <AgentQueued
+        slug="acme"
+        waiting={{ ...waiting, reason: 'no-pool-matches' }}
+      />,
+    );
+
+    expect(container).not.toHaveTextContent('Cloud sandboxes');
   });
 });

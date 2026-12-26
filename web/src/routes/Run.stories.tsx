@@ -251,9 +251,7 @@ export const WaitingForSandboxes: Story = {
 
 export const WaitingForSandboxesAsAMember: Story = {
   args: { ...FOR_SANDBOXES, account: 'member' },
-  play: waitsBecause(
-    /Ask an owner or admin to turn on Cloud sandboxes to start this run/,
-  ),
+  play: waitsBecause(/Ask an owner to turn on Cloud sandboxes/),
 };
 
 export const Loading: Story = {

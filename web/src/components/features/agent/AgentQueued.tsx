@@ -50,14 +50,14 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
     return <QueuedForOfflineHosts slug={slug} quiet={quiet} what="chat" />;
   }
 
-  if (
-    platformPool &&
-    fleet?.platformPoolOn === false &&
-    (waiting?.reason === 'platform-pool-disabled' || !fleet.readyToRun)
-  ) {
+  const needsPool = waiting
+    ? waiting.reason === 'platform-pool-disabled'
+    : fleet?.readyToRun === false;
+
+  if (platformPool && fleet?.platformPoolOn === false && needsPool) {
     return (
       <span className="min-w-0 text-muted-foreground">
-        <PlatformPoolOff slug={slug} platformPool={platformPool} what="chat" />
+        <PlatformPoolOff slug={slug} platformPool={platformPool} />
       </span>
     );
   }

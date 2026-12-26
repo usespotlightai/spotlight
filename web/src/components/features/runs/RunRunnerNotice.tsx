@@ -58,7 +58,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
           {t('runs.runRunnerNotice.waiting')}
         </span>{' '}
         {off ? (
-          <PlatformPoolOff slug={slug} platformPool={platformPool} what="run" />
+          <PlatformPoolOff slug={slug} platformPool={platformPool} />
         ) : (
           reason
         )}{' '}

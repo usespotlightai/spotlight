@@ -83,7 +83,7 @@ export const NowhereToRunAsAMember: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'Ask an owner or admin to turn on Cloud sandboxes or add a host.',
+        'Ask an owner to turn on Cloud sandboxes or add a host.',
       ),
     ).toBeVisible();
   },

@@ -458,7 +458,7 @@ export const ChoosingWhereAgentsRunAsAMember: Story = {
   args: { ...choosing, account: 'member' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Ask an owner or admin to set this up.'),
+      await canvas.findByText('Ask an owner to set this up.'),
     ).toBeVisible();
     await expect(canvas.queryByRole('link', { name: /^Turn on/ })).toBeNull();
     await expect(canvas.queryByRole('link', { name: 'Add a host' })).toBeNull();

@@ -36,9 +36,12 @@ const wordsOf = ({
 
     return {
       title: t('runners.noHostsYet.titleForChoice'),
-      description:
-        adds && nonEmpty(path)
+      description: nonEmpty(path)
+        ? adds
           ? t('runners.noHostsYet.descriptionForChoice', { name })
+          : t('runners.noHostsYet.turnOn', { name })
+        : adds
+          ? t('runners.noHostsYet.addOrAsk', { name })
           : t('runners.noHostsYet.descriptionToAsk', { name }),
     };
   }

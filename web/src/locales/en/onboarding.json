@@ -24,7 +24,7 @@
   },
   "runnerChoice": {
     "addHost": "Add a host",
-    "askAdmin": "Ask an owner or admin to set this up.",
+    "askAdmin": "Ask an owner to set this up.",
     "hosts": "Your own hosts",
     "hostsDescription": "Your computer or your cloud.",
     "hostsOnline": "{{online}} online",

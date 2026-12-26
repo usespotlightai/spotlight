@@ -15,22 +15,17 @@ describe('PlatformPoolOff', () => {
     [
       'owner',
       '/on',
-      'Turn on Cloud or add a host to start this run.',
+      'Turn on Cloud or add a host.',
       ['Turn on Cloud', 'add a host'],
     ],
-    ['member', '/on', 'Turn on Cloud to start this run.', ['Turn on Cloud']],
+    ['member', '/on', 'Turn on Cloud.', ['Turn on Cloud']],
     [
       'admin',
       null,
-      'Add a host to start this run, or ask an owner to turn on Cloud.',
+      'Add a host, or ask an owner to turn on Cloud.',
       ['Add a host'],
     ],
-    [
-      'member',
-      null,
-      'Ask an owner or admin to turn on Cloud to start this run.',
-      [],
-    ],
+    ['member', null, 'Ask an owner to turn on Cloud.', []],
   ])(
     'offers what a %s can do with the page at %s',
     (given, path, text, links) => {
@@ -40,7 +35,6 @@ describe('PlatformPoolOff', () => {
           <PlatformPoolOff
             slug="acme"
             platformPool={{ name: 'Cloud', description: 'No setup.', path }}
-            what="run"
           />
         </MemoryRouter>,
       );

@@ -10,21 +10,19 @@ import { addHostPath } from '@/lib/runner';
 type PlatformPoolOffProps = {
   slug: string;
   platformPool: PlatformPool;
-  what: 'run' | 'chat';
 };
 
 const LINK =
   'rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
 
-// What a person can do about a run or chat that waits because the workspace has not turned the platform pool on.
+// What a person can do about a run or chat that waits because the workspace has not turned the platform pool on. It does not promise a start: the work may use secrets that the pool may not have.
 export function PlatformPoolOff({
   slug,
   platformPool: { name, path },
-  what,
 }: PlatformPoolOffProps) {
   const { data: workspace } = useWorkspace(slug);
   const adds = workspace ? isAdmin(workspace.role) : false;
-  const values = { name, what };
+  const values = { name };
   const add = <TrailLink to={addHostPath(slug)} className={LINK} />;
 
   if (nonEmpty(path)) {
