@@ -482,6 +482,7 @@ oracleProperty({
       fixing: async () => (pattern.state === 'fixing' ? [pattern] : []),
       filedToTasks: async () => (pattern.state === 'filed' ? [pattern] : []),
       fixedIn: async (taskId) => filedTo(taskId)[0] ?? null,
+      // One thing happens at a time here, so there is nobody to wait for.
       lock: async () => {},
       allFixedIn: async (taskId) => filedTo(taskId),
       revertedIn: async () => [],
