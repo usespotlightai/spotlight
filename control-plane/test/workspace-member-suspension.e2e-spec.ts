@@ -173,6 +173,29 @@ describe('suspending and leaving a workspace (e2e)', () => {
     });
   });
 
+  it('adds a suspended member to no other team, and says why', async () => {
+    const teamId = `${workspaceId}-second`;
+    await db.insert(schema.team).values({
+      id: teamId,
+      workspaceId,
+      key: 'second',
+      name: 'Second',
+      origin: 'configuration',
+    });
+    await db
+      .insert(schema.teamMember)
+      .values({ workspaceId, teamId, userId: seat.owner });
+
+    const answer = await as(seat.owner)
+      .post(`/api/teams/${teamId}/members`, { userId: seat.member })
+      .expect(422);
+
+    expect(answer.body).toMatchObject({
+      message:
+        'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
+    });
+  });
+
   it('gives back the access and the role at unsuspension, and emails them', async () => {
     await as(seat.member).delete(suspension(seat.member)).expect(404);
     await as(seat.owner).delete(suspension(seat.member)).expect(204);
