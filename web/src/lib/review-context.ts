@@ -6,6 +6,8 @@ export interface Reviewing {
   readonly teamId: string;
   readonly taskId: string;
   readonly repository: string | null;
+  /** The change on screen, which a review of it covers. */
+  readonly changeStack: string | null;
   readonly review: CodeReview | undefined;
   readonly threads: readonly ReviewThread[];
   readonly composing: ReviewSpot | null;

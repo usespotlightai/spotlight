@@ -23,6 +23,7 @@ const renderWith = (review: CodeReview, repository: string | null = null) =>
         teamId: 'team_1',
         taskId: 'task_1',
         repository,
+        changeStack: 'stack_1',
         review,
         threads: threadsOf(review.comments),
         composing: null,
@@ -71,6 +72,7 @@ describe('SubmitReviewButton', () => {
         teamId: 'team_1',
         taskId: 'task_1',
         repository: null,
+        changeStack: 'stack_1',
         verdict: 'request-changes',
         body: 'One thing on roles',
       },
@@ -92,6 +94,20 @@ describe('SubmitReviewButton', () => {
       expect.objectContaining({ repository: 'docs', verdict: 'comment' }),
       expect.anything(),
     );
+  });
+
+  it('says that an approval covers the change shown', async () => {
+    renderWith(REVIEW);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /Finish review/ }),
+    );
+
+    expect(
+      screen.getByRole('radio', {
+        name: /^Approve\s*Covers the change shown here\. If the pull request is at another commit when Spotlight posts it, it becomes a comment\.$/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('says the review waits for the pull request where there is none', async () => {

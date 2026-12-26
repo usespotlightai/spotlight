@@ -103,6 +103,7 @@ export function ChangeStackPage({
       teamId={teamId}
       taskId={taskId}
       repository={view.stack?.repository ?? null}
+      changeStack={view.stack?.id ?? null}
       alone={view.current.length <= 1}
       review={review}
     >

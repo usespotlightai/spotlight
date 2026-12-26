@@ -49,6 +49,7 @@ export function SubmitReviewButton() {
         teamId: reviewing.teamId,
         taskId: reviewing.taskId,
         repository: reviewing.repository,
+        changeStack: reviewing.changeStack,
         verdict,
         body,
       },
