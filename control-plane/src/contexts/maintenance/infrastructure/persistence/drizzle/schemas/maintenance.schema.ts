@@ -205,6 +205,8 @@ export const correction = pgTable(
     source: correctionSource('source').notNull(),
     key: text('key').notNull(),
     text: text('text'),
+    // The pull request of the task that a revert undid; null for a revert recorded before Spotlight kept it.
+    revertedPullRequest: text('reverted_pull_request'),
     repository: text('repository'),
     path: text('path'),
     lineStart: integer('line_start'),
