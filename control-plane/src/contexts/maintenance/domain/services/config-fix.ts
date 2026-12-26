@@ -202,42 +202,73 @@ const skillsOf = (read: StationConfigRead): string[] =>
     (each) => each?.config?.skills.map((skill) => skill.key) ?? [],
   );
 
-// Each feed is compared on its own: the fix took effect once a run since the merge shows each of them changed, and a feed no run changed names the parts the runs still use from before it.
-export const configFixOutcomeOf = (
-  fix: CheckedConfigFix,
-  read: StationConfigRead,
-): ConfigFixOutcome => {
+// The runs since the merge, compared with the one before it on each feed of the fix. telling: when each run began that shows the config once the time was up.
+const comparedOf = (fix: CheckedConfigFix, read: StationConfigRead) => {
   const feeds =
     fix.files === null || fix.files.length === 0
       ? null
       : configFixFeedsOf(fix.files, skillsOf(read));
   const keys = keysOf(feeds);
   const before = keys.map((keyOf) => (read.before ? keyOf(read.before) : null));
+  const due = fix.mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS;
+
+  return {
+    feeds,
+    before,
+    moved: keys.map((keyOf, at) =>
+      read.since.some((each) => {
+        const key = keyOf(each);
+
+        return key !== null && key !== before[at];
+      }),
+    ),
+    telling: read.since
+      .filter(
+        (each) =>
+          each.beganAt.getTime() >= due &&
+          keys.every((keyOf) => keyOf(each) !== null),
+      )
+      .map((each) => each.beganAt.getTime()),
+    due,
+  };
+};
+
+/**
+ * Since when the runs show that the station did not take a fix, once configFixOutcomeOf says so: when the first run began that shows the config once the time was up.
+ * Only the newest CONFIG_FIX_RUNS runs are read. When these all began after the time was up, earlier ones may be left out, so it counts from when the time was up: a busy station would otherwise always seem to have shown it just now.
+ */
+export const unchangedSince = (
+  fix: CheckedConfigFix,
+  read: StationConfigRead,
+): Date => {
+  const { due, telling } = comparedOf(fix, read);
+  const mayMissSome =
+    read.since.length >= CONFIG_FIX_RUNS &&
+    read.since.every((each) => each.beganAt.getTime() >= due);
+
+  return new Date(
+    mayMissSome || telling.length === 0 ? due : Math.min(...telling),
+  );
+};
+
+// Each feed is compared on its own: the fix took effect once a run since the merge shows each of them changed, and a feed no run changed names the parts the runs still use from before it.
+export const configFixOutcomeOf = (
+  fix: CheckedConfigFix,
+  read: StationConfigRead,
+): ConfigFixOutcome => {
+  const { before, feeds, moved, telling } = comparedOf(fix, read);
 
   if (before.some((each) => each === null)) {
     return { kind: 'unknown' };
   }
 
-  const since = read.since.map((each) => ({
-    beganAt: each.beganAt,
-    known: keys.every((keyOf) => keyOf(each) !== null),
-    moved: keys.map((keyOf, at) => {
-      const key = keyOf(each);
-
-      return key !== null && key !== before[at];
-    }),
-  }));
-  const unmoved = keys.flatMap((_, at) =>
-    since.some((each) => each.moved[at]) ? [] : [at],
-  );
+  const unmoved = moved.flatMap((each, at) => (each ? [] : [at]));
 
   if (unmoved.length === 0) {
     return { kind: 'changed' };
   }
 
-  const due = fix.mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS;
-
-  return since.some((each) => each.known && each.beganAt.getTime() >= due)
+  return telling.length > 0
     ? {
         kind: 'unchanged',
         parts:

@@ -1,8 +1,5 @@
 import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
-import {
-  readOnce,
-  reviseReplay,
-} from '@replays/application/services/replay-revisions';
+import { reviseReplay } from '@replays/application/services/replay-revisions';
 import { replayAskedAPerson } from '@replays/domain/aggregates/replay-run-decision.aggregate';
 import type { ReplayRunDecisionRepository } from '@replays/domain/repositories/replay-run-decision.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
@@ -44,17 +41,21 @@ export class RecordReplayRunEnding {
       next: event.next,
       at: event.endedAt,
     });
-    const stacks = readOnce(() => this.changes.stacksOf(run));
 
     await reviseReplay(
       this.replays,
       this.transaction,
       this.clock,
       () => this.replays.ranAs(run),
+      // Read after the replay on each try, so checks that ended meanwhile are never put back to running.
       async (replay) =>
         replay
           .recordRunEnd(run, runEnd)
-          .recordReview(run, ...reviewOf(await stacks()), this.clock.now()),
+          .recordReview(
+            run,
+            ...reviewOf(await this.changes.stacksOf(run)),
+            this.clock.now(),
+          ),
     );
   }
 }

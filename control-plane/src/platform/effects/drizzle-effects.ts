@@ -9,7 +9,7 @@ import type {
   EffectsPort,
 } from '@shared-kernel/application/ports/effects.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 
 const CLAIM_TRIES = 3;
 
@@ -93,10 +93,16 @@ export class DrizzleEffects implements EffectsPort {
       .where(and(matching(effect), eq(effectTable.state, 'started')));
   }
 
-  async release(effect: Effect): Promise<void> {
+  async release(effect: Effect, startedAt?: Date): Promise<void> {
     await this.root
       .delete(effectTable)
-      .where(and(matching(effect), eq(effectTable.state, 'started')));
+      .where(
+        and(
+          matching(effect),
+          eq(effectTable.state, 'started'),
+          startedAt && lte(effectTable.startedAt, startedAt),
+        ),
+      );
   }
 
   async releaseStarted(scopePrefix: string, cutoff: Date): Promise<void> {

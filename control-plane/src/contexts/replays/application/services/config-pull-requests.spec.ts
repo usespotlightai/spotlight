@@ -87,6 +87,7 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -312,7 +313,7 @@ const pick = (candidateId = TERSE.value) =>
     ),
   );
 
-const opening = () =>
+const opening = (logger: LoggerPort = QUIET) =>
   new OpenConfigPullRequests(
     pullRequests,
     memory.searchRepository,
@@ -325,7 +326,7 @@ const opening = () =>
     editor,
     TRANSACTION,
     clock,
-    QUIET,
+    logger,
     new SetHealths(
       suppliers.configs,
       memory.replayRepository,
@@ -627,13 +628,19 @@ describe('picking a search candidate', () => {
     configs.failing = null;
     await pick();
 
+    const refusal = new ConfigRepositoryError(
+      'github-error',
+      'Resource not accessible by integration',
+    );
+    const warned: unknown[] = [];
+
     configs.opened = async () => {
-      throw new ConfigRepositoryError(
-        'github-error',
-        'Resource not accessible by integration',
-      );
+      throw refusal;
     };
-    await opening().processDue();
+    await opening({
+      ...QUIET,
+      warn: (fields) => warned.push(fields),
+    }).processDue();
 
     expect(only()).toMatchObject({
       current: 'failed',
@@ -644,6 +651,8 @@ describe('picking a search candidate', () => {
       code: 'github-error',
       message: 'Resource not accessible by integration',
     });
+    // The notice says that its text is in the logs.
+    expect(warned).toEqual([{ err: refusal, pullRequestId: only().id.value }]);
   });
 
   it('records the pull request a lost answer already opened when it tries again', async () => {
@@ -951,7 +960,11 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
 
     expect(only()).toMatchObject({
       current: 'failed',
-      reason: expect.objectContaining({ code: 'live-changed' }) as unknown,
+      reason: expect.objectContaining({
+        code: 'live-changed',
+        message:
+          "The station's live config changed while the judge's claims waited for their pull request, so they were written for a config the station no longer runs.",
+      }) as unknown,
     });
     expect(editor.edits).toEqual([]);
   });

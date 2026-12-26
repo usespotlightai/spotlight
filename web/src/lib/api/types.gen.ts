@@ -6130,6 +6130,26 @@ export type PatternFromCorrectionsResponseDto = {
   addressed: AddressedCorrectionsResponseDto | null;
 };
 
+export type PatternFixLandedAgainResponseDto = {
+  /**
+   * The pull request of the same task that landed a fix again
+   */
+  pullRequest: string;
+  number: number | null;
+  /**
+   * The pull request that reverted the fix before it
+   */
+  revertedBy: string;
+  /**
+   * Why, as the description of the revert says, when it says more than what it reverts
+   */
+  reason: string | null;
+  /**
+   * The merged pull request of the fix that was reverted, when Spotlight knows it
+   */
+  reverted: string | null;
+};
+
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
 
 /**
@@ -6168,6 +6188,10 @@ export type PatternFromCorrectionsDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
+   */
+  fixLandedAgain: PatternFixLandedAgainResponseDto | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -6457,6 +6481,10 @@ export type PatternFromUsageDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
+   */
+  fixLandedAgain: PatternFixLandedAgainResponseDto | null;
 };
 
 /**
@@ -6985,6 +7013,10 @@ export type ProposedMemoryResponseDto = {
    */
   closedBy: MemoryPersonResponseDto | null;
   settledAt: string | null;
+  /**
+   * Why it is settled, null while it is not. merged: its pull request merged; removed_by_team: the team removed the memory it forgets first; changed_by_team: the team changed that memory first, so it was left as it is; dismissed: a person dismissed it in Spotlight; closed: its pull request closed without merging
+   */
+  ending: 'merged' | 'removed_by_team' | 'changed_by_team' | 'dismissed' | 'closed' | null;
   harness: string | null;
   steps: Array<MemoryProvenanceStepResponseDto>;
   notes: Array<MemoryProvenanceNoteResponseDto>;
@@ -10850,6 +10882,10 @@ export type JudgeConsistencyResponseDto = {
    * It agreed with itself less than 0.8 of the time, so its verdicts are partly chance
    */
   unstable: boolean;
+  /**
+   * No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it
+   */
+  unread: boolean;
 };
 
 export type FlakyCheckResponseDto = {
@@ -12717,6 +12753,10 @@ export type AnswerQuestionRequestDto = {
    * The answer in the reviewer’s own words; null to say they do not know
    */
   reply: string | null;
+  /**
+   * The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept
+   */
+  asked?: string;
 };
 
 export type LatestChangeStackResponseDto = {
@@ -27179,7 +27219,7 @@ export type SendHeldJudgeProposalErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The station has no held judge proposal, or has an open config pull request
+   * The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request
    */
   409: ProblemResponseDto;
 };
@@ -27550,7 +27590,7 @@ export type AnswerStackQuestionData = {
 
 export type AnswerStackQuestionErrors = {
   /**
-   * The reply is not words or null, or it is too long
+   * The reply is not words or null, it is too long, or the question it names is not words
    */
   400: unknown;
   /**
@@ -27566,7 +27606,7 @@ export type AnswerStackQuestionErrors = {
    */
   404: unknown;
   /**
-   * The caller already answered it
+   * The caller already answered it, or the stack asks another question in its place since the caller read it
    */
   409: unknown;
 };

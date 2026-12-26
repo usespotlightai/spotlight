@@ -1685,6 +1685,55 @@ describe('Replay', () => {
       ).toBe('finished');
     });
 
+    it('goes back to waiting when its checks run again while the replay runs, and once it ended keeps what they found', () => {
+      const checking = ChangeChecks.checking();
+      const two = done(reserved(aReplay({ count: 2 }), 2))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+
+      expect(two.entries[0]?.succeeded).toBe(true);
+      expect(
+        two.recordReview(run(0), checking, null, later(64_000)).entries[0]
+          ?.succeeded,
+      ).toBeNull();
+
+      const ended = done(reserved(aReplay({ count: 1 }), 1))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+
+      ended.pullEvents();
+      const late = ended
+        .recordReview(run(0), checking, null, later(64_000))
+        .recordReview(run(0), passed, null, later(65_000));
+
+      expect(ended.current).toBe('finished');
+      expect(late.outcome().entries[0]).toMatchObject({
+        succeeded: true,
+        concluded: true,
+      });
+      expect(late.pullEvents()).toEqual([]);
+    });
+
+    it('still takes a late result that says passed or failed once the replay ended', () => {
+      const failed = ChangeChecks.rehydrate({
+        state: 'failed',
+        failedAt: ['tests'],
+        why: null,
+      });
+      const ended = done(reserved(aReplay({ count: 1 }), 1))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+      const refuted = ended.recordReview(run(0), failed, null, later(64_000));
+
+      expect(ended.current).toBe('finished');
+      expect(refuted.entries[0]?.checks?.state).toBe('failed');
+      expect(refuted.entries[0]?.succeeded).toBe(false);
+      expect(
+        refuted.recordReview(run(0), passed, null, later(65_000)).entries[0]
+          ?.succeeded,
+      ).toBe(true);
+    });
+
     it('requests judging once its change stack is complete, once, then finishes on the verdict', () => {
       const generated = done(judging()).recordReview(
         run(0),
@@ -2033,12 +2082,75 @@ describe('Replay', () => {
         expect(stopped.outcome().entries[0]?.claimShown).toBeNull();
       });
 
-      it('fails the marks with a judging that failed, so the run concludes without waiting for them', () => {
-        const failed = searched().recordJudgingFailure(
+      it('reads a run on its mark whether or not judging the run failed, whichever comes first', () => {
+        const judging = searched(ONE_CLAIM_MARK);
+        const failing = (replay: Replay) =>
+          replay.recordJudgingFailure(run(0), 'ungrounded', later(64_000), BY);
+
+        for (const [met, shown] of [
+          [true, false],
+          [false, true],
+        ] as const) {
+          const marking = (replay: Replay) =>
+            replay.recordClaimMark(run(0), 0, claimMarked(met), later(64_000));
+
+          for (const replay of [
+            failing(marking(judging)),
+            marking(failing(judging)),
+          ]) {
+            expect(replay.current).toBe('finished');
+            expect(replay.outcome().entries[0]).toMatchObject({
+              succeeded: null,
+              claimShown: shown,
+            });
+          }
+        }
+        expect(failing(judging).current).toBe('running');
+      });
+
+      it('reads a run whose mark failed as well as telling nothing, whichever failed first', () => {
+        const judging = searched(ONE_CLAIM_MARK);
+        const failing = (replay: Replay) =>
+          replay.recordJudgingFailure(run(0), 'ungrounded', later(64_000), BY);
+        const unmarked = (replay: Replay) =>
+          replay.recordClaimMarkFailure(run(0), 0, 'errored', later(64_000));
+
+        for (const replay of [
+          failing(unmarked(judging)),
+          unmarked(failing(judging)),
+        ]) {
+          expect(replay.current).toBe('finished');
+          expect(replay.outcome().entries[0]?.claimShown).toBeNull();
+        }
+      });
+
+      it('still ends the marks of a replay that stopped as its judge had no credits', () => {
+        const stopped = searched(ONE_CLAIM_MARK).recordJudgingFailure(
+          run(0),
+          'insufficient-credits',
+          later(64_000),
+          BY,
+        );
+        const ended = stopped.recordClaimMarkFailure(
+          run(0),
+          0,
+          'stopped-before-judging',
+          later(65_000),
+        );
+
+        expect(stopped.wasStopped).toBe(true);
+        expect(ended.outcome().entries[0]).toMatchObject({
+          concluded: true,
+          claimShown: null,
+          claimMarking: false,
+        });
+      });
+
+      it('fails the marks with a judging that was never asked for, so the run concludes without waiting for them', () => {
+        const failed = searched().recordJudgingNotAsked(
           run(0),
           'no-reference',
           later(63_000),
-          BY,
         );
 
         expect(
@@ -2231,7 +2343,7 @@ describe('Replay', () => {
       JUDGE,
       'npm test',
     );
-    const checksOf = (state: 'passed' | 'failed') =>
+    const checksOf = (state: 'generating' | 'checking' | 'passed' | 'failed') =>
       ChangeChecks.of([
         {
           repository: 'api',
@@ -2263,9 +2375,10 @@ describe('Replay', () => {
         .measure(run(at), measuresOf(1), later(61_000))
         .recordReview(run(at), checks, null, later(62_000))
         .recordVerdict(run(at), verdictOf(passes), later(63_000));
-    const calibrated = () => {
+    const calibrated = (searchId: SearchId | null = null) => {
       const reservedCalibration = reserved(
         aReplay({
+          ...(searchId === null ? {} : { searchId }),
           count: 1,
           repeats: 2,
           candidate: live,
@@ -2374,6 +2487,51 @@ describe('Replay', () => {
         answered.recordRejudgment(run(0), verdictOf(false)).entries[0]
           ?.judgeAgreed,
       ).toBe(true);
+    });
+
+    it('keeps the first checks of a run whose recheck was asked for, whatever a late review says, so the replay still loads', () => {
+      const replay = calibrated();
+
+      for (const state of ['generating', 'checking', 'failed'] as const) {
+        const late = replay.recordReview(
+          run(0),
+          checksOf(state),
+          null,
+          later(90_000),
+        );
+
+        expect(late.entries[0]?.checks?.state).toBe('passed');
+        expect(late.entries[0]?.succeeded).toBe(true);
+      }
+    });
+
+    it('counts what a late review says generating the change cost, though the first checks stay', () => {
+      const replay = calibrated();
+      const late = replay.recordReview(
+        run(0),
+        checksOf('checking'),
+        ModelSpent.of([Money.of(5, 'USD')], 0),
+        later(90_000),
+      );
+
+      expect(late.entries[0]?.checks?.state).toBe('passed');
+      expect(late.charged.amount - replay.charged.amount).toBeCloseTo(5);
+    });
+
+    it('tells its search what a late review added, also once a recheck was asked for', () => {
+      const replay = calibrated(SEARCH);
+
+      replay.pullEvents();
+      const late = replay.recordReview(
+        run(0),
+        checksOf('checking'),
+        ModelSpent.of([Money.of(5, 'USD')], 0),
+        later(90_000),
+      );
+
+      expect(
+        late.pullEvents().filter((each) => each instanceof ReplaySpendChanged),
+      ).toHaveLength(1);
     });
 
     it('notes a second judging that failed, and a recheck still under way, without agreeing or flipping', () => {

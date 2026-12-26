@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import { ROOM_RETURNS } from '@replays/application/rendering/room-returns.text';
 import {
+  againstBar,
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
@@ -66,6 +67,8 @@ export interface RefusalDetail {
   readonly holder?: SetHolder | null;
   readonly control?: ControlShortfall | null;
   readonly revert?: PendingRevert | null;
+  // A fix for a pattern joins no search, not even one that still takes candidates.
+  readonly needsOwnSearch?: boolean;
 }
 
 // Spotlight's revert of a pick that made the station worse: open, its link null until it opens, or closed by a person while the pick is still live.
@@ -148,16 +151,21 @@ type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
 const offLiveFigures = (warning: OffLive): readonly string[] => {
   const { shortfalls, sidesRead } = warning;
+  const accepted = againstBar(warning.success, warning.minSuccess);
+  const sentBack = againstBar(
+    sentBackSuccessOf(warning),
+    warning.maxSentBackSuccess,
+  );
   const figures: Readonly<Record<CalibrationShortfall, string | null>> = {
     success: shortfalls.includes('success')
       ? `${capitalized(judgeStricterThanTeam(warning))}.`
       : sidesRead.includes('accepted')
-        ? `Replays of first runs people accepted succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`
+        ? `Replays of first runs people accepted succeeded in ${accepted.figure} of ${runsOf(warning.runs)}, enough against the ${accepted.bar} Spotlight needs.`
         : null,
     'sent-back': shortfalls.includes('sent-back')
       ? `${capitalized(judgeLooserThanTeam(warning))}.`
       : sidesRead.includes('sent-back')
-        ? `The judge passed ${percent(sentBackSuccessOf(warning))} of ${sentBackScoredOf(warning)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
+        ? `The judge passed ${sentBack.figure} of ${sentBackScoredOf(warning)}, within the ${sentBack.bar} Spotlight allows.`
         : null,
     discordance: discordanceSaid(
       Math.round(warning.discordance * warning.pairedTasks),
@@ -335,6 +343,11 @@ const monthAfterRaise = (
   return ` This month the line committed ${money(month.committed)} of its ${money(month.ceiling)} ${setting}, so raise ${setting} to at least ${money(least)} too.`;
 };
 
+const beyondMost = (needed: Money): string =>
+  needed.amount > MAX_CEILING
+    ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${needed.currency}, so lower the iterations or the candidates per iteration too.`
+    : '';
+
 const ceilingTooLow = (
   shortfall: SearchShortfall | null | undefined,
   month: MonthRoom | undefined,
@@ -348,12 +361,7 @@ const ceilingTooLow = (
   const steps = stepsOf(shortfall);
   const needs = `The search ${joined(steps)}; ${steps.length > 1 ? 'all of it needs' : 'that needs'} a search ceiling of about ${money(shortfall.needed)}`;
 
-  const beyond =
-    shortfall.needed.amount > MAX_CEILING
-      ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${shortfall.ceiling.currency}, so lower the iterations or the candidates per iteration too.`
-      : '';
-
-  return `${priced} ${needs}${judgingPart(shortfall.judging)}; the ceiling is ${money(shortfall.ceiling)}.${judgingUnpriced(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
+  return `${priced} ${needs}${judgingPart(shortfall.judging)}; the ceiling is ${money(shortfall.ceiling)}.${judgingUnpriced(shortfall.judging)} ${asked}${beyondMost(shortfall.needed)}${monthAfterRaise(shortfall.needed, month)}`;
 };
 
 // Why a calibration started by hand does not start: its set has no runs yet.
@@ -408,7 +416,7 @@ const judgingAlso = (judging: Money | null): string =>
 
 const patternCeiling = (cost: PatternCost): string =>
   cost.searchCeiling && cost.searchCeilingNow
-    ? `Raise the search ceiling of the station or the line in Terraform to about ${money(cost.searchCeiling)}; it is ${money(cost.searchCeilingNow)}.`
+    ? `Raise the search ceiling of the station or the line in Terraform${cost.searchCeiling.amount > MAX_CEILING ? '' : ` to about ${money(cost.searchCeiling)}`}; it is ${money(cost.searchCeilingNow)}.${beyondMost(cost.searchCeiling)}`
     : 'Raise the search ceiling of the station or the line in Terraform.';
 
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
@@ -528,6 +536,9 @@ const requestLimit = (limit: RequestLimit | undefined): string =>
     ? `${REASONS['request-limit']} Maximum requests a day: ${limit.perDay}. The count resets at ${time(limit.resetsAt)}. To allow more, set requests_per_day in the search block of the station or of the line in Terraform.`
     : REASONS['request-limit'];
 
+const NEEDS_OWN_SEARCH =
+  'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.';
+
 const revertOpen = (revert: PendingRevert): string =>
   `Spotlight proposes reverting the change that made the station worse${revert.url === null ? '' : ` in ${revert.url}`}; a person must merge or close it first.`;
 
@@ -555,6 +566,9 @@ export const stationChangeRefusalReason = (
     return revertOpen(detail.revert);
   }
 
+  if (refusal === 'search-running' && detail.needsOwnSearch === true) {
+    return NEEDS_OWN_SEARCH;
+  }
   if (refusal === 'request-limit') {
     return requestLimit(detail.requestLimit);
   }

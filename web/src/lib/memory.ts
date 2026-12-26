@@ -81,12 +81,32 @@ export const proposedSummary = (
     : t('memory.memory.proposedAllDecided', { proposed });
 };
 
+/** Accepted to be forgotten, but Spotlight let it go: the team changed the memory before it could. */
+export const leftAsItIs = (memory: ProposedMemory): boolean =>
+  memory.ending === 'changed_by_team';
+
+export const leftAsItIsText = (memory: ProposedMemory): string => {
+  const name = memory.acceptedBy?.name;
+
+  return nonEmpty(name)
+    ? t('memory.memory.changedAfterForget', { name })
+    : t('memory.memory.teamChangedFirst');
+};
+
+/** As it is shown: one to forget a memory that the team removed first is forgotten, like one Spotlight's pull request did. */
+export const shownStateOf = (memory: ProposedMemory): ProposedMemory['state'] =>
+  memory.ending === 'removed_by_team' ? 'merged' : memory.state;
+
 export const proposalTitleOf = (memory: ProposedMemory): string => {
-  if (memory.state === 'closed') {
+  if (memory.forgets && leftAsItIs(memory)) {
+    return t('memory.memory.keptKey', { key: memory.forgets.key });
+  }
+
+  if (shownStateOf(memory) === 'closed') {
     return DISMISSED;
   }
 
-  if (memory.state === 'merged') {
+  if (shownStateOf(memory) === 'merged') {
     return memory.forgets
       ? t('memory.memory.forgotKey', { key: memory.forgets.key })
       : t('memory.memory.remembered');
@@ -104,11 +124,11 @@ export const proposalTitleOf = (memory: ProposedMemory): string => {
 };
 
 export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
-  if (memory.state === 'closed') {
+  if (shownStateOf(memory) === 'closed') {
     return 'dismissed';
   }
 
-  return memory.state === 'merged' ? 'approved' : 'pending';
+  return shownStateOf(memory) === 'merged' ? 'approved' : 'pending';
 };
 
 const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
@@ -122,7 +142,7 @@ const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
 export const proposalStateOf = (proposal: ProposedMemory): string =>
   proposal.state === 'accepted' && proposal.forgets
     ? t('memory.memory.forgetting')
-    : PROPOSAL_STATES[proposal.state];
+    : PROPOSAL_STATES[shownStateOf(proposal)];
 
 export const draftFailureOf = (
   memory: ProposedMemory,
@@ -305,13 +325,27 @@ export const acceptedMemory = <Review extends { memories: ProposedMemory[] }>(
   ),
 });
 
+// Who dismisses it is known only once the server answers.
+const THE_VIEWER: NonNullable<ProposedMemory['closedBy']> = {
+  id: 'viewer',
+  name: null,
+  image: null,
+};
+
 export const rejectedMemory = <Review extends { memories: ProposedMemory[] }>(
   review: Review,
   id: string,
 ): Review => ({
   ...review,
   memories: review.memories.map((memory) =>
-    memory.id === id ? { ...memory, state: 'closed' } : memory,
+    memory.id === id
+      ? {
+          ...memory,
+          state: 'closed',
+          closedBy: THE_VIEWER,
+          ending: 'dismissed',
+        }
+      : memory,
   ),
 });
 
