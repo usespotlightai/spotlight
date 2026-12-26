@@ -28,9 +28,10 @@ type AddTeamMemberProps = {
 export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
   const members = useWorkspaceMembers(slug);
   const add = useAddTeamMember(slug, teamId);
-  const addable = (members.data ?? []).filter(
+  const others = (members.data ?? []).filter(
     (member) => !member.teams.some((team) => team.id === teamId),
   );
+  const addable = others.filter((member) => member.suspendedAt === null);
 
   return (
     <DropdownMenu>
@@ -80,7 +81,9 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
 
           {members.data && addable.length === 0 && (
             <p className="px-1.5 py-1 text-muted-foreground text-sm">
-              {t('settings.addTeamMember.empty')}
+              {others.length > 0
+                ? t('settings.addTeamMember.onlySuspended')
+                : t('settings.addTeamMember.empty')}
             </p>
           )}
 

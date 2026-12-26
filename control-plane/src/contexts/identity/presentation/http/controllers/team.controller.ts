@@ -69,7 +69,8 @@ export class TeamController {
   @ApiOperation({
     operationId: 'addTeamMember',
     summary: 'Add a team member',
-    description: 'The person must already be a member of the workspace.',
+    description:
+      'The person must already be a member of the workspace, and not suspended.',
   })
   @ApiNoContentResponse({ description: 'They are on the team now' })
   @ApiConflictResponse({ description: 'They are already on the team' })
@@ -77,7 +78,7 @@ export class TeamController {
     description: 'No such team, or not yours to add people to',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'They are not in the workspace',
+    description: 'They are not in the workspace, or suspended in it',
   })
   async addMember(
     @Param('teamId') teamId: string,
