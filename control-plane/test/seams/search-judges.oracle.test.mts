@@ -8,6 +8,7 @@ import {
   A_JUDGE_PROFILE,
   judgesReading,
 } from '@replays/application/ports/judges.fake-spec';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import {
   CLOCK,
@@ -253,6 +254,7 @@ oracleProperty({
       memory.searchRepository,
       memory.replayRepository,
       kept.suppliers.dispatch,
+      new CancelReplayRuns(kept.suppliers.dispatch),
       CLOCK,
       TRANSACTION,
     );

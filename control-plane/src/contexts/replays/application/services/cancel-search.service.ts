@@ -1,3 +1,4 @@
+import type { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -17,6 +18,7 @@ export class CancelSearch {
     private readonly searches: Pick<SearchRepository, 'find'>,
     private readonly replays: ReplayRepository,
     private readonly searchRuns: SearchRunDispatching,
+    private readonly cancellingRuns: Pick<CancelReplayRuns, 'leftBy'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -55,12 +57,15 @@ export class CancelSearch {
     for (const replay of replays) {
       if (replay.isStoppable && !search.keepsReplay(replay.id)) {
         await this.stop(replay.id);
+      } else {
+        await this.cancellingRuns.leftBy(replay);
       }
     }
   }
 
+  // The news of the stop cancels its runs too, but may wait behind much other news.
   private async stop(replayId: ReplayId): Promise<void> {
-    await reviseReplay(
+    const stopped = await reviseReplay(
       this.replays,
       this.transaction,
       this.clock,
@@ -74,5 +79,9 @@ export class CancelSearch {
             )
           : replay,
     );
+
+    if (stopped) {
+      await this.cancellingRuns.leftBy(stopped);
+    }
   }
 }
