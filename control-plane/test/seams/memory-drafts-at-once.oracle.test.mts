@@ -9,6 +9,7 @@ import { DraftMemoryPullRequests } from '@memory/application/services/draft-memo
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, type Observe, saying, seen, sequences } from './histories';
@@ -30,6 +31,8 @@ const STEPS = [
   'accept two',
   'reject one',
   'delete the task',
+  // A person merges the open pull request as it is, which Spotlight hears of only at the end.
+  'merge',
   // A drafting that is due starts, and reads what is accepted.
   'start',
   // The drafting that started first, or last, goes on: it writes its pull request, then saves what it did.
@@ -56,18 +59,31 @@ const possible = (history: History): boolean => {
     (step) =>
       step === 'accept two' ||
       step === 'reject one' ||
-      step === 'delete the task',
+      step === 'delete the task' ||
+      step === 'merge',
   );
   let going: readonly number[] = [];
+  let starts = 0;
 
   return (
     new Set(decisions).size === decisions.length &&
     !decisions.slice(0, -1).includes('delete the task') &&
+    // Rejecting what was merged: memory-proposal-lives.
+    !(
+      decisions.includes('merge') &&
+      decisions.indexOf('merge') < decisions.indexOf('reject one')
+    ) &&
     history.every((step) => {
       if (step === 'start') {
         going = [...going, 2];
+        starts += 1;
 
         return going.length <= 2;
+      }
+
+      if (step === 'merge') {
+        // Once the first drafting wrote it, and before another began.
+        return starts === 1 && !going.includes(2);
       }
 
       if (step !== 'the first goes on' && step !== 'the last goes on') {
@@ -97,12 +113,24 @@ interface Left {
   readonly open: readonly (readonly string[])[];
   // What Spotlight says is in an open pull request.
   readonly said: readonly string[];
+  // What Spotlight says was merged.
+  readonly saidMerged: readonly string[];
 }
 
-const left = (names: readonly Name[]): Left => ({
-  open: names.length === 0 ? [] : [names],
-  said: names.map((each) => idOf(each).value),
-});
+// What the team merged is asked for no more, whether or not a person rejected it since.
+const left = (names: readonly Name[], merged: readonly string[] = []): Left => {
+  const waits = names.filter((each) => !merged.includes(each));
+  const idsOf = (some: readonly Name[]) => some.map((each) => idOf(each).value);
+
+  return {
+    open: waits.length === 0 ? [] : [waits],
+    said: idsOf(waits),
+    saidMerged: idsOf(names.filter((each) => merged.includes(each))),
+  };
+};
+
+const namesIn = (paths: readonly string[]): readonly string[] =>
+  paths.map((path) => path.replace('memory/', '').replace('.md', '')).sort();
 
 const driven = async (history: History, observe: Observe): Promise<void> => {
   let now = BEGUN.getTime();
@@ -153,6 +181,14 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         return sets.changed((set) => set.reject(decisionOn('one')));
       case 'delete the task':
         return sets.changed((set) => set.discard(BEGUN));
+      case 'merge': {
+        const pull = host.pulls.find((each) => each.state === 'open');
+
+        if (pull) {
+          host.merged(pull);
+        }
+        return;
+      }
       case 'start':
         await service.processDue();
         return still();
@@ -171,50 +207,76 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   }
 
   // What is still going on ends, the last first, and whatever is due within minutes has its time.
-  for (
-    let round = 0;
-    round < 8 && (waiting.length > 0 || sets.now?.hasPendingJob === true);
-    round += 1
-  ) {
-    while (waiting.length > 0) {
-      await goesOn('last');
+  const ends = async (): Promise<void> => {
+    for (
+      let round = 0;
+      round < 8 && (waiting.length > 0 || sets.now?.hasPendingJob === true);
+      round += 1
+    ) {
+      while (waiting.length > 0) {
+        await goesOn('last');
+      }
+
+      now += MINUTE;
+      await service.processDue();
+      await still();
     }
 
-    now += MINUTE;
-    await service.processDue();
-    await still();
+    if (waiting.length > 0 || sets.now?.hasPendingJob === true) {
+      throw new Error('it never ends');
+    }
+  };
+
+  await ends();
+
+  // Then Spotlight hears of the merge.
+  for (const { url } of host.pulls.filter((each) => each.state === 'merged')) {
+    await sets.changed((set) =>
+      set.pullRequestSettled({
+        url: PullRequestUrl.of(url),
+        merged: true,
+        at: new Date(now),
+      }),
+    );
   }
 
-  if (waiting.length > 0 || sets.now?.hasPendingJob === true) {
-    throw new Error('it never ends');
-  }
+  await ends();
 
+  const saidToBe = (state: 'opened' | 'merged'): readonly string[] =>
+    sets.now?.proposals
+      .filter((each) => each.state === state)
+      .map((each) => each.id.value) ?? [];
   const result: Left = {
     open: host.pulls
       .filter((each) => each.state === 'open')
-      .map((each) =>
-        Object.keys(host.changesOf(each))
-          .map((path) => path.replace('memory/', '').replace('.md', ''))
-          .sort(),
-      ),
-    said:
-      sets.now?.proposals
-        .filter((each) => each.state === 'opened')
-        .map((each) => each.id.value) ?? [],
+      .map((each) => namesIn(Object.keys(host.changesOf(each)))),
+    said: saidToBe('opened'),
+    saidMerged: saidToBe('merged'),
   };
 
+  observe('merged', namesIn(Object.keys(host.main)));
+
   observe('left', result);
+};
+
+// What the driver saw on the main branch: which files a merge brings in depends on what was written last.
+const mergedIn = (
+  observations: Parameters<typeof seen>[0],
+): readonly string[] => {
+  const merged = seen(observations, 'merged');
+
+  return Array.isArray(merged) ? merged.map(String) : [];
 };
 
 oracleProperty({
   id: 'memory-drafts-at-once',
   law: {
     statement:
-      'Once every drafting is done, within minutes the one open pull request of a task holds exactly the memories a person accepted and did not reject, and Spotlight says so; there is none when nothing is left or the task was deleted. It holds however the decisions and two draftings overlap.',
+      'Once every drafting is done, within minutes the one open pull request of a task holds exactly the memories a person accepted and did not reject, and Spotlight says so; there is none when nothing is left or the task was deleted. What the team merged meanwhile is said to be merged, and asked for no more. It holds however the decisions and two draftings overlap.',
     authority:
       "The comment of MemoryProposalSet: 'the pull requests that write what a person accepted into the folders the team's memory sets send: one per repository, redrafted whenever a proposal is accepted or one to be written is dismissed'. draft-memory-pull-requests.service.spec.ts: 'closes a pull request a drafting opened while its task was deleted, then lets the set go'.",
     limits:
-      'At most two draftings at once, in one repository no person pushes to, merges in or closes in. Each stops twice: before its commit, and once its pull request is written. A drafting whose server stops in the middle is not here.',
+      'At most two draftings at once, in one repository no person pushes to or closes in. Nobody merges in the half minute in which two draftings overlapped and the next has not followed: what one of them wrote last may then be merged, and Spotlight may say otherwise. What a merge brought in is read from the host, not foretold. Each stops twice: before its commit, and once its pull request is written. A drafting whose server stops in the middle is not here.',
   },
   owns: [
     'src/contexts/memory/application/services/draft-memory-pull-requests.service.ts#DraftMemoryPullRequests.drafted',
@@ -222,7 +284,7 @@ oracleProperty({
   histories: sequences(STEPS, 7).filter(possible),
   label: (history) => ['accept one', ...history].join('; '),
   resolve: (history) => history,
-  model: (history) => left(intended(history)),
+  model: (history) => intended(history),
   driver: noting(driven),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -230,7 +292,7 @@ oracleProperty({
       'left',
       'leaves the accepted memories in the open pull request',
       seen(observations, 'left'),
-      expected,
+      left(expected, mergedIn(observations)),
     ) ??
     pass,
   calibrations: [
@@ -244,13 +306,13 @@ oracleProperty({
       name: 'nothing is written',
       law: 'leaves the accepted memories in the open pull request',
       history: { enumerated: 0 },
-      corrupt: saying('left', { open: [], said: ['one'] }),
+      corrupt: saying('left', { open: [], said: ['one'], saidMerged: [] }),
     },
     {
       name: 'Spotlight does not say what is in the pull request',
       law: 'leaves the accepted memories in the open pull request',
       history: { enumerated: 0 },
-      corrupt: saying('left', { open: [['one']], said: [] }),
+      corrupt: saying('left', { open: [['one']], said: [], saidMerged: [] }),
     },
   ],
 });
