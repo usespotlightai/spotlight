@@ -231,6 +231,12 @@ oracleProperty({
     pass,
   calibrations: [
     {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
       name: 'nothing is answered',
       law: 'only what they may do is done',
       history: { enumerated: 0 },

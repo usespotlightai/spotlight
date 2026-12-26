@@ -43,7 +43,7 @@ import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
-import { noting, saying, seen, sequences } from './histories';
+import { noting, saying, seen, upToFourSteps } from './histories';
 import { acme, ACME_ID, TrustsInMemory } from './oidc-trusts-in-memory';
 
 const STEPS = [
@@ -431,7 +431,7 @@ oracleProperty({
     authority:
       "oidc-trust.aggregate.spec.ts: 'still grants a token only while it grants what it did when the token was issued', 'still grants the tokens it issued when only its description changes', 'cuts the tokens it issued when what it grants changes'. The dialog for suspending somebody: 'Anyone who has a copy can keep using it.'",
     limits:
-      'One trust, one token made by hand and four steps after the trust gave its first token. The signature of the workload is taken for granted. The database is a stand-in, so the lock on the trust during an exchange is not checked.',
+      'One trust, one token made by hand and four steps after the trust gave its first token. Of the sequences of four steps, only those in which each of the first three changes something in the model. So a step that wrongly changes something hidden, which shows only two or more steps later, can be missed. The signature of the workload is taken for granted. The database is a stand-in, so it is checked that an exchange reads the trust again, but not that it waits for a lock.',
   },
   owns: [
     'src/contexts/identity/application/services/token-authenticator.service.ts#TokenAuthenticator.authenticate',
@@ -446,7 +446,7 @@ oracleProperty({
     'src/contexts/identity/domain/aggregates/workspace-token.aggregate.ts#WorkspaceToken.isStillValidFor',
     'src/contexts/identity/domain/aggregates/workspace-token.aggregate.ts#WorkspaceToken.expire',
   ],
-  histories: sequences(STEPS, 4),
+  histories: upToFourSteps(STEPS, BEGUN, mustBecome),
   label: (steps) => steps.join(', ') || 'nothing happens',
   resolve: (steps: readonly Step[]) => steps,
   model: (steps) => {

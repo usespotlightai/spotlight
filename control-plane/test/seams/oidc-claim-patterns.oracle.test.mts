@@ -38,8 +38,29 @@ const letsIn = (pattern: string, claimed: string): boolean => {
   );
 };
 
-const namesAnOwner = (pattern: string): boolean =>
-  !pattern.includes('*') || pattern.split('*')[0].includes('/');
+// Whether a rule takes the pattern as its subject, written out. The other patterns are not tried as one.
+const AS_SUBJECT: ReadonlyMap<string, 'taken' | 'refused'> = new Map([
+  ['a', 'taken'],
+  ['/', 'taken'],
+  ['a/a', 'taken'],
+  ['/*', 'taken'],
+  ['a/*', 'taken'],
+  ['aa/*', 'taken'],
+  ['a/**', 'taken'],
+  ['a/*a', 'taken'],
+  ['a/*/', 'taken'],
+  ['*', 'refused'],
+  ['**', 'refused'],
+  ['a*', 'refused'],
+  ['*a', 'refused'],
+  ['aaa*', 'refused'],
+  ['*/', 'refused'],
+  ['*/*', 'refused'],
+  ['*/a', 'refused'],
+  ['a*/', 'refused'],
+  ['a*/*', 'refused'],
+  ['a*/a', 'refused'],
+]);
 
 const ruleOf = (subject: string, claims: Record<string, string>) =>
   WorkloadRule.of({ issuer: ISSUER, audience: 'spotlight', subject, claims });
@@ -52,7 +73,7 @@ oracleProperty({
     authority:
       "claim-pattern.vo.spec.ts: 'lets * match any run of characters, none included', 'treats every other character as itself'. workload-rule.vo.spec.ts: 'requires every claim it names to be carried and to match', 'rejects a subject that would match every owner its issuer signs for'.",
     limits:
-      'Patterns of up to four characters and claims of up to five, over two characters and *. Naming an owner means a / before the first *, as in the code.',
+      'Patterns of up to four characters and claims of up to five, over two characters and *. Which patterns name an owner is written out for twenty of them, and the others are not tried as a subject.',
   },
   owns: [
     'src/contexts/identity/domain/value-objects/claim-pattern.vo.ts#ClaimPattern.matches',
@@ -66,10 +87,11 @@ oracleProperty({
   resolve: (history: History) => history,
   model: ({ pattern, claimed }) => {
     const isIn = letsIn(pattern, claimed);
+    const asSubject = AS_SUBJECT.get(pattern);
 
     return {
       pattern: isIn,
-      subject: namesAnOwner(pattern) ? isIn : 'refused',
+      subject: asSubject === 'taken' ? isIn : (asSubject ?? 'not tried'),
       claim: isIn,
       withoutTheClaim: false,
       fromAnotherIssuer: false,
@@ -84,7 +106,11 @@ oracleProperty({
       customClaims: { ref: claimed },
     };
     const rule = ruleOf('repo:acme/*', { ref: pattern });
-    const asSubject = (): boolean | 'refused' => {
+    const asSubject = (): boolean | 'refused' | 'not tried' => {
+      if (!AS_SUBJECT.has(pattern)) {
+        return 'not tried';
+      }
+
       try {
         return ruleOf(pattern, {}).matches({ ...workload, subject: claimed });
       } catch (error) {

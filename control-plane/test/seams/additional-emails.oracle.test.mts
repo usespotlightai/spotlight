@@ -2,6 +2,7 @@
 //
 //   Bob adds it, Bob opens his newest link, Ann opens her newest link    // → Bob's: Ann is told that it belongs to another account
 //   Ann opens her newest link, Ann removes it, Bob adds it, Bob opens his newest link    // → Bob's
+//   Cleo signs up with it, Ann opens her newest link    // → refused: it belongs to another account
 //   Ann resends the link    // → refused: less than a minute ago
 import { AddUserEmailCommand } from '@identity/application/commands/add-user-email.command';
 import { AddUserEmailHandler } from '@identity/application/commands/handlers/add-user-email.handler';
@@ -16,6 +17,7 @@ import { UserEmail } from '@identity/domain/aggregates/user-email.aggregate';
 import { UserEmailVersionConflictError } from '@identity/domain/exceptions/user-email-version-conflict.error';
 import type { UserEmailRepository } from '@identity/domain/repositories/user-email.repository';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
@@ -30,6 +32,7 @@ const STEPS = [
   'Bob opens his newest link',
   "Bob opens Ann's newest link",
   'Ann removes it',
+  'Cleo signs up with it',
   'a minute passes',
   'a day passes',
 ] as const;
@@ -53,12 +56,14 @@ interface Held {
 interface Expected {
   readonly now: number;
   readonly mails: readonly Person[];
+  readonly cleoSignsIn: boolean;
   readonly held: Readonly<Record<Person, Held | null>>;
 }
 
 const BEGUN: Expected = {
   now: 0,
   mails: ['Ann'],
+  cleoSignsIn: false,
   held: { Ann: { link: 0, sentAt: 0, verified: false }, Bob: null },
 };
 
@@ -111,7 +116,7 @@ const opened = (so: Expected, by: Person, link: number): [string, Expected] => {
     return ['has expired', so];
   }
 
-  return so.held[by === 'Ann' ? 'Bob' : 'Ann']?.verified
+  return so.cleoSignsIn || so.held[by === 'Ann' ? 'Bob' : 'Ann']?.verified
     ? ['belongs to another', so]
     : [
         'done',
@@ -139,6 +144,8 @@ const mustBecome = (so: Expected, step: Step): [string, Expected] => {
       return so.held.Ann
         ? ['done', { ...so, held: { ...so.held, Ann: null } }]
         : ['nothing there', so];
+    case 'Cleo signs up with it':
+      return ['done', { ...so, cleoSignsIn: true }];
     case 'a minute passes':
       return ['done', { ...so, now: so.now + MINUTE }];
     case 'a day passes':
@@ -180,6 +187,7 @@ class Accounts {
   readonly #mails: { readonly to: string; readonly token: string }[] = [];
   #now = new Date('2026-09-12T09:00:00.000Z');
   #issued = 0;
+  #cleoSignsIn = false;
 
   readonly #clock = { now: () => this.#now, sleep: async () => {} };
 
@@ -352,6 +360,9 @@ class Accounts {
             'Ann',
           ),
         );
+      case 'Cleo signs up with it':
+        this.#cleoSignsIn = true;
+        return true;
       case 'a minute passes':
         this.#now = new Date(this.#now.getTime() + MINUTE);
         return true;
@@ -380,9 +391,11 @@ class Accounts {
       this.#repository,
       {
         ownerOf: async (email) =>
-          this.#all.find(
-            (each) => each.email.equals(email) && each.verifiedAt !== null,
-          )?.userId ?? null,
+          this.#cleoSignsIn
+            ? UserId.of('Cleo')
+            : (this.#all.find(
+                (each) => each.email.equals(email) && each.verifiedAt !== null,
+              )?.userId ?? null),
       },
       this.#tokens,
       this.#clock,
@@ -394,7 +407,7 @@ oracleProperty({
   id: 'additional-emails',
   law: {
     statement:
-      'An additional address belongs to the account that first opened its own newest link within a day, and to that account alone until it removes the address. Any number of accounts may wait for it. A new link ends the one before, and no account gets two links for it within a minute.',
+      'An additional address belongs to the account that first opened its own newest link within a day, and to that account alone until it removes the address. Any number of accounts may wait for it, but once somebody signs in with it, nobody else can verify it. Whoever verified it before keeps it on their account. A new link ends the one before, and no account gets two links for it within a minute.',
     authority:
       "user-email.aggregate.spec.ts: 'is verified by the account that added it', 'refuses verification of an address another account has', 'refuses verification after the link runs out', 'sends no second link within a minute'. The controller of emails: 'Once verified, Spotlight can recognize you by the address', 'Spotlight no longer matches the address to you.'",
     limits:
@@ -454,6 +467,12 @@ oracleProperty({
     ) ??
     pass,
   calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
     {
       name: 'nobody is told',
       law: 'each is told what became of it',
