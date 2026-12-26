@@ -260,6 +260,8 @@ describe('whether a workspace is ready to run', () => {
         platformEgressSet: true,
         platformPoolSet: platformPool,
         platformPoolStartsDisabled: false,
+        platformPoolStartsAllowingSecrets: false,
+        platformPoolEgressSet: false,
         platformPoolSelfService: false,
       },
     );

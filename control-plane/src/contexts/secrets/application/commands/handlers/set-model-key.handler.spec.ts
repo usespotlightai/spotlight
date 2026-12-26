@@ -90,11 +90,7 @@ describe('SetModelKeyHandler', () => {
       'invalid',
       'Anthropic does not let this key read its models.',
     ],
-    [
-      'unanswered',
-      'upstream-error',
-      'Anthropic did not answer, so the key is not saved. Try again.',
-    ],
+    ['unanswered', 'upstream-error', 'Anthropic did not answer, so try again.'],
   ] as const)(
     'stores nothing when the check ends as %s, and says why',
     async (verdict, kind, message) => {
@@ -103,6 +99,31 @@ describe('SetModelKeyHandler', () => {
       await expect(set()).rejects.toMatchObject({ kind, message });
       await expect(stored('ANTHROPIC_API_KEY')).resolves.toBeNull();
       expect(secrets.events).toEqual([]);
+    },
+  );
+
+  it.each(['a first key', 'another key'])(
+    'asks to try again when a colleague stores %s during the check',
+    async (which) => {
+      const { set, check, stored, secrets } = setUp();
+      const theirs = 'sk-ant-api03-their-unreal-key';
+
+      if (which === 'another key') {
+        await set();
+      }
+
+      check.mockImplementationOnce(async () => {
+        await set(theirs);
+
+        return 'accepted';
+      });
+
+      await expect(set()).rejects.toMatchObject({
+        kind: 'conflict',
+        message: 'Someone else has just set this key, so try again.',
+      });
+      await expect(stored('ANTHROPIC_API_KEY')).resolves.toBe(theirs);
+      expect(secrets.events.length).toBeGreaterThan(0);
     },
   );
 

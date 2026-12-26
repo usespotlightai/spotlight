@@ -119,7 +119,7 @@ function Step({ step, action, disabled }: StepProps) {
             >
               <div
                 className={cn('pt-4', disabled && 'opacity-50')}
-                inert={disabled}
+                inert={disabled || !showAction}
               >
                 {action}
               </div>

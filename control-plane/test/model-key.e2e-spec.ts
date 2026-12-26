@@ -196,6 +196,33 @@ describe('the model key of a workspace on the platform pool (e2e)', () => {
     ]);
   });
 
+  it('closes the setup list when the platform pool that needed a key is turned off', async () => {
+    const tasks = new DrizzleTaskRepository(new DrizzleContext(db), {
+      dispatch: async () => {},
+    });
+    await listSetUp(db, tasks, {
+      workspaceId: seat.workspaceId,
+      teamId: seat.workspaceId,
+      owner: seat.owner,
+    });
+    await db.insert(schema.runnerPool).values({
+      id: randomUUID(),
+      workspaceId: seat.workspaceId,
+      key: 'own',
+      provisionUrl: 'https://provision.example.com/runs',
+      provisionSecret: 'sealed',
+    });
+    await setPool({ enabled: true });
+    expect(await keyStep()).toBe(false);
+
+    await setPool({ enabled: false });
+
+    await eventually(
+      async () =>
+        (await tasks.settingUpFor(TeamId.of(seat.workspaceId))) === null,
+    );
+  });
+
   it('is not stored when its provider refuses it or does not answer', async () => {
     await setPool({ enabled: true });
 

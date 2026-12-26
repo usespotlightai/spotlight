@@ -6,7 +6,7 @@ export class InvalidModelKeyError extends DomainError {
 
   constructor() {
     super(
-      'This is not an Anthropic API key (sk-ant-api…) or an OpenAI API key (sk-…).',
+      'This is not an Anthropic API key (sk-ant-api…) or an OpenAI API key (sk-proj-…).',
     );
     this.name = 'InvalidModelKeyError';
   }

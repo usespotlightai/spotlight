@@ -3,6 +3,7 @@ import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
   aHost,
+  anOwnPoolWithThePlatformKey,
   aPlatformPool,
   aPullPool,
   aPushPool,
@@ -32,7 +33,13 @@ const facts = (
 ): WorkspaceRunnerFacts => ({
   pools: [],
   hosts: [],
-  platform: { poolSet: true, poolStartsDisabled: false, egressSet: true },
+  platform: {
+    poolSet: true,
+    poolStartsDisabled: false,
+    poolStartsAllowingSecrets: true,
+    poolEgressSet: true,
+    egressSet: true,
+  },
   now: STARTED_AT,
   ...over,
 });
@@ -68,7 +75,13 @@ describe('WorkspaceReadiness', () => {
   it('is not ready with a limited platform pool that stays while no provisioner is set', () => {
     const limited = facts({
       pools: [aPlatformPool({ maxRuns: 5 })],
-      platform: { poolSet: false, poolStartsDisabled: false, egressSet: true },
+      platform: {
+        poolSet: false,
+        poolStartsDisabled: false,
+        poolStartsAllowingSecrets: true,
+        poolEgressSet: true,
+        egressSet: true,
+      },
     });
 
     expect(WorkspaceReadiness.readyToRun(limited)).toBe(false);
@@ -89,6 +102,8 @@ describe('WorkspaceReadiness', () => {
           platform: {
             poolSet: false,
             poolStartsDisabled: false,
+            poolStartsAllowingSecrets: true,
+            poolEgressSet: true,
             egressSet: true,
           },
         }),
@@ -194,6 +209,8 @@ describe('WorkspaceReadiness', () => {
           platform: {
             poolSet: false,
             poolStartsDisabled: false,
+            poolStartsAllowingSecrets: true,
+            poolEgressSet: true,
             egressSet: true,
           },
         }),
@@ -205,6 +222,8 @@ describe('WorkspaceReadiness', () => {
     const platform = {
       poolSet: true,
       poolStartsDisabled: true,
+      poolStartsAllowingSecrets: true,
+      poolEgressSet: true,
       egressSet: true,
     };
 
@@ -262,10 +281,39 @@ describe('WorkspaceReadiness', () => {
     },
   );
 
+  it.each([
+    ['takes secrets from the start', {}, true],
+    ['starts without secrets', { poolStartsAllowingSecrets: false }, false],
+    ['starts disabled', { poolStartsDisabled: true }, false],
+    ['names no egress', { poolEgressSet: false }, false],
+    ['has no provisioner', { poolSet: false }, false],
+    ['has no platform egress', { egressSet: false }, false],
+  ])(
+    'counts a platform pool that is on its way as it will start, when it %s',
+    (_when, platform, injects) => {
+      expect(
+        WorkspaceReadiness.platformPoolInjectsSecrets(
+          facts({ platform: { ...facts().platform, ...platform } }),
+        ),
+      ).toBe(injects);
+    },
+  );
+
+  it('waits for no platform pool while a pool of the workspace holds its key', () => {
+    const held = facts({ pools: [anOwnPoolWithThePlatformKey()] });
+
+    expect(WorkspaceReadiness.hasPlatformRunners(held)).toBe(false);
+    expect(WorkspaceReadiness.platformPoolInjectsSecrets(held)).toBe(false);
+  });
+
   it('does not count a pool or a host of the workspace as the platform pool', () => {
     expect(
       WorkspaceReadiness.platformPoolInjectsSecrets(
-        facts({ pools: [aPullPool(), aPushPool()], hosts: [aHost()] }),
+        facts({
+          pools: [aPullPool(), aPushPool()],
+          hosts: [aHost()],
+          platform: { ...facts().platform, poolStartsAllowingSecrets: false },
+        }),
       ),
     ).toBe(false);
   });

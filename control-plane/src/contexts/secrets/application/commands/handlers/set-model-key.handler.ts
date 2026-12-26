@@ -1,8 +1,12 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { SetModelKeyCommand } from '@secrets/application/commands/set-model-key.command';
 import { ModelKeyRefusedError } from '@secrets/application/errors/model-key-refused.error';
+import { ModelKeySetMeanwhileError } from '@secrets/application/errors/model-key-set-meanwhile.error';
 import { ModelKeyUncheckedError } from '@secrets/application/errors/model-key-unchecked.error';
 import type { ModelKeyChecksPort } from '@secrets/application/ports/model-key-checks.port';
+import type { Secret } from '@secrets/domain/aggregates/secret.aggregate';
+import { SecretAlreadyExistsError } from '@secrets/domain/exceptions/secret-already-exists.error';
+import { SecretVersionConflictError } from '@secrets/domain/exceptions/secret-version-conflict.error';
 import type { SecretRepository } from '@secrets/domain/repositories/secret.repository';
 import { ModelKeySecrets } from '@secrets/domain/services/model-key-secrets';
 import { ModelKey } from '@secrets/domain/value-objects/model-key.vo';
@@ -63,11 +67,27 @@ export class SetModelKeyHandler implements CommandHandlerPort<
 
       // Outside the transaction, since it asks the provider.
       await this.assertAccepted(key);
-      await this.transaction.inTransaction(() => this.secrets.save(secret));
+      await this.save(secret);
 
       return { outcome: 'set' };
     } catch (error) {
       rethrowAsApplicationError(error);
+    }
+  }
+
+  // A colleague can set the key while its provider answers.
+  private async save(secret: Secret): Promise<void> {
+    try {
+      await this.transaction.inTransaction(() => this.secrets.save(secret));
+    } catch (error) {
+      if (
+        error instanceof SecretAlreadyExistsError ||
+        error instanceof SecretVersionConflictError
+      ) {
+        throw new ModelKeySetMeanwhileError();
+      }
+
+      throw error;
     }
   }
 

@@ -3,6 +3,7 @@ import type { HostOutageBegan } from '@runners/domain/events/host-outage-began.e
 import type { HostOutageEnded } from '@runners/domain/events/host-outage-ended.event';
 import type { RunnerEnded } from '@runners/domain/events/runner-ended.event';
 import type { RunnerPoolCreated } from '@runners/domain/events/runner-pool-created.event';
+import type { RunnerPoolUpdated } from '@runners/domain/events/runner-pool-updated.event';
 import type { RunnerTrustCreated } from '@runners/domain/events/runner-trust-created.event';
 import type { WorkspaceRunnersCreated } from '@runners/domain/events/workspace-runners-created.event';
 import type { WorkspaceRunnersDeleted } from '@runners/domain/events/workspace-runners-deleted.event';
@@ -27,6 +28,10 @@ import {
   RUNNER_ENDED,
   type RunnerEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/runner-ended.integration-event';
+import {
+  RUNNER_POOL_CHANGED,
+  type RunnerPoolChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/runner-pool-changed.integration-event';
 import {
   WORKSPACE_RUNNERS_CHANGED,
   type WorkspaceRunnersChangedIntegrationEvent,
@@ -60,6 +65,13 @@ export const RUNNERS_EVENT_MAPPERS = [
     'runner-pool.created',
     (event): RunnerAccessCreatedIntegrationEvent => ({
       kind: RUNNER_ACCESS_CREATED,
+      workspaceId: event.workspaceId.value,
+    }),
+  ),
+  mapping<RunnerPoolUpdated>(
+    'runner-pool.updated',
+    (event): RunnerPoolChangedIntegrationEvent => ({
+      kind: RUNNER_POOL_CHANGED,
       workspaceId: event.workspaceId.value,
     }),
   ),

@@ -581,6 +581,24 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     names: [],
     rederivedIn: [],
   },
+  'model-key': {
+    question:
+      'Does the workspace have a model key that egress can inject for a harness?',
+    owner: 'secrets',
+    rule: {
+      at: 'contexts/secrets/domain/services/model-key-secrets.ts',
+      symbol: 'ModelKeySecrets',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/secrets/application/ports/model-keys.port.ts',
+      },
+    ],
+    consumers: ['work'],
+    names: ['ModelKeySecrets', 'ModelProvider'],
+    rederivedIn: [],
+  },
   line: {
     question: "What are a line's stations and settings?",
     owner: 'lines',

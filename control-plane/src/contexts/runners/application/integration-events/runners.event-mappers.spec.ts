@@ -66,6 +66,21 @@ describe('RUNNERS_EVENT_MAPPERS', () => {
     expect(published(aPushPool().pullEvents())).toEqual(WAY_IN_OPENED);
   });
 
+  it('publishes that a pool changed when it is turned off or on', () => {
+    const by = changeActorIn('ws_1');
+    const pool = aPlatformPool();
+    pool.pullEvents();
+
+    const changed = pool.disable(by).enable(by);
+
+    expect(published(changed.pullEvents())).toEqual(
+      Array.from({ length: 2 }, () => ({
+        kind: 'runners.runner-pool-changed.v1',
+        workspaceId: 'ws_1',
+      })),
+    );
+  });
+
   it('publishes runner access defined in its workspace for a created trust', () => {
     expect(published(aTrust().pullEvents())).toEqual(WAY_IN_OPENED);
   });

@@ -1177,6 +1177,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-model-key-1",
+      "comment": "Does the workspace have a model key that egress can inject for a harness? is secrets's to answer; contexts/secrets/application/ports/model-keys.port.ts is for secrets, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(secrets|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/secrets/application/ports/model-keys\\.port\\.ts$"
+      }
+    },
+    {
       "name": "no-foreign-persistence",
       "comment": "A context never imports another context's Drizzle schemas or repositories: ask the owner through its port.",
       "severity": "error",

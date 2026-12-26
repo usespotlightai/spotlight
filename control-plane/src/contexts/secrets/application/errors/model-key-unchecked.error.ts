@@ -4,7 +4,7 @@ export class ModelKeyUncheckedError extends ApplicationError {
   readonly kind = 'upstream-error' as const;
 
   constructor(provider: string) {
-    super(`${provider} did not answer, so the key is not saved. Try again.`);
+    super(`${provider} did not answer, so try again.`);
     this.name = 'ModelKeyUncheckedError';
   }
 }

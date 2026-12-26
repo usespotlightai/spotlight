@@ -4,8 +4,9 @@ import { SecretValue } from '@secrets/domain/value-objects/secret-value.vo';
 
 const ANTHROPIC = /^sk-ant-api[\w-]{8,500}$/;
 
-// Not a key of another provider that also starts with sk-, so that Spotlight never sends such a key to OpenAI.
-const OPENAI = /^sk-(?!ant-|or-)[\w-]{8,500}$/;
+// Many providers start their keys with sk-. Only a prefix of OpenAI, or the mark that it writes into each key without one, tells that a key is not of another provider, to which Spotlight would leak it.
+const OPENAI =
+  /^sk-(?:(?:proj|svcacct)-[\w-]{8,500}|(?!ant-|or-|admin-)[\w-]{0,250}T3BlbkFJ[\w-]{0,250})$/;
 
 // An API key for the models of one provider. The key itself says which one.
 export class ModelKey {

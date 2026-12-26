@@ -23,6 +23,8 @@ export class RunnerReadiness implements RunnerReadinessPort {
       PlatformSetup,
       | 'platformPoolSet'
       | 'platformPoolStartsDisabled'
+      | 'platformPoolStartsAllowingSecrets'
+      | 'platformPoolEgressSet'
       | 'platformPoolSelfService'
       | 'platformEgressSet'
     >,
@@ -30,6 +32,8 @@ export class RunnerReadiness implements RunnerReadinessPort {
     this.platform = {
       poolSet: setup.platformPoolSet,
       poolStartsDisabled: setup.platformPoolStartsDisabled,
+      poolStartsAllowingSecrets: setup.platformPoolStartsAllowingSecrets,
+      poolEgressSet: setup.platformPoolEgressSet,
       egressSet: setup.platformEgressSet,
     };
   }
