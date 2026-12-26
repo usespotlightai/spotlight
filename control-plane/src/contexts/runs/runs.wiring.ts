@@ -1488,6 +1488,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       SANDBOX_HOSTS,
       RUNNER_CLAIMANTS,
       BOUND_SECRETS,
+      TRANSACTION,
     ],
     useFactory: (
       runs: RunRepository,
@@ -1496,6 +1497,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       sandboxHosts: SandboxHostsPort,
       claimants: RunnerClaimantsPort,
       boundSecrets: BoundSecretsPort,
+      transaction: TransactionPort,
     ) =>
       new EgressSecretFetches(
         runs,
@@ -1504,6 +1506,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
         sandboxHosts,
         claimants,
         boundSecrets,
+        transaction,
       ),
   },
 

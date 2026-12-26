@@ -20,6 +20,7 @@ import {
   RUN_SECRET_FETCHES,
   type RunSecretFetchesPort,
 } from '@secrets/application/ports/run-secret-fetches.port';
+import { fetchedFor } from '@secrets/testing/secrets.fakes.fake-spec';
 import {
   TOKEN_ISSUER,
   type TokenIssuer,
@@ -522,7 +523,7 @@ describe('platform runner pool (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(201);
     // The egress of this runner fetched already, so the secrets are sealed to it.
-    await app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES).fetchSecrets({
+    await fetchedFor(app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES), {
       workspaceId,
       runId,
       attempt: 1,

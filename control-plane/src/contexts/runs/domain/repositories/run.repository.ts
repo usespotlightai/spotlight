@@ -34,6 +34,9 @@ export interface RunRepository {
 
   findById(id: RunId): Promise<Run | null>;
 
+  // Until the transaction ends, no other one changes the run. Others may lock it this way too.
+  findLocked(id: RunId): Promise<Run | null>;
+
   newestWithKey(
     workspaceId: WorkspaceId,
     key: WorkingCopyKey,

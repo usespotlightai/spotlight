@@ -19,6 +19,7 @@ import { Secret } from '@secrets/domain/aggregates/secret.aggregate';
 import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
 import { SecretUses } from '@secrets/domain/value-objects/secret-uses.vo';
 import {
+  fetchedFor,
   BY,
   definition,
   InMemoryGrants,
@@ -106,13 +107,7 @@ const HISTORIES: readonly History[] = SECRETS.flatMap((first) => [
   [first],
   ...SECRETS.flatMap((second) => [
     [first, second],
-    ...(first === second
-      ? []
-      : SECRETS.filter((third) => third !== second).map((third) => [
-          first,
-          second,
-          third,
-        ])),
+    ...SECRETS.map((third) => [first, second, third]),
   ]),
 ]);
 
@@ -425,16 +420,15 @@ const handed = async (asked: History): Promise<Handed> => {
   const asking = { workspaceId, secrets: names, recipient: 'key' };
   const run = { workspaceId, runId: 'run_1', attempt: 1 };
 
-  const fetched = await new RunSecretFetches(
-    changes,
-    secrets,
-    sealing,
-  ).fetchSecrets({
-    ...run,
-    injectedSecrets: names,
-    recipient: 'key',
-    sharedEgress: null,
-  });
+  const fetched = await fetchedFor(
+    new RunSecretFetches(changes, secrets, sealing),
+    {
+      ...run,
+      injectedSecrets: names,
+      recipient: 'key',
+      sharedEgress: null,
+    },
+  );
   const requests: Record<string, readonly string[]> = {};
   const standIns: Record<string, readonly string[]> = {};
   const toolCalls: Record<string, readonly string[]> = {};
@@ -528,7 +522,7 @@ oracleProperty({
     authority:
       "secret.aggregate.spec.ts: 'is granted for each host it is bound to, for that run alone', 'is granted for no host when bound to no host', 'is never injected over plain http, even to its host' and 'gives a sandbox a value only when the secret allows it and the value fits the sandbox'. run-secret-fetches.service.spec.ts: 'denies what it cannot grant, a secret that awaits a value too, says why, and grants the rest' and 'denies, and grants nothing of, a secret injected in the same header for the same host as one before it'. call-secret-fetches.service.spec.ts: 'says why it seals no secret that is missing, bound nowhere, more than one line, or awaiting a value'. secret-injection.service.spec.ts: 'rejects two secrets injected in one header for one host', 'injects nothing of another workspace' and 'injects a secret granted to the run for a host it is bound to'. sandbox-env-reveals.service.spec.ts: 'denies a secret that does not allow the sandbox, one without a value and one the workspace does not have'. That a secret with no value keeps its place, and that the three ways agree, is written nowhere: it is what the code does.",
     limits:
-      'Up to three of fourteen secrets, asked for in every order, one of them twice at most. The secrets do not change meanwhile. The addresses are eight, and none has a port other than 443: Spotlight injects a secret in its own request to any port of a bound host, while egress sends one only to port 443, and which of the two is right is open. The value that a host has itself (a harness key) is not here, and neither is what egress does with what it gets, the permission of the operator (pools-that-take-secrets), which runner asks (runner-that-gets-the-secrets), a value that cannot be decrypted, or the row lock and encryption of the database. The repositories are in memory.',
+      'Up to three of fourteen secrets, asked for in every order, also the same one again. The secrets do not change meanwhile. The addresses are eight, and none has a port other than 443: Spotlight injects a secret in its own request to any port of a bound host, while egress sends one only to port 443, and which of the two is right is open. The value that a host has itself (a harness key) is not here, and neither is what egress does with what it gets, the permission of the operator (pools-that-take-secrets), which runner asks (runner-that-gets-the-secrets), a value that cannot be decrypted, or the row lock and encryption of the database. The repositories are in memory.',
   },
   owns: [
     'src/contexts/secrets/application/services/run-secret-fetches.service.ts#RunSecretFetches.fetchSecrets',

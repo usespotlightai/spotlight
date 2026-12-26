@@ -20,6 +20,7 @@ import {
   accessFor,
   ADMIN,
   clockAt,
+  fetchedFor,
   InMemoryCreates,
   InMemoryGrants,
   InMemorySecrets,
@@ -414,7 +415,7 @@ const walked = async (steps: History): Promise<readonly After[]> => {
 
   let runs = 0;
   const fetchedBy = async (runId: string): Promise<Pair> => {
-    const { secrets: sent } = await fetches.fetchSecrets({
+    const { secrets: sent } = await fetchedFor(fetches, {
       workspaceId: WORKSPACE.value,
       runId,
       attempt: 1,

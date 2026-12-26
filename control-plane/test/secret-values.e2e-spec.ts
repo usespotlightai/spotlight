@@ -30,6 +30,7 @@ import {
   RUN_GRANTS_REPOSITORY,
   type RunGrantsRepository,
 } from '@secrets/domain/repositories/run-grants.repository';
+import { fetchedFor } from '@secrets/testing/secrets.fakes.fake-spec';
 import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
@@ -190,7 +191,7 @@ describe('secret values set outside Terraform (e2e)', () => {
     const runId = randomUUID();
     const to = recipient();
     const fetchedOn = async (attempt: number) => {
-      const { secrets } = await fetches.fetchSecrets({
+      const { secrets } = await fetchedFor(fetches, {
         workspaceId,
         runId,
         attempt,
@@ -261,7 +262,7 @@ describe('secret values set outside Terraform (e2e)', () => {
     const run = RunId.of(randomUUID());
     const to = recipient();
     const fetchedOn = (attempt: number) =>
-      app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES).fetchSecrets({
+      fetchedFor(app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES), {
         workspaceId,
         runId: run.value,
         attempt,
