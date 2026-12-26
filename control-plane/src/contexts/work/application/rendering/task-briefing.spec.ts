@@ -820,6 +820,17 @@ describe('TaskBriefing', () => {
       expect(briefing).toContain('`--verdict approve`');
     });
 
+    it('says which commit an approval counts for, and that a request for changes stays where it does not', () => {
+      expect(
+        brief(
+          triage(),
+          withNotes(reviewing(), handedOver(Voice.station(RunId.of('run_1')))),
+        ),
+      ).toContain(
+        'An approval counts only for the commit this run started at: if it arrives as a comment, an earlier request for changes stays.',
+      );
+    });
+
     it('says nothing of an earlier review where no run reviewed before', () => {
       expect(
         brief(triage(), withNotes(reviewing(), handedOver(Voice.world()))),
