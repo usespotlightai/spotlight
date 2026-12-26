@@ -128,6 +128,51 @@ describe('WorkloadRule', () => {
     ).toBe('repository_owner_id:42:repository_id:7');
   });
 
+  it.each([
+    'repo:acme/*',
+    'repo:acme/platform:*',
+    'repo:octo-org@123456/*',
+    'https://acme.example/*',
+    'spiffe://acme.example/ci/*',
+    'organization:acme:*',
+    'repository_owner:acme:*',
+    'repository_owner_id:42:repository_id:*',
+  ])('takes %s, which names one owner in full', (subject) => {
+    expect(rule({ subject }).subject.value).toBe(subject);
+  });
+
+  it.each([
+    'https://*',
+    'https://acme*',
+    'https:///*',
+    'https:/*',
+    'spiffe://*',
+    '/*',
+    'repo:/*',
+    'organization:*',
+    'organization:ac*',
+    'organization::*',
+    'repository_owner_id:4*',
+    'environment:production:*',
+    'my_organization:acme:*',
+  ])('rejects %s, but reads it when stored, and matches nothing', (subject) => {
+    expect(() => rule({ subject })).toThrow(
+      'must name one owner in full before any *, as in repo:acme/*, organization:acme:* or https://acme.example/*',
+    );
+
+    const stored = WorkloadRule.stored({
+      issuer: GITHUB,
+      audience: 'spotlight',
+      subject,
+      claims: {},
+    });
+
+    expect(stored.subject.value).toBe(subject);
+    expect(
+      stored.matches(workload({ subject: subject.replace('*', 'acme/x') })),
+    ).toBe(false);
+  });
+
   it('matches wildcards without backtracking through the claim at every *', () => {
     const many = rule({ subject: `repo:acme/${'*a'.repeat(100)}b` });
     const started = Date.now();
