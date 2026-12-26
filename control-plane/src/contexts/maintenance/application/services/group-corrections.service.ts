@@ -30,6 +30,7 @@ import {
   runOfConcern,
 } from '@maintenance/domain/services/producing-run';
 import {
+  afterNothingToSort,
   afterSorting,
   sortedByAnswer,
 } from '@maintenance/domain/services/sorting-rounds';
@@ -310,9 +311,7 @@ export class GroupCorrections implements PendingJobsPort {
       await this.transaction.inTransaction(async () => {
         const left = await this.leftOpen(grouping);
 
-        await this.saved(
-          left.length > 0 ? grouping.heldUntil(now) : grouping.grouped(),
-        );
+        await this.saved(afterNothingToSort(grouping, left.length, now));
       });
       return null;
     }

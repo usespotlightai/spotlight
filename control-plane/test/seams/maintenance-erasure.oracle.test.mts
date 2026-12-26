@@ -295,6 +295,7 @@ const leftOf = async (history: History): Promise<Left> => {
             each.evidence.source === 'corrections' &&
             each.evidence.members.some((member) => member.taskId.equals(id)),
         ),
+      lock: async () => {},
       save: async (saved) => {
         patterns = patterns.flatMap((each) =>
           !each.id.equals(saved.id) ? [each] : saved.isWithdrawn ? [] : [saved],
@@ -302,7 +303,6 @@ const leftOf = async (history: History): Promise<Left> => {
       },
     }),
     partial<TaskGroupingRepository>({
-      ofTask: async (id) => (await groupings.ofTask(id))[0] ?? null,
       ofTaskLocked: async (id) => (await groupings.ofTask(id))[0] ?? null,
       ofLine: (id) => groupings.ofLine(id),
       ofTeam: (id) => groupings.ofTeam(id),

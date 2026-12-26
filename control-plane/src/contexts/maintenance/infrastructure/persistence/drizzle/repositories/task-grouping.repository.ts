@@ -10,7 +10,7 @@ import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, count, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 type Row = typeof taskGrouping.$inferSelect;
 
@@ -57,6 +57,21 @@ export class DrizzleTaskGroupingRepository implements TaskGroupingRepository {
   }
 
   async ofTaskLocked(taskId: TaskId): Promise<TaskGrouping | null> {
+    const found = await this.rowLocked(taskId);
+
+    if (found) {
+      return found;
+    }
+
+    // There is no row to lock yet: whoever starts the grouping and whoever records a correction take turns on the task.
+    await this.context.db.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`correction-grouping:${taskId.value}`}, 0))`,
+    );
+
+    return this.rowLocked(taskId);
+  }
+
+  private async rowLocked(taskId: TaskId): Promise<TaskGrouping | null> {
     const row = firstOf(
       await this.context.db
         .select()

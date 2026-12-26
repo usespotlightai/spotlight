@@ -15,6 +15,13 @@ export const sortedByAnswer = (
   return answered.length > 0 ? answered : open;
 };
 
+/** The grouping when a round found nothing to sort: it looks again at once if a correction came meanwhile, and ends otherwise. */
+export const afterNothingToSort = (
+  grouping: TaskGrouping,
+  left: number,
+  now: Date,
+): TaskGrouping => (left > 0 ? grouping.heldUntil(now) : grouping.grouped());
+
 /** The grouping once a session sorted some corrections: it goes on in a new round for those that are still open. */
 export const afterSorting = (
   grouping: TaskGrouping,

@@ -460,10 +460,10 @@ const gate = () => {
   return { open: () => open(), opened };
 };
 
-const theGroupingIsAwaited = () =>
+const aLockIsAwaitedIn = (part: string) =>
   eventually(async () => {
     const { rows } = await db.execute(
-      sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and query like '%task_grouping%'`,
+      sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and query like ${`%${part}%`}`,
     );
 
     return rows.length > 0;
@@ -1241,14 +1241,14 @@ describe('maintenance from corrections', () => {
             await eventually(async () => isRecorded);
             answers.open();
             const ended = grouping.idle();
-            await Promise.race([ended, theGroupingIsAwaited()]);
+            await Promise.race([ended, aLockIsAwaitedIn('task_grouping')]);
             commits.open();
             await Promise.all([recorded, ended]);
           } else {
             answers.open();
             await eventually(async () => isEnding);
             const recorded = records();
-            await Promise.race([recorded, theGroupingIsAwaited()]);
+            await Promise.race([recorded, aLockIsAwaitedIn('task_grouping')]);
             commits.open();
             await Promise.all([recorded, grouping.idle()]);
           }
@@ -1276,6 +1276,89 @@ describe('maintenance from corrections', () => {
       });
     },
   );
+
+  it('does not lose a correction recorded while its task is decided for the first time', async () => {
+    const taskId = correctedTask();
+    const commits = gate();
+    let isRecorded = false;
+    const recorded = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await said(taskId, 1, team.owner.value, 'Null check the user');
+        isRecorded = true;
+        await commits.opened;
+      });
+
+    try {
+      await eventually(async () => isRecorded);
+      const decided = groupedAll(taskId);
+      await Promise.race([decided, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
+      commits.open();
+      await Promise.all([recorded, decided]);
+    } finally {
+      commits.open();
+    }
+
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+
+      return (await corrections.ofTask(taskId)).every(
+        (each) => each.classified,
+      );
+    });
+    expect(
+      (await corrections.ofTask(taskId)).map(
+        (each) => each.classification?.verdict,
+      ),
+    ).toEqual(['pattern']);
+  });
+
+  it('erases a task while the patterns it is in are being changed, in whatever order it reads them', async () => {
+    const taskId = correctedTask();
+    await said(taskId, 1, team.owner.value, 'Close the queue');
+    alsoClassifiedAs = ['unclosed-queue'];
+    await groupedAll(taskId);
+    alsoClassifiedAs = [];
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const found = await patterns.withTask(taskId);
+    const [low, high] = found
+      .map((each) => each.id)
+      .sort((a, b) => (a.value < b.value ? -1 : 1));
+
+    expect(found).toHaveLength(2);
+
+    const withTask = patterns.withTask.bind(patterns);
+    const reading = vi
+      .spyOn(patterns, 'withTask')
+      .mockImplementation(async (id) =>
+        (await withTask(id)).sort((a, b) => (a.id.value < b.id.value ? 1 : -1)),
+      );
+    const waits = gate();
+    let isLocked = false;
+    // As a sorting does, which locks the patterns of the line by their ids.
+    const sorting = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await patterns.lock([low]);
+        isLocked = true;
+        await waits.opened;
+        await patterns.lock([high]);
+      });
+
+    try {
+      await eventually(async () => isLocked);
+      const erased = app.get(EraseMaintenance).taskDeleted(taskId);
+      await Promise.race([erased, aLockIsAwaitedIn('"pattern"')]);
+      waits.open();
+      await Promise.all([sorting, erased]);
+    } finally {
+      waits.open();
+      reading.mockRestore();
+    }
+
+    expect(await patterns.withTask(taskId)).toEqual([]);
+  });
 
   it('settles a failed session at the cost it reported', async () => {
     const taskId = correctedTask();

@@ -2,6 +2,7 @@ import { Correction } from '@maintenance/domain/aggregates/correction.aggregate'
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import {
+  afterNothingToSort,
   afterSorting,
   sortedByAnswer,
 } from '@maintenance/domain/services/sorting-rounds';
@@ -46,6 +47,17 @@ describe('the rounds in which the corrections of a task are sorted', () => {
     expect(sortedByAnswer(OPEN, new Set(['two', 'gone']))).toEqual([OPEN[1]]);
     expect(sortedByAnswer(OPEN, new Set(['gone']))).toEqual(OPEN);
     expect(sortedByAnswer(OPEN, new Set())).toEqual(OPEN);
+  });
+
+  it('look again at once when a correction came while nothing was to sort, and end otherwise', () => {
+    const now = new Date('2026-12-10T12:00:00.000Z');
+    const again = afterNothingToSort(TaskGrouping.decided(PLACE), 1, now);
+
+    expect(again).toMatchObject({ pending: true, round: 1 });
+    expect(again.isDue(now)).toBe(true);
+    expect(
+      afterNothingToSort(TaskGrouping.decided(PLACE), 0, now).pending,
+    ).toBe(false);
   });
 
   it('go on while a correction is open, and end when none is', () => {
