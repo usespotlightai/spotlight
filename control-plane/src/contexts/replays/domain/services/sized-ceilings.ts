@@ -3,7 +3,7 @@ import {
   calibrationJudgingPart,
   calibrationNeedOf,
   plannedSearchRuns,
-  shortfallAtItsShare,
+  searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
   calibrationJudgingsOf,
@@ -85,7 +85,7 @@ export const searchNeedOf = (input: SearchNeedInput): Money | null => {
   );
   const sized = input.budget.withCeiling(wholeCeilingOf(planned));
   const short = sized.affords(input.split, input.calibrates)
-    ? shortfallAtItsShare({ ...input, budget: sized })
+    ? searchShortfall({ ...input, budget: sized })
     : null;
 
   return larger(planned, short?.needed);
