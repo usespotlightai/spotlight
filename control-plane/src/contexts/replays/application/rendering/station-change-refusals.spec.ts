@@ -510,6 +510,29 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('shows a figure that is enough on its own side of the bar', () => {
+    const reason = stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+      warning: {
+        ...OFF_LIVE,
+        shortfalls: ['discordance'],
+        discordance: 0.5,
+        success: 31 / 44,
+        runs: 44,
+        succeeded: 31,
+        sentBackRuns: 44,
+        sentBackSucceeded: 13,
+        sidesRead: ['accepted', 'sent-back'],
+      },
+    });
+
+    expect(reason).toContain(
+      'succeeded in 70.5% of 44 runs, enough against the 70%',
+    );
+    expect(reason).toContain(
+      'The judge passed 29.5% of 44 replays of first runs people sent back, within the 30%',
+    );
+  });
+
   it('asks to fix both when success and the A/A disagreement fell short (DOP-50)', () => {
     expect(
       stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {

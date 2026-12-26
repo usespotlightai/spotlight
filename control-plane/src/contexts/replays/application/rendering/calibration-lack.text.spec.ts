@@ -25,6 +25,17 @@ describe('calibrationLackText', () => {
     );
   });
 
+  it('says a bar as it is set beside the counts read against it', () => {
+    expect(
+      calibrationLackText({
+        kind: 'off-live',
+        misses: [{ figure: 'discordance', count: 5, of: 39, bar: 0.125 }],
+      }),
+    ).toMatch(
+      /^Two replays disagreed on 5 of 39 tasks, at most 12\.5% allowed\./,
+    );
+  });
+
   it('says several as several', () => {
     expect(
       calibrationLackText({

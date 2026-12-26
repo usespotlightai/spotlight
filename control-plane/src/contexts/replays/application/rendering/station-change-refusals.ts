@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import { ROOM_RETURNS } from '@replays/application/rendering/room-returns.text';
 import {
+  againstBar,
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
@@ -148,16 +149,21 @@ type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
 const offLiveFigures = (warning: OffLive): readonly string[] => {
   const { shortfalls, sidesRead } = warning;
+  const accepted = againstBar(warning.success, warning.minSuccess);
+  const sentBack = againstBar(
+    sentBackSuccessOf(warning),
+    warning.maxSentBackSuccess,
+  );
   const figures: Readonly<Record<CalibrationShortfall, string | null>> = {
     success: shortfalls.includes('success')
       ? `${capitalized(judgeStricterThanTeam(warning))}.`
       : sidesRead.includes('accepted')
-        ? `Replays of first runs people accepted succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`
+        ? `Replays of first runs people accepted succeeded in ${accepted.figure} of ${runsOf(warning.runs)}, enough against the ${accepted.bar} Spotlight needs.`
         : null,
     'sent-back': shortfalls.includes('sent-back')
       ? `${capitalized(judgeLooserThanTeam(warning))}.`
       : sidesRead.includes('sent-back')
-        ? `The judge passed ${percent(sentBackSuccessOf(warning))} of ${sentBackScoredOf(warning)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
+        ? `The judge passed ${sentBack.figure} of ${sentBackScoredOf(warning)}, within the ${sentBack.bar} Spotlight allows.`
         : null,
     discordance: discordanceSaid(
       Math.round(warning.discordance * warning.pairedTasks),

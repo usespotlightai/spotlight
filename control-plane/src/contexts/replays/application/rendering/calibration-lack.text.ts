@@ -1,7 +1,7 @@
 import {
+  barSaid,
   MORE_DECIDED,
   offLiveFixes,
-  percent,
 } from '@replays/application/rendering/skip-advice';
 import type {
   CalibrationLack,
@@ -29,11 +29,11 @@ const missSaid = ({
 
   switch (figure) {
     case 'success':
-      return `Replays of accepted runs succeeded in ${count} of ${of}, ${percent(bar)} needed.`;
+      return `Replays of accepted runs succeeded in ${count} of ${of}, ${barSaid(bar)} needed.`;
     case 'sent-back':
-      return `Replays of sent-back runs succeeded in ${count} of ${of}, at most ${percent(bar)} allowed.`;
+      return `Replays of sent-back runs succeeded in ${count} of ${of}, at most ${barSaid(bar)} allowed.`;
     case 'discordance':
-      return `Two replays disagreed on ${count} of ${of} tasks, at most ${percent(bar)} allowed.`;
+      return `Two replays disagreed on ${count} of ${of} tasks, at most ${barSaid(bar)} allowed.`;
   }
 };
 
