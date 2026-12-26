@@ -571,10 +571,7 @@ export class StationSearchSchedule extends EventRecorder {
       .uncounted(
         step.request,
         others.find(
-          (each) =>
-            step.kind === 'join' &&
-            each.kind === 'join' &&
-            each.searchId.equals(step.searchId),
+          (each) => each.kind === 'join' && each.searchId.equals(step.searchId),
         )?.request ?? null,
       )
       .with({

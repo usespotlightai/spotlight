@@ -436,6 +436,23 @@ describe('StationSearchSchedule', () => {
       }
     });
 
+    it('count as one while the start of that search is not confirmed yet', () => {
+      const step = { ...automatic(), searchId: SEARCH };
+      const starting = created()
+        .started({
+          ...step,
+          searched: tasks('a'),
+          inSet: tasks('a'),
+          at: day,
+          cooldownMilliseconds: 10,
+        })
+        .requested(same(join('a', day)))
+        .requested(same(join('b', day)));
+
+      expect(counted(starting)).toEqual(['a']);
+      expect(counted(starting.stepWithdrawn(same(joinOf('a'))))).toEqual(['b']);
+    });
+
     it('count again on the next day', () => {
       const next = new Date('2026-10-30T00:00:00.000Z');
 
