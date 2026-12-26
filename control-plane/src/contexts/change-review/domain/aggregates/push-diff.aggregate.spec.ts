@@ -115,6 +115,79 @@ describe('PushDiff', () => {
     });
   });
 
+  describe('whose commit is pushed again', () => {
+    const LATER = new Date(NOW.getTime() + 60_000);
+    const again = { ...fresh().push, pushedAt: LATER };
+
+    it('is of the newer push, while its runner reads on, and says so', () => {
+      const diff = leased();
+      diff.pullEvents();
+      const pushed = diff.pushedAgain(again, LATER);
+
+      expect(pushed.push.pushedAt).toEqual(LATER);
+      expect(pushed.recordedAt).toEqual(LATER);
+      expect(pushed.beingDiffedBy(RUNNER, LATER)).toBe(true);
+      expect(pushed.claim.attempts).toBe(1);
+      expect(pushed.pullEvents()).toEqual([
+        new PushDiffRecorded(PushDiffId.of('diff_1'), WorkspaceId.of('ws_1')),
+      ]);
+    });
+
+    it('stays made where it is made, with nothing to do again', () => {
+      const made = leased().settledBy(RUNNER, 'stacked', NOW);
+      made.pullEvents();
+      const pushed = made.pushedAgain(again, LATER);
+
+      expect(pushed.status).toBe('diffed');
+      expect(pushed.push.pushedAt).toEqual(LATER);
+      expect(pushed.pullEvents()).toEqual([]);
+    });
+
+    it('starts afresh where no runner can take it any more, and lets go of the last', () => {
+      const late = new Date(NOW.getTime() + 11 * 60_000);
+      const usedUp = stored({
+        stage: {
+          kind: 'waiting',
+          assignment: RunnerAssignment.of({
+            claim: RunnerClaim.rehydrate({
+              claimedBy: RUNNER,
+              attempts: 3,
+              claimedAt: NOW,
+              leaseExpiresAt: new Date(NOW.getTime() + 10 * 60_000),
+            }),
+            reservation: null,
+            provisioning: Provisioning.none(),
+          }),
+        },
+      });
+      const pushed = usedUp.pushedAgain({ ...again, pushedAt: late }, late);
+
+      expect(pushed.claimableAt(late)).toBe(true);
+      expect(pushed.claim.attempts).toBe(0);
+      expect(pushed.pullEvents()).toEqual([
+        new PushDiffLeaseReleased(PushDiffId.of('diff_1'), RUNNER),
+        new PushDiffRecorded(PushDiffId.of('diff_1'), WorkspaceId.of('ws_1')),
+      ]);
+    });
+
+    it('stays as it is for an older push, and is refused another commit, or once it ended with no diff', () => {
+      const diff = recorded();
+
+      expect(
+        diff.pushedAgain(
+          { ...again, pushedAt: new Date(NOW.getTime() - 1) },
+          LATER,
+        ),
+      ).toBe(diff);
+      expect(() =>
+        diff.pushedAgain({ ...again, head: sha('c') }, LATER),
+      ).toThrow(PushDiffStateConflictError);
+      expect(() => diff.supersededAt(NOW).pushedAgain(again, LATER)).toThrow(
+        PushDiffStateConflictError,
+      );
+    });
+  });
+
   describe('claimed by a runner', () => {
     it('is leased to the runner that claimed it, and to nobody else', () => {
       const diff = leased();

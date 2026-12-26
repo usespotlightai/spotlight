@@ -168,6 +168,46 @@ export class PushDiff extends EventRecorder {
     );
   }
 
+  // Its commit was pushed again, after others: it is the diff of that push now, so what was pushed between them is over.
+  // A runner that reads it reads on, and one already made stays made. One no runner can take any more starts afresh.
+  pushedAgain(push: Push, now: Date): PushDiff {
+    if (!push.head.equals(this.push.head)) {
+      throw new PushDiffStateConflictError('is of another commit');
+    }
+    if (push.pushedAt.getTime() < this.push.pushedAt.getTime()) {
+      return this;
+    }
+
+    const { stage } = this;
+
+    if (stage.kind === 'diffed') {
+      return this.with(stage, { push, recordedAt: now });
+    }
+    if (stage.kind !== 'waiting') {
+      throw new PushDiffStateConflictError(
+        'has ended with no diff, so its commit has to be recorded again',
+      );
+    }
+
+    const pushed = this.waitExpiredAt(now)
+      ? this.startedAfresh(stage, push, now)
+      : this.with(stage, { push, recordedAt: now });
+    pushed.record(new PushDiffRecorded(this.id, this.workspaceId));
+
+    return pushed;
+  }
+
+  private startedAfresh(stage: Waiting, push: Push, now: Date): PushDiff {
+    const { assignment } = stage;
+    const fresh = this.with(
+      { ...stage, assignment: assignment.restarted() },
+      { push, recordedAt: now },
+    );
+    fresh.recordReservationDropped(assignment.reservation);
+
+    return this.leaseReleased(assignment.claim.claimedBy, fresh);
+  }
+
   get status(): PushDiffStatus {
     return this.stage.kind;
   }
@@ -496,17 +536,20 @@ export class PushDiff extends EventRecorder {
     return stage;
   }
 
-  private with(stage: PushDiffStage): PushDiff {
+  private with(
+    stage: PushDiffStage,
+    pushed: { readonly push: Push; readonly recordedAt: Date } = this,
+  ): PushDiff {
     const next = new PushDiff(
       this.id,
       this.workspaceId,
       this.taskId,
       this.pullRequest,
       this.repository,
-      this.push,
+      pushed.push,
       this.placement,
       stage,
-      this.recordedAt,
+      pushed.recordedAt,
       this.version,
     );
 
