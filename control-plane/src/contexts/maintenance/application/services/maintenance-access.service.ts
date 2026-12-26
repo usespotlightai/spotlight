@@ -3,10 +3,8 @@ import type {
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
 import { NotOnTeamError } from '@maintenance/domain/exceptions/not-on-team.error';
-import {
-  type TeamAction,
-  TeamActionNotAllowedError,
-} from '@maintenance/domain/exceptions/team-action-not-allowed.error';
+import { TeamActionNotAllowedError } from '@maintenance/domain/exceptions/team-action-not-allowed.error';
+import type { TeamAction } from '@maintenance/domain/value-objects/team-action';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 

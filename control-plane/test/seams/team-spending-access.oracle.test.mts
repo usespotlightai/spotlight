@@ -106,7 +106,7 @@ oracleProperty({
     authority:
       "station-change-tests.spec.ts: 'starts no %s for a person who is not on the team', 'lets a person removed from the team after their search began add nothing more to it', 'asks for no person’s place on the team when Spotlight asks by itself'. team-patterns.service.spec.ts: 'is not given to a reader to %s, who is told who can'.",
     limits:
-      'One person, one team, one station and two requests. The person’s place is set in the stored workspace, not through the requests that change it. The services stay the same from one request to the next, and what they stored is emptied, so the second is not refused for the first. The filed task is listed, not run. Patterns that become a memory are left out. API tokens cannot reach these ways in, and are left out.',
+      "One person, one team, one station and two requests. The person’s place is set in the stored workspace, not through the requests that change it. The services stay the same from one request to the next, and what they stored is emptied, so the second is not refused for the first. The filed task is listed, not run. Patterns that become a memory are left out. API tokens cannot reach these ways in, and are left out; workspace-access.service.spec.ts holds the rule for them: 'is a token with the scopes %j: %s'.",
   },
   owns: [
     'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.mayStart',

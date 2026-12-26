@@ -40,8 +40,8 @@ export interface TeamPermissions extends WorkspacePermissions {
 // Somebody who acts on a team: a member of it, or an admin of its workspace.
 export interface TeamActor {
   readonly workspaceId: WorkspaceId;
-  // They may start and stop what costs the team money, and change what it learned from its runs. A token acts on a team without this when it may not plan.
-  readonly mayAct: boolean;
+  // False only for a token without the scope to plan; a person who acts on the team always may.
+  readonly mayPlan: boolean;
 }
 
 interface TeamAccessEntry {

@@ -20,7 +20,7 @@ export class People implements PeoplePort {
     return (
       actor && {
         workspaceId: actor.workspaceId,
-        mayPlan: actor.mayAct,
+        mayPlan: actor.mayPlan,
       }
     );
   }

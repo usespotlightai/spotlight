@@ -1,10 +1,10 @@
 import type { TeamViewer } from '@maintenance/application/ports/people.port';
 import type { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import type { TeamAction } from '@maintenance/domain/exceptions/team-action-not-allowed.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { TeamAction } from '@maintenance/domain/value-objects/team-action';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 

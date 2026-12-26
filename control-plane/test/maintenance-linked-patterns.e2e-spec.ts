@@ -235,14 +235,26 @@ describe('patterns of one cause (R7-7)', () => {
       'Same failing command, npm test, on the same tasks',
     );
 
+    const reader = await insertReader(app.get(DRIZZLE), team.workspaceId);
+    for (const [person, mayChange] of [
+      [reader, false],
+      [team.owner.value, true],
+    ] as const) {
+      const read = await served(app)
+        .get(
+          `/api/teams/${team.teamId.value}/maintenance/patterns/${loop.id.value}`,
+        )
+        .set(TEST_USER_HEADER, person)
+        .expect(200);
+
+      expect(read.body).toMatchObject({ source: 'usage', mayChange });
+    }
+
     const refused = await served(app)
       .post(
         `/api/teams/${team.teamId.value}/maintenance/patterns/${loop.id.value}/unlink`,
       )
-      .set(
-        TEST_USER_HEADER,
-        await insertReader(app.get(DRIZZLE), team.workspaceId),
-      )
+      .set(TEST_USER_HEADER, reader)
       .expect(403);
     expect(JSON.stringify(refused.body)).toContain(
       'Only members of the team and workspace admins can unlink its patterns.',

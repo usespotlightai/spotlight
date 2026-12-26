@@ -218,7 +218,7 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
     return (
       permissions && {
         workspaceId: permissions.workspaceId,
-        mayAct: this.mayPlan(principal),
+        mayPlan: this.mayPlan(principal),
       }
     );
   }

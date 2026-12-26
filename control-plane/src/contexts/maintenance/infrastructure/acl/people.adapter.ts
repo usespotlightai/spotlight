@@ -22,6 +22,6 @@ export class People implements PeoplePort {
       PersonPrincipal.of(userId),
     );
 
-    return actor?.mayAct ?? false;
+    return actor?.mayPlan ?? false;
   }
 }

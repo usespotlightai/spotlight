@@ -234,7 +234,7 @@ describe('who may act on a team, for its money and its patterns', () => {
     async (person) => {
       expect(await actor(person)).toEqual({
         workspaceId: acme.id,
-        mayAct: true,
+        mayPlan: true,
       });
     },
   );
@@ -247,7 +247,7 @@ describe('who may act on a team, for its money and its patterns', () => {
   it.each([
     [['read'], false],
     [['read', 'plan'], true],
-  ] as const)('is a token with the scopes %j: %s', async (scopes, mayAct) => {
+  ] as const)('is a token with the scopes %j: %s', async (scopes, mayPlan) => {
     expect(
       await accessIn(acme).access.actorOnTeam(
         platform.id,
@@ -258,6 +258,6 @@ describe('who may act on a team, for its money and its patterns', () => {
           issuedBy: UserId.of('member_1'),
         }),
       ),
-    ).toEqual({ workspaceId: acme.id, mayAct });
+    ).toEqual({ workspaceId: acme.id, mayPlan });
   });
 });
