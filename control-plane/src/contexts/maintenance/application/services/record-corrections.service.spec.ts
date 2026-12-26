@@ -136,6 +136,7 @@ const recording = (
     runBefore?: StationId;
     noRunBefore?: boolean;
     stopAnswered?: AnsweredStop | null;
+    merges?: ReadonlyMap<string, Date>;
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -260,6 +261,7 @@ const recording = (
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info, warn }),
     { now: () => over.now ?? AT, sleep: async () => {} },
+    { mergedAt: async () => over.merges ?? new Map<string, Date>() },
   );
 
   return { service, added, saved, queued, readLater, info, warn, withoutRun };
@@ -304,6 +306,30 @@ describe('recording review feedback as corrections', () => {
       reason: 'It hides slow tests instead of fixing them.',
       fix: PullRequestUrl.of(PULL_REQUEST),
     });
+  });
+
+  it('dates a revert no later than it was made, though Spotlight first hears of it at a much later update of the reverted pull request', async () => {
+    const by = 'https://github.com/acme/api/pull/9';
+    const made = new Date(AT.getTime() - 60_000);
+    const datedWhenHeardAt = async (at: Date) => {
+      const { service, added } = recording({ merges: new Map([[by, made]]) });
+
+      await service.reverted({
+        workspaceId: WORKSPACE,
+        pullRequest: PULL_REQUEST,
+        repository: 'acme/api',
+        revertedBy: by,
+        reason: null,
+        at,
+      });
+
+      return added[0]?.at;
+    };
+
+    expect(await datedWhenHeardAt(AT)).toEqual(made);
+    // The reverted pull request was last updated before the revert merged, as is usual.
+    const updated = new Date(made.getTime() - 60_000);
+    expect(await datedWhenHeardAt(updated)).toEqual(updated);
   });
 
   it('records the body of a submitted review', async () => {

@@ -84,6 +84,7 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import {
   MAX_JOB_ATTEMPTS,
@@ -1359,6 +1360,77 @@ describe('maintenance from corrections', () => {
     }
 
     expect(await patterns.withTask(taskId)).toEqual([]);
+  });
+
+  it('follows the fix of two patterns filed together while both are being changed, in whatever order it reads them', async () => {
+    const first = correctedTask();
+    const second = correctedTask();
+    alsoClassifiedAs = ['unclosed-queue'];
+    await said(first, 1, team.owner.value, 'Close the queue');
+    await said(first, 2, team.owner.value, 'Close the other queue');
+    await said(second, 1, team.owner.value, 'This queue stays open');
+    await groupedAll(first, second);
+    alsoClassifiedAs = [];
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const fixTask = correctedTask();
+
+    for (const each of await patterns.withTask(first)) {
+      await patterns.save(
+        each.filed({ kind: 'task', taskId: fixTask }, new Date()),
+      );
+    }
+    const [low, high] = (await patterns.allFixedIn(fixTask))
+      .map((each) => each.id)
+      .sort((a, b) => (a.value < b.value ? -1 : 1));
+    const allFixedIn = patterns.allFixedIn.bind(patterns);
+    const reading = vi
+      .spyOn(patterns, 'allFixedIn')
+      .mockImplementation(async (id) =>
+        (await allFixedIn(id)).sort((a, b) =>
+          a.id.value < b.id.value ? 1 : -1,
+        ),
+      );
+    const added = CorrectionId.of(randomUUID());
+    const waits = gate();
+    let isLocked = false;
+    // As a sorting does, which locks the patterns of the line by their ids.
+    const sorting = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await patterns.lock([low]);
+        isLocked = true;
+        await waits.opened;
+        await patterns.lock([high]);
+        const sorted = present(await patterns.find(low));
+        await patterns.save(
+          sorted.joined(
+            {
+              ...present(sorted.members[0]),
+              correctionId: added,
+              at: new Date(),
+            },
+            true,
+          ),
+        );
+      });
+
+    try {
+      await eventually(async () => isLocked);
+      const followed = app
+        .get(FollowThrough)
+        .handedBack({ taskId: fixTask, suggest: 'done', note: null });
+      await Promise.race([followed, aLockIsAwaitedIn('"pattern"')]);
+      waits.open();
+      await Promise.all([sorting, followed]);
+    } finally {
+      waits.open();
+      reading.mockRestore();
+    }
+
+    expect(
+      (await patterns.allFixedIn(fixTask)).map((each) => each.state),
+    ).toEqual(['fixing', 'fixing']);
+    expect((await patterns.find(low))?.has(added)).toBe(true);
   });
 
   it('settles a failed session at the cost it reported', async () => {

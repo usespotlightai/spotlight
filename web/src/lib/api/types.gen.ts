@@ -6130,6 +6130,26 @@ export type PatternFromCorrectionsResponseDto = {
   addressed: AddressedCorrectionsResponseDto | null;
 };
 
+export type PatternFixLandedAgainResponseDto = {
+  /**
+   * The pull request of the same task that landed a fix again
+   */
+  pullRequest: string;
+  number: number | null;
+  /**
+   * The pull request that reverted the fix before it
+   */
+  revertedBy: string;
+  /**
+   * Why, as the description of the revert says, when it says more than what it reverts
+   */
+  reason: string | null;
+  /**
+   * The merged pull request of the fix that was reverted, when Spotlight knows it
+   */
+  reverted: string | null;
+};
+
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
 
 /**
@@ -6168,6 +6188,10 @@ export type PatternFromCorrectionsDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
+   */
+  fixLandedAgain: PatternFixLandedAgainResponseDto | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -6457,6 +6481,10 @@ export type PatternFromUsageDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
+   */
+  fixLandedAgain: PatternFixLandedAgainResponseDto | null;
 };
 
 /**
