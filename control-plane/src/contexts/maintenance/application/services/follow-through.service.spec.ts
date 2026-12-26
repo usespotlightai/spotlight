@@ -621,6 +621,7 @@ describe('following maintenance through', () => {
           fixedIn: async () => (filed.fixedIn ? filed : null),
           revertedIn: async () => [],
           allClosedIn: async () => (filed.closedTask ? [filed] : []),
+          lock: async () => {},
           allFixedIn: async () => (filed.fixedIn ? [filed] : []),
           save: async (pattern) => {
             saved.push(pattern);
@@ -962,6 +963,7 @@ describe('following maintenance through', () => {
           fixing.fixedIn?.equals(taskId) ? fixing : null,
         revertedIn: async () => (fixing.fixRevert === null ? [] : [fixing]),
         allClosedIn: async () => [],
+        lock: async () => {},
         allFixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? [fixing] : [],
         save: async (pattern) => {
@@ -1446,6 +1448,7 @@ describe('following maintenance through', () => {
           filed.fixedIn?.equals(taskId) ? filed : null,
         revertedIn: async () => [],
         allClosedIn: async () => [],
+        lock: async () => {},
         allFixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? [filed] : [],
         save: async (pattern) => {
@@ -1513,6 +1516,7 @@ describe('following maintenance through', () => {
         },
         revertedIn: async () => [],
         allClosedIn: async () => [],
+        lock: async () => {},
         allFixedIn: async (taskId) => {
           const current = saved[saved.length - 1] ?? filed;
 
@@ -3998,6 +4002,7 @@ describe('following one task filed for linked patterns (R7-7)', () => {
         fixedIn: async () => lead,
         revertedIn: async () => [],
         allClosedIn: async () => [],
+        lock: async () => {},
         allFixedIn: async () => [lead, follower],
         save: async (pattern) => {
           saved.push(pattern);

@@ -1255,7 +1255,7 @@ export class FollowThrough implements PendingJobsPort {
     change: (pattern: Pattern, now: Date) => Pattern,
   ): Promise<void> {
     return this.transaction.inTransaction(async () =>
-      this.eachChanged(await this.goingWith(taskId), change),
+      this.eachChanged(() => this.goingWith(taskId), change),
     );
   }
 
@@ -1267,7 +1267,7 @@ export class FollowThrough implements PendingJobsPort {
   ): Promise<void> {
     return this.transaction.inTransaction(async () =>
       this.eachChanged(
-        [
+        async () => [
           ...(await this.goingWith(task.id)),
           ...(await this.revertedOf(workspaceId, task)),
         ],
@@ -1283,13 +1283,16 @@ export class FollowThrough implements PendingJobsPort {
     ];
   }
 
+  // Locked in one order before they are read to be changed: a sorting of their line changes several at once too, and neither may wait for the other.
   private async eachChanged(
-    patterns: readonly Pattern[],
+    read: () => Promise<readonly Pattern[]>,
     change: (pattern: Pattern, now: Date) => Pattern,
   ): Promise<void> {
+    await this.patterns.lock((await read()).map((each) => each.id));
+
     const now = this.clock.now();
 
-    for (const pattern of patterns) {
+    for (const pattern of await read()) {
       const next = change(pattern, now);
 
       if (next !== pattern) {

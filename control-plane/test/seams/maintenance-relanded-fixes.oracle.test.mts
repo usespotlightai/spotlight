@@ -377,6 +377,7 @@ oracleProperty({
         filedToTasks: async () => (pattern.state === 'filed' ? [pattern] : []),
         fixedIn: async (taskId) =>
           pattern.fixedIn?.equals(taskId) ? pattern : null,
+        lock: async () => {},
         allFixedIn: async (taskId) =>
           pattern.fixedIn?.equals(taskId) ? [pattern] : [],
         allClosedIn: async (taskId) =>
