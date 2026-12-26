@@ -64,8 +64,9 @@ export class RejectMemoryHandler implements CommandHandlerPort<
   }
 
   /**
-   * Asks the code host whether a person merged the open pull request that holds the proposal, or pushed to it, which
-   * Spotlight may not have heard of yet. Notes it so the reject is refused: Spotlight could not take the memory out.
+   * Asks the code host whether a person merged or closed the open pull request that holds the proposal, or pushed to
+   * it, which Spotlight may not have heard of yet. Notes it so the reject is refused: the team decided already, or
+   * Spotlight could not take the memory out.
    */
   private async lookedUp(
     taskId: TaskId,
@@ -88,12 +89,14 @@ export class RejectMemoryHandler implements CommandHandlerPort<
     }
 
     const { url, repository, branch, number } = pullRequest;
-    const merged =
-      (await this.pullRequests.stateOf(set.workspaceId, repository, number)) ===
-      'merged';
+    const state = await this.pullRequests.stateOf(
+      set.workspaceId,
+      repository,
+      number,
+    );
 
     if (
-      !merged &&
+      state === 'open' &&
       !(await this.pullRequests.heldByAPerson(
         set.workspaceId,
         repository,
@@ -109,9 +112,13 @@ export class RejectMemoryHandler implements CommandHandlerPort<
 
       if (locked) {
         await this.sets.save(
-          merged
-            ? locked.pullRequestSettled({ url, merged, at: this.clock.now() })
-            : locked.pullRequestHeld(url),
+          state === 'open'
+            ? locked.pullRequestHeld(url)
+            : locked.pullRequestSettled({
+                url,
+                merged: state === 'merged',
+                at: this.clock.now(),
+              }),
         );
       }
     });

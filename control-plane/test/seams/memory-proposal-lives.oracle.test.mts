@@ -1,9 +1,9 @@
-import { RejectMemoryHandler } from '@memory/application/commands/handlers/reject-memory.handler';
-import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
 // What becomes of the memories a run asked its team to remember, from the review to the pull request.
 //
 //   accept one; draft; reject one; draft    // → its pull request closed
 //   accept one; draft; push; reject one     // → refused, as the pull request holds a person's commit
+import { RejectMemoryHandler } from '@memory/application/commands/handlers/reject-memory.handler';
+import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
 import { MemoryReactions } from '@memory/application/events/handlers/memory-reactions.handler';
 import type { ReviewsPort } from '@memory/application/ports/reviews.port';
 import type { RunLinksPort } from '@memory/application/ports/run-links.port';
@@ -257,12 +257,8 @@ const after = (before: State, step: Step): State => {
     case 'reject one': {
       const { one } = state.memories;
 
-      // It is merged already: Spotlight finds that out first.
-      if (
-        one === 'opened' &&
-        state.unheard &&
-        newestOf(state)?.state === 'merged'
-      ) {
+      // The team merged or closed it already: Spotlight finds that out first.
+      if (one === 'opened' && state.unheard) {
         return { ...heard(state), refused: refused.refused };
       }
 
@@ -574,11 +570,11 @@ oracleProperty({
   id: 'memory-proposal-lives',
   law: {
     statement:
-      'A memory a run proposed goes into a pull request once a person accepted it, and into no pull request before. One a person rejects leaves its pull request, which closes when it held nothing else, and the reject is refused once a person merged that pull request or pushed to it. What the team merged is merged and what it closed is closed, heard of at once or found later, and what still waits then goes into another pull request. Once Spotlight may not write to the folder, the next drafting closes a pull request nobody pushed to, and the accepted memories wait until it may. A deleted task leaves no open pull request.',
+      'A memory a run proposed goes into a pull request once a person accepted it, and into no pull request before. One a person rejects leaves its pull request, which closes when it held nothing else, and the reject is refused once a person merged or closed that pull request, or pushed to it. What the team merged is merged and what it closed is closed, heard of at once or found later, and what still waits then goes into another pull request. Once Spotlight may not write to the folder, the next drafting closes a pull request nobody pushed to, and the accepted memories wait until it may. A deleted task leaves no open pull request.',
     authority:
       "MemoryProposal in memory-proposal.entity.ts: 'It waits for a person to accept or dismiss it. Once accepted, it waits to be written into a pull request of the folder its memory set sends, and settles when that pull request merges or closes.' MemoryPullRequest in memory-pull-request.vo.ts: 'It is held once a person pushed to its branch: Spotlight then leaves it as it is, so a proposal in it is changed only by hand.' CheckMemoryPullRequests: 'settles one that merged or closed when its webhook never came'. draft-memory-pull-requests.service.spec.ts: 'closes the open pull requests of a deleted task, then lets the set go'.",
     limits:
-      'Two memories to remember, of one run, in one folder: one whose folder moves to another repository leaves its pull request in plain tests. Forgetting, names of files and applies are in memory-drafts, two draftings at once in memory-drafts-at-once. A code host that does not answer, and a pull request reopened after it was closed, are not here.',
+      'Two memories to remember, each of a run of its own, in one folder: one whose folder moves to another repository leaves its pull request in plain tests. Forgetting, names of files and applies are in memory-drafts, two draftings at once in memory-drafts-at-once. A code host that does not answer, and a pull request reopened after it was closed, are not here.',
   },
   owns: [
     'src/contexts/memory/domain/aggregates/memory-proposal-set.aggregate.ts#MemoryProposalSet.accept',
