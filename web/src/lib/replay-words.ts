@@ -4,7 +4,11 @@ import type {
   ReplaySetHealthResponseDto,
 } from '@/lib/api';
 import { t } from '@/lib/i18n';
-import { formatPercent } from '@/lib/percent';
+import {
+  formatPercent,
+  formatPercentAgainst,
+  hundredthsAgainst,
+} from '@/lib/percent';
 import type { TooltipNote } from '@/lib/tooltip-note';
 
 export type ReplayState = NonNullable<
@@ -56,13 +60,19 @@ const signedPoints = (share: number): string => {
   return points > 0 ? `+${points}` : points < 0 ? `−${-points}` : '0';
 };
 
-const formatPoints = (share: number): string =>
-  t('stations.replayWords.points', { points: Math.round(share * POINTS) });
+// The minimum gain counts for a loss as well.
+const gainPoints = ({
+  gain,
+  minGain,
+}: Pick<GainEstimateResponseDto, 'gain' | 'minGain'>): string => {
+  const points = hundredthsAgainst(Math.abs(gain), minGain);
+
+  return points === 0 ? '0' : `${gain > 0 ? '+' : '−'}${points}`;
+};
 
 export const formatGain = (
-  gain: Pick<GainEstimateResponseDto, 'gain'>,
-): string =>
-  t('stations.replayWords.gainPoints', { gain: signedPoints(gain.gain) });
+  gain: Pick<GainEstimateResponseDto, 'gain' | 'minGain'>,
+): string => t('stations.replayWords.gainPoints', { gain: gainPoints(gain) });
 
 const GAIN_SIGNIFICANCES: Record<GainSignificanceCode, string> = {
   better: t('stations.replayWords.significance.better'),
@@ -76,7 +86,7 @@ export const formatGainSignificance = (
 
 const formatMinGain = (minGain: number): string =>
   t('stations.replayWords.minimumGainPoints', {
-    points: Math.round(minGain * POINTS),
+    points: hundredthsAgainst(minGain, minGain),
   });
 
 const MIN_GAIN_LABEL = t('stations.replayWords.minimumRealGain');
@@ -162,7 +172,9 @@ const noiseReading = (
     };
   }
 
-  const spread = formatPoints(noise.spread);
+  const spread = t('stations.replayWords.points', {
+    points: hundredthsAgainst(noise.spread, minGain),
+  });
   const minimum = formatMinGain(minGain);
   const measured = t('stations.replayWords.noiseMeasured', {
     count: noise.repeats,
@@ -375,7 +387,7 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
   }
 
   const text = t('stations.replayWords.judgeAgreementRate', {
-    agreement: formatPercent(judge.agreement),
+    agreement: formatPercentAgainst(judge.agreement, judge.unstableBelow),
     count: judge.compared,
     changes: judge.compared.toLocaleString(),
   });

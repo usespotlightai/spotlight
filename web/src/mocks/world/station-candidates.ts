@@ -60,6 +60,7 @@ const STATIONS = (): Readonly<
               agreement: 0.86,
               unstable: false,
               unread: false,
+              unstableBelow: 0.8,
             },
             checks: {
               replayId: 'replay_live_4',
@@ -1282,6 +1283,7 @@ const STATIONS = (): Readonly<
               agreement: 0.86,
               unstable: false,
               unread: false,
+              unstableBelow: 0.8,
             },
             checks: null,
             oracle: null,
@@ -1937,6 +1939,7 @@ const STATIONS = (): Readonly<
               agreement: 0.83,
               unstable: false,
               unread: false,
+              unstableBelow: 0.8,
             },
             checks: null,
             oracle: null,
