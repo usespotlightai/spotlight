@@ -56,6 +56,10 @@ import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  TASK_GROUPINGS,
+  type TaskGroupingRepository,
+} from '@maintenance/domain/repositories/task-grouping.repository';
 import type {
   MergedPullRequest,
   MergedTask,
@@ -74,6 +78,10 @@ import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import {
@@ -90,7 +98,7 @@ import {
   type NoticeRepository,
 } from '@work/domain/repositories/notice.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, inArray, isNotNull, isNull, like } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -325,6 +333,9 @@ const askedFirst = new Map<string, GroupingRequest>();
 
 let behaviour: 'groups' | 'waits' | 'fails' | 'throws' = 'groups';
 
+// While set, a session answers only after it.
+let sessionAnswered: Promise<void> | null = null;
+
 let classifiedAs = 'missing-null-check';
 
 let pushes: readonly PushOnBase[] | null = [];
@@ -383,6 +394,7 @@ const grouper: CorrectionGrouperPort = {
     askedFirst.set(session, first);
     ordered.add(session);
     seenRequests.push(request);
+    await sessionAnswered;
     if (behaviour === 'throws') {
       throw new Error('the assist session could not be read');
     }
@@ -438,6 +450,24 @@ let recording: RecordCorrections;
 let grouping: GroupCorrections;
 let corrections: CorrectionRepository;
 let lineId: string;
+
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((done) => {
+    open = done;
+  });
+
+  return { open: () => open(), opened };
+};
+
+const theGroupingIsAwaited = () =>
+  eventually(async () => {
+    const { rows } = await db.execute(
+      sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and query like '%task_grouping%'`,
+    );
+
+    return rows.length > 0;
+  });
 
 const correctedTask = (): TaskId => {
   const id = TaskId.of(randomUUID());
@@ -1161,6 +1191,91 @@ describe('maintenance from corrections', () => {
     expect(after.reserved).toHaveLength(before.reserved.length - 1);
     expect(after.sessions).toBe(before.sessions + 2);
   });
+
+  // The transaction of the one is held open on its connection while that of the other runs on a second.
+  describe.each(['is recorded', 'ends the round'] as const)(
+    'when a correction comes while the round ends, and what is done first %s',
+    (first) => {
+      it('is not lost', async () => {
+        const taskId = correctedTask();
+        const answers = gate();
+        const commits = gate();
+        const groupings = app.get<TaskGroupingRepository>(TASK_GROUPINGS);
+        const save = groupings.save.bind(groupings);
+        let isEnding = false;
+        const saving = vi
+          .spyOn(groupings, 'save')
+          .mockImplementation(async (each) => {
+            if (
+              first === 'ends the round' &&
+              each.taskId.equals(taskId) &&
+              !each.pending
+            ) {
+              isEnding = true;
+              await commits.opened;
+            }
+            await save(each);
+          });
+        const records = () =>
+          said(taskId, 2, team.owner.value, 'Null check the port too');
+
+        try {
+          await said(taskId, 1, team.owner.value, 'Null check the user');
+          sessionAnswered = answers.opened;
+          await recording.decided(taskId);
+          await eventually(async () => {
+            await grouping.processDue();
+
+            return askedFirst.has(sessionOf(taskId));
+          });
+
+          if (first === 'is recorded') {
+            let isRecorded = false;
+            const recorded = app
+              .get<TransactionPort>(TRANSACTION)
+              .inTransaction(async () => {
+                await records();
+                isRecorded = true;
+                await commits.opened;
+              });
+            await eventually(async () => isRecorded);
+            answers.open();
+            const ended = grouping.idle();
+            await Promise.race([ended, theGroupingIsAwaited()]);
+            commits.open();
+            await Promise.all([recorded, ended]);
+          } else {
+            answers.open();
+            await eventually(async () => isEnding);
+            const recorded = records();
+            await Promise.race([recorded, theGroupingIsAwaited()]);
+            commits.open();
+            await Promise.all([recorded, grouping.idle()]);
+          }
+        } finally {
+          sessionAnswered = null;
+          answers.open();
+          commits.open();
+          saving.mockRestore();
+        }
+
+        await eventually(async () => {
+          await grouping.processDue();
+          await grouping.idle();
+
+          return (await corrections.ofTask(taskId)).every(
+            (each) => each.classified,
+          );
+        });
+
+        expect(
+          (await corrections.ofTask(taskId)).map(
+            (each) => each.classification?.verdict,
+          ),
+        ).toEqual(['pattern', 'pattern']);
+      });
+    },
+  );
 
   it('settles a failed session at the cost it reported', async () => {
     const taskId = correctedTask();

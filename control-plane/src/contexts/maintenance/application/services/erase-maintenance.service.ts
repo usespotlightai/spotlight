@@ -55,9 +55,9 @@ export class EraseMaintenance {
 
   teamDeleted(teamId: TeamId): Promise<void> {
     return this.transaction.inTransaction(async () => {
+      await this.withdrawn(await this.patterns.ofTeam(teamId));
       await removedAll(this.corrections, await this.corrections.ofTeam(teamId));
       await this.withoutRun.remove({ teamId });
-      await this.withdrawn(await this.patterns.ofTeam(teamId));
       await removedAll(this.groupings, await this.groupings.ofTeam(teamId));
       await removedAll(this.spends, await this.spends.ofTeam(teamId));
       await removedAll(this.refusals, await this.refusals.ofTeam(teamId));
@@ -68,12 +68,12 @@ export class EraseMaintenance {
 
   workspaceDeleted(workspaceId: WorkspaceId): Promise<void> {
     return this.transaction.inTransaction(async () => {
+      await this.withdrawn(await this.patterns.ofWorkspace(workspaceId));
       await removedAll(
         this.corrections,
         await this.corrections.ofWorkspace(workspaceId),
       );
       await this.withoutRun.remove({ workspaceId });
-      await this.withdrawn(await this.patterns.ofWorkspace(workspaceId));
       await removedAll(
         this.groupings,
         await this.groupings.ofWorkspace(workspaceId),
@@ -131,6 +131,7 @@ export class EraseMaintenance {
   private async ungrouped(groupings: readonly TaskGrouping[]): Promise<void> {
     for (const grouping of groupings) {
       const session = grouping.session;
+      await this.groupings.ofTaskLocked(grouping.taskId);
       const holding = await this.spends.holding(grouping.teamId, session);
 
       if (holding) {

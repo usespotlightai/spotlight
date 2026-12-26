@@ -56,6 +56,18 @@ export class DrizzleTaskGroupingRepository implements TaskGroupingRepository {
     return row ? groupingOf(row) : null;
   }
 
+  async ofTaskLocked(taskId: TaskId): Promise<TaskGrouping | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(taskGrouping)
+        .where(eq(taskGrouping.taskId, taskId.value))
+        .for('update'),
+    );
+
+    return row ? groupingOf(row) : null;
+  }
+
   async nextDue(now: Date): Promise<TaskGrouping | null> {
     const row = firstOf(
       await this.context.db

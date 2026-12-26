@@ -21,7 +21,10 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 export class CorrectionRetractions {
   constructor(
     private readonly corrections: CorrectionRepository,
-    private readonly groupings: Pick<TaskGroupingRepository, 'ofTask' | 'save'>,
+    private readonly groupings: Pick<
+      TaskGroupingRepository,
+      'ofTaskLocked' | 'save'
+    >,
     private readonly dismissals: ReviewDismissalsPort,
     private readonly success: RunSuccessPort,
     private readonly calibrations: StationCalibrationsPort,
@@ -98,7 +101,7 @@ export class CorrectionRetractions {
         await this.corrections.readCauseLater(restored.id);
       }
 
-      const grouping = await this.groupings.ofTask(restored.taskId);
+      const grouping = await this.groupings.ofTaskLocked(restored.taskId);
       const again = grouping?.decidedAgain();
 
       if (grouping && again && again !== grouping) {

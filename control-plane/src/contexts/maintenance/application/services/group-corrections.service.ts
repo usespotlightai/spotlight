@@ -30,6 +30,10 @@ import {
   runOfConcern,
 } from '@maintenance/domain/services/producing-run';
 import {
+  afterSorting,
+  sortedByAnswer,
+} from '@maintenance/domain/services/sorting-rounds';
+import {
   type CorrectionClassification,
   concernedAs,
   NOT_A_PATTERN,
@@ -197,6 +201,7 @@ export class GroupCorrections implements PendingJobsPort {
     return this.transaction.inTransaction(async () => {
       if (grouping.settled) {
         const { session, charge } = grouping.settled;
+        await this.groupings.ofTaskLocked(grouping.taskId);
         const holding = await this.spends.holding(grouping.teamId, session);
 
         if (holding) {
@@ -272,14 +277,44 @@ export class GroupCorrections implements PendingJobsPort {
     return grouping.heldUntil(until);
   }
 
-  private async grouped(grouping: TaskGrouping): Promise<TaskGrouping> {
-    const now = this.clock.now();
-    const open = (await this.corrections.ofTask(grouping.taskId)).filter(
+  private async openOf(taskId: TaskId): Promise<readonly Correction[]> {
+    return (await this.corrections.ofTask(taskId)).filter(
       (each) => !each.classified,
     );
+  }
+
+  // The corrections still open, read while the grouping is locked: whoever records one meanwhile waits, and then starts a round for it.
+  private async leftOpen(
+    grouping: TaskGrouping,
+  ): Promise<readonly Correction[]> {
+    this.standsAs(grouping, await this.groupings.ofTaskLocked(grouping.taskId));
+
+    return this.openOf(grouping.taskId);
+  }
+
+  private standsAs(
+    grouping: TaskGrouping,
+    standing: TaskGrouping | null,
+  ): void {
+    if (standing?.version !== grouping.version) {
+      throw new TaskGroupingVersionConflictError();
+    }
+  }
+
+  // Null when the grouping was saved with what its session sorted.
+  private async grouped(grouping: TaskGrouping): Promise<TaskGrouping | null> {
+    const now = this.clock.now();
+    const open = await this.openOf(grouping.taskId);
 
     if (open.length === 0) {
-      return grouping.grouped();
+      await this.transaction.inTransaction(async () => {
+        const left = await this.leftOpen(grouping);
+
+        await this.saved(
+          left.length > 0 ? grouping.heldUntil(now) : grouping.grouped(),
+        );
+      });
+      return null;
     }
 
     const reading = await this.corrections.causeBeingRead(
@@ -348,18 +383,10 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.grouped(answer.charge);
     }
 
-    // A correction that came while the session ran is not in its answer, so it waits for the next round. An answer that names none sorts them all as no pattern, so that the rounds end.
-    const named = open.filter((each) =>
-      answer.classifications.has(each.id.value),
-    );
-    const sorted = named.length > 0 ? named : open;
+    const sorted = sortedByAnswer(open, new Set(answer.classifications.keys()));
 
     await this.transaction.inTransaction(async () => {
-      const standing = await this.groupings.ofTask(grouping.taskId);
-
-      if (standing?.version !== grouping.version) {
-        throw new TaskGroupingVersionConflictError();
-      }
+      this.standsAs(grouping, await this.groupings.ofTask(grouping.taskId));
 
       await this.patterns.ofLineLocked(grouping.lineId);
       const absorbedInto = await this.absorbedSameMistakes(
@@ -405,11 +432,19 @@ export class GroupCorrections implements PendingJobsPort {
       }
 
       await this.foldedTwins(grouping.lineId, now, line.enabled);
+
+      const left = await this.leftOpen(grouping);
+
+      await this.saved(
+        afterSorting(
+          grouping,
+          { sorted: sorted.length, left: left.length },
+          answer.charge,
+        ),
+      );
     });
 
-    return sorted.length < open.length
-      ? grouping.groupedInPart(answer.charge)
-      : grouping.grouped(answer.charge);
+    return null;
   }
 
   private async knownWithExamples(known: readonly Pattern[], taskId: TaskId) {

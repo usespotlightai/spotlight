@@ -8,6 +8,8 @@ export const TASK_GROUPINGS = Symbol('TASK_GROUPINGS');
 
 export interface TaskGroupingRepository {
   ofTask(taskId: TaskId): Promise<TaskGrouping | null>;
+  // Locked until the transaction ends, so that a round does not end while something is recorded for it. Taken after the locks on patterns and corrections, and before that on the month's spend.
+  ofTaskLocked(taskId: TaskId): Promise<TaskGrouping | null>;
   nextDue(now: Date): Promise<TaskGrouping | null>;
   add(grouping: TaskGrouping): Promise<void>;
   save(grouping: TaskGrouping): Promise<void>;

@@ -86,7 +86,7 @@ const retracting = (
       },
     }),
     {
-      ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (each) => {
         groupings.push(each);
       },

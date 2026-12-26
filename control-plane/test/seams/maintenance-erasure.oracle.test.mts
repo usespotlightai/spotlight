@@ -303,6 +303,7 @@ const leftOf = async (history: History): Promise<Left> => {
     }),
     partial<TaskGroupingRepository>({
       ofTask: async (id) => (await groupings.ofTask(id))[0] ?? null,
+      ofTaskLocked: async (id) => (await groupings.ofTask(id))[0] ?? null,
       ofLine: (id) => groupings.ofLine(id),
       ofTeam: (id) => groupings.ofTeam(id),
       ofWorkspace: (id) => groupings.ofWorkspace(id),

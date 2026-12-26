@@ -89,12 +89,23 @@ describe('a task grouping', () => {
 
   it('goes on in a new round for the corrections its session said nothing of, and charges the session that ended', () => {
     const charge = reported({ amount: 0.02, currency: 'USD' });
-    const next = decided().leaseJob(NOW).groupedInPart(charge);
+    const next = decided().leaseJob(NOW).groupedInPart(1, charge);
 
     expect(next.settled).toEqual({ session: 'task_1:1', charge });
     expect(next.session).toBe('task_1:2');
     expect(next.pending).toBe(true);
     expect(next.isDue(NOW)).toBe(true);
     expect(next.job.attempts).toBe(0);
+  });
+
+  it('has no next round once it ended, or after a round that sorted nothing', () => {
+    const charge = reported({ amount: 0.02, currency: 'USD' });
+
+    expect(() => decided().grouped().groupedInPart(1, charge)).toThrow(
+      'A task grouping that ended has no next round.',
+    );
+    expect(() => decided().groupedInPart(0, charge)).toThrow(
+      'A task grouping has no next round after one that sorted nothing.',
+    );
   });
 });

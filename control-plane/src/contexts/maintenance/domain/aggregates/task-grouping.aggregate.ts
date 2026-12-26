@@ -28,9 +28,6 @@ interface SettledSession {
   readonly charge: SessionCharge;
 }
 
-const sessionOf = ({ taskId, round }: GroupingFields): string =>
-  `${taskId.value}:${round}`;
-
 export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   private constructor(
     private readonly s: GroupingFields,
@@ -88,7 +85,7 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   }
 
   get session(): string {
-    return sessionOf(this.s);
+    return `${this.s.taskId.value}:${this.s.round}`;
   }
 
   get pending(): boolean {
@@ -140,8 +137,18 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
     );
   }
 
-  // The session said nothing of some corrections, as of those that came after it was asked: they are sorted in a round of their own.
-  groupedInPart(charge: SessionCharge): TaskGrouping {
+  // Some corrections are still open, as those that came after the session was asked: they are sorted in a round of their own. Only a round that sorted something is followed by another, so that the rounds end.
+  groupedInPart(sorted: number, charge: SessionCharge): TaskGrouping {
+    if (!this.s.pending) {
+      throw new InvalidTaskGroupingError('that ended has no next round');
+    }
+
+    if (sorted < 1) {
+      throw new InvalidTaskGroupingError(
+        'has no next round after one that sorted nothing',
+      );
+    }
+
     return new TaskGrouping(
       { ...this.s, round: this.s.round + 1, job: PendingJob.fresh() },
       { session: this.session, charge },

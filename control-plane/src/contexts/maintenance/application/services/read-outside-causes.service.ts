@@ -424,7 +424,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
     await this.corrections.causeRead([correction.id]);
 
-    const grouping = await this.groupings.ofTask(correction.taskId);
+    const grouping = await this.groupings.ofTaskLocked(correction.taskId);
     const again = grouping?.decidedAgain();
 
     if (grouping && again && again !== grouping) {
