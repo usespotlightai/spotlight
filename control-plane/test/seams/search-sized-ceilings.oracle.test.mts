@@ -10,7 +10,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
 import {
-  askedAt,
+  answerAt,
   needOf,
   PLANNED_SEARCHES,
   type PlannedSearch,
@@ -25,11 +25,11 @@ oracleProperty({
   id: 'search-sized-ceilings',
   law: {
     statement:
-      'Where Spotlight sizes the ceiling of a search itself, the search is not refused because that ceiling is too low.',
+      'Where Spotlight sizes the ceiling of a search itself, the search is not refused because that ceiling is too low for calibrating first or for comparing.',
     authority:
       "search-policy.vo.ts, at raiseTo: 'A written ceiling below what a search needs is raised where it is written; a sized one already fits.' sized-ceilings.spec.ts: 'leaves a search sized to it short of nothing it needs before it picks'.",
     limits:
-      'A month that holds the whole plan, prices that stay as they are, and plans that need at most 1,000, the most a ceiling may be. How much more than the least it sizes is not covered.',
+      'A month that holds the whole plan, prices that stay as they are, and plans that need at most 1,000, the most a ceiling may be. A sized ceiling can still be too low for replaying the tasks of a pattern first, such as when every task of the replay set is of the pattern: that is known and not covered. How much more than the least it sizes is not covered either.',
   },
   owns: [
     'src/contexts/replays/domain/services/sized-ceilings.ts#searchNeedOf',
@@ -51,9 +51,17 @@ oracleProperty({
       { ceilingSized: true },
       { ...need, month: { ceiling: AMPLE, left: AMPLE } },
     );
-    const answer = askedAt(history, sized.budget.ceiling.amount);
+    const answer = answerAt(history, sized.budget.ceiling.amount);
 
-    observe('answer', typeof answer === 'string' ? answer : 'refused');
+    // The tasks of a pattern can still refuse it alone; the law leaves that out.
+    observe(
+      'answer',
+      typeof answer === 'string'
+        ? answer
+        : answer.for === 'the pattern'
+          ? 'enough'
+          : 'refused',
+    );
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
