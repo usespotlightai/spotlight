@@ -44,9 +44,14 @@ export interface MemoryHost {
   readonly committed: (files: Files) => void;
   // A person pushes a commit of their own to its branch, which changes no file here.
   readonly pushedTo: (pull: HostedPull) => void;
+  // Whether its newest commit is a person's.
+  readonly isPushedTo: (pull: HostedPull) => boolean;
   // A person merges it. The host refuses when the main branch changed a file it changes too.
   readonly merged: (pull: HostedPull) => boolean;
 }
+
+// The commit message of a person.
+const PERSONS = 'Fix a typo elsewhere';
 
 const without = (files: Files, path: string): Files =>
   Object.fromEntries(Object.entries(files).filter(([each]) => each !== path));
@@ -264,9 +269,10 @@ export const memoryHost = (
     pushedTo: (pull) => {
       put(pull.branch, {
         ...headOf(pull),
-        message: 'Fix a typo elsewhere',
+        message: PERSONS,
       });
     },
+    isPushedTo: (pull) => headOf(pull).message === PERSONS,
     merged: (pull) => {
       const { on } = headOf(pull);
       const changes = Object.entries(changesOf(pull));

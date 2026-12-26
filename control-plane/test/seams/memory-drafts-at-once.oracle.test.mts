@@ -27,6 +27,8 @@ import {
 
 const MINUTE = 60_000;
 
+const ROUNDS = { 'at once': 8, slowly: 24 } as const;
+
 const STEPS = [
   'accept two',
   'reject one',
@@ -41,10 +43,16 @@ const STEPS = [
 ] as const;
 
 type Step = (typeof STEPS)[number];
-type History = readonly Step[];
+type Steps = readonly Step[];
+
+interface History {
+  readonly steps: Steps;
+  // How what still goes on ends: one after the other at once, or so slowly that the next that is due starts before.
+  readonly ends: 'at once' | 'slowly';
+}
 
 // A person accepted one before the first step. Their decisions alone say what is left in an open pull request.
-const intended = (history: History): readonly Name[] =>
+const intended = (history: Steps): readonly Name[] =>
   history.includes('delete the task')
     ? []
     : NAMES.filter((each) =>
@@ -54,7 +62,7 @@ const intended = (history: History): readonly Name[] =>
       );
 
 // Histories in which each step has something to do: a person decides once, and nobody decides on a deleted task.
-const possible = (history: History): boolean => {
+const possible = (history: Steps): boolean => {
   const decisions = history.filter(
     (step) =>
       step === 'accept two' ||
@@ -132,7 +140,10 @@ const left = (names: readonly Name[], merged: readonly string[] = []): Left => {
 const namesIn = (paths: readonly string[]): readonly string[] =>
   paths.map((path) => path.replace('memory/', '').replace('.md', '')).sort();
 
-const driven = async (history: History, observe: Observe): Promise<void> => {
+const driven = async (
+  { steps, ends }: History,
+  observe: Observe,
+): Promise<void> => {
   let now = BEGUN.getTime();
   let started = 0;
   let waiting: { readonly drafting: number; readonly goOn: () => void }[] = [];
@@ -201,19 +212,24 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
 
   await sets.changed((set) => set.accept(decisionOn('one')));
 
-  for (const step of history) {
+  for (const step of steps) {
     await done(step);
     now += 1_000;
   }
 
-  // What is still going on ends, the last first, and whatever is due within minutes has its time.
-  const ends = async (): Promise<void> => {
+  // What is still going on ends, and whatever is due within minutes has its time. At once, the last ends first. Slowly,
+  // each takes over a minute from one stop to the next, and the first goes on first.
+  const settles = async (): Promise<void> => {
     for (
       let round = 0;
-      round < 8 && (waiting.length > 0 || sets.now?.hasPendingJob === true);
+      round < ROUNDS[ends] &&
+      (waiting.length > 0 || sets.now?.hasPendingJob === true);
       round += 1
     ) {
-      while (waiting.length > 0) {
+      if (ends === 'slowly') {
+        await goesOn('first');
+      }
+      while (ends === 'at once' && waiting.length > 0) {
         await goesOn('last');
       }
 
@@ -227,7 +243,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     }
   };
 
-  await ends();
+  await settles();
 
   // Then Spotlight hears of the merge.
   for (const { url } of host.pulls.filter((each) => each.state === 'merged')) {
@@ -240,7 +256,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     );
   }
 
-  await ends();
+  await settles();
 
   const saidToBe = (state: 'opened' | 'merged'): readonly string[] =>
     sets.now?.proposals
@@ -272,7 +288,7 @@ oracleProperty({
   id: 'memory-drafts-at-once',
   law: {
     statement:
-      'Once every drafting is done, within minutes the one open pull request of a task holds exactly the memories a person accepted and did not reject, and Spotlight says so; there is none when nothing is left or the task was deleted. What the team merged meanwhile is said to be merged, and asked for no more. It holds however the decisions and two draftings overlap.',
+      'Once every drafting is done, within minutes the one open pull request of a task holds exactly the memories a person accepted and did not reject, and Spotlight says so; there is none when nothing is left or the task was deleted. What the team merged meanwhile is said to be merged, and asked for no more. It holds however the decisions and two draftings overlap, and however slowly each drafting goes on: they do not start each other again without end.',
     authority:
       "The comment of MemoryProposalSet: 'the pull requests that write what a person accepted into the folders the team's memory sets send: one per repository, redrafted whenever a proposal is accepted or one to be written is dismissed'. draft-memory-pull-requests.service.spec.ts: 'closes a pull request a drafting opened while its task was deleted, then lets the set go'.",
     limits:
@@ -281,10 +297,16 @@ oracleProperty({
   owns: [
     'src/contexts/memory/application/services/draft-memory-pull-requests.service.ts#DraftMemoryPullRequests.drafted',
   ],
-  histories: sequences(STEPS, 7).filter(possible),
-  label: (history) => ['accept one', ...history].join('; '),
-  resolve: (history) => history,
-  model: (history) => intended(history),
+  histories: sequences(STEPS, 7)
+    .filter(possible)
+    .flatMap((steps) => [
+      { steps, ends: 'at once' } as const,
+      { steps, ends: 'slowly' } as const,
+    ]),
+  label: ({ steps, ends }) =>
+    `${['accept one', ...steps].join('; ')}; the rest ${ends}`,
+  resolve: (history: History) => history,
+  model: ({ steps }) => intended(steps),
   driver: noting(driven),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??

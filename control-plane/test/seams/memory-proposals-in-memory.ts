@@ -2,6 +2,7 @@
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
 import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
@@ -152,6 +153,13 @@ export const storedProposals = (): StoredProposals => {
               (each.state === 'accepted' && set.hasPendingJob)),
         ),
       ),
+    add: async (set) => {
+      if (stored !== null) {
+        throw new MemoryProposalSetAlreadyOpenError(set.taskId.value);
+      }
+
+      stored = readBack(set, set.version + 1);
+    },
     save: async (set) => {
       if (stored === null || stored.version !== set.version) {
         throw new MemoryProposalSetVersionConflictError(set.id.value);
