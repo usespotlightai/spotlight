@@ -387,28 +387,35 @@ export class HookFiring extends EventRecorder {
     });
   }
 
+  // A step that waits comes first, wherever a change of the hook put it: what it sent is on its way, and must not go out again.
   nextStepOf(hook: Hook): NextHookStep | null {
     const taken = new Map(
       this.state.steps.map((step) => [step.name.value, step]),
     );
-    const earlier: HookStepOutcome[] = [];
+    const waiting = hook.steps.find(
+      ({ name }) => taken.get(name.value)?.status === 'waiting',
+    );
+    const next =
+      waiting ??
+      hook.steps.find(({ name }) => taken.get(name.value)?.status !== 'done');
 
-    for (const { name } of hook.steps) {
-      const before = taken.get(name.value);
-
-      if (before?.status === 'done') {
-        earlier.push(before);
-        continue;
-      }
-
-      return {
-        name,
-        earlier,
-        resuming: before?.status === 'waiting' ? before : null,
-      };
+    if (!next) {
+      return null;
     }
 
-    return null;
+    const before = taken.get(next.name.value);
+
+    return {
+      name: next.name,
+      earlier: hook.steps
+        .slice(0, hook.steps.indexOf(next))
+        .flatMap(({ name }) => {
+          const step = taken.get(name.value);
+
+          return step?.status === 'done' ? [step] : [];
+        }),
+      resuming: before?.status === 'waiting' ? before : null,
+    };
   }
 
   stepTaken(hook: Hook, outcome: HookStepOutcome, now: Date): HookFiring {
@@ -432,11 +439,12 @@ export class HookFiring extends EventRecorder {
       );
     }
 
-    const steps = [
-      ...next.earlier,
-      { ...outcome },
-      ...(outcome.status === 'done' ? this.doneAfter(hook, outcome.name) : []),
-    ];
+    const after = this.doneAfter(hook, outcome.name);
+    // One that is not done ends the trail, also where the hook now has steps after it that are done.
+    const steps =
+      outcome.status === 'done'
+        ? [...next.earlier, { ...outcome }, ...after]
+        : [...next.earlier, ...after, { ...outcome }];
 
     return outcome.status === 'waiting'
       ? this.with({

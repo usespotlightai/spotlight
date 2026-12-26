@@ -44,6 +44,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, upToFourSteps } from './histories';
+import { QUIET } from './live-stream-in-memory';
 import { acme, ACME_ID, TrustsInMemory } from './oidc-trusts-in-memory';
 
 const STEPS = [
@@ -360,6 +361,7 @@ class Tokens {
       this.#issuer,
       this.#clock,
       this.#transaction,
+      QUIET,
     ).execute(
       new ExchangeWorkloadTokenCommand(
         'trust_1',

@@ -79,14 +79,24 @@ type Asker =
       readonly of: 'this workspace' | 'another workspace';
     };
 
+// Older trusts may have a subject that names no owner.
+type Stored = 'as today' | 'without an owner';
+
+const STORED: readonly Stored[] = ['as today', 'without an owner'];
+
 type Ask =
   | { readonly kind: 'create'; readonly wanted: readonly Scope[] }
   | {
       readonly kind: 'update';
       readonly from: readonly Scope[];
       readonly wanted: readonly Scope[];
+      readonly was: Stored;
     }
-  | { readonly kind: 'delete'; readonly from: readonly Scope[] };
+  | {
+      readonly kind: 'delete';
+      readonly from: readonly Scope[];
+      readonly was: Stored;
+    };
 
 interface History {
   readonly asker: Asker;
@@ -112,8 +122,10 @@ const ASKERS: readonly Asker[] = [
 
 const ASKS: readonly Ask[] = OF_A_TRUST.flatMap((wanted): readonly Ask[] => [
   { kind: 'create', wanted },
-  { kind: 'delete', from: wanted },
-  ...OF_A_TRUST.map((from): Ask => ({ kind: 'update', from, wanted })),
+  ...STORED.flatMap((was): readonly Ask[] => [
+    { kind: 'delete', from: wanted, was },
+    ...OF_A_TRUST.map((from): Ask => ({ kind: 'update', from, wanted, was })),
+  ]),
 ]);
 
 const textOf = ({ asker, ask }: History): string => {
@@ -125,8 +137,8 @@ const textOf = ({ asker, ask }: History): string => {
   return ask.kind === 'create'
     ? `${who} makes a trust with ${ask.wanted.join(', ')}`
     : ask.kind === 'delete'
-      ? `${who} deletes a trust with ${ask.from.join(', ')}`
-      : `${who} changes a trust from ${ask.from.join(', ')} to ${ask.wanted.join(', ')}`;
+      ? `${who} deletes a trust ${ask.was} with ${ask.from.join(', ')}`
+      : `${who} changes a trust ${ask.was} from ${ask.from.join(', ')} to ${ask.wanted.join(', ')}`;
 };
 
 // ---- What must become of it ----
@@ -196,12 +208,16 @@ const DEFINITION = {
   subject: 'repo:acme/platform:*',
 };
 
-const trustWith = (scopes: readonly Scope[]): OidcTrust =>
+const trustWith = (scopes: readonly Scope[], was: Stored): OidcTrust =>
   OidcTrust.rehydrate({
     id: OidcTrustId.of('trust_1'),
     workspaceId: ACME_ID,
     key: OidcTrustKey.of(DEFINITION.key),
-    workload: WorkloadRule.of({ ...DEFINITION, claims: {} }),
+    workload: WorkloadRule.stored({
+      ...DEFINITION,
+      claims: {},
+      ...(was === 'without an owner' ? { subject: 'https://*' } : {}),
+    }),
     scopes: TokenScopes.named(scopes),
     lifetime: TokenLifetime.ofMinutes(15),
     description: OidcTrustDescription.of(''),
@@ -219,7 +235,7 @@ oracleProperty({
   id: 'oidc-trust-scopes',
   law: {
     statement:
-      'A token may make, change or delete an OIDC trust only with the scope trusts, and only if it has every scope that the trust grants before and after. So nobody gets more through a trust than they have. Owners and admins may do all of it, members none, and to somebody suspended or a token of another workspace there is nothing.',
+      'A token may make, change or delete an OIDC trust only with the scope trusts, and only if it has every scope that the trust grants before and after. So nobody gets more through a trust than they have. Owners and admins may do all of it, members none, and to somebody suspended or a token of another workspace there is nothing. An older trust whose subject names no owner can be changed and deleted like any other.',
     authority:
       "oidc-trust.aggregate.spec.ts: 'grants no scope beyond those of a token creating or updating it', 'is deleted only by a caller whose scope ceiling has every scope it grants'. scope-ceiling.vo.spec.ts: 'grants whatever a person grants, since only an admin gets this far'.",
     limits:
@@ -257,7 +273,7 @@ oracleProperty({
     const permissions = await access.permissionsIn(ACME_ID, principal);
 
     if (ask.kind !== 'create') {
-      await memory.trusts.add(trustWith(ask.from));
+      await memory.trusts.add(trustWith(ask.from, ask.was));
     }
 
     const asked = () => {

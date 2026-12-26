@@ -16,6 +16,7 @@ import {
 import { useAddTeamMember } from '@/hooks/api/useAddTeamMember';
 import { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
 import { t } from '@/lib/i18n';
+import { addableToTeam } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 
@@ -28,8 +29,9 @@ type AddTeamMemberProps = {
 export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
   const members = useWorkspaceMembers(slug);
   const add = useAddTeamMember(slug, teamId);
-  const addable = (members.data ?? []).filter(
-    (member) => !member.teams.some((team) => team.id === teamId),
+  const { addable, onlySuspendedLeft } = addableToTeam(
+    members.data ?? [],
+    teamId,
   );
 
   return (
@@ -80,7 +82,9 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
 
           {members.data && addable.length === 0 && (
             <p className="px-1.5 py-1 text-muted-foreground text-sm">
-              {t('settings.addTeamMember.empty')}
+              {onlySuspendedLeft
+                ? t('settings.addTeamMember.onlySuspended')
+                : t('settings.addTeamMember.empty')}
             </p>
           )}
 

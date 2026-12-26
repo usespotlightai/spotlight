@@ -32,7 +32,7 @@ export class OidcTrustResourceResponseDto extends ResourceResponseDto {
   @ApiProperty({
     example: 'repo:acme/platform:ref:refs/heads/main',
     description:
-      'The subject the workload’s token must carry; * matches any run of characters',
+      'The subject the workload’s token must carry. * matches any run of characters, and one owner must stand in full before it, as in organization:acme:*',
   })
   readonly subject: string;
 

@@ -140,7 +140,8 @@ describe('ConnectionChoice', () => {
     });
 
     it('asks the person to connect again once the refresh of their token failed', () => {
-      const failed = connected(ALICES).refreshFailed(NOW);
+      const read = connected(ALICES);
+      const failed = read.refreshFailedFor(read, NOW);
 
       expect(using(failed)?.because).toBe('refresh-failed');
     });
