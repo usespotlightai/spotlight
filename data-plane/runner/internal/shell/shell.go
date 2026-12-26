@@ -29,6 +29,27 @@ type Command struct {
 }
 
 func Run(ctx context.Context, c Command) (string, error) {
+	var output bytes.Buffer
+	err := run(ctx, c, &output, &output)
+	var exited *exec.ExitError
+	if err != nil && !errors.As(err, &exited) && ctx.Err() == nil {
+		return output.String(), fmt.Errorf("run %s: %w", c.Name, err)
+	}
+
+	return strings.TrimSpace(output.String()), err
+}
+
+// Output is what the command writes to its standard output, byte for byte. What it writes to its standard error is only in the error.
+func Output(ctx context.Context, c Command) (string, error) {
+	var output, complaint bytes.Buffer
+	if err := run(ctx, c, &output, &complaint); err != nil {
+		return "", fmt.Errorf("run %s: %w: %s", c.Name, err, Tail(strings.TrimSpace(complaint.String())))
+	}
+
+	return output.String(), nil
+}
+
+func run(ctx context.Context, c Command, stdout, stderr *bytes.Buffer) error {
 	command := exec.CommandContext(ctx, c.Name, c.Args...)
 	command.Dir = c.Dir
 	command.Env = account.Environment(c.Env, c.RunAs)
@@ -45,17 +66,10 @@ func Run(ctx context.Context, c Command) (string, error) {
 	}
 	command.WaitDelay = waitDelay
 
-	var output bytes.Buffer
-	command.Stdout = &output
-	command.Stderr = &output
+	command.Stdout = stdout
+	command.Stderr = stderr
 
-	err := command.Run()
-	var exited *exec.ExitError
-	if err != nil && !errors.As(err, &exited) && ctx.Err() == nil {
-		return output.String(), fmt.Errorf("run %s: %w", c.Name, err)
-	}
-
-	return strings.TrimSpace(output.String()), err
+	return command.Run()
 }
 
 func Git(ctx context.Context, dir string, as *account.User, args ...string) (string, error) {

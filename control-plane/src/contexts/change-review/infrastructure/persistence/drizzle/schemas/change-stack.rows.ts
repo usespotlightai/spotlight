@@ -2,7 +2,10 @@ import type {
   FileClass,
   LinkKind,
 } from '@change-review/domain/services/diff-facts';
-import type { DiffFileStatus } from '@change-review/domain/value-objects/diff.vo';
+import type {
+  DiffFileStatus,
+  FileModes,
+} from '@change-review/domain/value-objects/diff.vo';
 import type { CheckStatusView } from '@change-review/domain/value-objects/stack-check.vo';
 import type {
   CohortKind,
@@ -24,6 +27,8 @@ export interface StoredFile {
   readonly previousPath: string | null;
   readonly status: DiffFileStatus;
   readonly binary: boolean;
+  readonly modes?: FileModes;
+  readonly binaryPatch?: string;
   readonly hunks: readonly StoredHunk[];
 }
 

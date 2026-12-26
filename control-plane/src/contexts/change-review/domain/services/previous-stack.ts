@@ -107,7 +107,13 @@ const changedLinesOf = (hunk: DiffHunk): string =>
     .join('\n');
 
 const keyOf = (file: DiffFile, hunk: DiffHunk): string =>
-  `${file.path}\n${changedLinesOf(hunk)}`;
+  [
+    file.path,
+    ...(hunk === file.hunks[0] && file.modes
+      ? [file.modes.before, file.modes.after]
+      : []),
+    file.binaryPatch ?? changedLinesOf(hunk),
+  ].join('\n');
 
 const matchedHunks = (
   previous: Diff,

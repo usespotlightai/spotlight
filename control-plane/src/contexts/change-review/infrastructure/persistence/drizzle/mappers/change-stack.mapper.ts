@@ -32,6 +32,7 @@ import type {
   StoredStep,
 } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.rows';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const stepOf = (raw: string): StepId =>
   raw === WHOLE_STEP ? WHOLE_STEP : LayerId.of(raw);
@@ -58,6 +59,8 @@ export const diffOf = (files: readonly StoredFile[]): Diff =>
       previousPath: file.previousPath,
       status: file.status,
       binary: file.binary,
+      ...(file.modes && { modes: file.modes }),
+      ...(nonEmpty(file.binaryPatch) && { binaryPatch: file.binaryPatch }),
       hunks: file.hunks.map((hunk) => ({ ...hunk, id: HunkId.of(hunk.id) })),
     })),
   );
@@ -213,6 +216,8 @@ export const fileRows = (files: readonly DiffFile[]): StoredFile[] =>
     previousPath: file.previousPath,
     status: file.status,
     binary: file.binary,
+    ...(file.modes && { modes: { ...file.modes } }),
+    ...(nonEmpty(file.binaryPatch) && { binaryPatch: file.binaryPatch }),
     hunks: file.hunks.map((hunk) => ({ ...hunk })),
   }));
 
