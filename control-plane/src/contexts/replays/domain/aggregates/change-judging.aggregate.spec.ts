@@ -105,8 +105,40 @@ describe('ChangeJudging', () => {
     expect(verdict.passes).toBe(false);
   });
 
+  it('takes the judge of its replay when asked for again, where it was stored without one, and keeps its own', () => {
+    const named = judgedOnce(null).judgedOn('judge_1', NOW);
+    const stopped = requested().stoppedAtCeiling(NOW);
+
+    expect(judgedOnce(null).requeued('judge_2', NOW).judgedBy).toBe('judge_2');
+    expect(named.requeued('judge_2', NOW).judgedBy).toBe('judge_1');
+    expect(stopped.reopened('judge_2', NOW).judgedBy).toBe('judge_2');
+    expect(
+      requested()
+        .judgedOn('judge_1', NOW)
+        .stoppedAtCeiling(NOW)
+        .reopened('judge_2', NOW).judgedBy,
+    ).toBe('judge_1');
+  });
+
+  it('goes on marking the claims of a judge proposal with the judge set now, so the proposal is not declined', () => {
+    const mark = ChangeJudging.proposalMarking({
+      runId: RUN,
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      claims: CLAIMS,
+      reference: ACCEPTED,
+      referenceStacks: ['cs_1'],
+      now: NOW,
+    })
+      .judgedOn('judge_1', NOW)
+      .judgedOn('judge_2', NOW);
+
+    expect(mark.failure).toBeNull();
+    expect(mark.judgedBy).toBe('judge_2');
+  });
+
   it('requests guidance only on the first attempt, and hands on none from the second', () => {
-    const again = judgedOnce(null).requeued(NOW);
+    const again = judgedOnce(null).requeued('judge_1', NOW);
     again.pullEvents();
 
     expect(requested().guidanceRequested).toBe(true);
@@ -173,11 +205,15 @@ describe('ChangeJudging', () => {
   });
 
   it('can be judged again only once it was judged', () => {
-    expect(() => requested().requeued(NOW)).toThrow(InvalidJudgingError);
+    expect(() => requested().requeued('judge_1', NOW)).toThrow(
+      InvalidJudgingError,
+    );
   });
 
   it('keeps the reference it pinned when requeued', () => {
-    expect(judgedOnce(null).requeued(NOW).referenceStacks).toEqual(['cs_1']);
+    expect(judgedOnce(null).requeued('judge_1', NOW).referenceStacks).toEqual([
+      'cs_1',
+    ]);
   });
 
   it('is deleted by itself, keeping its version for the versioned removal', () => {
@@ -194,7 +230,7 @@ describe('ChangeJudging', () => {
     const resumed = leased
       .waitJob(NOW)
       .leaseJob(new Date(NOW.getTime() + WAIT_MS));
-    const calibration = judgedOnce(null).requeued(NOW).leaseJob(NOW);
+    const calibration = judgedOnce(null).requeued('judge_1', NOW).leaseJob(NOW);
 
     expect(leased.round).toMatchObject({ runId: RUN, judging: 1, attempt: 1 });
     expect(resumed.round.equals(leased.round)).toBe(true);
@@ -212,7 +248,10 @@ describe('ChangeJudging', () => {
     expect(woken.wake(leased.round, at)).toBe(woken);
     expect(leased.wake(leased.round, at)).toBe(leased);
     expect(
-      waiting.wake(judgedOnce(null).requeued(NOW).leaseJob(NOW).round, at),
+      waiting.wake(
+        judgedOnce(null).requeued('judge_1', NOW).leaseJob(NOW).round,
+        at,
+      ),
     ).toBe(waiting);
   });
 

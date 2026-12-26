@@ -115,6 +115,7 @@ export const healthView = (health: SetHealth): SetHealthDto => {
       pending: judge.pending,
       agreement: judge.agreement,
       unstable: judge.unstable,
+      unread: judge.unread,
     },
     checks: checks && {
       replayId: checks.replayId.value,

@@ -580,6 +580,7 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
     pending: 0,
     agreement: 0.5,
     unstable: true,
+    unread: false,
     readAt: NOW,
     newer: { replayId: ReplayId.of('replay_live'), at: NOW },
     earlierConfig: false,
@@ -644,6 +645,22 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
 
     expect(await judgedTwice()).toBe(24);
     expect(waits).toEqual([]);
+  });
+
+  it('asks only the judge of that reading for its second judgings, also where its first ones are stored without one', async () => {
+    await proposals(memory.months(), unstable).processDue();
+
+    const { judgedBy } = present(
+      await memory.replayRepository.find(ReplayId.of('replay_live')),
+    );
+    const again = [...judgings.stored.values()].filter(
+      (each) => each.attempt === 2,
+    );
+
+    expect(again).toHaveLength(24);
+    expect(new Set(again.map((each) => each.judgedBy))).toEqual(
+      new Set([judgedBy]),
+    );
   });
 
   it('waits with judging the newest reading twice when a search took the room of the month meanwhile', async () => {

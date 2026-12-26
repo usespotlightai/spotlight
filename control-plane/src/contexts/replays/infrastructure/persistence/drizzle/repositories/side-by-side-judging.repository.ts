@@ -3,76 +3,19 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
-import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
-import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
+import {
+  sideBySideJudgingRow,
+  toSideBySideJudging,
+} from '@replays/infrastructure/persistence/drizzle/mappers/side-by-side-judging.mapper';
 import { sideBySideJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, isNull, lte, or } from 'drizzle-orm';
-
-type Row = typeof sideBySideJudging.$inferSelect;
-
-const failureOf = (row: Row): JudgingFailure | null => {
-  if ((row.failure === null) !== (row.failedAt === null)) {
-    throw new InconsistentStateError(
-      'side-by-side judging',
-      'failed without saying when, or says when without a failure',
-    );
-  }
-
-  return row.failure && row.failedAt
-    ? JudgingFailure.of(row.failure, row.failedAt)
-    : null;
-};
-
-const toSideBySideJudging = (row: Row): SideBySideJudging =>
-  SideBySideJudging.rehydrate({
-    runId: RunId.of(row.runId),
-    otherRunId: RunId.of(row.otherRunId),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    teamId: TeamId.of(row.teamId),
-    criteria: JudgeCriteria.of({
-      claims: row.claims,
-      passThreshold: row.passThreshold,
-      mustHold: row.mustHold,
-    }),
-    reference: RunId.of(row.referenceRunId),
-    referenceStacks: row.referenceStacks,
-    judgedBy: row.judgedBy,
-    order: row.shownOrder,
-    queuedAt: row.queuedAt,
-    progress: judgingProgressOf('side-by-side judging', {
-      job: row.pending
-        ? PendingJob.rehydrate({
-            attempts: row.jobAttempts,
-            nextAttemptAt: row.jobDueAt,
-            waitingSince: row.waitingSince,
-          })
-        : null,
-      judgedAt: row.judgedAt,
-      failure: failureOf(row),
-    }),
-    version: row.version,
-  });
-
-const columnsOf = (stored: SideBySideJudging) => ({
-  pending: stored.job !== null,
-  jobAttempts: stored.job?.attempts ?? 0,
-  jobDueAt: stored.job?.nextAttemptAt ?? null,
-  waitingSince: stored.job?.waitingSince ?? null,
-  judgedAt: stored.judgedAt,
-  failure: stored.failure?.code ?? null,
-  failedAt: stored.failure?.at ?? null,
-});
 
 const keyOf = (judging: SideBySideJudging) =>
   and(
@@ -99,21 +42,7 @@ export class DrizzleSideBySideJudgingRepository implements SideBySideJudgingRepo
     await this.context.inTransaction(async () => {
       const written = await this.context.db
         .insert(sideBySideJudging)
-        .values({
-          runId: added.runId.value,
-          otherRunId: added.otherRunId.value,
-          workspaceId: added.workspaceId.value,
-          teamId: added.teamId.value,
-          claims: [...added.criteria.claims],
-          passThreshold: added.criteria.passThreshold,
-          mustHold: [...added.criteria.mustHold],
-          referenceRunId: added.reference.value,
-          referenceStacks: [...added.referenceStacks],
-          shownOrder: added.order,
-          queuedAt: added.queuedAt,
-          version: added.version,
-          ...columnsOf(added),
-        })
+        .values(sideBySideJudgingRow(added))
         .onConflictDoNothing({
           target: [sideBySideJudging.runId, sideBySideJudging.otherRunId],
         })
@@ -136,7 +65,7 @@ export class DrizzleSideBySideJudgingRepository implements SideBySideJudgingRepo
             .returning({ runId: sideBySideJudging.runId })
         : await this.context.db
             .update(sideBySideJudging)
-            .set({ version: saved.version + 1, ...columnsOf(saved) })
+            .set({ ...sideBySideJudgingRow(saved), version: saved.version + 1 })
             .where(keyOf(saved))
             .returning({ runId: sideBySideJudging.runId });
 

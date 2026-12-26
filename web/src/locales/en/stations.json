@@ -347,6 +347,8 @@
     "judgeAgreement": "Judge agreeing with itself",
     "judgeNotCheckedHint": "The first baseline of the live config judges each change twice to measure this. It shows whether the verdicts match.",
     "judgingAgain": "Judging again",
+    "judgeUnread": "Couldn’t read",
+    "judgeUnreadHint": "No change got a second verdict to compare. This can happen when the team’s judge changes before it has judged each change twice. Start a calibration of the station to measure this again.",
     "flakyChecks": "Flaky checks",
     "checksNotCheckedHint": "The first baseline of the live config runs the station’s check twice on each change to measure this. It shows whether the check returns the same answer.",
     "checkingAgain": "Checking again"

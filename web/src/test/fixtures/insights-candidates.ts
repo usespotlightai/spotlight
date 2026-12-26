@@ -93,6 +93,7 @@ const IMPLEMENTATION_SET: CandidatesSet = {
       pending: 0,
       agreement: 0.7,
       unstable: true,
+      unread: false,
     },
     checks: {
       replayId: 'replay_live_impl_noise',
