@@ -5,6 +5,7 @@
 // to itself until it ends well: read committed, as in Postgres. A step can come between, at a named point of another
 // server's transaction. It refuses a second lock on the month while one is held, where Postgres would wait.
 import type { ChangeJudgePort } from '@replays/application/ports/change-judge.port';
+import { A_JUDGE_PROFILE } from '@replays/application/ports/judges.fake-spec';
 import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import { RecordJudgeSpend } from '@replays/application/services/record-judge-spend.service';
@@ -40,6 +41,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { CalibrationFigures } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import type { JudgeBudgetWait } from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { SECOND_JUDGING } from '@replays/domain/value-objects/judging-attempt';
@@ -47,9 +49,10 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import {
   changeRoundOf,
-  CHANGE_JUDGE_PURPOSE,
+  changeSessionOf,
 } from '@replays/infrastructure/judging/assist-rounds';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -129,8 +132,8 @@ const judgingKey = (run: RunId, attempt: number): string =>
 export interface Server {
   look(): Promise<void>;
   heard(event: DomainEvent): Promise<void>;
-  // What a second judging's session cost, as often as it is told.
-  spent(run: RunId, amount: number): Promise<void>;
+  // What a session that judged the run cost, as often as it is told.
+  spent(round: ChangeJudgingRound, amount: number): Promise<void>;
 }
 
 export class SharedJudgings {
@@ -618,11 +621,10 @@ export class SharedJudgings {
           );
         }
       },
-      spent: (run, amount) =>
+      spent: (round, amount) =>
         spending.spent({
           workspaceId: STATION.workspaceId.value,
-          purpose: CHANGE_JUDGE_PURPOSE,
-          key: `change-judging:${encodeURIComponent(run.value)}:${SECOND_JUDGING}:1`,
+          ...changeSessionOf(round, A_TEAM_JUDGE, A_JUDGE_PROFILE),
           amount,
           currency: this.policy.currency,
         }),

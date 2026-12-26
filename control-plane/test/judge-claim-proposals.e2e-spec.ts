@@ -1608,7 +1608,7 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
     const after = await months.spendingOf(lineId, new Date(), 'USD');
 
     expect(
-      after.calibrationJudging.amount - before.calibrationJudging.amount,
+      after.replayJudging.amount - before.replayJudging.amount,
     ).toBeCloseTo(0.25);
 
     // Of a check's baseline, only judging its runs a second time: the month held that while the verdicts were out.
@@ -1619,14 +1619,37 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
 
     const none = await months.spendingOf(lineId, new Date(), 'USD');
 
-    await ledger.record({ ...spend, key: 'change-judging:run:1:2:tag' });
+    // The second try of its first judging, the first try of its second, and a session with another purpose.
+    await ledger.record({
+      ...spend,
+      key: 'change-judging:run:1:2:tag',
+      spent: Money.of(0.4, 'USD'),
+    });
     await ledger.record({ ...spend, key: 'change-judging:run:2:1:tag' });
+    await ledger.record({
+      ...spend,
+      purpose: 'replays.side-by-side-judge',
+      key: 'change-judging:run:2:2:tag',
+      spent: Money.of(0.8, 'USD'),
+    });
 
     const second = await months.spendingOf(lineId, new Date(), 'USD');
 
-    expect(
-      second.calibrationJudging.amount - none.calibrationJudging.amount,
-    ).toBeCloseTo(0.25);
+    expect(second.replayJudging.amount - none.replayJudging.amount).toBeCloseTo(
+      0.25,
+    );
+
+    // Of a check's replay of its candidate, nothing.
+    await db
+      .update(schema.replay)
+      .set({ baseline: false, liveCandidate: false })
+      .where(eq(schema.replay.id, measuring));
+
+    const candidates = await months.spendingOf(lineId, new Date(), 'USD');
+
+    expect(candidates.replayJudging.amount).toBeCloseTo(
+      none.replayJudging.amount,
+    );
   }, 180_000);
 });
 

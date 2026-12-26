@@ -4,10 +4,11 @@ import type {
   ReplayJudgeSpend,
   ReplayJudgeSpendRepository,
 } from '@replays/domain/repositories/replay-judge-spend.repository';
+import { monthJudgingOf } from '@replays/domain/services/month-judging';
 import { SECOND_JUDGING } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import { CHANGE_JUDGE_PURPOSE } from '@replays/infrastructure/judging/assist-rounds';
+import { sessionsOfJudging } from '@replays/infrastructure/judging/assist-rounds';
 import {
   replay,
   replayJudgeSpend,
@@ -17,10 +18,36 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, gte, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 
-// The third part of a session's key says which judging of the run it was, as changeSessionOf writes it.
+const { purpose, keys } = sessionsOfJudging(SECOND_JUDGING);
+
 const ofASecondJudging = and(
-  eq(replayJudgeSpend.purpose, CHANGE_JUDGE_PURPOSE),
-  sql`split_part(${replayJudgeSpend.key}, ':', 3) = ${String(SECOND_JUDGING)}`,
+  eq(replayJudgeSpend.purpose, purpose),
+  sql`${replayJudgeSpend.key} ~ ${keys}`,
+);
+
+const YES_OR_NO = [true, false] as const;
+
+// What monthJudgingOf says of each kind of replay outside a search.
+const countedInMonth = or(
+  ...YES_OR_NO.flatMap((liveCandidate) =>
+    YES_OR_NO.flatMap((baseline) => {
+      const counted = monthJudgingOf({
+        searchId: null,
+        liveCandidate,
+        baseline,
+      });
+
+      return counted === 'none'
+        ? []
+        : [
+            and(
+              eq(replay.liveCandidate, liveCandidate),
+              eq(replay.baseline, baseline),
+              counted === 'second' ? ofASecondJudging : undefined,
+            ),
+          ];
+    }),
+  ),
 );
 
 @Injectable()
@@ -56,7 +83,7 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
       });
   }
 
-  async ofLineCalibrationsSince(
+  async ofLineCountedSince(
     lineId: LineId,
     since: Date,
   ): Promise<readonly ReplayJudgeSpend[]> {
@@ -70,8 +97,7 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
             eq(replayJudgeSpend.lineId, lineId.value),
             gte(replayJudgeSpend.spentAt, since),
             isNull(replay.searchId),
-            eq(replay.liveCandidate, true),
-            or(eq(replay.baseline, false), ofASecondJudging),
+            countedInMonth,
           ),
         )
     ).map((row) => spendOf(row.spend));

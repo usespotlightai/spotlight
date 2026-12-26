@@ -22,6 +22,7 @@ import {
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -81,6 +82,7 @@ const SEARCH = 60;
 const ESTIMATE = 15;
 const HELD_NEXT_DOOR = ESTIMATE;
 const COST = 10;
+const FIRST_COST = 4;
 
 const POLICY = SearchPolicy.of({
   enabled: true,
@@ -142,6 +144,8 @@ const modelOf = ({ kind, steps }: History): readonly After[] => {
   const isReadInFull = (): boolean => answers.every((each) => each !== null);
   const committed = (): number =>
     HELD_NEXT_DOOR +
+    // A check pays for the first judgings of its baseline itself.
+    (judged && kind !== 'a baseline of a check' ? FIRST_COST : 0) +
     (searching ? SEARCH : 0) +
     answers.filter((each) => each !== null).length * COST +
     ordered.filter((count, at) => count > 0 && answers[at] === null).length *
@@ -356,11 +360,11 @@ oracleProperty({
   id: 'replays-second-judging-orders',
   law: {
     statement:
-      'A second judging of a run is ordered once, whoever asks: a calibration as its last run is judged, or Spotlight for a newer replay of the live config while the station’s judge was last read as unstable. Two servers at once, a request that comes twice, or another save of the replay in between order no second one. It is asked of the judge the replay started under, also where the first judging does not say its judge. The month of the line holds the estimate of each from its order until its answer, and counts from then on what it cost, once, however often that is told, whichever kind of replay it is; one at another station of the line holds its estimate too, one of another line nothing. Spotlight asks for all runs of a replay or for none: when the month, read as it is once locked, has no room for all of them, nothing is asked, and the station waits with what they need. A replay that a person stopped is not judged twice. An answer that comes twice counts once, and the station reads its judge on the newer replay once all its answers are in.',
+      'A second judging of a run is ordered once, whoever asks: a calibration as its last run is judged, or Spotlight for a newer replay of the live config while the station’s judge was last read as unstable. Two servers at once, a request that comes twice, or another save of the replay in between order no second one. It is asked of the judge the replay started under, also where the first judging does not say its judge. The month of the line holds the estimate of each from its order until its answer, and counts from then on what it cost, once, however often that is told, whichever kind of replay it is; what judging a run the first time cost it counts too, but not of a check’s baseline; one at another station of the line holds its estimate too, one of another line nothing. Spotlight asks for all runs of a replay or for none: when the month, read as it is once locked, has no room for all of them, nothing is asked, and the station waits with what they need. A replay that a person stopped is not judged twice. An answer that comes twice counts once, and the station reads its judge on the newer replay once all its answers are in.',
     authority:
       "judge-proposals.service.ts, at rejudgingAsked: 'Asked for with the replay's change, so the month holds each second judging from then on; the event that asks for it finds it asked', and at judgedTwice: 'Read once the month is locked, so that a second judging asked for meanwhile is seen.' search-month.ts, at secondJudgings: 'What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.' record-judge-spend.service.ts: 'so that its ceiling and its line's month see each once'.",
     limits:
-      'One station, one older calibration and one newer replay of one task twice, with a written month and one search beside it at another station. What asks and what answers are the real services, over a store in memory in which one server’s step comes between at three points of the other’s transaction: before the month is locked, once the replay is read under that lock, and before a judging is added. The database’s own waiting is not run: a second look under a held lock is refused, not queued. That the end of a replay makes Spotlight look is not covered, nor are proposals for the claims, a judge that changes, or verdicts that nobody waits for any longer. The month does not hold the second judgings of a calibration until their requests arrive, as the code has it.',
+      'One station, one older calibration and one newer replay of one task twice, with a written month and one search beside it at another station. What asks and what answers are the real services, over a store in memory in which one server’s step comes between at three points of the other’s transaction: before the month is locked, once the replay is read under that lock, and before a judging is added. The database’s own waiting is not run: a second look under a held lock is refused, not queued. That the end of a replay makes Spotlight look is not covered, nor are proposals for the claims, a judge that changes, or verdicts that nobody waits for any longer. The month is one month: a step into the next is not taken. Which spends it counts comes from the domain’s rule here, over spends in memory; the ledger’s own query, which builds on the same rule, runs only in judge-claim-proposals.e2e-spec.ts. A calibration that a search kept is not among the replays: where that search began last month, its second judgings are held this month while they are out, but their cost goes to that search, which this month does not count. The month does not hold the second judgings of a calibration until their requests arrive, as the code has it.',
   },
   owns: [
     'src/contexts/replays/application/services/request-replay-rejudging.service.ts#RequestReplayRejudging.requested',
@@ -402,7 +406,10 @@ oracleProperty({
         for (const event of shared.events.slice(from)) {
           await server.heard(event);
         }
-        await server.spent(run, COST / 100);
+        await server.spent(
+          ChangeJudgingRound.of({ runId: run, judging: 2, attempt: 1 }),
+          COST / 100,
+        );
       }
     };
 
@@ -415,6 +422,11 @@ oracleProperty({
         case 'run 2 is judged':
           await shared.change(NEWEST, (replay) =>
             replay.recordVerdict(RUNS[1], verdictOf(true), shared.now),
+          );
+          // Its first judging took two tries, and the second one answered.
+          await shared.one.spent(
+            ChangeJudgingRound.of({ runId: RUNS[1], judging: 1, attempt: 2 }),
+            FIRST_COST / 100,
           );
           break;
         case 'a person stops the replay':
