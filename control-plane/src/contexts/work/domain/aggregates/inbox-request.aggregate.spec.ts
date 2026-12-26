@@ -7,7 +7,9 @@ import {
   type InboxRequestVisibility,
 } from '@work/domain/aggregates/inbox-request.aggregate';
 import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
+import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
+import { InboxRequestResolved } from '@work/domain/events/inbox-request-resolved.event';
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
 import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import { inboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
@@ -170,6 +172,37 @@ describe('InboxRequest', () => {
       expect(closed.pullEvents()).toEqual([]);
       expect(back.openedAt).toEqual(NOW);
       expect(back.unreadBy(ADA)).toBe(true);
+    });
+
+    it('opens as it is created, though its newest question was made before', () => {
+      const opened = InboxRequest.create({
+        ...created(),
+        newestAt: before(NOW),
+        now: NOW,
+      });
+
+      expect(opened.openedAt).toEqual(NOW);
+    });
+
+    it('tells the times it is stored with, not those of the clock', () => {
+      const opened = InboxRequest.create({
+        ...created(),
+        newestAt: LATER,
+        now: NOW,
+      });
+      const about = [
+        opened.id,
+        opened.workspaceId,
+        opened.taskId,
+        LATER,
+      ] as const;
+      const closed = opened.resolve(NOW);
+
+      expect(opened.pullEvents()).toEqual([new InboxRequestOpened(...about)]);
+      expect(closed.pullEvents()).toEqual([new InboxRequestResolved(...about)]);
+      expect(closed.reopen(NOW).pullEvents()).toEqual([
+        new InboxRequestReopened(...about),
+      ]);
     });
 
     it('is unread and announced once for a question stamped ahead, whatever comes after it was read', () => {

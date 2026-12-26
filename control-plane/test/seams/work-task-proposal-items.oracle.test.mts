@@ -18,7 +18,7 @@ import {
   type TaskProposalsChanged,
 } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import { InboxRequests } from '@work/application/services/inbox-requests.service';
-import type { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
+import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
@@ -94,7 +94,7 @@ oracleProperty({
     authority:
       "task-proposal-inbox.handler.spec.ts: 'asks a person about each open proposal of the run, without blocking it' and 'counts what is open now, not what was open when a late event was raised'. task-proposal-set.aggregate.spec.ts: 'knows when the run made its newest proposal that is still open' and 'goes by the time of the newest proposal, not by their order, as each server has its own clock'. inbox-request.aggregate.spec.ts: 'comes back after a person closed it for a question made since, even where it asks fewer' and 'becomes unread, while open, for whoever read it before the newest question was made'.",
     limits:
-      'One task with two runs, one person, up to five changes a minute apart, each told before the next. No proposal is accepted or replaced. The proposals and the item are kept in memory. A proposal that another server stamped earlier than the close, though it came after, neither opens the item again nor makes it unread. One stamped ahead that comes on an open item nobody read makes it unread once after a read before that time. A server that is behind takes proposals here, but no reads or closes; work-inbox-request-lives has these.',
+      'One task with two runs, one person, up to five changes a minute apart, each told before the next. No proposal is accepted or replaced. The proposals and the item are kept in memory. A proposal that another server stamped earlier than the close, though it came after, neither opens the item again nor makes it unread. One stamped ahead that comes on an open item nobody read makes it unread once after a read before that time, or opens it once after a close before that time. A server that is behind takes proposals here, but no reads or closes; work-inbox-request-lives has these.',
   },
   owns: [
     'src/contexts/work/application/events/handlers/task-proposal-inbox.handler.ts#TaskProposalInbox.on',
@@ -205,7 +205,8 @@ oracleProperty({
       inTransaction: <T,>(work: () => Promise<T>): Promise<T> => work(),
     };
     const keep = async (item: InboxRequest): Promise<void> => {
-      items.set(item.about.value, item);
+      // Stored and read back, as the next change finds it.
+      items.set(item.about.value, InboxRequest.rehydrate(item));
     };
     const inbox = new TaskProposalInbox(
       new InboxRequests(
