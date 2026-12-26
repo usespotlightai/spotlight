@@ -70,9 +70,13 @@ const starting = (
   policy = POLICY,
   reading?: () => JudgeReading,
   live = LIVE,
+  meanwhile: readonly Canary[] = [],
 ) =>
   new StartCanary(
-    partial<CanaryRepository>({ runningAt: async () => null }),
+    partial<CanaryRepository>({
+      runningAt: async () => null,
+      ofPullRequest: async () => meanwhile,
+    }),
     partial<ConfigPullRequestRepository>({
       find: async () =>
         partial<ConfigPullRequest>({
@@ -417,6 +421,15 @@ describe('StartCanary', () => {
       expect(kept).toEqual([]);
     },
   );
+
+  it('gives the canary that the same pull request started meanwhile, when it left no room before the station’s variant opened', async () => {
+    const meanwhile = partial<Canary>({ isRunning: true });
+    const started = await starting(12, POLICY, undefined, LIVE, [
+      meanwhile,
+    ]).start(ConfigPullRequestId.of('pr_1'), { by: 'spotlight' });
+
+    expect(started.outcome === 'started' && started.canary).toBe(meanwhile);
+  });
 
   it('names monthly_ceiling when Spotlight sizes the canary month, and says to set it when the line leaves that out too (R11 F19)', async () => {
     const detailOf = async (policy: SearchPolicy) => {
