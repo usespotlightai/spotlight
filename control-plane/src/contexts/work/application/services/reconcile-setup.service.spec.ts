@@ -71,7 +71,9 @@ const DELIVERY = lineMapOf({
 const list = (): Task =>
   welcomeTask({
     line: DELIVERY,
-    noteBody: TaskNoteBody.of(listed({ platform: false, selfService: false })),
+    noteBody: TaskNoteBody.of(
+      listed({ platform: false, selfService: false }, { needsModelKey: false }),
+    ),
     owner: OWNER,
     now: new Date('2026-01-01T00:00:00.000Z'),
     newId: nextId,
@@ -80,6 +82,8 @@ const list = (): Task =>
 const done: SetupState = {
   connectedToGitHub: true,
   hasHarness: true,
+  needsModelKey: true,
+  hasModelKey: true,
   configured: true,
 };
 

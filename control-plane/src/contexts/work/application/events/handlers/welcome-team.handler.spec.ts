@@ -51,6 +51,7 @@ const welcoming = (
     welcomed?: boolean;
     platform?: boolean;
     selfService?: boolean;
+    injectsSecrets?: boolean;
     teamGone?: boolean;
   } = {},
 ) => {
@@ -83,6 +84,9 @@ const welcoming = (
     },
     partial<RunnerReadinessPort>({
       hasPlatformRunners: vi.fn(async () => over.platform ?? false),
+      platformPoolInjectsSecrets: vi.fn(
+        async () => over.injectsSecrets ?? false,
+      ),
       platformPoolSelfService: () => over.selfService ?? false,
     }),
     ids(),
@@ -111,6 +115,17 @@ describe('WelcomeTeam', () => {
     expect(added[0]?.notes[0]?.body.value).toContain(
       '2. Choose where agents run.',
     );
+  });
+
+  it('lists the model key where the platform pool gives runs their secrets', async () => {
+    const { welcomer, added } = welcoming({
+      platform: true,
+      injectsSecrets: true,
+    });
+
+    await welcomer.welcome(created);
+
+    expect(added[0]?.notes[0]?.body.value).toContain('3. Add a model key.');
   });
 
   it('welcomes whoever opened it in the backlog of the delivery line, waiting on them', async () => {

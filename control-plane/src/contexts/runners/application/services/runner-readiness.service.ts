@@ -45,6 +45,13 @@ export class RunnerReadiness implements RunnerReadinessPort {
     });
   }
 
+  async platformPoolInjectsSecrets(workspaceId: WorkspaceId): Promise<boolean> {
+    return WorkspaceReadiness.platformPoolInjectsSecrets({
+      pools: await this.pools.inWorkspace(workspaceId),
+      platform: this.platform,
+    });
+  }
+
   platformPoolSelfService(): boolean {
     return this.setup.platformPoolSelfService;
   }

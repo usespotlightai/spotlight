@@ -56,10 +56,17 @@ export class WelcomeTeam {
       welcomeTask({
         line,
         noteBody: TaskNoteBody.of(
-          listed({
-            platform: await this.runners.hasPlatformRunners(team.workspaceId),
-            selfService: this.runners.platformPoolSelfService(),
-          }),
+          listed(
+            {
+              platform: await this.runners.hasPlatformRunners(team.workspaceId),
+              selfService: this.runners.platformPoolSelfService(),
+            },
+            {
+              needsModelKey: await this.runners.platformPoolInjectsSecrets(
+                team.workspaceId,
+              ),
+            },
+          ),
         ),
         owner: team.owner,
         now: this.clock.now(),

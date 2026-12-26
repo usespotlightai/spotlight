@@ -10,6 +10,9 @@ export interface RunnerReadinessPort {
   // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the workspace's platform pool is not disabled. The pool can still be on its way, as for a workspace created a moment ago: then it counts as it will start.
   hasPlatformRunners(workspaceId: WorkspaceId): Promise<boolean>;
 
+  // The platform pool runs agents for the workspace now, and gives them the secrets of the workspace. The operator can forbid it secrets.
+  platformPoolInjectsSecrets(workspaceId: WorkspaceId): Promise<boolean>;
+
   // The workspace chooses whether it uses the platform pool: the deployment has a settings page that turns the pool on and off.
   platformPoolSelfService(): boolean;
 

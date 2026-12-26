@@ -13,13 +13,16 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { ApiConventions } from '@platform/http/api-conventions';
+import { OutboundGuard } from '@platform/outbound/outbound-guard';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { CreateSecretCommand } from '@secrets/application/commands/create-secret.command';
 import { DeleteSecretCommand } from '@secrets/application/commands/delete-secret.command';
 import { CreateSecretHandler } from '@secrets/application/commands/handlers/create-secret.handler';
 import { DeleteSecretHandler } from '@secrets/application/commands/handlers/delete-secret.handler';
+import { SetModelKeyHandler } from '@secrets/application/commands/handlers/set-model-key.handler';
 import { SetSecretValueHandler } from '@secrets/application/commands/handlers/set-secret-value.handler';
 import { UpdateSecretHandler } from '@secrets/application/commands/handlers/update-secret.handler';
+import { SetModelKeyCommand } from '@secrets/application/commands/set-model-key.command';
 import { SetSecretValueCommand } from '@secrets/application/commands/set-secret-value.command';
 import { UpdateSecretCommand } from '@secrets/application/commands/update-secret.command';
 import { SECRETS_EVENT_MAPPERS } from '@secrets/application/integration-events/secrets.event-mappers';
@@ -36,6 +39,8 @@ import {
   type HarnessKeysPort,
 } from '@secrets/application/ports/harness-keys.port';
 import { HOST_SECRET_FETCHES } from '@secrets/application/ports/host-secret-fetches.port';
+import { MODEL_KEY_CHECKS } from '@secrets/application/ports/model-key-checks.port';
+import { MODEL_KEYS } from '@secrets/application/ports/model-keys.port';
 import { RUN_GRANTS } from '@secrets/application/ports/run-grants.port';
 import { RUN_SECRET_FETCHES } from '@secrets/application/ports/run-secret-fetches.port';
 import { SANDBOX_ENV_REVEALS } from '@secrets/application/ports/sandbox-env-reveals.port';
@@ -74,6 +79,7 @@ import { DeleteWorkspaceSecrets } from '@secrets/application/services/delete-wor
 import { EgressRunnersRegistry } from '@secrets/application/services/egress-runners-registry.service';
 import { HarnessKeysRegistry } from '@secrets/application/services/harness-keys-registry.service';
 import { HostSecretFetches } from '@secrets/application/services/host-secret-fetches.service';
+import { ModelKeys } from '@secrets/application/services/model-keys.service';
 import { PurgeRunGrants } from '@secrets/application/services/purge-run-grants.service';
 import { RunGrantEndings } from '@secrets/application/services/run-grant-endings.service';
 import { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
@@ -103,6 +109,7 @@ import {
   type KeyManagement,
 } from '@secrets/infrastructure/kms/key-management';
 import { LocalKeyManagement } from '@secrets/infrastructure/kms/local-key-management';
+import { HttpModelKeyChecks } from '@secrets/infrastructure/model-keys/http-model-key-checks';
 import { DrizzleSecretResources } from '@secrets/infrastructure/persistence/drizzle/readers/secret-resources.reader';
 import { DrizzleRunGrants } from '@secrets/infrastructure/persistence/drizzle/repositories/run-grants.repository';
 import { DrizzleSecrets } from '@secrets/infrastructure/persistence/drizzle/repositories/secrets.repository';
@@ -111,6 +118,7 @@ import { X25519SecretSealing } from '@secrets/infrastructure/sealing/secret-seal
 import { EncryptedSecretStore } from '@secrets/infrastructure/store/encrypted-secret.store';
 import { secretsSubscribers } from '@secrets/presentation/events/secrets.subscribers';
 import { SECRETS_API_CONVENTIONS } from '@secrets/presentation/http/api-conventions';
+import { ModelKeyController } from '@secrets/presentation/http/controllers/model-key.controller';
 import { SecretResourceController } from '@secrets/presentation/http/controllers/secret-resource.controller';
 import { WorkspaceSecretController } from '@secrets/presentation/http/controllers/workspace-secret.controller';
 import { PurgeRunGrantsWorker } from '@secrets/presentation/workers/purge-run-grants.worker';
@@ -143,6 +151,7 @@ const SECRETS_DEPENDENTS = Symbol('SECRETS_DEPENDENTS');
 export const SECRETS_CONTROLLERS: readonly Type[] = [
   SecretResourceController,
   WorkspaceSecretController,
+  ModelKeyController,
 ];
 
 const keyManagementFor = (env: Env): KeyManagement =>
@@ -201,6 +210,17 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
     useFactory: (secrets: SecretResourcesPort) => new SecretReadiness(secrets),
   },
   { provide: SECRET_DEFINITIONS, useClass: SecretDefinitions },
+  {
+    provide: MODEL_KEYS,
+    inject: [SECRETS],
+    useFactory: (secrets: SecretRepository) => new ModelKeys(secrets),
+  },
+  {
+    provide: MODEL_KEY_CHECKS,
+    inject: [OutboundGuard, LOGGER],
+    useFactory: (guard: OutboundGuard, logger: LoggerPort) =>
+      new HttpModelKeyChecks(guard.fetch, logger),
+  },
 
   {
     provide: KEY_MANAGEMENT,
@@ -367,6 +387,14 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(SetSecretValueCommand, SetSecretValueHandler, [
     WORKSPACE_ACCESS,
     SECRETS,
+    CLOCK,
+    TRANSACTION,
+  ]),
+  ...bindCommandHandler(SetModelKeyCommand, SetModelKeyHandler, [
+    WORKSPACE_ACCESS,
+    SECRETS,
+    MODEL_KEY_CHECKS,
+    ID_GENERATOR,
     CLOCK,
     TRANSACTION,
   ]),

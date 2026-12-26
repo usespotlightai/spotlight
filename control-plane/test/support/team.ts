@@ -116,7 +116,9 @@ export const listSetUp = async (
 
   const list = welcomeTask({
     line,
-    noteBody: TaskNoteBody.of(listed({ platform: false, selfService: false })),
+    noteBody: TaskNoteBody.of(
+      listed({ platform: false, selfService: false }, { needsModelKey: false }),
+    ),
     owner: UserId.of(owner),
     now: NOW,
     newId: () => randomUUID(),
@@ -133,7 +135,9 @@ export const addedTask = async (
 ): Promise<Task> => {
   const task = welcomeTask({
     line: team.line,
-    noteBody: TaskNoteBody.of(listed({ platform: false, selfService: false })),
+    noteBody: TaskNoteBody.of(
+      listed({ platform: false, selfService: false }, { needsModelKey: false }),
+    ),
     owner: team.owner,
     now: NOW,
     newId: () => randomUUID(),

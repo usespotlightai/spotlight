@@ -9023,6 +9023,59 @@
         ]
       }
     },
+    "/workspaces/{slug}/model-key": {
+      "put": {
+        "operationId": "setWorkspaceModelKey",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme-inc",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetModelKeyRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Spotlight stores the key"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "You do not manage secrets, or the secret is not bound to the provider"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          },
+          "409": {
+            "description": "Terraform sets this secret, or it changed meanwhile"
+          },
+          "422": {
+            "description": "This is no key of either provider, or its provider refuses it"
+          },
+          "502": {
+            "description": "The provider did not answer. Nothing is stored"
+          }
+        },
+        "summary": "Check an Anthropic or OpenAI API key with its provider, and store it as the workspace secret that the harnesses read",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
     "/hosts/{hostId}": {
       "put": {
         "operationId": "hostHeartbeat",
@@ -34983,6 +35036,20 @@
           "value"
         ]
       },
+      "SetModelKeyRequestDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "sk-ant-api03-…",
+            "description": "An Anthropic or OpenAI API key. Spotlight checks it with its provider, encrypts it and never returns it",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
       "HostSandboxRequestDto": {
         "type": "object",
         "properties": {
@@ -42548,6 +42615,7 @@
             "enum": [
               "github",
               "harness",
+              "model-key",
               "configuration"
             ],
             "example": "github"

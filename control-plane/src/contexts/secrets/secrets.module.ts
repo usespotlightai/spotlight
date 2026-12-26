@@ -7,6 +7,7 @@ import { DEFINED_SECRETS } from '@secrets/application/ports/defined-secrets.port
 import { EGRESS_RUNNERS } from '@secrets/application/ports/egress-runners.port';
 import { HARNESS_KEYS } from '@secrets/application/ports/harness-keys.port';
 import { HOST_SECRET_FETCHES } from '@secrets/application/ports/host-secret-fetches.port';
+import { MODEL_KEYS } from '@secrets/application/ports/model-keys.port';
 import { RUN_GRANTS } from '@secrets/application/ports/run-grants.port';
 import { RUN_SECRET_FETCHES } from '@secrets/application/ports/run-secret-fetches.port';
 import { SANDBOX_ENV_REVEALS } from '@secrets/application/ports/sandbox-env-reveals.port';
@@ -32,6 +33,7 @@ import {
     EGRESS_RUNNERS,
     HARNESS_KEYS,
     HOST_SECRET_FETCHES,
+    MODEL_KEYS,
     RUN_GRANTS,
     RUN_SECRET_FETCHES,
     SANDBOX_ENV_REVEALS,

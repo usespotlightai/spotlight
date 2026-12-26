@@ -1,8 +1,8 @@
 import type { SetupStepDto } from '@work/application/dto/onboarding.dto';
 import {
-  SETUP_STEPS,
   type SetupState,
   type SetupStepKey,
+  stepsFor,
   TAKEN,
 } from '@work/domain/services/setup-list';
 
@@ -28,6 +28,11 @@ const WORDING: Record<SetupStepKey, Wording> = {
     title: 'Connect a host',
     description:
       'On the Runners page, connect a computer that runs agents with a harness such as Claude Code. A line’s tasks run on it once the line has a repository, which the next step adds.',
+  },
+  'model-key': {
+    title: 'Add a model key',
+    description:
+      'Claude Code, the default, needs an Anthropic key, and Codex an OpenAI key.',
   },
   configuration: {
     title: 'Set up configuration as code',
@@ -61,18 +66,23 @@ const wordingOf = (key: SetupStepKey, runners: SetupRunners): Wording => {
   return runners.platform ? PLATFORM_RUNNERS : WORDING[key];
 };
 
-export const listed = (runners: SetupRunners): string =>
-  SETUP_STEPS.map((key, index) => {
-    const { title, description } = wordingOf(key, runners);
+export const listed = (
+  runners: SetupRunners,
+  needs: Pick<SetupState, 'needsModelKey'>,
+): string =>
+  stepsFor(needs)
+    .map((key, index) => {
+      const { title, description } = wordingOf(key, runners);
 
-    return `${index + 1}. ${title}. ${description}`;
-  }).join('\n');
+      return `${index + 1}. ${title}. ${description}`;
+    })
+    .join('\n');
 
 export const shownFor = (
   state: SetupState,
   runners: SetupRunners,
 ): readonly SetupStepDto[] =>
-  SETUP_STEPS.map((key) => ({
+  stepsFor(state).map((key) => ({
     key,
     ...wordingOf(key, runners),
     done: TAKEN[key](state),

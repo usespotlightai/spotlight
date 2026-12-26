@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
+import { ModelKeyForm } from '@/components/features/onboarding/ModelKeyForm';
 import { RunnerChoice } from '@/components/features/onboarding/RunnerChoice';
 import {
   SetupAbout,
@@ -15,11 +16,13 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
+import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { usePlatformPool } from '@/hooks/usePlatformPool';
 import type { SetupStepResponseDto } from '@/lib/api/types.gen';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import { isAdmin } from '@/lib/role';
 import { runnersPath } from '@/lib/runner';
 import { cn } from '@/lib/utils';
 
@@ -128,6 +131,10 @@ function Step({ step, action, disabled }: StepProps) {
   );
 }
 
+// The steps that a person can still take once the task is resolved. The workspace can turn the platform pool on later, and then it needs a key.
+const staysOpen = (step: SetupStepResponseDto): boolean =>
+  step.key === 'configuration' || (step.key === 'model-key' && !step.done);
+
 export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
   const { slug } = useParams();
   const query = useOnboarding(teamId);
@@ -135,6 +142,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
   const github = useGitHub(slug);
   const pages = useCustomSettingsPages();
   const platformPool = usePlatformPool(slug);
+  const { data: workspace } = useWorkspace(slug);
 
   if (nonEmpty(slug) && (loading(query) || loading(github) || loading(pages))) {
     return <SetupStepsSkeleton about={about} />;
@@ -174,6 +182,13 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
       return <SetupSkillCommand origin={window.location.origin} />;
     }
 
+    if (step.key === 'model-key') {
+      // A member can do nothing about a key that is there already.
+      return step.done && !(workspace && isAdmin(workspace.role)) ? null : (
+        <ModelKeyForm slug={slug} />
+      );
+    }
+
     if (platformPool) {
       return <RunnerChoice slug={slug} platformPool={platformPool} />;
     }
@@ -197,7 +212,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
             key={step.key}
             step={step}
             action={goAndDoIt(step)}
-            disabled={resolved && step.key !== 'configuration'}
+            disabled={resolved && !staysOpen(step)}
           />
         ))}
       </ul>

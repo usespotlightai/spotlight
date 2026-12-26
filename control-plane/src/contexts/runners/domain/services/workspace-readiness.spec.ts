@@ -236,4 +236,37 @@ describe('WorkspaceReadiness', () => {
       ),
     ).toBeNull();
   });
+
+  it.each([
+    ['the pool may take secrets', {}, {}, true],
+    ['the operator allows it no secrets', { allows: {} }, {}, false],
+    ['the pool is off', { disabled: true }, {}, false],
+    ['the pool has no egress', { egress: null }, {}, false],
+    ['no provisioner is set', {}, { poolSet: false }, false],
+    ['no platform egress is set', {}, { egressSet: false }, false],
+  ])(
+    'says whether the platform pool gives runs their secrets when %s',
+    (_when, pool, platform, injects) => {
+      expect(
+        WorkspaceReadiness.platformPoolInjectsSecrets({
+          pools: [
+            aPlatformPool({
+              allows: { allowsSecrets: true },
+              egress: EgressReference.platform(),
+              ...pool,
+            }),
+          ],
+          platform: { ...facts().platform, ...platform },
+        }),
+      ).toBe(injects);
+    },
+  );
+
+  it('does not count a pool or a host of the workspace as the platform pool', () => {
+    expect(
+      WorkspaceReadiness.platformPoolInjectsSecrets(
+        facts({ pools: [aPullPool(), aPushPool()], hosts: [aHost()] }),
+      ),
+    ).toBe(false);
+  });
 });

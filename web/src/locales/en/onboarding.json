@@ -31,5 +31,12 @@
     "on": "On",
     "turnOn": "Turn on",
     "turnOnNamed": "Turn on {{name}}"
+  },
+  "modelKeyForm": {
+    "askAdmin": "Ask an owner or admin to add the key.",
+    "hint": "Create a key at <anthropic>Anthropic</anthropic> or <openai>OpenAI</openai>.",
+    "label": "API key",
+    "pending": "Checking…",
+    "save": "Save key"
   }
 }

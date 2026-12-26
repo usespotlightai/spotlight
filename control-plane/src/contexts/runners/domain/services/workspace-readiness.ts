@@ -74,4 +74,18 @@ export const WorkspaceReadiness = {
       !(pool ? pool.isDisabled : facts.platform.poolStartsDisabled)
     );
   },
+
+  // The platform pool starts runners for the workspace, and egress injects the secrets of a run for them.
+  platformPoolInjectsSecrets(
+    facts: Pick<WorkspaceRunnerFacts, 'pools' | 'platform'>,
+  ): boolean {
+    return facts.pools.some(
+      (pool) =>
+        pool.isPlatform &&
+        pool.injectsSecrets({
+          platformPoolSet: facts.platform.poolSet,
+          platformEgressSet: facts.platform.egressSet,
+        }),
+    );
+  },
 };

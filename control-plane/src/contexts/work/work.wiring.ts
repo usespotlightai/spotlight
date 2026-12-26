@@ -180,6 +180,10 @@ import {
   type BoundSecretsPort,
 } from '@secrets/application/ports/bound-secrets.port';
 import {
+  MODEL_KEYS,
+  type ModelKeysPort,
+} from '@secrets/application/ports/model-keys.port';
+import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
@@ -1610,12 +1614,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: SetupStatus,
-    inject: [WORKSPACE_CONNECTIONS, RUNNER_READINESS, CONFIGURATION_AS_CODE],
+    inject: [
+      WORKSPACE_CONNECTIONS,
+      RUNNER_READINESS,
+      MODEL_KEYS,
+      CONFIGURATION_AS_CODE,
+    ],
     useFactory: (
       connections: WorkspaceConnectionsPort,
       runners: RunnerReadinessPort,
+      modelKeys: ModelKeysPort,
       configuration: ConfigurationAsCodePort,
-    ) => new SetupStatus(connections, runners, configuration),
+    ) => new SetupStatus(connections, runners, modelKeys, configuration),
   },
 
   {
