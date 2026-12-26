@@ -379,7 +379,7 @@ export class StationChangeTests {
       return (
         this.earlierAsk(active, request, checked.ask) ??
         (request.pattern
-          ? this.refused('search-running')
+          ? this.refused('search-running', { needsOwnSearch: true })
           : this.asked(active, request, checked.ask, policy))
       );
     }
@@ -389,7 +389,7 @@ export class StationChangeTests {
     return (
       (await this.earlierAnswer(active, request, proposal)) ??
       (request.pattern
-        ? this.refused('search-running')
+        ? this.refused('search-running', { needsOwnSearch: true })
         : this.joined(active, request, proposal, policy))
     );
   }
@@ -518,6 +518,13 @@ export class StationChangeTests {
         if (active) {
           return this.joinedOrEarlier(active, request, station, policy);
         }
+
+        // It ended by itself or a person stopped it, so what it left behind is checked as for any new search.
+        const latest = await this.configs.live(request.lineId, stationId);
+
+        return latest?.search?.enabled === true
+          ? this.started(request, live, station, opening)
+          : this.refused(latest ? 'search-off' : 'not-replayable');
       }
     }
 

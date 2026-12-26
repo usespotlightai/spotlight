@@ -472,6 +472,8 @@ describe('StationChangeTests', () => {
       expect(await asked({ pattern: other })).toMatchObject({
         outcome: 'refused',
         code: 'search-running',
+        reason:
+          'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.',
       });
     }
 
@@ -542,6 +544,36 @@ describe('StationChangeTests', () => {
     expect(schedule.pendingSteps).toEqual([]);
     expect(schedule.requests?.counted).toHaveLength(1);
   });
+
+  it.each([
+    ['a change', {}],
+    ['an ask', { mode: 'search' as const, fields: {} }],
+  ])(
+    'does not say that %s joined when the search it joined a moment ago was stopped since',
+    async (kind, over) => {
+      await asked({ mode: 'search', name: 'first' });
+
+      if (kind === 'an ask') {
+        unchanged();
+      }
+
+      const { locked } = memory.searchRepository;
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          expect(await asked(over)).toMatchObject({ outcome: 'joined' });
+          await memory.searchRepository.save(
+            present(await locked(id)).stop(NOW, BY),
+          );
+
+          return locked(id);
+        },
+      });
+
+      expect(await asked(over)).toMatchObject({ code: 'search-running' });
+    },
+  );
 
   describe('when a search that is not saved yet took the last of it', () => {
     // The search of the first request shows only once the second one waited.
@@ -1823,6 +1855,98 @@ describe('StationChangeTests', () => {
       expect(answers[0]).toMatchObject({ outcome: 'started', mode: 'test' });
       expect(answers[1]).toEqual(answers[0]);
       expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+    });
+
+    describe('that ends just before it would give way', () => {
+      const endsAs = async (ends: () => Promise<void> | void) => {
+        await memory.searchRepository.add(scheduled(true));
+
+        const { locked } = memory.searchRepository;
+
+        Object.assign(memory.searchRepository, {
+          locked: async (id: SearchId) => {
+            Object.assign(memory.searchRepository, { locked });
+            await ends();
+
+            return locked(id);
+          },
+        });
+        unchanged();
+
+        return asked(canaryAsk);
+      };
+      const withResult = () => {
+        memory.searches.set(
+          'search_scheduled',
+          finished('search_scheduled', 0),
+        );
+      };
+      const stoppedByPerson = async () => {
+        const search = present(
+          await memory.searchRepository.find(SearchId.of('search_scheduled')),
+        );
+
+        await memory.searchRepository.save(search.stop(NOW, BY));
+      };
+
+      it('starts the pattern’s search when a person stopped it', async () => {
+        expect(await endsAs(stoppedByPerson)).toMatchObject({
+          outcome: 'started',
+        });
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+      });
+
+      it('starts none while its result is pending', async () => {
+        expect(await endsAs(withResult)).toMatchObject({
+          code: 'result-pending',
+        });
+        expect(searches()).toHaveLength(1);
+      });
+
+      it('starts none while the config pull request of its result is open', async () => {
+        const opened = async () => {
+          await stoppedByPerson();
+          await pullRequests.add(
+            ConfigPullRequest.pick({
+              id: ConfigPullRequestId.of('pull_1'),
+              searchId: SearchId.of('search_scheduled'),
+              candidateId: CandidateId.of('candidate_one'),
+              station: STATION,
+              stationKey: 'build',
+              candidateName: CandidateName.rehydrate('one'),
+              lineKey: 'delivery',
+              source: {
+                repository: Repository.of('acme/platform'),
+                path: 'teams/core/delivery.tf',
+              },
+              at: NOW,
+              by: BY,
+            }),
+          );
+        };
+
+        expect(await endsAs(opened)).toMatchObject({
+          code: 'pull-request-open',
+        });
+        expect(searches()).toHaveLength(1);
+      });
+
+      it('starts none once search was turned off meanwhile', async () => {
+        const turnedOff = async () => {
+          await stoppedByPerson();
+
+          const live = suppliers.configs.live.bind(suppliers.configs);
+
+          suppliers.configs.live = async (...of) => {
+            const config = await live(...of);
+
+            return config && { ...config, search: null };
+          };
+        };
+
+        expect(await endsAs(turnedOff)).toMatchObject({ code: 'search-off' });
+        expect(searches()).toHaveLength(1);
+      });
     });
 
     it('stays when the pattern’s search would be refused for its readiness, which is checked before the scheduled search gives way', async () => {
