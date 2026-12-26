@@ -204,6 +204,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         followingSearches: async (_since, workspaceId) =>
           patterns.filter((each) => each.workspaceId.equals(workspaceId)),
+        lock: async () => {},
         save: async (pattern) => {
           saved.push(pattern);
         },
@@ -276,6 +277,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [changed, ended],
+        lock: async () => {},
         save: async (pattern) => {
           if (pattern.id.equals(changed.id)) {
             throw new PatternVersionConflictError();
@@ -490,6 +492,7 @@ describe('following maintenance through', () => {
     const saved: Pattern[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
+        lock: async () => {},
         followingSearches: async () => [ended],
         save: async (pattern) => {
           saved.push(pattern);
@@ -935,7 +938,7 @@ describe('following maintenance through', () => {
   const BECAUSE = 'It hides slow tests instead of fixing them.';
 
   const followingReverts = (
-    fixing: Pattern,
+    read: Pattern,
     corrections: readonly Correction[],
     saved: Pattern[],
     pullRequests: readonly {
@@ -947,8 +950,12 @@ describe('following maintenance through', () => {
     now: () => Date = () => FIXED_AT,
     // When a run that still used the config from before the fix began.
     unmovedAt: readonly Date[] = [],
-  ) =>
-    new FollowThrough(
+    // What another writer saves while this one waits for its lock.
+    meanwhile: (pattern: Pattern) => Pattern = (pattern) => pattern,
+  ) => {
+    let fixing = read;
+
+    return new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
         resolvedBySearch: async () => [],
@@ -963,7 +970,9 @@ describe('following maintenance through', () => {
           fixing.fixedIn?.equals(taskId) ? fixing : null,
         revertedIn: async () => (fixing.fixRevert === null ? [] : [fixing]),
         allClosedIn: async () => [],
-        lock: async () => {},
+        lock: async () => {
+          fixing = meanwhile(fixing);
+        },
         allFixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? [fixing] : [],
         save: async (pattern) => {
@@ -1024,6 +1033,7 @@ describe('following maintenance through', () => {
       entriesApart(now).apart,
       partial<PullRequestMergesPort>({ mergedAt: async () => madeAt }),
     );
+  };
 
   it('sends a pattern back to the team, with the reason, once a person reverts the merged fix of its task', async () => {
     const saved: Pattern[] = [];
@@ -1200,6 +1210,44 @@ describe('following maintenance through', () => {
       expect(pattern.fixedIn).toEqual(TaskId.of('fix_pattern_old'));
       expect(pattern.fixingSince).toEqual(LANDED_AT);
     }
+  });
+
+  it('reads the files again when the fix was reverted after it read them, as those were not of the fix that landed again', async () => {
+    const saved: Pattern[] = [];
+    let isReverted = false;
+    const following = followingReverts(
+      aFixingPattern('pattern_old', FIXED_AT),
+      [],
+      saved,
+      LANDED_AGAIN,
+      async () => ['line/prompt.md'],
+      undefined,
+      undefined,
+      undefined,
+      (pattern) => {
+        const next = isReverted ? pattern : sentBack();
+        isReverted = true;
+        return next;
+      },
+    );
+    const landed = {
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: 'https://github.com/acme/api/pull/170',
+      merged: true,
+      closedAt: LANDED_AT,
+      recordedAt: LANDED_AT,
+    };
+
+    await expect(following.closed(landed)).rejects.toBeInstanceOf(
+      PatternVersionConflictError,
+    );
+    expect(saved).toEqual([]);
+
+    await following.closed(landed);
+
+    expect(
+      saved.map(({ state, configFix }) => [state, configFix?.files]),
+    ).toEqual([['fixing', ['line/prompt.md']]]);
   });
 
   it('leaves to the team, on its sweep, a pattern sent back before Spotlight kept when its fix was reverted, and takes it back at a merge it hears of', async () => {
@@ -2321,6 +2369,7 @@ describe('following maintenance through', () => {
           filedToTasks: async () => [],
           waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
+          lock: async () => {},
           followingSearches: async () => [...input.patterns],
           resolvedBySearch: async () =>
             input.patterns.filter((each) => each.state === 'resolved'),
@@ -4086,10 +4135,15 @@ describe('following one station search asked for linked patterns (R9)', () => {
   ) => {
     const saved: Pattern[] = [];
     const asked: string[] = [];
+    const steps: string[] = [];
     const service = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [...patterns],
+        lock: async (ids) => {
+          steps.push(`locks ${ids.map((each) => each.value).join(', ')}`);
+        },
         save: async (pattern) => {
+          steps.push(`saves ${pattern.id.value}`);
           saved.push(pattern);
         },
       }),
@@ -4118,11 +4172,11 @@ describe('following one station search asked for linked patterns (R9)', () => {
       partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
-    return { service, saved, asked };
+    return { service, saved, asked, steps };
   };
 
   it('settles the pattern that asked for the search before the one that went to it, whatever the order read', async () => {
-    const { service, saved } = following([...linkedSearch()].reverse(), {
+    const { service, steps } = following([...linkedSearch()].reverse(), {
       state: 'ended',
       reason: ENDED,
       waitsFor: 'team',
@@ -4132,9 +4186,11 @@ describe('following one station search asked for linked patterns (R9)', () => {
 
     await service.searchSettled(WorkspaceId.of('ws_1'));
 
-    expect(saved.map((each) => each.id.value)).toEqual([
-      'pattern_loop',
-      'pattern_failing',
+    // Locked together before the first is saved, so that no sorting of the line waits for one while it holds the other.
+    expect(steps).toEqual([
+      'locks pattern_loop, pattern_failing',
+      'saves pattern_loop',
+      'saves pattern_failing',
     ]);
   });
 

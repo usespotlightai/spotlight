@@ -84,6 +84,7 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import {
   MAX_JOB_ATTEMPTS,
@@ -1389,6 +1390,7 @@ describe('maintenance from corrections', () => {
           a.id.value < b.id.value ? 1 : -1,
         ),
       );
+    const added = CorrectionId.of(randomUUID());
     const waits = gate();
     let isLocked = false;
     // As a sorting does, which locks the patterns of the line by their ids.
@@ -1399,6 +1401,17 @@ describe('maintenance from corrections', () => {
         isLocked = true;
         await waits.opened;
         await patterns.lock([high]);
+        const sorted = present(await patterns.find(low));
+        await patterns.save(
+          sorted.joined(
+            {
+              ...present(sorted.members[0]),
+              correctionId: added,
+              at: new Date(),
+            },
+            true,
+          ),
+        );
       });
 
     try {
@@ -1417,6 +1430,7 @@ describe('maintenance from corrections', () => {
     expect(
       (await patterns.allFixedIn(fixTask)).map((each) => each.state),
     ).toEqual(['fixing', 'fixing']);
+    expect((await patterns.find(low))?.has(added)).toBe(true);
   });
 
   it('settles a failed session at the cost it reported', async () => {

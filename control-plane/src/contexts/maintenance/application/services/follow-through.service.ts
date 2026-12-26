@@ -202,13 +202,20 @@ export class FollowThrough implements PendingJobsPort {
 
     await this.recording.decided(taskId);
 
-    await this.changedWithReverted(input.workspaceId, fix, (pattern, now) =>
-      landing(
-        pattern.followed(pullRequests, now, configFiles ?? []),
-        now,
-        configFiles,
-      ),
-    );
+    await this.changedWithReverted(input.workspaceId, fix, (pattern, now) => {
+      const followed = pattern.followed(pullRequests, now, configFiles ?? []);
+      const landed = landing(followed, now, configFiles);
+
+      // Its fix was reverted since the files were read, so they were not read for this. The outbox delivers the event again.
+      if (
+        landed !== followed &&
+        !reverted.some((each) => each.id.equals(pattern.id))
+      ) {
+        throw new PatternVersionConflictError();
+      }
+
+      return landed;
+    });
   }
 
   // A person reverted a merged pull request: when it is the fix of a pattern's task, the fix failed, unless the task landed one again since.
@@ -305,14 +312,23 @@ export class FollowThrough implements PendingJobsPort {
   // A search of the workspace came to its result, or the config pull request of one merged, closed or was undone: each pattern that went to one follows it.
   // A pattern a person changed meanwhile is left to them; the others still follow.
   async searchSettled(workspaceId: WorkspaceId): Promise<void> {
+    const changed: Pattern[] = [];
+
     for (const pattern of searchAskersFirst(
       await this.patterns.followingSearches(this.followedSince(), workspaceId),
     )) {
       const followed = await this.searchFollowed(pattern);
 
       if (followed !== pattern) {
-        await this.unlessChanged(followed, () => this.patterns.save(followed));
+        changed.push(followed);
       }
+    }
+
+    // Saved in the transaction of the event, so locked in one order first, as eachChanged does.
+    await this.patterns.lock(changed.map((each) => each.id));
+
+    for (const followed of changed) {
+      await this.unlessChanged(followed, () => this.patterns.save(followed));
     }
   }
 
