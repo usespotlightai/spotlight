@@ -17,7 +17,6 @@ import type {
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -546,7 +545,7 @@ const walked = async ({
   const subscribers = maintenanceSubscribers(
     recording,
     grouped,
-    partial<FollowThrough>({ taskDismissed: async () => {} }),
+    partial({}),
     partial({}),
     partial({}),
     partial({}),
