@@ -202,6 +202,12 @@ const askToSuspendMaya = async () => {
   await userEvent.click(
     await screen.findByRole('menuitem', { name: 'Suspend' }),
   );
+  // A menu that closes gives the focus back, and could take it from the dialog.
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('menu', { hidden: true }),
+    ).not.toBeInTheDocument(),
+  );
   return within(await screen.findByRole('dialog'));
 };
 
