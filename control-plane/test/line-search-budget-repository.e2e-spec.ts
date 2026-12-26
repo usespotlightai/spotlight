@@ -22,7 +22,7 @@ const NOTHING = {
   judged: new Map<string, Money>(),
   canaryExtra: usd(0),
   judgeProposals: usd(0),
-  calibrationJudging: usd(0),
+  replayJudging: usd(0),
   secondJudgings: usd(0),
 };
 

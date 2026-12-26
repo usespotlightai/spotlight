@@ -25961,7 +25961,7 @@
             }
           },
           "409": {
-            "description": "The station has no held judge proposal, or has an open config pull request",
+            "description": "The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26769,7 +26769,7 @@
             }
           },
           "400": {
-            "description": "The reply is not words or null, or it is too long"
+            "description": "The reply is not words or null, it is too long, or the question it names is not words"
           },
           "401": {
             "description": "No valid session"
@@ -26781,7 +26781,7 @@
             "description": "No such change stack or question for this caller"
           },
           "409": {
-            "description": "The caller already answered it"
+            "description": "The caller already answered it, or the stack asks another question in its place since the caller read it"
           }
         },
         "summary": "Answer a question about a layer of a change stack. The reply comes back with the expected answer and a pending grade; a session grades it against the expected answer shortly after",
@@ -43900,6 +43900,44 @@
           "addressed"
         ]
       },
+      "PatternFixLandedAgainResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/170",
+            "description": "The pull request of the same task that landed a fix again"
+          },
+          "number": {
+            "type": "number",
+            "nullable": true,
+            "example": 170
+          },
+          "revertedBy": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/162",
+            "description": "The pull request that reverted the fix before it"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why, as the description of the revert says, when it says more than what it reverts"
+          },
+          "reverted": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/api/pull/155",
+            "description": "The merged pull request of the fix that was reverted, when Spotlight knows it"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "number",
+          "revertedBy",
+          "reason",
+          "reverted"
+        ]
+      },
       "CorrectionSource": {
         "type": "string",
         "enum": [
@@ -44027,6 +44065,16 @@
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
+          "fixLandedAgain": {
+            "nullable": true,
+            "description": "How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixLandedAgainResponseDto"
+              }
+            ]
+          },
           "corrections": {
             "type": "array",
             "items": {
@@ -44038,6 +44086,7 @@
           "source",
           "pattern",
           "filingBlock",
+          "fixLandedAgain",
           "corrections"
         ]
       },
@@ -44738,12 +44787,23 @@
             "nullable": true,
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          },
+          "fixLandedAgain": {
+            "nullable": true,
+            "description": "How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixLandedAgainResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "source",
           "pattern",
-          "filingBlock"
+          "filingBlock",
+          "fixLandedAgain"
         ]
       },
       "StationDelivers": {
@@ -46075,6 +46135,20 @@
             "nullable": true,
             "example": null
           },
+          "ending": {
+            "type": "string",
+            "enum": [
+              "merged",
+              "removed_by_team",
+              "changed_by_team",
+              "dismissed",
+              "closed",
+              null
+            ],
+            "nullable": true,
+            "example": null,
+            "description": "Why it is settled, null while it is not. merged: its pull request merged; removed_by_team: the team removed the memory it forgets first; changed_by_team: the team changed that memory first, so it was left as it is; dismissed: a person dismissed it in Spotlight; closed: its pull request closed without merging"
+          },
           "harness": {
             "type": "string",
             "nullable": true,
@@ -46106,6 +46180,7 @@
           "acceptedBy",
           "closedBy",
           "settledAt",
+          "ending",
           "harness",
           "steps",
           "notes"
@@ -54883,6 +54958,15 @@
           "unstable": {
             "type": "boolean",
             "description": "It agreed with itself less than 0.8 of the time, so its verdicts are partly chance"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it"
+          },
+          "unstableBelow": {
+            "type": "number",
+            "example": 0.8,
+            "description": "The least agreement that is not unstable"
           }
         },
         "required": [
@@ -54891,7 +54975,9 @@
           "agreed",
           "pending",
           "agreement",
-          "unstable"
+          "unstable",
+          "unread",
+          "unstableBelow"
         ]
       },
       "FlakyCheckResponseDto": {
@@ -57186,6 +57272,11 @@
                 "$ref": "#/components/schemas/JudgeDraftResponseDto"
               }
             ]
+          },
+          "pendingJudgings": {
+            "type": "number",
+            "description": "On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason",
+            "example": 0
           }
         },
         "required": [
@@ -57195,7 +57286,8 @@
           "blocking",
           "severity",
           "retryCeiling",
-          "draft"
+          "draft",
+          "pendingJudgings"
         ]
       },
       "SentBackLackResponseDto": {
@@ -59132,6 +59224,11 @@
             "nullable": true,
             "example": "It sends no invitation.",
             "description": "The answer in the reviewer’s own words; null to say they do not know"
+          },
+          "asked": {
+            "type": "string",
+            "example": "What does the API send for an expired invitation?",
+            "description": "The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept"
           }
         },
         "required": [

@@ -23,6 +23,7 @@ const summary = (
   deletions: 3,
   changedFiles: 2,
   updatedAt: new Date('2026-11-21T10:00:00.000Z'),
+  mergedAt: new Date('2026-11-21T10:00:00.000Z'),
   checks: null,
 });
 

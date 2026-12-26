@@ -604,6 +604,7 @@ describe('a station’s replay calibration', () => {
         severity: 'info',
         retryCeiling: null,
         draft: null,
+        pendingJudgings: 0,
       });
     } finally {
       await db
@@ -946,6 +947,30 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
       expect(failed).toMatchObject({
         state: 'failed',
         errorCode: 'repository-unreachable',
+      });
+      expect(
+        await eventually(async () => {
+          const [notice] = await db
+            .select()
+            .from(schema.notice)
+            .where(
+              eq(
+                schema.notice.subject,
+                `station-search ${BUILD} ceiling raise failed ${proposed.pullRequestId}`,
+              ),
+            );
+
+          return notice;
+        }, 20_000),
+      ).toMatchObject({
+        headline:
+          'Spotlight could not open the pull request to raise the replay check ceiling.',
+        points: [
+          expect.stringMatching(
+            /^Reason: Workspace is not connected to GitHub\./,
+          ),
+          'Propose it again on the page of the station, or raise the ceiling in Terraform.',
+        ],
       });
       expect(await plan()).toMatchObject({
         raise: {

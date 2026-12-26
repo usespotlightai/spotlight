@@ -1292,11 +1292,11 @@ describe('scoring a replayed task', () => {
         reasons: [],
         guidance: null,
       });
-    const judgedWith = async (claimMarks: ClaimMarks) => {
+    const judgedWith = async (claimMarks: ClaimMarks, set = aSet(1)) => {
       await memory.candidateRepository.add(
         candidateOf('searched', JUDGED, JUDGE),
       );
-      await memory.setRepository.add(aSet(1));
+      await memory.setRepository.add(set);
       await memory.replayRepository.add(
         aReplay({
           count: 1,
@@ -1333,6 +1333,62 @@ describe('scoring a replayed task', () => {
       await judging().changeJudged(3, RunId.of('replay_run_0'), marked(false));
       expect(entry()?.claimMarking).toBe(false);
       expect(entry()?.claimShown).toBe(true);
+    });
+
+    it('waits for the mark of a run whose judging failed, and reads the run on it', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const run = RunId.of('replay_run_0');
+
+      await judging().changeJudgingFailed(1, run, 'ungrounded');
+      expect(entry()?.claimMarking).toBe(true);
+      await judging().changeJudged(3, run, marked(false));
+
+      expect(entry()?.claimMarking).toBe(false);
+      expect(entry()?.succeeded).toBeNull();
+      expect(entry()?.claimShown).toBe(true);
+    });
+
+    it('waits for no mark of a run the judge is asked nothing about', async () => {
+      expect(await judgedWith(ONE_CLAIM_MARK, aSet(0))).toEqual([]);
+      expect(entry()?.claimMarking).toBe(false);
+      expect(entry()?.claimShown).toBeNull();
+      expect(entry()?.judging?.unjudged).toBe('no-reference');
+    });
+
+    it('still waits for the judge when the request is heard again after the candidate is gone', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const wanted = present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      );
+
+      memory.candidates.clear();
+      await requestingJudging().requested(wanted);
+      expect(entry()?.judging?.pending).toBe(true);
+      expect(entry()?.claimMarking).toBe(true);
+    });
+
+    it('waits for no judging that its ceiling stopped before a session was asked for, once the candidate is gone', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const wanted = present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      );
+
+      for (const [key, each] of changeJudgings.stored) {
+        changeJudgings.stored.set(key, each.stoppedAtCeiling(NOW));
+      }
+      memory.candidates.clear();
+      await requestingJudging().requested(wanted);
+      expect(entry()?.judging?.pending).toBe(false);
+      expect(entry()?.claimMarking).toBe(false);
     });
 
     it('has the judge mark it twice on a search that asked two before R11-P1-78, and reads the run once both marks are in', async () => {
@@ -1469,7 +1525,7 @@ describe('scoring a replayed task', () => {
     return () => saves;
   };
 
-  it('records a change review on top of a verdict another delivery saved first, and reads the run’s stacks once', async () => {
+  it('records a change review on top of a verdict another delivery saved first, and reads the run’s stacks again with it', async () => {
     const run = await started();
     await completed(run);
     changes.stacks.set(run, [checkFailed()]);
@@ -1486,9 +1542,24 @@ describe('scoring a replayed task', () => {
     await reviewing().reviewed(run);
 
     expect(saves()).toBe(2);
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(entry()?.checks?.failedAt).toEqual(['the whole change']);
     expect(entry()?.verdict?.reference).toBe(true);
+  });
+
+  it('never puts a check back to running that ended while another delivery saved first', async () => {
+    const run = await started();
+    await completed(run);
+    await judging().judged(RunId.of(run), dropsAJob());
+    changes.stacks.set(run, [{ ...checkFailed(), state: 'checking' }]);
+    conflictingOnce(async () => {
+      changes.stacks.set(run, [checkFailed()]);
+      await reviewing().reviewed(run);
+    });
+
+    await reviewing().reviewed(run);
+
+    expect(entry()?.checks?.state).toBe('failed');
   });
 
   it('records the judge’s verdict on top of a change review another delivery saved first', async () => {
@@ -1654,6 +1725,7 @@ describe('probing a set', () => {
 
   const rejudging = () =>
     new RequestReplayRejudging(
+      memory.replayRepository,
       changeJudgingRequestsFor(changeJudgings),
       new RecordReplayVerdict(memory.replayRepository, TRANSACTION, CLOCK),
     );
@@ -1694,8 +1766,13 @@ describe('probing a set', () => {
     expect(
       [...changeJudgings.stored.values()]
         .filter((each) => each.attempt === 2)
-        .map((each) => each.runId.value),
-    ).toEqual(['calibration_run_0', 'calibration_run_1']);
+        .map((each) => [each.runId.value, each.judgedBy]),
+    ).toEqual(
+      ['calibration_run_0', 'calibration_run_1'].map((run) => [
+        run,
+        memory.replays.get('replay_calibration')?.judgedBy,
+      ]),
+    );
     expect(entries().map((each) => each.secondJudging?.pending)).toEqual([
       true,
       true,

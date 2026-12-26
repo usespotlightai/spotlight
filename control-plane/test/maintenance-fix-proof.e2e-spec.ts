@@ -138,6 +138,7 @@ const filedFix = async (): Promise<{
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'Make the slow fixtures fast',
+    finishedAt: null,
     pullRequests: [{ url: pullRequest, merged: false, closed: false }],
   });
 

@@ -10,6 +10,7 @@ import type {
   ReviewsToRereadRepository,
 } from '@maintenance/domain/repositories/reviews-to-reread.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -35,7 +36,10 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     private readonly reviews: ReviewsToRereadRepository,
     private readonly corrections: Pick<CorrectionRepository, 'save'>,
     private readonly patterns: Pick<PatternRepository, 'ofLineLocked' | 'save'>,
-    private readonly groupings: Pick<TaskGroupingRepository, 'ofTask' | 'save'>,
+    private readonly groupings: Pick<
+      TaskGroupingRepository,
+      'ofTaskLocked' | 'save'
+    >,
     private readonly work: Pick<WorkPort, 'ownWordsAt'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -160,8 +164,8 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     await this.reviews.reread(correction.id);
 
     if (regrouped) {
-      const grouping = await this.groupings.ofTask(correction.taskId);
-      const again = grouping?.decidedAgain();
+      const grouping = await this.groupings.ofTaskLocked(correction.taskId);
+      const again = grouping && afterOneMoreOpen(grouping);
 
       if (grouping && again && again !== grouping) {
         await this.groupings.save(again);

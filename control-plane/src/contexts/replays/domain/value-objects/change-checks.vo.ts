@@ -135,6 +135,10 @@ export class ChangeChecks {
     return this.state === 'generating' || this.state === 'checking';
   }
 
+  get conclusive(): boolean {
+    return this.state === 'passed' || this.state === 'failed';
+  }
+
   get generated(): boolean {
     return this.state !== 'generating';
   }

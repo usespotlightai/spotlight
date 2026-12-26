@@ -21,6 +21,7 @@ import {
   outsideCauseOfMessage,
   type RepositoriesAnswered,
 } from '@maintenance/domain/services/outside-cause';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -101,8 +102,21 @@ export class ReadOutsideCauses implements PendingJobsPort {
   readonly #stuck = new Map<string, { team: string; at: number }>();
 
   async processDue(): Promise<void> {
+    const pass = { after: this.#after };
+
+    // Kept once the pass ends or stops, so one that starts meanwhile misses nothing before the place this one reached.
+    try {
+      await this.readDue(pass);
+    } finally {
+      this.#after = pass.after;
+    }
+  }
+
+  private async readDue(pass: {
+    after: QueuedCorrection | null;
+  }): Promise<void> {
     const now = this.clock.now();
-    const due = await this.corrections.causeUnread(AT_ONCE, this.#after, now, {
+    const due = await this.corrections.causeUnread(AT_ONCE, pass.after, now, {
       corrections: this.#entries.resting(),
       workspaces: this.#workspaces.resting(),
     });
@@ -129,7 +143,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
         () => this.outcomeOf(each, now),
       );
 
-      this.#after = correction;
+      pass.after = correction;
       this.#seen.set(correction.teamId.value, correction.teamId);
 
       // GitHub may be slow to fail, and other jobs wait for this one: the pass goes on at the next call.
@@ -144,7 +158,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     if (due.length < AT_ONCE) {
-      this.#after = null;
+      pass.after = null;
       await this.unstuck(now);
     }
 
@@ -409,10 +423,13 @@ export class ReadOutsideCauses implements PendingJobsPort {
       return true;
     }
 
+    let changed = false;
+
     for (const pattern of holding) {
       const without = pattern.without(correction.id, now);
 
       if (without !== pattern) {
+        changed = true;
         await this.patterns.save(without);
       }
     }
@@ -420,12 +437,18 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const caused = correction.causedOutside(cause);
 
     if (caused !== correction) {
+      changed = true;
       await this.corrections.save(caused);
     }
     await this.corrections.causeRead([correction.id]);
 
-    const grouping = await this.groupings.ofTask(correction.taskId);
-    const again = grouping?.decidedAgain();
+    // Another reading was first, and has the task sorted again. Its grouping stays unlocked, or the sorting that is due would pass it over.
+    if (!changed) {
+      return false;
+    }
+
+    const grouping = await this.groupings.ofTaskLocked(correction.taskId);
+    const again = grouping && afterOneMoreOpen(grouping);
 
     if (grouping && again && again !== grouping) {
       await this.groupings.save(again);

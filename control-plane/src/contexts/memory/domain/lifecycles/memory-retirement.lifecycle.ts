@@ -19,6 +19,7 @@ export const MEMORY_RETIREMENT_LIFECYCLE = lifecycle(
       open: { from: ['proposed'], to: 'opened' },
       merge: { from: ['opened'], to: 'merged' },
       close: { from: ['proposed', 'opened'], to: 'closed' },
+      leave: { from: ['opened'], to: 'closed' },
     },
   },
   ({ event, from }) =>

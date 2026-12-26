@@ -21,6 +21,7 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -212,6 +213,32 @@ describe('ConfigPullRequest', () => {
       again.tried('GitHub is down', new Date(NOW.getTime() + BLOCKED_FOR_MS))
         .current,
     ).toBe('failed');
+  });
+
+  it('names what it kept, when it gives up on claims for the judge', () => {
+    const proposed = ConfigPullRequest.proposeJudge({
+      id: ConfigPullRequestId.of('pr_judge'),
+      proposalId: JudgeProposalId.of('proposal_1'),
+      station: STATION,
+      stationKey: 'build',
+      lineKey: 'delivery',
+      source: SOURCE,
+      at: NOW,
+      by: BY,
+    });
+    const missing = ConfigPullRequestReason.of({
+      code: 'file-missing',
+      message: 'gone',
+    });
+
+    expect(
+      proposed
+        .blocked(missing, NOW)
+        .blocked(missing, new Date(NOW.getTime() + BLOCKED_FOR_MS)).reason
+        ?.message,
+    ).toBe(
+      "Spotlight kept the judge's claims for 7 days, but could not write it onto the file in the repository. gone",
+    );
   });
 
   it('fails rather than keeps a pick stopped by anything but its file, or whose live config moved on, and says when it stops waiting', () => {

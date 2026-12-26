@@ -177,15 +177,6 @@ export class DrizzleMemoryRetirements implements MemoryRetirementRepository {
     );
   }
 
-  openedFor(setId: MemorySetId): Promise<readonly MemoryRetirement[]> {
-    return this.where(
-      and(
-        eq(memoryRetirement.setId, setId.value),
-        eq(memoryRetirement.state, 'opened'),
-      ),
-    );
-  }
-
   opened(): Promise<readonly MemoryRetirement[]> {
     return this.where(eq(memoryRetirement.state, 'opened'));
   }

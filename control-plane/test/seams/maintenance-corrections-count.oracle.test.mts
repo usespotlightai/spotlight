@@ -296,6 +296,7 @@ const walked = async ({
   });
   const groupings = partial<TaskGroupingRepository>({
     ofTask: async () => grouping,
+    ofTaskLocked: async () => grouping,
     add: async () => {},
     save: async (saved: TaskGrouping) => {
       grouping = saved;
@@ -331,6 +332,7 @@ const walked = async ({
         teamId: TEAM,
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
       }),
       taskWithPullRequest: async () => TASK,
@@ -371,6 +373,7 @@ const walked = async ({
     transaction,
     logger,
     clock,
+    { mergedAt: async () => new Map() },
   );
   const retractions = new CorrectionRetractions(
     corrections,
@@ -378,7 +381,7 @@ const walked = async ({
     { dismissed: async () => dismissed },
     { sendBackCauseChanged: async () => {} },
     { sidesChanged: async () => {} },
-    { noteStation: async () => null },
+    { noteStation: async () => null, task: async () => null },
     transaction,
     clock,
     logger,

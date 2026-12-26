@@ -14,6 +14,8 @@ export interface InboxRequestOf {
 
 export interface AskedInboxRequest extends InboxRequestOf {
   readonly asks: number;
+  // When the newest of the questions was made.
+  readonly newestAt: Date;
 }
 
 export interface InboxRequestsPort {

@@ -792,6 +792,7 @@ const memoryHandlers = [
     memory.state = 'closed';
     memory.closedBy = { id: SAM.id, name: SAM.name, image: SAM.image };
     memory.settledAt = now();
+    memory.ending = 'dismissed';
     memory.pullRequest = memory.pullRequest && {
       ...memory.pullRequest,
       state: 'closed',

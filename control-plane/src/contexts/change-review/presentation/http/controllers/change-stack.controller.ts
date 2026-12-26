@@ -57,6 +57,16 @@ const replyIn = (body: AnswerQuestionRequestDto | undefined): string | null => {
   );
 };
 
+const askedIn = (body: AnswerQuestionRequestDto): string | null => {
+  const asked: unknown = body.asked ?? null;
+
+  if (asked === null || typeof asked === 'string') {
+    return asked;
+  }
+
+  throw new BadRequestException('asked must be the question as it was read.');
+};
+
 @ApiTags('change-stacks')
 @ApiUnauthorizedResponse({ description: 'No valid session' })
 @ApiParam({ name: 'teamId', type: String })
@@ -143,12 +153,16 @@ export class ChangeStackController {
       'The caller is not a member of the team, nor a workspace admin',
   })
   @ApiBadRequestResponse({
-    description: 'The reply is not words or null, or it is too long',
+    description:
+      'The reply is not words or null, it is too long, or the question it names is not words',
   })
   @ApiNotFoundResponse({
     description: 'No such change stack or question for this caller',
   })
-  @ApiConflictResponse({ description: 'The caller already answered it' })
+  @ApiConflictResponse({
+    description:
+      'The caller already answered it, or the stack asks another question in its place since the caller read it',
+  })
   async answer(
     @Param('teamId') teamId: string,
     @Param('stackId') stackId: string,
@@ -163,6 +177,7 @@ export class ChangeStackController {
         questionId,
         user.id,
         replyIn(body),
+        askedIn(body),
       ),
     );
     const answered = await this.queryBus.execute<

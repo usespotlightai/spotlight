@@ -11,8 +11,8 @@ import { DispatchSlotTakenError } from '@replays/domain/exceptions/dispatch-slot
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import { DISPATCHING_REPLAY_STATES } from '@replays/domain/lifecycles/replay.lifecycle';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type { Scoring } from '@replays/domain/services/entry-result';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
-import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
   unjudgedOf,
@@ -44,12 +44,17 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { isUnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
+import {
+  checksLost,
+  checksOf,
+  checksRow,
+  LOST_CHECKS,
+} from '@replays/infrastructure/persistence/drizzle/mappers/entry-checks.mapper';
 import { replayStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/replay-stage.mapper';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import {
   replay,
   replayEntry,
-  type StoredEntryChecks,
   type StoredEntryJudging,
   type StoredEntryPairing,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
@@ -63,6 +68,10 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -229,15 +238,6 @@ export const judgingRow = (
     unjudged: judging.unjudged,
   };
 
-export const checksRow = (
-  checks: ChangeChecks | null,
-): StoredEntryChecks | null =>
-  checks && {
-    state: checks.state,
-    failedAt: [...checks.failedAt],
-    why: checks.why,
-  };
-
 const pairingOf = (stored: StoredEntryPairing | null): EntryPairing | null =>
   stored &&
   EntryPairing.rehydrate({
@@ -267,8 +267,9 @@ const pairingRow = (pairing: EntryPairing | null): StoredEntryPairing | null =>
     unpaired: pairing.unpaired,
   };
 
-const toEntry = (row: EntryRow): ReplayEntry =>
-  ReplayEntry.rehydrate({
+const toEntry = (row: EntryRow, scoring: Scoring): ReplayEntry => {
+  const lost = checksLost(row);
+  const entry = ReplayEntry.rehydrate({
     position: row.position,
     original: RunId.of(row.originalRunId),
     taskId: TaskId.of(row.taskId),
@@ -284,7 +285,6 @@ const toEntry = (row: EntryRow): ReplayEntry =>
     notRun: row.notRun,
     end: endOf(row),
     measures: measuresOf(row),
-    checks: row.checks ? ChangeChecks.rehydrate(row.checks) : null,
     judging: judgingOf(row.judging),
     generationSpent: optionalModelSpentOf(row.generationSpent),
     succeeded: row.succeeded,
@@ -295,7 +295,9 @@ const toEntry = (row: EntryRow): ReplayEntry =>
 
       return judging ? [judging] : [];
     }),
-    recheck: row.recheck ? ChangeChecks.rehydrate(row.recheck) : null,
+    ...(lost
+      ? LOST_CHECKS
+      : { checks: checksOf(row.checks), recheck: checksOf(row.recheck) }),
     pairing: pairingOf(row.pairing),
     skippedHooks: row.skippedHooks.map((each) =>
       SkippedHook.of(each.hook, each.because),
@@ -307,6 +309,9 @@ const toEntry = (row: EntryRow): ReplayEntry =>
     })),
     dueAt: row.dueAt,
   });
+
+  return lost ? entry.scored(scoring) : entry;
+};
 
 // A replay of a pattern search started before R11-P1-78 has no count kept: it marked the claim twice, as the code that started it during the deploy does.
 const claimMarksOf = (row: ReplayRow): ClaimMarks | null => {
@@ -377,7 +382,7 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
     entries: entries
       .filter((each) => each.replayId === row.id)
       .sort((one, other) => one.position - other.position)
-      .map(toEntry),
+      .map((each) => toEntry(each, { checks: row.checked })),
     stage: replayStageOf(row),
     startedAt: row.startedAt,
     version: row.version,
@@ -460,6 +465,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
     @Inject(DOMAIN_EVENT_DISPATCHER)
     private readonly events: DomainEventDispatcher,
     private readonly outcomes: DrizzleReplayOutcomes,
+    @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
   async find(id: ReplayId): Promise<Replay | null> {
@@ -829,6 +835,18 @@ export class DrizzleReplayRepository implements ReplayRepository {
           rows.map((each) => each.id),
         ),
       );
+
+    const lost = entries.filter(checksLost);
+
+    for (const replayId of new Set(lost.map((each) => each.replayId))) {
+      this.logger.warn(
+        {
+          replayId,
+          runs: lost.filter((each) => each.replayId === replayId).length,
+        },
+        'The first checks of runs of a replay were stored as running after they ended; their result is lost',
+      );
+    }
 
     return rows.map((row) => toReplay(row, entries));
   }

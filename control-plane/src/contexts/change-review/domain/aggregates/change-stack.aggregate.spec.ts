@@ -2,6 +2,7 @@ import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggre
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
+import { QuestionChangedError } from '@change-review/domain/exceptions/question-changed.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
 import type { HunkLink } from '@change-review/domain/services/diff-facts';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -1073,6 +1074,16 @@ describe('ChangeStack read back from what was stored', () => {
           patch: '@@ -1 +1 @@\n-before\n+POST /invitations',
         },
       ]);
+    });
+
+    it('finds the question only as the person read it', () => {
+      const id = QuestionId.of('c1.l2.q1');
+      const { question } = asking().question(id);
+
+      expect(asking().question(id, question).question).toBe(question);
+      expect(() => asking().question(id, 'What was asked before?')).toThrow(
+        QuestionChangedError,
+      );
     });
 
     it('asks nothing it did not generate, and nothing before it is ready', () => {

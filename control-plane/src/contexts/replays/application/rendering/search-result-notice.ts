@@ -2,6 +2,7 @@ import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merg
 import { calibrationLackText } from '@replays/application/rendering/calibration-lack.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
+import { reasonPointOf } from '@replays/application/rendering/shown-reason.text';
 import {
   judgeUnstableAdvice,
   SKIP_ADVICE,
@@ -23,6 +24,7 @@ import type {
   CandidateProof,
   SignTally,
 } from '@replays/domain/value-objects/candidate-proof';
+import { RESULT_LOST } from '@replays/domain/value-objects/check-skip';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
@@ -373,6 +375,9 @@ const liveOf = (summary: SearchSummary): readonly string[] =>
     ? [`Live config: ${successOn(summary.live.searched)}.`]
     : [];
 
+const runsOf = (skipped: readonly SkippedChecks[]): number =>
+  skipped.reduce((sum, each) => sum + each.runs, 0);
+
 const skipsOf = (skipped: readonly SkippedChecks[]): string =>
   skipped.length === 1
     ? CHECK_SKIPS[skipped[0].skip]
@@ -382,17 +387,29 @@ const skipsOf = (skipped: readonly SkippedChecks[]): string =>
 
 const checksOf = (summary: SearchSummary): readonly string[] => {
   const { ran, skipped } = summary.checks;
-  const unchecked = skipped.reduce((sum, each) => sum + each.runs, 0);
+  const notRun = skipped.filter((each) => each.skip !== RESULT_LOST);
+  const lost = runsOf(skipped) - runsOf(notRun);
+  const all = counted(ran + runsOf(skipped), 'replayed run', 'replayed runs');
 
-  if (unchecked > 0) {
-    return [
-      `Checks did not run in ${unchecked} of ${counted(ran + unchecked, 'replayed run', 'replayed runs')}: ${skipsOf(skipped)}. A run without checks counts only when the judge fails it.`,
-    ];
+  if (runsOf(skipped) === 0) {
+    return ran > 0 ? [`Checks ran in ${all}.`] : [];
   }
 
-  return ran > 0
-    ? [`Checks ran in ${counted(ran, 'replayed run', 'replayed runs')}.`]
-    : [];
+  return [
+    [
+      ...(notRun.length > 0
+        ? [
+            `Checks did not run in ${runsOf(notRun)} of ${all}: ${skipsOf(notRun)}.`,
+          ]
+        : []),
+      ...(lost > 0
+        ? [`${CHECK_SKIPS[RESULT_LOST]} in ${lost} of ${all}.`]
+        : []),
+      lost > 0
+        ? 'A run without a check result counts only when the judge fails it.'
+        : 'A run without checks counts only when the judge fails it.',
+    ].join(' '),
+  ];
 };
 
 const liveReplayOf = (summary: SearchSummary): string => {
@@ -467,7 +484,11 @@ const resultsOf = (
   ...sizedOf(summary),
 ];
 
-const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;
+const BLOCKED_DAYS = BLOCKED_FOR_MS / (24 * 60 * 60_000);
+
+export const RETRIED_WHILE_BLOCKED = `It tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_DAYS} days.`;
+
+const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it. ${RETRIED_WHILE_BLOCKED}`;
 
 export const SearchResultWording = {
   // Why the team may open the best candidate a search left to a person.
@@ -508,17 +529,14 @@ export const SearchResultWording = {
   failed(picked: PickedResult, reason: string | null): NoticeWords {
     return {
       headline: `Sorry, the config pull request for ${stationOf(picked.stationName)} could not be opened`,
-      points: [
-        changeOf(picked),
-        ...(reason === null ? [] : [`Reason: ${reason}`]),
-      ],
+      points: [changeOf(picked), reasonPointOf(reason)],
     };
   },
 
   blocked(picked: PickedResult, reason: string): NoticeWords {
     return {
       headline: `The config pull request for ${stationOf(picked.stationName)} waits for its file in the repository`,
-      points: [changeOf(picked), BLOCKED_PICK_KEPT, `Reason: ${reason}`],
+      points: [changeOf(picked), BLOCKED_PICK_KEPT, reasonPointOf(reason)],
     };
   },
 

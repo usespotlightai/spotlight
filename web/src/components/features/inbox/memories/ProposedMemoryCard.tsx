@@ -14,6 +14,9 @@ import { DockedContext } from '@/lib/decision-tray';
 import { t } from '@/lib/i18n';
 import {
   dismissable,
+  leftAsItIs,
+  leftAsItIsText,
+  shownStateOf,
   type MemoryDraftFailure,
   type ProposedMemory,
   proposalStatusOf,
@@ -68,7 +71,7 @@ export function ProposedMemoryCard({
   const decided = useFocusAfterDecision(card, `${memory.state}:${pending}`);
   const [unfolded, setUnfolded] = useState(false);
   const docked = use(DockedContext) !== null;
-  const closed = memory.state === 'closed';
+  const closed = shownStateOf(memory) === 'closed';
   const folded = closed && !unfolded;
   const open = dismissable(memory);
   const bodyId = useId();
@@ -113,6 +116,12 @@ export function ProposedMemoryCard({
           </span>
         }
       />
+
+      {leftAsItIs(memory) && (
+        <p className="pt-2 text-muted-foreground text-sm leading-5">
+          {leftAsItIsText(memory)}
+        </p>
+      )}
 
       <Collapsible open={!folded} appear={false}>
         <div className="pt-2">

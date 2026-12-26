@@ -19,11 +19,13 @@ export interface JobSource<Job extends HasPendingJob<Job>, Key> {
   readonly batchSize: number;
   due(now: Date): Promise<Job | null>;
   find(key: Key): Promise<Job | null>;
-  save(job: Job): Promise<void>;
+  // With the job as it was leased, when it stores what processing it did.
+  save(job: Job, leased?: Job): Promise<void>;
   keyOf(job: Job): Key;
   ids(job: Job): JobIds;
   about(job: Job): Record<string, unknown>;
-  process(job: Job): Promise<Job>;
+  // The job to save, or null when it was saved with what was done for it.
+  process(job: Job): Promise<Job | null>;
   stale(error: unknown): boolean;
 }
 
@@ -138,7 +140,12 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
 
   private async attempt(job: Job): Promise<void> {
     try {
-      await this.source.save(await this.source.process(job));
+      const processed = await this.source.process(job);
+
+      if (processed) {
+        await this.source.save(processed, job);
+      }
+
       this.counted('processed');
     } catch (error) {
       this.logger.error(

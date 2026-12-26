@@ -30,6 +30,12 @@ import {
   runOfConcern,
 } from '@maintenance/domain/services/producing-run';
 import {
+  afterNothingToSort,
+  afterSorting,
+  beforeItsSession,
+  sortedByAnswer,
+} from '@maintenance/domain/services/sorting-rounds';
+import {
   type CorrectionClassification,
   concernedAs,
   NOT_A_PATTERN,
@@ -195,12 +201,13 @@ export class GroupCorrections implements PendingJobsPort {
 
   private saved(grouping: TaskGrouping): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      if (grouping.charge) {
-        const session = grouping.session;
+      if (grouping.settled) {
+        const { session, charge } = grouping.settled;
+        await this.groupings.ofTaskLocked(grouping.taskId);
         const holding = await this.spends.holding(grouping.teamId, session);
 
         if (holding) {
-          await this.spends.save(holding.settled(session, grouping.charge));
+          await this.spends.save(holding.settled(session, charge));
         }
       }
 
@@ -272,15 +279,83 @@ export class GroupCorrections implements PendingJobsPort {
     return grouping.heldUntil(until);
   }
 
-  private async grouped(grouping: TaskGrouping): Promise<TaskGrouping> {
-    const now = this.clock.now();
-    const open = (await this.corrections.ofTask(grouping.taskId)).filter(
+  private async openOf(taskId: TaskId): Promise<readonly Correction[]> {
+    return (await this.corrections.ofTask(taskId)).filter(
       (each) => !each.classified,
     );
+  }
+
+  // The corrections still open, read while the grouping is locked: whoever records one meanwhile waits, and then starts a round for it.
+  private async leftOpen(
+    grouping: TaskGrouping,
+  ): Promise<readonly Correction[]> {
+    this.standsAs(grouping, await this.groupings.ofTaskLocked(grouping.taskId));
+
+    return this.openOf(grouping.taskId);
+  }
+
+  // Whether a sorting that only the end of the task started may go on to its session. The task is read while the grouping is locked: an end that comes meanwhile waits, and then starts a sorting of its own.
+  private goesOnAfterTheEnd(grouping: TaskGrouping): Promise<boolean> {
+    return this.transaction.inTransaction(async () => {
+      this.standsAs(
+        grouping,
+        await this.groupings.ofTaskLocked(grouping.taskId),
+      );
+
+      const task = await this.work.task(grouping.taskId);
+      const next = task
+        ? beforeItsSession(grouping, task, await this.paidFor(grouping))
+        : grouping;
+
+      if (next) {
+        return true;
+      }
+
+      await this.groupings.remove(grouping);
+
+      return false;
+    });
+  }
+
+  private async paidFor(grouping: TaskGrouping): Promise<boolean> {
+    return (
+      (await this.spends.holding(grouping.teamId, grouping.session)) !== null
+    );
+  }
+
+  private standsAs(
+    grouping: TaskGrouping,
+    standing: TaskGrouping | null,
+  ): void {
+    if (standing?.version !== grouping.version) {
+      throw new TaskGroupingVersionConflictError();
+    }
+  }
+
+  // Null when the grouping was saved with what its session sorted.
+  private async grouped(grouping: TaskGrouping): Promise<TaskGrouping | null> {
+    const now = this.clock.now();
+    const open = await this.openOf(grouping.taskId);
 
     if (open.length === 0) {
-      return grouping.grouped();
+      await this.transaction.inTransaction(async () => {
+        const left = await this.leftOpen(grouping);
+        const next = afterNothingToSort(
+          grouping,
+          { left: left.length, paid: await this.paidFor(grouping) },
+          now,
+        );
+
+        await (next ? this.saved(next) : this.groupings.remove(grouping));
+      });
+      return null;
     }
+
+    if (!grouping.isDecided && !(await this.goesOnAfterTheEnd(grouping))) {
+      return null;
+    }
+
+    const task = await this.work.task(grouping.taskId);
 
     const reading = await this.corrections.causeBeingRead(
       open
@@ -292,7 +367,6 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.heldUntil(new Date(now.getTime() + CAUSE_READ_WAIT_MS));
     }
 
-    const task = await this.work.task(grouping.taskId);
     const known = (await this.patterns.ofLine(grouping.lineId)).filter(
       (each) => each.source === 'corrections',
     );
@@ -348,14 +422,16 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.grouped(answer.charge);
     }
 
+    const sorted = sortedByAnswer(open, new Set(answer.classifications.keys()));
+
     await this.transaction.inTransaction(async () => {
-      const standing = await this.groupings.ofTask(grouping.taskId);
+      this.standsAs(grouping, await this.groupings.ofTask(grouping.taskId));
 
-      if (standing?.version !== grouping.version) {
-        throw new TaskGroupingVersionConflictError();
-      }
-
-      await this.patterns.ofLineLocked(grouping.lineId);
+      // A correction joins the patterns of the line its task was on then.
+      await this.patterns.lockLines([
+        grouping.lineId,
+        ...sorted.map((each) => each.lineId),
+      ]);
       const absorbedInto = await this.absorbedSameMistakes(
         grouping.lineId,
         answer.sameMistakes,
@@ -363,7 +439,7 @@ export class GroupCorrections implements PendingJobsPort {
         line.enabled,
       );
 
-      for (const correction of open) {
+      for (const correction of sorted) {
         const classification =
           answer.classifications.get(correction.id.value) ?? NOT_A_PATTERN;
         const writer = pullRequestWriterOfCorrection(runs, correction);
@@ -399,9 +475,19 @@ export class GroupCorrections implements PendingJobsPort {
       }
 
       await this.foldedTwins(grouping.lineId, now, line.enabled);
+
+      const left = await this.leftOpen(grouping);
+
+      await this.saved(
+        afterSorting(
+          grouping,
+          { sorted: sorted.length, left: left.length },
+          answer.charge,
+        ),
+      );
     });
 
-    return grouping.grouped(answer.charge);
+    return null;
   }
 
   private async knownWithExamples(known: readonly Pattern[], taskId: TaskId) {

@@ -9,6 +9,7 @@ import type {
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
+import type { Effect } from '@shared-kernel/application/ports/effects.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -1118,6 +1119,108 @@ describe('UseToolHandler', () => {
     expect(called.map((each) => each.inputs.values)).toEqual([
       { issue: 'ENG-12', body: 'Fixed in #41.' },
     ]);
+  });
+
+  describe('a call that a person changed before approving it', () => {
+    const changed = (
+      over: Parameters<typeof using>[1] = {},
+    ): ReturnType<typeof using> => {
+      const asked = task().clearFor(
+        ApprovalSubject.toolCall(
+          ToolCall.of(
+            Tool.of('linear.comment'),
+            ToolInputs.of({ issue: 'ENG-12', body: 'Fixed.' }),
+          ),
+        ),
+        NEEDS_APPROVAL,
+        {
+          line: null,
+          body: TaskNoteBody.of('Approve linear.comment?'),
+          at: NOW,
+          voice: Voice.station(RunId.of('run_1')),
+        },
+        RunId.of('run_1'),
+        null,
+      ).task;
+
+      return using(claimed(['linear.comment']), {
+        approval: NEEDS_APPROVAL,
+        task: Task.rehydrate({
+          ...asked.answerAs(
+            { person: UserId.of('user_1'), team: MEMBER },
+            NotePosition.of(asked.notes.length - 1),
+            {
+              line: null,
+              body: TaskNoteBody.of('Approved.'),
+              at: NOW,
+              voice: Voice.person(UserId.of('user_1')),
+            },
+            'approved',
+            { issue: 'ENG-12', body: 'Fixed in #41.' },
+          ),
+          currentRunId: RunId.of('run_1'),
+        }),
+        ...over,
+      });
+    };
+
+    it('is not sent again where it got no answer and the run asks for the changed call itself', async () => {
+      const { useTool, called } = changed({ failing: 'without-an-answer' });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toThrow('down');
+      await expect(
+        useTool('linear.comment', { body: 'Fixed in #41.' }),
+      ).rejects.toThrow('may already have taken effect');
+      expect(called).toHaveLength(1);
+    });
+
+    it('is not sent where the run already made the changed call, and hears its answer, with no hook called', async () => {
+      const before = using(claimed(['linear.comment']));
+      const answer = await before.useTool('linear.comment', {
+        body: 'Fixed in #41.',
+      });
+      const { useTool, called, hooked } = changed({ effects: before.effects });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed.' }),
+      ).resolves.toEqual(answer);
+      expect(called).toEqual([]);
+      expect(hooked.before).toEqual([]);
+    });
+
+    it('hands the approval back where Spotlight cannot look the changed call up', async () => {
+      class Unreadable extends InMemoryEffects {
+        override async find(effect: Effect) {
+          if (JSON.stringify(effect.request).includes('Fixed in #41.')) {
+            throw new Error('the ledger is unreachable');
+          }
+
+          return super.find(effect);
+        }
+      }
+      const { useTool, called, current } = changed({
+        effects: new Unreadable(),
+      });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toThrow('the ledger is unreachable');
+      expect(called).toEqual([]);
+      expect(
+        current().notes.find((note) => note.approval)?.approval?.spent,
+      ).toBe(false);
+    });
+
+    it('is sent once where all calls of the tool have one key', async () => {
+      const { useTool, called } = changed({ effectKey: 'ENG-12' });
+
+      await useTool('linear.comment', { body: 'Fixed.' });
+      await useTool('linear.comment', { body: 'Fixed.' });
+
+      expect(called).toHaveLength(1);
+    });
   });
 
   it('keeps the approval spent, and reports no failure, where the call succeeded but could not be recorded', async () => {

@@ -824,6 +824,8 @@ describe('checking a replay set’s health', () => {
       pending: 0,
       agreement: 11 / 15,
       unstable: true,
+      unread: false,
+      unstableBelow: 0.8,
     });
     expect(health.checks?.rechecked).toBe(15);
     expect(staleRetries).toHaveLength(15);
