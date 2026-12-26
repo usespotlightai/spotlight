@@ -3,7 +3,7 @@ import {
   type ConfigPrice,
   calibrationStartNeed,
   plannedSearchRuns,
-  shortfallAtItsShare,
+  searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
   calibrationCeilingOf,
@@ -21,6 +21,7 @@ import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const SPLIT = HeldOutSplit.drawn({
@@ -133,7 +134,7 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     };
     const shortAt = (ceiling: Money | null) =>
       ceiling &&
-      shortfallAtItsShare({
+      searchShortfall({
         ...small,
         calibrationTasks: 30,
         budget: small.budget.withCeiling(wholeCeilingOf(ceiling)),
@@ -144,6 +145,33 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     expect(shortAt(planned)?.needed).toEqual(needed);
     expect(shortAt(needed)).toBeNull();
     expect(planned && needed?.isWithin(planned)).toBe(false);
+  });
+
+  it('is not short of some cents, though the share kept for judging grows with the ceiling', () => {
+    const input = {
+      budget: aBudget({ ceiling: 25, iterations: 1, perIteration: 2 }),
+      split: HeldOutSplit.drawn({
+        searchId: SearchId.of('search_1'),
+        entries: aSet(12).entries,
+        hash: sha256,
+      }),
+      calibrates: true,
+      price: {
+        kind: 'priced',
+        perRun: usd(0.05),
+        p90: usd(0.11),
+        from: 'replay',
+        judging: usd(0.45),
+      } as const,
+      calibrationTasks: 10,
+      patternTasks: 0,
+      claimMarks: 0,
+    };
+    const sized = wholeCeilingOf(present(searchNeedOf(input)));
+
+    expect(
+      searchShortfall({ ...input, budget: input.budget.withCeiling(sized) }),
+    ).toBeNull();
   });
 
   it('is unknown until a run of the live config is priced', () => {
@@ -167,7 +195,7 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     expect(sized.kind).toBe('fits');
     expect(
       sized.kind === 'fits' &&
-        shortfallAtItsShare({
+        searchShortfall({
           budget: sized.budget,
           split: SPLIT,
           calibrates: true,

@@ -93,7 +93,7 @@ const splitOf = (tasks: number): HeldOutSplit => {
 };
 
 // What such a search asks of its ceiling.
-const needOf = (
+export const needOf = (
   history: PlannedSearch,
   ceiling: number,
 ): SearchShortfallInput => {
@@ -122,8 +122,16 @@ const needOf = (
   };
 };
 
-// As a start asks it: under this ceiling, may the search go?
-export const askedAt = (history: PlannedSearch, ceiling: number): Answer => {
+type Refused = {
+  readonly for: 'the search' | 'the pattern';
+  readonly needed: Money;
+};
+
+// As a start asks it: under this ceiling, may the search go, and what stops it?
+export const answerAt = (
+  history: PlannedSearch,
+  ceiling: number,
+): 'too low to plan' | 'enough' | Refused => {
   const need = needOf(history, ceiling);
   const { split, calibrates } = need;
   const budget = judgedSearchBudget(
@@ -138,10 +146,15 @@ export const askedAt = (history: PlannedSearch, ceiling: number): Answer => {
     return 'too low to plan';
   }
 
+  const short = searchShortfall({ ...need, budget });
+
+  if (short) {
+    return { for: 'the search', needed: short.needed };
+  }
+
   // The pattern's pairs refuse a search apart, once nothing else does.
-  return (
-    searchShortfall({ ...need, budget })?.needed ??
-    (history.patternTasks > 0
+  const pattern =
+    history.patternTasks > 0
       ? patternSearchCeiling({
           ...need,
           budget,
@@ -150,7 +163,13 @@ export const askedAt = (history: PlannedSearch, ceiling: number): Answer => {
             1,
           ),
         })
-      : null) ??
-    'enough'
-  );
+      : null;
+
+  return pattern ? { for: 'the pattern', needed: pattern } : 'enough';
+};
+
+export const askedAt = (history: PlannedSearch, ceiling: number): Answer => {
+  const answer = answerAt(history, ceiling);
+
+  return typeof answer === 'string' ? answer : answer.needed;
 };
