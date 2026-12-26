@@ -6,12 +6,19 @@ import {
   type PushStanding,
 } from '@replays/domain/value-objects/asked-push.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// A check waits so long for all that is asked of GitHub, and goes on without it.
+const ANSWER_WITHIN_MS = 5000;
 
 export class AskedPushes {
   constructor(
     private readonly checks: ReplayCheckRepository,
     private readonly heads: PullRequestHeadsPort,
+    private readonly clock: Pick<ClockPort, 'sleep'>,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -47,26 +54,19 @@ export class AskedPushes {
     }
 
     const { repository } = source;
+    const answered = new AbortController();
 
     try {
-      const head = await this.heads.headOf(workspaceId, { repository, number });
+      const standing = await Promise.race([
+        this.placeOf(workspaceId, repository, number, commit),
+        this.clock.sleep(ANSWER_WITHIN_MS, answered.signal).then(() => null),
+      ]);
 
-      if (!head) {
-        return 'unknown';
+      if (standing === null) {
+        throw new Error('GitHub took too long to answer');
       }
 
-      return AskedPush.isHead(commit, head)
-        ? 'newest'
-        : AskedPush.besideHead(
-            commit,
-            head,
-            await this.heads.lastSharedBy(
-              workspaceId,
-              repository,
-              head.commit,
-              commit,
-            ),
-          );
+      return standing;
     } catch (error) {
       this.logger.warn(
         { err: error, repository: repository.value, pullRequest: number },
@@ -74,6 +74,45 @@ export class AskedPushes {
       );
 
       return 'unknown';
+    } finally {
+      answered.abort();
     }
+  }
+
+  private async placeOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    number: number,
+    commit: string,
+  ): Promise<PushStanding> {
+    const head = await this.heads.headOf(workspaceId, { repository, number });
+
+    if (!head) {
+      return 'unknown';
+    }
+    if (AskedPush.isHead(commit, head)) {
+      return 'newest';
+    }
+
+    const beside = AskedPush.besideHead(
+      commit,
+      head,
+      await this.heads.lastSharedBy(
+        workspaceId,
+        repository,
+        head.commit,
+        commit,
+      ),
+    );
+
+    return beside === 'older'
+      ? AskedPush.besideBase(
+          await this.heads.isOnBaseOrDefault(
+            workspaceId,
+            { repository, number },
+            commit,
+          ),
+        )
+      : beside;
   }
 }

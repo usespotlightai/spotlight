@@ -76,6 +76,11 @@ export class AskedPush {
     return lastShared === null || isTryMerge ? 'unknown' : 'older';
   }
 
+  // A commit that the base or the default branch holds was not pushed for the pull request: CI on GitHub names the last one of the default branch in some of its events.
+  static besideBase(isOnBase: boolean): PushStanding {
+    return isOnBase ? 'unknown' : 'older';
+  }
+
   get isNewest(): boolean {
     return this.standing === 'newest';
   }

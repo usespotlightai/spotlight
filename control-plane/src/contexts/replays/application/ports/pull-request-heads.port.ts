@@ -18,4 +18,11 @@ export interface PullRequestHeadsPort {
     head: string,
     commit: string,
   ): Promise<string | null>;
+
+  // Whether the branch the pull request merges into, or the default branch, holds the commit.
+  isOnBaseOrDefault(
+    workspaceId: WorkspaceId,
+    pullRequest: { readonly repository: Repository; readonly number: number },
+    commit: string,
+  ): Promise<boolean>;
 }

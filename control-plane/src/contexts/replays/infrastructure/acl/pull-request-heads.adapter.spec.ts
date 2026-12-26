@@ -1,10 +1,11 @@
 import type { BranchActivityPort } from '@github/application/ports/branch-activity.port';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
+import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import { PullRequestHeads } from '@replays/infrastructure/acl/pull-request-heads.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const CONFIG = Repository.of('acme/config');
@@ -26,6 +27,41 @@ const reading = (head: string | null) =>
         changed: [],
       }),
     }),
+    partial<RepositorySettingsPort>({}),
+  );
+
+const AT = { repository: CONFIG, number: 42 };
+
+// Pull request 42 goes into `release`; what each branch shares with commit abc.
+const branching = (
+  shared: Record<string, string | null>,
+  base: string | null = 'release',
+) =>
+  new PullRequestHeads(
+    partial<PullRequestPort>({
+      mergeabilityOf: async ({ repository, number }) => {
+        expect(`${repository.value}#${number}`).toBe('acme/config#42');
+
+        return {
+          state: 'open',
+          mergeable: null,
+          branch: null,
+          head: null,
+          base,
+        };
+      },
+    }),
+    partial<BranchActivityPort>({
+      compared: async (_workspace, repository, branch, commit) => {
+        expect(`${repository.value} ${commit}`).toBe('acme/config abc');
+
+        return { mergeBase: shared[branch] ?? null, changed: [] };
+      },
+    }),
+    partial<RepositorySettingsPort>({
+      defaultBranchNameOf: async (_workspace, repository) =>
+        repository.value === 'acme/config' ? 'main' : 'elsewhere',
+    }),
   );
 
 describe('PullRequestHeads', () => {
@@ -45,27 +81,30 @@ describe('PullRequestHeads', () => {
     ).toBe('ws_1 acme/config abc def');
   });
 
-  it('waits a few seconds for GitHub at most', async () => {
-    vi.useFakeTimers();
-    try {
-      const silent = new PullRequestHeads(
-        partial<PullRequestPort>({ statusOf: () => new Promise(() => {}) }),
-        partial<BranchActivityPort>({ compared: () => new Promise(() => {}) }),
-      );
-      const waiting = Promise.allSettled([
-        silent.headOf(WORKSPACE, { repository: CONFIG, number: 42 }),
-        silent.lastSharedBy(WORKSPACE, CONFIG, 'abc', 'def'),
-      ]);
+  it.each([
+    ['the base holds it', { release: 'abc1234', main: 'other' }, true],
+    [
+      'the default branch holds it',
+      { release: 'other', main: 'abc1234' },
+      true,
+    ],
+    ['neither holds it', { release: 'other', main: 'older' }, false],
+  ])('asks if %s', async (_, shared: Record<string, string>, held) => {
+    expect(
+      await branching(shared).isOnBaseOrDefault(WORKSPACE, AT, 'abc'),
+    ).toBe(held);
+  });
 
-      await vi.advanceTimersByTimeAsync(5000);
-      for (const each of await waiting) {
-        expect(each).toMatchObject({
-          status: 'rejected',
-          reason: { message: 'GitHub took too long to answer' },
-        });
-      }
-    } finally {
-      vi.useRealTimers();
-    }
+  it('fails when GitHub does not name the base, or not the commit that a branch shares', async () => {
+    await expect(
+      branching({ release: null, main: 'other' }).isOnBaseOrDefault(
+        WORKSPACE,
+        AT,
+        'abc',
+      ),
+    ).rejects.toThrow('did not say');
+    await expect(
+      branching({}, null).isOnBaseOrDefault(WORKSPACE, AT, 'abc'),
+    ).rejects.toThrow('did not name');
   });
 });

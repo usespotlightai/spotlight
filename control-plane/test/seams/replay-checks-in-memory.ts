@@ -71,7 +71,14 @@ export interface CheckRequest {
   readonly key: string;
   // An old CI job that runs again: nobody pushed.
   readonly isOldJob?: boolean;
+  // The commit it asks for, where several requests ask for one: else each has its own.
+  readonly commit?: string;
 }
+
+// The last commit of the base branch, which nobody pushed for a pull request.
+export const OF_THE_BASE = 'the last commit of the base branch';
+
+export const pushOf = ({ commit, key }: CheckRequest): string => commit ?? key;
 
 interface Pending {
   readonly answer: Promise<ReplayCheckStartedOutcome>;
@@ -204,9 +211,9 @@ export class CheckedStation {
   }
 
   // A commit comes to the head of the pull request: a new one, or one from before.
-  comesToHead({ key, pullRequest }: CheckRequest): void {
-    if (pullRequest !== null) {
-      this.heads.set(pullRequest, commitOf(key));
+  comesToHead(request: CheckRequest): void {
+    if (request.pullRequest !== null) {
+      this.heads.set(request.pullRequest, commitOf(pushOf(request)));
     }
   }
 
@@ -375,6 +382,16 @@ export class CheckedStation {
     // Each commit was forced onto the branch from the same base.
     lastSharedBy: async (_workspace, _repository, one, other) =>
       one === other ? one : '0'.repeat(40),
+    isOnBaseOrDefault: async (_workspace, { repository, number }, commit) => {
+      if (
+        repository.value !== STATION_VIEW.source?.repository.value ||
+        !this.heads.has(number)
+      ) {
+        throw new Error(`no pull request ${repository.value}#${number}`);
+      }
+
+      return commit === commitOf(OF_THE_BASE);
+    },
   };
 
   private evaluations(): CheckEvaluations {
@@ -415,9 +432,11 @@ export class CheckedStation {
   }
 
   private start(
-    { change, pullRequest, key }: CheckRequest,
+    request: CheckRequest,
     transaction: TransactionPort,
   ): Promise<ReplayCheckStartedOutcome> {
+    const { change, pullRequest, key } = request;
+
     return new StartReplayCheckHandler(
       accessFor(this.memory, this.suppliers),
       peopleWho(true),
@@ -427,7 +446,12 @@ export class CheckedStation {
         ? this.startingReplays()
         : partial<StartCheckReplays>({ replayOf: async () => {} }),
       this.superseding(transaction),
-      new AskedPushes(this.checks, this.headsSaid, QUIET),
+      new AskedPushes(
+        this.checks,
+        this.headsSaid,
+        { sleep: () => new Promise<void>(() => {}) },
+        QUIET,
+      ),
       this.evaluations(),
       new SearchReplaysToReuse(
         this.memory.replayRepository,
@@ -470,7 +494,7 @@ export class CheckedStation {
           station: blockOf(PROMPTS[change]),
           line: undefined,
           changed: {},
-          reference: { commit: commitOf(key), pullRequest },
+          reference: { commit: commitOf(pushOf(request)), pullRequest },
         },
         1,
         ACTOR,

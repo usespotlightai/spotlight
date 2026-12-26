@@ -338,13 +338,22 @@ const superseding = (clock: ClockPort = CLOCK) =>
 let head: PullRequestHead | null = null;
 let headIsRead = async () => {};
 // The commits each commit was built on, newest first.
-const COMMITS = { A: 'a'.repeat(40), B: 'b'.repeat(40) };
+const COMMITS = {
+  A: 'a'.repeat(40),
+  B: 'b'.repeat(40),
+  base: 'c'.repeat(40),
+};
 const HISTORY: Record<string, readonly string[]> = {
   [COMMITS.A]: ['0'.repeat(40)],
   [COMMITS.B]: ['0'.repeat(40)],
+  [COMMITS.base]: ['0'.repeat(40)],
 };
 
+const NEVER_LATE = { sleep: () => new Promise<void>(() => {}) };
+
 const headsOf: PullRequestHeadsPort = {
+  isOnBaseOrDefault: async (_workspace, _pullRequest, commit) =>
+    commit === COMMITS.base,
   headOf: async (_workspace, { repository, number }) => {
     const read = head;
 
@@ -399,7 +408,7 @@ const start = async (
       judgesReading(),
     ),
     superseding(clock),
-    new AskedPushes(checks, headsOf, QUIET),
+    new AskedPushes(checks, headsOf, NEVER_LATE, QUIET),
     evaluations(),
     new SearchReplaysToReuse(
       memory.replayRepository,
@@ -1913,7 +1922,12 @@ describe('StopSupersededChecks', () => {
       keptAtStation();
     });
 
-    const job = (change: 'A' | 'B', key: string, pullRequest = 42) => {
+    const job = (
+      change: 'A' | 'B',
+      key: string,
+      pullRequest = 42,
+      commit = COMMITS[change],
+    ) => {
       minutes += 1;
       const at = new Date(NOW.getTime() + minutes * 60_000);
 
@@ -1926,7 +1940,7 @@ describe('StopSupersededChecks', () => {
         { now: () => at, sleep: async () => {} },
         {},
         key,
-        COMMITS[change],
+        commit,
         pullRequest,
       );
     };
@@ -2103,6 +2117,19 @@ describe('StopSupersededChecks', () => {
         expect(await job('A', 'push-1')).toMatchObject({ id: first });
         expect(replayOf(idOf(present(pushed[0]))).current).not.toBe('stopped');
       });
+    });
+
+    it('checks a commit of the base branch, which some CI jobs name, as before', async () => {
+      const newest = idOf(await push('A'));
+      const other = idOf(await job('B', 'comment-1', 42, COMMITS.base));
+      await stoppingSuperseded();
+
+      expect((await read(other)).result).toBe('running');
+      expect(replayOf(newest).stoppedBecause).toBe('superseded');
+      expect(await job('B', 'comment-2', 42, COMMITS.base)).toMatchObject({
+        id: other,
+      });
+      expect(checks.stored.size).toBe(2);
     });
 
     describe('or GitHub does not say which push is the newest', () => {

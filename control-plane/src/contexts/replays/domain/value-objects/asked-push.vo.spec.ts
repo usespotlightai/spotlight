@@ -26,6 +26,11 @@ describe('AskedPush', () => {
     expect(AskedPush.besideHead(HEAD.merged, HEAD, null)).toBe('unknown');
   });
 
+  it('takes no commit of the base branch as an older push', () => {
+    expect(AskedPush.besideBase(true)).toBe('unknown');
+    expect(AskedPush.besideBase(false)).toBe('older');
+  });
+
   it('may be the newest no more once a check started that it did not know', () => {
     const check = aCheck();
 

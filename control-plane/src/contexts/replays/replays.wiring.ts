@@ -51,6 +51,10 @@ import {
   type RepositoryContentsPort,
 } from '@github/application/ports/repository-contents.port';
 import {
+  REPOSITORY_SETTINGS,
+  type RepositorySettingsPort,
+} from '@github/application/ports/repository-settings.port';
+import {
   TEAM_DIRECTORY,
   type TeamDirectoryPort,
 } from '@identity/application/ports/team-directory.port';
@@ -1393,18 +1397,22 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PULL_REQUEST_HEADS,
-    inject: [PULL_REQUESTS, BRANCH_ACTIVITY],
-    useFactory: (pullRequests: PullRequestPort, branches: BranchActivityPort) =>
-      new PullRequestHeads(pullRequests, branches),
+    inject: [PULL_REQUESTS, BRANCH_ACTIVITY, REPOSITORY_SETTINGS],
+    useFactory: (
+      pullRequests: PullRequestPort,
+      branches: BranchActivityPort,
+      settings: RepositorySettingsPort,
+    ) => new PullRequestHeads(pullRequests, branches, settings),
   },
   {
     provide: AskedPushes,
-    inject: [DrizzleReplayCheckRepository, PULL_REQUEST_HEADS, LOGGER],
+    inject: [DrizzleReplayCheckRepository, PULL_REQUEST_HEADS, CLOCK, LOGGER],
     useFactory: (
       checks: DrizzleReplayCheckRepository,
       heads: PullRequestHeadsPort,
+      clock: ClockPort,
       logger: LoggerPort,
-    ) => new AskedPushes(checks, heads, logger),
+    ) => new AskedPushes(checks, heads, clock, logger),
   },
   {
     provide: StopSupersededChecks,
