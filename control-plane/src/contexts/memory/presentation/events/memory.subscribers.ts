@@ -77,9 +77,9 @@ export const memorySubscribers = (
         gone: event.gone,
       }),
   ),
-  subscribing<MemorySetCreated | MemorySetUpdated>(
+  subscribing<MemorySetCreated | MemorySetUpdated | MemorySetDeleted>(
     'memory.redraft-proposals-a-new-folder-may-take',
-    ['memory-set.created', 'memory-set.updated'],
+    ['memory-set.created', 'memory-set.updated', 'memory-set.deleted'],
     (event) => reactions.onFoldersChanged(event.teamId),
   ),
   subscribing<MemorySetDeleted>(

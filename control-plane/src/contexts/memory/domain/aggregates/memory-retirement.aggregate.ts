@@ -1,5 +1,6 @@
 import type { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { forgetReasonOf } from '@memory/domain/entities/memory-proposal.entity';
+import type { Memory } from '@memory/domain/entities/memory.entity';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyForgottenError } from '@memory/domain/exceptions/memory-already-forgotten.error';
 import { MemoryFolderNotWritableError } from '@memory/domain/exceptions/memory-folder-not-writable.error';
@@ -242,6 +243,23 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
     return stage.kind === 'proposed' ? null : stage.pullRequest;
   }
 
+  /**
+   * Its memory, while it still stands as it was found, in the same file of a folder Spotlight may write to. One the
+   * team changed since has a new revision, which nothing was found about.
+   */
+  foundIn(set: MemorySet | null): Memory | null {
+    const { source, writable } = set ?? { source: null, writable: false };
+    const memory = set?.standing(this.name) ?? null;
+
+    return writable &&
+      source !== null &&
+      source.repository.equals(this.repository) &&
+      source.fileOf(this.name.value) === this.path &&
+      memory?.revisionId.equals(this.revisionId) === true
+      ? memory
+      : null;
+  }
+
   opened(pullRequest: RetirementPullRequest): MemoryRetirement {
     return this.with({
       kind: MEMORY_RETIREMENT_LIFECYCLE.next('open', this.state.stage.kind),
@@ -269,19 +287,14 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
       : this.closed(input.at);
   }
 
-  /** Settles once an apply removed the file it deletes. */
-  gone(
-    setId: MemorySetId,
-    names: readonly MemoryName[],
-    at: Date,
-  ): MemoryRetirement {
+  /**
+   * Settles once its memory set, null when it was deleted, no longer has a file of the name it deletes. One an earlier
+   * apply removed and a later one brought back stands, so it goes by the set as it is now.
+   */
+  gone(set: MemorySet | null, at: Date): MemoryRetirement {
     const { stage } = this.state;
 
-    if (
-      stage.kind !== 'opened' ||
-      !setId.equals(this.state.setId) ||
-      !names.some((each) => each.equals(this.state.name))
-    ) {
+    if (stage.kind !== 'opened' || set?.standing(this.name)) {
       return this;
     }
 
@@ -292,7 +305,7 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
     });
   }
 
-  /** Closes: the team closed its pull request, or Spotlight gave up opening one. */
+  /** Closes: the team closed its pull request, or Spotlight opens none. */
   closed(at: Date): MemoryRetirement {
     return this.with({
       kind: MEMORY_RETIREMENT_LIFECYCLE.next('close', this.state.stage.kind),

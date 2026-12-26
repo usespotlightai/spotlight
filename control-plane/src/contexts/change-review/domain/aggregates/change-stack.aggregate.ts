@@ -8,6 +8,7 @@ import { TrialStackSettled } from '@change-review/domain/events/trial-stack-sett
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
+import { QuestionChangedError } from '@change-review/domain/exceptions/question-changed.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
 import {
   CHANGE_STACK_LIFECYCLE,
@@ -425,7 +426,8 @@ export class ChangeStack
       .map((layer) => layer.id);
   }
 
-  question(id: QuestionId): LayerQuestion {
+  /** The question in that place; `asked` is how the person who answers read it, when they say so. */
+  question(id: QuestionId, asked: string | null = null): LayerQuestion {
     const found =
       this.state === 'ready'
         ? this.cohorts
@@ -436,6 +438,9 @@ export class ChangeStack
 
     if (!found) {
       throw new UnknownQuestionError();
+    }
+    if (asked !== null && asked !== found.question) {
+      throw new QuestionChangedError();
     }
 
     return found;
