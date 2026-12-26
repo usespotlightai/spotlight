@@ -110,7 +110,32 @@ export const MORE_DECIDED =
 
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
-export const percent = (share: number): string => `${Math.round(share * 100)}%`;
+const MOST_DECIMALS = 3;
+
+const shownAt = (share: number, decimals: number): number =>
+  Number((share * 100).toFixed(decimals));
+
+// A bar as it is set: 12.5%, never 13%, as a count beside it is read against it.
+export const barSaid = (bar: number): string =>
+  `${shownAt(bar, MOST_DECIMALS)}%`;
+
+// A figure and the bar it is read against, the figure with as many decimals as it takes to show on which side of the bar it is: 79.5% against 80%, never 80% against 80%.
+export const againstBar = (
+  share: number,
+  bar: number,
+): { readonly figure: string; readonly bar: string } => {
+  let decimals = 0;
+
+  while (
+    decimals < MOST_DECIMALS &&
+    Math.sign(shownAt(share, decimals) - shownAt(bar, MOST_DECIMALS)) !==
+      Math.sign(share - bar)
+  ) {
+    decimals += 1;
+  }
+
+  return { figure: `${shownAt(share, decimals)}%`, bar: barSaid(bar) };
+};
 
 const MAX_CLAIM = 120;
 
@@ -132,7 +157,7 @@ const listed = (kind: string, claims: readonly string[]): string | null => {
 
 // The judge fails replays of work people accepted: its comparison with the accepted run fails some, and the claims it failed most may ask more than the team does; a must-hold one fails a run on its own.
 export const judgeStricterThanTeam = (warning: OffLive): string => {
-  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
+  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${barSaid(warning.minSuccess)} to succeed)`;
   const named = (mustHold: boolean): readonly string[] =>
     warning.missedClaims
       .filter((each) => each.mustHold === mustHold)
@@ -179,7 +204,7 @@ export const sentBackScoredOf = (
 export const judgeLooserThanTeam = (warning: OffLive): string =>
   refusedOnSentBackSeen(warning)
     ? `the judge passed every sent-back task it saw (${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)})`
-    : `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+    : `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${barSaid(warning.maxSentBackSuccess)})`;
 
 const tasksCount = (count: number): string =>
   count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;
@@ -240,10 +265,13 @@ export const discordanceSaid = (
   count: number,
   of: number,
   maxDiscordance: number,
-): string =>
-  count / of > maxDiscordance
-    ? `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks; Spotlight allows at most ${percent(maxDiscordance)}.`
-    : `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks, within the ${percent(maxDiscordance)} Spotlight allows.`;
+): string => {
+  const { figure, bar } = againstBar(count / of, maxDiscordance);
+
+  return count / of > maxDiscordance
+    ? `Two replays of the same task disagreed on ${figure} of ${of} tasks; Spotlight allows at most ${bar}.`
+    : `Two replays of the same task disagreed on ${figure} of ${of} tasks, within the ${bar} Spotlight allows.`;
+};
 
 type JudgeUnstable = Extract<
   SearchWarning,
@@ -308,8 +336,14 @@ export const judgeUnstableSaid = (warning: JudgeUnstable | null): string =>
 export const judgeUnstableFigures = (
   warning: JudgeUnstable,
   flips: readonly ClaimFlips[],
-): string =>
-  `Calibration ${stillJudged(warning) ? `has judged ${runsOf(warning.compared)} twice so far` : `judged ${runsOf(warning.compared)} twice`}, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}).${toComeOf(warning)} Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
+): string => {
+  const { figure, bar } = againstBar(warning.agreement, JUDGE_UNSTABLE_BELOW);
+  const judged = stillJudged(warning)
+    ? `has judged ${runsOf(warning.compared)} twice so far`
+    : `judged ${runsOf(warning.compared)} twice`;
+
+  return `Calibration ${judged}, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${figure}).${toComeOf(warning)} Spotlight needs at least ${bar}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
+};
 
 // A judge read under the config before waits on a calibration of the live one; one running needs nothing more.
 const UNMEASURED_JUDGE_ASKED =
@@ -358,11 +392,11 @@ const nearBar = (
 ): string => {
   switch (figure) {
     case 'success':
-      return `the accepted side sits within sampling error of its bar (${count} of ${of} replays of first runs people accepted succeeded; Spotlight needs at least ${percent(warning.minSuccess)})`;
+      return `the accepted side sits within sampling error of its bar (${count} of ${of} replays of first runs people accepted succeeded; Spotlight needs at least ${barSaid(warning.minSuccess)})`;
     case 'sent-back':
-      return `the sent-back side sits within sampling error of its bar (${count} of ${of} replays of first runs people sent back or corrected succeeded; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+      return `the sent-back side sits within sampling error of its bar (${count} of ${of} replays of first runs people sent back or corrected succeeded; Spotlight allows at most ${barSaid(warning.maxSentBackSuccess)})`;
     case 'discordance':
-      return `A/A discordance sits within sampling error of its bar (two replays of the same task disagreed on ${count} of ${of} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)})`;
+      return `A/A discordance sits within sampling error of its bar (two replays of the same task disagreed on ${count} of ${of} tasks; Spotlight allows at most ${barSaid(warning.maxDiscordance)})`;
   }
 };
 
@@ -438,8 +472,13 @@ export const calibrationCaveatText = (
       return `Not calibrated: no reading shows that replays of the station's live config track what people decided on its first runs, so replay scores may not track live runs. ${reading ?? 'Start a calibration of the station to read it.'}`;
     case 'replay-claim-on-pattern':
       return `Calibrated with a caveat: Spotlight set aside ${caveat.olderRuns} accepted ${caveat.olderRuns === 1 ? 'run' : 'runs'} from before ${caveat.since.toISOString().slice(0, 10)} that miss only the pattern's own claim, which people send work back for now.`;
-    case 'replay-noise-on-pattern':
-      return `Calibrated with a caveat: two replays of the same task disagreed on ${percent(caveat.inside.count / caveat.inside.of)} of the pattern's ${caveat.inside.of} own tasks and ${percent(caveat.outside.count / caveat.outside.of)} of the ${caveat.outside.of} others; Spotlight allows at most ${percent(caveat.maxDiscordance)}. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.`;
+    case 'replay-noise-on-pattern': {
+      const { inside, outside, maxDiscordance } = caveat;
+      const own = againstBar(inside.count / inside.of, maxDiscordance);
+      const others = againstBar(outside.count / outside.of, maxDiscordance);
+
+      return `Calibrated with a caveat: two replays of the same task disagreed on ${own.figure} of the pattern's ${inside.of} own tasks and ${others.figure} of the ${outside.of} others; Spotlight allows at most ${own.bar}. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.`;
+    }
   }
 };
 

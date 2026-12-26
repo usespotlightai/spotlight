@@ -6,6 +6,7 @@ import {
   judgeDraftText,
 } from '@replays/application/rendering/judge-draft.text';
 import {
+  againstBar,
   declinedClaimSaid,
   discordanceSaid,
   judgeLooserThanTeam,
@@ -83,8 +84,14 @@ const offLiveFigure = (
       return sentence(judgeStricterThanTeam(reason));
     case 'sent-back':
       return sentence(judgeLooserThanTeam(reason));
-    case 'discordance':
-      return `Two replays of a task disagree on ${percent(reason.discordance)} of tasks. Maximum: ${percent(reason.maxDiscordance)}.`;
+    case 'discordance': {
+      const { figure, bar } = againstBar(
+        reason.discordance,
+        reason.maxDiscordance,
+      );
+
+      return `Two replays of a task disagree on ${figure} of tasks. Maximum: ${bar}.`;
+    }
   }
 };
 

@@ -1,4 +1,5 @@
 import {
+  againstBar,
   calibrationCaveatText,
   judgeUnstableAdvice,
   judgeUnstableAsked,
@@ -6,6 +7,17 @@ import {
   noisyReason,
 } from '@replays/application/rendering/skip-advice';
 import { describe, expect, it } from 'vitest';
+
+describe('againstBar', () => {
+  it('shows a figure just off its bar on the side it is on, and whole percentages otherwise', () => {
+    expect(againstBar(35 / 44, 0.8)).toEqual({ figure: '79.5%', bar: '80%' });
+    expect(againstBar(9 / 44, 0.2)).toEqual({ figure: '20.5%', bar: '20%' });
+    expect(againstBar(1 / 3, 0.2)).toEqual({ figure: '33%', bar: '20%' });
+    expect(againstBar(4 / 5, 0.8)).toEqual({ figure: '80%', bar: '80%' });
+    expect(againstBar(1 / 8, 0.125)).toEqual({ figure: '12.5%', bar: '12.5%' });
+    expect(againstBar(1 / 20, 0.125)).toEqual({ figure: '5%', bar: '12.5%' });
+  });
+});
 
 describe('calibrationCaveatText', () => {
   it('says a search ran on a reading taken under the previous judge (DOP-73)', () => {
@@ -134,6 +146,19 @@ describe('calibrationCaveatText', () => {
       "Calibrated with a caveat: two replays of the same task disagreed on 80% of the pattern's 5 own tasks and 8% of the 13 others; Spotlight allows at most 20%. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.",
     );
   });
+
+  it('shows each share of that noise on its own side of the bar', () => {
+    expect(
+      calibrationCaveatText({
+        kind: 'replay-noise-on-pattern',
+        inside: { count: 9, of: 44 },
+        outside: { count: 10, of: 51 },
+        maxDiscordance: 0.2,
+      }),
+    ).toContain(
+      "disagreed on 20.5% of the pattern's 44 own tasks and 19.6% of the 51 others; Spotlight allows at most 20%.",
+    );
+  });
 });
 
 describe('noisyReason', () => {
@@ -207,6 +232,15 @@ describe('judgeUnstableFigures (DOP-76)', () => {
     ]);
     expect(judgeUnstableFigures({ ...early, pending: 1 }, [])).toContain(
       ' 1 second verdict is still to come.',
+    );
+    // A share just under the bar shows on its side of it while more is to come, too.
+    expect(
+      judgeUnstableFigures(
+        { ...early, agreement: 35 / 44, compared: 44, pending: 2 },
+        [],
+      ),
+    ).toBe(
+      'Calibration has judged 44 runs twice so far, and the two verdicts agreed for 35 of them (79.5%). 2 second verdicts are still to come. Spotlight needs at least 80%.',
     );
   });
 
