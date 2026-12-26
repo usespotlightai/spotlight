@@ -575,18 +575,37 @@ export class ReplayEntry {
     );
   }
 
-  // Once its checks are run again to compare the two, the first ones stay as they were.
-  reviewed(checks: ChangeChecks, generation: ModelSpent | null): ReplayEntry {
-    if (
-      this.state.run === null ||
-      this.state.recheck !== null ||
-      (this.state.checks?.equals(checks) &&
-        sameSpend(this.state.generationSpent, generation))
-    ) {
+  // What generating its change cost counts whenever it is read; replayEnded says whether its replay has ended.
+  reviewed(
+    read: ChangeChecks,
+    generation: ModelSpent | null,
+    replayEnded: boolean,
+  ): ReplayEntry {
+    if (this.state.run === null) {
       return this;
     }
 
-    return this.with({ checks, generationSpent: generation });
+    const checks = this.latestChecks(read, replayEnded);
+
+    return checks === this.state.checks &&
+      sameSpend(this.state.generationSpent, generation)
+      ? this
+      : this.with({ checks, generationSpent: generation });
+  }
+
+  // Once its checks run again to compare the two, the first ones stay as they were. Once the replay ended, a read that finds the checks still running does not undo one that found them ended.
+  private latestChecks(
+    read: ChangeChecks,
+    replayEnded: boolean,
+  ): ChangeChecks | null {
+    const known = this.state.checks;
+    const kept =
+      known !== null &&
+      (known.equals(read) ||
+        this.state.recheck !== null ||
+        (replayEnded && read.pending && !known.pending));
+
+    return kept ? known : read;
   }
 
   judgingRequested(): ReplayEntry {

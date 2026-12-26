@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { QUIET } from '@replays/application/services/replays.fake-spec';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import {
   aReplay,
@@ -97,6 +98,7 @@ describe('the second judgings of a line whose verdict is out', () => {
       context,
       { dispatch: async () => {} },
       new DrizzleReplayOutcomes(context),
+      QUIET,
     ).add(replay);
 
     const first = (run: RunId | undefined) =>

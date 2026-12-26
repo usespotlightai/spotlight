@@ -1,4 +1,5 @@
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { QUIET } from '@replays/application/services/replays.fake-spec';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import {
   REPLAY_SET_SIZE,
@@ -18,10 +19,12 @@ import {
   AT,
   aBudget,
   aCheck,
+  aReplay,
   aSearch,
   aSet,
   BY,
   candidateOf,
+  concludedAll,
   FINGERPRINT,
   HASHES,
   LIVE_FINGERPRINT,
@@ -40,6 +43,7 @@ import { referenced } from '@replays/domain/value-objects/accepted-reference.fak
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
@@ -99,6 +103,7 @@ beforeAll(async () => {
     context,
     dispatcher,
     new DrizzleReplayOutcomes(context),
+    QUIET,
   );
   checks = new DrizzleReplayCheckRepository(context, dispatcher);
 });
@@ -418,6 +423,51 @@ describe('DrizzleSearchRepository', () => {
       (await searches.find(SEARCH_ID))?.plannedReplay(SEED, null)?.ceiling,
     ).toEqual(sized);
     expect((await replays.find(SEED))?.ceiling).toEqual(sized);
+  });
+
+  it('loads a calibration whose first checks were stored as running beside a recheck, that run as not scored', async () => {
+    const passes = JudgeVerdict.of({
+      claimResults: [true],
+      claims: ['It drains the queue.'],
+      passThreshold: 1,
+      model: 'judge/model',
+      reference: true,
+      reasons: [],
+      guidance: null,
+    });
+    const unjudged = concludedAll(
+      aReplay({
+        count: 1,
+        repeats: 2,
+        calibration: true,
+        candidate: candidateOf('live'),
+      }),
+      { judged: false },
+    );
+    const calibrated = unjudged.entries.reduce(
+      (built, each) =>
+        built.recordVerdict(present(each.run), passes, later(64_000)),
+      unjudged,
+    );
+
+    await replays.add(calibrated);
+    await database.db.execute(
+      sql`update replay_entry set checks = '{"state":"checking","failedAt":[],"why":null}', recheck = '{"state":"checking","failedAt":[],"why":null}', succeeded = null where replay_id = ${calibrated.id.value} and position = 0 and repeat = 1`,
+    );
+
+    const found = present(await replays.find(calibrated.id));
+    const lost = found
+      .outcome()
+      .entries.filter((each) => each.checks?.state === 'unchecked');
+
+    expect(found.current).toBe('finished');
+    expect(lost).toHaveLength(1);
+    expect(lost[0]).toMatchObject({
+      concluded: true,
+      succeeded: null,
+      recheck: null,
+    });
+    expect(lost[0]?.reasons[0]?.code).toBe('check-skipped');
   });
 
   it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {

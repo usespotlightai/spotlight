@@ -9,6 +9,7 @@ import { ReplayOutcomesRebuild } from '@replays/infrastructure/persistence/drizz
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 export interface ReplayOutcomesRebuildSession {
   readonly outcomes: ReplayOutcomesRebuild;
@@ -23,6 +24,17 @@ const READ_ONLY: DomainEventDispatcher = {
   },
 };
 
+const writeToStderr = (fields: object, message: string): void => {
+  process.stderr.write(`${message} ${JSON.stringify(fields)}\n`);
+};
+
+const STDERR: LoggerPort = {
+  debug: () => undefined,
+  info: () => undefined,
+  warn: writeToStderr,
+  error: writeToStderr,
+};
+
 export const replayOutcomesRebuildOf = (
   context: DrizzleContext,
 ): ReplayOutcomesRebuild => {
@@ -30,7 +42,7 @@ export const replayOutcomesRebuildOf = (
 
   return new ReplayOutcomesRebuild(
     context,
-    new DrizzleReplayRepository(context, READ_ONLY, outcomes),
+    new DrizzleReplayRepository(context, READ_ONLY, outcomes, STDERR),
     outcomes,
   );
 };

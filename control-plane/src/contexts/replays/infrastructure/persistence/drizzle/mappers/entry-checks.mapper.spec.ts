@@ -1,8 +1,12 @@
+import { changeResultOf } from '@replays/domain/services/entry-result';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
+import { EntryJudging } from '@replays/domain/value-objects/entry-judging.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import {
+  checksLost,
   checksOf,
   checksRow,
-  recheckOf,
+  LOST_CHECKS,
 } from '@replays/infrastructure/persistence/drizzle/mappers/entry-checks.mapper';
 import type { StoredEntryChecks } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { describe, expect, it } from 'vitest';
@@ -27,22 +31,41 @@ describe('entry checks mapper', () => {
     expect(checksRow(null)).toBeNull();
   });
 
-  it('loads a recheck beside first checks that passed or failed', () => {
-    for (const first of ['passed', 'failed']) {
-      expect(
-        recheckOf({ checks: storedAs(first), recheck: storedAs('checking') })
-          ?.state,
-      ).toBe('checking');
+  it('takes the first checks of a run for lost only when they are stored as running beside a recheck', () => {
+    const recheck = storedAs('checking');
+
+    for (const first of ['checking', 'generating']) {
+      expect(checksLost({ checks: storedAs(first), recheck })).toBe(true);
+      expect(checksLost({ checks: storedAs(first), recheck: null })).toBe(
+        false,
+      );
     }
-    expect(recheckOf({ checks: storedAs('passed'), recheck: null })).toBeNull();
+    for (const first of ['passed', 'failed', 'unchecked', 'absent', 'none']) {
+      expect(checksLost({ checks: storedAs(first), recheck })).toBe(false);
+    }
+    expect(checksLost({ checks: null, recheck })).toBe(false);
   });
 
-  it('loads a run whose first checks were stored as running after its recheck was asked for, without that recheck', () => {
-    for (const first of ['checking', 'generating', 'unchecked', 'absent']) {
-      expect(
-        recheckOf({ checks: storedAs(first), recheck: storedAs('passed') }),
-      ).toBeNull();
-    }
-    expect(recheckOf({ checks: null, recheck: storedAs('passed') })).toBeNull();
+  it('scores a run whose first checks were lost as neither passed nor failed, and as ended', () => {
+    const verdict = JudgeVerdict.of({
+      claimResults: [true],
+      claims: ['It drains.'],
+      passThreshold: 1,
+      model: 'judge/model',
+      reference: true,
+      reasons: [],
+      guidance: null,
+    });
+
+    expect(
+      changeResultOf(
+        { checks: true },
+        {
+          checks: LOST_CHECKS.checks,
+          measures: null,
+          judging: EntryJudging.judged(verdict),
+        },
+      ),
+    ).toMatchObject({ succeeded: null, concluded: true });
   });
 });
