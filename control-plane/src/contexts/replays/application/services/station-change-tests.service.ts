@@ -42,6 +42,7 @@ import type {
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
+import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
@@ -213,6 +214,20 @@ export class StationChangeTests {
   async request(
     request: StationChangeTestRequest,
   ): Promise<StationChangeTestOutcome> {
+    try {
+      return await this.answered(request);
+    } catch (error) {
+      // The station left the line while the search was starting.
+      if (error instanceof ReplaySetStationGoneError) {
+        return this.refused('station-gone');
+      }
+      throw error;
+    }
+  }
+
+  private async answered(
+    request: StationChangeTestRequest,
+  ): Promise<StationChangeTestOutcome> {
     const lineId = request.lineId;
     const stationId = request.stationId;
     const station = await this.lines.station(lineId, stationId);
@@ -322,8 +337,11 @@ export class StationChangeTests {
     const policy = live.search;
     const now = this.clock.now();
 
-    if (!policy || !schedule || !set || set.isAtGoneStation) {
+    if (!policy || !schedule || !set) {
       return this.refused('no-replay-set');
+    }
+    if (set.isAtGoneStation) {
+      return this.refused('station-gone');
     }
 
     const pattern = request.pattern ?? null;

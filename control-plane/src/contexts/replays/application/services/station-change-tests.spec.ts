@@ -58,6 +58,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -508,6 +509,26 @@ describe('StationChangeTests', () => {
 
     expect(schedule.pendingSteps).toEqual([]);
     expect(schedule.requests?.counted).toHaveLength(1);
+  });
+
+  it('says that the station is gone when it leaves the line while a search starts, and leaves nothing of the start', async () => {
+    const { locked } = memory.setRepository;
+
+    Object.assign(memory.setRepository, {
+      locked: async (id: ReplaySetId) =>
+        (await locked(id))?.stationLeft(now) ?? null,
+    });
+
+    expect(await asked()).toMatchObject({
+      outcome: 'refused',
+      code: 'station-gone',
+      reason: 'The station is no longer on the line.',
+    });
+    expect(searches()).toEqual([]);
+    expect(memory.candidates.size).toBe(0);
+    expect(memory.schedules.get(STATION.stationId.value)?.pendingSteps).toEqual(
+      [],
+    );
   });
 
   it('answers a retry of a test that joined a search as a test', async () => {
