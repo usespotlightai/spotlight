@@ -2,6 +2,7 @@ import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merg
 import { calibrationLackText } from '@replays/application/rendering/calibration-lack.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
+import { reasonPointOf } from '@replays/application/rendering/shown-reason.text';
 import {
   judgeUnstableAdvice,
   SKIP_ADVICE,
@@ -467,7 +468,11 @@ const resultsOf = (
   ...sizedOf(summary),
 ];
 
-const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;
+const BLOCKED_DAYS = BLOCKED_FOR_MS / (24 * 60 * 60_000);
+
+export const RETRIED_WHILE_BLOCKED = `It tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_DAYS} days.`;
+
+const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it. ${RETRIED_WHILE_BLOCKED}`;
 
 export const SearchResultWording = {
   // Why the team may open the best candidate a search left to a person.
@@ -508,17 +513,14 @@ export const SearchResultWording = {
   failed(picked: PickedResult, reason: string | null): NoticeWords {
     return {
       headline: `Couldn’t open the configuration pull request for ${stationOf(picked.stationName)}`,
-      points: [
-        changeOf(picked),
-        ...(reason === null ? [] : [`Reason: ${reason}`]),
-      ],
+      points: [changeOf(picked), reasonPointOf(reason)],
     };
   },
 
   blocked(picked: PickedResult, reason: string): NoticeWords {
     return {
       headline: `Waiting for the configuration file before opening a pull request for ${stationOf(picked.stationName)}`,
-      points: [changeOf(picked), BLOCKED_PICK_KEPT, `Reason: ${reason}`],
+      points: [changeOf(picked), BLOCKED_PICK_KEPT, reasonPointOf(reason)],
     };
   },
 

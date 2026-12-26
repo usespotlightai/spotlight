@@ -481,7 +481,7 @@ export class RecordCorrections {
     }
 
     await this.transaction.inTransaction(async () => {
-      const found = await this.groupings.ofTask(taskId);
+      const found = await this.groupings.ofTaskLocked(taskId);
 
       if (!found) {
         await this.groupings.add(
@@ -632,7 +632,7 @@ export class RecordCorrections {
         key: recorded.key,
       });
 
-      const grouping = await this.groupings.ofTask(task.id);
+      const grouping = await this.groupings.ofTaskLocked(task.id);
 
       if (grouping && !grouping.pending) {
         await this.groupings.save(grouping.decidedAgain());

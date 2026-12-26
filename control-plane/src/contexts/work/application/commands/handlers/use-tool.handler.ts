@@ -321,7 +321,8 @@ export class UseToolHandler implements CommandHandlerPort<
     const reconciliation = await resolved.reconcile(inputs, claim.startedAt);
 
     if (reconciliation.kind === 'no-effect') {
-      await this.effects.release(claim.effect);
+      // Another call may have looked it up too, and be under way since.
+      await this.effects.release(claim.effect, claim.startedAt);
 
       return { state: 'none' };
     }

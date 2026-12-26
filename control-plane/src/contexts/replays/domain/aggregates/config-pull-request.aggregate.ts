@@ -250,6 +250,14 @@ const slugOf = (name: string): string =>
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'candidate';
 
+// What waits for its pull request, in the words a person reads.
+const WAITING = {
+  search: 'the pick',
+  revert: 'the revert',
+  judge: "the judge's claims",
+  ceiling: 'the ceiling',
+} as const satisfies Record<ConfigPullRequestOrigin['kind'], string>;
+
 export class ConfigPullRequest extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -1097,7 +1105,7 @@ export class ConfigPullRequest extends EventRecorder {
       return this.failed(
         ConfigPullRequestReason.of({
           code: reason.code,
-          message: `Spotlight kept the pick for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
+          message: `Spotlight kept ${WAITING[this.state.origin.kind]} for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
           attribute: reason.attribute,
           expression: reason.expression,
           wanted: reason.wanted,
@@ -1136,13 +1144,15 @@ export class ConfigPullRequest extends EventRecorder {
     return blocked;
   }
 
-  // The live config of the station is no longer the one the search tested the pick against.
+  // The live config of the station is no longer the one the search tested the pick against, or the judge's claims were written for.
   liveMovedOn(at: Date): ConfigPullRequest {
     return this.failed(
       ConfigPullRequestReason.of({
         code: 'live-changed',
         message:
-          "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
+          this.state.origin.kind === 'judge'
+            ? "The station's live config changed while the judge's claims waited for their pull request, so they were written for a config the station no longer runs."
+            : "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
       }),
       at,
     );

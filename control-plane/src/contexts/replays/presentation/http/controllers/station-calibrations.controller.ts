@@ -364,7 +364,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The station has no held judge proposal, or has an open config pull request',
+    'The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,

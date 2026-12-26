@@ -183,6 +183,31 @@ describe('a picked change whose config pull request the repository stops (DOP-15
       errorCode: null,
       url: `https://github.com/${CONFIG}/pull/1`,
     });
+    expect(
+      await eventually(async () => {
+        const notices = await teamNotices();
+
+        return notices.find((each) =>
+          each.headline.startsWith('Spotlight opened a config pull request'),
+        );
+      }, WITHIN),
+    ).toBeDefined();
+    // What said that it waits is resolved with the wait.
+    expect(
+      await eventually(async () => {
+        const [waiting] = await db
+          .select()
+          .from(schema.notice)
+          .where(
+            eq(
+              schema.notice.subject,
+              `station-search ${blocked.stationId} waits for its file ${blocked.id}`,
+            ),
+          );
+
+        return waiting.resolvedAt;
+      }, WITHIN),
+    ).toBeInstanceOf(Date);
 
     const body = github.opened[0]?.body ?? '';
 
