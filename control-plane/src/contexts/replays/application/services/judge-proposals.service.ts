@@ -1491,7 +1491,12 @@ export class JudgeProposals implements PendingJobsPort {
         teamId: proposal.station.teamId,
         lineId: proposal.station.lineId,
         stationId: proposal.station.stationId,
-        about: 'judge-claims',
+        // The team hears once of what a notice is about: of each proposal, and of the same kept claims only once.
+        about: proposed
+          ? `judge-claims ${proposal.id.value}`
+          : `judge-claims kept ${this.hash.sha256(
+              JSON.stringify(proposal.kept.map((each) => each.claim).sort()),
+            )}`,
         headline: proposed
           ? `Spotlight proposes judge claims for the ${proposal.stationKey} station, in a config pull request for a person to decide`
           : `The ${proposal.stationKey} station's judge keeps claims the team now enforces`,

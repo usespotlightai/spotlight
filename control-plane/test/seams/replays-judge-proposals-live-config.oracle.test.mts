@@ -137,6 +137,15 @@ const ACTS: ReadonlySet<Step | undefined> = new Set([
   'a person sends the hold',
 ]);
 
+// One step longer than the others.
+const TWO_PROPOSALS: readonly Step[] = [
+  'one proves',
+  'the hourly look',
+  'the open config pull request closes',
+  'one proves',
+  'the hourly look',
+];
+
 const READINGS = ['no sent-back work', 'sent-back work'] as const;
 
 // What a person who sends is told.
@@ -248,10 +257,12 @@ const after = (from: State, step: Step, readsSentBack: boolean): State => {
   }
 };
 
+// The team hears once of each proposal that Spotlight opens a pull request for, also at a station that had one before.
 const shown = ({ held, proving, opened, told, answer }: State) => ({
   held: held === null ? [] : [held],
   proving,
   opened,
+  heard: opened.filter((each) => each === 'Spotlight').length,
   told,
   answer,
 });
@@ -276,7 +287,7 @@ oracleProperty({
   id: 'replays-judge-proposals-live-config',
   law: {
     statement:
-      'Spotlight holds, sends or opens a judge proposal only while the station runs the config it was proved against and judges by the same rubric. One that finishes proving after another config went live is declined and changes nothing else: an earlier hold stays. A person who sends a hold for a config that is not live is refused and told why, and can send it once that config is live again. A reading of work people sent back releases the hold. The team is told that one is held for exactly as long as one is.',
+      'Spotlight holds, sends or opens a judge proposal only while the station runs the config it was proved against and judges by the same rubric. One that finishes proving after another config went live is declined and changes nothing else: an earlier hold stays. A person who sends a hold for a config that is not live is refused and told why, and can send it once that config is live again. A reading of work people sent back releases the hold. The team is told that one is held for exactly as long as one is, and hears once of each proposal that Spotlight opens a pull request for.',
     authority:
       "judge-proposals.service.spec.ts: 'releases every hold once a later reading reads work people sent back, and then tells the team none is held'. config-pull-requests.spec.ts: 'stops when the live config moved on from the one the proposal was proved against'. That a hold is refused and a late proof declined is the code's own rule.",
     limits:
@@ -293,6 +304,7 @@ oracleProperty({
     upToFourSteps(STEPS, BEGUN, (state, step) =>
       after(state, step, reading === 'sent-back work'),
     )
+      .concat([TWO_PROPOSALS])
       .filter(
         (steps) => steps.length === 0 || ACTS.has(steps[steps.length - 1]),
       )
@@ -316,6 +328,8 @@ oracleProperty({
     let told = true;
     let proved = 0;
     const opened: string[] = [];
+    // A notice about what the team already heard of is not sent.
+    const heard = new Set<string>();
     const memory = new InMemoryReplays();
     const suppliers = new FakeSuppliers();
     const judgings = new InMemoryChangeJudgings(memory.replayRepository);
@@ -393,6 +407,9 @@ oracleProperty({
       judgings,
       suppliers.lines,
       partial<Parts[12]>({
+        advise: async ({ about }) => {
+          heard.add(about);
+        },
         adviseUntilEnded: async () => {
           told = true;
         },
@@ -463,6 +480,7 @@ oracleProperty({
           (await memory.proposalRepository.provingAt(STATION.stationId))?.id
             .value ?? null,
         opened: [...opened],
+        heard: heard.size,
         told,
         answer,
       });
@@ -491,7 +509,14 @@ oracleProperty({
       law: 'only for the live config',
       history: { enumerated: 1 },
       corrupt: saying('after each step', [
-        { held: [], proving: null, opened: [], told: false, answer: null },
+        {
+          held: [],
+          proving: null,
+          opened: [],
+          heard: 0,
+          told: false,
+          answer: null,
+        },
       ]),
     },
   ],

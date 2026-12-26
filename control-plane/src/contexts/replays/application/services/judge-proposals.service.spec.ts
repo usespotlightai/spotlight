@@ -1,3 +1,4 @@
+import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
 import type { StationTheme } from '@replays/application/ports/station-themes.port';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import {
@@ -142,6 +143,7 @@ const proposals = (
   waits: JudgeBudgetWait[] = [],
   transaction: TransactionPort = TRANSACTION,
   endAdvice: () => Promise<void> = async () => {},
+  advise: SearchNoticesPort['advise'] = async () => {},
 ) =>
   new JudgeProposals(
     memory.proposalRepository,
@@ -158,7 +160,7 @@ const proposals = (
     suppliers.lines,
     {
       notify: async () => {},
-      advise: async () => {},
+      advise,
       adviseUntilEnded: async () => {},
       endAdvice,
     },
@@ -657,6 +659,78 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
 
     expect(await judgedTwice()).toBe(0);
     expect(waits.map((each) => each.kind)).toEqual(['judged-twice']);
+  });
+});
+
+describe('JudgeProposals tells the team about the claims its judge keeps', () => {
+  it('tells it of other claims than before, and of the same ones as one and the same notice', async () => {
+    const abouts: string[] = [];
+    const keeping = async (id: string, claims: readonly string[]) => {
+      await memory.proposalRepository.add(
+        JudgeProposal.start({
+          id: JudgeProposalId.of(id),
+          station: STATION,
+          stationKey: 'implementation',
+          setId: SET.id,
+          replayId: ReplayId.of('replay_live'),
+          seedCandidateId: LIVE.id,
+          fingerprint: FINGERPRINT,
+          rubricVersion: LIVE.scoring.rubricVersion,
+          evidence: id,
+          claims: [WORKS, NOTE],
+          passThreshold: 1,
+          mustHold: [],
+          hardened: [],
+          added: [],
+          removed: [],
+          tightened: [],
+          kept: claims.map((claim) => ({
+            claim,
+            failed: 6,
+            theme: {
+              key: 'spec',
+              summary: 'A spec.',
+              corrections: 3,
+              tasks: 3,
+            },
+            since: NOW,
+            olderRuns: 6,
+            runs: 6,
+          })),
+          toMark: [],
+          estimate: Money.none('USD'),
+          before: figuresOf({
+            runs: 24,
+            succeeded: 0,
+            uncorrectedTasks: 12,
+            pairedTasks: 12,
+            discordantTasks: 0,
+          }),
+          createdAt: NOW,
+        }),
+      );
+      await proposals(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async ({ about }) => {
+          abouts.push(about);
+        },
+      ).lookedAgain(SET);
+    };
+
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
+    );
+    await keeping('first', [WORKS]);
+    await keeping('again', [WORKS]);
+    await keeping('both', [NOTE, WORKS]);
+
+    expect(abouts).toHaveLength(3);
+    expect(abouts[1]).toBe(abouts[0]);
+    expect(abouts[2]).not.toBe(abouts[0]);
   });
 });
 
