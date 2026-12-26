@@ -2,6 +2,7 @@
 //
 //   it fails; it works                             // → heard at once and after 2 seconds, then done
 //   its server stops while it runs; it works       // → another server lets it run: at once, or once the lease of 5 minutes ended
+//   its server hangs for 6 minutes and then fails   // → the late failure of a call costs no try, also while another server runs it
 //   its server hangs for 6 minutes; it works       // → a call to the outside is taken over; the late first run counts for nothing
 //   it fails 8 times                               // → given up, and reported once
 import type { DomainEventSubscriber } from '@shared-kernel/application/ports/domain-event-subscriber.port';
@@ -28,9 +29,14 @@ const MORE_TROUBLES = [
   ...TROUBLES,
   'it fails, that is stored, but its server hears so only after the next try',
   'it stores something and then fails',
+  'its server hangs for 6 minutes and then fails',
 ] as const;
 
-type Trouble = (typeof MORE_TROUBLES)[number];
+// Nobody has taken the call over when its server fails, so that failure still counts.
+const ALONE =
+  'its server hangs for 6 minutes and fails before another one runs it';
+
+type Trouble = (typeof MORE_TROUBLES)[number] | typeof ALONE;
 
 type Kind = 'works in the database' | 'calls the outside';
 
@@ -92,6 +98,19 @@ const expectedOf = ({ subscriber, failedBefore, troubles }: History): Fate => {
       continue;
     }
 
+    if (trouble === ALONE) {
+      now += 6 * MINUTE;
+    }
+
+    if (trouble === 'its server hangs for 6 minutes and then fails') {
+      now += 6 * MINUTE;
+
+      // Another server runs the call by then, and that run alone counts. Work in the database is nobody else's, so it fails like any other.
+      if (calls) {
+        continue;
+      }
+    }
+
     if (
       calls &&
       trouble === 'it fails, and the first write of that fails too'
@@ -121,12 +140,14 @@ const TRIED: readonly Trouble[] = [
   'it works, but the commit fails',
   'it fails, that is stored, but its server hears so only after the next try',
   'it stores something and then fails',
+  ALONE,
 ];
 
 const costsTry = (subscriber: Kind, trouble: Trouble): boolean =>
   TRIED.includes(trouble) ||
   (subscriber === 'works in the database' &&
-    trouble === 'it fails, and the first write of that fails too');
+    (trouble === 'it fails, and the first write of that fails too' ||
+      trouble === 'its server hangs for 6 minutes and then fails'));
 
 // The last try fails, and its report is wrong: see the limits.
 const isReportedWrongly = (history: History): boolean =>
@@ -155,6 +176,13 @@ const EVERY: readonly History[] = (
     failedBefore: TRIES - 2,
     troubles,
   })),
+  // For work in the database it is the same as a server that hangs and then fails.
+  ...(subscriber === 'calls the outside' ? [0, TRIES - 2] : []).flatMap(
+    (failedBefore) =>
+      sequences<Trouble>([...MORE_TROUBLES, ALONE], 3)
+        .filter((troubles) => troubles.includes(ALONE))
+        .map((troubles) => ({ subscriber, failedBefore, troubles })),
+  ),
 ]);
 
 // What a call stores by itself, outside of any transaction, stays stored when it fails.
@@ -194,6 +222,9 @@ const FAILING: Partial<Record<Trouble, () => unknown>> = {
   'it fails, that is stored, but its server hears so only after the next try':
     () => new Error('nobody home'),
   'it stores something and then fails': () => new Error('nobody home'),
+  'its server hangs for 6 minutes and then fails': () =>
+    new Error('nobody home'),
+  [ALONE]: () => new Error('nobody home'),
 };
 
 interface Walked {
@@ -214,12 +245,23 @@ const walked = async (history: History): Promise<Walked> => {
   let now = 0;
   let ids = 0;
 
+  const passOf = new Map<EventServer, Promise<unknown>>();
+  // The passes that go on after the one that hung, so that its failure is heard while they run.
+  const takingOver: Promise<void>[] = [];
+  // The servers that hang and then work: each waits for the pass after it.
+  const hanging: EventServer[] = [];
+  let hung: {
+    readonly isTaken: () => void;
+    readonly ends?: Promise<unknown>;
+  } | null = null;
+
   // Each pass is one of another server, as each has its own turn.
   const passes = async (): Promise<void> => {
     const server = serving();
-
     // A server logs an error of a pass and goes on with the next.
-    await server.delivery.processDue('contexts').catch(() => undefined);
+    const pass = server.delivery.processDue('contexts').catch(() => undefined);
+    passOf.set(server, pass);
+    await pass;
   };
 
   const troubled = async (
@@ -228,10 +270,38 @@ const walked = async (history: History): Promise<Walked> => {
     const trouble = left.shift();
     runs.push(now);
 
+    if (hung) {
+      const { isTaken, ends } = hung;
+      hung = null;
+      isTaken();
+      await ends;
+      // The servers that hung before say their late word first, so that the trouble of this run meets this run.
+      for (const each of hanging) {
+        await passOf.get(each);
+      }
+    }
+
     if (trouble === 'its server hangs for 6 minutes') {
+      hanging.push(server);
       await passes();
       now += 6 * MINUTE;
       await passes();
+    }
+    if (trouble === 'its server hangs for 6 minutes and then fails') {
+      await passes();
+      now += 6 * MINUTE;
+      const taken = new Promise<void>((resolve) => {
+        hung = { isTaken: resolve, ends: passOf.get(server) };
+      });
+      const next = passes();
+      takingOver.push(next);
+      // Nobody takes over what works in the database.
+      await Promise.race([taken, next]);
+      hung = null;
+    }
+    if (trouble === ALONE) {
+      await passes();
+      now += 6 * MINUTE;
     }
     if (trouble === 'its server stops while it runs') {
       server.stop();
@@ -332,17 +402,25 @@ const walked = async (history: History): Promise<Walked> => {
         : [each.dueAt.getTime() - START],
     );
 
+  const turns = async (): Promise<void> => {
+    await passes();
+
+    while (takingOver.length > 0) {
+      await takingOver.shift();
+    }
+  };
+
   // Two passes at each moment, and one just before the next delivery is due.
   for (let turn = 0; turn < 60 && waiting().length > 0; turn += 1) {
     const next = Math.min(...waiting());
 
     if (next > now) {
       now = next - 1;
-      await passes();
+      await turns();
       now = next;
     }
-    await passes();
-    await passes();
+    await turns();
+    await turns();
   }
 
   const row = [...database.deliveries.values()].find(
@@ -388,11 +466,11 @@ oracleProperty({
   id: 'event-deliveries',
   law: {
     statement:
-      'A stored event reaches each of its subscribers, or that subscriber is given up after 8 tries that failed, and reported once. A try that failed is followed by the next after 2 seconds, then 4, 8 and so on. A server that stops costs no try: another one lets the subscriber run again at once, or, when it calls the outside, once the lease of 5 minutes ended. A call to the outside whose failure cannot be written costs no try either and waits for the same 5 minutes. The event is done for a subscriber only when a run of it worked and that was stored, and what the subscriber raised is stored exactly once, with the run that counts. The other subscribers of the event, and the other events, run once each and at once while another server works, whatever happens to the one in trouble; on one server alone, a run that hangs holds up its lane.',
+      'A stored event reaches each of its subscribers, or that subscriber is given up after 8 tries that failed, and reported once. A try that failed is followed by the next after 2 seconds, then 4, 8 and so on. A server that stops costs no try: another one lets the subscriber run again at once, or, when it calls the outside, once the lease of 5 minutes ended. A call to the outside whose failure cannot be written costs no try either and waits for the same 5 minutes. Once another server took a call over, what the first one says of it counts for nothing, a failure too, and also while the other one runs it. As long as nobody took it over, a failure costs a try, however late it comes. The event is done for a subscriber only when a run of it worked and that was stored, and what the subscriber raised is stored exactly once, with the run that counts. The other subscribers of the event, and the other events, run once each and at once while another server works, whatever happens to the one in trouble; on one server alone, a run that hangs holds up its lane.',
     authority:
       "event-delivery-races.e2e-spec.ts: 'delivers every committed event to each subscriber, unless it gave the delivery up', 'gives a delivery up exactly once, after its last attempt', 'settles each delivery once, and records what its subscriber raised once' and 'tries a subscriber in the claiming transaction once per attempt, each after the backoff of the last'. event-outbox.e2e-spec.ts: 'retries a failing subscriber later, without troubling the others' and 'is taken over by another instance once its lease ended, and what the first raises late counts for nothing'. The operation redeliverEventDeliveries of admin-event-deliveries.controller.ts: Spotlight tries each event delivery 8 times, then logs that it gave up.",
     limits:
-      'One subscriber of one of two events is in trouble, at most four times after it was stored, or three after six plain failures. A late answer about a failure, and a run that stores something and then fails, come in the histories of up to three. Servers take turns, so no two claims happen at the same instant, and only a server that hangs overlaps with others. What a call to the outside stores by itself before it fails stays stored, and is not here. An event that crashes its server each time is tried without end. A write or commit of the lease itself that fails costs a try; that is not here. The clocks of the servers are taken as equal. The row of a machine that is lost stays locked until Postgres notices that its connection is gone; here that is at once. The time a run takes, the renewal of leases and a call that never ends are not here. Neither is the lane of the sinks, with its own retry and its kinds by prefix. Two cases of the report are not here: when the 8th try of a call to the outside fails and that cannot be stored, it is reported as given up but runs once more after the lease; and when it is stored but the answer of that is lost, a subscriber that works in the database is given up without a report. No order between events is promised, so none is checked. Taken for granted of Postgres: a transaction commits whole or not at all, a claim skips a row that another holds, and a savepoint undoes only its own part; event-delivery-races.e2e-spec.ts runs on a real one.',
+      'One subscriber of one of two events is in trouble, at most four times after it was stored, or three after six plain failures. A late answer about a failure, a run that stores something and then fails, and a server that hangs and then fails, come in the histories of up to three. That failure comes just after another server began the call, or before any did; one that works after it hung is heard only once the run of the other server ended, and never while nobody took the call over. Servers take turns, so no two claims happen at the same instant, and only a server that hangs overlaps with others. What a call to the outside stores by itself before it fails stays stored, and is not here. An event that crashes its server each time is tried without end. A write or commit of the lease itself that fails costs a try; that is not here. The clocks of the servers are taken as equal. The row of a machine that is lost stays locked until Postgres notices that its connection is gone; here that is at once. The time a run takes, the renewal of leases and a call that never ends are not here. Neither is the lane of the sinks, with its own retry and its kinds by prefix. Two cases of the report are not here: when the 8th try of a call to the outside fails and that cannot be stored, it is reported as given up but runs once more after the lease; and when it is stored but the answer of that is lost, a subscriber that works in the database is given up without a report. No order between events is promised, so none is checked. Taken for granted of Postgres: a transaction commits whole or not at all, a claim skips a row that another holds, and a savepoint undoes only its own part; event-delivery-races.e2e-spec.ts runs on a real one.',
   },
   owns: [
     'src/platform/events/event-delivery.ts#EventDelivery.processDue',
