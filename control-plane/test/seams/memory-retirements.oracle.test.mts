@@ -11,6 +11,7 @@ import { DraftMemoryRetirements } from '@memory/application/services/draft-memor
 import { RetirementProposals } from '@memory/application/services/retirement-proposals.service';
 import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
+import type { Memory } from '@memory/domain/entities/memory.entity';
 import { MemorySetUpdated } from '@memory/domain/events/memory-set-updated.event';
 import { MemoryRetirementVersionConflictError } from '@memory/domain/exceptions/memory-retirement-version-conflict.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
@@ -30,16 +31,14 @@ import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, type Observe, saying, seen } from './histories';
-import { HANDBOOK, memoryHost } from './memory-host';
+import { HANDBOOK, HOST_WORKSPACE, memoryHost } from './memory-host';
 
-const WORKSPACE = WorkspaceId.of('ws_1');
 const TEAM = TeamId.of('team_1');
 const SET = MemorySetId.of('set_1');
-const BY = ChangeActor.spotlight(WORKSPACE);
+const BY = ChangeActor.spotlight(HOST_WORKSPACE);
 const BEGUN = new Date('2026-01-01T00:00:00Z');
 const HOUR_MS = 60 * 60 * 1000;
 const DAY = 24;
@@ -74,7 +73,7 @@ type History = readonly Step[];
 type Standing =
   | { readonly is: 'waiting' }
   | { readonly is: 'in a pull request'; readonly pull: number }
-  | { readonly is: 'forgotten'; readonly pull: number }
+  | { readonly is: 'forgotten'; readonly pull: number; readonly at: number }
   // Kept, and until which hour no other is proposed.
   | {
       readonly is: 'kept';
@@ -85,6 +84,8 @@ type Standing =
 interface Pull {
   readonly deletes: string;
   readonly text: string;
+  // It names the memory and says what was found about it.
+  readonly why: string;
   readonly state: 'open' | 'merged' | 'closed';
 }
 
@@ -116,6 +117,10 @@ interface State extends Told {
   }[];
 }
 
+// Each revision is found not to help for a reason of its own.
+const whyOf = (revision: number): string =>
+  `Revision ${revision} kept not helping.`;
+
 const FIRST: State = {
   hour: 0,
   text: 'text 1',
@@ -146,7 +151,7 @@ const applied = (state: State): State => {
     // The apply that removed the file settles what was open to delete it.
     retirements: state.retirements.map((each) =>
       gone && each.is === 'in a pull request'
-        ? { is: 'forgotten', pull: each.pull }
+        ? { is: 'forgotten', pull: each.pull, at: state.hour }
         : each,
     ),
   };
@@ -217,7 +222,12 @@ const drafted = (
 
     pulls = [
       ...pulls,
-      { deletes: pathIn(about.folder), text: state.stands.text, state: 'open' },
+      {
+        deletes: pathIn(about.folder),
+        text: state.stands.text,
+        why: whyOf(about.revision),
+        state: 'open',
+      },
     ];
 
     return { is: 'in a pull request', pull: pulls.length };
@@ -230,6 +240,8 @@ const drafted = (
 };
 
 const settled = (state: State, how: 'merged' | 'closed'): State => {
+  // The host says when: half an hour before Spotlight hears of it.
+  const at = state.hour - 0.5;
   const number = state.pulls.length;
   const pull = itemAt(state.pulls, number - 1);
 
@@ -254,8 +266,8 @@ const settled = (state: State, how: 'merged' | 'closed'): State => {
     retirements: state.retirements.map((each) =>
       each.is === 'in a pull request' && each.pull === number
         ? how === 'merged'
-          ? { is: 'forgotten', pull: number }
-          : { is: 'kept', pull: number, until: state.hour + HELD_FOR }
+          ? { is: 'forgotten', pull: number, at }
+          : { is: 'kept', pull: number, until: at + HELD_FOR }
         : each,
     ),
   };
@@ -386,10 +398,15 @@ const retirementsInMemory = () => {
       withId: async (id) => all.find((each) => each.id.equals(id)) ?? null,
       withIdLocked: async (id) =>
         all.find((each) => each.id.equals(id)) ?? null,
-      latestOf: async (_team, revisions) =>
+      latestOf: async (team, revisions) =>
         revisions.flatMap(
           (revision) =>
-            all.filter((each) => each.revisionId.equals(revision)).pop() ?? [],
+            all
+              .filter(
+                (each) =>
+                  each.teamId.equals(team) && each.revisionId.equals(revision),
+              )
+              .pop() ?? [],
         ),
       openedIn: async (url) =>
         opened().filter((each) => each.pullRequest?.url.equals(url)),
@@ -468,14 +485,17 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   };
   const created = MemorySet.create({
     id: SET,
-    workspaceId: WORKSPACE,
+    workspaceId: HOST_WORKSPACE,
     teamId: TEAM,
     ...input(),
   });
   let set = storedSet(created);
-  let last = firstOf(created.memories);
+  // Every revision there was, the newest last.
+  const stood: Memory[] = [...created.memories];
 
-  const sets = partial<MemorySetRepository>({ withId: async () => set });
+  const sets = partial<MemorySetRepository>({
+    withId: async (id) => (id.equals(set.id) ? set : null),
+  });
   const retirements = retirementsInMemory();
   const reactions = new MemoryReactions(
     partial<ReviewsPort>({}),
@@ -491,22 +511,25 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   const proposals = new RetirementProposals(
     partial<StandingMemoriesPort>({
       withRevisions: async (asked) =>
-        last && firstOf(asked)?.equals(last.revisionId)
-          ? [
-              StandingMemory.of({
-                revisionId: last.revisionId,
-                workspaceId: WORKSPACE,
-                setId: SET,
-                key: set.keyOf(NAME),
-                scope: MemoryScope.of({ teamId: TEAM }),
-                body: last.file.body,
-                content: last.file.content,
-                digest: last.file.digest,
-                stoodFrom: last.stoodFrom,
-                stoodUntil: set.standing(NAME) ? null : set.appliedAt,
-              }),
-            ]
-          : [],
+        stood
+          .filter((each) => asked.some((one) => one.equals(each.revisionId)))
+          .map((each) =>
+            StandingMemory.of({
+              revisionId: each.revisionId,
+              workspaceId: HOST_WORKSPACE,
+              setId: SET,
+              key: set.keyOf(NAME),
+              scope: MemoryScope.of({ teamId: TEAM }),
+              body: each.file.body,
+              content: each.file.content,
+              digest: each.file.digest,
+              stoodFrom: each.stoodFrom,
+              stoodUntil:
+                set.standing(NAME)?.revisionId.equals(each.revisionId) === true
+                  ? null
+                  : set.appliedAt,
+            }),
+          ),
     }),
     sets,
     retirements.repository,
@@ -540,7 +563,11 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     const [event] = next.pullEvents();
 
     set = storedSet(next);
-    last = set.standing(NAME) ?? last;
+    stood.push(
+      ...set.memories.filter(
+        (each) => !stood.some((one) => one.revisionId.equals(each.revisionId)),
+      ),
+    );
 
     if (event instanceof MemorySetUpdated) {
       const { id, stood, gone } = event;
@@ -586,7 +613,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
       return;
     }
 
-    const closedAt = now().toISOString();
+    const closedAt = new Date(now().getTime() - HOUR_MS / 2).toISOString();
 
     await hears(() =>
       reactions.onPullRequestClosed({
@@ -600,10 +627,10 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     switch (step) {
       case 'propose': {
         const outcome = await proposals.propose({
-          workspaceId: WORKSPACE.value,
+          workspaceId: HOST_WORKSPACE.value,
           teamId: TEAM.value,
-          revisionId: last?.revisionId.value ?? '',
-          reason: 'It kept not helping.',
+          revisionId: itemAt(stood, stood.length - 1)?.revisionId.value ?? '',
+          reason: whyOf(revisions),
         });
 
         answers.push(
@@ -655,10 +682,15 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         deletes:
           deletes?.[1] === null && changed.length === 1 ? deletes[0] : 'other',
         text: host.writtenOn(pull)[deletes?.[0] ?? ''],
+        why:
+          pull.title === 'Forget: queues'
+            ? (/Revision \d+ kept not helping\./.exec(pull.body ?? '')?.[0] ??
+              pull.body)
+            : pull.title,
         state: pull.state,
       };
     }),
-    retirements: retirements.all.map(({ standing }) => {
+    retirements: retirements.all.map(({ standing, stage }) => {
       const pull = standing.pullRequest && numberOf(standing.pullRequest.value);
 
       switch (standing.kind) {
@@ -667,7 +699,14 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
             ? { is: 'waiting' }
             : { is: 'in a pull request', pull };
         case 'forgotten':
-          return { is: 'forgotten', pull };
+          return {
+            is: 'forgotten',
+            pull,
+            at:
+              stage.kind === 'merged'
+                ? (stage.at.getTime() - BEGUN.getTime()) / HOUR_MS
+                : null,
+          };
         case 'kept':
           return {
             is: 'kept',
@@ -687,7 +726,7 @@ oracleProperty({
     authority:
       "MemoryRetirement in memory-retirement.aggregate.ts: 'A proposal to retire a memory that kept not helping: a pull request that deletes its file from the folder its memory set sends. It settles when the pull request merges or closes, or when an apply removes the file.' memory-retirement.aggregate.spec.ts: 'is proposed only for a memory that stands, in a folder Spotlight can write to', and 'is refused while another waits, once one forgot the memory, and for 90 days after the team closed its pull request'. That a text rewritten before its pull request opened is left alone is the code's own rule.",
     limits:
-      'One memory of one set. A pull request that is open already stays open when the team rewrites, moves or removes the file: the host refuses to merge the deletion of a changed file, and a person closes it. A pull request reopened after it was closed, a person pushing to its branch, a host that does not answer, and the moment between the last look at the memory and the store are not here.',
+      'One memory of one set, in a folder Spotlight may write to: one it may no longer write to is in a plain test. A pull request that is open already stays open when the team rewrites, moves or removes the file: the host refuses to merge the deletion of a changed file, and a person closes it. A pull request reopened after it was closed, a person pushing to its branch, a host that does not answer, and the moment between the last look at the memory and the store are not here.',
   },
   owns: [
     'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.propose',

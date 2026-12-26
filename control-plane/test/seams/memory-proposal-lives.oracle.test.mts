@@ -14,7 +14,6 @@ import type {
   Reviewing,
 } from '@memory/application/services/memory-access.service';
 import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
-import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -25,23 +24,28 @@ import { memoryHost } from './memory-host';
 import {
   BEGUN,
   decisionOn,
-  memorySetOf,
+  idOf,
+  memorySetsOf,
   type Name,
   NAMES,
   PERSON,
   QUIET,
-  RUN,
+  RUNS,
   storedProposals,
   TASK,
   TEAM,
 } from './memory-proposals-in-memory';
 
 const HOUR_MS = 60 * 60_000;
+// How often Spotlight looks for what is due in one step, an hour apart.
+const ROUNDS = 8;
 
 const STEPS = [
   'accept one',
   'accept two',
   'reject one',
+  // By the address of another run, which did not propose it.
+  'reject one of another run',
   // Spotlight writes what is due, until nothing is.
   'draft',
   // A person at the code host, on the newest pull request.
@@ -69,19 +73,30 @@ type Stage =
   | 'merged'
   | 'closed';
 
+interface Settled {
+  readonly at: number;
+  readonly rejected: boolean;
+}
+
 interface Pull {
   readonly holds: readonly Name[];
   readonly state: 'open' | 'merged' | 'closed';
+  // Spotlight found that a person pushed to it, and says so. Null once it no longer knows of it.
+  readonly held: boolean | null;
 }
 
 interface Told {
   // Null once the task was deleted and nothing is left to do.
   readonly memories: Readonly<Record<Name, Stage>> | null;
+  // The hour each one merged or closed, and whether a person rejected it here.
+  readonly settled: Readonly<Partial<Record<Name, Settled>>>;
   readonly pulls: readonly Pull[];
   readonly refused: number;
 }
 
 interface State {
+  readonly hour: number;
+  readonly settled: Told['settled'];
   readonly memories: Readonly<Record<Name, Stage>>;
   readonly pulls: readonly (Pull & { readonly pushed: boolean })[];
   readonly refused: number;
@@ -93,6 +108,8 @@ interface State {
 }
 
 const FIRST: State = {
+  hour: 0,
+  settled: {},
   memories: { one: 'proposed', two: 'proposed' },
   pulls: [],
   refused: 0,
@@ -131,14 +148,28 @@ const withNewest = (
     : state;
 };
 
-// Spotlight hears that the newest pull request merged or closed. What still waits is written into another.
-const heard = (state: State): State => {
+const settledAt = (
+  state: State,
+  names: readonly Name[],
+  settled: Settled,
+): State['settled'] => ({
+  ...state.settled,
+  ...Object.fromEntries(names.map((each) => [each, settled])),
+});
+
+// Spotlight learns that the newest pull request merged or closed at that hour. What still waits goes into another.
+const heard = (state: State, at = state.hour): State => {
   const memories = moved(
     state.memories,
     ['opened'],
     newestOf(state)?.state === 'merged' ? 'merged' : 'closed',
   );
-  const next = { ...state, memories, unheard: false };
+  const next = {
+    ...state,
+    memories,
+    settled: settledAt(state, are(state, ['opened']), { at, rejected: false }),
+    unheard: false,
+  };
 
   return { ...next, due: state.due || are(next, ['accepted']).length > 0 };
 };
@@ -163,12 +194,12 @@ const drafted = (before: State): State => {
 
   if (open?.pushed) {
     // The pull request is the person's now.
-    return state.writes
-      ? { ...state, memories: moved(state.memories, ['no folder'], 'accepted') }
-      : {
-          ...state,
-          memories: moved(state.memories, ['accepted'], 'no folder'),
-        };
+    return {
+      ...withNewest(state, { held: true }),
+      memories: state.writes
+        ? moved(state.memories, ['no folder'], 'accepted')
+        : moved(state.memories, ['accepted'], 'no folder'),
+    };
   }
   if (!state.writes || wanted.length === 0) {
     return {
@@ -184,7 +215,7 @@ const drafted = (before: State): State => {
           ...state,
           pulls: [
             ...state.pulls,
-            { holds: wanted, state: 'open', pushed: false },
+            { holds: wanted, state: 'open', held: false, pushed: false },
           ],
         }),
     memories: moved(state.memories, ['accepted', 'no folder'], 'opened'),
@@ -202,10 +233,12 @@ const settled = (
 
   const next = withNewest(state, { state: how });
 
-  return hears ? heard(next) : { ...next, unheard: true };
+  // The host says when it settled: half an hour before Spotlight hears of it.
+  return hears ? heard(next, state.hour - 0.5) : { ...next, unheard: true };
 };
 
-const after = (state: State, step: Step): State => {
+const after = (before: State, step: Step): State => {
+  const state = { ...before, hour: before.hour + 1 };
   const refused = { ...state, refused: state.refused + 1 };
 
   switch (step) {
@@ -233,24 +266,24 @@ const after = (state: State, step: Step): State => {
         return { ...heard(state), refused: refused.refused };
       }
 
-      if (
-        state.deleted !== 'no' ||
-        one === 'merged' ||
-        one === 'closed' ||
-        // A person pushed to the pull request that holds it.
-        (one === 'opened' && newestOf(state)?.pushed === true)
-      ) {
+      if (state.deleted !== 'no' || one === 'merged' || one === 'closed') {
         return refused;
+      }
+      if (one === 'opened' && newestOf(state)?.pushed === true) {
+        return withNewest(refused, { held: true });
       }
 
       return {
         ...state,
         memories: { ...state.memories, one: 'closed' },
+        settled: settledAt(state, ['one'], { at: state.hour, rejected: true }),
         due: state.due || one !== 'proposed',
       };
     }
+    case 'reject one of another run':
+      return refused;
     case 'draft':
-      return drafted(state);
+      return { ...drafted(state), hour: state.hour + ROUNDS };
     case 'merge':
       return settled(state, 'merged', true);
     case 'merge, unheard':
@@ -291,6 +324,11 @@ const after = (state: State, step: Step): State => {
               ['proposed', 'accepted', 'no folder', 'opened'],
               'closed',
             ),
+            settled: settledAt(
+              state,
+              are(state, ['proposed', 'accepted', 'no folder', 'opened']),
+              { at: state.hour, rejected: false },
+            ),
             deleted: 'yes',
             due: true,
           }
@@ -303,8 +341,8 @@ const lives = (state: State, most: number): readonly History[] =>
   STEPS.flatMap((step) => {
     const to = after(state, step);
     const changes =
-      JSON.stringify({ ...to, refused: 0 }) !==
-      JSON.stringify({ ...state, refused: 0 });
+      JSON.stringify({ ...to, refused: 0, hour: 0 }) !==
+      JSON.stringify({ ...state, refused: 0, hour: 0 });
 
     return [
       [step],
@@ -328,10 +366,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   const transaction = { inTransaction: <T,>(work: () => Promise<T>) => work() };
   const host = memoryHost({});
   const proposals = storedProposals();
-  const memorySets = partial<MemorySetRepository>({
-    ofTeam: async () => [memorySetOf(writes)],
-    sending: async () => [memorySetOf(writes)],
-  });
+  const memorySets = memorySetsOf(() => writes);
   const retirements = partial<MemoryRetirementRepository>({
     openedIn: async () => [],
     opened: async () => [],
@@ -354,11 +389,20 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   );
   const rejecting = new RejectMemoryHandler(
     partial<MemoryAccess>({
-      ofTask: async () =>
-        partial<Reviewing>({
+      ofTask: async (teamId, taskId, viewerId) => {
+        if (
+          !teamId.equals(TEAM) ||
+          !taskId.equals(TASK) ||
+          !viewerId.equals(PERSON)
+        ) {
+          return null;
+        }
+
+        return partial<Reviewing>({
           task: partial<Reviewing['task']>({ id: TASK }),
           access: partial<Reviewing['access']>({ by: PERSON }),
-        }),
+        });
+      },
     }),
     proposals.repository,
     host.port,
@@ -390,8 +434,22 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         throw new Error('the set is gone');
       }
 
-      await proposals.changed((set) => set.accept(decisionOn(name)));
+      await proposals.changed((set) =>
+        set.accept(decisionOn(name, clock.now())),
+      );
     });
+  const rejects = (run: Name): Promise<void> =>
+    decides(() =>
+      rejecting.execute(
+        new RejectMemoryCommand(
+          TEAM.value,
+          TASK.value,
+          RUNS[run].value,
+          idOf('one').value,
+          PERSON.value,
+        ),
+      ),
+    );
   const settles = async (
     how: 'merged' | 'closed',
     hears: boolean,
@@ -410,7 +468,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
       await reactions.onPullRequestClosed({
         pullRequest: pull.url,
         merged: how === 'merged',
-        closedAt: null,
+        closedAt: new Date(clock.now().getTime() - HOUR_MS / 2).toISOString(),
       });
     }
   };
@@ -421,19 +479,11 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
       case 'accept two':
         return accepts('two');
       case 'reject one':
-        return decides(() =>
-          rejecting.execute(
-            new RejectMemoryCommand(
-              TEAM.value,
-              TASK.value,
-              RUN.value,
-              'one',
-              PERSON.value,
-            ),
-          ),
-        );
+        return rejects('one');
+      case 'reject one of another run':
+        return rejects('two');
       case 'draft':
-        for (let round = 0; round < 8; round += 1) {
+        for (let round = 0; round < ROUNDS; round += 1) {
           await drafting.processDue();
           await drafting.idle();
           hour += 1;
@@ -468,18 +518,41 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   };
 
   for (const step of history) {
+    hour += 1;
     await done(step);
   }
 
   const stageOf = (name: Name): Stage | 'none' => {
-    const found = proposals.now?.proposals.find(
-      (each) => each.id.value === name,
+    const found = proposals.now?.proposals.find((each) =>
+      each.id.equals(idOf(name)),
     );
 
     return found ? (found.waitsForFolder ? 'no folder' : found.state) : 'none';
   };
 
+  const settled = Object.fromEntries(
+    NAMES.flatMap((name) => {
+      const stage = proposals.now?.proposals.find((each) =>
+        each.id.equals(idOf(name)),
+      )?.stage;
+
+      return stage?.kind === 'merged' || stage?.kind === 'closed'
+        ? [
+            [
+              name,
+              {
+                at: (stage.at.getTime() - BEGUN.getTime()) / HOUR_MS,
+                rejected:
+                  stage.kind === 'closed' && stage.by?.equals(PERSON) === true,
+              },
+            ],
+          ]
+        : [];
+    }),
+  );
+
   observe('told', {
+    settled,
     memories: proposals.now
       ? { one: stageOf('one'), two: stageOf('two') }
       : null,
@@ -488,6 +561,10 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         .map((path) => path.replace('memory/', '').replace('.md', ''))
         .sort(),
       state: pull.state,
+      held:
+        proposals.now?.pullRequests.all.find(
+          (each) => each.url.value === pull.url,
+        )?.held ?? null,
     })),
     refused,
   });
@@ -521,11 +598,19 @@ oracleProperty({
   label: (history) => history.join('; '),
   resolve: (history: History) => history,
   model: (history): Told => {
-    const { memories, pulls, refused, deleted } = history.reduce(after, FIRST);
+    const { memories, settled, pulls, refused, deleted } = history.reduce(
+      after,
+      FIRST,
+    );
 
     return {
       memories: deleted === 'and gone' ? null : memories,
-      pulls: pulls.map(({ holds, state }) => ({ holds, state })),
+      settled: deleted === 'and gone' ? {} : settled,
+      pulls: pulls.map(({ holds, state, held }) => ({
+        holds,
+        state,
+        held: deleted === 'and gone' ? null : held,
+      })),
       refused,
     };
   },
@@ -550,7 +635,12 @@ oracleProperty({
       name: 'nothing is known',
       law: 'writes, takes out and settles what the team decided',
       history: { enumerated: 0 },
-      corrupt: saying('told', { memories: null, pulls: [], refused: 9 }),
+      corrupt: saying('told', {
+        memories: null,
+        settled: {},
+        pulls: [],
+        refused: 9,
+      }),
     },
   ],
 });

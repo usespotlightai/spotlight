@@ -6,7 +6,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { RunLinksPort } from '@memory/application/ports/run-links.port';
 import { DraftMemoryPullRequests } from '@memory/application/services/draft-memory-pull-requests.service';
-import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -17,7 +16,8 @@ import { memoryHost } from './memory-host';
 import {
   BEGUN,
   decisionOn,
-  memorySetOf,
+  idOf,
+  memorySetsOf,
   type Name,
   NAMES,
   QUIET,
@@ -101,7 +101,7 @@ interface Left {
 
 const left = (names: readonly Name[]): Left => ({
   open: names.length === 0 ? [] : [names],
-  said: names,
+  said: names.map((each) => idOf(each).value),
 });
 
 const driven = async (history: History, observe: Observe): Promise<void> => {
@@ -119,10 +119,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   const sets = storedProposals();
   const service = new DraftMemoryPullRequests(
     sets.repository,
-    partial<MemorySetRepository>({
-      ofTeam: async () => [memorySetOf(true)],
-      sending: async () => [memorySetOf(true)],
-    }),
+    memorySetsOf(() => true),
     host.port,
     partial<RunLinksPort>({ runPage: async () => null }),
     { now: () => new Date(now), sleep: async () => undefined },
@@ -173,15 +170,23 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     now += 1_000;
   }
 
-  // What is still going on ends, the last first, and whatever is due later has its time.
-  for (let round = 0; round < 8; round += 1) {
+  // What is still going on ends, the last first, and whatever is due within minutes has its time.
+  for (
+    let round = 0;
+    round < 8 && (waiting.length > 0 || sets.now?.hasPendingJob === true);
+    round += 1
+  ) {
     while (waiting.length > 0) {
       await goesOn('last');
     }
 
-    now += 10 * MINUTE;
+    now += MINUTE;
     await service.processDue();
     await still();
+  }
+
+  if (waiting.length > 0 || sets.now?.hasPendingJob === true) {
+    throw new Error('it never ends');
   }
 
   const result: Left = {
@@ -205,7 +210,7 @@ oracleProperty({
   id: 'memory-drafts-at-once',
   law: {
     statement:
-      'Once every drafting is done, the one open pull request of a task holds exactly the memories a person accepted and did not reject, and Spotlight says so; there is none when nothing is left or the task was deleted. It holds however the decisions and two draftings overlap.',
+      'Once every drafting is done, within minutes the one open pull request of a task holds exactly the memories a person accepted and did not reject, and Spotlight says so; there is none when nothing is left or the task was deleted. It holds however the decisions and two draftings overlap.',
     authority:
       "The comment of MemoryProposalSet: 'the pull requests that write what a person accepted into the folders the team's memory sets send: one per repository, redrafted whenever a proposal is accepted or one to be written is dismissed'. draft-memory-pull-requests.service.spec.ts: 'closes a pull request a drafting opened while its task was deleted, then lets the set go'.",
     limits:
