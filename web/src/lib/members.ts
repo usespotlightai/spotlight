@@ -152,6 +152,26 @@ export const suspendedMembers = (
   members: readonly WorkspaceMember[],
 ): WorkspaceMember[] => members.filter((each) => each.suspendedAt !== null);
 
+type AddableMembers = {
+  readonly addable: WorkspaceMember[];
+  readonly onlySuspendedLeft: boolean;
+};
+
+export const addableToTeam = (
+  members: readonly WorkspaceMember[],
+  teamId: string | undefined,
+): AddableMembers => {
+  const others = members.filter(
+    (member) => !member.teams.some((team) => team.id === teamId),
+  );
+  const addable = others.filter((member) => member.suspendedAt === null);
+
+  return {
+    addable,
+    onlySuspendedLeft: addable.length === 0 && others.length > 0,
+  };
+};
+
 export const showsInvites = (show: MemberShow | null): boolean =>
   show === null || show === 'invited';
 

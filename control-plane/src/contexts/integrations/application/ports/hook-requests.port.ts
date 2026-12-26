@@ -26,16 +26,23 @@ export interface HookRequest {
   readonly waitMode: WaitMode;
 }
 
+// A request that was sent already. Its text is as the hook writes it now, and null where the hook cannot write it any more.
+export interface RequestOnItsWay extends Pick<HookRequest, 'hook' | 'step'> {
+  readonly url: string | null;
+  readonly body: string | null;
+  readonly placement: RunnerPlacement | null;
+}
+
 export interface HookRequestsPort {
   sent(request: HookRequest, callback: string, now: Date): Promise<StepResult>;
 
   resumed(
-    request: HookRequest,
+    request: RequestOnItsWay,
     waiting: WaitingHookStep,
     now: Date,
   ): Promise<StepResult | null>;
 
-  unanswered(request: HookRequest, now: Date): StepResult;
+  unanswered(request: RequestOnItsWay, now: Date): StepResult;
 
   notSent(request: HookRequest, failure: HookFailure, now: Date): StepResult;
 }

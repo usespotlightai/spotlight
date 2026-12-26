@@ -480,6 +480,7 @@ const walked = async (whole: History): Promise<Outcome> => {
   });
   const runs = partial<RunRepository>({
     findById: async () => run,
+    findLocked: async () => run,
     save: async (saved: Run) => {
       saved.pullEvents();
       run = saved;
@@ -606,6 +607,8 @@ const walked = async (whole: History): Promise<Outcome> => {
       provisioning,
       clock,
       partial<LoggerPort>({ info: () => {} }),
+      partial<RunGrantsPort>({ handedBack: async () => {} }),
+      { inTransaction: (work) => work() },
     ),
     clock,
   );
@@ -613,17 +616,20 @@ const walked = async (whole: History): Promise<Outcome> => {
   const fetches = new EgressSecretFetches(
     runs,
     {
-      fetchSecrets: async ({ injectedSecrets }) => ({
-        secrets: injectedSecrets.map((secret) => ({
-          secret,
-          host: 'api.example.com',
-          location: 'header',
-          name: 'authorization',
-          prefix: '',
-          sealed: 'a sealed value',
-        })),
-        denied: [],
-      }),
+      fetchSecrets: async ({ injectedSecrets }, whileHeld) =>
+        (await whileHeld(async () => {}))
+          ? {
+              secrets: injectedSecrets.map((secret) => ({
+                secret,
+                host: 'api.example.com',
+                location: 'header',
+                name: 'authorization',
+                prefix: '',
+                sealed: 'a sealed value',
+              })),
+              denied: [],
+            }
+          : null,
     },
     partial<RunGrantsPort>({}),
     { hosts: () => [] },
@@ -644,6 +650,7 @@ const walked = async (whole: History): Promise<Outcome> => {
           allowsSandbox: false,
         })),
     },
+    { inTransaction: (work) => work() },
   );
   const authorizedFor = (runner: RunnerId): SharedEgressAuthentication => ({
     egressId: 'spotlight',

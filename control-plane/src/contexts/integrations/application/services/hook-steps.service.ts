@@ -4,6 +4,7 @@ import type { HookCallsPort } from '@integrations/application/ports/hook-calls.p
 import type {
   HookRequest,
   HookRequestsPort,
+  RequestOnItsWay,
 } from '@integrations/application/ports/hook-requests.port';
 import type {
   HookEventInstance,
@@ -134,6 +135,10 @@ export class HookSteps {
       return failedAt(request.step, unstartable);
     }
 
+    if (request.resuming) {
+      return this.resumed(request, request.resuming, now);
+    }
+
     const step = this.runtime.written(
       request.hook,
       request.step,
@@ -211,10 +216,6 @@ export class HookSteps {
       return this.requests.notSent(sending, denial, now);
     }
 
-    if (request.resuming) {
-      return this.resumed(sending, request.resuming, now);
-    }
-
     const { instance } = request;
     const callback = await this.callbacks.issued({
       workspaceId: instance.task.workspaceId,
@@ -226,19 +227,34 @@ export class HookSteps {
     return this.requests.sent(sending, callback, now);
   }
 
+  // Its answer is found by its call, so it does not matter whether the hook can still write what was sent. A step that was put before it, and whose output its text now names, has not run yet.
   private async resumed(
-    sending: HookRequest,
+    request: StepRequest,
     waiting: WaitingHookStep,
     now: Date,
   ): Promise<StepResult> {
-    const answered = await this.requests.resumed(sending, waiting, now);
+    const step = this.runtime.written(
+      request.hook,
+      request.step,
+      request.instance,
+      request.earlier,
+    );
+    const text = step.kind === 'request' ? step : null;
+    const sent: RequestOnItsWay = {
+      hook: request.hook,
+      step: request.step,
+      url: text?.url.toString() ?? null,
+      body: text?.body ?? null,
+      placement: text?.placement ?? null,
+    };
+    const answered = await this.requests.resumed(sent, waiting, now);
 
     if (answered) {
       return answered;
     }
 
     return waitExpiredAt(waiting, now)
-      ? this.requests.unanswered(sending, now)
+      ? this.requests.unanswered(sent, now)
       : { outcome: waiting, denyReason: null, trace: null };
   }
 

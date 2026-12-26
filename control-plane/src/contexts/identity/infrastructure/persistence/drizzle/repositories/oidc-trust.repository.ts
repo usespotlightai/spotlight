@@ -34,7 +34,7 @@ const toTrust = (row: Row): OidcTrust =>
     id: OidcTrustId.of(row.id),
     workspaceId: WorkspaceId.of(row.workspaceId),
     key: OidcTrustKey.of(row.key),
-    workload: WorkloadRule.of({
+    workload: WorkloadRule.stored({
       issuer: row.issuer,
       audience: row.audience,
       subject: row.subject,

@@ -5,6 +5,7 @@ import { TeamMemberJoined } from '@identity/domain/events/team-member-joined.eve
 import { TeamUpdated } from '@identity/domain/events/team-updated.event';
 import { AlreadyOnTheTeamError } from '@identity/domain/exceptions/already-on-the-team.error';
 import { NotInTheWorkspaceError } from '@identity/domain/exceptions/not-in-the-workspace.error';
+import { PersonSuspendedError } from '@identity/domain/exceptions/person-suspended.error';
 import { TeamInUseError } from '@identity/domain/exceptions/team-in-use.error';
 import { TeamOutsideWorkspaceError } from '@identity/domain/exceptions/team-outside-workspace.error';
 import { TeamVersionConflictError } from '@identity/domain/exceptions/team-version-conflict.error';
@@ -148,6 +149,9 @@ export class Team extends EventRecorder {
 
     this.assertIn(workspace);
 
+    if (workspace.isSuspended(userId)) {
+      throw new PersonSuspendedError();
+    }
     if (!workspace.hasMember(userId)) {
       throw new NotInTheWorkspaceError();
     }
