@@ -7,6 +7,7 @@ import {
   PULL_REQUEST_HEADS,
   type PullRequestHeadsPort,
 } from '@replays/application/ports/pull-request-heads.port';
+import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
@@ -17,6 +18,7 @@ import { StopSupersededChecks } from '@replays/application/services/stop-superse
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCheckReplacedError } from '@replays/domain/exceptions/replay-check-replaced.error';
+import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
@@ -30,10 +32,19 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { DrizzleReplayCheckRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-check.repository';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
+import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import {
   WORKING_COPY_ARCHIVE_STORE,
   type WorkingCopyArchiveStorePort,
 } from '@runs/application/ports/working-copy-archive-store.port';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -1406,6 +1417,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
       .set({ source: { repository: 'acme/platform', path: 'delivery.tf' } })
       .where(eq(schema.line.id, DELIVERY));
     let head = '';
+    const ofBase = 'b'.repeat(40);
     const heads = app.get<PullRequestHeadsPort>(PULL_REQUEST_HEADS);
     const reads = [
       vi.spyOn(heads, 'headOf').mockImplementation(async (_, at) => {
@@ -1414,6 +1426,9 @@ describe('a replay check', { timeout: 180_000 }, () => {
         return { commit: head, merged: null };
       }),
       vi.spyOn(heads, 'lastSharedBy').mockResolvedValue('0'.repeat(40)),
+      vi
+        .spyOn(heads, 'isOnBaseOrDefault')
+        .mockImplementation(async (_, _at, commit) => commit === ofBase),
     ];
     const commitOf = (key: string) => key.replaceAll('-', '').padEnd(40, '0');
     const asked = async (prompt: string, key: string, status = 201) =>
@@ -1503,6 +1518,22 @@ describe('a replay check', { timeout: 180_000 }, () => {
     expect(await pushed(one, oneKey)).toMatchObject({ id: first.id });
     expect((await readCheck(again[0].id)).result).toBe('undecided');
 
+    // Some CI jobs name the last commit of the base branch, which is no older push.
+    expect(
+      (
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            {
+              ...checkBody(planned({ prompt: 'Build it, on a comment.' })),
+              reference: { commit: ofBase, pullRequest: 65 },
+            },
+            randomUUID(),
+          )
+          .expect(201)
+      ).status,
+    ).toBe(201);
+
     for (const each of reads) {
       each.mockRestore();
     }
@@ -1515,30 +1546,41 @@ describe('a replay check', { timeout: 180_000 }, () => {
   it('stops nothing for a push whose place is taken while its check answers again', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);
-    const checkedAs = async (prompt: string) =>
+    const checkedAs = async (prompt: string, commit: string) =>
       bodyOf<CheckRead>(
         await bearing(planToken)
           .post(
             `${teamPath()}/replay-checks`,
             {
               ...checkBody(planned({ prompt })),
-              reference: { commit: COMMIT, pullRequest: 66 },
+              reference: { commit, pullRequest: 66 },
             },
             randomUUID(),
           )
           .expect(201),
       );
-    const first = await checkedAs('Build it, first.');
+    const first = await checkedAs('Build it, first.', COMMIT);
 
     await replayStarted(first.replayId);
     const baseline = present(await baselineOf(first));
     await endReplay(first.replayId, () => true);
     await endReplay(baseline, () => true);
 
-    const running = await checkedAs('Build it, second.');
+    const running = await checkedAs('Build it, second.', 'e'.repeat(40));
     await replayStarted(running.replayId);
 
     const checks = app.get(DrizzleReplayCheckRepository);
+    const sets = app.get(DrizzleReplaySetRepository);
+
+    // Nothing else saves a check once it knows its baseline, so only the one written below can take the place of the push.
+    await eventually(async () => {
+      await app.get(EnsureCheckBaselines).processDue();
+
+      return (await checks.ofPullRequest(StationId.of(BUILD), 66)).every(
+        (each) => !each.awaitsBaseline,
+      );
+    });
+
     const push = AskedPush.of(
       PlannedRef.of({ commit: COMMIT, pullRequest: 66 }),
       'newest',
@@ -1549,6 +1591,8 @@ describe('a replay check', { timeout: 180_000 }, () => {
       .from(schema.replayCheck)
       .where(eq(schema.replayCheck.id, running.id));
 
+    let hasCome = false;
+
     await expect(
       whileACheckIsWritten(
         app,
@@ -1557,14 +1601,28 @@ describe('a replay check', { timeout: 180_000 }, () => {
           id: randomUUID(),
           replayId: null,
           change: 'c'.repeat(64),
+          referenceCommit: 'f'.repeat(40),
           createdAt: new Date(present(row).createdAt.getTime() + 1000),
         },
-        () =>
-          app
-            .get(StopSupersededChecks)
-            .answersAgain(ReplayCheckId.of(first.id), push),
+        (comesToTheSet) =>
+          new StopSupersededChecks(
+            checks,
+            partial<ReplaySetRepository>({
+              locked: (id) => {
+                hasCome = true;
+                comesToTheSet();
+
+                return sets.locked(id);
+              },
+            }),
+            app.get(DrizzleReplayRepository),
+            app.get(CheckEvaluations),
+            app.get<ClockPort>(CLOCK),
+            app.get<TransactionPort>(TRANSACTION),
+          ).answersAgain(ReplayCheckId.of(first.id), push),
       ),
     ).rejects.toThrow(ReplayCheckReplacedError);
+    expect(hasCome).toBe(true);
 
     expect((await readCheck(running.id)).result).toBe('running');
   });
