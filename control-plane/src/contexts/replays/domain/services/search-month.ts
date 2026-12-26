@@ -233,7 +233,7 @@ export const heldUntilEnded = (
 ): Money => {
   const search = spending.searches.find((each) => each.id.equals(searchId));
 
-  if (search?.holdsStation !== true) {
+  if (!search) {
     return Money.none(currency);
   }
 

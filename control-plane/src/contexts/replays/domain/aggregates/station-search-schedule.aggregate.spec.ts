@@ -519,6 +519,15 @@ describe('StationSearchSchedule', () => {
       expect(counted(two)).toEqual(['a', 'b']);
       expect(counted(two.stepWithdrawn(joinOf('a')))).toEqual(['b']);
     });
+
+    it('do not take over the count of a request that leaves another search', () => {
+      const three = both()
+        .stepConfirmed(same(joinOf('a')))
+        .requested(join('c', day, 2));
+
+      expect(counted(three)).toEqual(['a', 'c']);
+      expect(counted(three.stepWithdrawn(joinOf('c')))).toEqual(['a']);
+    });
   });
 
   it('takes no request for a search that only proposes a change for a canary (DOP-12)', () => {
