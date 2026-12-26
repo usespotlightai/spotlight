@@ -290,12 +290,17 @@ export class InboxRequest extends EventRecorder {
     return changed;
   }
 
-  asksAgain(asks: InboxRequestAsks, now: Date): InboxRequest {
-    if (this.open) {
+  // What a person closed comes back for a question they have not seen: one made after they closed it, or more questions than it showed.
+  asksAgain(asks: InboxRequestAsks, newestAt: Date, now: Date): InboxRequest {
+    if (!this.resolvedAt) {
       return this.stillAsks(asks);
     }
 
-    if (this.resolvedByAPerson && !asks.exceeds(this.asks)) {
+    if (
+      this.resolvedByAPerson &&
+      newestAt <= this.resolvedAt &&
+      !asks.exceeds(this.asks)
+    ) {
       return this;
     }
 

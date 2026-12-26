@@ -18,7 +18,7 @@ import {
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -401,6 +401,46 @@ describe('a line read while it is saved or deleted (e2e)', () => {
     expect(saves).toBe(1);
     expect(met).toEqual(before);
     expect(await reader(db)).not.toEqual(before);
+  });
+
+  it('names the next stations in the order of the line, however they were stored', async () => {
+    const line = await create('delivery');
+    const read = () => new DrizzleLineReader(db).ofTeam(TeamId.of(teamId));
+    const [{ stations }] = await read();
+    const placeOf = new Map(stations.map((each) => [each.id, each.position]));
+
+    for (const direction of [1, -1]) {
+      const routes = stations.flatMap((each) =>
+        each.passesTo.map((to) => ({ stationId: each.id, toStationId: to })),
+      );
+      const stored = [...routes].sort(
+        (one, other) =>
+          direction *
+          ((placeOf.get(one.toStationId) ?? 0) -
+            (placeOf.get(other.toStationId) ?? 0)),
+      );
+
+      await db.delete(schema.stationRoute).where(
+        inArray(
+          schema.stationRoute.stationId,
+          stations.map((each) => each.id),
+        ),
+      );
+      await db.insert(schema.stationRoute).values(stored);
+
+      const [again] = await read();
+
+      expect(again.id).toBe(line.id);
+      expect(again.stations.some((each) => each.passesTo.length > 1)).toBe(
+        true,
+      );
+
+      for (const each of again.stations) {
+        const places = each.passesTo.map((to) => placeOf.get(to) ?? 0);
+
+        expect(places).toEqual([...places].sort((one, other) => one - other));
+      }
+    }
   });
 
   it('has the parts of the version it is read at', async () => {

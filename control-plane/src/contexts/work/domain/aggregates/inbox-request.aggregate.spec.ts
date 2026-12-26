@@ -101,14 +101,30 @@ describe('InboxRequest', () => {
     const settled = asking.resolve(LATER);
     const muted = asking.resolve(LATER, true);
 
-    expect(asking.asksAgain(InboxRequestAsks.of(3), LATER).asks.value).toBe(3);
-    expect(settled.asksAgain(InboxRequestAsks.ONE, LATER).open).toBe(true);
-    expect(muted.asksAgain(InboxRequestAsks.of(2), LATER)).toBe(muted);
+    expect(
+      asking.asksAgain(InboxRequestAsks.of(3), NOW, LATER).asks.value,
+    ).toBe(3);
+    expect(settled.asksAgain(InboxRequestAsks.ONE, NOW, LATER).open).toBe(true);
+    expect(muted.asksAgain(InboxRequestAsks.of(2), NOW, LATER)).toBe(muted);
 
-    const askedMore = muted.asksAgain(InboxRequestAsks.of(3), LATER);
+    const askedMore = muted.asksAgain(InboxRequestAsks.of(3), NOW, LATER);
 
     expect(askedMore.open).toBe(true);
     expect(askedMore.asks.value).toBe(3);
+  });
+
+  it('comes back after a person closed it for a question made since, even where it asks fewer', () => {
+    const closed = created()
+      .stillAsks(InboxRequestAsks.of(3))
+      .readBy(ADA, NOW)
+      .resolve(LATER, true);
+    const since = new Date(LATER.getTime() + 1);
+    const back = closed.asksAgain(InboxRequestAsks.of(2), since, since);
+
+    expect(closed.asksAgain(InboxRequestAsks.of(2), LATER, since)).toBe(closed);
+    expect(back.open).toBe(true);
+    expect(back.asks.value).toBe(2);
+    expect(back.unreadBy(ADA)).toBe(true);
   });
 
   it('rejects asking no question at all', () => {

@@ -52,6 +52,7 @@ import {
   describe,
   expect,
   it,
+  type MockInstance,
   vi,
 } from 'vitest';
 
@@ -548,6 +549,21 @@ const patternIn = async (id: string, state: string) =>
     (each) => each.id === id && each.state === state,
   );
 
+// How far ahead of now the last sweep of this file ran. The app keeps that time, also once the clock is right again, so each sweep has to be later than all before it.
+let sweptAhead = HOUR;
+
+// Sweeps until the check holds. A sweep leaves a pattern that another writer changes meanwhile, as the grouping of the revert's correction does, to the next one, which is due an hour later: so each try is one sweep further on.
+const swept = <T>(
+  clock: MockInstance<ClockPort['now']>,
+  check: () => Promise<T | null | undefined | false>,
+) =>
+  eventually(async () => {
+    sweptAhead += HOUR + 60_000;
+    clock.mockReturnValue(new Date(Date.now() + sweptAhead));
+    await app.get(FollowThrough).processDue();
+    return check();
+  });
+
 const landedAgain = async (id: string) =>
   bodyOf<{
     readonly fixLandedAgain: Readonly<Record<string, unknown>> | null;
@@ -768,19 +784,10 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
       reason: REASON,
       at: new Date(),
     });
-    // The sweep keeps this time as its last run, also once the clock is right again: this app then does not sweep for about three hours. So only cases that set the clock further ahead follow it.
-    const later = new Date(Date.now() + 2 * HOUR);
-    const clock = vi
-      .spyOn(app.get<ClockPort>(CLOCK), 'now')
-      .mockReturnValue(later);
+    const clock = vi.spyOn(app.get<ClockPort>(CLOCK), 'now');
 
     try {
-      await eventually(async () => {
-        await app.get(FollowThrough).processDue();
-        return (await linePatterns()).patterns.find(
-          (each) => each.id === surfaced.id && each.state === 'surfaced',
-        );
-      });
+      await swept(clock, () => patternIn(surfaced.id, 'surfaced'));
       await app.get(FollowThrough).reverted({
         workspaceId: team.workspaceId,
         pullRequest: urlOf(155),
@@ -829,16 +836,10 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     await revertLanded(162, 155, ago(0.8));
     await drained(() => patternIn(surfaced.id, 'surfaced'));
     taskMerged(fixTask, { 155: ago(1), 170: ago(0.5) });
-    // Past the last sweep of the case before this one.
-    const clock = vi
-      .spyOn(app.get<ClockPort>(CLOCK), 'now')
-      .mockReturnValue(new Date(Date.now() + 12 * HOUR));
+    const clock = vi.spyOn(app.get<ClockPort>(CLOCK), 'now');
 
     try {
-      await eventually(async () => {
-        await app.get(FollowThrough).processDue();
-        return patternIn(surfaced.id, 'fixing');
-      });
+      await swept(clock, () => patternIn(surfaced.id, 'fixing'));
     } finally {
       clock.mockRestore();
     }

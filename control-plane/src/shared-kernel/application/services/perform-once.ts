@@ -4,6 +4,7 @@ import type {
   Effect,
   EffectsPort,
 } from '@shared-kernel/application/ports/effects.port';
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { mayHaveActed } from '@shared-kernel/domain/services/may-have-acted';
 
@@ -78,4 +79,36 @@ export const performOnce = async <T>(
   }
 
   return { kind: 'performed', result };
+};
+
+/** Whether both are the same effect: they share a key, or neither has one and they ask for the same. */
+export const isSameEffect = (one: Effect, other: Effect): boolean =>
+  one.scope === other.scope &&
+  one.key === other.key &&
+  (one.key !== null ||
+    canonicalJson(one.request) === canonicalJson(other.request));
+
+/** For a call that was asked for as one effect and is sent as another. Both settle, stay started or are released together. If what is sent was done before, or may have been, nothing is performed and what was asked for is released. */
+export const performOnceAs = async <T>(
+  effects: EffectsPort,
+  { asked, sent }: { readonly asked: Effect; readonly sent: Effect },
+  perform: () => Promise<T>,
+  settling: (result: T) => Settling,
+): Promise<PerformedOnce<T>> => {
+  // Claimed twice, the same effect would stop itself.
+  if (isSameEffect(asked, sent)) {
+    return performOnce(effects, asked, perform, settling);
+  }
+
+  const performed = await performOnce(
+    effects,
+    asked,
+    () => performOnce(effects, sent, perform, settling),
+    (inner) =>
+      inner.kind === 'performed'
+        ? settling(inner.result)
+        : { kind: 'releases' },
+  );
+
+  return performed.kind === 'performed' ? performed.result : performed;
 };
