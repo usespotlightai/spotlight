@@ -40,7 +40,7 @@ export type ReplayCheckStartedOutcome =
   | CheckCeilingTooLow
   | NotNewestPush;
 
-// The commit has no check that runs or passed, and a later push of its pull request is there: no check starts for it.
+// The commit has no check that runs or decided, and a later push of its pull request is there: no check starts for it.
 export interface NotNewestPush {
   readonly outcome: 'not-newest-push';
   readonly commit: string | null;
