@@ -2864,6 +2864,7 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
+  // Its task is deleted, so no fix is on its way.
   abandoned(now: Date): Pattern {
     if (!PATTERN_LIFECYCLE.can('abandon', this.state)) {
       return this.closedTaskLeft();
@@ -2903,7 +2904,7 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  // The task whose pull requests closed is dismissed or deleted, or the fix that merged there was reverted: no merge of it fixes the pattern any more.
+  // The task whose pull requests closed is deleted, or the fix that merged there was reverted: no merge of it fixes the pattern any more.
   closedTaskLeft(): Pattern {
     const { stage } = this.s;
 

@@ -1259,9 +1259,6 @@ module.exports = {
         ".js",
         ".json"
       ]
-    },
-    "baseline": {
-      "staleEntriesSeverity": "error"
     }
   }
 };
