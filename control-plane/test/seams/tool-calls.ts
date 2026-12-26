@@ -8,6 +8,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -44,6 +45,7 @@ import { ToolSources } from '@work/application/services/tool-sources.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
+import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
@@ -60,6 +62,7 @@ import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 export const COMMENT = Tool.of('linear.comment');
 
 const RUN = RunId.of('run_1');
+const RUNNER = 'runner_1';
 const TASK = TaskId.of('task_1');
 const TEAM = TeamId.of('team_1');
 const STATION = StationId.of('station_1');
@@ -135,7 +138,7 @@ const workedTask = (now: Date): Task =>
     currentRunId: RUN,
   });
 
-const ANSWERED = 'https://linear.app/acme/issue/ENG-12#comment-1';
+export const ANSWERED = 'https://linear.app/acme/issue/ENG-12#comment-1';
 
 /** What the service does with a call. Only the last two leave Spotlight without an answer. */
 export type Served =
@@ -182,7 +185,7 @@ interface RunOfCalls {
   readonly effects: InMemoryEffects;
   /** The uses that the outbox got. */
   readonly recorded: readonly ToolUsed[];
-  /** The inputs that a hook was asked about. */
+  /** The inputs that a hook was asked about, for the tool and the task of the run. */
   readonly hooked: readonly Readonly<Record<string, unknown>>[];
   task(): Task;
   change(to: (task: Task) => Task): void;
@@ -222,22 +225,41 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
     pins: [],
   });
   const clock = { now, sleep: async () => {} };
+  let uses = 0;
+  const isOurs = (runId: RunId, runner: RunnerId): boolean =>
+    runId.equals(RUN) && runner.value === RUNNER;
+  const leased = async (runId: RunId, runner: RunnerId) => {
+    if (!isOurs(runId, runner)) {
+      throw new Error('the call is of another run or runner');
+    }
+
+    return run;
+  };
   const handler = new UseToolHandler(
     runWorksOver(
       {
-        leaseOf: async () => run,
-        leasedBy: async () => run,
-        claimedBy: async () => true,
-        isStillOn: async () => world.holds?.() ?? true,
+        leaseOf: leased,
+        leasedBy: leased,
+        claimedBy: async (runId, runner) => isOurs(runId, runner),
+        isStillOn: async (runId, attempt, runner) =>
+          isOurs(runId, runner) &&
+          attempt === run.attempt &&
+          (world.holds?.() ?? true),
       },
       partial<TaskRepository>({
-        find: async () => task,
+        find: async (id) => (id.equals(TASK) ? task : null),
+        // As the database does: a task that changed since it was read is not saved.
         save: async (saved: Task) => {
-          task = saved;
+          if (saved.version !== task.version) {
+            throw new TaskVersionConflictError(saved.id.value);
+          }
+          task = Task.rehydrate({ ...saved, version: saved.version + 1 });
         },
       }),
       partial<ChatRepository>({}),
-      partial<LineMapsPort>({ findByStation: async () => LINE }),
+      partial<LineMapsPort>({
+        findByStation: async (id) => (id.equals(STATION) ? LINE : null),
+      }),
       dispatchesOf(
         isolated
           ? aTrialDispatch(RUN, RunId.of('run_0'), TASK, STATION)
@@ -248,29 +270,44 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
     new ToolSources(
       partial<BuiltInTools>({}),
       {
-        resolve: async () => ({
-          declared: commentTool(false, null),
-          actingAs: null,
-          missing: null,
-          personRule: null,
-          defaultFor: () => undefined,
-          effectKey: () => null,
-          ...world.tool(),
-        }),
+        resolve: async (tool, context, forRun, runnerId) =>
+          tool.equals(COMMENT) &&
+          context.runId.equals(RUN) &&
+          forRun === run &&
+          runnerId === RUNNER
+            ? {
+                declared: commentTool(false, null),
+                actingAs: null,
+                missing: null,
+                personRule: null,
+                defaultFor: () => undefined,
+                effectKey: () => null,
+                ...world.tool(),
+              }
+            : null,
       },
       partial<RunCatalog>({}),
     ),
-    partial<TaskViewsPort>({ of: async () => TASK_VIEW }),
+    partial<TaskViewsPort>({
+      of: async (taskId, runId) =>
+        taskId === TASK_VIEW.taskId && runId === TASK_VIEW.runId
+          ? TASK_VIEW
+          : null,
+    }),
     partial<LifecycleHooksPort>({
-      before: async (_task, event) => {
-        if (event.on === 'tool.using') {
+      before: async (task, event) => {
+        if (
+          task === TASK_VIEW &&
+          event.on === 'tool.using' &&
+          event.tool === COMMENT.value
+        ) {
           hooked.push(event.inputs);
         }
 
         return (await world.hook?.()) ?? { kind: 'allowed' };
       },
     }),
-    { generate: () => 'use_1' },
+    { generate: () => `use_${(uses += 1)}` },
     {
       record: async (use) => {
         recorded.push(use.used);
@@ -291,9 +328,7 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
     },
     call: (body: string): Promise<string> =>
       handler
-        .execute(
-          new UseToolCommand(RUN.value, 'runner_1', COMMENT.value, { body }),
-        )
+        .execute(new UseToolCommand(RUN.value, RUNNER, COMMENT.value, { body }))
         .then(
           ({ output }) => (output === ANSWERED ? 'answered' : 'other'),
           outcomeOf,
@@ -316,6 +351,14 @@ const REFUSALS = {
   down: 'failed',
   attempt: 'lost its runner',
 } as const;
+
+/** What the outbox got of a use, in a word: how it ended, with which text and what answer. */
+export const usedAs = (use: ToolUsed): string =>
+  [
+    use.failed ? 'failed' : 'answered',
+    use.inputs.requiredText(use.tool, 'body'),
+    use.output.answer === ANSWERED ? 'with the answer' : 'with no answer',
+  ].join(', ');
 
 const outcomeOf = (error: unknown): string => {
   const says = error instanceof Error ? error.message : String(error);

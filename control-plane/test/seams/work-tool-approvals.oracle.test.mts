@@ -21,6 +21,7 @@ import {
   runWithTool,
   type Served,
   servedAs,
+  usedAs,
 } from './tool-calls';
 
 const NOW = new Date(Date.UTC(2026, 8, 12, 9));
@@ -101,9 +102,10 @@ interface Expected {
   readonly outcomes: readonly string[];
   readonly sent: readonly string[];
   readonly hooked: readonly string[];
-  readonly recorded: readonly ('failed' | 'answered')[];
-  // The questions on the task, those of an earlier call included.
-  readonly questions: number;
+  // The uses that were recorded, each with the text that went out.
+  readonly recorded: readonly string[];
+  // What the task asked of a person, an earlier call included.
+  readonly questions: readonly ('approve' | 'connect')[];
 }
 
 const answeredBy = (decision: History['decision']) => {
@@ -124,11 +126,11 @@ oracleProperty({
   id: 'work-tool-approvals',
   law: {
     statement:
-      'A tool is called only once nothing is in its way, and the first thing in its way is what the run hears. A run that acts on nothing beyond its own result calls only what reads and what its team lets it call, and it asks no person for anything. Next a missing connection is asked for, and a tool that the person blocks is refused without a question. Where the person or the team asks to approve it, a person is asked once, and the call waits. What they dismissed stays refused. What they approved goes to the hooks and to the service as they changed it, once: a call that did not go through, or that the service failed, hands the approval back, so the next one needs no new question. Each call that reached the service is recorded as answered or failed, unless its run lost its runner or works on its own.',
+      'A tool is called only once nothing is in its way, and the first thing in its way is what the run hears. A run that acts on nothing beyond its own result calls only what reads and what its team lets it call, and it asks no person for anything. Next a missing connection is asked for, and a tool that the person blocks is refused without a question. Where the person or the team asks to approve it, a person is asked once, and the call waits. What they dismissed stays refused. What they approved goes to the hooks and to the service as they changed it, once: a call that did not go through, or that the service failed, hands the approval back, so the next one needs no new question. Each call that reached the service is recorded with what went out and what came back, unless its run lost its runner or works on its own.',
     authority:
       "use-tool.handler.spec.ts: 'refuses a tool that can change data before it asks anyone to connect, and calls nothing', 'asks no person to approve a read-only tool that a person’s rule gates, and calls nothing', 'sends nothing and asks nobody where they block it, whatever the team says', 'asks once while an answer from a person is still pending', 'calls the tool with what the person changed it to, where they approved it with changes', 'hands the approval back where the call it was spent on failed', 'hands a person’s approval back when a hook denies the call it was spent on', 'hands a person’s approval back when the hooks could not be called', 'calls nothing where the run moved on to another attempt while the hooks were called' and 'does not call a tool the person rejected, in their own words, without asking again'.",
     limits:
-      'One tool of an integration, called twice with the same input. Nobody connects, answers or changes a rule between the two calls. A tool that is not enabled, one that nothing provides and the calls of a chat are checked by the unit tests. A call that was approved with changes and got no answer is known by what the run asked for: if the run itself then asks for the changed call, that one goes out on the approval that was handed back.',
+      'One tool of an integration, called twice with the same input. When and of whom a question is asked, and in which words, is not observed. Nobody connects, answers or changes a rule between the two calls. A tool that is not enabled, one that nothing provides and the calls of a chat are checked by the unit tests. A call that was approved with changes and got no answer is known by what the run asked for: if the run itself then asks for the changed call, that one goes out on the approval that was handed back.',
   },
   owns: [
     'src/contexts/work/application/commands/handlers/use-tool.handler.ts#UseToolHandler.execute',
@@ -156,7 +158,8 @@ oracleProperty({
     const { readOnly, connected, teamAsks, rule, isolated } = history;
     const { decision, hook, runner, served } = history;
     const gated = isGated(history);
-    const before = decision === 'was not asked' ? 0 : 1;
+    const before: Expected['questions'] =
+      decision === 'was not asked' ? [] : ['approve'];
     const never = (says: string, questions = before): Expected => ({
       outcomes: [says, says],
       sent: [],
@@ -171,7 +174,7 @@ oracleProperty({
     if (!connected) {
       return isolated
         ? never('asks no person')
-        : never('waits for a connection', before + 1);
+        : never('waits for a connection', [...before, 'connect']);
     }
     if (rule === 'blocked') {
       return never('blocked by the person');
@@ -183,14 +186,20 @@ oracleProperty({
       return never('dismissed');
     }
     if (gated && !decision.startsWith('approved')) {
-      return never('waits for approval', before + 1);
+      return never('waits for approval', [...before, 'approve']);
     }
 
     const body = decision === 'approved it with changes' ? EDITED : ASKED;
     // A run on its own has no hooks, and its uses are not recorded.
     const heard = isolated ? 'allows' : hook;
     const hooked = isolated ? [] : [body];
-    const recorded = (...uses: Expected['recorded']) => (isolated ? [] : uses);
+    const recorded = (...uses: readonly ('failed' | 'answered')[]) =>
+      isolated
+        ? []
+        : uses.map(
+            (each) =>
+              `${each}, ${body}, ${each === 'answered' ? 'with the answer' : 'with no answer'}`,
+          );
     const twice = (first: string, sentFirst: boolean): Expected => ({
       outcomes: [first, 'answered'],
       sent: sentFirst ? [body, body] : [body],
@@ -241,7 +250,7 @@ oracleProperty({
           sent: [body],
           hooked,
           recorded: recorded('answered'),
-          questions: before + 1,
+          questions: [...before, 'approve'],
         }
       : {
           outcomes: ['answered', 'answered'],
@@ -346,12 +355,13 @@ oracleProperty({
       outcomes: [first, second],
       sent,
       hooked: run.hooked.map(({ body }) => body),
-      recorded: run.recorded.map((each) =>
-        each.failed ? 'failed' : 'answered',
-      ),
+      recorded: run.recorded.map(usedAs),
       questions: run
         .task()
-        .notes.filter((each) => each.approval ?? each.connectionAsk).length,
+        .notes.flatMap((each) => [
+          ...(each.approval ? ['approve'] : []),
+          ...(each.connectionAsk ? ['connect'] : []),
+        ]),
     });
   }),
   check: (_history, observations, expected): Verdict =>
@@ -382,8 +392,8 @@ oracleProperty({
         outcomes: ['answered', 'answered'],
         sent: [ASKED],
         hooked: [ASKED],
-        recorded: ['answered'],
-        questions: 0,
+        recorded: ['answered, Fixed., with the answer'],
+        questions: [],
       }),
     },
   ],
