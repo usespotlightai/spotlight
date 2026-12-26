@@ -48,13 +48,16 @@ export class PendingJob {
 
   /** Out of attempts, or its next attempt comes more than `MAX_WAIT_MS` after it began to wait. */
   get exhausted(): boolean {
+    return this.attempts >= MAX_JOB_ATTEMPTS || this.waitedTooLong;
+  }
+
+  get waitedTooLong(): boolean {
     const { waitingSince, nextAttemptAt } = this;
 
     return (
-      this.attempts >= MAX_JOB_ATTEMPTS ||
-      (waitingSince !== null &&
-        nextAttemptAt !== null &&
-        nextAttemptAt.getTime() - waitingSince.getTime() > MAX_WAIT_MS)
+      waitingSince !== null &&
+      nextAttemptAt !== null &&
+      nextAttemptAt.getTime() - waitingSince.getTime() > MAX_WAIT_MS
     );
   }
 

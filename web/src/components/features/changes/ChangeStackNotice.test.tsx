@@ -4,11 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { ChangeStackNotice } from '@/components/features/changes/ChangeStackNotice';
 import type { ChangeStack } from '@/lib/change-stack';
 
-const drafting = (waiting: string | null): ChangeStack => ({
+const drafting = (
+  waiting: string | null,
+  minutesAwaited: number | null = null,
+): ChangeStack => ({
   id: 'stack_1',
   runId: 'run_1',
   push: null,
   waiting,
+  awaitingDraftSince:
+    minutesAwaited === null
+      ? null
+      : new Date(Date.now() - minutesAwaited * 60_000).toISOString(),
   repository: null,
   state: 'generating',
   failure: null,
@@ -37,5 +44,27 @@ describe('ChangeStackNotice', () => {
     render(<ChangeStackNotice stack={drafting(null)} back={null} />);
 
     expect(screen.getByText(/into review order/)).toBeInTheDocument();
+  });
+
+  it('says that it still waits for the session once that takes more than half an hour', () => {
+    const { rerender } = render(
+      <ChangeStackNotice stack={drafting(null, 29)} back={null} />,
+    );
+    expect(screen.getByText(/into review order/)).toBeInTheDocument();
+
+    rerender(<ChangeStackNotice stack={drafting(null, 31)} back={null} />);
+    expect(screen.getByText(/takes longer than usual/)).toBeInTheDocument();
+    expect(screen.queryByText(/into review order/)).not.toBeInTheDocument();
+  });
+
+  it('says only what holds it, however long that takes', () => {
+    render(
+      <ChangeStackNotice
+        stack={drafting('Waiting for the usage limit to reset.', 90)}
+        back={null}
+      />,
+    );
+
+    expect(screen.queryByText(/takes longer than usual/)).toBeNull();
   });
 });

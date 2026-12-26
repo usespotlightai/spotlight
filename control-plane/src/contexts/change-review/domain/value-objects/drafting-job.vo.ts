@@ -1,0 +1,120 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import {
+  MAX_JOB_ATTEMPTS,
+  PendingJob,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
+
+/**
+ * The job that drafts a stack, with the number of the session it works on. The number is kept from before the session
+ * is asked for until its answer is used, so a server that takes over from a lost one asks for the same session. It is
+ * null when the next session is still to be numbered.
+ */
+export class DraftingJob {
+  private constructor(
+    readonly job: PendingJob,
+    readonly session: number | null,
+  ) {}
+
+  static fresh(): DraftingJob {
+    return new DraftingJob(PendingJob.fresh(), null);
+  }
+
+  static rehydrate(job: PendingJob, session: number | null): DraftingJob {
+    if (session !== null && (!Number.isInteger(session) || session < 1)) {
+      throw new InconsistentStateError(
+        'change stack',
+        `works on session ${session}`,
+      );
+    }
+
+    // A server that knows no sessions started the job afresh and left the number of a session before that. Waiting hands
+    // an attempt back, so one attempt less than the number is no sign of it.
+    const attempts = job.attempts + (job.waitingSince === null ? 0 : 1);
+    const isLeftOver = session !== null && attempts < session;
+
+    return new DraftingJob(job, isLeftOver ? null : session);
+  }
+
+  /** The number under which the session is asked for. */
+  get round(): number {
+    return this.session ?? this.job.attempts;
+  }
+
+  get exhausted(): boolean {
+    return this.job.exhausted;
+  }
+
+  /** Whether the day to wait for the session is over, so what it gives now is its last chance. */
+  get waitedTooLong(): boolean {
+    return this.job.waitedTooLong;
+  }
+
+  /**
+   * Whether the attempt under way goes on with the session of an earlier one, whose server was lost, and has the time
+   * to ask for another when that one gives nothing.
+   */
+  get takesOver(): boolean {
+    return (
+      this.session !== null &&
+      this.job.attempts > this.session &&
+      !this.waitedTooLong
+    );
+  }
+
+  /** Leases the job to a server that asks for a session of its own, or takes over the one a lost server left. */
+  lease(now: Date): DraftingJob {
+    const leased = this.job.lease(now);
+
+    return new DraftingJob(leased, this.session ?? leased.attempts);
+  }
+
+  renewLease(now: Date): DraftingJob {
+    return new DraftingJob(this.job.renewLease(now), this.session);
+  }
+
+  wait(now: Date): DraftingJob {
+    return new DraftingJob(this.job.wait(now), this.session);
+  }
+
+  /**
+   * The attempt that took over found a session of no use, so it asks for one of its own at once, in the time that is
+   * left to wait. Its number was never used: it is higher than that of the session it found.
+   */
+  askAnew(now: Date): DraftingJob {
+    return this.askingAt(this.job.attempts, now);
+  }
+
+  /** As `askAnew`, but the session it asks for is the last. */
+  askOnceMore(now: Date): DraftingJob {
+    return this.askingAt(MAX_JOB_ATTEMPTS, now);
+  }
+
+  scheduleRetry(now: Date): DraftingJob {
+    return new DraftingJob(this.job.scheduleRetry(now), null);
+  }
+
+  /**
+   * Looks again now, when it waits. One that is due, on its last attempt or read for the last time is still in the hands
+   * of a server, whose work this would throw away.
+   */
+  wake(now: Date): DraftingJob {
+    if (this.job.isDue(now) || this.job.exhausted) {
+      return this;
+    }
+
+    const woken = this.job.wake(now);
+
+    return woken === this.job ? this : new DraftingJob(woken, this.session);
+  }
+
+  private askingAt(attempt: number, now: Date): DraftingJob {
+    return new DraftingJob(
+      PendingJob.rehydrate({
+        attempts: attempt - 1,
+        nextAttemptAt: now,
+        waitingSince: this.job.waitingSince,
+      }),
+      null,
+    );
+  }
+}

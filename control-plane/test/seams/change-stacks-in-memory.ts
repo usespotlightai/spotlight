@@ -133,6 +133,7 @@ const stackAgain = (stack: ChangeStack, version: number): ChangeStack =>
     }),
     startedAt: stack.startedAt,
     job: stack.job,
+    session: stack.session,
     request: stack.request,
     usage: stack.usage,
     previous: stack.previous,

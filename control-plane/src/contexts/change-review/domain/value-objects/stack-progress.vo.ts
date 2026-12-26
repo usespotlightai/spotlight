@@ -12,6 +12,7 @@ export const STACK_FAILURES = [
   'too-large',
   'broke-rules',
   'insufficient-credits',
+  'no-draft-in-time',
 ] as const;
 
 export type StackFailure = (typeof STACK_FAILURES)[number];

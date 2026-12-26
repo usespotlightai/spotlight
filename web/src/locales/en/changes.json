@@ -15,6 +15,7 @@
     "emptyDescription": "A stack appears here when a run finishes at a station that generates change stacks.",
     "onHold": "Change stack on hold",
     "generatingTitle": "Generating the change stack",
+    "takesLonger": "This takes longer than usual. Spotlight still waits for the session that drafts it, and does not start a second one. After a day, it stops waiting.",
     "errorTitle": "Sorry, the change stack couldn’t be generated",
     "errorDescription": "Generation stopped before it finished.",
     "emptyTitle": "No change stack yet",
