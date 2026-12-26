@@ -112,6 +112,31 @@ type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
+const MOST_DECIMALS = 3;
+
+// A figure and the bar it is read against, with as many decimals as it takes to show on which side of the bar it is: 79.5% against 80%, never 80% against 80%.
+export const againstBar = (
+  share: number,
+  bar: number,
+): { readonly figure: string; readonly bar: string } => {
+  const shown = (value: number, decimals: number): number =>
+    Number((value * 100).toFixed(decimals));
+  let decimals = 0;
+
+  while (
+    decimals < MOST_DECIMALS &&
+    Math.sign(shown(share, decimals) - shown(bar, decimals)) !==
+      Math.sign(share - bar)
+  ) {
+    decimals += 1;
+  }
+
+  return {
+    figure: `${shown(share, decimals)}%`,
+    bar: `${shown(bar, decimals)}%`,
+  };
+};
+
 const MAX_CLAIM = 120;
 
 const quoted = (claim: string): string =>
@@ -240,10 +265,13 @@ export const discordanceSaid = (
   count: number,
   of: number,
   maxDiscordance: number,
-): string =>
-  count / of > maxDiscordance
-    ? `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks; Spotlight allows at most ${percent(maxDiscordance)}.`
-    : `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks, within the ${percent(maxDiscordance)} Spotlight allows.`;
+): string => {
+  const { figure, bar } = againstBar(count / of, maxDiscordance);
+
+  return count / of > maxDiscordance
+    ? `Two replays of the same task disagreed on ${figure} of ${of} tasks; Spotlight allows at most ${bar}.`
+    : `Two replays of the same task disagreed on ${figure} of ${of} tasks, within the ${bar} Spotlight allows.`;
+};
 
 type JudgeUnstable = Extract<
   SearchWarning,
@@ -290,8 +318,11 @@ const olderOf = ({
 export const judgeUnstableFigures = (
   warning: JudgeUnstable,
   flips: readonly ClaimFlips[],
-): string =>
-  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
+): string => {
+  const { figure, bar } = againstBar(warning.agreement, JUDGE_UNSTABLE_BELOW);
+
+  return `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${figure}). Spotlight needs at least ${bar}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
+};
 
 // A judge read under the config before waits on a calibration of the live one; one running needs nothing more.
 const UNMEASURED_JUDGE_ASKED =

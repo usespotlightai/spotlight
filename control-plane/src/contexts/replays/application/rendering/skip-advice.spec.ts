@@ -1,4 +1,5 @@
 import {
+  againstBar,
   calibrationCaveatText,
   judgeUnstableAdvice,
   judgeUnstableAsked,
@@ -6,6 +7,15 @@ import {
   noisyReason,
 } from '@replays/application/rendering/skip-advice';
 import { describe, expect, it } from 'vitest';
+
+describe('againstBar', () => {
+  it('shows a figure just off its bar on the side it is on, and whole percentages otherwise', () => {
+    expect(againstBar(35 / 44, 0.8)).toEqual({ figure: '79.5%', bar: '80%' });
+    expect(againstBar(9 / 44, 0.2)).toEqual({ figure: '20.5%', bar: '20%' });
+    expect(againstBar(1 / 3, 0.2)).toEqual({ figure: '33%', bar: '20%' });
+    expect(againstBar(4 / 5, 0.8)).toEqual({ figure: '80%', bar: '80%' });
+  });
+});
 
 describe('calibrationCaveatText', () => {
   it('says a search ran on a reading taken under the previous judge (DOP-73)', () => {
