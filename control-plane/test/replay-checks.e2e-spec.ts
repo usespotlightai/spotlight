@@ -1031,6 +1031,22 @@ describe('a replay check', { timeout: 180_000 }, () => {
     }
   });
 
+  it('starts one check when two ask for the same change at once, and answers it to both', async () => {
+    await createSet([originals[0], originals[2], await anOriginal()]);
+
+    const change = checkBody(planned({ prompt: 'Build it, asked twice.' }));
+    const both = await Promise.all(
+      [1, 2].map(() =>
+        bearing(planToken).post(`${teamPath()}/replay-checks`, change),
+      ),
+    );
+    const [one, two] = both.map((each) => bodyOf<CheckRead>(each));
+
+    expect([200, 201]).toContain(both[0].status);
+    expect(both[0].status + both[1].status).toBe(401);
+    expect(two.id).toBe(one.id);
+  });
+
   it('is undecided, saying so, once the baseline it found is gone and none can come', async () => {
     await createSet([originals[0], await anOriginal()]);
     const check = await startCheck(planned({ prompt: 'Build it, baseless.' }));

@@ -540,6 +540,30 @@ describe('StartReplayCheckHandler', () => {
     expect(checks.stored.size).toBe(1);
   });
 
+  it('starts one check when two ask for the same change at once, and keeps no config for the other', async () => {
+    keptAtStation();
+    const { add } = memory.candidateRepository;
+    const other: ReplayCheckStartedOutcome[] = [];
+    vi.spyOn(memory.candidateRepository, 'add').mockImplementationOnce(
+      async (candidate) => {
+        other.push(await start());
+        await add(candidate);
+      },
+    );
+
+    const late = await start();
+    const first = idOf(present(other[0]));
+
+    expect(late).toEqual({ outcome: 'reused', id: first });
+    expect(checks.stored.size).toBe(1);
+    expect(
+      [...memory.replays.values()].filter((each) => !each.baseline),
+    ).toHaveLength(1);
+    expect(
+      [...memory.candidates.values()].filter((each) => each.kind === 'planned'),
+    ).toHaveLength(1);
+  });
+
   it('starts another attempt once the earlier one is undecided, the threshold changed, or the set changed', async () => {
     const set = keptAtStation();
     const first = idOf(await start());
