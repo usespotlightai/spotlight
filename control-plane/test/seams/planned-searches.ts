@@ -93,7 +93,7 @@ const splitOf = (tasks: number): HeldOutSplit => {
 };
 
 // What such a search asks of its ceiling.
-const needOf = (
+export const needOf = (
   history: PlannedSearch,
   ceiling: number,
 ): SearchShortfallInput => {

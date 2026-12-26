@@ -645,7 +645,7 @@ export interface SearchShortfallInput {
 }
 
 // One figure that covers every part. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it; the share kept for judging is the one of the ceiling as it is, so the figure can be some cents short.
-export const shortfallAtItsShare = (
+const shortfallAtItsShare = (
   input: SearchShortfallInput,
 ): SearchShortfall | null => {
   const { split, calibrates, price, calibrationTasks } = input;
