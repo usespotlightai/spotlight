@@ -420,6 +420,22 @@ const wantedBaselines = () =>
       each instanceof ReplayBaselineRequested,
   );
 
+const plannedOtherwise =
+  (): FakeSuppliers['configs']['validate'] =>
+  async (_line, _station, block) => ({
+    ok: true,
+    fingerprint: PLANNED,
+    hashes: StationHashes.of({
+      behaviour: '5'.repeat(64),
+      scoring: '4'.repeat(64),
+    }),
+    liveHashes: LIVE_HASHES,
+    scoring: CHECKED,
+    changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+    ...dependingOn(block),
+    block: StationBlock.of(block),
+  });
+
 const startingBaselines = async (judges = judgesReading()) => {
   const starting = new StartWantedBaseline(
     checks,
@@ -1538,6 +1554,55 @@ describe('EnsureCheckBaselines', () => {
     expect(baselines()).toHaveLength(0);
   });
 
+  it('starts a baseline for a check that finds only one stopped before it, and waits for it meanwhile', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    await startingBaselines();
+    const old = present((await read(earlier)).baselineReplayId);
+    await stop(earlier);
+
+    suppliers.configs.validate = plannedOtherwise();
+    const id = idOf(
+      await start({ ...PLAN, prompt: 'Build it well.' }, true, undefined, {
+        now: () => new Date(NOW.getTime() + 60_000),
+        sleep: async () => {},
+      }),
+    );
+    await finished(ownReplayOf(id));
+
+    expect(await read(id)).toMatchObject({
+      result: 'running',
+      baselineReplayId: null,
+    });
+
+    await ensuring();
+    const own = (await read(id)).baselineReplayId;
+
+    expect(own).not.toBeNull();
+    expect(own).not.toBe(old);
+    expect(memory.replays.get(old)?.wasStopped).toBe(true);
+  });
+
+  it('starts no other baseline for a check whose own was stopped', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+    await startingBaselines();
+    const own = present((await read(id)).baselineReplayId);
+    const running = present(memory.replays.get(own));
+    memory.replays.set(own, running.stop(NOW, BY, 'requested'));
+    await finished(ownReplayOf(id));
+    const before = memory.replays.size;
+
+    await ensuring();
+
+    expect(memory.replays.size).toBe(before);
+    expect(await read(id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'baseline-unfinished',
+      baselineReplayId: own,
+    });
+  });
+
   it('is undecided once the baseline it found is gone', async () => {
     keptAtStation();
     const id = idOf(await start());
@@ -1624,6 +1689,7 @@ describe('StopSupersededChecks', () => {
     const stopping = new StopSupersededChecks(
       checks,
       memory.whileRunsStart(),
+      evaluations(),
       CLOCK,
       TRANSACTION,
     );
@@ -1788,6 +1854,28 @@ describe('StopSupersededChecks', () => {
     await stoppingSuperseded();
 
     expect(replayOf(only).current).not.toBe('stopped');
+  });
+
+  it('ends a check replaced after its replay ended and before its baseline started, and starts no baseline for it', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    const unwanted = present(wantedBaselines()[0]);
+    await finished(ownReplayOf(earlier));
+
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+    await stoppingSuperseded();
+    await startingBaselines();
+
+    expect(memory.replays.has(unwanted.baselineId.value)).toBe(false);
+    expect((await read(later)).baselineReplayId).not.toBeNull();
+    expect(await read(earlier)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      stoppedAt: null,
+      baselineReplayId: null,
+      candidate: { state: 'finished', stoppedBecause: 'superseded' },
+    });
   });
 });
 

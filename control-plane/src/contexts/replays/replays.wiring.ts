@@ -1386,15 +1386,24 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleReplayCheckRepository,
       DrizzleReplayRepository,
+      CheckEvaluations,
       CLOCK,
       TRANSACTION,
     ],
     useFactory: (
       checks: DrizzleReplayCheckRepository,
       replays: DrizzleReplayRepository,
+      evaluations: CheckEvaluations,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new StopSupersededChecks(checks, replays, clock, transaction),
+    ) =>
+      new StopSupersededChecks(
+        checks,
+        replays,
+        evaluations,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: DeleteChangeJudgings,

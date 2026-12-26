@@ -283,6 +283,7 @@ export class CheckedStation {
     return new StopSupersededChecks(
       this.checks,
       this.memory.whileRunsStart(),
+      this.evaluations(),
       this.clock,
       TRANSACTION,
     ).started(event);

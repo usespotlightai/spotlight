@@ -1,16 +1,17 @@
+import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 export class StopSupersededChecks {
   constructor(
     private readonly checks: ReplayCheckRepository,
     private readonly replays: ReplayRepository,
+    private readonly evaluations: CheckEvaluations,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -40,26 +41,31 @@ export class StopSupersededChecks {
     return this.transaction.inTransaction(async () => {
       const check = await this.checks.locked(id);
 
-      if (!check?.replayId) {
+      if (!check) {
         return;
       }
 
-      const replay = firstOf(await this.replays.lockedMany([check.replayId]));
+      await this.replays.lockedMany(check.replayId ? [check.replayId] : []);
 
-      if (!replay) {
-        const superseded = check.superseded(this.clock.now());
+      const { evaluation, replay, baseline } =
+        await this.evaluations.toStop(check);
+      const at = this.clock.now();
+      const replaced = check.replaced(
+        { result: evaluation.result, replay, baseline },
+        at,
+      );
 
-        if (superseded !== check) {
-          await this.checks.save(superseded);
-        }
-      } else if (replay.isStoppable) {
+      if (replaced.replay) {
         await this.replays.save(
-          replay.stop(
-            this.clock.now(),
-            ChangeActor.spotlight(replay.workspaceId),
+          replaced.replay.stop(
+            at,
+            ChangeActor.spotlight(check.workspaceId),
             'superseded',
           ),
         );
+      }
+      if (replaced.check !== check) {
+        await this.checks.save(replaced.check);
       }
     });
   }
