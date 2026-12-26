@@ -11893,6 +11893,10 @@ export type NotSearchableResponseDto = {
    * Set on replay-off-live when Spotlight drafted what a person can take instead of a judge search: the runs it rests on, and claims to propose as a config pull request
    */
   draft: JudgeDraftResponseDto | null;
+  /**
+   * On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason
+   */
+  pendingJudgings: number;
 };
 
 export type SentBackLackResponseDto = {

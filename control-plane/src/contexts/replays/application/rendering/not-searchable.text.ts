@@ -12,6 +12,7 @@ import {
   judgeStricterThanTeam,
   judgeUnstableAsked,
   judgeUnstableFigures,
+  judgeUnstableSaid,
   leftOutText,
   MORE_DECIDED,
   moreMergedOrAcceptedTasks,
@@ -50,6 +51,8 @@ export interface NotSearchableText {
   readonly retryCeiling: Money | null;
   // What a person can take instead of a judge search while replays do not track live runs.
   readonly draft: JudgeDraftText | null;
+  // Second verdicts on an unstable judge still to come: until they are in, its claims need no change. Zero on every other reason.
+  readonly pendingJudgings: number;
 }
 
 const money = (amount: Money): string =>
@@ -257,14 +260,10 @@ type Refused<K extends NotSearchable['kind']> = Extract<
 >;
 
 // The judge's own figures say why, then what helps, as the schedule's notice says them.
-const judgeUnstableWords = (reason: Refused<'judge-unstable'>): Words => {
-  const [said] = SKIP_ADVICE['judge-unstable'];
-
-  return {
-    reason: said,
-    todo: `${judgeUnstableFigures(reason, reason.claimFlips)} ${judgeUnstableAsked(reason)}`,
-  };
-};
+const judgeUnstableWords = (reason: Refused<'judge-unstable'>): Words => ({
+  reason: judgeUnstableSaid(reason),
+  todo: `${judgeUnstableFigures(reason, reason.claimFlips)} ${judgeUnstableAsked(reason)}`,
+});
 
 const noisyWords = (reason: Refused<'noisy'>): Words => {
   const [said, fix] = SKIP_ADVICE.noisy;
@@ -391,5 +390,7 @@ export const notSearchableText = (
     severity: severityOf(reason),
     retryCeiling: retryCeiling ?? null,
     draft: drafted ?? null,
+    pendingJudgings:
+      reason.kind === 'judge-unstable' ? (reason.pending ?? 0) : 0,
   };
 };

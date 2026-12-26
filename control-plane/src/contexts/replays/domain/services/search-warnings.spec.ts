@@ -135,7 +135,7 @@ describe('searchWarningsOf', () => {
             replayId: CALIBRATION,
             compared: 10,
             agreed: 7,
-            pending: 0,
+            pending: 3,
             agreement: 0.7,
             unstable: true,
             readAt: NOW,
@@ -191,6 +191,7 @@ describe('searchWarningsOf', () => {
         newerAt: null,
         earlierConfig: true,
         measuring: true,
+        pending: 3,
       },
       { kind: 'flaky-checks', flaky: 1, rechecked: 10 },
       {

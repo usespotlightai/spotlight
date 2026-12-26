@@ -192,6 +192,48 @@ describe('judgeUnstableFigures (DOP-76)', () => {
     );
   });
 
+  it('says how many second verdicts are still to come, and asks for no change until they are in', () => {
+    const early = {
+      ...warning,
+      agreement: 0,
+      compared: 1,
+      newerAt: null,
+      pending: 23,
+    };
+
+    expect(judgeUnstableAdvice(early, [])).toEqual([
+      'So far, the judge of the station gives different verdicts for the same run too often. Calibration has judged 1 run twice so far, and the two verdicts agreed for 0 of them (0%). 23 second verdicts are still to come. Spotlight needs at least 80%.',
+      'Please leave the claims of the judge as they are for now: once all second verdicts are in, the station page says whether the claims need to be more exact.',
+    ]);
+    expect(judgeUnstableFigures({ ...early, pending: 1 }, [])).toContain(
+      ' 1 second verdict is still to come.',
+    );
+  });
+
+  it('asks for more exact claims once every second verdict is in, and on a warning raised before they were counted', () => {
+    const asked = [
+      'The judge of the station does not give the same verdict twice for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%.',
+      'Please make the claims of the judge more exact.',
+    ];
+
+    expect(judgeUnstableAdvice({ ...warning, pending: 0 }, [])).toEqual(asked);
+    expect(judgeUnstableAdvice(warning, [])).toEqual(asked);
+  });
+
+  it('asks for the calibration a changed judge waits on, also while verdicts on the config before are still to come', () => {
+    const before = { ...warning, earlierConfig: true, pending: 4 };
+
+    expect(judgeUnstableFigures(before, [])).toContain(
+      '4 second verdicts are still to come.',
+    );
+    expect(judgeUnstableAsked({ ...before, measuring: true })).toBe(
+      'Spotlight looks again once that calibration ends.',
+    );
+    expect(judgeUnstableAsked({ ...before, measuring: false })).toBe(
+      'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.',
+    );
+  });
+
   it('says nothing of age when the reading is the station’s newest', () => {
     expect(
       judgeUnstableFigures({ ...warning, newerAt: null }, []),

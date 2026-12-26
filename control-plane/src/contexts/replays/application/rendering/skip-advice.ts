@@ -286,12 +286,30 @@ const olderOf = ({
     : '';
 };
 
+const stillJudged = ({ pending = 0 }: JudgeUnstable): boolean => pending > 0;
+
+const toComeOf = ({ pending = 0 }: JudgeUnstable): string =>
+  pending > 0
+    ? ` ${pending} second ${pending === 1 ? 'verdict is' : 'verdicts are'} still to come.`
+    : '';
+
+// Claims found wanting on a part of the second verdicts may turn out exact enough, so nobody is asked to change them yet.
+const STILL_JUDGED = [
+  'So far, the judge of the station gives different verdicts for the same run too often.',
+  'Please leave the claims of the judge as they are for now: once all second verdicts are in, the station page says whether the claims need to be more exact.',
+] as const;
+
+export const judgeUnstableSaid = (warning: JudgeUnstable | null): string =>
+  warning !== null && stillJudged(warning)
+    ? STILL_JUDGED[0]
+    : SKIP_ADVICE['judge-unstable'][0];
+
 // How often the judge agreed with itself against its bar, and the least stable claims, unless they were the claims of the config before.
 export const judgeUnstableFigures = (
   warning: JudgeUnstable,
   flips: readonly ClaimFlips[],
 ): string =>
-  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
+  `Calibration ${stillJudged(warning) ? `has judged ${runsOf(warning.compared)} twice so far` : `judged ${runsOf(warning.compared)} twice`}, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}).${toComeOf(warning)} Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
 
 // A judge read under the config before waits on a calibration of the live one; one running needs nothing more.
 const UNMEASURED_JUDGE_ASKED =
@@ -302,14 +320,16 @@ export const judgeUnstableAsked = (warning: JudgeUnstable | null): string =>
     ? warning.measuring
       ? 'Spotlight looks again once that calibration ends.'
       : UNMEASURED_JUDGE_ASKED
-    : (SKIP_ADVICE['judge-unstable'][1] ?? '');
+    : warning !== null && stillJudged(warning)
+      ? STILL_JUDGED[1]
+      : (SKIP_ADVICE['judge-unstable'][1] ?? '');
 
 // What the judge-unstable refusal says, with its figures, then what helps.
 export const judgeUnstableAdvice = (
   warning: JudgeUnstable | null,
   flips: readonly ClaimFlips[],
 ): readonly [string, string] => {
-  const [said] = SKIP_ADVICE['judge-unstable'];
+  const said = judgeUnstableSaid(warning);
 
   return [
     warning === null ? said : `${said} ${judgeUnstableFigures(warning, flips)}`,
