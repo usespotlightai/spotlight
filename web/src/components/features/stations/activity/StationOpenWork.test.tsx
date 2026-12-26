@@ -5,10 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StationOpenWork } from '@/components/features/stations/activity/StationOpenWork';
 import type { PlatformPool } from '@/hooks/usePlatformPool';
-import type {
-  RunningCalibration,
-  StationRunningReplays,
-} from '@/lib/station-open-work';
+import type { RunningCalibration } from '@/lib/station-open-work';
 
 const platformPool = vi.fn<() => PlatformPool | null>();
 
@@ -24,24 +21,26 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
   useWorkspace: () => ({ data: { role: 'member' } }),
 }));
 
+const WAITING: NonNullable<RunningCalibration['waiting']> = {
+  work: 'judging',
+  reason: 'platform-pool-disabled',
+  since: '2026-12-03T00:20:00.000Z',
+  quiet: null,
+  image: null,
+  until: null,
+  harness: null,
+};
+
 const CALIBRATION: RunningCalibration = {
   replayId: 'replay_calibration',
   startedAt: '2026-12-03T00:15:00.000Z',
   spent: { amount: 4.53, currency: 'USD' },
   ceiling: { amount: 6, currency: 'USD' },
   pausedAt: null,
-  waiting: {
-    work: 'judging',
-    reason: 'platform-pool-disabled',
-    since: '2026-12-03T00:20:00.000Z',
-    quiet: null,
-    image: null,
-    until: null,
-    harness: null,
-  },
+  waiting: WAITING,
 };
 
-const show = () =>
+const show = (calibration = CALIBRATION) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
@@ -50,7 +49,12 @@ const show = () =>
           teamId="team"
           stationId="station"
           maintenance={undefined}
-          running={RUNNING}
+          running={{
+            search: null,
+            calibration,
+            lastCalibration: null,
+            checks: [],
+          }}
           failed={false}
           retrying={false}
           onRetry={() => undefined}
@@ -58,13 +62,6 @@ const show = () =>
       </MemoryRouter>
     </QueryClientProvider>,
   );
-
-const RUNNING: StationRunningReplays = {
-  search: null,
-  calibration: CALIBRATION,
-  lastCalibration: null,
-  checks: [],
-};
 
 describe('StationOpenWork of a calibration that waits for a platform pool that is off', () => {
   beforeEach(() => {
@@ -85,6 +82,23 @@ describe('StationOpenWork of a calibration that waits for a platform pool that i
       '/on',
     );
     expect(screen.queryByText(/operator/)).toBeNull();
+  });
+
+  it('does not offer the pool to a calibration that waits for something else', () => {
+    platformPool.mockReturnValue({
+      name: 'Cloud',
+      description: 'No setup.',
+      path: '/on',
+    });
+    show({
+      ...CALIBRATION,
+      waiting: { ...WAITING, reason: 'no-pool-matches' },
+    });
+
+    expect(
+      screen.getByText(/No pool or host can take this judging run\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Cloud/)).toBeNull();
   });
 
   it('sends people to the operator when a workspace cannot turn it on itself', () => {

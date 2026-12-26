@@ -108,6 +108,6 @@ export const customSettingsPagesSchema = z
           pages.every(
             (each) => !each.platformPool || each.roles.includes('owner'),
           ),
-        'has owner in the roles of the page with platformPool, because Spotlight sends people to an owner to turn it on',
+        'needs owner in the roles of the page with platformPool, because Spotlight sends people to an owner to turn it on',
       ),
   );

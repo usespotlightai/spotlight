@@ -96,6 +96,20 @@ export const CALIBRATION_WAITING: RunningCalibrationResponseDto = {
   },
 };
 
+// The same calibration, whose judging only the platform pool can take while that pool is off.
+export const CALIBRATION_WAITING_FOR_POOL: RunningCalibrationResponseDto = {
+  ...CALIBRATION_WAITING,
+  waiting: {
+    work: 'judging',
+    reason: 'platform-pool-disabled',
+    since: hoursAgo(6),
+    quiet: null,
+    image: null,
+    until: null,
+    harness: null,
+  },
+};
+
 // The station runs only this calibration, so none ended after it.
 export const calibrateAt = (
   stationId: string,

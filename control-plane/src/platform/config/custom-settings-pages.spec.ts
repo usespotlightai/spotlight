@@ -77,7 +77,7 @@ describe('customSettingsPagesSchema', () => {
     };
 
     expect(parsed([page]).error?.issues[0]?.message).toMatch(
-      /^has owner in the roles/,
+      /^needs owner in the roles/,
     );
     expect(parsed([{ ...page, roles: ['owner', 'admin'] }]).success).toBe(true);
     expect(parsed([{ ...handbook, roles: ['admin'] }]).success).toBe(true);
