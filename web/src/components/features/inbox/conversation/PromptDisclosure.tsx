@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Collapsible } from '@/components/shared/Collapsible';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { FadingScroll } from '@/components/shared/FadingScroll';
+import { t } from '@/lib/i18n';
 
 export function PromptDisclosure({ prompt }: { prompt: string }) {
   const [open, setOpen] = useState(false);
@@ -14,7 +15,7 @@ export function PromptDisclosure({ prompt }: { prompt: string }) {
         onToggle={() => setOpen(!open)}
         className="pointer-coarse:min-h-8"
       >
-        Prompt
+        {t('inbox.promptDisclosure.label')}
       </DisclosureToggle>
 
       <Collapsible open={open} appear={false} lazy>

@@ -1,5 +1,6 @@
 import { isOneOf } from '@change-review/domain/services/one-of';
 import { textOrNull } from '@change-review/domain/services/text-or-null';
+import { startOf } from '@shared-kernel/domain/cut';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 export const DELIVERY_FAILURE_CODES = [
@@ -48,7 +49,7 @@ export class DeliveryFailure {
   ): DeliveryFailure {
     return new DeliveryFailure(
       code,
-      textOrNull(detail?.trim().slice(0, MAX_DETAIL)),
+      textOrNull(startOf(detail?.trim() ?? '', MAX_DETAIL)),
     );
   }
 

@@ -302,6 +302,7 @@ describe('recording review feedback as corrections', () => {
     expect(added[0]?.revert).toEqual({
       by: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
       reason: 'It hides slow tests instead of fixing them.',
+      fix: PullRequestUrl.of(PULL_REQUEST),
     });
   });
 

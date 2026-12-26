@@ -51,8 +51,10 @@ const notes = () => new File(['notes'], 'notes.txt', { type: 'text/plain' });
 
 beforeEach(() => {
   uploaded.mockReset();
-  uploaded.mockResolvedValue({ id: 'att_1' });
+  uploaded.mockResolvedValue(undefined);
 });
+
+const anyId: unknown = expect.any(String);
 
 describe('ChatInput', () => {
   it('moves the cursor into the reply with R', () => {
@@ -140,10 +142,10 @@ describe('ChatInput', () => {
     expect(onSend).toHaveBeenCalledWith(
       {
         body: 'the log, attached',
-        attachments: ['att_1'],
+        attachments: [anyId],
         files: [
           {
-            id: 'att_1',
+            id: anyId,
             name: 'notes.txt',
             size: 5,
             contentType: 'text/plain',
@@ -177,10 +179,10 @@ describe('ChatInput', () => {
     expect(onSend).toHaveBeenCalledWith(
       {
         body: 'see',
-        attachments: ['att_1'],
+        attachments: [anyId],
         files: [
           {
-            id: 'att_1',
+            id: anyId,
             name: 'notes.txt',
             size: 5,
             contentType: 'text/plain',

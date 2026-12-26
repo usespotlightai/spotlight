@@ -9,6 +9,10 @@ import { WHOLE_STEP } from '@change-review/domain/value-objects/stack-check.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { HunkId, LayerId } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -80,7 +84,10 @@ const stack = () =>
     NOW,
   );
 
-const checkOf = (built = stack()) =>
+const TYPE_ERROR =
+  "src/presentation/http/mappers/task.http.mapper.spec.ts(5,7): error TS2741: Property 'labels' is missing";
+
+const checkOf = (built = stack(), output = TYPE_ERROR) =>
   StackCheck.begin({
     stackId: built.id,
     runId: built.runId,
@@ -102,8 +109,7 @@ const checkOf = (built = stack()) =>
         {
           step: LayerId.of('c1.l1'),
           passed: false,
-          output:
-            "src/presentation/http/mappers/task.http.mapper.spec.ts(5,7): error TS2741: Property 'labels' is missing",
+          output,
           durationMs: 1,
         },
       ],
@@ -176,5 +182,18 @@ describe('redraftRequestOf', () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  it('looks for files in long outputs without any quickly', () => {
+    const built = stack();
+    const check = checkOf(built, 'a'.repeat(16_000));
+
+    expect(
+      cpuMsOf(() => {
+        for (let round = 0; round < 20; round += 1) {
+          expect(redraftRequestOf(built, check)?.failed[0]?.named).toEqual([]);
+        }
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

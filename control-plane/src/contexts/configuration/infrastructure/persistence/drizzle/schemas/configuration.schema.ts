@@ -1,13 +1,6 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
-import {
-  check,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  unique,
-} from 'drizzle-orm/pg-core';
+import { check, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
 
 export const skillDefinition = pgTable(
   'skill_definition',

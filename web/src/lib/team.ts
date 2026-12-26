@@ -1,5 +1,7 @@
 import { ChartNoAxesColumn, MousePointer2, Play, Spool } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
+
 export type Team = {
   readonly id: string;
   readonly name: string;
@@ -7,10 +9,10 @@ export type Team = {
 };
 
 export const TEAM_SECTIONS = {
-  agent: { label: 'Agent', icon: MousePointer2 },
-  runs: { label: 'Runs', icon: Play },
-  insights: { label: 'Insights', icon: ChartNoAxesColumn },
-  memory: { label: 'Memory', icon: Spool },
+  agent: { label: t('common.team.agent'), icon: MousePointer2 },
+  runs: { label: t('common.team.runs'), icon: Play },
+  insights: { label: t('common.team.insights'), icon: ChartNoAxesColumn },
+  memory: { label: t('common.team.memory'), icon: Spool },
 } as const;
 
 export type TeamSectionId = keyof typeof TEAM_SECTIONS;

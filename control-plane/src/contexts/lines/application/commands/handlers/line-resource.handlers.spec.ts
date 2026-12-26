@@ -129,7 +129,11 @@ const lines = (existing: Line | null, thenAt: Line | null = existing) => {
     find.mockResolvedValue(thenAt);
   });
 
-  return { ...partial<LineRepository>({ find, save }), find, save };
+  return {
+    ...partial<LineRepository>({ findToReplace: find, save }),
+    find,
+    save,
+  };
 };
 
 describe('CreateLineHandler', () => {
@@ -374,7 +378,12 @@ describe('DeleteLineHandler', () => {
     const handler = new DeleteLineHandler(
       access(),
       stored,
-      new ApplyLines(stored, guard, { generate: () => 'id' }),
+      new ApplyLines(
+        stored,
+        guard,
+        { lock: async () => {} },
+        { generate: () => 'id' },
+      ),
       transaction,
     );
 

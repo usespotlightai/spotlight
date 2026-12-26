@@ -24,6 +24,7 @@ import {
   imageHarnesses,
   leasedRunPath,
   onlineCount,
+  platformPoolTip,
   runnerStatus,
   sandboxActivity,
   sandboxStatus,
@@ -564,5 +565,47 @@ describe('suggestedPoolName', () => {
     expect(
       suggestedPoolName(['self-hosted', 'self-hosted-2', 'self-hosted-4']),
     ).toBe('self-hosted-3');
+  });
+});
+
+describe('platformPoolTip', () => {
+  it('says that the pool takes no runs that use secrets until the operator allows them', () => {
+    const noSecrets =
+      'It takes no runs that use secrets. The operator of this deployment can allow them.';
+    const canRun = 'Runs whose secrets egress injects can run here.';
+    const refusing = platformPoolTip({
+      egress: true,
+      allowsSecrets: false,
+      hasProvisioner: true,
+    });
+    const allowing = platformPoolTip({
+      egress: true,
+      allowsSecrets: true,
+      hasProvisioner: true,
+    });
+
+    expect(refusing).toContain(noSecrets);
+    expect(refusing).not.toContain(canRun);
+    expect(allowing).toContain(canRun);
+    expect(allowing).not.toContain(noSecrets);
+    expect(
+      platformPoolTip({
+        egress: false,
+        allowsSecrets: false,
+        hasProvisioner: true,
+      }),
+    ).toContain(noSecrets);
+  });
+
+  it('says only that the pool takes no new work while this deployment has no platform provisioner', () => {
+    for (const egress of [false, true]) {
+      for (const allowsSecrets of [false, true]) {
+        expect(
+          platformPoolTip({ egress, allowsSecrets, hasProvisioner: false }),
+        ).toBe(
+          'This deployment has no platform provisioner now, so this pool takes no new work.',
+        );
+      }
+    }
   });
 });

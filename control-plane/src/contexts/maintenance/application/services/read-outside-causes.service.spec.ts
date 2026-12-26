@@ -1,3 +1,4 @@
+import { NoRepositoryAccessError } from '@maintenance/application/errors/no-repository-access.error';
 import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 import type {
   CorrectedTask,
@@ -23,6 +24,10 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -49,10 +54,10 @@ const RUN = RunId.of('run_2');
 
 const TASK_ROUTE = { kind: 'task', taskId: TaskId.of('task_fix') } as const;
 
-const conflictOf = (id: string, taskId = TASK) =>
+const conflictOf = (id: string, taskId = TASK, workspaceId = WORKSPACE) =>
   Correction.noted({
     id: CorrectionId.of(id),
-    workspaceId: WORKSPACE,
+    workspaceId,
     teamId: TeamId.of('team_1'),
     lineId: LINE,
     stationId: STATION,
@@ -76,6 +81,12 @@ const conflictOf = (id: string, taskId = TASK) =>
   );
 
 const conflict = conflictOf('corr_1');
+
+const OTHER_WORKSPACE = WorkspaceId.of('ws_2');
+
+const OTHER_TASK = TaskId.of('task_of_ws_2');
+
+const ofOther = (id: string) => conflictOf(id, OTHER_TASK, OTHER_WORKSPACE);
 
 const memberOf = (correction: Correction) => ({
   correctionId: correction.id,
@@ -139,15 +150,16 @@ const surfacedWith = (correction: Correction) =>
 
 const reading = (
   over: {
-    pushes?: () => Promise<
-      readonly PushOnBase[] | 'unknown' | 'refused' | 'gone'
-    >;
+    pushes?: (
+      workspace: string,
+    ) => Promise<readonly PushOnBase[] | 'unknown' | 'refused' | 'gone'>;
     patterns?: readonly Pattern[];
     due?: readonly Correction[];
     stopAnswered?: 'infrastructure' | 'work' | null;
     patternsUnreadable?: boolean;
     linePatterns?: () => Promise<readonly Pattern[]>;
     conflicts?: number;
+    unreadable?: string;
     // How long another reading holds the team's refusals.
     lockedMs?: number;
   } = {},
@@ -159,7 +171,11 @@ const reading = (
   const saved: Correction[] = [];
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
-  const asked = { count: 0, at: [] as CorrectedAt[] };
+  const asked = {
+    count: 0,
+    at: [] as CorrectedAt[],
+    of: [] as string[],
+  };
   const putOff = new Map<string, Date>();
   const unknownReads = new Map<string, number>();
   const unknown = new Set<string>();
@@ -180,15 +196,23 @@ const reading = (
   }).grouped();
   const patterns = over.patterns ?? [patternOf(conflict)];
 
+  const { apart, reported } = entriesApart(() => now);
   const job = new ReadOutsideCauses(
     partial<CorrectionRepository>({
-      causeUnread: async (limit, after, at) =>
+      causeUnread: async (limit, after, at, resting) =>
         due
           .filter((each) => unread.has(each.id.value))
           .filter((each) => !unknown.has(each.id.value))
           .filter(
             (each) =>
               (putOff.get(each.id.value)?.getTime() ?? 0) <= at.getTime(),
+          )
+          .filter((each) => !resting.corrections.includes(each.id.value))
+          .filter(
+            (each) =>
+              !resting.workspaces.includes(each.workspaceId.value) ||
+              each.source === 'message' ||
+              Boolean(unread.get(each.id.value)),
           )
           .filter((each) => !after || each.id.value > after.id.value)
           .slice(0, limit)
@@ -197,6 +221,12 @@ const reading = (
             found: unread.get(correction.id.value) ?? null,
             unknownReads: unknownReads.get(correction.id.value) ?? 0,
           })),
+      find: async (ids) => {
+        if (ids.some((id) => id.value === over.unreadable)) {
+          throw new Error('the row cannot be read');
+        }
+        return due.filter((each) => ids.some((id) => id.equals(each.id)));
+      },
       causeFound: async (id, cause) => {
         unread.set(id.value, cause);
       },
@@ -244,16 +274,22 @@ const reading = (
       },
     }),
     {
-      task: async () => TASK_READ,
+      task: async (id) => ({
+        ...TASK_READ,
+        workspaceId: id.equals(OTHER_TASK) ? OTHER_WORKSPACE : WORKSPACE,
+      }),
       stopAnswered: async () => over.stopAnswered ?? null,
     },
     new BaseMovedCauses(
       { producingRuns: async () => [REVIEWED], branchOf: async () => null },
       {
-        of: async (_workspace, _pullRequests, _heads, at) => {
+        of: async (workspace, _pullRequests, _heads, at) => {
           asked.count += 1;
+          asked.of.push(workspace.value);
           asked.at.push(at);
-          const said = await (over.pushes ?? (async () => MOVED))();
+          const said = await (over.pushes ?? (async () => MOVED))(
+            workspace.value,
+          );
           const repository = Repository.of('acme/api');
 
           return [
@@ -294,6 +330,7 @@ const reading = (
     { now: () => now, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    apart,
   );
   const later = (ms: number) => {
     now = new Date(now.getTime() + ms);
@@ -313,6 +350,7 @@ const reading = (
     unknown,
     notices,
     stuckNotices,
+    reported,
   };
 };
 
@@ -443,15 +481,90 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(stuckNotices).toEqual(['unstuck:team_1']);
   });
 
-  it('still stops on a fault other than an inconsistent stored pattern', async () => {
-    const { job, putOff } = reading({
+  it('keeps the notice while another send-back of the team is still stuck', async () => {
+    const other = conflictOf('corr_2', TaskId.of('task_2'));
+    let readable = 0;
+    const { job, stuckNotices, later } = reading({
+      due: [conflict, other],
       linePatterns: async () => {
-        throw new Error('connection reset');
+        readable += 1;
+        if (readable !== 3) {
+          throw new InconsistentStateError('pattern', 'cannot be read');
+        }
+        return [];
+      },
+    });
+
+    // Both are stuck; then the first is read, and the other still is not.
+    await job.processDue();
+    later(10 * 60_000);
+    await job.processDue();
+
+    expect(stuckNotices).toEqual([
+      'stuck:team_1',
+      'stuck:team_1',
+      'stuck:team_1',
+    ]);
+  });
+
+  it('reads on past a send-back that fails, reports it, and tries it again a minute later', async () => {
+    let broken = true;
+    const { job, saved, later, reported } = reading({
+      due: [conflict, ofOther('corr_2')],
+      linePatterns: async () => {
+        if (broken) {
+          broken = false;
+          throw new Error('no such pattern');
+        }
+        return [];
+      },
+    });
+
+    await job.processDue();
+    await job.processDue();
+
+    expect(saved.map((each) => each.id.value)).toEqual(['corr_2']);
+    expect(reported).toMatchObject([
+      { about: { source: 'Outside cause reading', workspaceId: 'ws_1' } },
+    ]);
+
+    later(60_000);
+    await job.processDue();
+
+    expect(saved.map((each) => each.id.value)).toEqual(['corr_2', 'corr_1']);
+  });
+
+  it('reads on past a send-back that cannot be read itself, and reports it', async () => {
+    const { job, saved, reported } = reading({
+      due: [conflictOf('corr_1'), conflictOf('corr_2')],
+      patterns: [],
+      unreadable: 'corr_1',
+    });
+
+    await job.processDue();
+    await job.processDue();
+
+    expect(saved.map((each) => each.id.value)).toEqual(['corr_2']);
+    expect(reported).toHaveLength(1);
+  });
+
+  it('stops at an outage, and reads the same send-back again after it', async () => {
+    let down = true;
+    const { job, saved } = reading({
+      due: [conflict, ofOther('corr_2')],
+      linePatterns: async () => {
+        if (down) {
+          throw new FakeOutage('connection reset');
+        }
+        return [];
       },
     });
 
     await expect(job.processDue()).rejects.toThrow('connection reset');
-    expect(putOff.size).toBe(0);
+    down = false;
+    await job.processDue();
+
+    expect(saved.map((each) => each.id.value)).toEqual(['corr_1', 'corr_2']);
   });
 
   it('reads at most a page a pass', async () => {
@@ -487,28 +600,103 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(asked.count).toBe(1);
   });
 
-  it('rests the pass at the first correction GitHub does not answer for', async () => {
-    const { job, unread, asked } = reading({
-      due: [conflict, conflictOf('corr_9')],
-      pushes: async () => {
-        throw new UpstreamError('GitHub', 'rate limited', 403, true);
+  it('ends the pass at a correction GitHub does not answer for, reads the next ones, and tries that one again later', async () => {
+    let busy = true;
+    const { job, unread, asked, later, reported } = reading({
+      due: [conflict, ofOther('corr_2')],
+      pushes: async (workspace) => {
+        if (busy && workspace === 'ws_1') {
+          throw new UpstreamError('GitHub', 'busy', 502, true);
+        }
+        return MOVED;
+      },
+    });
+
+    await job.processDue();
+    expect(asked.of).toEqual(['ws_1']);
+    await job.processDue();
+    await job.processDue();
+    expect(asked.of).toEqual(['ws_1', 'ws_2']);
+    expect([...unread.keys()]).toEqual(['corr_1']);
+    expect(reported).toEqual([]);
+
+    busy = false;
+    later(5 * 60_000);
+    await job.processDue();
+    expect(unread.size).toBe(0);
+  });
+
+  it('asks nothing more for a workspace for five minutes once GitHub did not answer for it, however many corrections it has', async () => {
+    const { job, asked, later, unread } = reading({
+      due: [
+        ...Array.from({ length: 45 }, (_, at) =>
+          conflictOf(`corr_a${String(at).padStart(2, '0')}`),
+        ),
+        ofOther('corr_b1'),
+      ],
+      patterns: [],
+      pushes: async (workspace) => {
+        if (workspace === WORKSPACE.value) {
+          throw new UpstreamError('GitHub sent no answer', 'timeout');
+        }
+        return MOVED;
       },
     });
 
     await job.processDue();
     await job.processDue();
 
-    expect(asked.count).toBe(1);
-    expect(unread.size).toBe(2);
+    expect(asked.of).toEqual(['ws_1', 'ws_2']);
+    expect(unread.has('corr_b1')).toBe(false);
+
+    later(4.5 * 60_000);
+    await job.processDue();
+    expect(asked.of).toHaveLength(2);
+    later(0.5 * 60_000);
+    await job.processDue();
+    expect(asked.of).toEqual(['ws_1', 'ws_2', 'ws_1']);
   });
 
-  it('stops the pass while GitHub’s allowance is kept for live work, and reads on once it resets, not before', async () => {
+  it('puts off a workspace Spotlight has no access to for longer each time, asks once for all its corrections, and reads the others', async () => {
+    let connected = false;
+    const { job, unread, asked, later, reported } = reading({
+      due: [conflict, conflictOf('corr_2'), ofOther('corr_3')],
+      pushes: async (workspace) => {
+        if (!connected && workspace === 'ws_1') {
+          throw new NoRepositoryAccessError(new Error('suspended'));
+        }
+        return MOVED;
+      },
+    });
+
+    await job.processDue();
+
+    expect(asked.of).toEqual(['ws_1', 'ws_2']);
+    expect([...unread.keys()]).toEqual(['corr_1', 'corr_2']);
+
+    // Every minute for a day: after 1, 10 and 60 minutes, and then each hour.
+    for (let minute = 0; minute < 24 * 60; minute += 1) {
+      later(60_000);
+      await job.processDue();
+    }
+
+    expect(asked.of.filter((each) => each === 'ws_1')).toHaveLength(26);
+    expect(reported).toEqual([]);
+
+    connected = true;
+    later(60 * 60_000);
+    await job.processDue();
+
+    expect(unread.size).toBe(0);
+  });
+
+  it('puts off only the workspace whose GitHub allowance is kept for live work, until it resets, not before', async () => {
     const resetsAt = new Date(NOW.getTime() + 45 * 60_000);
     let kept = true;
     const { job, unread, asked, later } = reading({
-      due: [conflict, conflictOf('corr_9')],
-      pushes: async () => {
-        if (kept) {
+      due: [conflict, conflictOf('corr_2'), ofOther('corr_3')],
+      pushes: async (workspace) => {
+        if (kept && workspace === 'ws_1') {
           throw new UpstreamLimitError(
             'GET /repos/acme/api/activity',
             resetsAt,
@@ -522,14 +710,13 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     later(30 * 60_000);
     await job.processDue();
 
-    expect(asked.count).toBe(1);
-    expect(unread.size).toBe(2);
+    expect(asked.of).toEqual(['ws_1', 'ws_2']);
+    expect([...unread.keys()]).toEqual(['corr_1', 'corr_2']);
 
     kept = false;
     later(15 * 60_000);
     await job.processDue();
 
-    expect(asked.count).toBe(3);
     expect(unread.size).toBe(0);
   });
 

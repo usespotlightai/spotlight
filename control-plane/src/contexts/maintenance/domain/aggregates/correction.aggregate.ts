@@ -27,10 +27,12 @@ import {
   WORDS_ALONE,
 } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
+import { startOf } from '@shared-kernel/domain/cut';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -62,6 +64,8 @@ interface CorrectionFields {
   readonly source: CorrectionSource;
   readonly key: string;
   readonly text: string | null;
+  // The pull request of the task that a revert undid; null for one recorded before Spotlight kept it.
+  readonly reverted: PullRequestUrl | null;
   readonly place: CorrectionPlace | null;
   readonly pair: CorrectionPair | null;
   // The agent's commit that a review comment was on, until the agent's next push pairs it with the fix.
@@ -92,9 +96,15 @@ export interface CorrectionRestoration {
 
 type Noted = Omit<
   CorrectionFields,
-  'classification' | 'version' | 'outside' | 'retraction' | 'restoration'
+  | 'classification'
+  | 'version'
+  | 'outside'
+  | 'retraction'
+  | 'restoration'
+  | 'reverted'
 > & {
   readonly outside?: OutsideCause | null;
+  readonly reverted?: PullRequestUrl | null;
 };
 
 const textOf = (raw: string | null): string | null => {
@@ -104,7 +114,7 @@ const textOf = (raw: string | null): string | null => {
 
   const text = raw.trim();
 
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)} …` : text;
+  return text.length > MAX_TEXT ? `${startOf(text, MAX_TEXT)} …` : text;
 };
 
 const checked = (fields: CorrectionFields): CorrectionFields => {
@@ -144,6 +154,12 @@ const checked = (fields: CorrectionFields): CorrectionFields => {
     commitOf(fields.reviewedHead, 'reviewed commit');
   }
 
+  if ((fields.source === 'revert') !== (fields.reverted !== null)) {
+    throw new InvalidCorrectionError(
+      'names the pull request it undid when it is a revert, and only then',
+    );
+  }
+
   if (
     fields.notePosition !== null &&
     (!Number.isInteger(fields.notePosition) || fields.notePosition < 0)
@@ -180,6 +196,7 @@ export class Correction extends EventRecorder {
               ? null
               : commitOf(input.reviewedHead, 'reviewed commit'),
           text: textOf(input.text),
+          reverted: input.reverted ?? null,
           outside,
           retraction: null,
           restoration: null,
@@ -274,6 +291,10 @@ export class Correction extends EventRecorder {
 
   get text(): string | null {
     return this.s.text;
+  }
+
+  get reverted(): PullRequestUrl | null {
+    return this.s.reverted;
   }
 
   get place(): CorrectionPlace | null {

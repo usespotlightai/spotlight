@@ -21,6 +21,7 @@ import {
 } from '@maintenance/domain/services/pattern-links';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-02T12:00:00.000Z');
@@ -332,6 +333,51 @@ describe('linking patterns that go to a station search (R9)', () => {
     expect(linkRouteOf(failing('pattern_alone'), [])).toBeNull();
   });
 
+  it('files a linked pattern on its own once its lead is done, or is searched at another station', () => {
+    const promptLoopAt = (id: string, station: string) =>
+      aToolCallPattern({
+        id,
+        detector: 'retry-loop',
+        command: 'bash',
+        tasks: GLOSSARY_TASKS,
+        at: NOW,
+        station,
+        promptAsks: PROMPT,
+      });
+    const linked = promptLoopAt('pattern_linked', 'station_build').linkedTo(
+      promptLoopAt('pattern_lead', 'station_build'),
+      'Same command',
+      LATER,
+    );
+    const askerUnder = (lead: ReturnType<typeof promptLoopAt>) =>
+      searchAskerOf(linked, [lead, linked]).id.value;
+
+    expect(askerUnder(promptLoopAt('pattern_lead', 'station_build'))).toBe(
+      'pattern_lead',
+    );
+    expect(
+      askerUnder(
+        promptLoopAt('pattern_lead', 'station_build').dismissed(
+          UserId.of('user_ada'),
+          LATER,
+        ),
+      ),
+    ).toBe('pattern_linked');
+    expect(askerUnder(promptLoopAt('pattern_lead', 'station_terms'))).toBe(
+      'pattern_linked',
+    );
+
+    const lead = failing();
+    const follower = looping().linkedTo(lead, 'Same command', LATER);
+
+    expect(
+      filingLeadOf(follower, [
+        lead.dismissed(UserId.of('user_ada'), LATER),
+        follower,
+      ]),
+    ).toBe(follower);
+  });
+
   it('links two station patterns of one station into one search, and not those of two stations', () => {
     const loop = promptLoop();
     const other = aToolCallPattern({
@@ -375,6 +421,59 @@ describe('linking patterns that go to a station search (R9)', () => {
         ),
       ]),
     ).toBe('One station search, as all are about its config');
+  });
+
+  it('puts a waiting pattern that overlaps a filed task and a running search into the search, even where the task ranks higher', () => {
+    const inTask = looping(
+      'pattern_a',
+      [...GLOSSARY_TASKS, 'task_e'],
+      NOW,
+    ).filed({ kind: 'task', taskId: TaskId.of('fix_loop') }, NOW);
+    const searching = promptLoop()
+      .claimedForSearch(LATER)
+      .filedToSearch(LATER, LATER);
+    const watched = aToolCallPattern({
+      id: 'pattern_watched',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: GLOSSARY_TASKS,
+      at: LATER,
+      surfaces: false,
+    });
+
+    expect(watched.state).toBe('watching');
+    expect(inTask.rank(LATER)).toBeGreaterThan(searching.rank(LATER));
+    for (const line of [
+      [inTask, searching, watched],
+      [searching, inTask, watched],
+    ]) {
+      expect(linksOf(line)).toEqual([
+        {
+          id: 'pattern_watched',
+          to: 'pattern_loop',
+          reason: 'Same failing command, bash, on the same tasks',
+        },
+      ]);
+    }
+  });
+
+  it('puts a waiting pattern that overlaps two filed tasks into that of the higher ranked', () => {
+    const filedTo = (id: string, task: string, tasks: readonly string[]) =>
+      looping(id, [...tasks], NOW).filed(
+        { kind: 'task', taskId: TaskId.of(task) },
+        NOW,
+      );
+    const lower = filedTo('pattern_a', 'fix_a', GLOSSARY_TASKS);
+    const higher = filedTo('pattern_b', 'fix_b', [...GLOSSARY_TASKS, 'task_e']);
+
+    expect(higher.rank(LATER)).toBeGreaterThan(lower.rank(LATER));
+    expect(linksOf([lower, higher, failing()])).toEqual([
+      {
+        id: 'pattern_failing',
+        to: 'pattern_b',
+        reason: 'Same failing command, bash, on the same tasks',
+      },
+    ]);
   });
 
   it('never puts a station pattern into a task already filed: it leads its own search', () => {

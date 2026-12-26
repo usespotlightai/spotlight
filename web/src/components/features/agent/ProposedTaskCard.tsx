@@ -20,6 +20,7 @@ import {
   proposalTitleOf,
 } from '@/lib/chat';
 import { DockedContext } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
@@ -92,8 +93,10 @@ export function ProposedTaskCard({
           <span className="flex shrink-0 items-center gap-1">
             {dismissed && (
               <IconAction
-                label={`Restore ${proposal.title}`}
-                tip="Restore"
+                label={t('agent.proposedTaskCard.restoreLabel', {
+                  title: proposal.title,
+                })}
+                tip={t('agent.proposedTaskCard.restore')}
                 disabled={pending}
                 focusNext
                 onClick={() => {
@@ -107,13 +110,15 @@ export function ProposedTaskCard({
             {!docked && (
               <CopyIconAction
                 text={proposalText(proposal)}
-                label={`Copy ${proposal.title}`}
+                label={t('agent.proposedTaskCard.copy', {
+                  title: proposal.title,
+                })}
               />
             )}
             {dismissed && (
               <FoldToggle
                 folded={folded}
-                what="the proposal"
+                what={t('agent.proposedTaskCard.proposal')}
                 onToggle={() => setUnfolded((was) => !was)}
               />
             )}
@@ -162,7 +167,7 @@ function ProposalOutcome({
           onClick={onDismiss}
           aria-describedby={titleId}
         >
-          Dismiss
+          {t('agent.proposedTaskCard.dismiss')}
         </DecisionButton>
         <DecisionButton
           variant="default"
@@ -171,7 +176,7 @@ function ProposalOutcome({
           onClick={onCreate}
           aria-describedby={titleId}
         >
-          Create task
+          {t('agent.proposedTaskCard.createTask')}
         </DecisionButton>
       </DecisionControls>
     );

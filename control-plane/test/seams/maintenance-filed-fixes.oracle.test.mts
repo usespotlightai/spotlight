@@ -22,6 +22,7 @@ import {
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -515,6 +516,7 @@ oracleProperty({
           throw new Error(JSON.stringify(context));
         },
       }),
+      entriesApart(() => new Date()).apart,
     );
 
     // The first sweep after the last word is what the law is about; the second checks the config of the fix, once the station had its time to take it.

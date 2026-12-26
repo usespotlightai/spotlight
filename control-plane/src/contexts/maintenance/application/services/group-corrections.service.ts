@@ -45,6 +45,7 @@ import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-j
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { JobLoop } from '@shared-kernel/application/services/job-loop';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -89,7 +90,7 @@ const exampleOf = (correction: Correction): PatternExample => ({
   source: correction.source,
   text:
     correction.text !== null && correction.text.length > MAX_EXAMPLE_TEXT
-      ? `${correction.text.slice(0, MAX_EXAMPLE_TEXT)} …`
+      ? `${startOf(correction.text, MAX_EXAMPLE_TEXT)} …`
       : correction.text,
   place: placeOf(correction),
 });

@@ -21,6 +21,7 @@ import {
   taskAction,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { storableJson } from '@platform/persistence/storable';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { repositoryNameKey } from '@shared-kernel/domain/services/repository-names';
@@ -73,7 +74,7 @@ const repositoryWhere = (repository: Narrowing): SQL | undefined => {
 };
 
 const containing = (column: SQLWrapper, value: unknown): SQL =>
-  sql`${column} @> ${JSON.stringify(value)}::jsonb`;
+  sql`${column} @> ${storableJson(value)}::jsonb`;
 
 const dismissedServerOf = (server: Narrowing): { server?: string | null } => {
   if (server.kind === 'any') {

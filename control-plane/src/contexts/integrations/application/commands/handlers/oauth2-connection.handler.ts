@@ -5,6 +5,7 @@ import type {
 import type { WorkspaceOutboundScopePort } from '@identity/application/ports/workspace-outbound-scope.port';
 import type { BeginOAuth2ConnectionCommand } from '@integrations/application/commands/begin-oauth2-connection.command';
 import type { FinishOAuth2ConnectionCommand } from '@integrations/application/commands/finish-oauth2-connection.command';
+import { ConnectionOfferChangedError } from '@integrations/application/errors/connection-offer-changed.error';
 import { OAuth2ServerUnavailableError } from '@integrations/application/errors/oauth2-server-unavailable.error';
 import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
 import type { IntegrationRuntimePort } from '@integrations/application/ports/integration-runtime.port';
@@ -13,20 +14,20 @@ import type {
   OAuth2Refusal,
   OAuth2Start,
 } from '@integrations/application/ports/oauth2-linking.port';
+import type { Connecting } from '@integrations/application/services/connecting.service';
 import type { OAuth2ClientResolution } from '@integrations/application/services/oauth2-client-resolution.service';
+import { rereadingOnConflict } from '@integrations/application/services/rereading-on-conflict';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
-import { IntegrationNotFoundError } from '@integrations/domain/exceptions/integration-not-found.error';
-import { TeamNotFoundError } from '@integrations/domain/exceptions/team-not-found.error';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
-import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
-import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const mayConnect = (
@@ -53,9 +54,7 @@ export class BeginOAuth2ConnectionHandler implements CommandHandlerPort<
   OAuth2Start
 > {
   constructor(
-    private readonly access: WorkspaceAccessPort,
-    private readonly defined: DefinedIntegrationsPort,
-    private readonly runtime: IntegrationRuntimePort,
+    private readonly connecting: Connecting,
     private readonly linking: OAuth2LinkingPort,
     private readonly clients: OAuth2ClientResolution,
     private readonly scope: WorkspaceOutboundScopePort,
@@ -63,37 +62,23 @@ export class BeginOAuth2ConnectionHandler implements CommandHandlerPort<
 
   async execute(command: BeginOAuth2ConnectionCommand): Promise<OAuth2Start> {
     try {
-      const viewer = UserId.of(command.viewerId);
-      const teamId = TeamId.of(command.teamId);
-      const integration = IntegrationKey.of(command.integration);
-      const owner = ConnectionOwner.actingAs(
-        ActsAs.chosen(command.actsAs),
-        viewer,
-      );
-      const membership = await this.access.inWorkspaceOfTeam(teamId, viewer);
+      const { viewer, teamId, workspaceId, owner, integration } =
+        await this.connecting.to(command);
+      const { agreed } = command;
 
-      if (!membership) {
-        throw new TeamNotFoundError(teamId.value);
+      if (!agreed) {
+        throw new ConnectionOfferChangedError(integration.name);
       }
 
-      owner.assertConnectableBy(viewer, membership.isAdmin);
-
-      const defined = this.runtime
-        .integrations(await this.defined.ofTeam(teamId))
-        .find((each) => each.key.equals(integration));
-
-      if (!defined) {
-        throw new IntegrationNotFoundError(integration.value);
-      }
-
-      defined.assertTakesConnectionFrom(owner);
-
-      return await this.scope.within(membership.workspaceId, async () => {
+      return await this.scope.within(workspaceId, async () => {
         const unavailable = () =>
-          new OAuth2ServerUnavailableError(integration.value, 'no-endpoints');
+          new OAuth2ServerUnavailableError(
+            integration.key.value,
+            'no-endpoints',
+          );
         const registration = await this.linking.registrationFor(
           teamId,
-          integration,
+          integration.key,
         );
 
         if (!registration) {
@@ -102,22 +87,30 @@ export class BeginOAuth2ConnectionHandler implements CommandHandlerPort<
 
         const client = await this.clients.clientFor(
           teamId,
-          integration,
+          integration.key,
           registration,
         );
         const started = await this.linking.begin(
           {
             teamId,
-            integration,
+            integration: integration.key,
             by: viewer,
             owner: owner.kind,
             returnTo: command.returnTo,
+            agreed: TokenDestinations.of({
+              origins: agreed.servers,
+              tokenUrl: agreed.tokenUrl,
+            }),
           },
           client,
         );
 
-        if (!started) {
+        if (started === null) {
           throw unavailable();
+        }
+
+        if (started === 'offer-changed') {
+          throw new ConnectionOfferChangedError(integration.name);
         }
 
         return started;
@@ -188,24 +181,38 @@ export class FinishOAuth2ConnectionHandler implements CommandHandlerPort<
         return this.notFinished({ ...about, reason: 'takes-no-connection' });
       }
 
-      await this.transaction.inTransaction(async () => {
-        const at = this.clock.now();
-        const existing = await this.connections.of(teamId, integration, owner);
+      // The code of the provider works only once, so a conflict must not cost the person these tokens.
+      const saved = () =>
+        this.transaction.inTransaction(async () => {
+          const at = this.clock.now();
+          const existing = await this.connections.of(
+            teamId,
+            integration,
+            owner,
+          );
 
-        await this.connections.save(
-          existing
-            ? existing.reconnectedWith(authorized.tokens, authorized.client, at)
-            : IntegrationConnection.connectFrom({
-                workspaceId: membership.workspaceId,
-                teamId,
-                integration,
-                owner,
-                client: authorized.client,
-                tokens: authorized.tokens,
-                at,
-              }),
-        );
-      });
+          await this.connections.save(
+            existing
+              ? existing.reconnectedWith(
+                  authorized.tokens,
+                  authorized.client,
+                  authorized.agreed,
+                  at,
+                )
+              : IntegrationConnection.connectFrom({
+                  workspaceId: membership.workspaceId,
+                  teamId,
+                  integration,
+                  owner,
+                  client: authorized.client,
+                  tokens: authorized.tokens,
+                  agreed: authorized.agreed,
+                  at,
+                }),
+          );
+        });
+
+      await rereadingOnConflict(saved);
 
       return await this.linking.landingFor(
         teamId,

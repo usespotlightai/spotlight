@@ -1,4 +1,7 @@
-import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
+import type {
+  GitHubDelivery,
+  UnverifiedGitHubDelivery,
+} from '@github/application/dto/github-delivery.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import type { PullRequestSnapshot } from '@github/domain/aggregates/pull-request.aggregate';
 import type {
@@ -116,7 +119,7 @@ export interface ParsedDelivery {
 export interface WebhookParserPort {
   idOf(delivery: GitHubDelivery): string;
 
-  signatureOf(delivery: GitHubDelivery): string | undefined;
+  signatureOf(delivery: UnverifiedGitHubDelivery): string | undefined;
 
   parse(delivery: GitHubDelivery): ParsedDelivery;
 }

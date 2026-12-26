@@ -38,6 +38,7 @@ const eventOf = (block: string): HeardEvent | null => {
 export interface WatchedLive {
   readonly heard: HeardEvent[];
   readonly status: () => number | undefined;
+  readonly ended: () => boolean;
   readonly of: (type: string) => HeardEvent[];
   readonly close: () => void;
 }
@@ -51,6 +52,7 @@ export const watchedLive = (
   const { port } = addressOf(httpServerOf(app));
   let buffered = '';
   let status: number | undefined;
+  let ended = false;
 
   const call = request(
     {
@@ -62,6 +64,9 @@ export const watchedLive = (
     (response) => {
       status = response.statusCode;
       response.setEncoding('utf8');
+      response.on('end', () => {
+        ended = true;
+      });
       response.on('data', (chunk: string) => {
         buffered += chunk;
         const blocks = buffered.split('\n\n');
@@ -84,6 +89,7 @@ export const watchedLive = (
   return {
     heard,
     status: () => status,
+    ended: () => ended,
     of: (type: string) => heard.filter((each) => each.type === type),
     close: () => {
       call.destroy();

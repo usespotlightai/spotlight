@@ -75,6 +75,7 @@ const measures = {
 
 const week = partial<WeekShareResponseDto>({
   week: '2026-09-28',
+  spotlight: 3,
   merged: 4,
   authored: 2,
   reviewed: 1,

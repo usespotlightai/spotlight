@@ -1,9 +1,10 @@
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { UnreadableSecretError } from '@secrets/application/errors/unreadable-secret.error';
 import type {
-  SecretReference,
   SecretStorePort,
+  StoredSecret,
 } from '@secrets/application/ports/secret-store.port';
+import type { Secret } from '@secrets/domain/aggregates/secret.aggregate';
 import { SecretValue } from '@secrets/domain/value-objects/secret-value.vo';
 import {
   DecryptionFailedError,
@@ -11,11 +12,17 @@ import {
   encrypt,
 } from '@secrets/infrastructure/crypto/envelope';
 import type { WorkspaceKeys } from '@secrets/infrastructure/crypto/workspace-keys';
-import { secretValue } from '@secrets/infrastructure/persistence/drizzle/schemas/secret.schema';
+import { rehydratedSecret } from '@secrets/infrastructure/persistence/drizzle/mappers/secret.mapper';
+import {
+  secret as secretTable,
+  secretValue,
+} from '@secrets/infrastructure/persistence/drizzle/schemas/secret.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { eq } from 'drizzle-orm';
+import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { and, eq } from 'drizzle-orm';
 
-const aadFor = (secret: SecretReference): string =>
+const aadFor = (secret: Secret): string =>
   ['spotlight:secret:v1', secret.workspaceId.value, secret.name.value].join(
     '\u0000',
   );
@@ -26,7 +33,7 @@ export class EncryptedSecretStore implements SecretStorePort {
     private readonly keys: WorkspaceKeys,
   ) {}
 
-  async store(secret: SecretReference, value: SecretValue): Promise<void> {
+  async store(secret: Secret, value: SecretValue): Promise<void> {
     const key = await this.keys.of(secret.workspaceId);
     const ciphertext = encrypt(
       key,
@@ -43,16 +50,45 @@ export class EncryptedSecretStore implements SecretStorePort {
       });
   }
 
-  async read(secret: SecretReference): Promise<SecretValue> {
-    const stored = firstOf(
+  async withValue(
+    workspaceId: WorkspaceId,
+    name: SecretName,
+  ): Promise<StoredSecret | null> {
+    // One statement reads both, so no change of the secret comes between them.
+    const found = firstOf(
       await this.context.db
-        .select({ ciphertext: secretValue.ciphertext })
-        .from(secretValue)
-        .where(eq(secretValue.secretId, secret.id.value))
+        .select({
+          row: secretTable,
+          valueOf: secretValue.secretId,
+          ciphertext: secretValue.ciphertext,
+        })
+        .from(secretTable)
+        .leftJoin(secretValue, eq(secretValue.secretId, secretTable.id))
+        .where(
+          and(
+            eq(secretTable.workspaceId, workspaceId.value),
+            eq(secretTable.name, name.value),
+          ),
+        )
         .limit(1),
     );
 
-    if (stored === undefined) {
+    if (found === undefined) {
+      return null;
+    }
+
+    const secret = rehydratedSecret(found);
+
+    return { secret, value: () => this.opened(secret, found.ciphertext) };
+  }
+
+  private async opened(
+    secret: Secret,
+    ciphertext: string | null,
+  ): Promise<SecretValue> {
+    secret.assertHoldsValue();
+
+    if (ciphertext === null) {
       throw new UnreadableSecretError(
         secret.name.value,
         'No value is stored for it.',
@@ -63,7 +99,7 @@ export class EncryptedSecretStore implements SecretStorePort {
       const key = await this.keys.of(secret.workspaceId);
 
       return SecretValue.of(
-        decrypt(key, stored.ciphertext, aadFor(secret)).toString('utf8'),
+        decrypt(key, ciphertext, aadFor(secret)).toString('utf8'),
       );
     } catch (error) {
       if (error instanceof DecryptionFailedError) {
@@ -74,7 +110,7 @@ export class EncryptedSecretStore implements SecretStorePort {
     }
   }
 
-  async delete(secret: SecretReference): Promise<void> {
+  async delete(secret: Secret): Promise<void> {
     await this.context.db
       .delete(secretValue)
       .where(eq(secretValue.secretId, secret.id.value));

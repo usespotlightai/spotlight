@@ -40,7 +40,7 @@ export const isProvisionableAt = (
   (withEgress || !run.injectsSecrets) &&
   run.provisioning.isDue(now);
 
-// Why Spotlight provisions no runner for a queued run: the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, only such hosts take it and none of those online that can start its image has its harness in it, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
+// Why Spotlight provisions no runner for a queued run: the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, only such hosts take it and none of those online that can start its image has its harness in it, the pools that fit it are full or not ready for its image, only the platform pool could take it and the operator does not allow it that work or disabled the pool, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
 export const WAIT_REASONS = [
   'hosts-pull',
   'hosts-offline',
@@ -49,13 +49,14 @@ export const WAIT_REASONS = [
   'harness-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
+  'platform-pool-disabled',
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
 ] as const;
 
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
-// The waits in which a run only waits its turn: for a host to pull it, or for room in a full pool. Any other reason, a new one too, keeps the run from starting, and so does a hold on its harness, also one that ends at a set time.
+// The waits in which a run only waits its turn: for a host to pull it, or for room in a pool that is full or not ready for its image. Any other reason, a new one too, keeps the run from starting, and so does a hold on its harness, also one that ends at a set time.
 const TURN_REASONS = [
   'hosts-pull',
   'no-pool-has-room',

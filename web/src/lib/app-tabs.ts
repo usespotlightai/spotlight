@@ -11,6 +11,7 @@ import {
 import { matchPath } from 'react-router';
 
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { fieldOf, isRecord } from '@/lib/record';
@@ -20,7 +21,7 @@ import { workspacePath } from '@/lib/workspace';
 
 export const APP_TABS_KEY = 'spotlight.tabs';
 
-export const NEW_TAB_TITLE = 'New tab';
+export const NEW_TAB_TITLE = t('common.appTabs.newTab');
 
 export const TAB_HISTORY_LIMIT = 50;
 

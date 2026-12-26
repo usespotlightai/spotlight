@@ -34,7 +34,7 @@ const REASONING_KINDS: Partial<Record<StepKind, ReasoningKind>> = {
 
 const invoking = (command: string): RegExp =>
   new RegExp(
-    `(?:^\\s*\`?|&&|;|\\|\\||\\n|"command"\\s*:\\s*")\\s*(${command.split(' ').join('\\s+')})\\b`,
+    `(?:^(?:\\s*\`)?\\s*|(?:&&|;|\\|\\||"command"\\s*:\\s*")\\s*|\\n[^\\S\\n]*)(${command.split(' ').join('\\s+')})\\b`,
   );
 
 const COMMANDS: readonly [RegExp, ReasoningKind][] = [

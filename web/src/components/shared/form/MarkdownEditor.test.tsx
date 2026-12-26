@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
@@ -105,5 +105,56 @@ describe('MarkdownEditor', () => {
     await write(editor, ' - ');
 
     expect(written()).toBe('- first - ');
+  });
+
+  it.each([
+    '<script>window.ran = true</script>',
+    '<img src="x" onerror="window.ran = true">',
+    '<svg onload="window.ran = true"><circle /></svg>',
+    '<iframe srcdoc="<script>window.ran = true</script>"></iframe>',
+    '<details open ontoggle="window.ran = true"><summary>a</summary></details>',
+    '<a href="javascript:window.ran = true">a</a>',
+    'See <table></table> there<br><style>p { color: red }</style>',
+  ])('shows the HTML in a text as the text it is: %s', async (html) => {
+    const editor = (value: string) => (
+      <MarkdownEditor
+        readOnly
+        initialValue={value}
+        placeholder=""
+        ariaLabel="Note"
+      />
+    );
+    const { rerender } = render(editor(html));
+    const text = screen.getByRole('textbox', { name: 'Note' });
+    const expectPlain = (shown: string) => {
+      expect(text).toHaveTextContent(shown);
+      expect(
+        text.querySelector(
+          'script, img, svg, iframe, details, table, style, [href], [onerror], [onload], [ontoggle]',
+        ),
+      ).toBeNull();
+      expect(window).not.toHaveProperty('ran');
+    };
+
+    expectPlain(html);
+    rerender(editor(`Again: ${html}`));
+    await waitFor(() => expectPlain(`Again: ${html}`));
+  });
+
+  it('gives a link to a script no address to run', () => {
+    render(
+      <MarkdownEditor
+        readOnly
+        initialValue="[a](javascript:alert(1))"
+        placeholder=""
+        ariaLabel="Note"
+      />,
+    );
+
+    expect(
+      screen
+        .getByRole('textbox', { name: 'Note' })
+        .querySelector('[href^="javascript"]'),
+    ).toBeNull();
   });
 });

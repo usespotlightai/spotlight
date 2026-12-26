@@ -8,8 +8,10 @@ import { isLiveChannel, type LiveChannel } from '@platform/live/live-feed.port';
 import type {
   ChannelChanges,
   ChannelLog,
+  LastNotices,
   LiveNoticeLogPort,
   LivePositions,
+  NumberedAgo,
 } from '@platform/live/live-notice-log.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
@@ -22,7 +24,7 @@ import {
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, asc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 
 interface AppendedRow extends Record<string, unknown> {
   readonly sequence: string;
@@ -177,6 +179,52 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
     };
   }
 
+  async lastNumbered(
+    from: Date | null,
+    { leastMs, mostMs }: NumberedAgo,
+    limit: number,
+  ): Promise<LastNotices> {
+    const now = await this.now();
+    const before = new Date(now - leastMs);
+    const rows = await this.context.db
+      .select({
+        channel: liveNotice.channel,
+        topic: liveNotice.topic,
+        ids: liveNotice.ids,
+        sequence: liveNotice.sequence,
+        recordedAt: liveNotice.recordedAt,
+      })
+      .from(liveNotice)
+      .innerJoin(
+        liveChannel,
+        and(
+          eq(liveChannel.channel, liveNotice.channel),
+          eq(liveChannel.lastSequence, liveNotice.sequence),
+        ),
+      )
+      .where(
+        and(
+          gte(
+            liveNotice.recordedAt,
+            new Date(Math.max(from?.getTime() ?? 0, now - mostMs)),
+          ),
+          lt(liveNotice.recordedAt, before),
+        ),
+      )
+      .orderBy(asc(liveNotice.recordedAt))
+      .limit(limit);
+
+    return {
+      notices: rows.flatMap(({ channel, topic, ids, sequence }) =>
+        isLiveChannel(channel) ? [{ channel, topic, ids, sequence }] : [],
+      ),
+      upTo:
+        rows.length < limit
+          ? before
+          : (rows[rows.length - 1]?.recordedAt ?? before),
+    };
+  }
+
   async logs(
     channels: readonly LiveChannel[],
     since: LivePositions,
@@ -243,6 +291,15 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
     `);
 
     return result.rowCount ?? 0;
+  }
+
+  // The database stamps each notice, so its clock says how old one is.
+  private async now(): Promise<number> {
+    const result = await this.context.db.execute<{ readonly now: string }>(
+      sql`select floor(extract(epoch from now()) * 1000)::bigint as now`,
+    );
+
+    return Number(result.rows[0].now);
   }
 
   private async numberedOrBare(

@@ -1,11 +1,10 @@
 import { PULL_REQUEST_STATES } from '@github/domain/value-objects/pull-request-state.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

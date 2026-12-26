@@ -1,13 +1,10 @@
-import { literals, timestamptz } from '@platform/persistence/drizzle/columns';
-import { sql } from 'drizzle-orm';
 import {
-  check,
-  index,
-  jsonb,
-  pgTable,
-  primaryKey,
-  text,
-} from 'drizzle-orm/pg-core';
+  json,
+  literals,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
+import { sql } from 'drizzle-orm';
+import { check, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 
 export const EFFECT_STATES = ['started', 'settled'] as const;
 
@@ -18,7 +15,7 @@ export const effect = pgTable(
     key: text('key').notNull(),
     fingerprint: text('fingerprint').notNull(),
     state: text('state', { enum: EFFECT_STATES }).notNull(),
-    result: jsonb('result'),
+    result: json('result'),
     startedAt: timestamptz('started_at').defaultNow().notNull(),
     settledAt: timestamptz('settled_at'),
   },

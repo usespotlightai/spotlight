@@ -760,7 +760,7 @@ describe('Run', () => {
 
       const waits = screen.getByRole('status', { name: 'Why the run waits' });
       expect(waits).toHaveTextContent(
-        'Waiting: The pools that can take this run are full. It starts when one of them has space. (5m ago)',
+        'Waiting: The pools that can take this run are full or not ready for its image. It starts when one of them can take it. (5m ago)',
       );
     });
 

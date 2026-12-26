@@ -143,12 +143,13 @@ describe('ChangeMemberRoleHandler', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('takes a role somebody already has for an answer', async () => {
-    const { handler, dispatched } = changing();
+  it('takes a role somebody already has for an answer, and writes nothing', async () => {
+    const { handler, dispatched, save } = changing();
 
     await expect(
       handler.execute(change({ userId: 'user_admin', role: 'admin' })),
     ).resolves.toBe(true);
     expect(dispatched).toEqual([]);
+    expect(save).not.toHaveBeenCalled();
   });
 });

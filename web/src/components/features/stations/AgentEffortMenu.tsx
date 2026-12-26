@@ -7,6 +7,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { capitalized, chosen, DEFAULT_CHOICE } from '@/lib/agent-choice';
+import { t } from '@/lib/i18n';
 
 type AgentEffortMenuProps = {
   efforts: readonly string[];
@@ -27,9 +28,11 @@ export function AgentEffortMenu({
     <>
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
-          <span className="flex-1">Effort</span>
+          <span className="flex-1">{t('stations.agentEffortMenu.effort')}</span>
           <span className="text-muted-foreground">
-            {effort ? capitalized(effort) : 'Default'}
+            {effort
+              ? capitalized(effort)
+              : t('stations.agentEffortMenu.default')}
           </span>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-44">
@@ -38,7 +41,7 @@ export function AgentEffortMenu({
             onValueChange={(next) => onEffort?.(chosen(next))}
           >
             <DropdownMenuRadioItem closeOnClick={false} value={DEFAULT_CHOICE}>
-              Default
+              {t('stations.agentEffortMenu.default')}
             </DropdownMenuRadioItem>
             {efforts.map((each) => (
               <DropdownMenuRadioItem

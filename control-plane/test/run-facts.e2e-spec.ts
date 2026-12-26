@@ -41,6 +41,7 @@ import { correction } from '@maintenance/infrastructure/persistence/drizzle/sche
 import type { Env } from '@platform/config/env.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { DrizzleReading } from '@platform/persistence/drizzle/drizzle.reading';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -53,7 +54,15 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { projectedInsights } from './support/insights-facts';
@@ -264,6 +273,12 @@ beforeEach(async () => {
   await database.db.delete(runFact);
   await database.db.delete(pullRequestFact);
 });
+
+const apart = () => {
+  const kept = entriesApart(() => new Date());
+
+  return { tasks: kept.apart.job('Run facts'), reported: kept.reported };
+};
 
 describe('run facts', () => {
   it('stores no fact for a run that has not ended', async () => {
@@ -532,7 +547,7 @@ describe('run facts', () => {
       .set({ harnessCost: 99 })
       .where(eq(runFact.runId, 'run_old'));
 
-    const drift = await facts.repairEndedSince(at(24 * 3));
+    const drift = await facts.repairEndedSince(at(24 * 3), apart().tasks);
 
     expect(drift.checked).toBe(3);
     expect([...drift.repaired].sort()).toEqual(['run_1', 'run_2']);
@@ -545,10 +560,91 @@ describe('run facts', () => {
   it('finds nothing to repair when every fact matches its run', async () => {
     await records.add(ended('run_1', 'task_1'));
 
-    expect(await facts.repairEndedSince(at(24 * 3))).toEqual({
+    expect(await facts.repairEndedSince(at(24 * 3), apart().tasks)).toEqual({
       checked: 1,
       repaired: [],
     });
+  });
+
+  it('repairs the facts behind a run whose record cannot be read, and reports that one', async () => {
+    await records.add(ended('run_1', 'task_1'));
+    await records.add(ended('run_2', 'task_2', { workspaceId: ELSEWHERE }));
+    await database.db.update(runFact).set({ harnessCost: 99 });
+    await database.db
+      .update(runRecord)
+      .set({ harness: null })
+      .where(eq(runRecord.runId, 'run_1'));
+    const { tasks, reported } = apart();
+
+    const drift = await facts.repairEndedSince(at(24 * 3), tasks);
+
+    expect(drift).toEqual({ checked: 2, repaired: ['run_2'] });
+    expect(reported).toMatchObject([{ about: { taskId: 'task_1' } }]);
+  });
+
+  it.each(['repair', 'backfill'] as const)(
+    'goes on past a run whose fact cannot be made in the %s, and reports it',
+    async (step) => {
+      await records.add(ended('run_1', 'task_1'));
+      await records.add(ended('run_2', 'task_2', { workspaceId: ELSEWHERE }));
+      await database.db
+        .update(runFact)
+        .set({ harnessCost: 99, stationOutcome: null });
+
+      const { tasks, reported } = apart();
+      const made = RunRecord.prototype.factWith;
+      const failing = vi
+        .spyOn(RunRecord.prototype, 'factWith')
+        .mockImplementation(function (this: RunRecord, ...given) {
+          if (this.runId.value === 'run_1') {
+            throw new Error('cannot be made');
+          }
+          return made.apply(this, given);
+        });
+
+      try {
+        await (step === 'repair'
+          ? facts.repairEndedSince(at(24 * 3), tasks)
+          : facts.projectWithoutStationOutcome(tasks));
+
+        expect((await factOf('run_1'))?.harnessCost).toBe(99);
+        expect((await factOf('run_2'))?.harnessCost).not.toBe(99);
+        expect(reported).toMatchObject([{ about: { taskId: 'task_1' } }]);
+        // Left out while it rests, so it does not fill the page.
+        expect(await facts.projectWithoutStationOutcome(tasks)).toBe(0);
+      } finally {
+        failing.mockRestore();
+      }
+    },
+  );
+
+  it('reaches the runs behind more tasks that fail than one batch of the backfill holds', async () => {
+    for (let index = 0; index < 101; index += 1) {
+      const nth = String(index).padStart(3, '0');
+      await records.add(ended(`run_a${nth}`, `task_a${nth}`));
+    }
+    await records.add(ended('run_b', 'task_b', { workspaceId: ELSEWHERE }));
+    await database.db
+      .update(runFact)
+      .set({ harnessCost: 99, stationOutcome: null });
+    const { tasks } = apart();
+    const made = RunRecord.prototype.factWith;
+    const failing = vi
+      .spyOn(RunRecord.prototype, 'factWith')
+      .mockImplementation(function (this: RunRecord, ...given) {
+        if (this.runId.value !== 'run_b') {
+          throw new Error('cannot be made');
+        }
+        return made.apply(this, given);
+      });
+
+    try {
+      expect(await facts.projectWithoutStationOutcome(tasks)).toBe(100);
+      expect(await facts.projectWithoutStationOutcome(tasks)).toBe(2);
+      expect((await factOf('run_b'))?.harnessCost).not.toBe(99);
+    } finally {
+      failing.mockRestore();
+    }
   });
 
   it('rebuilds a workspace from its runs, in chunks', async () => {
@@ -997,9 +1093,9 @@ describe('run facts', () => {
 
     await database.db.update(runFact).set({ stationOutcome: null });
 
-    expect(await facts.projectWithoutStationOutcome()).toBe(3);
+    expect(await facts.projectWithoutStationOutcome(apart().tasks)).toBe(3);
     expect(await outcomes()).toEqual(['came-back', 'succeeded', 'came-back']);
-    expect(await facts.projectWithoutStationOutcome()).toBe(0);
+    expect(await facts.projectWithoutStationOutcome(apart().tasks)).toBe(0);
 
     const counts = await new DrizzleInsightsReader(
       new DrizzleReading(

@@ -55,7 +55,7 @@ export class MoveTaskHandler implements CommandHandlerPort<
 
       const found = await this.tasks.find(TaskId.of(command.taskId));
 
-      if (!found) {
+      if (!found || !line.stationAt(found.stationId)) {
         throw new UnknownTaskError(command.taskId);
       }
 

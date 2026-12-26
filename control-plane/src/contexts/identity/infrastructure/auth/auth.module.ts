@@ -8,6 +8,7 @@ import { AUTH } from '@identity/infrastructure/auth/auth.constants';
 import { BetterAuthLinkedAccounts } from '@identity/infrastructure/auth/better-auth.linked-accounts';
 import { BetterAuthSessionReader } from '@identity/infrastructure/auth/better-auth.session-reader';
 import { redisRateLimit } from '@identity/infrastructure/auth/redis-rate-limit';
+import { receiveSignInBody } from '@identity/infrastructure/auth/sign-in-body';
 import { Module } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { ConfigModule } from '@platform/config/config.module';
@@ -24,20 +25,6 @@ import {
 } from '@shared-kernel/application/ports/logger.port';
 import { AuthModule as BetterAuthModule } from '@thallesp/nestjs-better-auth';
 import type { Pool } from 'pg';
-
-const REQUEST_LIMIT = '4mb';
-
-// The library keeps the raw body only for JSON; webhooks verify signed forms too.
-const formKeepingRawBody = {
-  extended: true,
-  verify: (
-    request: { rawBody?: Buffer },
-    _response: unknown,
-    buffer: Buffer,
-  ) => {
-    request.rawBody = buffer;
-  },
-};
 
 @Module({
   imports: [ConfigModule, DrizzleModule],
@@ -71,16 +58,17 @@ class AuthCoreModule {}
       inject: [AUTH, LOGGING],
       useFactory: (auth: AppAuth, logging: Logging) => ({
         auth,
+        // The BodyGuard reads a body once the other guards let the request in.
         bodyParser: {
-          rawBody: true,
-          json: { limit: REQUEST_LIMIT },
-          urlencoded: formKeepingRawBody,
+          json: { enabled: false },
+          urlencoded: { enabled: false },
         },
         middleware: (
           req: IncomingMessage,
           res: ServerResponse,
-          next: (error?: unknown) => void,
-        ) => logging.httpLogger(req, res, next),
+          next: () => void,
+        ) =>
+          logging.httpLogger(req, res, () => receiveSignInBody(req, res, next)),
       }),
     }),
   ],

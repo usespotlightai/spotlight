@@ -113,6 +113,24 @@ export const WorkRequesters = {
     return kind === 'task' ? { task: TaskId.of(id) } : { chat: ChatId.of(id) };
   },
 
+  // The other way round of taskWorkingCopyKey and chatWorkingCopyKey.
+  workingCopyIn(
+    key: string,
+  ): { readonly kind: 'task' | 'chat'; readonly id: string } | null {
+    const prefix = workingCopyKeyOf(OWNER, '');
+    const holder = key.startsWith(prefix)
+      ? WorkRequesters.heldBy(key.slice(prefix.length))
+      : null;
+
+    if (!holder) {
+      return null;
+    }
+
+    return 'task' in holder
+      ? { kind: 'task', id: holder.task.value }
+      : { kind: 'chat', id: holder.chat.value };
+  },
+
   decode(requester: RequesterRef): WorkRequest | null {
     if (requester.owner !== OWNER) {
       return null;

@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/popover';
 import { useBeforeAfterPanel } from '@/lib/before-after-panel';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   type DayOutput,
   formatStation,
@@ -33,7 +34,7 @@ export function ConfigMarkers({
   const panel = useBeforeAfterPanel();
 
   return (
-    <ul aria-label="Config changes" className="relative h-5">
+    <ul aria-label={t('insights.configMarkers.label')} className="relative h-5">
       {days.map((day, at) =>
         day.changes.length === 0 ? null : (
           <li
@@ -46,9 +47,12 @@ export function ConfigMarkers({
             <Popover>
               <PopoverTrigger
                 openOnHover
-                aria-label={`Config changed on ${formatDay(day.day)}: ${day.changes
-                  .map((change) => formatStation(names, change.stationId))
-                  .join(', ')}`}
+                aria-label={t('insights.configMarkers.markerLabel', {
+                  day: formatDay(day.day),
+                  stations: day.changes
+                    .map((change) => formatStation(names, change.stationId))
+                    .join(', '),
+                })}
                 className="relative flex size-5 items-center justify-center rounded-sm pointer-coarse:after:absolute pointer-coarse:after:-inset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <span
@@ -58,7 +62,9 @@ export function ConfigMarkers({
               </PopoverTrigger>
               <PopoverContent className="flex min-w-48 flex-col gap-1 p-2 text-xs">
                 <p className="text-muted-foreground">
-                  Config changed on {formatDay(day.day)}
+                  {t('insights.configMarkers.changedOn', {
+                    day: formatDay(day.day),
+                  })}
                 </p>
                 <ul className="flex flex-col gap-1">
                   {day.changes.map((change) => (
@@ -84,7 +90,7 @@ export function ConfigMarkers({
                         }
                         className="w-fit rounded-sm text-left text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
-                        Impact
+                        {t('insights.configMarkers.impact')}
                       </button>
                       <InsightsLink
                         tab="traces"
@@ -94,7 +100,9 @@ export function ConfigMarkers({
                         }}
                         className="text-muted-foreground"
                       >
-                        Runs with config {change.fingerprint.slice(0, 8)}
+                        {t('insights.configMarkers.runsWithConfig', {
+                          fingerprint: change.fingerprint.slice(0, 8),
+                        })}
                       </InsightsLink>
                     </li>
                   ))}

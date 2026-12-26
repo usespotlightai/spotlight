@@ -45,6 +45,11 @@ type Published =
       readonly at: string;
     }
   | {
+      // Types, values and pure functions that the owner publishes; consumers import them as they are.
+      readonly kind: 'contract';
+      readonly at: string;
+    }
+  | {
       // A port a consumer defines and the owner implements in an infrastructure adapter.
       readonly kind: 'inverted-port';
       readonly at: string;
@@ -110,7 +115,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['identity', 'catalog'],
   },
   runs: {
-    owns: 'The run lifecycle: start, harness, journal, usage, archives and how a run ended.',
+    owns: 'The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended.',
     upstream: ['identity', 'secrets', 'runners', 'lines'],
   },
   work: {
@@ -156,6 +161,23 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
 };
 
 export const CONCEPTS: Readonly<Record<string, Concept>> = {
+  'terraform-names': {
+    question: 'What does the exported Terraform call a resource?',
+    owner: 'configuration',
+    rule: {
+      at: 'contexts/configuration/application/contracts/terraform-names.contract.ts',
+      symbol: 'terraformNameOf',
+    },
+    publishedAs: [
+      {
+        kind: 'contract',
+        at: 'contexts/configuration/application/contracts/terraform-names.contract.ts',
+      },
+    ],
+    consumers: ['memory'],
+    names: ['terraformNameOf', 'terraformMemoriesNameOf'],
+    rederivedIn: [],
+  },
   'station-success': {
     question: 'Did a run succeed at its station?',
     owner: 'insights',
@@ -195,6 +217,23 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['replays', 'insights'],
     names: ['causeReadOf', 'outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
+    rederivedIn: [],
+  },
+  'working-copy-access': {
+    question: 'May this person open the working copy of a task or a chat now?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/application/services/working-copy-targets.service.ts',
+      symbol: 'WorkingCopyTargets',
+    },
+    publishedAs: [
+      {
+        kind: 'inverted-port',
+        at: 'contexts/runners/application/ports/working-copy-access.port.ts',
+      },
+    ],
+    consumers: ['runners'],
+    names: ['WorkingCopyTargets'],
     rederivedIn: [],
   },
   'conflict-only-send-back': {

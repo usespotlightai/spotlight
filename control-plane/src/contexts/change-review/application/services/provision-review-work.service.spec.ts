@@ -78,6 +78,24 @@ const pushDiff = (id: string, placement: string[] = []) =>
     now: NOW,
   });
 
+const expiredOf = <Id>(
+  each: {
+    readonly id: Id;
+    readonly reservation: PushDiff['reservation'];
+    reservationExpiredAt(now: Date): boolean;
+  },
+  now: Date,
+) =>
+  each.reservation && each.reservationExpiredAt(now)
+    ? [
+        {
+          id: each.id,
+          runner: each.reservation.runner,
+          until: each.reservation.until,
+        },
+      ]
+    : [];
+
 const provisioning = (
   checks: readonly StackCheck[],
   conflicts = 0,
@@ -93,7 +111,9 @@ const provisioning = (
       storedDiffs.set(diff.id.value, diff);
     }),
     waitingIn: vi.fn(async () => pushDiffs),
-    reserved: vi.fn(async () => pushDiffs),
+    withExpiredReservations: vi.fn(async (now: Date) =>
+      pushDiffs.flatMap((each) => expiredOf(each, now)),
+    ),
   };
   const stored = new Map(checks.map((each) => [each.id.toString(), each]));
   let conflicting = conflicts;
@@ -111,7 +131,9 @@ const provisioning = (
     stored.set(check.id.toString(), check);
   });
   const waitingIn = vi.fn(async () => listed);
-  const reserved = vi.fn(async () => listed);
+  const withExpiredReservations = vi.fn(async (now: Date) =>
+    listed.flatMap((each) => expiredOf(each, now)),
+  );
 
   return {
     find,
@@ -140,7 +162,7 @@ const provisioning = (
         ofStack,
         save,
         waitingIn,
-        reserved,
+        withExpiredReservations,
       }),
       partial<PushDiffRepository>(diffs),
     ),

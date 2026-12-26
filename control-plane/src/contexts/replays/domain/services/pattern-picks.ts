@@ -138,8 +138,8 @@ const rankedBy = (
       pOf(one) - pOf(other) ||
       fewer(screenOf(other)) - fewer(screenOf(one)) ||
       successOf(other) - successOf(one) ||
-      (one.costPerRun ?? Number.POSITIVE_INFINITY) -
-        (other.costPerRun ?? Number.POSITIVE_INFINITY) ||
+      (one.comparableCost ?? Number.POSITIVE_INFINITY) -
+        (other.comparableCost ?? Number.POSITIVE_INFINITY) ||
       one.candidateId.value.localeCompare(other.candidateId.value),
   );
 };
@@ -163,8 +163,8 @@ export const patternHeldOutOf = (
 
 // The cheaper of two candidates that both pass, for a search down the cost ladder.
 const byCost = (one: Scored, other: Scored): number =>
-  (one.costPerRun ?? Number.POSITIVE_INFINITY) -
-  (other.costPerRun ?? Number.POSITIVE_INFINITY);
+  (one.comparableCost ?? Number.POSITIVE_INFINITY) -
+  (other.comparableCost ?? Number.POSITIVE_INFINITY);
 
 // screens: how far each candidate's searched replay cut the pattern. cheapest: a search down the cost ladder picks the cheapest candidate that passes (R11-P2-75).
 export const patternPickOf = (

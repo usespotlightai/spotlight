@@ -21,7 +21,7 @@ const lostRace = (error: unknown): boolean =>
   error instanceof RunnerPoolAlreadyExistsError ||
   error instanceof RunnerPoolVersionConflictError;
 
-// Keeps one platform pool in each workspace while the deployment sets the platform provisioner. While it sets none, only the disabled platform pools stay. Another instance can do the same work at the same time, so each step accepts that it lost a race. Spotlight is the actor of each change, except a change that the operator asks for.
+// Keeps one platform pool in each workspace while the deployment sets the platform provisioner. While it sets none, each platform pool stays as it is, so that the choices of the operator still apply once the deployment sets the provisioner again; canProvision keeps work away from it until then. Another instance can do the same work at the same time, so each step accepts that it lost a race. Spotlight is the actor of each change, except a change that the operator asks for.
 export class PlatformPools {
   constructor(
     private readonly pools: RunnerPoolRepository,
@@ -47,12 +47,6 @@ export class PlatformPools {
     );
 
     if (!this.settings) {
-      // A disabled platform pool provisions nothing. It keeps the choice of the operator until the deployment sets the platform provisioner again.
-      await this.deleteEach(
-        platform.filter(
-          (each) => opened.has(each.workspaceId.value) && !each.isDisabled,
-        ),
-      );
       return;
     }
 
@@ -90,7 +84,7 @@ export class PlatformPools {
     }
   }
 
-  // The operator of the deployment enables or disables the platform pool of the workspace, and allows it runs that inject secrets, or checks and diffs. A disabled platform pool stays disabled across restarts, until it is enabled again. The change shows as made by Spotlight.
+  // The operator of the deployment enables or disables the platform pool of the workspace, sets its run limit, and allows it runs that use secrets, or checks and diffs. A disabled platform pool stays disabled across restarts, until it is enabled again. The change shows as made by Spotlight.
   set(
     workspaceId: WorkspaceId,
     change: PlatformPoolChange,
@@ -106,10 +100,6 @@ export class PlatformPools {
       return null;
     }
 
-    if (!this.settings) {
-      return { outcome: 'unset' };
-    }
-
     const by = ChangeActor.spotlight(workspaceId);
 
     const found = await this.platformKeyHolder(workspaceId);
@@ -118,16 +108,15 @@ export class PlatformPools {
       return { outcome: 'key-taken' };
     }
 
+    // The operator can change a platform pool that Spotlight keeps while the deployment sets no platform provisioner, before it takes work again.
     const pool =
       found ??
-      RunnerPool.createPlatform({
-        id: PoolId.of(this.ids.generate()),
-        workspaceId,
-        labels: this.settings.labels,
-        egress: this.settings.egress,
-        allows: this.settings.allows,
-        by,
-      });
+      (this.settings && this.newPlatformPool(workspaceId, this.settings));
+
+    if (!pool) {
+      return { outcome: 'unset' };
+    }
+
     const changed = apply(pool, by);
 
     if (!found || changed !== pool) {
@@ -140,6 +129,7 @@ export class PlatformPools {
       outcome: changed.isDisabled ? 'disabled' : 'enabled',
       allowsSecrets: changed.allowsSecrets,
       allowsReviewWork: changed.allowsReviewWork,
+      maxRuns: changed.maxRuns?.value ?? null,
     };
   }
 
@@ -167,18 +157,26 @@ export class PlatformPools {
     return open;
   }
 
-  private async create(
+  private newPlatformPool(
     workspaceId: WorkspaceId,
     settings: PlatformPoolSettings,
-  ): Promise<void> {
-    const pool = RunnerPool.createPlatform({
+  ): RunnerPool {
+    return RunnerPool.createPlatform({
       id: PoolId.of(this.ids.generate()),
       workspaceId,
       labels: settings.labels,
       egress: settings.egress,
+      disabled: settings.startsDisabled,
       allows: settings.allows,
       by: ChangeActor.spotlight(workspaceId),
     });
+  }
+
+  private async create(
+    workspaceId: WorkspaceId,
+    settings: PlatformPoolSettings,
+  ): Promise<void> {
+    const pool = this.newPlatformPool(workspaceId, settings);
 
     await this.transaction.inTransaction(() => this.pools.add(pool));
     this.logger.info(

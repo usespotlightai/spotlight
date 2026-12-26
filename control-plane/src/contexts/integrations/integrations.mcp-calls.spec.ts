@@ -12,7 +12,6 @@ import type {
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
 import { SpecDocument } from '@integrations/domain/aggregates/spec-document.aggregate';
-import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { ContentHash } from '@integrations/domain/value-objects/content-hash.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
@@ -32,6 +31,7 @@ import { clientsFrom } from '@integrations/integrations.clients.fake-spec';
 import { defined } from '@integrations/integrations.definitions.fake-spec';
 import { operationsContaining } from '@integrations/integrations.documents.fake-spec';
 import { discoveringNothing } from '@integrations/integrations.mcp.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { answerOf } from '@integrations/integrations.tool-answers.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { OutboundScope } from '@platform/outbound/outbound-scope';
@@ -140,14 +140,14 @@ const callAuthAs = (
   refreshed: string | null = null,
 ): CallAuth & { unauthorized: ReturnType<typeof vi.fn> } => {
   const unauthorized = vi.fn(async () =>
-    nonEmpty(refreshed) ? AccessToken.of(refreshed) : null,
+    nonEmpty(refreshed) ? tokenFor(refreshed) : null,
   );
 
   return {
     unauthorized,
     workspace: async () => WorkspaceId.of('ws_1'),
     connection: {
-      token: AccessToken.of(token),
+      token: tokenFor(token),
       owner: ConnectionOwner.person(UserId.of('ada')),
       linkedAccount: '@ada',
       unauthorized,
@@ -173,7 +173,10 @@ describe('a tool an MCP server offers', () => {
       SERVER,
       'delete_issue',
       { id: 'ENG-1' },
-      expect.objectContaining({ connection: 'ada-token', secrets: [] }),
+      expect.objectContaining({
+        connection: tokenFor('ada-token'),
+        secrets: [],
+      }),
     );
     expect(resolved.declared).toMatchObject({
       tool: 'tracker.delete-issue',
@@ -194,7 +197,9 @@ describe('a tool an MCP server offers', () => {
       'done',
     );
     expect(callAuth.unauthorized).toHaveBeenCalledTimes(1);
-    expect(call.mock.calls[1]?.[4]).toMatchObject({ connection: 'fresh' });
+    expect(call.mock.calls[1]?.[4]).toMatchObject({
+      connection: tokenFor('fresh'),
+    });
     expect(call.mock.calls[0]?.[0]).not.toBe(call.mock.calls[1]?.[0]);
   });
 

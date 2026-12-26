@@ -12,6 +12,7 @@ import { checkAnswers } from '@/lib/api-client';
 import { client } from '@/lib/api/client.gen';
 import { keepCacheLimited } from '@/lib/cache-limit';
 import { desktopApp, frameWindow } from '@/lib/desktop';
+import { forgetUnusedDeviceFiles } from '@/lib/device-files';
 import {
   startErrorReporting,
   withGatewayErrorReported,
@@ -102,6 +103,7 @@ void Promise.all([
   render();
   preloadEveryPage();
   void storedJournals.prune();
+  void forgetUnusedDeviceFiles();
   if (import.meta.env.PROD) {
     keepAppShell();
     void returnToSavedVersion();

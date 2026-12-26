@@ -84,7 +84,10 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -92,7 +95,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 class FakeConfigs implements ConfigRepositoryPort {
   readonly commits: ConfigCommit[] = [];
@@ -360,7 +363,11 @@ const schedules = () =>
     { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
   );
 
-const reconciling = () =>
+class PaddedNameError extends ApplicationError {
+  readonly kind = 'invalid' as const;
+}
+
+const reconciling = (apart = entriesApart(clock.now).apart) =>
   new ReconcileConfigPullRequests(
     pullRequests,
     configs,
@@ -369,6 +376,7 @@ const reconciling = () =>
     QUIET,
     { mergedLater: async () => {} },
     following(),
+    apart,
   );
 
 // The pick writes the station's prompt over the seed's; the live config may change fields of its own.
@@ -1301,7 +1309,7 @@ describe('following a config pull request after it opened', () => {
     expect(only().appliedAt).toEqual(now);
   });
 
-  it('reads the live config of a station once for all its merged pull requests', async () => {
+  const twoMerged = () => {
     for (const [nth, id] of ['pr_earlier', 'pr_later'].entries()) {
       pullRequests.stored.set(
         id,
@@ -1333,7 +1341,105 @@ describe('following a config pull request after it opened', () => {
           .recordHostClose({ merged: true, at: later(9) }),
       );
     }
+  };
 
+  it('records that a station took a config when that of another cannot be saved', async () => {
+    twoMerged();
+    liveIs(PROPOSED);
+    const save = pullRequests.save.bind(pullRequests);
+    const saving = vi
+      .spyOn(pullRequests, 'save')
+      .mockImplementation((changed) =>
+        changed.id.value === 'pr_earlier'
+          ? Promise.reject(new Error('refused'))
+          : save(changed),
+      );
+
+    await reconciling().processDue();
+    saving.mockRestore();
+
+    expect(pullRequests.stored.get('pr_earlier')?.appliedAt).toBeNull();
+    expect(pullRequests.stored.get('pr_later')?.appliedAt).toEqual(now);
+  });
+
+  const unreadable = (id: string) => {
+    const find = pullRequests.find.bind(pullRequests);
+
+    return vi
+      .spyOn(pullRequests, 'find')
+      .mockImplementation((asked) =>
+        asked.value === id
+          ? Promise.reject(new Error('unreadable'))
+          : find(asked),
+      );
+  };
+
+  it('records that a station took a config when that of another cannot be read', async () => {
+    twoMerged();
+    liveIs(PROPOSED);
+    const reading = unreadable('pr_earlier');
+
+    await reconciling().processDue();
+    reading.mockRestore();
+
+    expect(pullRequests.stored.get('pr_later')?.appliedAt).toEqual(now);
+  });
+
+  it.each([
+    [
+      'only warns',
+      'sent no answer',
+      new UpstreamError('GET /pulls/1', 'no answer'),
+      0,
+    ],
+    [
+      'only warns',
+      'gives no access to the repository',
+      new ConfigRepositoryError('repository-unreachable', 'not connected'),
+      0,
+    ],
+    [
+      'reports',
+      'gave something Spotlight cannot take',
+      new PaddedNameError('padded'),
+      1,
+    ],
+  ])('%s when GitHub %s', async (_does, _what, error, reports) => {
+    await opened();
+    now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
+    configs.statusOf = () => Promise.reject(error);
+    const { apart, reported } = entriesApart(clock.now);
+
+    await reconciling(apart).processDue();
+
+    expect(reported).toHaveLength(reports);
+  });
+
+  it('checks others with GitHub in the place of those that cannot be read', async () => {
+    await opened();
+    const good = only().id.value;
+    const due = vi.spyOn(pullRequests, 'dueForCheck');
+    const bad = ConfigPullRequestId.of('pr_bad');
+    due.mockImplementation(async (_before, _limit, except) =>
+      except.length === 0
+        ? [{ id: bad, workspaceId: only().workspaceId }]
+        : [only()],
+    );
+    const reading = unreadable('pr_bad');
+    configs.statuses.set(1, { state: 'closed', closedAt: later(50) });
+    now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
+    const reconcile = reconciling();
+
+    await reconcile.processDue();
+    await reconcile.processDue();
+    reading.mockRestore();
+    due.mockRestore();
+
+    expect(pullRequests.stored.get(good)).toMatchObject({ current: 'closed' });
+  });
+
+  it('reads the live config of a station once for all its merged pull requests', async () => {
+    twoMerged();
     liveIs(PROPOSED);
 
     const { live } = suppliers.configs;

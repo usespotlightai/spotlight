@@ -20,6 +20,7 @@ export interface ToolActingAsDto {
 export type MissingConnectionReason =
   | 'not-connected'
   | 'refresh-failed'
+  | 'new-host'
   | 'no-requester'
   | 'not-a-member';
 
@@ -28,6 +29,8 @@ export interface ConnectionMissingDto {
   readonly integrationName: string;
   readonly personId: string | null;
   readonly because: MissingConnectionReason;
+  // The host that the person did not agree to.
+  readonly host: string | null;
 }
 
 export interface PersonRuleDto {

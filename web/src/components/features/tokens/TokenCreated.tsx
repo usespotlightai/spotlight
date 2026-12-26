@@ -1,5 +1,6 @@
 import { CopyBlock } from '@/components/shared/CopyBlock';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 
 type TokenCreatedProps = {
   name: string;
@@ -10,23 +11,26 @@ type TokenCreatedProps = {
 export function TokenCreated({ name, token, onDone }: TokenCreatedProps) {
   return (
     <section
-      aria-label={`The ${name} token`}
+      aria-label={t('tokens.tokenCreated.label', { name })}
       className="flex flex-col gap-3 rounded-xl border-[0.5px] border-border bg-card p-4"
     >
       <div className="flex flex-col gap-1">
         <h2 className="font-medium text-foreground text-sm">
-          Copy the {name} token now
+          {t('tokens.tokenCreated.title', { name })}
         </h2>
         <p className="text-muted-foreground text-xs">
-          Spotlight shows this token only once. Please store it as a secret, for
-          example in your CI. If you lose it, revoke it and create another.
+          {t('tokens.tokenCreated.description')}
         </p>
       </div>
 
-      <CopyBlock text={token} label="Copy token" focused />
+      <CopyBlock
+        text={token}
+        label={t('tokens.tokenCreated.copyToken')}
+        focused
+      />
 
       <Button className="self-end" onClick={onDone}>
-        I’ve copied it
+        {t('tokens.tokenCreated.confirm')}
       </Button>
     </section>
   );

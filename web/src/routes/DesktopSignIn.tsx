@@ -6,6 +6,7 @@ import { AuthTitle } from '@/components/shell/auth/AuthTitle';
 import { ContinueWithGitHub } from '@/components/shell/auth/ContinueWithGitHub';
 import { useSession } from '@/hooks/api/useSession';
 import { useSignInOnOpen } from '@/hooks/useSignInOnOpen';
+import { t } from '@/lib/i18n';
 
 const WIDTH = 'w-80';
 
@@ -27,8 +28,8 @@ export function DesktopSignIn() {
   if (challenge === null) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Link doesn’t work">
-          The link is incomplete. Please log in from the Spotlight app again.
+        <AuthTitle title={t('pages.desktopSignIn.invalidTitle')}>
+          {t('pages.desktopSignIn.invalidDescription')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -37,9 +38,8 @@ export function DesktopSignIn() {
   if (guest) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Opening GitHub…">
-          Log in to GitHub. The Spotlight app then opens and logs in with the
-          same account.
+        <AuthTitle title={t('pages.desktopSignIn.openingTitle')}>
+          {t('pages.desktopSignIn.openingDescription')}
         </AuthTitle>
         <ContinueWithGitHub
           onClick={() => signIn.mutate()}

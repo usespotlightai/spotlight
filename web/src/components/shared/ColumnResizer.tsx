@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 
+import { t } from '@/lib/i18n';
+
 type ColumnResizerProps = {
   label: string;
   onStart: () => void;
@@ -19,7 +21,7 @@ export function ColumnResizer({
     <hr
       aria-hidden
       aria-orientation="vertical"
-      aria-label={`Resize ${label}`}
+      aria-label={t('shared.columnResizer.resize', { label })}
       onPointerDown={(event) => {
         const cell = event.currentTarget.parentElement;
 

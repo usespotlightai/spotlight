@@ -3553,6 +3553,8 @@ describe('a search that aims at a pattern', () => {
       heldOutScore: null,
       heldOutInterval: null,
       costPerRun: 1,
+      costAgainstSeed: null,
+      comparableCost: 1,
       spent: usd(1),
     });
 
@@ -3671,6 +3673,8 @@ describe('a pattern search that gates on new tasks', () => {
     heldOutScore: null,
     heldOutInterval: null,
     costPerRun: 1,
+    costAgainstSeed: null,
+    comparableCost: 1,
     spent: usd(1),
   });
   const gateTask = (number: number) => ({

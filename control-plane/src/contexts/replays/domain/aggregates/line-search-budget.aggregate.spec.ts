@@ -10,9 +10,11 @@ import {
   type MonthSpending,
   type SpendPool,
 } from '@replays/domain/services/search-month';
+import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { describe, expect, it } from 'vitest';
 
 const POLICY_INPUT = {
@@ -257,5 +259,120 @@ describe('LineSearchBudget', () => {
       .withdrawn(SearchId.of('search_a'));
 
     expect(admitted.admissions).toEqual([]);
+  });
+
+  it('counts a search once, however often it asks to be admitted', () => {
+    const admitted = opened().admit(
+      admission('search_a', NOW),
+      STATION.stationId,
+      CEILINGS,
+      NOTHING_SPENT,
+    );
+
+    // A second admission would not fit the month of 10.
+    expect(
+      admitted.admit(
+        admission('search_a', later(1)),
+        STATION.stationId,
+        CEILINGS,
+        NOTHING_SPENT,
+      ),
+    ).toBe(admitted);
+  });
+
+  it('keeps the admission of a started search past its lease', () => {
+    const started: MonthSpending = {
+      ...NOTHING_SPENT,
+      searches: [
+        {
+          id: SearchId.of('search_a'),
+          holdsStation: false,
+          spent: Money.of(1, 'USD'),
+          budget: { ceiling: Money.of(5, 'USD') },
+          spendPool: 'search',
+        },
+      ],
+    };
+    const admitted = opened()
+      .admit(
+        admission('search_a', NOW, 'search', 5),
+        STATION.stationId,
+        CEILINGS,
+        NOTHING_SPENT,
+      )
+      .admit(
+        admission('search_b', later(ADMISSION_LEASE_MS), 'search', 5),
+        STATION.stationId,
+        CEILINGS,
+        started,
+      );
+
+    expect(admitted.admissions.map((each) => each.searchId.value)).toEqual([
+      'search_a',
+      'search_b',
+    ]);
+  });
+
+  describe('as stored', () => {
+    const stored = {
+      lineId: STATION.lineId,
+      workspaceId: STATION.workspaceId,
+      teamId: STATION.teamId,
+      month: monthStartOf(NOW),
+      admissions: [admission('search_a', NOW), admission('search_b', NOW)],
+      warned: true,
+      version: 3,
+    };
+
+    it('comes back as it was', () => {
+      const { workspaceId, teamId, admissions, warned, version } =
+        LineSearchBudget.rehydrate(stored);
+
+      expect({ workspaceId, teamId, admissions, warned, version }).toEqual({
+        workspaceId: stored.workspaceId,
+        teamId: stored.teamId,
+        admissions: stored.admissions,
+        warned: true,
+        version: 3,
+      });
+    });
+
+    it('opens for its line’s team, with nothing told yet', () => {
+      const { workspaceId, teamId, warned } = opened();
+
+      expect({ workspaceId, teamId, warned }).toEqual({
+        workspaceId: STATION.workspaceId,
+        teamId: STATION.teamId,
+        warned: false,
+      });
+    });
+
+    it('starts at the start of a month and holds each search once', () => {
+      expect(() =>
+        LineSearchBudget.rehydrate({
+          ...stored,
+          month: new Date(stored.month.getTime() + 1),
+        }),
+      ).toThrow(InconsistentStateError);
+      expect(() =>
+        LineSearchBudget.rehydrate({
+          ...stored,
+          admissions: [admission('search_a', NOW), admission('search_a', NOW)],
+        }),
+      ).toThrow(InconsistentStateError);
+    });
+  });
+
+  it('still warns the team when it changes again or is deleted before the warning is sent', () => {
+    const warning = opened().admit(
+      admission('search_a', NOW),
+      STATION.stationId,
+      CEILINGS,
+      NOTHING_SPENT,
+    );
+    const deleted = warning.withdrawn(SearchId.of('search_a')).delete();
+
+    expect(deleted.isDeleted).toBe(true);
+    expect(deleted.pullEvents()).toEqual([expect.any(SearchMonthNearlySpent)]);
   });
 });

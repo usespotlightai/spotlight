@@ -179,9 +179,14 @@ export class DrizzleStationAlertStateRepository implements StationAlertStateRepo
             .from(stationAlertState)
             .where(inScope(stationAlertState, scope))
             .limit(max);
-    const states = await Promise.all(
-      rows.map((row) => this.of(StationId.of(row.stationId))),
-    );
+
+    return this.ofStations(rows.map((row) => StationId.of(row.stationId)));
+  }
+
+  private async ofStations(
+    stationIds: readonly StationId[],
+  ): Promise<readonly StationAlertState[]> {
+    const states = await Promise.all(stationIds.map((each) => this.of(each)));
 
     return states.filter((each) => each !== null);
   }

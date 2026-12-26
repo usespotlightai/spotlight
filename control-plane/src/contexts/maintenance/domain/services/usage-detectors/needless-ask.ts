@@ -96,7 +96,7 @@ const wordsOf = (answer: string): string[] =>
     .split(/\s+/)
     .map((each) =>
       each.replace(
-        /^[^\p{L}\p{N}\p{Extended_Pictographic}]+|[^\p{L}\p{N}\p{Extended_Pictographic}]+$/gu,
+        /^[^\p{L}\p{N}\p{Extended_Pictographic}]+|(?<![^\p{L}\p{N}\p{Extended_Pictographic}])[^\p{L}\p{N}\p{Extended_Pictographic}]+$/gu,
         '',
       ),
     )

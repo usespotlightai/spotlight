@@ -12,7 +12,9 @@ export type SpecRead =
       readonly operations: readonly SpecOperation[];
       readonly skipped: readonly string[];
     }
-  | { readonly kind: 'unread'; readonly problem: string };
+  | { readonly kind: 'unread'; readonly problem: string }
+  // Nothing was sent, as the team did not agree to this host yet.
+  | { readonly kind: 'host-not-agreed'; readonly problem: string };
 
 export interface SpecReaderPort {
   read(spec: ApiSpec, callAuth: CallAuth): Promise<SpecRead>;

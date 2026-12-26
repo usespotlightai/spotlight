@@ -10,6 +10,7 @@ import { StopRunning } from '@/components/features/stations/activity/StopRunning
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
+import { t } from '@/lib/i18n';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
 import {
@@ -66,7 +67,7 @@ export function StationOpenWork({
     ) : null;
   const couldNotLoad = failed ? (
     <CouldNotLoad
-      what="The station’s patterns and tests"
+      what={t('stations.stationOpenWork.loadErrorSubject')}
       retrying={retrying}
       onRetry={onRetry}
       className="py-2"

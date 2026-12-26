@@ -1,4 +1,8 @@
 import { hunksOfDiff } from '@runs/domain/services/unified-diff';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const diff = [
@@ -72,5 +76,13 @@ describe('hunksOfDiff', () => {
 
   it('finds nothing in an empty diff', () => {
     expect(hunksOfDiff('api', '')).toEqual([]);
+  });
+
+  it('reads a header with many tabs quickly', () => {
+    const header = `+++ b/a.ts${'\t'.repeat(65_000)}\rb`;
+
+    expect(
+      cpuMsOf(() => hunksOfDiff('api', `--- a/a.ts\n${header}`)),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

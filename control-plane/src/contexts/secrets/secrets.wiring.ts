@@ -243,31 +243,24 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
   { provide: SECRET_SEALING, useClass: X25519SecretSealing },
   {
     provide: RUN_SECRET_FETCHES,
-    inject: [SECRETS, RunGrantsChanges, SECRET_STORE, SECRET_SEALING],
+    inject: [RunGrantsChanges, SECRET_STORE, SECRET_SEALING],
     useFactory: (
-      secrets: SecretRepository,
       changes: RunGrantsChanges,
       store: SecretStorePort,
       sealing: SecretSealingPort,
-    ) => new RunSecretFetches(secrets, changes, store, sealing),
+    ) => new RunSecretFetches(changes, store, sealing),
   },
   {
     provide: SANDBOX_ENV_REVEALS,
-    inject: [SECRETS, SECRET_STORE, LOGGER],
-    useFactory: (
-      secrets: SecretRepository,
-      store: SecretStorePort,
-      logger: LoggerPort,
-    ) => new SandboxEnvReveals(secrets, store, logger),
+    inject: [SECRET_STORE, LOGGER],
+    useFactory: (store: SecretStorePort, logger: LoggerPort) =>
+      new SandboxEnvReveals(store, logger),
   },
   {
     provide: SealedSecrets,
-    inject: [SECRETS, SECRET_STORE, SECRET_SEALING],
-    useFactory: (
-      secrets: SecretRepository,
-      store: SecretStorePort,
-      sealing: SecretSealingPort,
-    ) => new SealedSecrets(secrets, store, sealing),
+    inject: [SECRET_STORE, SECRET_SEALING],
+    useFactory: (store: SecretStorePort, sealing: SecretSealingPort) =>
+      new SealedSecrets(store, sealing),
   },
   {
     provide: CALL_SECRET_FETCHES,
@@ -295,13 +288,12 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: SECRET_INJECTION,
-    inject: [SECRETS, RUN_GRANTS_REPOSITORY, RunGrantsChanges, SECRET_STORE],
+    inject: [RUN_GRANTS_REPOSITORY, RunGrantsChanges, SECRET_STORE],
     useFactory: (
-      secrets: SecretRepository,
       grants: RunGrantsRepository,
       changes: RunGrantsChanges,
       store: SecretStorePort,
-    ) => new SecretInjection(secrets, grants, changes, store),
+    ) => new SecretInjection(grants, changes, store),
   },
 
   {

@@ -1,10 +1,13 @@
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
-import {
-  RunComposer,
-  WRITE_A_MESSAGE,
-} from '@/components/features/runs/RunComposer';
+import { RunComposer } from '@/components/features/runs/RunComposer';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
-import { messageRefusal, newestRunAt, stoppable } from '@/lib/run';
+import { t } from '@/lib/i18n';
+import {
+  messageRefusal,
+  newestRunAt,
+  stoppable,
+  WRITE_A_MESSAGE,
+} from '@/lib/run';
 
 type MovedOnFooterProps = {
   slug: string;
@@ -41,7 +44,9 @@ export function MovedOnFooter({
         teamId={teamId}
         taskId={taskId}
         station={current.name}
-        label={`Message ${current.name}`}
+        label={t('runs.movedOnFooter.currentStationLabel', {
+          name: current.name,
+        })}
         placeholder={WRITE_A_MESSAGE}
         because={refused}
         stopRunId={stoppable(there) ? there.id : null}
@@ -71,9 +76,11 @@ export function MovedOnFooter({
       teamId={teamId}
       taskId={taskId}
       station={station}
-      label={`Message ${station}`}
+      label={t('runs.movedOnFooter.label', { station })}
       placeholder={WRITE_A_MESSAGE}
-      because={`The task has moved to ${current.name}. Messages here reach no one.`}
+      because={t('runs.movedOnFooter.movedTo', {
+        name: current.name,
+      })}
     />
   );
 }

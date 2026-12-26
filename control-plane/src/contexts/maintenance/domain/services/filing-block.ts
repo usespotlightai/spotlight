@@ -1,6 +1,9 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { slotsFull } from '@maintenance/domain/services/maintenance-slots';
-import { searchAskerOf } from '@maintenance/domain/services/pattern-links';
+import {
+  filingKindOf,
+  searchAskerOf,
+} from '@maintenance/domain/services/pattern-links';
 
 export const FILING_BLOCKS = [
   'not-waiting',
@@ -33,7 +36,8 @@ export const filingBlockOf = (
     return 'search-refused';
   }
 
-  if (pattern.type !== 'codebase') {
+  // One linked under a pattern that goes to a search goes there with it, and a search holds no task slot.
+  if (filingKindOf(pattern, onLine) !== 'task') {
     return null;
   }
 

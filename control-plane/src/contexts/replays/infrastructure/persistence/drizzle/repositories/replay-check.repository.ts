@@ -123,6 +123,7 @@ const toCheck = (row: CheckRow): ReplayCheck =>
     baseline: row.baseline,
     aim: aimOf(row.aim),
     stoppedAt: row.stoppedAt,
+    supersededAt: row.supersededAt,
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -216,6 +217,22 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
     return this.where(eq(replayCheck.setId, setId.value));
   }
 
+  async ofReplay(
+    setId: ReplaySetId,
+    replayId: ReplayId,
+  ): Promise<ReplayCheck | null> {
+    const found = firstOf(
+      await this.where(
+        and(
+          eq(replayCheck.setId, setId.value),
+          eq(replayCheck.replayId, replayId.value),
+        ),
+      ),
+    );
+
+    return found ?? null;
+  }
+
   async add(added: ReplayCheck): Promise<void> {
     await this.context.inTransaction(async () => {
       await this.context.db
@@ -252,6 +269,7 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
           baseline: added.baseline,
           aim: storedAim(added.aim),
           stoppedAt: added.stoppedAt,
+          supersededAt: added.supersededAt,
           createdAt: added.createdAt,
           version: added.version,
         })
@@ -284,6 +302,7 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
             .set({
               baseline: saved.baseline,
               stoppedAt: saved.stoppedAt,
+              supersededAt: saved.supersededAt,
               version: saved.version + 1,
             })
             .where(at)

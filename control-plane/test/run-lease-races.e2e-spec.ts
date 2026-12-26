@@ -14,6 +14,7 @@ import {
 import type { ContentHashPort } from '@runs/application/ports/content-hash.port';
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
+import type { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
@@ -28,6 +29,7 @@ import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -116,6 +118,7 @@ const clockAt = (at: number): ClockPort => ({
 
 const claimants: RunnerClaimantsPort = {
   registeredClaimantOf: async () => null,
+  mayUseSecrets: async () => true,
   claimantOf: async () =>
     partial<RegisteredClaimant>({
       harnesses: [],
@@ -170,6 +173,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
       ranPast: async () => {},
     }),
     partial<HeldHarnessKeys>({ of: async () => [] }),
+    partial<EgressSecretFetches>({}),
   );
 
   switch (each.kind) {
@@ -194,7 +198,10 @@ const performed = async (runId: string, each: Action): Promise<void> => {
         new CompleteRunCommand(runId, HOLDER, -1, 'timed-out'),
       );
     case 'sweep':
-      await new RunLeases(runs).expireLeases(clock.now());
+      await new RunLeases(
+        runs,
+        entriesApart(() => clock.now()).apart,
+      ).expireLeases(clock.now());
       return;
     case 'stop':
       await service.requestStop(RunId.of(runId));

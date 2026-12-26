@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { EmptyChatMessageError } from '@work/domain/exceptions/empty-chat-message.error';
 import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-message.error';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
@@ -29,7 +30,7 @@ export class ChatMessageBody {
 
     return ChatMessageBody.of(
       trimmed.length > MAX_LENGTH
-        ? `${trimmed.slice(0, MAX_LENGTH - 1)}…`
+        ? `${startOf(trimmed, MAX_LENGTH - 1)}…`
         : trimmed,
     );
   }

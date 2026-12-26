@@ -74,7 +74,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { scheduleOf } from './support/auto-searches';
+import { cooldownLifted, scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
 import { readNow } from './support/canaries';
 import { eventually } from './support/eventually';
@@ -378,19 +378,13 @@ const revertedOnGitHub = (number: number, revert: number, at: Date) => {
   return delivered(updated);
 };
 
-// A rejected or reverted config cools the station's searches down; each test searches afresh.
-const cooledDown = (stationId: typeof BUILD) =>
-  db
-    .update(schema.stationSearchSchedule)
-    .set({ lastRejectedAt: null })
-    .where(eq(schema.stationSearchSchedule.stationId, stationId));
-
 const searchedAndOpened = async (
   pattern: Pattern,
   stationId: typeof BUILD,
   prompt = 'Build it, draining in order.\n',
 ) => {
-  await cooledDown(stationId);
+  // The test before may have rejected or reverted a config; each test searches afresh.
+  await cooldownLifted({ db, stationId });
 
   const originals = [];
 

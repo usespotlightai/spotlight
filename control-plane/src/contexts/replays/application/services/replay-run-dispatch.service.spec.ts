@@ -24,6 +24,8 @@ import {
 import { ReplayRunDecision } from '@replays/domain/aggregates/replay-run-decision.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
+import { ReplayRunDecisionVersionConflictError } from '@replays/domain/exceptions/replay-run-decision-version-conflict.error';
+import type { OracleAnswer } from '@replays/domain/services/oracle-answer';
 import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
 import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -73,7 +75,9 @@ class FakeTrials implements StationTrialsPort {
   readonly withdrawn: string[] = [];
   onOrder: () => Promise<void> = async () => {};
 
-  answers = async () => [];
+  readonly answered = new Map<string, readonly OracleAnswer[]>();
+
+  answers = async (run: RunId) => this.answered.get(run.value) ?? [];
 
   order = async (request: TrialRequest) => {
     this.requests.push(request);
@@ -183,6 +187,11 @@ describe('ReplayRunDispatch', () => {
       fingerprint: FINGERPRINT,
     });
 
+    const { owner, ...asked } = ORDER;
+
+    expect(trials.requests).toEqual([
+      { ...asked, workspaceId: owner.workspaceId, upToItsAsk: false },
+    ]);
     expect(runs.enqueued).toEqual([{ run: RUN, trial: ORDERED.trial }]);
     expect((await decisions.find(RUN))?.trial?.movesOnAfter.words).toEqual([
       'ship',
@@ -350,6 +359,30 @@ describe('ReplayRunDispatch', () => {
       }
     }
 
+    it('stops a run an earlier dispatch queued when the replay is deleted while the next try decides', async () => {
+      runs.onEnqueue = async () => {
+        throw new Error('the process stopped');
+      };
+      await expect(dispatch.dispatch(ORDER)).rejects.toThrow(
+        'the process stopped',
+      );
+
+      const { find } = decisions;
+
+      decisions.find = async (run) => {
+        const found = await find(run);
+        replayKept = false;
+        return found;
+      };
+
+      expect(await dispatch.dispatch(ORDER)).toEqual({
+        queued: false,
+        unreplayableReason: 'cancelled',
+      });
+      expect(runs.queuedRuns).toEqual(new Set());
+      expect(runs.enqueued).toHaveLength(1);
+    });
+
     it('withdraws the trial it ordered once its decision is gone', async () => {
       trials.onOrder = deletingDecisions;
 
@@ -394,6 +427,43 @@ describe('ReplayRunDispatch', () => {
         fingerprint: FINGERPRINT,
       });
       expect((await decisions.find(RUN))?.decided).toBe('cancelled');
+    });
+
+    it('stops a run a runner already claimed, so it spends no more', async () => {
+      await dispatch.dispatch(ORDER);
+      runs.queued = { outcome: 'claimed' };
+
+      expect(await dispatch.cancel(RUN, OWNER, false)).toEqual({
+        wasQueued: true,
+        fingerprint: FINGERPRINT,
+      });
+      expect(runs.cancelled).toEqual([RUN.value]);
+      expect(trials.withdrawn).toEqual([]);
+    });
+
+    it('stops a run though its decision changed meanwhile, and hands on any other failure', async () => {
+      await dispatch.dispatch(ORDER);
+
+      const { save } = decisions;
+
+      decisions.save = async (decision) => {
+        decisions.save = save;
+        throw new ReplayRunDecisionVersionConflictError(decision.runId);
+      };
+      expect(await dispatch.cancel(RUN, OWNER, false)).toMatchObject({
+        wasQueued: true,
+      });
+      expect(runs.queuedRuns).toEqual(new Set());
+
+      const other = RunId.of('run_other');
+
+      await dispatch.dispatch({ ...ORDER, run: other });
+      decisions.save = async () => {
+        throw new Error('the database is gone');
+      };
+      await expect(dispatch.cancel(other, OWNER, false)).rejects.toThrow(
+        'the database is gone',
+      );
     });
 
     it('leaves a run as it is when asked to, and confirms it', async () => {
@@ -452,5 +522,67 @@ describe('ReplayRunDispatch', () => {
       });
       expect(trials.withdrawn).toEqual([RUN.value]);
     });
+  });
+
+  it('goes by what another turn decided for the run at the same moment', async () => {
+    const { add } = decisions;
+    const decidedFirst = (theirs: ReplayRunDecision) => {
+      decisions.add = async (ours) => {
+        await add(theirs);
+        await add(ours);
+      };
+    };
+
+    decidedFirst(ReplayRunDecision.decidedToQueue(RUN, OWNER));
+    expect(await dispatch.dispatch(ORDER)).toEqual({
+      queued: true,
+      fingerprint: FINGERPRINT,
+    });
+
+    const other = RunId.of('run_other');
+
+    decidedFirst(ReplayRunDecision.decidedToCancel(other, OWNER));
+    expect(await dispatch.dispatch({ ...ORDER, run: other })).toEqual({
+      queued: false,
+      unreplayableReason: 'cancelled',
+    });
+    expect(runs.enqueued.map((each) => each.run)).toEqual([RUN]);
+  });
+
+  it('calls no run cancelled because its decision could not be stored', async () => {
+    decisions.add = async () => {
+      throw new Error('the database is gone');
+    };
+
+    await expect(dispatch.dispatch(ORDER)).rejects.toThrow(
+      'the database is gone',
+    );
+  });
+
+  it('cancels the runs nobody claimed of a replay at its ceiling, and leaves the claimed ones to finish', async () => {
+    await dispatch.dispatch(ORDER);
+    await dispatch.cancelQueued([RUN]);
+    expect(runs.queuedRuns).toEqual(new Set());
+
+    runs.queued = { outcome: 'claimed' };
+    await dispatch.cancelQueued([RUN]);
+    expect(runs.cancelled).toEqual([]);
+  });
+
+  it('lets only the originals start with an answer that Work holds that answer of', async () => {
+    const withBoth = RunId.of('run_both');
+    const withAccepted = RunId.of('run_accepted');
+
+    trials.answered.set(withBoth.value, ['accepted', 'sent-back']);
+    trials.answered.set(withAccepted.value, ['accepted']);
+
+    expect(
+      await dispatch.answerable(
+        [withBoth, withAccepted, RUN].map((run) => ({
+          run,
+          answer: 'sent-back',
+        })),
+      ),
+    ).toEqual([withBoth]);
   });
 });

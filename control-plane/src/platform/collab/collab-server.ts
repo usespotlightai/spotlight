@@ -235,7 +235,7 @@ export class CollabServer
     await this.hocuspocus.hooks('onDestroy', { instance: this.hocuspocus });
   }
 
-  // Access can end while a socket stays open: a person leaves the workspace or their session ends.
+  // Access can end while a socket stays open: a person leaves the workspace or their session ends. An outage closes no draft, so that nobody loses what they typed. The next answer decides.
   private async admitAgain(): Promise<void> {
     for (const document of this.hocuspocus.documents.values()) {
       for (const connection of document.getConnections()) {

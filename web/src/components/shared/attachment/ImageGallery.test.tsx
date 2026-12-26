@@ -272,7 +272,7 @@ const thumb = (key: string): ImageAttachment => ({
   size: 10,
   state: 'ready',
   id: key,
-  imageSource: { url: `/${key}.png` },
+  imageSource: { url: `/${key}.png`, id: key },
 });
 
 function Composer({ initial }: { initial: ImageAttachment[] }) {

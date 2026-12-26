@@ -1,6 +1,7 @@
 import { WarningTooltip } from '@/components/shared/WarningTooltip';
 import type { ApiSpecViewResponseDto } from '@/lib/api';
 import { formatReadProblem } from '@/lib/api-spec';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type IntegrationReadProblemProps = {
@@ -18,7 +19,7 @@ export function IntegrationReadProblem({ spec }: IntegrationReadProblemProps) {
     <WarningTooltip
       data-slot="integration-read-problem"
       tooltip={problem}
-      label="Could not be read"
+      label={t('integrations.integrationReadProblem.label')}
       tone="destructive"
     />
   );

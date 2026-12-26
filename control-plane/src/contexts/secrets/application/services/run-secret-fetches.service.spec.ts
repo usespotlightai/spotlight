@@ -7,19 +7,30 @@ import type {
 import { RunGrantEndings } from '@secrets/application/services/run-grant-endings.service';
 import { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
 import { RunSecretFetches } from '@secrets/application/services/run-secret-fetches.service';
+import type { RunGrants } from '@secrets/domain/aggregates/run-grants.aggregate';
 import { RecipientPinnedError } from '@secrets/domain/exceptions/recipient-pinned.error';
 import { RunGrantsEndedError } from '@secrets/domain/exceptions/run-grants-ended.error';
+import { RunGrantsVersionConflictError } from '@secrets/domain/exceptions/run-grants-version-conflict.error';
 import { RunLeaseOverError } from '@secrets/domain/exceptions/run-lease-over.error';
+import type { RunGrantsRepository } from '@secrets/domain/repositories/run-grants.repository';
+import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
+import { SecretUses } from '@secrets/domain/value-objects/secret-uses.vo';
 import type { SecretValue } from '@secrets/domain/value-objects/secret-value.vo';
 import {
   bindStored,
+  BY,
   clockAt,
+  definition,
+  fetchedFor,
   InMemoryGrants,
   InMemorySecrets,
   InMemoryStore,
+  NOW,
   saveSecret,
   WORKSPACE,
 } from '@secrets/testing/secrets.fakes.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 class SealedInTheOpen implements SecretSealingPort {
@@ -44,10 +55,21 @@ const FETCHING = {
   sharedEgress: null,
 };
 
-const setUp = async () => {
+// Runs `change` once, just before the grants of a run are saved.
+class GrantsSavedAfter extends InMemoryGrants {
+  change: (() => Promise<void>) | null = null;
+
+  override async save(grants: RunGrants): Promise<void> {
+    const { change } = this;
+    this.change = null;
+    await change?.();
+    await super.save(grants);
+  }
+}
+
+const setUp = async (grants = new InMemoryGrants()) => {
   const store = new InMemoryStore();
   const secrets = new InMemorySecrets(store);
-  const grants = new InMemoryGrants();
 
   await saveSecret(secrets, 'secret_linear', {
     bindings: [{ host: 'mcp.linear.app', prefix: 'Bearer ' }],
@@ -77,12 +99,12 @@ const setUp = async () => {
 
   return {
     fetches: new RunSecretFetches(
-      secrets,
       new RunGrantsChanges(grants),
-      store,
+      secrets,
       new SealedInTheOpen(),
     ),
     grants,
+    secrets,
   };
 };
 
@@ -90,7 +112,7 @@ describe('RunSecretFetches', () => {
   it('denies, and grants nothing of, a secret injected in the same header for the same host as one before it', async () => {
     const { fetches, grants } = await setUp();
 
-    const fetched = await fetches.fetchSecrets({
+    const fetched = await fetchedFor(fetches, {
       ...FETCHING,
       injectedSecrets: ['LINEAR_API_KEY', 'LINEAR_BOT_KEY'],
     });
@@ -106,11 +128,44 @@ describe('RunSecretFetches', () => {
     ]);
   });
 
+  it('seals for a host only a value that the secret had while it was bound to that host', async () => {
+    const saving = new GrantsSavedAfter();
+    const { fetches, secrets } = await setUp(saving);
+    saving.change = async () => {
+      const read = present(await secrets.withId(SecretId.of('secret_linear')));
+
+      await secrets.save(
+        read.update(
+          definition({
+            value: 'lin_api_2',
+            valueVersion: 2,
+            bindings: [{ host: 'mcp.example.com', prefix: 'Bearer ' }],
+          }),
+          BY,
+          NOW,
+          SecretUses.none(),
+        ),
+      );
+    };
+
+    const fetched = await fetchedFor(fetches, {
+      ...FETCHING,
+      injectedSecrets: ['LINEAR_API_KEY'],
+    });
+
+    expect(fetched.secrets.map((each) => [each.host, each.sealed])).toEqual([
+      [
+        'mcp.linear.app',
+        'sealed(lin_api_1|recipient-key|run_1|LINEAR_API_KEY)',
+      ],
+    ]);
+  });
+
   it('seals the value to the run’s recipient, with where egress injects it', async () => {
     const { fetches } = await setUp();
 
     await expect(
-      fetches.fetchSecrets({
+      fetchedFor(fetches, {
         ...FETCHING,
         injectedSecrets: ['LINEAR_API_KEY'],
       }),
@@ -132,7 +187,7 @@ describe('RunSecretFetches', () => {
   it('grants the run each secret it injects, for every host the secret is bound to', async () => {
     const { fetches, grants } = await setUp();
 
-    await fetches.fetchSecrets({
+    await fetchedFor(fetches, {
       ...FETCHING,
       injectedSecrets: ['LINEAR_API_KEY', 'SENTRY_TOKEN', 'LINEAR_API_KEY'],
     });
@@ -152,7 +207,7 @@ describe('RunSecretFetches', () => {
   it('denies what it cannot grant, a secret that awaits a value too, says why, and grants the rest', async () => {
     const { fetches } = await setUp();
 
-    const fetched = await fetches.fetchSecrets({
+    const fetched = await fetchedFor(fetches, {
       ...FETCHING,
       injectedSecrets: [
         'NOWHERE',
@@ -192,7 +247,7 @@ describe('RunSecretFetches', () => {
     const { fetches, grants } = await setUp();
 
     await expect(
-      fetches.fetchSecrets({
+      fetchedFor(fetches, {
         ...FETCHING,
         recipient: 'not-a-key',
         injectedSecrets: ['SENTRY_TOKEN'],
@@ -205,11 +260,11 @@ describe('RunSecretFetches', () => {
     const { fetches, grants } = await setUp();
     const fetching = { ...FETCHING, injectedSecrets: ['LINEAR_API_KEY'] };
 
-    const first = await fetches.fetchSecrets(fetching);
+    const first = await fetchedFor(fetches, fetching);
 
-    await expect(fetches.fetchSecrets(fetching)).resolves.toEqual(first);
+    await expect(fetchedFor(fetches, fetching)).resolves.toEqual(first);
     await expect(
-      fetches.fetchSecrets({ ...fetching, recipient: 'another-key' }),
+      fetchedFor(fetches, { ...fetching, recipient: 'another-key' }),
     ).rejects.toThrow(RecipientPinnedError);
     expect(grants.of('run_1')?.recipient?.key).toBe('recipient-key');
   });
@@ -218,9 +273,9 @@ describe('RunSecretFetches', () => {
     const { fetches, grants } = await setUp();
     const fetching = { ...FETCHING, injectedSecrets: ['LINEAR_API_KEY'] };
 
-    await fetches.fetchSecrets(fetching);
+    await fetchedFor(fetches, fetching);
 
-    const again = await fetches.fetchSecrets({
+    const again = await fetchedFor(fetches, {
       ...fetching,
       attempt: 2,
       recipient: 'another-key',
@@ -230,7 +285,7 @@ describe('RunSecretFetches', () => {
       'sealed(lin_api_1|another-key|run_1|LINEAR_API_KEY)',
     ]);
     expect(grants.of('run_1')?.lease.attempt).toBe(2);
-    await expect(fetches.fetchSecrets(fetching)).rejects.toThrow(
+    await expect(fetchedFor(fetches, fetching)).rejects.toThrow(
       RunLeaseOverError,
     );
   });
@@ -243,7 +298,7 @@ describe('RunSecretFetches', () => {
       clockAt(),
     );
 
-    await fetches.fetchSecrets(fetching);
+    await fetchedFor(fetches, fetching);
     await endings.leaseLost({
       workspaceId: WORKSPACE.value,
       runId: 'run_1',
@@ -251,11 +306,11 @@ describe('RunSecretFetches', () => {
     });
 
     expect(grants.all).toEqual([]);
-    await expect(fetches.fetchSecrets(fetching)).rejects.toThrow(
+    await expect(fetchedFor(fetches, fetching)).rejects.toThrow(
       RunLeaseOverError,
     );
     await expect(
-      fetches.fetchSecrets({
+      fetchedFor(fetches, {
         ...fetching,
         attempt: 2,
         recipient: 'another-key',
@@ -270,7 +325,7 @@ describe('RunSecretFetches', () => {
     const { fetches, grants } = await setUp();
     const fetching = { ...FETCHING, injectedSecrets: ['LINEAR_API_KEY'] };
 
-    await fetches.fetchSecrets(fetching);
+    await fetchedFor(fetches, fetching);
     await new RunGrantEndings(new RunGrantsChanges(grants), clockAt()).endedFor(
       {
         workspaceId: WORKSPACE.value,
@@ -280,8 +335,45 @@ describe('RunSecretFetches', () => {
     );
 
     await expect(
-      fetches.fetchSecrets({ ...fetching, attempt: 2 }),
+      fetchedFor(fetches, { ...fetching, attempt: 2 }),
     ).rejects.toThrow(RunGrantsEndedError);
     expect(grants.all).toEqual([]);
+  });
+
+  it('records nothing and opens no value where the runner does not hold the run any more', async () => {
+    const { fetches, grants, secrets } = await setUp();
+
+    await expect(
+      fetches.fetchSecrets(
+        { ...FETCHING, injectedSecrets: ['LINEAR_API_KEY'] },
+        async () => false,
+      ),
+    ).resolves.toBeNull();
+    expect(grants.of('run_1')).toBeNull();
+    expect(secrets.opened).toEqual([]);
+  });
+
+  it('says that egress can ask again where the grants keep changing under it', async () => {
+    const { secrets } = await setUp();
+    const fetches = new RunSecretFetches(
+      new RunGrantsChanges(
+        partial<RunGrantsRepository>({
+          find: async () => null,
+          save: async () => {
+            throw new RunGrantsVersionConflictError('run_1');
+          },
+        }),
+      ),
+      secrets,
+      new SealedInTheOpen(),
+    );
+
+    await expect(
+      fetchedFor(fetches, { ...FETCHING, injectedSecrets: ['LINEAR_API_KEY'] }),
+    ).rejects.toMatchObject({
+      kind: 'unavailable',
+      message:
+        'Too many requests change the secret grants of run run_1 at the same time. Please try again.',
+    });
   });
 });

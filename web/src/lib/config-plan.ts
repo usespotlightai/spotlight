@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import {
   CHANGED_WITHIN,
@@ -176,7 +177,8 @@ const leafOf = (change: ConfigChange): PlanLeaf => {
       name: `repository ${JSON.stringify(change.name)}`,
       was: null,
       now: null,
-      note: change.kind === 'changed' ? 'setup changed' : null,
+      note:
+        change.kind === 'changed' ? (CHANGED_WITHIN.repository ?? null) : null,
     };
   }
 
@@ -197,7 +199,7 @@ const leafOf = (change: ConfigChange): PlanLeaf => {
     now: change.kind === 'removed' ? null : now,
     note:
       change.kind === 'changed' && !(nonEmpty(was) && nonEmpty(now))
-        ? 'changed'
+        ? t('stations.configPlan.changed')
         : null,
   };
 };
@@ -208,7 +210,7 @@ const itemOf = (change: ConfigChange): PlanLeaf => ({
   name: null,
   was: null,
   now: `${JSON.stringify(change.name ?? change.now ?? change.was ?? '')},`,
-  note: change.kind === 'changed' ? 'changed' : null,
+  note: change.kind === 'changed' ? t('stations.configPlan.changed') : null,
 });
 
 const textOf = (change: ConfigChange): PlanEntry => ({

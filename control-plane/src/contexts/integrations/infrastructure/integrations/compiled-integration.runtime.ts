@@ -5,6 +5,7 @@ import type { ToolCallInputs } from '@integrations/application/dto/declared-tool
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
 import { OAuth2ClientSecretRefusedError } from '@integrations/application/errors/oauth2-client-secret-refused.error';
 import { OutboundLimitReachedError } from '@integrations/application/errors/outbound-limit-reached.error';
+import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
 import { DeclaredToolMapper } from '@integrations/application/mappers/declared-tool.mapper';
 import type { DefinedIntegration } from '@integrations/application/ports/defined-integrations.port';
 import type {
@@ -36,11 +37,14 @@ import {
   isAboutATask,
   type TaskBindingSubject,
 } from '@integrations/domain/value-objects/binding.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import type { OfferedTools } from '@integrations/domain/value-objects/offered-tools.vo';
 import type { RefreshToken } from '@integrations/domain/value-objects/refresh-token.vo';
+import type { OperationCall } from '@integrations/domain/value-objects/spec-operation.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import {
   attempted,
@@ -54,6 +58,7 @@ import {
 } from '@integrations/infrastructure/integrations/happenings';
 import type {
   EventIR,
+  OAuth2Endpoints,
   OnBindingIR,
   ReadableIntegration,
   ReadyIR,
@@ -101,9 +106,16 @@ import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
-import { evaluateText, value } from '@platform/expressions/readings';
+import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
+import {
+  evaluateText,
+  textUnlessStopped,
+  value,
+} from '@platform/expressions/readings';
 import { type Sleep, sleeping } from '@platform/time/sleep';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { startOf } from '@shared-kernel/domain/cut';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -113,8 +125,17 @@ const MAX_OUTPUT_CHARS = 500;
 
 const serviceErrorOf = (result: OutboundResult): ServiceError => ({
   status: result.status,
-  output: asJson(result.response ?? null).slice(0, MAX_OUTPUT_CHARS),
+  output:
+    result.undecided ??
+    startOf(asJson(result.response ?? null), MAX_OUTPUT_CHARS),
 });
+
+const calledServerOf = (call: OperationCall): string | null =>
+  call.kind === 'graphql'
+    ? call.endpoint
+    : call.kind === 'http'
+      ? call.server
+      : null;
 
 type GivenBy<Subject extends BindingSubject> = Readonly<
   Record<SubjectVariable<Subject>, unknown>
@@ -152,7 +173,7 @@ const upstreamErrorUsing = (
 ): UpstreamError =>
   new UpstreamError(
     `using ${tool}`,
-    `the integration answered ${status}: ${asJson(response ?? null).slice(0, MAX_OUTPUT_CHARS)}`,
+    `the integration answered ${status}: ${startOf(asJson(response ?? null), MAX_OUTPUT_CHARS)}`,
     status,
     answersTransiently(status),
   );
@@ -195,9 +216,6 @@ interface Sent {
   readonly bindings: Bindings;
 }
 
-const connected = (bindings: Bindings, token: AccessToken | null): Bindings =>
-  token ? { ...bindings, connection: token.value } : bindings;
-
 const versionOf = (token: AccessToken | null): string =>
   token
     ? createHash('sha256').update(token.value).digest('hex').slice(0, 16)
@@ -221,6 +239,10 @@ interface ToolCaller {
   readonly teamId: TeamId;
   readonly given: Readonly<Record<string, unknown>>;
 }
+
+// The call may have taken effect, so it did not fail, and whoever made it should not make it again.
+const unreadAnswer = (reason: string): string =>
+  `The call was made and the service accepted it. Its answer could not be read, because the expression that reads it ${reason}. Do not make the call again only to see its answer.`;
 
 const aboutATask = (
   payload: PostPayload,
@@ -269,12 +291,23 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     const poll = readable?.poll;
 
     if (!readable || !poll) {
-      return { kind: 'read', cursor, happenings: [], handled: [], unread: 0 };
+      return {
+        kind: 'read',
+        cursor,
+        happenings: [],
+        handled: [],
+        unread: 0,
+        notRead: [],
+        unanswered: [],
+        cursorUnanswered: false,
+      };
     }
+
+    const budget = new EvaluationBudget();
 
     const { result } = await this.sent(
       poll.request,
-      { cursor: cursor ?? '' },
+      { ...budget.asVariable, cursor: cursor ?? '' },
       callAuth,
     );
 
@@ -283,9 +316,16 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     }
 
     const against = {
-      body: sanitizedForCel(result.response),
+      ...budget.asVariable,
+      body: budget.during(() => sanitizedForCel(result.response, 'body')),
       cursor: cursor ?? '',
     };
+    // Read first, so that slow events do not leave the next poll without a cursor.
+    const forCursor = EvaluationBudget.apart(against);
+    const next = poll.cursor
+      ? evaluateText(poll.cursor, forCursor.against)
+      : cursor;
+    const cursorUnanswered = !forCursor.budget.allAnswered;
 
     const read = await readEvents(
       poll.events,
@@ -302,8 +342,10 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
 
     return {
       kind: 'read',
-      cursor: poll.cursor ? evaluateText(poll.cursor, against) : cursor,
+      cursor: cursorUnanswered ? cursor : next,
       ...read,
+      cursorUnanswered,
+      unanswered: budget.unanswered,
     };
   }
 
@@ -343,7 +385,11 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return { kind: 'nothing-to-do' };
     }
 
-    const { result } = await this.sent(request, {}, callAuth);
+    const { result } = await this.sent(
+      request,
+      { ...new EvaluationBudget().asVariable },
+      callAuth,
+    );
 
     return result.ok
       ? { kind: 'done' }
@@ -384,11 +430,31 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return [{ kind: 'unaddressed' }];
     }
 
-    const against = bindingsOf(payload);
+    const against = {
+      ...new EvaluationBudget().asVariable,
+      ...bindingsOf(payload),
+    };
     const target: Record<string, string> = {};
 
     for (const each of binding.to) {
-      const read = evaluateText(each.value, against);
+      const { against: apart, budget } = EvaluationBudget.apart(against);
+      const read = evaluateText(each.value, apart);
+      const stopped = firstOf(budget.unanswered);
+
+      // Without it, the notice could go somewhere else.
+      if (stopped) {
+        return [
+          {
+            kind: 'failed',
+            error: {
+              status: 0,
+              output: `Nothing was posted, because the ${each.name} to post to ${stopped.reason}`,
+            },
+            target,
+          },
+        ];
+      }
+
       if (read !== null) {
         target[each.name] = read;
       }
@@ -466,7 +532,8 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         : {
             kind: 'failed',
             error: serviceErrorOf(sent.result),
-            answered: true,
+            // What may have been accepted is not posted again.
+            answered: sent.result.undecided === undefined,
           };
     } catch (error) {
       return {
@@ -483,7 +550,20 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     payload: PostPayload,
     callAuth: CallAuth,
   ): Promise<Uploads> {
-    const listed = value(uploads.each, bindings);
+    const { against: apart, budget } = EvaluationBudget.apart(bindings);
+    const listed = value(uploads.each, apart);
+    const stopped = firstOf(budget.unanswered);
+
+    if (stopped) {
+      return {
+        uploaded: [],
+        failed: {
+          status: 0,
+          output: `The files were not sent, because the expression that lists them ${stopped.reason}`,
+        },
+      };
+    }
+
     const files = payload.kind === 'task' ? payload.ask.attachments : [];
     const ids = new Set(
       (Array.isArray(listed) ? listed : []).map((item) => fieldOf(item, 'id')),
@@ -687,7 +767,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return null;
     }
 
-    const bound = caller.given;
+    const bound = { ...new EvaluationBudget().asVariable, ...caller.given };
 
     return {
       integration: readable.integration,
@@ -701,9 +781,10 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         )?.default;
         return written ? textOf(written, bound) : undefined;
       },
+      tokenGoesTo: action.tokenGoesTo,
       effectKey: (inputs) =>
         compiled.idempotency
-          ? evaluateText(compiled.idempotency, { ...bound, inputs })
+          ? textUnlessStopped(compiled.idempotency, { ...bound, inputs })
           : null,
       call: async (inputs, callAuth) => {
         const { result, bindings } = await this.sent(
@@ -718,6 +799,13 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
           status: result.status,
           capture: result.capture,
         };
+
+        if (result.undecided !== undefined) {
+          return {
+            output: `The call was made. ${result.undecided}. Look whether it took effect before you make it again.`,
+            usage: action.usage ? meteredFrom(action.usage, answered) : null,
+          };
+        }
 
         if (!result.ok) {
           const failure = upstreamErrorUsing(
@@ -734,10 +822,14 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
             : failure;
         }
 
+        const { against, budget } = EvaluationBudget.apart(answered);
+        const output = compiled.output
+          ? value(compiled.output, against)
+          : result.capture;
+        const unread = firstOf(budget.unanswered)?.reason ?? result.unread;
+
         return {
-          output: plainJson(
-            compiled.output ? value(compiled.output, answered) : result.capture,
-          ),
+          output: plainJson(nonEmpty(unread) ? unreadAnswer(unread) : output),
           usage: action.usage ? meteredFrom(action.usage, answered) : null,
         };
       },
@@ -754,24 +846,35 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return null;
     }
 
+    const server = calledServerOf(operation.call);
+    // A tool that was kept from before the API moved still has the old server in it.
+    const movedTo =
+      server === null
+        ? null
+        : (readable.apiSpec?.spec.addressInsteadOf(server) ?? null);
+
     return {
       integration: readable.integration,
       provided,
       injectedSecrets: auth?.kind === 'secrets' ? auth.secrets : [],
       declared: DeclaredToolMapper.of(provided, readable.integration.name),
       defaultFor: () => undefined,
+      tokenGoesTo: auth?.kind === 'oauth2' ? (movedTo ?? server) : null,
       effectKey: () => null,
       call: (inputs, callAuth) =>
         this.onBehalfOf(callAuth, async () => {
+          if (movedTo !== null) {
+            throw new TokenHostNotAgreedError(
+              readable.integration.name,
+              new URL(movedTo).host,
+              false,
+            );
+          }
+
           const request = operationRequest(operation, inputs);
           const connection = callAuth.connection;
-          const answering = (token: AccessToken | null) =>
-            this.outbound.answer(
-              request,
-              auth,
-              token?.value ?? null,
-              callAuth.credentials,
-            );
+          const answering = (token: ConnectionToken | null) =>
+            this.outbound.answer(request, auth, token, callAuth.credentials);
           const first = await answering(connection?.token ?? null);
           const refreshed =
             first.status === UNAUTHORIZED &&
@@ -825,25 +928,26 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       injectedSecrets: secrets,
       declared: DeclaredToolMapper.of(provided, readable.integration.name),
       defaultFor: () => undefined,
+      tokenGoesTo: auth?.kind === 'oauth2' ? server : null,
       effectKey: () => null,
       call: (inputs, callAuth) =>
         this.onBehalfOf(callAuth, async () => {
           const connection =
             auth?.kind === 'oauth2' ? callAuth.connection : null;
-          const calling = (token: AccessToken | null) =>
+          const calling = (token: ConnectionToken | null) =>
             this.sessions.call(
               [
                 caller.teamId.value,
                 readable.integration.key.value,
                 auth?.kind ?? 'none',
                 connection?.owner.key ?? 'team',
-                versionOf(token),
+                versionOf(token?.access ?? null),
               ].join(':'),
               server,
               call.tool,
               inputs,
               {
-                connection: token?.value ?? null,
+                connection: token,
                 secrets,
                 credentials: callAuth.credentials,
               },
@@ -866,6 +970,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     integration: IntegrationKey,
     refreshToken: RefreshToken,
     madeThrough: (client: OAuth2ClientId) => boolean,
+    agreed: TokenDestinations,
   ): Promise<RefreshResult> {
     return this.scope.within(owner.workspaceId, () =>
       this.refreshInScope(
@@ -874,6 +979,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         integration,
         refreshToken,
         madeThrough,
+        agreed,
       ),
     );
   }
@@ -884,6 +990,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     integration: IntegrationKey,
     refreshToken: RefreshToken,
     madeThrough: (client: OAuth2ClientId) => boolean,
+    agreed: TokenDestinations,
   ): Promise<RefreshResult> {
     const written = this.find(definitions, integration)?.connection?.oauth2;
     const oauth2 = written
@@ -895,27 +1002,49 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
           throw error;
         })
       : null;
-    const client = oauth2
-      ? await this.clients
-          .existingFor(teamId, integration, {
-            own: ownClientOf(oauth2),
-            server: authorizationServerOf(oauth2),
-          })
-          .catch((error: unknown) => {
-            if (error instanceof OAuth2ClientSecretRefusedError) {
-              return null;
-            }
 
-            throw error;
-          })
-      : null;
+    if (!written || !oauth2) {
+      return { kind: 'not-refreshable' };
+    }
 
-    if (!oauth2 || !client) {
+    const kept =
+      written.discoverAt === null
+        ? null
+        : agreed.agreedInsteadOf(oauth2.token, written.discoverAt);
+
+    if (kept !== null) {
+      return this.refreshWhereAgreed(
+        teamId,
+        integration,
+        { ...oauth2, token: kept },
+        refreshToken,
+        madeThrough,
+      );
+    }
+
+    const client = await this.clients
+      .existingFor(teamId, integration, {
+        own: ownClientOf(oauth2),
+        server: authorizationServerOf(oauth2),
+      })
+      .catch((error: unknown) => {
+        if (error instanceof OAuth2ClientSecretRefusedError) {
+          return null;
+        }
+
+        throw error;
+      });
+
+    if (!client) {
       return { kind: 'not-refreshable' };
     }
 
     if (!madeThrough(OAuth2ClientId.of(client.id))) {
       return { kind: 'other-client' };
+    }
+
+    if (!agreed.allowRefreshAt(oauth2.token, written.discoverAt)) {
+      return { kind: 'other-token-url' };
     }
 
     const tokens = await this.exchange.refresh(
@@ -924,7 +1053,32 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       refreshToken.value,
     );
 
-    return tokens ? { kind: 'refreshed', tokens } : { kind: 'failed' };
+    return tokens
+      ? { kind: 'refreshed', tokens, tokenUrl: oauth2.token }
+      : { kind: 'failed' };
+  }
+
+  // Nothing goes to the address that the server names now, as nobody agreed to it.
+  private async refreshWhereAgreed(
+    teamId: TeamId,
+    integration: IntegrationKey,
+    oauth2: OAuth2Endpoints,
+    refreshToken: RefreshToken,
+    madeThrough: (client: OAuth2ClientId) => boolean,
+  ): Promise<RefreshResult> {
+    const client = await this.clients.existingAt(
+      teamId,
+      integration,
+      oauth2.token,
+    );
+    const tokens =
+      client && madeThrough(OAuth2ClientId.of(client.id))
+        ? await this.exchange.refresh(oauth2, client, refreshToken.value)
+        : null;
+
+    return tokens
+      ? { kind: 'refreshed', tokens, tokenUrl: oauth2.token }
+      : { kind: 'moved-token-url' };
   }
 
   private sent(
@@ -969,34 +1123,30 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     callAuth: CallAuth,
     file?: SentFile,
   ): Promise<Sent> {
-    const call = (against: Bindings) =>
+    const call = (token: ConnectionToken | null) =>
       file
-        ? this.outbound.upload(request, against, callAuth.credentials, file)
-        : this.outbound.run(request, against, callAuth.credentials);
+        ? this.outbound.upload(
+            request,
+            bindings,
+            callAuth.credentials,
+            file,
+            token,
+          )
+        : this.outbound.run(request, bindings, callAuth.credentials, token);
     const connection = callAuth.connection;
-    const first = connected(bindings, connection?.token ?? null);
-    const result = await call(first);
+    const result = await call(connection?.token ?? null);
 
     if (
       result.status !== UNAUTHORIZED ||
       request.auth?.kind !== 'oauth2' ||
       !connection
     ) {
-      return { result, bindings: first };
+      return { result, bindings };
     }
 
     const refreshed = await connection.unauthorized(connection.token);
 
-    if (!refreshed) {
-      return { result, bindings: first };
-    }
-
-    const again = connected(bindings, refreshed);
-
-    return {
-      result: await call(again),
-      bindings: again,
-    };
+    return { result: refreshed ? await call(refreshed) : result, bindings };
   }
 
   private async onBehalfOf<T>(

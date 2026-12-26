@@ -46,6 +46,9 @@ const SEMI_LIVE_ENV = {
   S3_BUCKET: 'files',
 };
 
+// The flag of the image, for the same fault: https://github.com/nodejs/node/issues/66366. From source every thread compiles with WebAssembly, so the tests met it first. .docker/control-plane/Dockerfile says when to remove it.
+const NODE_FLAGS = ['--no-wasm-code-gc'];
+
 const shared = {
   plugins: [swc.vite({ module: { type: 'es6' } })],
   resolve: {
@@ -83,6 +86,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          execArgv: NODE_FLAGS,
           include: [
             'src/**/*.spec.ts',
             'test/architecture/**/*.spec.ts',
@@ -97,6 +101,7 @@ export default defineConfig({
         test: {
           name: 'e2e',
           environment: 'node',
+          execArgv: NODE_FLAGS,
           include: ['test/**/*.e2e-spec.ts'],
           restoreMocks: true,
           isolate: false,
@@ -112,6 +117,7 @@ export default defineConfig({
         test: {
           name: 'semi-live',
           environment: 'node',
+          execArgv: NODE_FLAGS,
           include: ['test/semi-live/**/*.semi-live-spec.ts'],
           env: SEMI_LIVE_ENV,
           fileParallelism: false,

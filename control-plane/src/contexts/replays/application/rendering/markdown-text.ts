@@ -1,3 +1,5 @@
+import { startOf } from '@shared-kernel/domain/cut';
+
 const ZERO_WIDTH_SPACE = '​';
 
 export const markdownText = (text: string): string =>
@@ -8,4 +10,4 @@ export const markdownText = (text: string): string =>
     .replace(/@/g, `@${ZERO_WIDTH_SPACE}`);
 
 export const clippedText = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  text.length > max ? `${startOf(text, max - 1).trimEnd()}…` : text;

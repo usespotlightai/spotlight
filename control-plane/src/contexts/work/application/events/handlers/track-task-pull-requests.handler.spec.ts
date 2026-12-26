@@ -242,6 +242,19 @@ describe('TrackTaskPullRequests', () => {
     expect(saved).toEqual([]);
   });
 
+  it('saves nothing for a reopening it knows of, one before the last close, or of a pull request no task owns', async () => {
+    const reopened = tracking([owning(API).pullRequestReopened(API, NOW)]);
+    const closed = tracking([
+      owning(API).pullRequestClosed(API, NOW, NOTHING_HELD),
+    ]);
+
+    await reopened.handler.reopened(WORKSPACE, API, NOW);
+    await reopened.handler.reopened(WORKSPACE, DOCS, NOW);
+    await closed.handler.reopened(WORKSPACE, API, CLOSED_AT);
+
+    expect([...reopened.saved, ...closed.saved]).toEqual([]);
+  });
+
   describe('when a pull request opens from the branch of a task', () => {
     const closedOwner = () =>
       owning(API).pullRequestClosed(API, NOW, NOTHING_HELD);
@@ -293,6 +306,7 @@ describe('TrackTaskPullRequests', () => {
       const { notes } = present(saved[0]);
       const added = itemAt(notes, notes.length - 1);
       expect(added?.voice.isWorld).toBe(true);
+      expect(added?.at).toEqual(NOW);
       expect(added?.body.value).toBe(
         'Pull request https://github.com/acme/api/pull/8 is open from the branch of this task. It is now the pull request of the task.',
       );
@@ -339,6 +353,27 @@ describe('TrackTaskPullRequests', () => {
         { url: PERSONS, open: false },
         owner.branch.value,
       );
+
+      expect(saved).toEqual([]);
+    });
+
+    it('saves nothing for a task that reviews a pull request, as it opens none', async () => {
+      const reviewing = owning().reviews(DOCS, { outside: false }, line, NOW);
+      const { handler, saved } = tracking([reviewing]);
+
+      await handler.updated(
+        WORKSPACE,
+        { url: PERSONS, open: true },
+        reviewing.branch.value,
+      );
+
+      expect(saved).toEqual([]);
+    });
+
+    it('saves nothing for a pull request whose branch it is not told', async () => {
+      const { handler, saved } = tracking([closedOwner()]);
+
+      await handler.updated(WORKSPACE, { url: PERSONS, open: true }, null);
 
       expect(saved).toEqual([]);
     });

@@ -46,6 +46,7 @@ const DEEDS = [
   'reports a failed turn',
   'meets the usage limit',
   'is refused its credential',
+  'may not use its secrets any more',
   'is refused a key of its own',
   'cannot fetch',
 ] as const;
@@ -427,10 +428,10 @@ const lost = (
       };
 };
 
-// Its model account is held: the limit is met, or the credential refused.
+// Its model account is held: the limit is met, or the credential refused. Or the operator lets its runner use no secrets any more.
 const held = (
   known: Known,
-  how: 'usage-limited' | 'credential-rejected',
+  how: 'usage-limited' | 'credential-rejected' | 'secrets-not-allowed',
   order: Order,
   now: number,
   runner: string,
@@ -566,6 +567,8 @@ const doneBy = (
       return held(known, 'usage-limited', order, now, runner);
     case 'is refused its credential':
       return held(known, 'credential-rejected', order, now, runner);
+    case 'may not use its secrets any more':
+      return held(known, 'secrets-not-allowed', order, now, runner);
     // No other run signs in with that key, so nothing is held.
     case 'is refused a key of its own':
       return endedByTurn(
@@ -807,6 +810,7 @@ const failing = (why: {
   readonly unfetched?: boolean;
   readonly usageLimited?: boolean;
   readonly credentialRejected?: boolean;
+  readonly secretsNotAllowed?: boolean;
 }): RunOutcome =>
   RunOutcome.of({ exitCode: ExitCode.of(1), failed: true, ...why });
 const exiting = (code: number): RunOutcome =>
@@ -847,6 +851,15 @@ const DOES: Readonly<Record<Deed, (run: Run, by: RunnerId, now: Date) => Run>> =
       run.complete(by, failing({ usageLimited: true }), REPORT, now),
     'is refused its credential': (run, by, now) =>
       run.complete(by, failing({ credentialRejected: true }), REPORT, now),
+    'may not use its secrets any more': (run, by, now) =>
+      run.complete(
+        by,
+        failing({ credentialRejected: true, secretsNotAllowed: true }),
+        REPORT,
+        now,
+        false,
+        true,
+      ),
     'is refused a key of its own': (run, by, now) =>
       run.complete(
         by,

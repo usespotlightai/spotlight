@@ -25,6 +25,10 @@ import {
   type EditorSessionsPort,
 } from '@runners/application/ports/editor-sessions.port';
 import { EditorSession } from '@runners/presentation/websocket/editor-session';
+import {
+  CLOSED_FOR,
+  SandboxDoors,
+} from '@runners/presentation/websocket/sandbox-doors';
 import { upgradePerson } from '@runners/presentation/websocket/upgrade-person';
 import {
   LOGGER,
@@ -58,6 +62,7 @@ export class SandboxEditorGateway
     private readonly adapters: HttpAdapterHost,
     @Inject(EDITOR_SESSIONS) private readonly editors: EditorSessionsPort,
     @Inject(SESSION_READER) private readonly people: SessionReaderPort,
+    private readonly doors: SandboxDoors,
     @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
@@ -101,14 +106,14 @@ export class SandboxEditorGateway
       return;
     }
 
-    const person = await upgradePerson(request, this.people, this.logger);
+    const person = await upgradePerson(
+      request,
+      socket,
+      this.people,
+      this.logger,
+    );
 
     if (!person) {
-      refuseUpgrade(
-        socket,
-        401,
-        'Your session is missing or expired. Please sign in, or run spotlight login.',
-      );
       return;
     }
 
@@ -124,8 +129,11 @@ export class SandboxEditorGateway
     this.connected.add(held.holder);
 
     let admitted: boolean;
+    let mayOpen: boolean;
     try {
       admitted = await this.editors.admits(held);
+      mayOpen =
+        admitted && (await this.doors.opensTo(person.id, held.sandboxId));
     } catch (error) {
       this.connected.delete(held.holder);
       this.logger.warn(
@@ -150,6 +158,12 @@ export class SandboxEditorGateway
       return;
     }
 
+    if (!mayOpen) {
+      this.connected.delete(held.holder);
+      refuseUpgrade(socket, 403, CLOSED_FOR.refused.reason);
+      return;
+    }
+
     if (!socket.writable) {
       this.connected.delete(held.holder);
       socket.destroy();
@@ -171,6 +185,7 @@ export class SandboxEditorGateway
         websocket,
         held,
         this.editors,
+        this.doors.visit(request, person.id, held.sandboxId),
         this.logger,
       );
       this.sessions.add(session);

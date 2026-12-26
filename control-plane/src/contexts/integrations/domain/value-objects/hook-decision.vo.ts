@@ -49,6 +49,18 @@ export class HookDecision {
       : HookDecision.allowed();
   }
 
+  static onUnansweredCondition(
+    hook: string,
+    reason: string,
+    blocks: boolean,
+  ): HookDecision {
+    return blocks
+      ? HookDecision.denied(
+          `The condition of hook ${hook} ${reason}, so the action was not allowed.`,
+        )
+      : HookDecision.allowed();
+  }
+
   get denies(): boolean {
     return this.denyReason !== null;
   }

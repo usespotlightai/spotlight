@@ -656,7 +656,7 @@ describe('Runners', () => {
     const platform = {
       kind: 'pool',
       key: 'spotlight',
-      platform: { egress: true },
+      platform: { egress: true, allowsSecrets: true, hasProvisioner: true },
     };
     listing(
       [host()],
@@ -674,7 +674,7 @@ describe('Runners', () => {
     const platform = {
       kind: 'pool',
       key: 'spotlight',
-      platform: { egress: false },
+      platform: { egress: false, allowsSecrets: false, hasProvisioner: true },
     };
     listing(
       [host()],

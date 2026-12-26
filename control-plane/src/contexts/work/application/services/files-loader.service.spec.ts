@@ -11,6 +11,7 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 const store = () =>
   ({
     grant: vi.fn(),
+    uploadedByAnother: vi.fn(async () => false),
     received: vi.fn(async (_at, ids: readonly AttachmentId[]) =>
       ids.map((id) =>
         Attachment.of({

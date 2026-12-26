@@ -12,19 +12,18 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifications } from '@/hooks/useBrowserNotifications';
 import { desktopApp, opensInDesktop, storeOpensInDesktop } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import type { BrowserNotificationState } from '@/lib/notifications';
 
 const DESCRIPTIONS: Record<
   Exclude<BrowserNotificationState, 'desktop'>,
   string
 > = {
-  unsupported: 'This browser cannot show notifications.',
-  blocked:
-    'The browser blocks notifications from Spotlight. To turn them on, allow notifications for this site in the browser settings.',
-  off: 'Off.',
-  'on-while-open':
-    'On. This browser shows new items while Spotlight is open. To turn them off, block notifications for this site in the browser settings.',
-  on: 'On. This browser shows new items, also when Spotlight is closed.',
+  unsupported: t('pages.accountNotifications.browserState.unsupported'),
+  blocked: t('pages.accountNotifications.browserState.blocked'),
+  off: t('pages.accountNotifications.browserState.off'),
+  'on-while-open': t('pages.accountNotifications.browserState.onWhileOpen'),
+  on: t('pages.accountNotifications.browserState.on'),
 };
 
 const FIXED: ReadonlySet<BrowserNotificationState> = new Set([
@@ -46,13 +45,13 @@ export function AccountNotifications() {
 
   return (
     <SettingsPage
-      title="Notifications"
-      description="Spotlight tells you when a new item comes into your inbox. Each browser has its own setting."
+      title={t('pages.accountNotifications.title')}
+      description={t('pages.accountNotifications.description')}
     >
       {state !== 'desktop' && notifications.key.isError && (
         <SettingsSection>
           <CouldNotLoad
-            what="Your notification settings"
+            what={t('pages.accountNotifications.loadErrorSubject')}
             retrying={notifications.key.isFetching}
             onRetry={() => void notifications.key.refetch()}
             className="px-4 py-6 text-center"
@@ -61,12 +60,14 @@ export function AccountNotifications() {
       )}
 
       {!desktopApp() && (
-        <SettingsSection title="Links">
+        <SettingsSection title={t('pages.accountNotifications.links')}>
           <SettingsRow
-            label="Open links in the desktop app"
+            label={t('pages.accountNotifications.openInDesktopLabel')}
             htmlFor="opens-in-desktop"
             leading={<RowIcon icon={AppWindow} />}
-            description="A Spotlight link opened in this browser goes to the Spotlight desktop app. The browser asks once before it opens the app."
+            description={t(
+              'pages.accountNotifications.openInDesktopDescription',
+            )}
           >
             <Switch
               id="opens-in-desktop"
@@ -81,33 +82,39 @@ export function AccountNotifications() {
       )}
 
       {state === null && !notifications.key.isError && (
-        <SettingsSection title={desktopApp() ? 'This app' : 'This browser'}>
-          <LoadingStatus label="Loading your notification settings">
+        <SettingsSection
+          title={
+            desktopApp()
+              ? t('pages.accountNotifications.thisApp')
+              : t('pages.accountNotifications.thisBrowser')
+          }
+        >
+          <LoadingStatus label={t('pages.accountNotifications.loading')}>
             <IconRowSkeleton nameWidth="w-32" aboutWidth="w-64" />
           </LoadingStatus>
         </SettingsSection>
       )}
 
       {state === 'desktop' && (
-        <SettingsSection title="This app">
+        <SettingsSection title={t('pages.accountNotifications.thisApp')}>
           <SettingsRow
-            label="New inbox items"
+            label={t('pages.accountNotifications.newInboxItems')}
             leading={<RowIcon icon={Bell} />}
           >
             <Button
               variant="outline"
               onClick={() => desktopApp()?.openNotificationSettings?.()}
             >
-              Open macOS Settings
+              {t('pages.accountNotifications.openMacosSettings')}
             </Button>
           </SettingsRow>
         </SettingsSection>
       )}
 
       {state !== null && state !== 'desktop' && !notifications.key.isError && (
-        <SettingsSection title="This browser">
+        <SettingsSection title={t('pages.accountNotifications.thisBrowser')}>
           <SettingsRow
-            label="New inbox items"
+            label={t('pages.accountNotifications.newInboxItems')}
             htmlFor="browser-notifications"
             leading={<RowIcon icon={Bell} />}
             description={DESCRIPTIONS[state]}

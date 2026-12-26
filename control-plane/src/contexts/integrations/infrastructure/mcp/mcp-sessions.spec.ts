@@ -14,6 +14,7 @@ import {
 import { McpSessions } from '@integrations/infrastructure/mcp/mcp-sessions';
 import { allowingOutbound } from '@integrations/infrastructure/outbound/outbound-policy.fake-spec';
 import { errorOf } from '@integrations/integrations.requests.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { fieldOf } from '@platform/json/field-of';
 import { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
 import { injectedSecretsOf } from '@secrets/application/contracts/injected-secrets.fake-spec';
@@ -310,7 +311,7 @@ describe('McpSessions', () => {
       'search_issues',
       { query: 'queue' },
       {
-        connection: 'the-token',
+        connection: tokenFor('the-token', server.url),
         secrets: [SecretName.of('TRACKER_KEY')],
         credentials: { injectedFor, standInsFor: vi.fn() },
       },
@@ -326,6 +327,16 @@ describe('McpSessions', () => {
     expect(injectedFor).toHaveBeenCalledWith(server.url, [
       SecretName.of('TRACKER_KEY'),
     ]);
+  });
+
+  it('sends no token to a server that the owner did not agree to', async () => {
+    await expect(
+      sessions.tools(server.url, {
+        ...injectingNothing,
+        connection: tokenFor('the-token', 'https://mcp.tracker.example'),
+      }),
+    ).rejects.toThrow(/did not send the connection token there/);
+    expect(server.received).toEqual([]);
   });
 
   it('injects a secret in the query, and takes it out of what the server answers', async () => {
@@ -371,13 +382,13 @@ describe('McpSessions', () => {
           guarded.url,
           'search_issues',
           { query: 'queue' },
-          { ...injectingNothing, connection: 'wrong' },
+          { ...injectingNothing, connection: tokenFor('wrong', guarded.url) },
         ),
       ).rejects.toBeInstanceOf(McpUnauthorizedError);
       await expect(
         guardedSessions.tools(guarded.url, {
           ...injectingNothing,
-          connection: 'wrong',
+          connection: tokenFor('wrong', guarded.url),
         }),
       ).rejects.toBeInstanceOf(McpUnauthorizedError);
     } finally {
@@ -452,6 +463,32 @@ describe('McpSessions', () => {
       listing.onModuleDestroy();
       moving.server.close();
       elsewhere.server.close();
+    }
+  });
+
+  it('follows no redirect that takes the token to another host in the address', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(null, {
+          status: 307,
+          headers: { location: 'https://other.example/mcp?key=at%2D1' },
+        }),
+    );
+    const listing = new McpSessions(
+      allowingOutbound(['mcp.example', 'other.example']),
+      fetch,
+    );
+
+    try {
+      await expect(
+        listing.tools('https://mcp.example/mcp', {
+          ...injectingNothing,
+          connection: tokenFor('at-1', 'https://mcp.example'),
+        }),
+      ).rejects.toThrow(/other\.example with the token of the connection/);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      listing.onModuleDestroy();
     }
   });
 

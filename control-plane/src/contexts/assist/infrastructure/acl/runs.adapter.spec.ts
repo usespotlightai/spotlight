@@ -278,6 +278,20 @@ describe('queuing the run of an assist session', () => {
     expect(enqueued[0]?.spec.command.env).toHaveProperty('TRACEPARENT');
   });
 
+  it('orders the real values that the profile of the judge puts in the sandbox', async () => {
+    const { adapter, enqueued } = adapting({
+      harnesses: ['claude-code', 'codex'],
+    });
+    const sandboxEnv = [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }];
+
+    await adapter.enqueue({
+      ...ORDER,
+      runsOn: { ...JUDGE_ON_CODEX, profile: { ...CAREFUL, sandboxEnv } },
+    });
+
+    expect(enqueued[0]?.spec.sandboxEnv).toEqual(sandboxEnv);
+  });
+
   it('places a codex run judged by claude-code on any claude-code runner, not where the codex run ran', async () => {
     const { adapter, enqueued } = adapting({
       harnesses: ['claude-code', 'codex'],

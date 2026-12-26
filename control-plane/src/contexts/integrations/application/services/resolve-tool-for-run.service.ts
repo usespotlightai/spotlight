@@ -86,6 +86,7 @@ export class ResolveToolForRun {
       teamId,
       resolved.integration,
       requester,
+      resolved.tokenGoesTo,
     );
 
     if (found.kind === 'missing') {
@@ -131,6 +132,7 @@ export class ResolveToolForRun {
               run,
               injectedSecrets: resolved.injectedSecrets,
             },
+            resolved.integration,
             found.connection,
           ),
           null,

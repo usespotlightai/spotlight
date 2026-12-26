@@ -1,5 +1,6 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { DeleteIntegrationCommand } from '@integrations/application/commands/delete-integration.command';
+import type { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import { IntegrationDefinitionVersionConflictError } from '@integrations/domain/exceptions/integration-definition-version-conflict.error';
 import { IntegrationToolsInUseError } from '@integrations/domain/exceptions/integration-tools-in-use.error';
@@ -23,6 +24,7 @@ export class DeleteIntegrationHandler implements CommandHandlerPort<
     private readonly definitions: IntegrationDefinitionRepository,
     private readonly enabledTools: EnabledTools,
     private readonly transaction: TransactionPort,
+    private readonly destinations: AgreedDestinations,
   ) {}
 
   async execute(
@@ -49,16 +51,21 @@ export class DeleteIntegrationHandler implements CommandHandlerPort<
 
       existing.assertVersion(command.expectedVersion);
 
-      const enabled = await this.enabledTools.onTeam(existing.teamId);
+      await this.destinations.settleBeforeChangeOf(
+        existing.teamId,
+        existing.integration,
+      );
 
-      await this.transaction.inTransaction(() =>
-        this.definitions.save(
+      await this.transaction.inTransaction(async () => {
+        await this.enabledTools.lock(existing.teamId);
+
+        await this.definitions.save(
           existing.delete(
-            enabled,
+            await this.enabledTools.onTeam(existing.teamId),
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'deleted' };
     } catch (error) {

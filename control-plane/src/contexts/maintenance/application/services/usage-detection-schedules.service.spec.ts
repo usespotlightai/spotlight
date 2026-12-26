@@ -96,10 +96,13 @@ const scheduling = (
   lines: MaintainedLine[],
   linesDown = false,
   conflicts = { left: 0 },
+  {
+    schedules = new Schedules(),
+    unread = [],
+  }: { schedules?: Schedules; unread?: MaintainedLine[] } = {},
 ) => {
   const reported: unknown[] = [];
   const clock = { at: NOW };
-  const schedules = new Schedules();
   const looked: { lineId: string; scope: UsageDetectionScope }[] = [];
   const service = new UsageDetectionSchedules(
     schedules,
@@ -123,6 +126,12 @@ const scheduling = (
       line: async (lineId) =>
         lines.find((each) => each.id.equals(lineId)) ?? null,
     }),
+    {
+      among: async (lineIds) =>
+        lineIds.filter((lineId) =>
+          [...lines, ...unread].some((each) => each.id.equals(lineId)),
+        ),
+    },
     partial<RunTrailsPort>({
       recordedAttemptOf: async (runId, attempt) =>
         runId.value === 'run_task'
@@ -277,5 +286,29 @@ describe('when usage pattern detection looks at a line (DOP-6)', () => {
     await ticked(NOW);
 
     expect([...schedules.stored.keys()]).toEqual(['line_1']);
+  });
+
+  it('keeps the schedule of a line that one server can read and another cannot, and sweeps the line no more often', async () => {
+    const schedules = new Schedules();
+    const both = [lineOf('line_1'), lineOf('line_2')];
+    const reads = scheduling(both, false, undefined, { schedules });
+    const cannot = scheduling([lineOf('line_1')], false, undefined, {
+      schedules,
+      unread: [lineOf('line_2')],
+    });
+
+    await reads.ticked(NOW);
+    await reads.ticked(NOW);
+    const first = schedules.stored.get('line_2');
+
+    for (const minutes of [10, 20, 30]) {
+      await cannot.ticked(at(minutes * 60_000));
+      await reads.ticked(at(minutes * 60_000));
+    }
+
+    expect(first).toBeDefined();
+    expect(schedules.stored.get('line_2')).toBe(first);
+    expect(reads.looked).toHaveLength(2);
+    expect(cannot.looked).toEqual([]);
   });
 });

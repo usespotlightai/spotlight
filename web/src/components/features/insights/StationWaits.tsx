@@ -6,6 +6,7 @@ import { StationWaitsTable } from '@/components/features/insights/StationWaitsTa
 import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
+import { t } from '@/lib/i18n';
 import {
   formatDuration,
   type StationFlow,
@@ -36,7 +37,7 @@ const TipContent = ({
     <ChartTip
       placement={placement}
       note={{
-        title: `${row.label}, median`,
+        title: t('insights.stationWaits.medianWait', { label: row.label }),
         rows: WAIT_SERIES.map((wait): [string, string] => [
           wait.label,
           formatDuration(row[wait.key]),
@@ -65,7 +66,7 @@ export function StationWaits({
   return (
     <InsightsCard
       flat
-      title="Where tasks wait"
+      title={t('insights.stationWaits.title')}
       description={WAITS_NOTE}
       table={
         <StationWaitsTable
@@ -94,7 +95,7 @@ export function StationWaits({
           <div {...cursor.area}>
             <ResponsiveChart height={rows.length * WAIT_ROW_HEIGHT + 16}>
               <BarChart
-                title="Where tasks wait"
+                title={t('insights.stationWaits.title')}
                 data={rows}
                 layout="vertical"
                 barSize={12}

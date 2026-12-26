@@ -141,6 +141,10 @@ beforeAll(async () => {
     },
   });
 
+  // The migration ran when the payload was still a jsonb.
+  await db.execute(
+    sql`alter table ${schema.eventOutbox} alter column payload set data type jsonb`,
+  );
   await db.execute(sql.raw(MIGRATION));
 }, 60_000);
 

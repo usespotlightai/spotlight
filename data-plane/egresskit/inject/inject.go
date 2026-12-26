@@ -4,8 +4,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -80,13 +82,14 @@ func located(location, name string) (string, string) {
 type Injector struct {
 	mu     sync.RWMutex
 	byHost map[string][]*injected
+	denied []protocol.DeniedSecret
 	log    *slog.Logger
 }
 
 func From(
 	fetched protocol.EgressSecrets, harnessKeys []protocol.HarnessKey, hosts Hosts, opener Opener, log *slog.Logger,
 ) *Injector {
-	injector := &Injector{byHost: map[string][]*injected{}, log: log}
+	injector := &Injector{byHost: map[string][]*injected{}, denied: fetched.Denied, log: log}
 
 	for _, key := range harnessKeys {
 		host, header := allowlist.Normal(key.Host), http.CanonicalHeaderKey(key.Header)
@@ -202,6 +205,31 @@ func (w *Injector) Holds(host, secret string) bool {
 	return slices.ContainsFunc(w.byHost[allowlist.Normal(host)], func(each *injected) bool { return each.secret == secret })
 }
 
+// Denied is the secret that the control plane denied the run and that the request names with its stand-in.
+func (w *Injector) Denied(r *http.Request) (protocol.DeniedSecret, bool) {
+	sent := slices.Concat(slices.Collect(maps.Values(r.Header))...)
+	sent = append(sent, slices.Concat(slices.Collect(maps.Values(r.URL.Query()))...)...)
+
+	for _, denied := range w.denied {
+		if slices.ContainsFunc(sent, func(value string) bool {
+			return namesSecret(value, denied.Secret) || namesSecret(basicCredentials(value), denied.Secret)
+		}) {
+			return denied, true
+		}
+	}
+
+	return protocol.DeniedSecret{}, false
+}
+
+func namesSecret(text, secret string) bool {
+	for _, after := range strings.Split(text, protocol.StandInPrefix)[1:] {
+		if rest, ok := strings.CutPrefix(after, secret); ok && !continuesName.MatchString(rest) {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *Injector) Inject(host string, r *http.Request) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -271,6 +299,8 @@ func unescaped(raw string) string {
 	}
 	return raw
 }
+
+var continuesName = regexp.MustCompile(`^\w`)
 
 var standInMark = strings.TrimSuffix(protocol.StandInPrefix, ":")
 

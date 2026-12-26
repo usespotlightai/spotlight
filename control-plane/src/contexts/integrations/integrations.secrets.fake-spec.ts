@@ -12,6 +12,7 @@ import {
   SpotlightCredentials,
   SpotlightSigningSecrets,
 } from '@integrations/infrastructure/acl/spotlight-credentials.adapter';
+import { agreedAsStored } from '@integrations/integrations.tokens.fake-spec';
 import { injectedSecretsOf } from '@secrets/application/contracts/injected-secrets.fake-spec';
 import { VerifyingSecret } from '@secrets/application/contracts/verifying-secret.contract';
 import type {
@@ -21,6 +22,7 @@ import type {
   SpotlightRequest,
   VerifyingRequest,
 } from '@secrets/application/ports/secret-injection.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -204,4 +206,6 @@ export const callAuthFor = (
     partial<ConnectionRefresh>({
       afterUnauthorized: async () => null,
     }),
+    agreedAsStored,
+    partial<ClockPort>({ now: () => new Date() }),
   );

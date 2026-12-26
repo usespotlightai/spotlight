@@ -32,6 +32,7 @@ import {
 } from '@runs/domain/value-objects/warm-line.fake-spec';
 import { RunnersWarmSandboxKeeping } from '@runs/infrastructure/acl/runners-warm-sandboxes.adapter';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -251,6 +252,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     clock,
     logger,
     { of: async () => null, exists: async () => true },
+    entriesApart(() => clock.now()).apart,
   );
   const heartbeats = new HostHeartbeatHandler(
     {
@@ -308,6 +310,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
   const keeping = new WarmSandboxKeeping(
     {
       keepingWarmSandboxes: async () => [lineNow()],
+      askingForWarmSandboxes: async () => [],
       at: async () => null,
     },
     new RunnersWarmSandboxKeeping(

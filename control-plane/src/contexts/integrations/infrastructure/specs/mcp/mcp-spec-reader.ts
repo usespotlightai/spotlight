@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
 import type { CallAuth } from '@integrations/application/ports/integration-runtime.port';
 import type {
   SpecRead,
@@ -11,6 +12,7 @@ import { mcpReasonOf } from '@integrations/infrastructure/mcp/mcp-failures';
 import type { McpSessions } from '@integrations/infrastructure/mcp/mcp-sessions';
 import { refreshingOnce } from '@integrations/infrastructure/mcp/refreshing-once';
 import { mcpOperations } from '@integrations/infrastructure/specs/mcp/mcp-operations';
+import { notReadAs } from '@integrations/infrastructure/specs/operation-record';
 import { operationsRead } from '@integrations/infrastructure/specs/operations-read';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -63,7 +65,7 @@ export class McpSpecReader implements SpecReaderPort {
       const tools = await refreshingOnce(
         (token) =>
           this.sessions.tools(server, {
-            connection: token?.value ?? null,
+            connection: token,
             secrets: spec.injectedSecrets,
             credentials: callAuth.credentials,
           }),
@@ -76,6 +78,13 @@ export class McpSpecReader implements SpecReaderPort {
         ...operationsRead(mcpOperations(tools)),
       };
     } catch (error) {
+      if (error instanceof TokenHostNotAgreedError) {
+        return {
+          kind: 'host-not-agreed',
+          problem: notReadAs(error),
+        };
+      }
+
       return {
         kind: 'unread',
         problem: `could not be read: ${mcpReasonOf(error, server)}`,

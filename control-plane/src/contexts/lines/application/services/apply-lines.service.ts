@@ -1,5 +1,6 @@
 import type { TeamProfile } from '@identity/application/ports/team-directory.port';
 import type { StationDeletionGuardPort } from '@lines/application/ports/station-deletion-guard.port';
+import type { StationReferenceLocksPort } from '@lines/application/ports/station-reference-locks.port';
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import { LineAlreadyExistsError } from '@lines/domain/exceptions/line-already-exists.error';
 import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
@@ -22,6 +23,7 @@ export class ApplyLines {
   constructor(
     private readonly lines: LineRepository,
     private readonly guard: StationDeletionGuardPort,
+    private readonly references: StationReferenceLocksPort,
     private readonly ids: IdGeneratorPort,
   ) {}
 
@@ -30,6 +32,8 @@ export class ApplyLines {
     plan: LinePlan,
     by: ChangeActor,
   ): Promise<Line> {
+    await this.references.lock(team.id);
+
     const existing = await this.lines.ofTeam(team.id);
 
     if (keyTaken(existing, plan.key)) {
@@ -55,6 +59,7 @@ export class ApplyLines {
   }
 
   async reconcile(line: Line, plan: LinePlan, by: ChangeActor): Promise<Line> {
+    await this.references.lock(line.teamId);
     this.guardRoles(
       (await this.lines.ofTeam(line.teamId)).filter(
         (each) => !each.equals(line),

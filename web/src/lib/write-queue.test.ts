@@ -30,6 +30,7 @@ const browser = () => {
   const server = {
     online: true,
     refuses: new Set<string>(),
+    lacksFilesOf: new Set<string>(),
     revision: 0,
     answers: Promise.resolve(),
   };
@@ -84,6 +85,8 @@ const browser = () => {
         server.revision += 1;
         return server.revision;
       },
+      ready: async (each) => !server.lacksFilesOf.has(each.id),
+      waitsFor: (later, earlier) => later.taskId === earlier.taskId,
       unreachable: (error) => error === OFFLINE,
       refresh,
       answered: () => {},
@@ -149,6 +152,29 @@ describe('the queue of unconfirmed writes', () => {
     await vi.waitFor(() => expect(world.saved()).toEqual([]));
     expect(world.sent).toEqual(['a@0 again', 'b@1 again']);
     await vi.waitFor(() => expect(after.unconfirmed()).toEqual([]));
+  });
+
+  it('sends others ahead of a write that is not ready, but nothing for the same task', async () => {
+    world.server.lacksFilesOf.add('a');
+    const queue = world.tab();
+
+    expect(await queue.put(write('a', 't'), { mayWait: true })).toBe('kept');
+    expect(await queue.put(write('b', 't'), { mayWait: true })).toBe('kept');
+    expect(await queue.put(write('c', 'u'), { mayWait: true })).toBe(
+      'confirmed',
+    );
+    await expect(
+      queue.put(write('d', 't'), { mayWait: false }),
+    ).rejects.toThrow('An earlier change still waits for its files.');
+    expect(await queue.put(write('e', 'v'), { mayWait: false })).toBe(
+      'confirmed',
+    );
+    expect(world.sent).toEqual(['c@0', 'e@0']);
+    expect(idsOf(queue.kept())).toEqual(['a', 'b']);
+
+    world.server.lacksFilesOf.clear();
+    expect(await queue.flush()).toEqual([]);
+    expect(world.sent.slice(2)).toEqual(['a@0 again', 'b@3 again']);
   });
 
   it('shows restored writes before the server can be reached', async () => {

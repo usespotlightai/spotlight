@@ -28,6 +28,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -232,7 +233,7 @@ const quoted = (text: string): string => {
     return `“${said}”`;
   }
 
-  const cut = said.slice(0, MAX_REASON_CHARS);
+  const cut = startOf(said, MAX_REASON_CHARS);
   const space = cut.lastIndexOf(' ');
 
   return `“${(space > MAX_REASON_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…”`;

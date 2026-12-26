@@ -12,9 +12,8 @@ export interface OAuth2ClientRegistrationRepository {
     integration: IntegrationKey,
   ): Promise<OAuth2ClientRegistration | null>;
 
-  ofTeam(teamId: TeamId): Promise<readonly OAuth2ClientRegistration[]>;
-
   save(registration: OAuth2ClientRegistration): Promise<void>;
 
-  remove(registration: OAuth2ClientRegistration): Promise<void>;
+  // Also one whose client secret can no longer be decrypted.
+  removeOfTeam(teamId: TeamId): Promise<void>;
 }

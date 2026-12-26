@@ -9,6 +9,7 @@ import { KeyOverlay } from '@platform/storage/key-overlay';
 import type { S3Clients } from '@platform/storage/s3-clients';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
@@ -169,6 +170,24 @@ describe('S3AttachmentStore', () => {
       await expect(
         store.received(WORKSPACE, [AttachmentId.of('file_1')]),
       ).rejects.toThrow('was never uploaded');
+    });
+  });
+
+  describe('uploadedByAnother', () => {
+    const askedBy = async (keys: readonly string[], uploader: string) =>
+      bucketWith(keys).store.uploadedByAnother(
+        WORKSPACE,
+        AttachmentId.of('file_1'),
+        UserId.of(uploader),
+      );
+
+    it.each([[STORED], [PENDING]])('knows who uploaded %s', async (key) => {
+      await expect(askedBy([key], 'run_1')).resolves.toBe(false);
+      await expect(askedBy([key], 'bea')).resolves.toBe(true);
+    });
+
+    it('holds for nobody while nothing is there', async () => {
+      await expect(askedBy([], 'bea')).resolves.toBe(false);
     });
   });
 

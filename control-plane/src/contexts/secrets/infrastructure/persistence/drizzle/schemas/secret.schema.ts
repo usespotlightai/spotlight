@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import {
   DEFAULT_SECRET_SANDBOX,
   type SecretSandbox,
@@ -7,7 +7,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,

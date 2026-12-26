@@ -88,5 +88,5 @@ func (h overV2) Settle(ctx context.Context) (Work, bool) {
 func (h overV2) Current() Work { return workOf(h.Client.Current()) }
 
 func workOf(work acp.Work) Work {
-	return Work{Seen: work.Seen, Gone: work.Gone, Background: work.Background}
+	return Work{Seen: work.Seen, Gone: work.Gone, Busy: work.Busy, Background: work.Background}
 }

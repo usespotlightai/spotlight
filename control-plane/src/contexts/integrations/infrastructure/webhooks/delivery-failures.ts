@@ -28,7 +28,7 @@ export const deliveryFailureOf = (error: unknown): DeliveryFailure | null => {
     return null;
   }
 
-  if (error.kind === 'conflict') {
+  if (error.kind === 'conflict' || error.kind === 'unavailable') {
     return DeliveryFailure.transient(error.message);
   }
 

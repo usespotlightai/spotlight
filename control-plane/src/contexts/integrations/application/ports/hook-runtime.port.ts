@@ -1,5 +1,6 @@
 import type { HookCall } from '@integrations/application/ports/hook-calls.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
+import type { ConditionUnanswered } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import type { WrittenBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import type { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import type { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
@@ -101,6 +102,12 @@ export interface PlannedHookDefinition {
   readonly definition: Readonly<Record<string, unknown>> | null;
 }
 
+export type HookCondition =
+  | 'holds'
+  | 'does-not-hold'
+  // It had no answer because of its time, its size or what it cannot read: "took too long".
+  | ConditionUnanswered;
+
 export interface HookRuntimePort {
   listening(
     teamId: TeamId,
@@ -110,7 +117,7 @@ export interface HookRuntimePort {
 
   hook(hookId: HookDefinitionId): Promise<ListeningHook | null>;
 
-  whenHolds(hook: ListeningHook, instance: HookEventInstance): boolean;
+  condition(hook: ListeningHook, instance: HookEventInstance): HookCondition;
 
   written(
     hook: ListeningHook,

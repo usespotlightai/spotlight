@@ -9,6 +9,7 @@ import type { ContentHashPort } from '@runs/application/ports/content-hash.port'
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
+import type { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
@@ -166,6 +167,7 @@ const runsAt = (at: number) => {
         ranPast: async () => {},
       }),
       partial<HeldHarnessKeys>({ of: async () => [] }),
+      partial<EgressSecretFetches>({}),
     ),
   };
 };

@@ -5,5 +5,6 @@ export class GrantAttachmentUploadCommand {
     readonly name: string,
     readonly contentType: string,
     readonly size: number,
+    readonly id: string | null = null,
   ) {}
 }

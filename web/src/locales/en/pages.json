@@ -1,0 +1,276 @@
+{
+  "acceptInvite": {
+    "invalidDescription": "The invitation may be revoked, or the link may be incomplete. Please request a new one.",
+    "title": "{{invitedBy}} invited you to {{workspaceName}}",
+    "status": {
+      "accepted": "This invitation is already accepted.",
+      "revoked": "This invitation is revoked.",
+      "expired": "This invitation has expired. Please request a new one.",
+      "stopped": "This invitation no longer works. Ask an admin of the workspace to send a new one."
+    },
+    "loadErrorSubject": "The invitation",
+    "invalidTitle": "Invitation link doesn’t work"
+  },
+  "accountEmails": {
+    "addEmail": "Add email",
+    "empty": "No additional email addresses yet. Add any other email addresses you use across connected services.",
+    "title": "Emails",
+    "description": "Spotlight recognizes you by your sign-in email and any additional verified email addresses. This allows Spotlight to identify you across connected services, regardless of which verified address you use.",
+    "loading": "Loading your emails",
+    "signInEmail": "Sign-in email",
+    "additionalEmails": "Additional emails",
+    "loadErrorSubject": "Your emails"
+  },
+  "accountNotifications": {
+    "openMacosSettings": "Open macOS Settings",
+    "browserState": {
+      "unsupported": "This browser cannot show notifications.",
+      "blocked": "The browser blocks notifications from Spotlight. To turn them on, allow notifications for this site in the browser settings.",
+      "off": "Off.",
+      "onWhileOpen": "On. This browser shows new items while Spotlight is open. To turn them off, block notifications for this site in the browser settings.",
+      "on": "On. This browser shows new items, also when Spotlight is closed."
+    },
+    "title": "Notifications",
+    "description": "Spotlight tells you when a new item comes into your inbox. Each browser has its own setting.",
+    "loadErrorSubject": "Your notification settings",
+    "links": "Links",
+    "openInDesktopLabel": "Open links in the desktop app",
+    "openInDesktopDescription": "A Spotlight link opened in this browser goes to the Spotlight desktop app. The browser asks once before it opens the app.",
+    "thisApp": "This app",
+    "thisBrowser": "This browser",
+    "loading": "Loading your notification settings",
+    "newInboxItems": "New inbox items"
+  },
+  "addHost": {
+    "runners": "Runners",
+    "title": "Add a host",
+    "description": "Host: a machine that runs agents for this workspace. The host appears here when it connects."
+  },
+  "agentChat": {
+    "notFoundDescription": "This team has no chat at that address.",
+    "notFoundTitle": "Chat not found",
+    "openAgent": "Open the agent",
+    "loadErrorSubject": "The chat",
+    "repliesLoadErrorSubject": "The agent’s replies",
+    "partialLoadErrorSubject": "Some of the agent’s replies",
+    "title": "Chat"
+  },
+  "apiAccess": {
+    "createToken": "Create token",
+    "empty": "No workspace tokens. Create one to authenticate Terraform or a script.",
+    "title": "API access",
+    "description": "Workspace tokens let Terraform or a script act in this workspace. OIDC trusts let CI jobs get short-lived tokens without a stored key.",
+    "workspaceTokens": "Workspace tokens",
+    "loading": "Loading the tokens",
+    "loadErrorSubject": "Tokens"
+  },
+  "authorizeDevice": {
+    "enterCodeDescription": "Enter the code that {{command}} shows in your terminal.",
+    "logInDescription": "Log in to approve the code from your terminal or editor.",
+    "invalidDescription": "The code may have expired, or it may be incomplete. Please run {{command}} again.",
+    "enterAnotherCode": "Enter another code",
+    "approvedDescription": "You can close this tab and go back to your terminal or editor.",
+    "deniedDescription": "The Spotlight CLI is not logged in. You can close this tab.",
+    "approveDescription": "The CLI acts as {{email}} in every workspace you are a member of. Approve only a code that you started from your terminal or editor.",
+    "title": "Log in to the Spotlight CLI",
+    "tooManyAttempts": "Too many attempts",
+    "loadErrorSubject": "The code",
+    "invalidTitle": "Code doesn’t work",
+    "approvedTitle": "Spotlight CLI is logged in",
+    "deniedTitle": "Login denied",
+    "approveTitle": "Approve the Spotlight CLI?"
+  },
+  "createWorkspace": {
+    "loggedInAs": "Logged in as:",
+    "workspaceDescription": "A workspace is the shared space your company’s teams work in.",
+    "teamDescription": "A team has its own board, repository and integrations.",
+    "aboutDescription": "Your answers help us make Spotlight better.",
+    "workspaceName": "Workspace name",
+    "workspaceUrl": "Workspace URL",
+    "teamNameLabel": "Team name",
+    "back": "Back",
+    "logOutPending": "Logging out…",
+    "logOut": "Log out",
+    "create": "Create workspace",
+    "workspaceTitle": "Create workspace",
+    "teamTitle": "Name your first team",
+    "aboutTitle": "Tell us about you",
+    "teamNamePlaceholder": "Product",
+    "continue": "Continue",
+    "createPending": "Creating workspace…"
+  },
+  "customSettingsPage": {
+    "loadErrorSubject": "The {{label}} page",
+    "loading": "Loading the page",
+    "title": "Settings",
+    "loadErrorSubjectUnknown": "This page"
+  },
+  "defaultWorkspace": {
+    "loadErrorSubject": "Your workspaces"
+  },
+  "desktopSignIn": {
+    "invalidDescription": "The link is incomplete. Please log in from the Spotlight app again.",
+    "openingDescription": "Log in to GitHub. The Spotlight app then opens and logs in with the same account.",
+    "invalidTitle": "Link doesn’t work",
+    "openingTitle": "Opening GitHub…"
+  },
+  "desktopSignInFailed": {
+    "description": "The login code expired, or the browser logged in to another Spotlight. Please log in again.",
+    "title": "Login didn’t finish"
+  },
+  "gitHubInstalled": {
+    "requestedTitle": "Approval requested",
+    "requestedDescription": "A GitHub organisation owner must approve the App. Until then, Spotlight can’t read or write anything.",
+    "errorTitle": "Sorry, the GitHub App couldn’t connect",
+    "errorDescription": "Please try again in a few minutes, or reinstall it from the team’s integrations.",
+    "pending": "Connecting the App to your workspace…",
+    "backToIntegrations": "Back to the team’s integrations"
+  },
+  "inbox": {
+    "resizeList": "Resize the inbox list",
+    "title": "Inbox",
+    "listLabel": "Inbox list",
+    "open": "Open",
+    "running": "Running",
+    "following": "Following",
+    "resolved": "Resolved",
+    "resolvedItems": "Resolved items",
+    "itemLoadErrorSubject": "The message"
+  },
+  "inboxIndex": {
+    "chooseItem": "Choose an item in the list to open it.",
+    "loadErrorSubject": "The inbox"
+  },
+  "inboxItem": {
+    "inbox": "Inbox",
+    "loadErrorSubject": "The message"
+  },
+  "inboxNotice": {
+    "inbox": "Inbox",
+    "loadErrorSubject": "The notice"
+  },
+  "lineBoard": {
+    "notFoundDescription": "This team has no line at that address.",
+    "lineLoadErrorSubject": "The line",
+    "tasksLoadErrorSubject": "The tasks",
+    "notFoundTitle": "Line not found"
+  },
+  "login": {
+    "title": "Log in",
+    "description": "Welcome back. Log in to continue."
+  },
+  "pageNotFound": {
+    "description": "Spotlight has no page at that address.",
+    "openSpotlight": "Open Spotlight",
+    "title": "Page not found"
+  },
+  "publicChangeStack": {
+    "logIn": "Log in",
+    "notFound": "This change stack is not public, or it does not exist.",
+    "loadErrorSubject": "The change stack"
+  },
+  "run": {
+    "notFoundDescription": "This team has no run at that address.",
+    "loadErrorSubject": "The run",
+    "notFoundTitle": "Run not found",
+    "openRuns": "Open the runs"
+  },
+  "runChangeStack": {
+    "loadErrorSubject": "The change stack",
+    "backToRun": "Back to the run"
+  },
+  "runners": {
+    "title": "Runners",
+    "loadErrorSubject": "Runners"
+  },
+  "secrets": {
+    "title": "Secrets",
+    "loadErrorSubject": "Secrets",
+    "description": "Egress sends each secret to its hosts. A run sees a value only where the secret can enter sandboxes. Terraform defines the secrets.",
+    "loading": "Loading the secrets",
+    "empty": "No secrets. Define them in Terraform with <resource/>."
+  },
+  "station": {
+    "notFoundDescription": "This line has no station at that address.",
+    "loadErrorSubject": "The station",
+    "notFoundTitle": "Station not found"
+  },
+  "task": {
+    "notFoundDescription": "This team has no task at that address.",
+    "notFoundTitle": "Task not found"
+  },
+  "taskChangeStack": {
+    "title": "Change stack",
+    "loadErrorSubject": "The change stack",
+    "backToTask": "Back to the task"
+  },
+  "taskTrace": {
+    "emptyDescription": "The trace fills in after a station works this task.",
+    "openTask": "Open the task",
+    "task": "Task",
+    "title": "Trace",
+    "loadErrorSubject": "The trace",
+    "emptyTitle": "No runs yet"
+  },
+  "teamGeneral": {
+    "title": "General",
+    "description": "Team name, avatar and members.",
+    "loadErrorSubject": "The team’s settings",
+    "teamName": "Team name",
+    "loadingTeamName": "Loading the team name"
+  },
+  "teamIndex": {
+    "loadErrorSubject": "The lines",
+    "loading": "Loading the team"
+  },
+  "teamIntegrations": {
+    "title": "Integrations",
+    "loadErrorSubject": "Integrations",
+    "description": "The services this team works with, and the accounts agents use in each.",
+    "loading": "Loading the integrations"
+  },
+  "teamSkills": {
+    "title": "Skills",
+    "loadErrorSubject": "Skills",
+    "description": "Skill: reusable instructions and context for agents. Any station can reference one.",
+    "loading": "Loading the skills",
+    "empty": "No skills. Define them in Terraform with <resource/>."
+  },
+  "verifyEmail": {
+    "openSpotlight": "Open Spotlight",
+    "signInDescription": "Please sign in to Spotlight to verify this email.",
+    "pendingDescription": "This takes a moment.",
+    "successDescription": "Spotlight can now recognize you by {{email}}.",
+    "signInTitle": "Verify your email",
+    "errorTitle": "Email not verified",
+    "errorDescription": "Sorry, the email couldn’t be verified.",
+    "pendingTitle": "Verifying your email…",
+    "successTitle": "Email verified"
+  },
+  "workspace": {
+    "notFoundTitle": "Workspace not found",
+    "createWorkspace": "Create a workspace",
+    "loadErrorSubject": "The workspace",
+    "notFoundDescription": "No workspace exists at {{address}}, or you’re not a member of it."
+  },
+  "workspaceGeneral": {
+    "title": "General",
+    "description": "Workspace name, avatar and address.",
+    "loadErrorSubject": "The workspace’s settings",
+    "workspaceName": "Workspace name",
+    "loadingWorkspaceName": "Loading the workspace name",
+    "avatar": "Avatar",
+    "address": "Address"
+  },
+  "workspaceMembers": {
+    "invitePeople": "Invite people",
+    "title": "Members",
+    "description": "Everyone in this workspace, their role and their teams.",
+    "loadErrorSubject": "The workspace’s members"
+  },
+  "workspacePageNotFound": {
+    "description": "Spotlight has no page at that address.",
+    "title": "Page not found",
+    "openInbox": "Open the inbox"
+  }
+}

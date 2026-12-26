@@ -3,6 +3,7 @@ import { WriteTerraformStateCommand } from '@configuration/application/commands/
 import type { TerraformStateBodiesPort } from '@configuration/application/ports/terraform-state-bodies.port';
 import type { TerraformStates } from '@configuration/application/services/terraform-states.service';
 import { TerraformState } from '@configuration/domain/aggregates/terraform-state.aggregate';
+import { TerraformStateVersionConflictError } from '@configuration/domain/exceptions/terraform-state-version-conflict.error';
 import type { TerraformStateRepository } from '@configuration/domain/repositories/terraform-state.repository';
 import { PrincipalRef } from '@configuration/domain/value-objects/principal-ref.vo';
 import { StateName } from '@configuration/domain/value-objects/state-name.vo';
@@ -92,15 +93,17 @@ const command = new WriteTerraformStateCommand(
 );
 
 describe('WriteTerraformStateHandler', () => {
-  it('removes the body it stored when the save fails', async () => {
+  it('removes the body it stored when another write was saved first', async () => {
     const { handler, bodies } = writing({
       latest: 1,
       save: async () => {
-        throw new Error('database down');
+        throw new TerraformStateVersionConflictError('default');
       },
     });
 
-    await expect(handler.execute(command)).rejects.toThrow('database down');
+    await expect(handler.execute(command)).rejects.toThrow(
+      'changed while this request ran',
+    );
     expect(bodies.remove).toHaveBeenCalledWith([
       {
         workspaceId: WORKSPACE,
@@ -108,6 +111,39 @@ describe('WriteTerraformStateHandler', () => {
         versionId: StateVersionId.of('id_1'),
       },
     ]);
+  });
+
+  it('writes over the state that another request saved meanwhile', async () => {
+    let saves = 0;
+    const { handler, states, bodies } = writing({
+      latest: 1,
+      save: async () => {
+        saves += 1;
+
+        if (saves === 1) {
+          throw new TerraformStateVersionConflictError('default');
+        }
+      },
+    });
+
+    expect(await handler.execute(command)).toEqual({ outcome: 'done' });
+    expect(states.save).toHaveBeenCalledTimes(2);
+    expect(bodies.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the body when the save breaks off, as the version may be saved', async () => {
+    const { handler, bodies } = writing({
+      latest: 1,
+      save: async () => {
+        throw new Error('Connection terminated unexpectedly');
+      },
+    });
+
+    await expect(handler.execute(command)).rejects.toThrow(
+      'Connection terminated unexpectedly',
+    );
+    expect(bodies.put).toHaveBeenCalledTimes(1);
+    expect(bodies.remove).not.toHaveBeenCalled();
   });
 
   it('stores the body under the new version, then saves the state', async () => {

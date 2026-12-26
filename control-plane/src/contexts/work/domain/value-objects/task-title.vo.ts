@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { InvalidTaskTitleError } from '@work/domain/exceptions/invalid-task-title.error';
 
 const MAX_LENGTH = 200;
@@ -27,7 +28,7 @@ export class TaskTitle {
       throw new InvalidTaskTitleError('must not be empty');
     }
 
-    return new TaskTitle(trimmed.slice(0, MAX_LENGTH).trimEnd());
+    return new TaskTitle(startOf(trimmed, MAX_LENGTH).trimEnd());
   }
 
   equals(other: TaskTitle): boolean {

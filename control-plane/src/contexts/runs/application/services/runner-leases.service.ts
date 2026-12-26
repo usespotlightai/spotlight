@@ -15,7 +15,7 @@ export class RunnerLeases {
 
   // The time the run ended, from its event, so that a late delivery does not move the end of its runner.
   runEnded(runId: RunId, at: Date): Promise<void> {
-    return this.runners.workEnded({ kind: 'run', id: runId.value }, at);
+    return this.runners.workEnded({ kind: 'run', id: runId.value }, at, null);
   }
 
   reservationDropped(runnerId: string): Promise<void> {

@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { t } from '@/lib/i18n';
 import {
   describeOutcomes,
   type InviteOutcome,
@@ -25,7 +26,7 @@ export function InviteOutcomes({ outcomes }: InviteOutcomesProps) {
 
       <div role="status">
         <ul
-          aria-label="What happened to each address"
+          aria-label={t('members.inviteOutcomes.listLabel')}
           className="flex flex-col"
         >
           {outcomes.map((each) => (
@@ -52,7 +53,9 @@ export function InviteOutcomes({ outcomes }: InviteOutcomesProps) {
       </div>
 
       <DialogFooter>
-        <DialogClose render={<Button autoFocus />}>Done</DialogClose>
+        <DialogClose render={<Button autoFocus />}>
+          {t('members.inviteOutcomes.done')}
+        </DialogClose>
       </DialogFooter>
     </>
   );

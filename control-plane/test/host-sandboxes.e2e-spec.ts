@@ -79,6 +79,7 @@ beforeAll(async () => {
   db = database.db;
   reader = new DrizzleRunnerReader(db, partial<ClockPort>({ now: () => NOW }), {
     platformEgressSet: false,
+    platformPoolSet: false,
   });
   runners = new DrizzleRunnerRepository(new DrizzleContext(db), {
     dispatch: async () => {},

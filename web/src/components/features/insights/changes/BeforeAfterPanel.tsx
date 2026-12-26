@@ -5,6 +5,7 @@ import { type PaneConfig, SidePane } from '@/components/shared/SidePane';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PANEL_SLOT } from '@/lib/before-after-panel';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   formatStation,
   type InsightsPeriod,
@@ -18,7 +19,7 @@ const BEFORE_AFTER_PANE: PaneConfig = {
   min: 320,
   max: 720,
   initial: 420,
-  label: 'Resize the change',
+  label: t('insights.beforeAfterPanel.resize'),
 };
 
 type BeforeAfterPanelProps = {
@@ -43,20 +44,24 @@ export function BeforeAfterPanel({
   return (
     <SidePane pane={BEFORE_AFTER_PANE} open={open}>
       <aside
-        aria-label="Impact of the change"
+        aria-label={t('insights.beforeAfterPanel.label')}
         data-slot={PANEL_SLOT}
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex items-start gap-2 px-4 py-2">
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-foreground text-sm">
-              Impact at {formatStation(names, change.stationId)}
+              {t('insights.beforeAfterPanel.title', {
+                station: formatStation(names, change.stationId),
+              })}
             </p>
             <p className="truncate text-muted-foreground text-xs">
               {[
                 names.get(change.stationId)?.lineName,
                 nonEmpty(change.firstRunAt) &&
-                  `first run ${formatDay(change.firstRunAt.slice(0, 10))}`,
+                  t('insights.beforeAfterPanel.firstRun', {
+                    day: formatDay(change.firstRunAt.slice(0, 10)),
+                  }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -65,7 +70,7 @@ export function BeforeAfterPanel({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close the change"
+            aria-label={t('insights.beforeAfterPanel.close')}
             className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3.5" aria-hidden />

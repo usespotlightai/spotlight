@@ -16,7 +16,7 @@ export function TerraformResourceLink({
       rel="noopener noreferrer"
       className="underline underline-offset-2 hover:text-foreground"
     >
-      spotlight_{resource}
+      {`spotlight_${resource}`}
     </a>
   );
 }

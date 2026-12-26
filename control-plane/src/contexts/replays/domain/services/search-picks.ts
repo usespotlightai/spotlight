@@ -1,8 +1,12 @@
-import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import {
+  type GainSignificance,
+  MIN_PAIRED_TASKS,
+} from '@replays/domain/services/gain-estimate';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { overfitOf } from '@replays/domain/services/overfit';
 import {
   isCheaperAtParity,
+  isSuccess,
   rankedOf,
 } from '@replays/domain/services/search-ranking';
 import { exceedsRegressionLimit } from '@replays/domain/services/search-regressions';
@@ -68,9 +72,15 @@ export const routedPickOf = (
     ? { ...pick, forCanary: true, controlUntold: true }
     : pick;
 
+// It did as well as the live config, but too few of its tasks have a price on both sides to tell whether it costs less.
+const lacksCost = (
+  candidate: Scored,
+  significance: GainSignificance | null,
+): boolean =>
+  isSuccess(significance, false) && candidate.costAgainstSeed === null;
+
 const declineOf = (
   candidate: Scored,
-  seed: Scored,
   objective: SearchObjective,
   threshold: ReplayThreshold | null,
   constraints: PickConstraints,
@@ -80,11 +90,13 @@ const declineOf = (
   }
   if (
     objective === 'cost' &&
-    !isCheaperAtParity(
-      candidate.heldOutSignificance,
-      candidate.costPerRun,
-      seed.costPerRun,
-    )
+    lacksCost(candidate, candidate.heldOutSignificance)
+  ) {
+    return 'cost-unmeasured';
+  }
+  if (
+    objective === 'cost' &&
+    !isCheaperAtParity(candidate.heldOutSignificance, candidate.costAgainstSeed)
   ) {
     return 'not-cheaper';
   }
@@ -116,6 +128,7 @@ const UNMEASURED: readonly SearchPickDecline[] = [
   'no-candidate',
   'no-held-out-gain',
   'not-cheaper',
+  'cost-unmeasured',
   'likely-overfit',
   'control-underpowered',
 ];
@@ -167,12 +180,18 @@ export const autoPickOf = (
   const top = firstOf(ranked) ?? firstOf(heldOut);
 
   if (top === undefined) {
-    return declinedFor(scores, 'no-candidate');
+    // No candidate is held out without a known lower cost, so an unknown cost must not read as no better.
+    const unmeasured =
+      objective === 'cost' &&
+      scores.candidates.some(
+        (each) => each.finished && lacksCost(each, each.searchedSignificance),
+      );
+
+    return declinedFor(scores, unmeasured ? 'cost-unmeasured' : 'no-candidate');
   }
 
   const passing = ranked.filter(
-    (each) =>
-      declineOf(each, scores.seed, objective, threshold, constraints) === null,
+    (each) => declineOf(each, objective, threshold, constraints) === null,
   );
   const fresh = passing.find(
     (each) =>
@@ -193,8 +212,7 @@ export const autoPickOf = (
     ? { outcome: 'declined', reason: 'rejected-before' }
     : declinedFor(
         scores,
-        declineOf(top, scores.seed, objective, threshold, constraints) ??
-          'no-candidate',
+        declineOf(top, objective, threshold, constraints) ?? 'no-candidate',
         { candidateId: top.candidateId, rejected: constraints.rejected },
       );
 };

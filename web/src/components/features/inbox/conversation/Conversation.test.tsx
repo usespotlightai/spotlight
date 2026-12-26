@@ -311,6 +311,7 @@ describe('Conversation', () => {
             personId: 'user_1',
             personName: 'Ola',
             met: false,
+            newHost: null,
           },
         },
         { ...note(1, AT), kind: 'answered', voice: 'person' },

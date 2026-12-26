@@ -14,20 +14,31 @@ export class MemoryPath {
   private constructor(readonly value: string) {}
 
   static of(raw: string): MemoryPath {
-    const parts = raw
-      .trim()
+    const path = MemoryPath.parsed(raw);
+
+    if (!path) {
+      throw new InvalidMemoryError('path must name a file or a folder');
+    }
+
+    return path;
+  }
+
+  /** Null for a path that names nothing, as " " or " ./": the whole repository. */
+  static parsed(raw: string): MemoryPath | null {
+    const value = raw
       .replaceAll('\\', '/')
       .split('/')
-      .filter((each) => each !== '' && each !== '.');
-    const value = parts.join('/');
+      .filter((each) => !['', '.'].includes(each.trim()))
+      .join('/')
+      .trim();
 
-    if (!value || value.length > MAX_PATH || parts.includes('..')) {
+    if (value.length > MAX_PATH || value.split('/').includes('..')) {
       throw new InvalidMemoryError(
         `path must be at most ${MAX_PATH} characters`,
       );
     }
 
-    return new MemoryPath(value);
+    return value ? new MemoryPath(value) : null;
   }
 
   covers(other: MemoryPath): boolean {

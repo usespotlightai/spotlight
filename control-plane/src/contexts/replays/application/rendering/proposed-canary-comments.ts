@@ -8,7 +8,8 @@ const WHY: Readonly<Record<CanaryRefusal['reason'], string>> = {
   'judging-held': 'judging is held',
   'canary-off': 'the line no longer runs canaries',
   'live-changed': 'the station’s live config changed since the search',
-  'station-has-canary': 'another canary already runs at this station',
+  'station-has-canary':
+    'this station already tries another config on a share of its tasks, and is free again when that ends',
   'candidate-gone': 'the proposed config is gone',
   'no-ceiling': 'the station has no spending ceiling for a canary',
   'canary-month-spent': 'the line’s canary month has no room left for it',

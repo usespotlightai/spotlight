@@ -37,7 +37,7 @@ const unquoted = (raw: string): string => {
 };
 
 const sided = (raw: string): string | null => {
-  const path = unquoted(raw.replace(/\t.*$/, ''));
+  const path = unquoted(raw.split('\t', 1)[0]);
 
   if (path === '/dev/null') {
     return null;

@@ -7,6 +7,7 @@ import type { LinesPort } from '@lines/application/ports/lines.port';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TeamAddress } from '@shared-kernel/domain/value-objects/team-address.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -57,6 +58,29 @@ describe('LinesWarmLines', () => {
       { kind: 'store', store: 'pando-eu' },
     ]);
     expect(asked).toEqual(['ws_1']);
+  });
+
+  it('names the lines that are there and ask for warm sandboxes', async () => {
+    const asking = LineId.of('line_1');
+    const askingNoMore = LineId.of('line_2');
+    const adapter = new LinesWarmLines(
+      partial<LinesPort>({
+        stored: async () => [
+          { id: asking, warmSandboxes: 1 },
+          { id: askingNoMore, warmSandboxes: 0 },
+        ],
+      }),
+      partial<WorkingCopyStoresPort>({}),
+      partial<TeamDirectoryPort>({}),
+    );
+
+    await expect(
+      adapter.askingForWarmSandboxes([
+        asking,
+        askingNoMore,
+        LineId.of('line_gone'),
+      ]),
+    ).resolves.toEqual([asking]);
   });
 
   describe('a line at an address', () => {

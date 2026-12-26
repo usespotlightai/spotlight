@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { type ProposalWaits, useProposalWait } from '@/hooks/useProposalWaits';
 import type { Proposal } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { observedOf } from '@/lib/proposal-wait-machine';
 import { taskPath } from '@/lib/task';
@@ -52,8 +53,8 @@ export function useProposalOutcome(
     if (outcome === 'failed') {
       toast.add({
         type: 'error',
-        title: 'Sorry, the task was not created',
-        description: 'The station is not on the line. Please try again.',
+        title: t('common.useProposalOutcome.createError'),
+        description: t('common.useProposalOutcome.stationNotOnLine'),
       });
     }
 
@@ -69,11 +70,11 @@ export function useProposalOutcome(
 
     toast.add({
       type: 'success',
-      title: 'Task created',
+      title: t('common.useProposalOutcome.taskCreated'),
       description: proposal.title,
       timeout: 10_000,
       actionProps: {
-        children: 'Open task',
+        children: t('common.useProposalOutcome.openTask'),
         onClick: () => void navigate(to, { state: { trail } }),
       },
     });

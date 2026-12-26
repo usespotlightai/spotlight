@@ -36,7 +36,6 @@ import { EgressReference } from '@runners/domain/value-objects/egress-reference.
 import { EgressTraffic } from '@runners/domain/value-objects/egress-traffic.vo';
 import { EgressUrl } from '@runners/domain/value-objects/egress-url.vo';
 import { EncryptedProvisionSecret } from '@runners/domain/value-objects/encrypted-provision-secret.vo';
-import { FullPoolHold } from '@runners/domain/value-objects/full-pool-hold.vo';
 import { HarnessVersion } from '@runners/domain/value-objects/harness-version.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostImage } from '@runners/domain/value-objects/host-image.vo';
@@ -55,6 +54,7 @@ import {
 } from '@runners/domain/value-objects/pool-access.vo';
 import { PoolKey } from '@runners/domain/value-objects/pool-key.vo';
 import { PoolOccupancy } from '@runners/domain/value-objects/pool-occupancy.vo';
+import { ProvisionHold } from '@runners/domain/value-objects/provision-hold.vo';
 import { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
 import { RotationVersion } from '@runners/domain/value-objects/rotation-version.vo';
 import { RunnerLabels } from '@runners/domain/value-objects/runner-labels.vo';
@@ -82,7 +82,7 @@ export const RUNNERS_PAYLOAD_TYPES = [
   EgressTraffic,
   EgressUrl,
   EncryptedProvisionSecret,
-  FullPoolHold,
+  ProvisionHold,
   HarnessVersion,
   HostId,
   HostImage,

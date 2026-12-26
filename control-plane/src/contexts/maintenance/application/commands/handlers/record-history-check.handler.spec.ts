@@ -19,7 +19,11 @@ const COMMAND = new RecordHistoryCheckCommand('run_1', 'runner_1', 'npm test', [
   },
 ]);
 
-const handlerWith = (conflicts: number, replayedAsOf: Date | null = null) => {
+const handlerWith = (
+  conflicts: number,
+  replayedAsOf: Date | null = null,
+  gone = false,
+) => {
   const read = aFiledPattern('pattern_1', AT);
   const latest = aFiledPattern('pattern_1', AT);
   const saved: Pattern[] = [];
@@ -29,7 +33,7 @@ const handlerWith = (conflicts: number, replayedAsOf: Date | null = null) => {
       held: async () => ({ pattern: read, setups: new Map(), replayedAsOf }),
     }),
     partial<PatternRepository>({
-      find: async () => latest,
+      find: async () => (gone ? null : latest),
       save: async (pattern) => {
         if (refused < conflicts) {
           refused += 1;
@@ -53,6 +57,7 @@ describe('recording a history check', () => {
     });
     expect(saved).toHaveLength(1);
     expect(saved[0]?.historyCheck?.command).toBe('npm test');
+    expect(saved[0]?.historyCheck?.at).toEqual(AT);
   });
 
   it('tallies a replay’s check without recording it on the pattern', async () => {
@@ -101,6 +106,16 @@ describe('recording a history check', () => {
         fixedIn: saved[0]?.fixedIn,
       }),
     );
+  });
+
+  it('refuses it when the pattern was deleted meanwhile', async () => {
+    const { handler, saved } = handlerWith(1, null, true);
+
+    await expect(handler.execute(COMMAND)).rejects.toMatchObject({
+      name: 'TranslatedDomainError',
+      message: 'No pattern pattern_1 on this team.',
+    });
+    expect(saved).toEqual([]);
   });
 
   it('gives up after a few conflicts in a row', async () => {

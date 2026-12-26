@@ -1,5 +1,6 @@
 import type { RunNotesResponseDto } from '@/lib/api';
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import {
   type ConversationItem,
   type Note,
@@ -24,6 +25,7 @@ export type OutgoingMessage = {
   readonly runId: string;
   // The run whose page shows the conversation, when that is an earlier run.
   readonly shownRunId?: string;
+  readonly taskId?: string;
   readonly body: string;
   readonly attachments: string[];
   readonly files: Attachment[];
@@ -253,7 +255,7 @@ export const runThreadText = (
             .join('\n\n'),
     notes: conversation?.notes ?? [],
     ran,
-    agent: run.station?.name ?? 'The agent',
+    agent: run.station?.name ?? t('runs.runNotes.unnamedAgent'),
   });
 
 export const stayedQuiet = (

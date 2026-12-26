@@ -11,6 +11,7 @@ import type { MarkKind } from '@integrations/domain/value-objects/mark-kind.vo';
 import { OfferedTools } from '@integrations/domain/value-objects/offered-tools.vo';
 import type { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import type { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import {
   type Compiled,
@@ -39,6 +40,7 @@ interface ReadIntegration {
   readonly logo: string | null;
   readonly requiresConnection: boolean;
   readonly ownClient: string | null;
+  readonly tokenGoesTo: TokenDestinations;
   readonly actsAs: ActsAsKind;
   readonly credentials: readonly SecretName[];
   readonly spec: ReadSpec | null;
@@ -95,6 +97,7 @@ export class IntegrationReader implements ToolDeclarationsPort {
             name: integration.name,
             logo: integration.logo?.value ?? null,
             requiresConnection: integration.requiresConnection,
+            tokenGoesTo: integration.tokenGoesTo,
             ownClient:
               oauth2 && oauth2.discoverAt === null
                 ? (oauth2.client?.id ?? null)

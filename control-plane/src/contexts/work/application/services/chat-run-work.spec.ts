@@ -135,6 +135,7 @@ describe('the work of a chat run', () => {
         integrationName: 'Linear',
         personId: 'user_1',
         because: 'not-connected',
+        host: null,
       }),
     ).toEqual({
       kind: 'denied',

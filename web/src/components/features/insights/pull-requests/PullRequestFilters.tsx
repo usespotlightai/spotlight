@@ -5,6 +5,7 @@ import { FilterRow } from '@/components/shared/filter/FilterRow';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { Tag } from '@/components/shared/Tag';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   formatAuthor,
   formatPullRequestFilterValue,
@@ -16,6 +17,7 @@ import {
   type PullRequestFilter,
   type PullRequestFilterKey,
   pullRequestFilterLabel,
+  pullRequestFilterName,
   pullRequestsNarrowedBy,
 } from '@/lib/insights-pull-requests';
 import { nonEmpty } from '@/lib/non-empty';
@@ -66,7 +68,9 @@ export function PullRequestFilters({
             : formatPullRequestFilterValue(key, filter[key] ?? '')}
           <button
             type="button"
-            aria-label={`Stop narrowing by ${pullRequestFilterLabel(key).toLowerCase()}`}
+            aria-label={t('insights.pullRequestFilters.removeFilter', {
+              filter: pullRequestFilterName(key),
+            })}
             onClick={() => change(key, null)}
             className="-mr-1 rounded-full p-0.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           >
@@ -76,7 +80,7 @@ export function PullRequestFilters({
       ))}
 
       <FilterMenu
-        label="Filter the pull requests"
+        label={t('insights.pullRequestFilters.label')}
         compact
         applied={picked.length}
         onClear={() =>
@@ -88,59 +92,62 @@ export function PullRequestFilters({
         }
       >
         {oneRepository && (
-          <FilterRow compact label="Repository">
+          <FilterRow
+            compact
+            label={t('insights.pullRequestFilters.repository')}
+          >
             <ChoiceSelect
               compact
-              label="Repository"
+              label={t('insights.pullRequestFilters.repository')}
               choices={repositories.map((repository) => ({
                 value: repository,
                 label: repository,
               }))}
               value={filter.repository ?? null}
-              placeholder="Every repository"
+              placeholder={t('insights.pullRequestFilters.everyRepository')}
               className={CONTROL}
               onChange={(repository) => change('repository', repository)}
             />
           </FilterRow>
         )}
-        <FilterRow compact label="Written by">
+        <FilterRow compact label={t('insights.pullRequestFilters.author')}>
           <ChoiceSelect
             compact
-            label="Written by"
+            label={t('insights.pullRequestFilters.author')}
             choices={PULL_REQUEST_AUTHORS.map((author) => ({
               value: author,
               label: formatAuthor(author),
             }))}
             value={filter.author ?? null}
-            placeholder="Anyone"
+            placeholder={t('insights.pullRequestFilters.anyAuthor')}
             className={CONTROL}
             onChange={(author) => change('author', author)}
           />
         </FilterRow>
-        <FilterRow compact label="Type">
+        <FilterRow compact label={t('insights.pullRequestFilters.type')}>
           <ChoiceSelect
             compact
-            label="Type"
+            label={t('insights.pullRequestFilters.type')}
             choices={PULL_REQUEST_TYPES.map((type) => ({
               value: type,
               label: formatType(type),
             }))}
             value={filter.type ?? null}
-            placeholder="Every type"
+            placeholder={t('insights.pullRequestFilters.everyType')}
             className={CONTROL}
             onChange={(type) => change('type', type)}
           />
         </FilterRow>
-        <FilterRow compact label="State">
+        <FilterRow compact label={t('insights.pullRequestFilters.state')}>
           <ChoiceSelect
             compact
-            label="State"
+            label={t('insights.pullRequestFilters.state')}
             choices={PULL_REQUEST_STATES.map((state) => ({
               value: state,
               label: formatState(state),
             }))}
             value={filter.state ?? null}
-            placeholder="Every state"
+            placeholder={t('insights.pullRequestFilters.everyState')}
             className={CONTROL}
             onChange={(state) => change('state', state)}
           />

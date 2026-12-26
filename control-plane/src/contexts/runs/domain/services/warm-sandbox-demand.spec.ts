@@ -31,7 +31,14 @@ const demandOf = (
   lines: readonly WarmLine[],
   kept: readonly KeptWarmSandbox[] = [],
   lostRecently: readonly LostWarmSandbox[] = [],
-) => WarmSandboxDemands.of({ lines, kept, lostRecently });
+  unread: readonly WarmLine[] = [],
+) =>
+  WarmSandboxDemands.of({
+    lines,
+    unread: unread.map((each) => each.id),
+    kept,
+    lostRecently,
+  });
 
 describe('WarmSandboxDemands', () => {
   it('requests the warm sandboxes a line is missing, with the line’s current fingerprint', () => {
@@ -110,6 +117,20 @@ describe('WarmSandboxDemands', () => {
     expect(
       demandOf([none], [keptOf('sandbox_1', none), keptOf('sandbox_2', gone)]),
     ).toEqual({ requested: [], retired: ['sandbox_1', 'sandbox_2'] });
+  });
+
+  it('leaves the warm sandboxes of a line that could not be read as they are', () => {
+    const read = warmLineOf({ id: 'line_1' });
+    const unread = warmLineOf({ id: 'line_2' });
+
+    expect(
+      demandOf(
+        [read],
+        [keptOf('sandbox_1', read), keptOf('sandbox_2', unread)],
+        [],
+        [unread],
+      ),
+    ).toEqual({ requested: [], retired: [] });
   });
 
   it('requests none for a line that lost a warm sandbox of its setup unadopted within the back-off', () => {

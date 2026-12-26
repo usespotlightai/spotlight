@@ -19,7 +19,7 @@ describe('a message that was not sent', () => {
   it('offers its words, and names the files to attach again', () => {
     tellUnsent(
       'ada',
-      { body: 'See this', files: [{ name: 'a.png' }] },
+      { body: 'See this', files: [{ id: 'file_1', name: 'a.png' }] },
       refused,
     );
 
@@ -32,7 +32,11 @@ describe('a message that was not sent', () => {
   });
 
   it('offers nothing to copy when it had only files', () => {
-    tellUnsent('ada', { body: ' ', files: [{ name: 'a.png' }] }, refused);
+    tellUnsent(
+      'ada',
+      { body: ' ', files: [{ id: 'file_1', name: 'a.png' }] },
+      refused,
+    );
 
     expect(added).toHaveBeenCalledOnce();
     expect(added.mock.calls[0]?.[0]).not.toHaveProperty('actionProps');

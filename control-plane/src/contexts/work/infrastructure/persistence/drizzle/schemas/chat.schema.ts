@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { CHAT_MESSAGE_KINDS } from '@work/domain/entities/chat-message.entity';
 import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import { sql } from 'drizzle-orm';
@@ -8,7 +8,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

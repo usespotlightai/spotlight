@@ -579,6 +579,7 @@ describe('Workspace', () => {
       ];
       fixtures.sections = [
         {
+          section: 'Lines',
           heading: 'Lines',
           targets: [
             {

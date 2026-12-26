@@ -33,7 +33,7 @@ export class ConnectionRefreshWorker implements OnModuleDestroy {
 
   private async refresh(): Promise<void> {
     try {
-      await this.connections.refresh();
+      await this.connections.refresh(() => this.#stopped);
     } catch (error) {
       this.logger.error({ err: error }, 'Refreshing connections');
     }

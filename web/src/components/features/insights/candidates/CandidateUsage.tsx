@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { UsageRow } from '@/lib/run-usage';
 
 type CandidateUsageProps = {
@@ -6,7 +7,11 @@ type CandidateUsageProps = {
   rows: readonly UsageRow[];
 };
 
-const HEADINGS = ['Candidate', 'Live', 'Change'] as const;
+const HEADINGS = [
+  t('insights.candidateUsage.candidate'),
+  t('insights.candidateUsage.live'),
+  t('insights.candidateUsage.change'),
+] as const;
 
 export function CandidateUsage({ title, notes, rows }: CandidateUsageProps) {
   return (

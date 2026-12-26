@@ -2,6 +2,7 @@ import { RunMemories } from '@/components/features/runs/memories/RunMemories';
 import { CopyIcon } from '@/components/shared/CopyIcon';
 import { IconAction } from '@/components/shared/IconAction';
 import { useCopied } from '@/hooks/useCopied';
+import { t } from '@/lib/i18n';
 import { since } from '@/lib/since';
 
 type RunActionsProps = {
@@ -24,11 +25,15 @@ export function RunActions({
   return (
     <div
       role="toolbar"
-      aria-label="Run actions"
+      aria-label={t('runs.runActions.label')}
       className="-ml-1 flex items-center gap-0.5"
     >
       <IconAction
-        label={copied ? 'Copied' : 'Copy the conversation'}
+        label={
+          copied
+            ? t('common.action.copied')
+            : t('runs.runActions.copyConversation')
+        }
         onClick={() => void copy(thread)}
       >
         <CopyIcon copied={copied} />

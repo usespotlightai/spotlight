@@ -1,5 +1,6 @@
 import type { WorkspaceTokenResourceResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 
 export type WorkspaceToken = WorkspaceTokenResourceResponseDto;
 
@@ -25,32 +26,36 @@ type ScopeOption<T extends TokenScope> = {
 export const TOKEN_LEVELS: readonly ScopeOption<TokenLevel>[] = [
   {
     id: 'read',
-    label: 'Read',
-    description: 'Reads the workspace’s configuration.',
+    label: t('tokens.token.level.read'),
+    description: t('tokens.token.levelDescription.read'),
   },
   {
     id: 'plan',
-    label: 'Plan',
-    description: 'Reads and checks expressions.',
+    label: t('tokens.token.level.plan'),
+    description: t('tokens.token.levelDescription.plan'),
   },
   {
     id: 'configure',
-    label: 'Configure',
-    description: 'Also changes configuration, like a Terraform apply.',
+    label: t('tokens.token.level.configure'),
+    description: t('tokens.token.levelDescription.configure'),
   },
 ];
 
 export const GRANTS: readonly ScopeOption<TokenGrant>[] = [
-  { id: 'secrets', label: 'Secrets', description: 'Also manages secrets.' },
+  {
+    id: 'secrets',
+    label: t('tokens.token.grant.secrets'),
+    description: t('tokens.token.grantDescription.secrets'),
+  },
   {
     id: 'runners',
-    label: 'Runners',
-    description: 'Also manages runner pools and runner trusts.',
+    label: t('tokens.token.grant.runners'),
+    description: t('tokens.token.grantDescription.runners'),
   },
   {
     id: 'trusts',
-    label: 'OIDC trusts',
-    description: 'Also manages workspace OIDC trusts.',
+    label: t('tokens.token.grant.trusts'),
+    description: t('tokens.token.grantDescription.trusts'),
   },
 ];
 
@@ -73,9 +78,9 @@ export const describeScopes = (scopes: readonly string[]): string => {
 };
 
 export const LIFETIMES = [
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
+  { value: '30', label: t('tokens.token.days', { count: 30 }) },
+  { value: '90', label: t('tokens.token.days', { count: 90 }) },
+  { value: '365', label: t('tokens.token.years', { count: 1 }) },
 ] as const;
 
 export const USUAL_LIFETIME = '90';
@@ -98,19 +103,19 @@ const dayOf = (at: Date, now: number): string =>
   });
 
 export const describeCreated = (issuedAt: string, now = Date.now()): string =>
-  `Created ${dayOf(new Date(issuedAt), now)}`;
+  t('tokens.token.created', { date: dayOf(new Date(issuedAt), now) });
 
 export const describeExpiry = (
   expiresAt: string | null,
   now = Date.now(),
 ): string => {
   if (expiresAt === null) {
-    return 'No expiry';
+    return t('tokens.token.noExpiry');
   }
 
   const expires = new Date(expiresAt);
 
   return expires.getTime() <= now
-    ? 'Expired'
-    : `Expires ${dayOf(expires, now)}`;
+    ? t('tokens.token.expired')
+    : t('tokens.token.expires', { expires: dayOf(expires, now) });
 };

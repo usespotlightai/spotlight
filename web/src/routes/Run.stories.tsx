@@ -24,7 +24,8 @@ type RunArgs = {
     | 'no-default-image'
     | 'no-pool-has-room'
     | 'no-pool-keeps-its-working-copies'
-    | 'no-pool-matches';
+    | 'no-pool-matches'
+    | 'platform-pool-disabled';
 };
 
 const meta = {
@@ -58,6 +59,7 @@ const meta = {
         'no-pool-has-room': 'For a full pool',
         'no-pool-keeps-its-working-copies': 'For a pool that keeps its store',
         'no-pool-matches': 'For a pool that fits',
+        'platform-pool-disabled': 'For the platform pool, which is off',
       }),
     },
     world: ({ hold, waiting }) => {
@@ -210,6 +212,13 @@ export const WaitingForAPoolThatKeepsItsStore: Story = {
 export const WaitingForAPoolThatFits: Story = {
   args: { run: 'run_retries_3', waiting: 'no-pool-matches' },
   play: waitsBecause(/No pool can take this run/),
+};
+
+export const WaitingForThePlatformPoolToBeOn: Story = {
+  args: { run: 'run_retries_3', waiting: 'platform-pool-disabled' },
+  play: waitsBecause(
+    /Only the platform pool can take this run, and it is off for this workspace/,
+  ),
 };
 
 export const Loading: Story = {

@@ -7,6 +7,7 @@ import { TerraformStateLockLostError } from '@configuration/domain/exceptions/te
 import { TerraformStateLockNotYoursError } from '@configuration/domain/exceptions/terraform-state-lock-not-yours.error';
 import { TerraformStateLockedError } from '@configuration/domain/exceptions/terraform-state-locked.error';
 import { TerraformStateSerialBehindError } from '@configuration/domain/exceptions/terraform-state-serial-behind.error';
+import { TerraformStateVersionConflictError } from '@configuration/domain/exceptions/terraform-state-version-conflict.error';
 import { PrincipalRef } from '@configuration/domain/value-objects/principal-ref.vo';
 import { StateChangeDetail } from '@configuration/domain/value-objects/state-change-detail.vo';
 import type { StateLockId } from '@configuration/domain/value-objects/state-lock-id.vo';
@@ -165,10 +166,22 @@ export class TerraformState extends EventRecorder {
     return this.released(held, false, by.changedBy);
   }
 
-  forceUnlock(changedBy: ChangeActor): TerraformState {
+  /** Ends the lock that the request met. One that another run took since then is not what the person wants to end. */
+  forceUnlock(
+    changedBy: ChangeActor,
+    met: StateLock | null = this.state.lock,
+  ): TerraformState {
     const held = this.state.lock;
 
-    return held ? this.released(held, true, changedBy) : this;
+    if (!held) {
+      return this;
+    }
+
+    if (!met?.sameAs(held)) {
+      throw new TerraformStateVersionConflictError(this.state.name.value);
+    }
+
+    return this.released(held, true, changedBy);
   }
 
   write(input: {

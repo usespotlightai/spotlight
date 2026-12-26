@@ -1,8 +1,11 @@
 import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
-import type { ActiveConnection } from '@integrations/application/ports/integration-runtime.port';
+import type {
+  ActiveConnection,
+  Credentials,
+} from '@integrations/application/ports/integration-runtime.port';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
-import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -15,6 +18,7 @@ import {
   credentialsFor,
   signingFor,
 } from '@integrations/integrations.secrets.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import type { CelVariables } from '@platform/expressions/cel-variables';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
@@ -76,10 +80,12 @@ const connectionWith = (
   token: string,
   refreshed: string | null = null,
 ): ActiveConnection & { readonly unauthorized: ReturnType<typeof vi.fn> } => ({
-  token: AccessToken.of(token),
+  token: tokenFor(token),
   owner: ConnectionOwner.team(),
   linkedAccount: null,
-  unauthorized: vi.fn(async () => AccessToken.maybe(refreshed)),
+  unauthorized: vi.fn(async () =>
+    refreshed === null ? null : tokenFor(refreshed),
+  ),
 });
 
 const reading = (
@@ -92,8 +98,13 @@ const reading = (
   let answered = 0;
   let fetched = 0;
   const outbound = partial<HttpOutbound>({
-    run: async (_request: RequestIR, against: CelVariables) => {
-      sentWith.push(against.connection);
+    run: async (
+      _request: RequestIR,
+      _against: CelVariables,
+      _credentials: Credentials,
+      token: ConnectionToken | null = null,
+    ) => {
+      sentWith.push(token?.value);
       const status = answers[Math.min(answered, answers.length - 1)] ?? 200;
       answered += 1;
 
@@ -104,8 +115,13 @@ const reading = (
         capture: {},
       };
     },
-    bytes: async (_request: RequestIR, against: CelVariables) => {
-      fetchedWith.push(against.connection);
+    bytes: async (
+      _request: RequestIR,
+      _against: CelVariables,
+      _credentials: Credentials,
+      token: ConnectionToken | null = null,
+    ) => {
+      fetchedWith.push(token?.value);
       const status =
         fetchAnswers[Math.min(fetched, fetchAnswers.length - 1)] ?? 200;
       fetched += 1;
@@ -166,7 +182,7 @@ describe('a webhook that calls back with the team’s connection', () => {
     await runtime.read(delivered);
 
     expect(connection.unauthorized).toHaveBeenCalledExactlyOnceWith(
-      AccessToken.of('xoxb-old'),
+      tokenFor('xoxb-old'),
     );
     expect(sentWith).toEqual(['xoxb-old', 'xoxb-new']);
   });
@@ -179,7 +195,7 @@ describe('a webhook that calls back with the team’s connection', () => {
     await read?.attachments?.[0]?.fetch();
 
     expect(connection.unauthorized).toHaveBeenCalledExactlyOnceWith(
-      AccessToken.of('xoxb-old'),
+      tokenFor('xoxb-old'),
     );
     expect(fetchedWith).toEqual(['xoxb-old', 'xoxb-new']);
   });

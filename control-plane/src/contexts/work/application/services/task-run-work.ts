@@ -52,6 +52,7 @@ const MISSING_CONNECTIONS: Readonly<
 > = {
   'not-connected': 'not-connected',
   'refresh-failed': 'refresh-failed',
+  'new-host': 'new-host',
   'no-requester': 'no-requester',
   'not-a-member': 'not-a-member',
 };
@@ -163,6 +164,7 @@ export class TaskRunWork implements RunWork {
         integration: IntegrationName.of(missing.integration),
         providedBy: missing.integrationName,
         personId: UserId.of(missing.personId),
+        newHost: missing.because === 'new-host' ? missing.host : null,
       }),
     );
 

@@ -15,6 +15,7 @@ import {
   layersOf,
   linesOf,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type LayerDetailProps = {
@@ -109,7 +110,10 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
         <p className="text-muted-foreground text-sm">{layer.summary}</p>
       </header>
 
-      <section aria-label="Files in this layer" className="flex flex-col gap-3">
+      <section
+        aria-label={t('changes.layerDetail.files')}
+        className="flex flex-col gap-3"
+      >
         {files.length > 1 && (
           <div className="flex justify-end">
             <Button
@@ -124,7 +128,9 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
                 )
               }
             >
-              {allCollapsed ? 'Expand all' : 'Collapse all'}
+              {allCollapsed
+                ? t('changes.layerDetail.expandAll')
+                : t('changes.layerDetail.collapseAll')}
             </Button>
           </div>
         )}
@@ -142,7 +148,7 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
       <LayerQuestions stack={stack} layer={layer} onReveal={reveal} />
 
       <nav
-        aria-label="Layers"
+        aria-label={t('changes.layerDetail.layers')}
         className="flex items-center justify-between gap-2"
       >
         {previous !== undefined ? (

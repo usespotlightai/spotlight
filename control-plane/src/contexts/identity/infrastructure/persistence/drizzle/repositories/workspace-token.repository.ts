@@ -2,7 +2,10 @@ import { WorkspaceToken } from '@identity/domain/aggregates/workspace-token.aggr
 import { NoSuchWorkspaceError } from '@identity/domain/exceptions/no-such-workspace.error';
 import { WorkspaceTokenAlreadyIssuedError } from '@identity/domain/exceptions/workspace-token-already-issued.error';
 import { WorkspaceTokenVersionConflictError } from '@identity/domain/exceptions/workspace-token-version-conflict.error';
-import type { WorkspaceTokenRepository } from '@identity/domain/repositories/workspace-token.repository';
+import type {
+  WorkspaceTokenPlace,
+  WorkspaceTokenRepository,
+} from '@identity/domain/repositories/workspace-token.repository';
 import { OidcTrustId } from '@identity/domain/value-objects/oidc-trust-id.vo';
 import { TokenDescription } from '@identity/domain/value-objects/token-description.vo';
 import { TokenName } from '@identity/domain/value-objects/token-name.vo';
@@ -11,6 +14,7 @@ import { WorkspaceTokenId } from '@identity/domain/value-objects/workspace-token
 import { workspaceToken } from '@identity/infrastructure/persistence/drizzle/schemas/workspace.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   codeOf,
   FOREIGN_KEY_VIOLATION,
@@ -148,19 +152,27 @@ export class DrizzleWorkspaceTokenRepository implements WorkspaceTokenRepository
   async dueToExpireBy(
     now: Date,
     limit: number,
-  ): Promise<readonly WorkspaceToken[]> {
+    except: readonly string[],
+  ): Promise<readonly WorkspaceTokenPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        id: workspaceToken.id,
+        workspaceId: workspaceToken.workspaceId,
+      })
       .from(workspaceToken)
       .where(
         and(
           isNotNull(workspaceToken.issuedByTrustId),
           lte(workspaceToken.expiresAt, now),
+          notInList(workspaceToken.id, except),
         ),
       )
       .limit(limit);
 
-    return rows.map(rehydrated);
+    return rows.map((row) => ({
+      id: WorkspaceTokenId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
   }
 
   private async one(where: SQL): Promise<WorkspaceToken | null> {

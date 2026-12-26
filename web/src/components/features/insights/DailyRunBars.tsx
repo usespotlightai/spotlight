@@ -1,4 +1,5 @@
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import type { TrendPoint } from '@/lib/insights';
 
 const WIDTH = 120;
@@ -12,8 +13,12 @@ const summaryOf = (trend: readonly TrendPoint[]): string => {
   const max = Math.max(...trend.map((each) => each.runs), 0);
 
   return first !== undefined && last !== undefined
-    ? `Runs per day from ${formatDay(first.day)} to ${formatDay(last.day)}, at most ${max}`
-    : 'No runs per day';
+    ? t('insights.dailyRunBars.label', {
+        from: formatDay(first.day),
+        to: formatDay(last.day),
+        max,
+      })
+    : t('insights.dailyRunBars.empty');
 };
 
 export function DailyRunBars({ trend }: { trend: readonly TrendPoint[] }) {

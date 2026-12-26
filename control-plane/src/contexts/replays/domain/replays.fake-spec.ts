@@ -587,7 +587,10 @@ export const failedBeforeTheAgent = (replay: Replay): Replay => {
 export const replayedAs = (
   replay: Replay,
   outcomeOf: (original: string, repeat: number) => RunResult,
-  cost: number | null = 1,
+  cost:
+    | number
+    | null
+    | ((original: string, repeat: number) => number | null) = 1,
   currency = 'USD',
   verdictOf: (original: string, repeat: number) => JudgeVerdict = () =>
     REFERENCE_MET,
@@ -597,12 +600,16 @@ export const replayedAs = (
 
   return reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);
+    const costed =
+      typeof cost === 'function'
+        ? cost(entry.original.value, entry.repeat)
+        : cost;
 
     return built
       .confirm(run, FINGERPRINT, NOW)
       .recordRunEnd(run, endOf(outcomeOf(entry.original.value, entry.repeat)))
       .recordReview(run, PASSED, null, later(60_000))
-      .measure(run, measuresOf(cost, 60_000, 10, currency), later(61_000))
+      .measure(run, measuresOf(costed, 60_000, 10, currency), later(61_000))
       .recordVerdict(
         run,
         verdictOf(entry.original.value, entry.repeat),

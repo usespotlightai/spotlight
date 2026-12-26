@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { RUNNER_WORK_KINDS } from '@runners/domain/value-objects/runner-work.vo';
 import { TOKEN_HOLDER_KINDS } from '@runners/domain/value-objects/token-holder.vo';
@@ -9,7 +9,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -98,7 +97,7 @@ export const runnerPool = pgTable(
     // Spotlight adds the platform pool to each workspace. The deployment gives its provision URL and secret, so the row keeps neither.
     platform: boolean('platform').notNull().default(false),
     disabled: boolean('disabled').notNull().default(false),
-    // The platform pool takes runs that inject secrets, and checks and diffs, only when the operator allows them for the workspace.
+    // The platform pool takes runs that use secrets, and checks and diffs, only when the operator allows them for the workspace.
     allowsSecrets: boolean('allows_secrets').notNull().default(false),
     allowsReviewWork: boolean('allows_review_work').notNull().default(false),
     version: integer('version').notNull().default(0),
@@ -122,10 +121,6 @@ export const runnerPool = pgTable(
     check(
       'runner_pool_platform_key',
       sql`not ${table.platform} or ${table.key} = 'spotlight'`,
-    ),
-    check(
-      'runner_pool_platform_unbounded',
-      sql`not ${table.platform} or ${table.maxRuns} is null`,
     ),
     check(
       'runner_pool_working_copies_pull',
@@ -221,6 +216,9 @@ export const runner = pgTable(
     index('runner_workspace_active_idx')
       .on(table.workspaceId)
       .where(sql`${table.endedAt} is null`),
+    index('runner_platform_ended_idx')
+      .on(table.endedAt, table.id)
+      .where(sql`${table.platform}`),
     check(
       'runner_whole_work',
       sql`(${table.workKind} is null) = (${table.workId} is null)`,

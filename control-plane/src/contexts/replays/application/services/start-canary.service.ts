@@ -32,6 +32,7 @@ import { fitsMonth } from '@replays/domain/services/search-month';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { heldBecause } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -274,71 +275,69 @@ export class StartCanary {
       approval,
       at: now,
     });
-    const opened = await this.stations.open({
-      canaryId: canary.id,
-      workspaceId: pullRequest.workspaceId,
-      lineId,
-      stationId,
-      block: candidate.block.value,
-      share: canary.plan.share,
-      endsAt: canary.plan.endsAt,
-    });
+    const kept = await this.keptWithVariant(canary, candidate.block, month);
 
-    if (opened.outcome === 'refused') {
-      return (
-        (await this.startedMeanwhile(pullRequestId)) ??
-        refused('variant-refused', opened.reason)
-      );
-    }
+    return kept.outcome === 'refused'
+      ? ((await this.startedMeanwhile(pullRequestId)) ?? kept)
+      : kept;
+  }
+
+  // The station's variant and the canary are saved together or not at all: a variant without its canary would take tasks that nothing reads, and hold the station until its window ends. The month is locked after the variant opened, so that the lock is not held while the config is compiled; nothing else that holds a month's lock opens or closes a variant.
+  private async keptWithVariant(
+    canary: Canary,
+    block: StationBlock,
+    month: SearchMonth | null,
+  ): Promise<CanaryStart> {
+    const { station, plan } = canary;
 
     try {
-      const spentMeanwhile = await this.transaction.inTransaction(async () => {
-        const detail =
-          month &&
-          this.monthSpent(
-            await this.months.locked(pullRequest.station, month.ceilings, now),
-            ceiling,
+      return await this.transaction.inTransaction(async () => {
+        const opened = await this.stations.open({
+          canaryId: canary.id,
+          workspaceId: station.workspaceId,
+          lineId: station.lineId,
+          stationId: station.stationId,
+          block: block.value,
+          share: plan.share,
+          endsAt: plan.endsAt,
+        });
+
+        if (opened.outcome !== 'opened') {
+          this.logger.info(
+            { stationId: station.stationId.value, opened },
+            'A station refused the variant of a canary',
           );
 
-        if (detail === null) {
-          await this.canaries.add(canary);
+          // Another canary's that started meanwhile, one's that ended a moment ago, or one that an old crash left behind.
+          return opened.outcome === 'taken'
+            ? refused('station-has-canary')
+            : refused('variant-refused', opened.reason);
         }
 
-        return detail;
+        const spentMeanwhile =
+          month &&
+          this.monthSpent(
+            await this.months.locked(station, month.ceilings, canary.startedAt),
+            { amount: plan.ceiling, currency: plan.currency },
+          );
+
+        if (spentMeanwhile !== null) {
+          await this.stations.close(station.stationId, canary.id);
+
+          return refused('canary-month-spent', spentMeanwhile);
+        }
+
+        await this.canaries.add(canary);
+
+        return { outcome: 'started', canary };
       });
-
-      if (spentMeanwhile !== null) {
-        await this.variantClosed(canary);
-
-        return (
-          (await this.startedMeanwhile(pullRequestId)) ??
-          refused('canary-month-spent', spentMeanwhile)
-        );
-      }
     } catch (error) {
-      await this.variantClosed(canary);
-
+      // Nobody may call start inside another transaction: this one would join it, and the error caught here would leave it aborted.
       if (error instanceof CanaryRunningError) {
-        return (
-          (await this.startedMeanwhile(pullRequestId)) ??
-          refused('station-has-canary')
-        );
+        return refused('station-has-canary');
       }
       throw error;
     }
-
-    return { outcome: 'started', canary };
-  }
-
-  private async variantClosed(canary: Canary): Promise<void> {
-    await this.stations
-      .close(canary.station.stationId, canary.id)
-      .catch((closing: unknown) =>
-        this.logger.warn(
-          { err: closing, canaryId: canary.id.value },
-          'A canary that was not kept could not close its station variant',
-        ),
-      );
   }
 
   private async endedPatternUnclear(

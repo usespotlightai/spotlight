@@ -13,6 +13,7 @@ import { useSettling } from '@/hooks/useSettling';
 import { useSidebarKey } from '@/hooks/useSidebarKey';
 import { useToggleFocus } from '@/hooks/useToggleFocus';
 import { framesWindow } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import { SPRING } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
@@ -167,7 +168,7 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
 
       <aside
         ref={paneRef}
-        aria-label="Sidebar"
+        aria-label={t('shell.collapsibleSidebar.label')}
         aria-hidden={hidden || undefined}
         data-slot="sidebar-gutter"
         className={gutterClassOf({

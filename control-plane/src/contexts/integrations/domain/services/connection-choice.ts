@@ -27,12 +27,14 @@ const missing = (
   integration: Integration,
   personId: UserId | null,
   because: ConnectionMissingReason,
+  host: string | null = null,
 ): ConnectionMissing =>
   ConnectionMissing.of({
     integration: integration.key,
     integrationName: integration.name,
     personId,
     because,
+    host,
   });
 
 export const ConnectionChoice = {
@@ -83,6 +85,8 @@ export const ConnectionChoice = {
     integration: Integration,
     owner: ConnectionOwner,
     found: IntegrationConnection | null,
+    needs: string | null,
+    at: Date,
   ): ConnectionMissing | null {
     if (!owner.isPerson) {
       return null;
@@ -92,8 +96,14 @@ export const ConnectionChoice = {
       return missing(integration, owner.personId, 'not-connected');
     }
 
-    return found.usable
+    if (!found.usable) {
+      return missing(integration, owner.personId, 'refresh-failed');
+    }
+
+    const host = found.hostNotAgreed(integration.tokenGoesTo, needs, at);
+
+    return host === null
       ? null
-      : missing(integration, owner.personId, 'refresh-failed');
+      : missing(integration, owner.personId, 'new-host', host);
   },
 };

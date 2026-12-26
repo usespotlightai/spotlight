@@ -4,6 +4,7 @@ import type {
   TrailCall,
   TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
+import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -16,7 +17,7 @@ const MICRO = 1_000_000;
 export const CUT = ' …';
 
 export const cut = (text: string, most: number): string =>
-  text.length > most ? `${text.slice(0, most - CUT.length)}${CUT}` : text;
+  text.length > most ? `${startOf(text, most - CUT.length)}${CUT}` : text;
 
 export const toolOf = (call: TrailCall): string => {
   const tool = call.tool.trim();

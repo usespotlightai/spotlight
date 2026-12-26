@@ -11,7 +11,7 @@ export interface HarnessTool {
   readonly tool: string;
 }
 
-const PREFIXED = /^mcp__(\S+?)__(\S+)$/;
+const PREFIXED = /^mcp__(?=\S+$)(\S+?)__(\S+)$/;
 
 const TITLED = /^Tool: ([^\s/]+)\/(\S+)$/;
 

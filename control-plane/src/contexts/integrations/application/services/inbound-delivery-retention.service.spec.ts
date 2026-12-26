@@ -1,5 +1,5 @@
 import { InboundDeliveryRetention } from '@integrations/application/services/inbound-delivery-retention.service';
-import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import type { FinishedDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { InboundDeliveryId } from '@integrations/domain/value-objects/inbound-delivery-id.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
@@ -11,21 +11,17 @@ import { describe, expect, it, vi } from 'vitest';
 const NOW = new Date('2026-10-30T00:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
 
-const doneAt = (at: Date): InboundDelivery =>
-  InboundDelivery.rehydrate({
+const doneAt = (at: Date): FinishedDelivery => ({
+  key: {
     integration: IntegrationKey.of('github'),
-    to: null,
+    teamId: null,
     id: InboundDeliveryId.of(`d_${at.getTime()}`),
-    headers: {},
-    body: {},
-    causeFiringId: null,
-    receivedAt: at,
-    progress: { kind: 'done', at, failure: null },
-    attempts: 1,
-    version: 2,
-  });
+  },
+  version: 2,
+  finishedAt: at,
+});
 
-const retentionOf = (deliveries: readonly InboundDelivery[]) => {
+const retentionOf = (deliveries: readonly FinishedDelivery[]) => {
   const repository = {
     add: vi.fn(),
     receivedAmong: vi.fn(async () => new Set<string>()),

@@ -57,7 +57,7 @@ const setUp = async () => {
     sandbox: 'env',
   });
 
-  return { reveals: new SandboxEnvReveals(secrets, store, logger), logger };
+  return { reveals: new SandboxEnvReveals(secrets, logger), logger };
 };
 
 const revealing = (sandboxEnv: { variable: string; secret: string }[]) => ({

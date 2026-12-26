@@ -6,6 +6,7 @@ import {
 } from '@/components/features/insights/InsightsTable';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatCount, formatShare } from '@/lib/insights';
 import {
   BY_REPOSITORY_NOTE,
@@ -23,7 +24,10 @@ type RepositorySpotlightShareProps = {
 const weekCell = (repository: Repository, week: WeekShare | undefined) =>
   week && week.merged > 0 ? (
     <WithTooltip
-      tooltip={`${week.spotlight} of ${week.merged} made or reviewed by Spotlight`}
+      tooltip={t('insights.repositorySpotlightShare.shareTooltip', {
+        spotlight: week.spotlight,
+        merged: week.merged,
+      })}
     >
       <InsightsLink
         tab="productivity"
@@ -43,7 +47,7 @@ export function RepositorySpotlightShare({
   const columns: InsightsColumn<Repository>[] = [
     {
       id: 'repository',
-      header: 'Repository',
+      header: t('insights.repositorySpotlightShare.repository'),
       cell: (repository) => repository.repository,
     },
     ...weeks.map((week): InsightsColumn<Repository> => ({
@@ -58,7 +62,7 @@ export function RepositorySpotlightShare({
     })),
     {
       id: 'merged',
-      header: 'Merged',
+      header: t('insights.repositorySpotlightShare.merged'),
       numeric: true,
       cell: (repository) =>
         repository.merged > 0 ? (
@@ -76,7 +80,7 @@ export function RepositorySpotlightShare({
     },
     {
       id: 'share',
-      header: 'Share',
+      header: t('insights.repositorySpotlightShare.share'),
       numeric: true,
       cell: (repository) => formatShare(repository.rate),
     },
@@ -87,11 +91,11 @@ export function RepositorySpotlightShare({
       flat
       tableOnly
       scrolls
-      title="By repository"
+      title={t('insights.repositorySpotlightShare.title')}
       description={BY_REPOSITORY_NOTE}
     >
       <InsightsTable
-        label="Spotlight’s share by repository and week"
+        label={t('insights.repositorySpotlightShare.tableLabel')}
         columns={columns}
         rows={repositories}
         rowKey={(repository) => repository.repository}

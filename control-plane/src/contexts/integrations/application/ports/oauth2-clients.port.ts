@@ -27,4 +27,11 @@ export interface OAuth2ClientsPort {
     integration: IntegrationKey,
     source: OAuth2ClientSource,
   ): Promise<OAuth2Client | null>;
+
+  // The client for a token address that was agreed to, where the server names another one now.
+  existingAt(
+    teamId: TeamId,
+    integration: IntegrationKey,
+    tokenUrl: string,
+  ): Promise<OAuth2Client | null>;
 }

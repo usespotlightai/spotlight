@@ -79,7 +79,7 @@ const setUp = async () => {
 
   return {
     fetches: new CallSecretFetches(
-      new SealedSecrets(secrets, store, new SealedInTheOpen()),
+      new SealedSecrets(secrets, new SealedInTheOpen()),
       logger,
     ),
     logger,

@@ -124,7 +124,7 @@ const recording = (stack: ChangeStack | null, check: StackCheck | null) => {
     waiting: async () => [],
     waitingIn: async () => [],
     workspacesWaiting: async () => [],
-    reserved: async () => [],
+    withExpiredReservations: async () => [],
     reservedFor: async () => [],
   };
 

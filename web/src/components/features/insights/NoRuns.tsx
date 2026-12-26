@@ -3,6 +3,7 @@ import { ChartNoAxesColumn } from 'lucide-react';
 import { CreateTaskLink } from '@/components/features/team/CreateTaskLink';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod } from '@/lib/insights';
 import { rangeOf } from '@/lib/range';
 
@@ -18,10 +19,13 @@ export function NoRuns({ slug, teamId, period, children }: NoRunsProps) {
     <Notice>
       <EmptyState
         icon={ChartNoAxesColumn}
-        title="No runs"
+        title={t('insights.noRuns.title')}
         action={<CreateTaskLink slug={slug} teamId={teamId} />}
       >
-        {`No runs in the ${rangeOf(period).label.toLowerCase()}. ${children}`}
+        {t('insights.noRuns.description', {
+          range: rangeOf(period).span,
+          whatShowsHere: children,
+        })}
       </EmptyState>
     </Notice>
   );

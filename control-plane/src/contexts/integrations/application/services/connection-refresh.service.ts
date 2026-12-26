@@ -4,12 +4,15 @@ import type {
   RefreshResult,
 } from '@integrations/application/ports/integration-runtime.port';
 import type { WaitPort } from '@integrations/application/ports/wait.port';
+import type { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { IntegrationConnectionVersionConflictError } from '@integrations/domain/exceptions/integration-connection-version-conflict.error';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
 import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import type { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import type { RenewedAccess } from '@integrations/domain/value-objects/connection-token.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
@@ -24,6 +27,7 @@ export class ConnectionRefresh {
     private readonly runtime: IntegrationRuntimePort,
     private readonly clock: ClockPort,
     private readonly wait: WaitPort,
+    private readonly destinations: AgreedDestinations,
   ) {}
 
   async afterUnauthorized(
@@ -31,7 +35,7 @@ export class ConnectionRefresh {
     integration: IntegrationKey,
     owner: ConnectionOwner,
     unauthorizedToken: AccessToken,
-  ): Promise<AccessToken | null> {
+  ): Promise<RenewedAccess | null> {
     const watches = IntegrationConnection.refreshLeaseMs / WATCH_EVERY_MS;
 
     for (let round = 0; round <= watches; round++) {
@@ -42,7 +46,10 @@ export class ConnectionRefresh {
       }
 
       if (!found.hasToken(unauthorizedToken)) {
-        return found.accessToken;
+        return {
+          access: found.accessToken,
+          agreed: await this.destinations.of(found),
+        };
       }
 
       if (!found.refreshable) {
@@ -81,7 +88,7 @@ export class ConnectionRefresh {
       return null;
     }
 
-    const result = await this.refreshClaimed(claimed);
+    const result = await this.refreshClaimed(claimed, claimed.isOverAt(now));
 
     return result.kind;
   }
@@ -90,7 +97,18 @@ export class ConnectionRefresh {
     connection: IntegrationConnection,
     now: Date,
   ): Promise<IntegrationConnection | null> {
-    const claimed = connection.claimRefresh(now);
+    const settled = await this.destinations.settled(connection);
+
+    // Settling reads the connection again, and another server can have been first.
+    if (
+      !settled.refreshable ||
+      settled.isClaimedAt(now) ||
+      !settled.hasToken(connection.accessToken)
+    ) {
+      return null;
+    }
+
+    const claimed = settled.claimRefresh(now);
 
     try {
       await this.connections.save(claimed);
@@ -114,14 +132,21 @@ export class ConnectionRefresh {
 
   private async refreshedToken(
     claimed: IntegrationConnection,
-  ): Promise<AccessToken | null> {
-    const result = await this.refreshClaimed(claimed);
+  ): Promise<RenewedAccess | null> {
+    // The service refused the token, so it is over whatever its time says.
+    const result = await this.refreshClaimed(claimed, true);
 
-    return result.kind === 'refreshed' ? result.tokens.accessToken : null;
+    return result.kind === 'refreshed'
+      ? {
+          access: result.tokens.accessToken,
+          agreed: claimed.agreed ?? TokenDestinations.nowhere(),
+        }
+      : null;
   }
 
   private async refreshClaimed(
     claimed: IntegrationConnection,
+    over: boolean,
   ): Promise<RefreshResult> {
     const refreshToken = claimed.refreshToken;
 
@@ -138,10 +163,11 @@ export class ConnectionRefresh {
         claimed.integration,
         refreshToken,
         (client) => claimed.madeThrough(client),
+        claimed.agreed ?? TokenDestinations.nowhere(),
       );
     } catch (error) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshReleased(),
+        current.refreshReleasedBy(claimed),
       );
       throw error;
     }
@@ -150,19 +176,27 @@ export class ConnectionRefresh {
 
     if (result.kind === 'refreshed') {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshedWith(result.tokens),
+        current.refreshedWith(result.tokens, result.tokenUrl),
       );
     }
 
-    if (result.kind === 'failed' || result.kind === 'other-client') {
+    if (
+      result.kind === 'failed' ||
+      result.kind === 'other-client' ||
+      (result.kind === 'moved-token-url' && over)
+    ) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshFailed(at),
+        current.refreshFailedFor(claimed, at),
       );
     }
 
-    if (result.kind === 'not-refreshable') {
+    if (
+      result.kind === 'not-refreshable' ||
+      result.kind === 'other-token-url' ||
+      (result.kind === 'moved-token-url' && !over)
+    ) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshReleased(),
+        current.refreshReleasedBy(claimed),
       );
     }
 
@@ -174,11 +208,26 @@ export class ConnectionRefresh {
     used: AccessToken,
     change: (current: IntegrationConnection) => IntegrationConnection,
   ): Promise<void> {
-    let current: IntegrationConnection | null = claimed;
+    for (let attempt = 1; ; attempt++) {
+      // Read again also the first time, as another server can have written it since it was claimed.
+      const current = await this.connections.of(
+        claimed.teamId,
+        claimed.integration,
+        claimed.owner,
+      );
 
-    for (let attempt = 1; current; attempt++) {
+      if (!current?.refreshesWith(used)) {
+        return;
+      }
+
+      const changed = change(current);
+
+      if (changed === current) {
+        return;
+      }
+
       try {
-        await this.connections.save(change(current));
+        await this.connections.save(changed);
         return;
       } catch (error) {
         if (
@@ -188,14 +237,6 @@ export class ConnectionRefresh {
           throw error;
         }
       }
-
-      const reloaded = await this.connections.of(
-        claimed.teamId,
-        claimed.integration,
-        claimed.owner,
-      );
-
-      current = reloaded?.refreshesWith(used) ? reloaded : null;
     }
   }
 }

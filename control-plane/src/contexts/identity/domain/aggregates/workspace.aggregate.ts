@@ -66,7 +66,7 @@ interface TeamOfWorkspace {
   readonly workspaceId: WorkspaceId;
 }
 
-const isActive = (member: WorkspaceMember): boolean =>
+const isActive = (member: Pick<WorkspaceMember, 'suspendedAt'>): boolean =>
   member.suspendedAt === null;
 
 const isActiveOwner = (member: WorkspaceMember): boolean =>
@@ -260,6 +260,24 @@ export class Workspace extends EventRecorder {
     return member !== null && !isActive(member);
   }
 
+  static isAdministrator(
+    member: Pick<WorkspaceMember, 'role' | 'suspendedAt'> | null,
+  ): boolean {
+    return Workspace.permissionsOf(member).isAdmin;
+  }
+
+  private static permissionsOf(
+    member: Pick<WorkspaceMember, 'role' | 'suspendedAt'> | null,
+  ): Permissions {
+    return member && isActive(member)
+      ? Permissions.ofRole(member.role)
+      : Permissions.none;
+  }
+
+  isAdministeredBy(userId: UserId): boolean {
+    return this.permissionsFor(PersonPrincipal.of(userId)).isAdmin;
+  }
+
   hasMember(userId: UserId): boolean {
     return this.permissionsFor(PersonPrincipal.of(userId)).reads;
   }
@@ -275,11 +293,7 @@ export class Workspace extends EventRecorder {
         : Permissions.none;
     }
 
-    const member = this.memberOf(principal.userId);
-
-    return member && isActive(member)
-      ? Permissions.ofRole(member.role)
-      : Permissions.none;
+    return Workspace.permissionsOf(this.memberOf(principal.userId));
   }
 
   private get whatChanged() {

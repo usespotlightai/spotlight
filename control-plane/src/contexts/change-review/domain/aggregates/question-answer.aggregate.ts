@@ -19,6 +19,7 @@ import type { RepositoryName } from '@change-review/domain/value-objects/reposit
 import type { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import type { LayerQuestion } from '@change-review/domain/value-objects/stack-cohort.vo';
 import type { QuestionId } from '@change-review/domain/value-objects/stack-ids';
+import { startOf } from '@shared-kernel/domain/cut';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -58,7 +59,7 @@ const replyOf = (raw: string | null): string | null => {
 };
 
 const feedbackOf = (raw: string): string | null =>
-  raw.trim().slice(0, MAX_FEEDBACK).trimEnd() || null;
+  startOf(raw.trim(), MAX_FEEDBACK).trimEnd() || null;
 
 export type AnswerStage = StateOf<
   AnswerGrading,

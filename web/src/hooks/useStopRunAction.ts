@@ -2,6 +2,7 @@ import { Square } from 'lucide-react';
 
 import { useStopInFlight, useStopRun } from '@/hooks/api/useStopRun';
 import type { MenuAction } from '@/lib/context-menu';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 export function useStopRunAction(
@@ -14,7 +15,7 @@ export function useStopRunAction(
 
   return nonEmpty(teamId) && stoppable
     ? {
-        label: 'Stop run',
+        label: t('common.useStopRunAction.stopRun'),
         icon: Square,
         disabled: stopping,
         onSelect: () => stop.mutate({ teamId, runId }),

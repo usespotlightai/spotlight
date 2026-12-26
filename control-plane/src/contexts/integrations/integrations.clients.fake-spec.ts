@@ -7,5 +7,7 @@ export const clientsFrom = (json = '{}'): OAuth2ClientsPort => {
   return {
     existingFor: async (_teamId, integration) =>
       configured.of(integration.value),
+    existingAt: async (_teamId, integration) =>
+      configured.of(integration.value),
   };
 };

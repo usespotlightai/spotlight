@@ -5,7 +5,12 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type {
+  QueuedCorrection,
+  CorrectionRepository,
+} from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
   correctedWorkOf,
@@ -18,7 +23,10 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -27,8 +35,11 @@ const MAX_AT_ONCE = 200;
 
 const HELD_RETRY_MS = 10 * 60_000;
 
-// What holds the corrections of a line whose stored patterns cannot be read, for the log.
-const UNREADABLE = 'a pattern stored inconsistently';
+interface Attributed {
+  readonly free: number;
+  // The corrections whose patterns keep their members for now, by id, with those patterns.
+  readonly held: ReadonlyMap<string, readonly string[]>;
+}
 
 interface Attribution {
   readonly correction: Correction;
@@ -67,7 +78,23 @@ const heldByPattern = (
   return counts;
 };
 
+const byLine = (
+  corrections: readonly QueuedCorrection[],
+): ReadonlyMap<string, readonly QueuedCorrection[]> => {
+  const lines = new Map<string, QueuedCorrection[]>();
+
+  for (const each of corrections) {
+    lines.set(each.lineId.value, [
+      ...(lines.get(each.lineId.value) ?? []),
+      each,
+    ]);
+  }
+  return lines;
+};
+
 // Gives the corrections recorded before review feedback went to the run that wrote what it is about to that run, and moves their patterns with them. A pattern that leaves its search says so, and the search stops once no pattern waits for it.
+//
+// Each line is attributed on its own, so one that fails or holds its corrections keeps no other line's.
 export class AttributeCorrections implements PendingJobsPort {
   readonly name = 'Correction attribution';
 
@@ -79,45 +106,43 @@ export class AttributeCorrections implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#lines = apart.job(this.name);
+  }
 
-  #restsUntil: Date | null = null;
+  readonly #lines: EntriesApart;
 
   async processDue(): Promise<void> {
     const now = this.clock.now();
-
-    if (this.#restsUntil && now.getTime() < this.#restsUntil.getTime()) {
-      return;
-    }
-
-    let attributed = 0;
+    const holding = new Set<string>();
     const held = new Map<string, readonly string[]>();
-    let after: Correction | null = null;
+    let attributed = 0;
+    let after: QueuedCorrection | null = null;
 
     // Pages past corrections held by earlier pages, so a long hold never starves the rest of the queue.
     for (;;) {
-      const due = await this.corrections.unattributed(MAX_AT_ONCE, after);
+      const due = await this.corrections.unattributed(
+        MAX_AT_ONCE,
+        after,
+        this.#lines.resting(),
+      );
       const last = itemAt(due, due.length - 1);
 
       if (!last) {
         break;
       }
 
-      const found = await this.attributionsOf(due);
-      const done = await this.transaction.inTransaction(async () => {
-        const holding = await this.patternsMoved(found, now);
-        const free = due.filter((each) => !holding.has(each.id.value));
+      for (const [line, onLine] of byLine(due)) {
+        const done = await this.attributedOn(line, onLine, now);
 
-        await this.corrections.attributed(free.map((each) => each.id));
-        due
-          .filter((each) => holding.has(each.id.value))
-          .forEach((each) =>
-            held.set(each.id.value, holding.get(each.id.value) ?? []),
-          );
-        return free.length;
-      });
+        attributed += done?.free ?? 0;
+        done?.held.forEach((patterns, id) => {
+          held.set(id, patterns);
+          holding.add(line);
+        });
+      }
 
-      attributed += done;
       after = last;
 
       if (due.length < MAX_AT_ONCE) {
@@ -125,17 +150,78 @@ export class AttributeCorrections implements PendingJobsPort {
       }
     }
 
-    if (attributed === 0 && held.size === 0) {
-      return;
+    // A pattern being filed or fixed keeps its members a while: their corrections are tried again later.
+    for (const line of holding) {
+      this.#lines.rest(line, new Date(now.getTime() + HELD_RETRY_MS));
     }
 
-    // A pattern being filed or fixed keeps its members a while: their corrections are tried again later.
-    this.#restsUntil =
-      held.size > 0 ? new Date(now.getTime() + HELD_RETRY_MS) : null;
-    this.logger.info(
-      { attributed, held: held.size, heldBy: heldByPattern(held) },
-      'Attributed corrections recorded before they went to the run that wrote the code',
+    if (attributed > 0 || held.size > 0) {
+      this.logger.info(
+        { attributed, held: held.size, heldBy: heldByPattern(held) },
+        'Attributed corrections recorded before they went to the run that wrote the code',
+      );
+    }
+  }
+
+  private async attributedOn(
+    line: string,
+    queued: readonly QueuedCorrection[],
+    now: Date,
+  ): Promise<Attributed | null> {
+    const of = itemAt(queued, 0);
+
+    if (!of) {
+      return null;
+    }
+
+    const worked = await this.#lines.work(
+      {
+        key: line,
+        about: { workspaceId: of.workspaceId.value, teamId: of.teamId.value },
+        named: { lineId: line },
+      },
+      async () =>
+        this.attributedUnlessChanged(
+          of.lineId,
+          await this.corrections.find(queued.map((each) => each.id)),
+          now,
+        ),
     );
+
+    return worked.kind === 'done' ? worked.value : null;
+  }
+
+  // Null when another writer was first, as another pass at the same time: no fault of the line, so the next pass goes on with it.
+  private async attributedUnlessChanged(
+    lineId: LineId,
+    due: readonly Correction[],
+    now: Date,
+  ): Promise<Attributed | null> {
+    const found = await this.attributionsOf(due);
+
+    try {
+      return await this.transaction.inTransaction(async () => {
+        const held = await this.patternsMoved(lineId, found, now);
+        const free = due.filter((each) => !held.has(each.id.value));
+
+        await this.corrections.attributed(free.map((each) => each.id));
+
+        return { free: free.length, held };
+      });
+    } catch (error) {
+      if (
+        error instanceof CorrectionVersionConflictError ||
+        error instanceof PatternVersionConflictError
+      ) {
+        this.logger.info(
+          { lineId: lineId.value },
+          'Another writer changed the corrections or patterns of a line first; the next pass attributes them',
+        );
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   // Each correction with the run that wrote the change it is about, and the run that wrote the pull request's text before it.
@@ -163,101 +249,66 @@ export class AttributeCorrections implements PendingJobsPort {
     return found;
   }
 
-  // Saves each correction where it now counts, and moves pattern members to the run each pattern counts them against. Returns the corrections whose patterns keep their members for now, with those patterns.
+  // Saves each correction of a line where it now counts, and moves pattern members to the run each pattern counts them against. Returns the corrections whose patterns keep their members for now, with those patterns.
   private async patternsMoved(
-    found: readonly Attribution[],
+    lineId: LineId,
+    onLine: readonly Attribution[],
     now: Date,
   ): Promise<Map<string, string[]>> {
-    const lineIds = new Map<string, LineId>(
-      found.map((each) => [
-        each.correction.lineId.value,
-        each.correction.lineId,
-      ]),
-    );
     const kept = new Map<string, string[]>();
+    const line = await this.lines.line(lineId);
+    const nameOf = (stationId: StationId): string =>
+      line?.stations.find((each) => each.id.equals(stationId))?.name ??
+      'another station';
+    const patterns = (await this.patterns.ofLineLocked(lineId)).filter(
+      (each) => each.source === 'corrections',
+    );
 
-    for (const lineId of lineIds.values()) {
-      const line = await this.lines.line(lineId);
-      const nameOf = (stationId: StationId): string =>
-        line?.stations.find((each) => each.id.equals(stationId))?.name ??
-        'another station';
-      const onLine = found.filter((each) =>
-        each.correction.lineId.equals(lineId),
+    for (const each of onLine) {
+      const counted = countedOf(each, patterns);
+
+      if (counted !== each.correction) {
+        await this.corrections.save(counted);
+      }
+    }
+
+    for (const pattern of patterns) {
+      const stations = new Map(
+        onLine.map((each) => [
+          each.correction.id.value,
+          runOfConcern(pattern.concerns, each.correction, {
+            change: each.change.stationId,
+            pullRequest: each.writer?.stationId ?? null,
+          }),
+        ]),
       );
-      const stored = await this.storedOn(lineId);
+      const elsewhere = pattern.members.filter(
+        (each) =>
+          !(
+            stations.get(each.correctionId.value)?.equals(each.stationId) ??
+            true
+          ),
+      );
 
-      // One line whose patterns cannot be read must not hold up the other lines: its corrections are tried again later.
-      if (stored === null) {
-        onLine.forEach((each) =>
-          kept.set(each.correction.id.value, [UNREADABLE]),
+      if (elsewhere.length === 0) {
+        continue;
+      }
+
+      if (pattern.keepsMembers) {
+        const holder = `${pattern.key} (${pattern.state})`;
+
+        elsewhere.forEach((each) =>
+          kept.set(each.correctionId.value, [
+            ...(kept.get(each.correctionId.value) ?? []),
+            holder,
+          ]),
         );
         continue;
       }
 
-      const patterns = stored.filter((each) => each.source === 'corrections');
-
-      for (const each of onLine) {
-        const counted = countedOf(each, patterns);
-
-        if (counted !== each.correction) {
-          await this.corrections.save(counted);
-        }
-      }
-
-      for (const pattern of patterns) {
-        const stations = new Map(
-          onLine.map((each) => [
-            each.correction.id.value,
-            runOfConcern(pattern.concerns, each.correction, {
-              change: each.change.stationId,
-              pullRequest: each.writer?.stationId ?? null,
-            }),
-          ]),
-        );
-        const elsewhere = pattern.members.filter(
-          (each) =>
-            !(
-              stations.get(each.correctionId.value)?.equals(each.stationId) ??
-              true
-            ),
-        );
-
-        if (elsewhere.length === 0) {
-          continue;
-        }
-
-        if (pattern.keepsMembers) {
-          const holder = `${pattern.key} (${pattern.state})`;
-
-          elsewhere.forEach((each) =>
-            kept.set(each.correctionId.value, [
-              ...(kept.get(each.correctionId.value) ?? []),
-              holder,
-            ]),
-          );
-          continue;
-        }
-
-        await this.patterns.save(pattern.reattributed(stations, nameOf, now));
-      }
+      await this.patterns.save(pattern.reattributed(stations, nameOf, now));
     }
 
     return kept;
-  }
-
-  private async storedOn(lineId: LineId): Promise<Pattern[] | null> {
-    try {
-      return await this.patterns.ofLineLocked(lineId);
-    } catch (error) {
-      if (!(error instanceof InconsistentStateError)) {
-        throw error;
-      }
-
-      this.logger.error(
-        { err: error, lineId: lineId.value },
-        'A stored pattern of a line is inconsistent; attributing its corrections again later',
-      );
-      return null;
-    }
   }
 }

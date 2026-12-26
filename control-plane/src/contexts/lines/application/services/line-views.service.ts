@@ -27,7 +27,7 @@ export class LineViews {
           record,
           team.key,
           await this.stores.keptIn(team.workspaceId),
-          await this.lines.find(LineId.of(record.id)),
+          await this.lines.findToReplace(LineId.of(record.id)),
         )
       : null;
   }

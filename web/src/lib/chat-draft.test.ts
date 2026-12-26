@@ -135,6 +135,20 @@ describe('expiredUploads', () => {
     expect(kept.map((each) => each.key)).toEqual(['new']);
     expect(expired.map((each) => each.key)).toEqual(['old']);
   });
+
+  it('keeps a file that waits on this device, whatever its age', () => {
+    const waiting = {
+      key: 'old',
+      id: 'old',
+      name: 'old.txt',
+      size: 1,
+      image: false,
+      uploadedAt: NOW - UPLOAD_MAX_AGE_MS - 1,
+      onDevice: 'waiting' as const,
+    };
+
+    expect(expiredUploads([waiting], NOW).kept).toEqual([waiting]);
+  });
 });
 
 describe('restoredAttachments', () => {
@@ -160,6 +174,7 @@ describe('restoredAttachments', () => {
 
     expect(shot.imageSource).toEqual({
       url: '/api/workspaces/acme/attachments/a1',
+      id: 'a1',
     });
     expect(notes.imageSource).toBeNull();
   });

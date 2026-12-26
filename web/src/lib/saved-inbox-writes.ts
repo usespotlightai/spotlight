@@ -17,9 +17,17 @@ import {
   sendMessage,
   sendTaskMessage,
 } from '@/lib/api';
+import {
+  filesArrived,
+  forgetOnDevice,
+  uploadFromDevice,
+  watchDeviceFiles,
+} from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import type { InboxEntry } from '@/lib/inbox';
 import {
   type InboxWrite,
+  inOneConversation,
   isMessage,
   type MessageWrite,
   type NewInboxWrite,
@@ -36,6 +44,7 @@ import {
   savedInBrowser,
   sentBy,
   unreachable,
+  whenAny,
   whenReachable,
 } from '@/lib/saved-queue';
 import { toast } from '@/lib/toast';
@@ -53,7 +62,7 @@ import {
 
 const STORAGE_KEY = 'spotlight:inbox-writes';
 
-const MOVED_ON = 'Something new came in before it could be sent.';
+const CONVERSATION_CHANGED = t('common.savedInboxWrites.conversationChanged');
 
 const optionsFor = (owner: string | null) =>
   ({
@@ -182,6 +191,7 @@ const sendingFor =
   async (write: InboxWrite, { late }: Sending): Promise<null> => {
     if (isMessage(write)) {
       await requestMessage(write, owner, late);
+      void forgetOnDevice(write.attachments);
       return null;
     }
 
@@ -202,7 +212,7 @@ const sendingFor =
       entry === undefined ? write.requestIds : stillToResolve(entry, write);
 
     if (requestIds === null) {
-      throw new Error(MOVED_ON);
+      throw new Error(CONVERSATION_CHANGED);
     }
 
     await requestResolve(write, requestIds, owner);
@@ -221,7 +231,7 @@ const refusedLateFor =
       toast.add({
         type: 'error',
         timeout: 0,
-        title: 'An inbox entry was not resolved',
+        title: t('common.savedInboxWrites.notResolved'),
         description: refusalOf(error),
       });
     }
@@ -277,6 +287,9 @@ const createSavedInboxWrites = (
     channel: betweenTabs(name),
     alone: inOneTab(name),
     send: sendingFor(owner),
+    ready: async (write) =>
+      !isMessage(write) || filesArrived(write.attachments),
+    waitsFor: inOneConversation,
     unreachable: (error) => error instanceof NotReadError || unreachable(error),
     refresh: async () => refreshed(queryClient),
     answered: () => undefined,
@@ -284,7 +297,7 @@ const createSavedInboxWrites = (
     fallsWith: () => false,
     refusedLate: refusedLateFor(owner),
     retryAfterMs,
-    onReachable: whenReachable,
+    onReachable: whenAny(whenReachable, watchDeviceFiles),
   });
 
   return {
@@ -328,11 +341,19 @@ export type SendResult = WriteResult | 'direct' | 'refused';
 export const sentOrKept = async (
   queryClient: QueryClient,
   write: NewInboxWrite | null,
-  send: (sender: ReturnType<typeof sentBy>) => Promise<void>,
+  request: (sender: ReturnType<typeof sentBy>) => Promise<void>,
   { stillOpen, message }: Composer = NO_COMPOSER,
 ): Promise<SendResult> => {
   const owner = queryCacheOwner();
   const { kept, keep } = savedInboxWrites(queryClient);
+
+  const send = async () => {
+    const ids = message.files.map((each) => each.id);
+
+    await uploadFromDevice(ids);
+    await request(sentBy(owner));
+    void forgetOnDevice(ids);
+  };
 
   // The composer that would show the words again can be gone by now.
   const refused = (error: unknown): SendResult => {
@@ -346,7 +367,7 @@ export const sentOrKept = async (
 
   if (write === null || owner === null) {
     try {
-      await send(sentBy(owner));
+      await send();
       return 'direct';
     } catch (error) {
       return refused(error);
@@ -367,7 +388,7 @@ export const sentOrKept = async (
   }
 
   try {
-    await send(sentBy(owner));
+    await send();
     return 'direct';
   } catch (error) {
     if (!unreachable(error)) {

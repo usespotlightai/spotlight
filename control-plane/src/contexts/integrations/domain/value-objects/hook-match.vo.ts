@@ -1,6 +1,7 @@
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
 import type { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
 import type { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
+import { PathPattern } from '@integrations/domain/value-objects/path-pattern.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { InvalidRepositoryError } from '@shared-kernel/domain/exceptions/invalid-repository.error';
@@ -8,8 +9,6 @@ import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
-
-const REGEX_SPECIAL = /[.+^${}()|[\]\\]/g;
 
 interface HookMatchFields {
   readonly tools: readonly ToolName[];
@@ -48,28 +47,6 @@ export const mayFireAtStation = (
 
 const at = (...segments: (string | number)[]) =>
   FieldPath.of(['match', ...segments]);
-
-export const pathPattern = (glob: string): RegExp => {
-  const whole = glob.endsWith('/') ? `${glob}**` : glob;
-  let pattern = '';
-
-  for (let index = 0; index < whole.length; index += 1) {
-    const each = whole[index];
-
-    if (each === '*' && whole[index + 1] === '*') {
-      pattern += '.*';
-      index += 1;
-    } else if (each === '*') {
-      pattern += '[^/]*';
-    } else if (each === '?') {
-      pattern += '[^/]';
-    } else {
-      pattern += each.replace(REGEX_SPECIAL, '\\$&');
-    }
-  }
-
-  return new RegExp(`^${pattern}$`);
-};
 
 const uniqueTools = (tools: readonly ToolName[]): ToolName[] =>
   tools.filter(
@@ -125,7 +102,7 @@ export class HookMatch {
   private constructor(
     private readonly event: HookEvent,
     private readonly fields: HookMatchFields,
-    private readonly patterns: readonly RegExp[],
+    private readonly patterns: readonly PathPattern[],
   ) {}
 
   static of(fields: HookMatchFields, event: HookEvent): HookMatch {
@@ -140,7 +117,7 @@ export class HookMatch {
         repositories: [...fields.repositories],
         paths: [...fields.paths],
       },
-      fields.paths.map(pathPattern),
+      fields.paths.map(PathPattern.of),
     );
   }
 
@@ -272,7 +249,7 @@ export class HookMatch {
 
     return (
       changed?.some((path) =>
-        this.patterns.some((pattern) => pattern.test(path)),
+        this.patterns.some((pattern) => pattern.matches(path)),
       ) ?? false
     );
   }

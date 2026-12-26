@@ -4,6 +4,7 @@ import { ConfigurationModule } from '@configuration/configuration.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
 import { HOOKS_CONTROLLERS, HOOKS_PROVIDERS } from '@integrations/hooks.wiring';
+import { INTEGRATIONS_STARTUP } from '@integrations/integrations.startup';
 import {
   INTEGRATIONS_CONTROLLERS,
   INTEGRATIONS_PROVIDERS,
@@ -44,6 +45,7 @@ const BINDINGS = contextBindings([
   ],
   controllers: [...INTEGRATIONS_CONTROLLERS, ...HOOKS_CONTROLLERS],
   providers: [
+    INTEGRATIONS_STARTUP,
     ...INTEGRATIONS_PROVIDERS,
     ...HOOKS_PROVIDERS,
     ...BINDINGS.exposed,

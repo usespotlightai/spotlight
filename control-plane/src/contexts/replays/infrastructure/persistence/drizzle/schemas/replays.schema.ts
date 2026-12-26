@@ -1,6 +1,7 @@
 import {
   amount,
   isCurrencyCode,
+  jsonb,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
 import {
@@ -78,7 +79,6 @@ import {
   doublePrecision,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -1027,6 +1027,7 @@ export const replayCheck = pgTable(
     // The pattern the checked pull request fixes, when a maintenance task opened it: its tasks and per-run signal.
     aim: jsonb('aim').$type<StoredPatternAim>(),
     stoppedAt: timestamptz('stopped_at'),
+    supersededAt: timestamptz('superseded_at'),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },

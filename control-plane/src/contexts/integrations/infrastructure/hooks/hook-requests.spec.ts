@@ -628,6 +628,50 @@ describe('HookRequests', () => {
     });
   });
 
+  it('reads the answer to a request that the hook cannot write any more', async () => {
+    const calls = network();
+    vi.mocked(calls.stateOf).mockResolvedValueOnce({
+      kind: 'answered',
+      response: {
+        status: 500,
+        headers: {},
+        body: new Uint8Array(),
+        ms: 30,
+        error: null,
+      },
+    });
+    const { requests: sending } = requests(
+      async () => new Response('{}'),
+      calls,
+    );
+    const unwritten = {
+      ...hookRequest({ fromNetwork: true, waitMode: 'suspend' }),
+      url: null,
+      body: null,
+      placement: null,
+    };
+
+    await expect(
+      sending.resumed(
+        unwritten,
+        {
+          name: HookStepName.of('check'),
+          status: 'waiting',
+          call: 'call_1',
+          until: new Date(NOW.getTime() + 60_000),
+        },
+        NOW,
+      ),
+    ).resolves.toMatchObject({
+      outcome: { status: 'failed', reason: 'was answered 500 by its address' },
+      trace: { target: 'unknown address', request: { body: null } },
+    });
+    expect(sending.unanswered(unwritten, NOW).outcome).toMatchObject({
+      reason:
+        'could not reach its address: no host of the workspace answered in time',
+    });
+  });
+
   it('fails a request no host answered in time', async () => {
     const calls = network();
     vi.mocked(calls.answered).mockResolvedValueOnce({

@@ -43,7 +43,8 @@ export class TaskDraftCollab implements CollabDocuments, OnModuleInit {
   }
 
   async admit(taskId: string, headers: RequestHeaders): Promise<boolean> {
-    const user = await this.sessions.read(headers);
+    // The server asks this again while a draft is open, which must not keep a session alive.
+    const user = await this.sessions.read(headers, { extend: false });
 
     return (
       user !== null &&

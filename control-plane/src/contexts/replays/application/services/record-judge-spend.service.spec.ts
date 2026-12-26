@@ -2,14 +2,26 @@ import type { ChangeJudgePort } from '@replays/application/ports/change-judge.po
 import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import { RecordJudgeSpend } from '@replays/application/services/record-judge-spend.service';
 import { InMemoryReplays } from '@replays/application/services/replays.fake-spec';
+import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import {
+  FINGERPRINT,
+  STATION as REPLAYED_STATION,
+} from '@replays/domain/replays.fake-spec';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
-import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import {
+  OWN_WORK_ATTEMPT,
+  PROPOSAL_ATTEMPTS,
+} from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -234,5 +246,80 @@ describe('RecordJudgeSpend', () => {
     ]);
 
     expect(spends.map((each) => each.spent)).toEqual([Money.of(0.04, 'USD')]);
+  });
+
+  it('counts marking the claims of a judge proposal against the proposal, and not against the replay that ran the run', async () => {
+    const memory = new InMemoryReplays();
+    const asking = JudgeProposal.start({
+      id: JudgeProposalId.of('proposal_1'),
+      station: REPLAYED_STATION,
+      stationKey: 'build',
+      setId: ReplaySetId.of('set_1'),
+      replayId: ReplayId.of('replay_true'),
+      seedCandidateId: CandidateId.of('candidate_live'),
+      fingerprint: FINGERPRINT,
+      rubricVersion: null,
+      evidence: 'evidence_1',
+      claims: ['Does the task.'],
+      passThreshold: 1,
+      mustHold: [],
+      hardened: [],
+      added: [{ claim: 'Adds a test.', themes: [], mustHold: false }],
+      removed: [],
+      tightened: [],
+      kept: [],
+      toMark: [{ run: CALIBRATING_RUN, position: 0 }],
+      estimate: Money.of(1, 'USD'),
+      before: figuresOf({
+        runs: 1,
+        succeeded: 1,
+        uncorrectedTasks: 1,
+        pairedTasks: 0,
+        discordantTasks: 0,
+      }),
+      createdAt: NOW,
+    });
+
+    await memory.proposalRepository.add(asking);
+
+    const recording = new RecordJudgeSpend(
+      partial<ChangeJudgePort>({
+        roundOf: (session) =>
+          ChangeJudgingRound.of({
+            runId: RunId.of(session.key),
+            judging: PROPOSAL_ATTEMPTS[0],
+            attempt: 1,
+          }),
+      }),
+      partial<PairJudgePort>({ roundOf: () => null }),
+      partial<ReplayRepository>({ ranAs: async () => replayOf(null, true) }),
+      memory.judgeSpendRepository,
+      partial<ClockPort>({ now: () => NOW }),
+      memory.proposalRepository,
+      memory.proposalSpendRepository,
+      memory.replaySpendRepository,
+      memory.ownWorkRepository,
+    );
+
+    await recording.spent(
+      spent('replays.change-judge', CALIBRATING_RUN.value, 0.04),
+    );
+    // Its proposal was deleted meanwhile.
+    await recording.spent(spent('replays.change-judge', 'run_gone', 0.04));
+
+    expect(
+      await memory.proposalSpendRepository.ofProposals([asking.id]),
+    ).toEqual([
+      {
+        workspaceId: WorkspaceId.of('ws_1'),
+        purpose: 'replays.change-judge',
+        key: CALIBRATING_RUN.value,
+        proposalId: asking.id,
+        spent: Money.of(0.04, 'USD'),
+        at: NOW,
+      },
+    ]);
+    expect(memory.replaySpends.size).toBe(0);
+    expect(memory.judgeSpends.size).toBe(0);
   });
 });

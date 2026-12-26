@@ -3,6 +3,7 @@ import { InsightsTile } from '@/components/features/insights/InsightsTile';
 import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
 import { SpotlightShareChart } from '@/components/features/insights/pull-requests/SpotlightShareChart';
 import { SpotlightShareTable } from '@/components/features/insights/pull-requests/SpotlightShareTable';
+import { t } from '@/lib/i18n';
 import { formatCount, formatShare } from '@/lib/insights';
 import {
   type InsightsPullRequests,
@@ -22,34 +23,34 @@ export function SpotlightShare({ spotlightShare }: SpotlightShareProps) {
 
   return (
     <div className="flex flex-col gap-10">
-      <InsightsTiles label="Merged pull requests">
+      <InsightsTiles label={t('insights.spotlightShare.label')}>
         <InsightsTile
-          label="All PRs merged"
+          label={t('insights.spotlightShare.allMerged')}
           value={formatCount(spotlightShare.merged)}
-          detail="In the team’s repositories"
+          detail={t('insights.spotlightShare.allMergedDescription')}
           drill={drill({})}
         />
         <InsightsTile
-          label="Made by Spotlight"
+          label={t('insights.spotlightShare.madeBySpotlight')}
           value={formatCount(spotlightShare.authored)}
           drill={drill({ author: 'spotlight' })}
         />
         <InsightsTile
-          label="Reviewed by Spotlight"
+          label={t('insights.spotlightShare.reviewedBySpotlight')}
           value={formatCount(spotlightShare.reviewed)}
-          tooltip="Others’ pull requests with a Spotlight review task"
+          tooltip={t('insights.spotlightShare.reviewedTooltip')}
           drill={drill({ author: 'reviewed' })}
         />
         <InsightsTile
-          label="Spotlight’s share"
+          label={t('insights.spotlightShare.share')}
           value={formatShare(spotlightShare.rate)}
-          tooltip="Share of all merged pull requests that Spotlight made or reviewed. Bots’ pull requests count."
+          tooltip={t('insights.spotlightShare.shareTooltip')}
         />
       </InsightsTiles>
 
       <InsightsCard
         flat
-        title="Week by week"
+        title={t('insights.spotlightShare.weeksTitle')}
         description={WEEK_BY_WEEK_NOTE}
         table={
           <SpotlightShareTable weeks={spotlightShare.weeks} repository={null} />

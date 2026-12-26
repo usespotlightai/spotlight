@@ -121,6 +121,46 @@ describe('SearchBudget', () => {
     ).toBe(true);
   });
 
+  it('replays as often as asked, once when nothing is, whether an agent proposes its candidates or not', () => {
+    const ceiling = Money.of(10, 'USD');
+    const repeatsOf = (repeats: number | null) => [
+      SearchBudget.automatic({ ceiling, iterations: null, repeats }).repeats,
+      SearchBudget.agentless({ ceiling, repeats }).repeats,
+    ];
+
+    expect(repeatsOf(3)).toEqual([3, 3]);
+    expect(repeatsOf(null)).toEqual([1, 1]);
+  });
+
+  it('buys runs nobody judges with the agent’s tenth alone', () => {
+    const ceiling = Money.of(10, 'USD');
+
+    expect(aBudget().unjudgedShare).toBe(0.1);
+    expect(
+      SearchBudget.agentless({ ceiling, repeats: null }).unjudgedShare,
+    ).toBe(0);
+  });
+
+  it('is sized down only from a plan larger in one count and smaller in none', () => {
+    const from = (iterations: number, perIteration: number) => () =>
+      SearchBudget.of({
+        ceiling: Money.of(10, 'USD'),
+        iterations: 2,
+        perIteration: 2,
+        sizedFrom: { iterations, perIteration },
+      });
+
+    expect(from(3, 2)).not.toThrow();
+    expect(from(2, 3)).not.toThrow();
+    for (const [iterations, perIteration] of [
+      [2, 2],
+      [1, 3],
+      [3, 1],
+    ] as const) {
+      expect(from(iterations, perIteration)).toThrow(InvalidSearchError);
+    }
+  });
+
   it('keeps a wider margin the more runs it runs at once', () => {
     const split = splitOf(20);
     const narrow = aBudget({ concurrency: 1 }).splitCeiling(split, false);
@@ -370,5 +410,56 @@ describe('SearchBudget kept for judging (R10-21)', () => {
     expect(() => budget.keepingForJudging(Money.of(1, 'EUR'))).toThrow(
       'kept for judging must be within the ceiling',
     );
+  });
+});
+
+describe('SearchBudget at its limits', () => {
+  const usd = (amount: number) => Money.of(amount, 'USD');
+  const split = splitOf(10);
+  const agentless = (ceiling: number) =>
+    SearchBudget.agentless({ ceiling: usd(ceiling), repeats: null });
+
+  it('affords a search that leaves each run exactly 0.01, and none that leaves less', () => {
+    const { perRun } = agentless(100).splitCeiling(split, false);
+    const units = Math.round(100 / perRun.amount);
+
+    expect(agentless(units / 100).splitCeiling(split, false).perRun).toEqual(
+      usd(0.01),
+    );
+    expect(agentless(units / 100).affords(split, false)).toBe(true);
+    expect(agentless(units / 100 - 0.01).affords(split, false)).toBe(false);
+  });
+
+  it('funds any number of runs that cost nothing', () => {
+    expect(aBudget().runsFundedBy(usd(10), usd(0))).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('is the same as another only when every part is', () => {
+    const parts = {
+      iterations: 3,
+      perIteration: 2,
+      ceiling: usd(30),
+      concurrency: 4,
+      repeats: 2,
+      agentRuns: true,
+      judgingPart: usd(5),
+    };
+
+    expect(SearchBudget.of(parts).equals(SearchBudget.of(parts))).toBe(true);
+    for (const other of [
+      { iterations: 2 },
+      { perIteration: 1 },
+      { ceiling: usd(31) },
+      { concurrency: 3 },
+      { repeats: 1 },
+      { agentRuns: false },
+      { judgingPart: usd(6) },
+    ]) {
+      expect(
+        SearchBudget.of(parts).equals(SearchBudget.of({ ...parts, ...other })),
+      ).toBe(false);
+    }
   });
 });

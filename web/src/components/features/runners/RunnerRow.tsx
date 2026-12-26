@@ -10,6 +10,7 @@ import { HiddenRunTitle } from '@/components/features/runners/HiddenRunTitle';
 import { ImagePill } from '@/components/features/runners/ImagePill';
 import { StatusDot } from '@/components/features/runners/StatusDot';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import {
   type ActiveRunner,
@@ -78,7 +79,9 @@ export function RunnerRow({ slug, runner, slots, harnesses }: RunnerRowProps) {
       <span />
 
       <span className="truncate text-right text-muted-foreground text-xs tabular-nums">
-        Started {since(runner.startedAt)}
+        {t('runners.runnerRow.startedAt', {
+          startedAt: since(runner.startedAt),
+        })}
       </span>
     </li>
   );

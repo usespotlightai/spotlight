@@ -34,6 +34,7 @@ import {
   type TelemetryPort,
 } from '@shared-kernel/application/ports/telemetry.port';
 import { textOfError } from '@shared-kernel/application/services/text-of-error';
+import { startOf } from '@shared-kernel/domain/cut';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -700,7 +701,7 @@ export class EventDelivery {
     lease: Date | null = null,
   ): Promise<Failed | 'lost'> {
     const now = this.clock.now();
-    const lastError = textOfError(error).slice(0, 2000);
+    const lastError = startOf(textOfError(error), 2000);
 
     if (this.awaitsNewer(due, error)) {
       const waiting = await this.context.db

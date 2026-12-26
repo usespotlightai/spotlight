@@ -16,6 +16,7 @@ import type {
   DeclinedJudgeClaim,
 } from '@replays/domain/value-objects/declined-judge-claim';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
+import { startOf } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
 // What helps once the replay set has enough tasks but too few were replayed twice.
@@ -114,7 +115,7 @@ export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 const MAX_CLAIM = 120;
 
 const quoted = (claim: string): string =>
-  `“${claim.length > MAX_CLAIM ? `${claim.slice(0, MAX_CLAIM - 1)}…` : claim}”`;
+  `“${claim.length > MAX_CLAIM ? `${startOf(claim, MAX_CLAIM - 1)}…` : claim}”`;
 
 // "the claim A", or "the claims A, B and C", of a kind.
 const listed = (kind: string, claims: readonly string[]): string | null => {

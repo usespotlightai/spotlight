@@ -26,7 +26,7 @@ export interface NoticeContent {
 
 // With autoResolve, Spotlight resolves the notice once its cause ends, and no person resolves or reopens it.
 // Without it, a person resolves the notice; one given a cameBackAt is also resolved by Spotlight once its cause ends.
-// CameBackAt: when its cause came back, for a notice shown again each time it does. A stored notice whose cause ended before then is raised again with this wording. Null keeps a stored notice as it is.
+// CameBackAt: when its cause came back, for a notice shown again each time it does. A stored notice whose cause ended before then is raised again with this wording. One still open takes this wording, and nobody is told again. Null keeps a stored notice as it is.
 export type NoticeResolving =
   | { readonly autoResolve: false; readonly cameBackAt?: Date | null }
   | { readonly autoResolve: true; readonly cameBackAt: Date | null };

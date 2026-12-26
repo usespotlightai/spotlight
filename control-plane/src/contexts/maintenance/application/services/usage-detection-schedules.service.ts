@@ -1,5 +1,6 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type { StoredLinesPort } from '@maintenance/application/ports/stored-lines.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { UsageDetectionSchedule } from '@maintenance/domain/aggregates/usage-detection-schedule.aggregate';
@@ -34,6 +35,7 @@ export class UsageDetectionSchedules implements PendingJobsPort {
     private readonly schedules: UsageDetectionScheduleRepository,
     private readonly detection: DetectUsagePatterns,
     private readonly lines: LinesPort,
+    private readonly storedLines: StoredLinesPort,
     private readonly trails: RunTrailsPort,
     private readonly work: WorkPort,
     private readonly clock: ClockPort,
@@ -150,7 +152,7 @@ export class UsageDetectionSchedules implements PendingJobsPort {
     }
   }
 
-  // A line with no schedule is swept at once; the schedule of a line that is gone goes.
+  // A line with no schedule is swept at once; the schedule of a line that is gone goes. A line that cannot be read back is not gone.
   private async linesChecked(): Promise<void> {
     const now = this.clock.now();
 
@@ -172,8 +174,13 @@ export class UsageDetectionSchedules implements PendingJobsPort {
       }
     }
 
-    for (const lineId of scheduled) {
-      const gone = lines.some((each) => each.id.equals(lineId))
+    const missing = scheduled.filter(
+      (lineId) => !lines.some((each) => each.id.equals(lineId)),
+    );
+    const stored = await this.storedLines.among(missing);
+
+    for (const lineId of missing) {
+      const gone = stored.some((each) => each.equals(lineId))
         ? null
         : await this.schedules.ofLine(lineId);
 

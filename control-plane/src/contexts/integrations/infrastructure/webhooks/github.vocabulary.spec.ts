@@ -1,9 +1,14 @@
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
 
-const provider = new GitHubWebhookProvider(partial<GitHubWebhooksPort>({}));
+const provider = new GitHubWebhookProvider(
+  partial<GitHubWebhooksPort>({}),
+  new ThreadedGitHubMarkdown(partial<LoggerPort>({ warn: () => undefined })),
+);
 
 const raised = provider.happenings.map((each) => each.happening.value);
 

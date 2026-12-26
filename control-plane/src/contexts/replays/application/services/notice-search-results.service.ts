@@ -43,6 +43,7 @@ import { nextMonthStartOf } from '@replays/domain/services/search-schedule';
 import {
   type SearchScores,
   changesAmong,
+  costsPerRunOf,
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -368,6 +369,7 @@ export class NoticeSearchResults {
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidateId),
     );
+    const costs = costsPerRunOf(scores, candidateId);
     const caveat = await this.calibrations.caveatAt(search.setId, search.aim);
 
     return {
@@ -385,8 +387,8 @@ export class NoticeSearchResults {
         ),
       ],
       heldOutGain: picked?.heldOutGain?.gain ?? null,
-      costPerRun: picked?.costPerRun ?? null,
-      liveCostPerRun: scores.seed.costPerRun,
+      costPerRun: costs.candidate,
+      liveCostPerRun: costs.live,
       currency: search.budget.ceiling.currency,
       proof: proofFor(search.pick?.proofs, candidateId),
       forCanary: pullRequest.canaryRoute,
@@ -521,6 +523,7 @@ export class NoticeSearchResults {
       const replay = proposal
         ? replayIn(replays, proposal.replay.replayId)
         : null;
+      const costs = costsPerRunOf(scores, each.candidateId);
 
       return {
         requestedBy: each.requestedBy,
@@ -532,8 +535,8 @@ export class NoticeSearchResults {
           searchedGain: scored?.searchedGain?.gain ?? null,
           searched: searchedScoreOf(search, replay),
           spent: spentShareOf(replay),
-          costPerRun: scored?.costPerRun ?? null,
-          liveCostPerRun: scores.seed.costPerRun,
+          costPerRun: costs.candidate,
+          liveCostPerRun: costs.live,
           currency: search.budget.ceiling.currency,
           compared: scored ? comparedOn(scored) : 0,
         },

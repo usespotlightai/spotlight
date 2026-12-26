@@ -8,16 +8,13 @@ import type {
 import type { SandboxEnvRevealsPort } from '@secrets/application/ports/sandbox-env-reveals.port';
 import type { SecretStorePort } from '@secrets/application/ports/secret-store.port';
 import { deniedFor } from '@secrets/application/services/denied-secrets';
-import { storedValueOf } from '@secrets/application/services/stored-value';
 import { NoSuchSecretError } from '@secrets/domain/exceptions/no-such-secret.error';
-import type { SecretRepository } from '@secrets/domain/repositories/secret.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export class SandboxEnvReveals implements SandboxEnvRevealsPort {
   constructor(
-    private readonly secrets: SecretRepository,
     private readonly store: SecretStorePort,
     private readonly logger: LoggerPort,
   ) {}
@@ -29,23 +26,23 @@ export class SandboxEnvReveals implements SandboxEnvRevealsPort {
 
     for (const { variable, secret: name } of request.sandboxEnv) {
       try {
-        const secret = await this.secrets.named(
+        const stored = await this.store.withValue(
           workspaceId,
           SecretName.of(name),
         );
 
-        if (!secret) {
+        if (!stored) {
           throw new NoSuchSecretError(name);
         }
+
+        const { secret } = stored;
 
         secret.assertAllowsSandbox();
 
         variables.push({
           name: variable,
           value: Credential.of(
-            secret
-              .sandboxValue(await storedValueOf(this.store, secret))
-              .revealed(),
+            secret.sandboxValue(await stored.value()).revealed(),
           ),
         });
       } catch (error) {

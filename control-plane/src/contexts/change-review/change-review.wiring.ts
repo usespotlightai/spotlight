@@ -775,7 +775,6 @@ const services: Provider[] = [
       DrizzleChangeStackRepository,
       DrizzleDecisionSetRepository,
       DrizzlePushDiffRepository,
-      CLOCK,
     ],
     useFactory: (
       deliveries: ReviewDeliveriesPort,
@@ -786,7 +785,6 @@ const services: Provider[] = [
       stacks: DrizzleChangeStackRepository,
       sets: DrizzleDecisionSetRepository,
       diffs: DrizzlePushDiffRepository,
-      clock: ClockPort,
     ) =>
       new TaskDeletionReactions(
         deliveries,
@@ -797,7 +795,6 @@ const services: Provider[] = [
         stacks,
         sets,
         diffs,
-        clock,
       ),
   },
   {
@@ -806,14 +803,12 @@ const services: Provider[] = [
       DrizzleStackCheckRepository,
       DrizzleQuestionAnswerRepository,
       DrizzleChangeStackRepository,
-      CLOCK,
     ],
     useFactory: (
       checks: DrizzleStackCheckRepository,
       answers: DrizzleQuestionAnswerRepository,
       stacks: DrizzleChangeStackRepository,
-      clock: ClockPort,
-    ) => new TeamDeletionReactions(checks, answers, stacks, clock),
+    ) => new TeamDeletionReactions(checks, answers, stacks),
   },
   {
     provide: TeamWorkAccess,

@@ -26,6 +26,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -523,6 +524,7 @@ oracleProperty({
       clock,
       transaction,
       partial({}),
+      entriesApart(() => new Date()).apart,
     );
 
     for (const step of steps) {

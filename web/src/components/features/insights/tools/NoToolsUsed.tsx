@@ -3,6 +3,7 @@ import { Wrench } from 'lucide-react';
 import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 import { teamSettingsPath } from '@/lib/settings';
 
 type NoToolsUsedProps = {
@@ -15,18 +16,17 @@ export function NoToolsUsed({ slug, teamId }: NoToolsUsedProps) {
     <EmptyFrame>
       <EmptyState
         icon={Wrench}
-        title="No skills or MCP servers used in this period"
+        title={t('insights.noToolsUsed.title')}
         action={
           <ButtonLink
             to={teamSettingsPath(slug, teamId, 'skills')}
             variant="outline"
           >
-            See the team’s skills
+            {t('insights.noToolsUsed.openTeamSkills')}
           </ButtonLink>
         }
       >
-        Skill reads and MCP server calls show here once a station enables skills
-        or MCP servers for its runs.
+        {t('insights.noToolsUsed.description')}
       </EmptyState>
     </EmptyFrame>
   );

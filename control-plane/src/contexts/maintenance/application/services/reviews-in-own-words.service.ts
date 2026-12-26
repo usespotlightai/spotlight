@@ -1,13 +1,23 @@
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import type { ReviewsToRereadRepository } from '@maintenance/domain/repositories/reviews-to-reread.repository';
+import type {
+  ReviewPlace,
+  ReviewsToRereadRepository,
+} from '@maintenance/domain/repositories/reviews-to-reread.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 
 const AT_ONCE = 50;
 
@@ -19,6 +29,8 @@ type Outcome = 'reworded' | 'unchanged' | 'held';
 export class ReviewsInOwnWords implements PendingJobsPort {
   readonly name = 'Agent reviews in their own words';
 
+  readonly #entries: EntriesApart;
+
   constructor(
     private readonly reviews: ReviewsToRereadRepository,
     private readonly corrections: Pick<CorrectionRepository, 'save'>,
@@ -28,11 +40,14 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#entries = apart.job(this.name);
+  }
 
   async processDue(): Promise<void> {
     const now = this.clock.now();
-    const due = await this.reviews.due(AT_ONCE, now);
+    const due = await this.reviews.due(AT_ONCE, now, this.#entries.resting());
 
     if (due.length === 0) {
       return;
@@ -41,17 +56,17 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     const outcomes: Outcome[] = [];
 
     for (const each of due) {
-      const position = each.notePosition;
-      const words =
-        position === null
-          ? null
-          : await this.work.ownWordsAt(each.taskId, position);
-
-      outcomes.push(
-        await this.transaction.inTransaction(() =>
-          this.reworded(each, words, now),
-        ),
+      const worked = await this.#entries.work(
+        {
+          key: each.id.value,
+          about: { workspaceId: each.workspaceId.value },
+        },
+        () => this.readAgain(each, now),
       );
+
+      if (worked.kind === 'done' && worked.value) {
+        outcomes.push(worked.value);
+      }
     }
 
     this.logger.info(
@@ -61,6 +76,44 @@ export class ReviewsInOwnWords implements PendingJobsPort {
       },
       'Put agent reviews in the reviewer’s own words',
     );
+  }
+
+  private async readAgain(
+    { id }: ReviewPlace,
+    now: Date,
+  ): Promise<Outcome | null> {
+    const review = await this.reviews.find(id);
+
+    if (!review) {
+      return null;
+    }
+
+    const position = review.notePosition;
+    const words =
+      position === null
+        ? null
+        : await this.work.ownWordsAt(review.taskId, position);
+
+    try {
+      return await this.transaction.inTransaction(() =>
+        this.reworded(review, words, now),
+      );
+    } catch (error) {
+      // Another writer was first: no fault of the review, so the next pass reads it again.
+      if (
+        error instanceof CorrectionVersionConflictError ||
+        error instanceof PatternVersionConflictError ||
+        error instanceof TaskGroupingVersionConflictError
+      ) {
+        this.logger.info(
+          { correctionId: id.value },
+          'Another writer changed a review or what it is part of first; the next pass reads it again',
+        );
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   private async reworded(

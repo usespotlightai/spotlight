@@ -1,6 +1,7 @@
 import { GitHubFileLink } from '@/components/features/memory/GitHubFileLink';
 import { MemoryCard } from '@/components/features/runs/memories/MemoryCard';
 import { MemoryKeyLink } from '@/components/features/runs/memories/MemoryKeyLink';
+import { t } from '@/lib/i18n';
 import { type Memory, memoryFileUrl } from '@/lib/memory';
 
 type BriefedMemoryProps = {
@@ -28,7 +29,7 @@ export function BriefedMemory({ slug, teamId, memory }: BriefedMemoryProps) {
       action={
         deletion !== null && (
           <GitHubFileLink size="sm" href={deletion}>
-            This was wrong
+            {t('runs.briefedMemory.deleteMemory')}
           </GitHubFileLink>
         )
       }

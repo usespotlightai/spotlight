@@ -3,10 +3,11 @@ import {
   guardConnections,
   type PoolErrorHandler,
 } from '@platform/persistence/dropped-connections';
+import { StorableClient } from '@platform/persistence/storable-client';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool, type PoolConfig } from 'pg';
+import { Pool, type PoolClient, type PoolConfig } from 'pg';
 
 export type DrizzleDatabase = NodePgDatabase;
 
@@ -14,6 +15,7 @@ const poolOptions = (
   env: DatabaseEnv,
   connectionString: string,
 ): PoolConfig => ({
+  Client: StorableClient,
   connectionString,
   max: env.DATABASE_POOL_MAX,
   connectionTimeoutMillis: env.DATABASE_CONNECTION_TIMEOUT_MS,
@@ -50,8 +52,44 @@ export const createReadPool = (
     ? openPool(env, env.DATABASE_READ_URL, logPoolError(logger))
     : pool;
 
+// Drizzle takes a client from the pool and sends `begin` before its own `try`, so a `begin` that fails
+// never gives the client back, and the pool has one client fewer until the process ends.
+const inOwnClient =
+  <Schema extends Record<string, unknown>>(
+    pool: Pool,
+    databaseOn: (client: PoolClient) => NodePgDatabase<Schema>,
+  ): NodePgDatabase<Schema>['transaction'] =>
+  async (work, config) => {
+    const client = await pool.connect();
+    const failuresOfWork: unknown[] = [];
+    let isUsable = false;
+
+    try {
+      const result = await databaseOn(client).transaction(async (tx) => {
+        try {
+          return await work(tx);
+        } catch (error) {
+          failuresOfWork.push(error);
+          throw error;
+        }
+      }, config);
+      isUsable = true;
+
+      return result;
+    } catch (error) {
+      // Drizzle throws the error of the work only once it has rolled back. Any other error is of `begin`,
+      // `commit` or `rollback`, and then nobody knows what state the connection is in.
+      isUsable = failuresOfWork.includes(error);
+      throw error;
+    } finally {
+      client.release(!isUsable);
+    }
+  };
+
 export const createDatabase = (pool: Pool): DrizzleDatabase =>
-  drizzle({ client: pool });
+  Object.assign(drizzle({ client: pool }), {
+    transaction: inOwnClient(pool, (client) => drizzle({ client })),
+  });
 
 export const createRelationalDatabase = <
   Schema extends Record<string, unknown>,
@@ -59,4 +97,6 @@ export const createRelationalDatabase = <
   pool: Pool,
   schema: Schema,
 ): NodePgDatabase<Schema> & { $client: Pool } =>
-  drizzle({ client: pool, schema });
+  Object.assign(drizzle({ client: pool, schema }), {
+    transaction: inOwnClient(pool, (client) => drizzle({ client, schema })),
+  });

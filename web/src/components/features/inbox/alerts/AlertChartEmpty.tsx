@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 export function AlertChartEmpty({ deleted }: { deleted: boolean }) {
   return (
     <p
@@ -5,8 +7,8 @@ export function AlertChartEmpty({ deleted }: { deleted: boolean }) {
       className="text-muted-foreground text-xs leading-5"
     >
       {deleted
-        ? 'The runs behind this alert are deleted.'
-        : 'No run behind this alert has a reading.'}
+        ? t('inbox.alertChartEmpty.runsDeleted')
+        : t('inbox.alertChartEmpty.noReadings')}
     </p>
   );
 }

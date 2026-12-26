@@ -8,6 +8,7 @@ import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { Tag } from '@/components/shared/Tag';
 import type { Decision } from '@/lib/decision';
 import type { Disputing } from '@/lib/decisions-context';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 
@@ -29,14 +30,18 @@ export function DecisionThread({
 
   return (
     <section
-      aria-label={`Decision: ${decision.title}`}
+      aria-label={t('decisions.decisionThread.label', {
+        title: decision.title,
+      })}
       className="flex flex-col gap-3 rounded-lg border-[0.5px] border-border bg-card p-3 font-sans shadow-xs"
     >
       <ol className="flex flex-col">
         <ThreadEntry
           avatar={<SpotlightAvatar />}
           author="Spotlight"
-          meta={<Tag size="compact">Decision</Tag>}
+          meta={
+            <Tag size="compact">{t('decisions.decisionThread.decision')}</Tag>
+          }
         >
           <p className="font-medium text-foreground text-sm leading-5">
             {decision.title}
@@ -52,13 +57,14 @@ export function DecisionThread({
               rel="noreferrer"
               className="relative self-start text-muted-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5 text-sm leading-5 underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:underline"
             >
-              Detailed reasoning steps
+              {t('decisions.decisionThread.reasoningSteps')}
             </Link>
           )}
         </ThreadEntry>
 
         {disputes.map((each) => {
-          const author = each.byName ?? 'A reviewer';
+          const author =
+            each.byName ?? t('decisions.decisionThread.unnamedReviewer');
 
           return (
             <ThreadEntry
@@ -80,7 +86,9 @@ export function DecisionThread({
       </ol>
 
       <ReplyBox
-        label={`Reply to “${decision.title}”`}
+        label={t('decisions.decisionThread.replyTo', {
+          title: decision.title,
+        })}
         open={replying}
         onOpenChange={setReplying}
         pending={disputing.pending}

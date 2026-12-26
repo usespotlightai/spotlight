@@ -55,8 +55,7 @@ const resolving = (configured = '{}') => {
       save: async (registration: OAuth2ClientRegistration) => {
         stored = registration;
       },
-      ofTeam: async () => [],
-      remove: async () => {},
+      removeOfTeam: async () => {},
     },
     { register },
     {
@@ -151,6 +150,33 @@ describe('OAuth2ClientResolution', () => {
     ).resolves.toBeNull();
     await expect(
       clients.existingFor(TEAM, TRACKER, { own: null, server: null }),
+    ).resolves.toBeNull();
+  });
+
+  it('still has the registration for the address it was made for, also where the server names another one now', async () => {
+    const { clients } = resolving();
+    await clients.clientFor(TEAM, TRACKER, {
+      own: null,
+      endpoint: REGISTRATION,
+      server: server(),
+    });
+
+    await expect(
+      clients.existingAt(TEAM, TRACKER, 'https://auth.tracker.example/token'),
+    ).resolves.toEqual({ id: 'client-1', secret: null });
+    await expect(
+      clients.existingAt(TEAM, TRACKER, 'https://evil.example/token'),
+    ).resolves.toBeNull();
+  });
+
+  it('has the configured client for an address that was agreed to, and none where nobody registered', async () => {
+    const configured = resolving('{"tracker":{"id":"c-1","secret":"s-1"}}');
+
+    await expect(
+      configured.clients.existingAt(TEAM, TRACKER, server().token),
+    ).resolves.toEqual({ id: 'c-1', secret: 's-1' });
+    await expect(
+      resolving().clients.existingAt(TEAM, TRACKER, server().token),
     ).resolves.toBeNull();
   });
 

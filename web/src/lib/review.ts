@@ -6,6 +6,7 @@ import type {
   ReviewResponseDto,
 } from '@/lib/api';
 import type { DiffFile, DiffHunk } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 
 export type CodeReview = CodeReviewResponseDto;
 
@@ -41,14 +42,18 @@ export const VERDICTS: readonly {
 }[] = [
   {
     id: 'comment',
-    label: 'Comment',
-    description: 'Feedback without a verdict',
+    label: t('changes.review.verdict.comment'),
+    description: t('changes.review.verdictDescription.comment'),
   },
-  { id: 'approve', label: 'Approve', description: 'Good to merge' },
+  {
+    id: 'approve',
+    label: t('changes.review.verdict.approve'),
+    description: t('changes.review.verdictDescription.approve'),
+  },
   {
     id: 'request-changes',
-    label: 'Request changes',
-    description: 'Needs another pass before merging',
+    label: t('changes.review.verdict.requestChanges'),
+    description: t('changes.review.verdictDescription.requestChanges'),
   },
 ];
 
@@ -162,8 +167,11 @@ export const spotOf = (path: string, range: SelectedLineRange): ReviewSpot => {
 
 export const linesOf = (spot: ReviewSpot): string =>
   spot.startLine === null
-    ? `line ${spot.line}`
-    : `lines ${spot.startLine}–${spot.line}`;
+    ? t('changes.review.line', { line: spot.line })
+    : t('changes.review.lines', {
+        startLine: spot.startLine,
+        line: spot.line,
+      });
 
 export const samePlace = (
   spot: ReviewSpot | null,
@@ -190,4 +198,4 @@ export const drafts = (review: CodeReview | undefined): number =>
   review?.comments.filter((comment) => comment.state === 'draft').length ?? 0;
 
 export const whoWrote = (comment: ReviewComment): string =>
-  comment.viewerIsAuthor ? 'You' : comment.authorName;
+  comment.viewerIsAuthor ? t('changes.review.you') : comment.authorName;

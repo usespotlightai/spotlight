@@ -47,6 +47,20 @@ describe('a task grouping', () => {
     expect(waiting.wake(1, NOW).isDue(NOW)).toBe(true);
   });
 
+  it('is given up after it was interrupted four times', () => {
+    let grouping = decided();
+    const exhausted: boolean[] = [];
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      grouping = grouping.leaseJob(
+        new Date(NOW.getTime() + attempt * 60 * 60 * 1000),
+      );
+      exhausted.push(grouping.jobExhausted);
+    }
+
+    expect(exhausted).toEqual([false, false, false, true]);
+  });
+
   it('is held until a given time without counting an attempt', () => {
     const later = new Date('2026-12-01T00:00:00.000Z');
     const held = decided().leaseJob(NOW).heldUntil(later);

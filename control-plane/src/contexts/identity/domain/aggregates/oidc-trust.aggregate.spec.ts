@@ -248,6 +248,50 @@ describe('OidcTrust', () => {
     ).toBe('plan');
   });
 
+  it('takes no workload that names no owner, not even the one it was stored with', () => {
+    const text =
+      'must name one owner in full before any *, as in repo:acme/*, organization:acme:* or https://acme.example/*';
+    const ownerless = {
+      ...spec(),
+      workload: WorkloadRule.stored({
+        issuer: ISSUER,
+        audience: 'spotlight',
+        subject: 'https://*',
+        claims: {},
+      }),
+    };
+    const older = OidcTrust.rehydrate({
+      ...ownerless,
+      id: ID,
+      workspaceId: WORKSPACE,
+      createdBy: ADMIN,
+      createdAt: NOW,
+      version: 2,
+      grantVersion: 2,
+    });
+
+    expect(() =>
+      OidcTrust.create({
+        ...ownerless,
+        id: ID,
+        workspaceId: WORKSPACE,
+        createdBy: ADMIN,
+        scopeCeiling: ScopeCeiling.unlimited,
+        by: BY,
+        now: NOW,
+      }),
+    ).toThrow(text);
+    expect(() =>
+      stored().update(ownerless, ScopeCeiling.unlimited, BY),
+    ).toThrow(text);
+    expect(() => older.update(ownerless, ScopeCeiling.unlimited, BY)).toThrow(
+      text,
+    );
+    expect(
+      older.update(spec(), ScopeCeiling.unlimited, BY).matches(workload()),
+    ).toBe(true);
+  });
+
   it('is deleted only by a caller whose scope ceiling has every scope it grants', () => {
     expect(() =>
       stored().delete(

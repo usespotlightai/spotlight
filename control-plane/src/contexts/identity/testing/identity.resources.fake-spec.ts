@@ -91,6 +91,7 @@ export const workspaces = (
   return {
     find,
     findBySlug: find,
+    findLocked: find,
     isTaken: vi.fn(async () => over.taken ?? false),
     add: vi.fn<(workspace: Workspace) => Promise<void>>(async () => {}),
     save: vi.fn<(workspace: Workspace) => Promise<void>>(async () => {

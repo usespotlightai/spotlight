@@ -26,6 +26,7 @@ describe('the columns the provision tick reads of a queued run', () => {
         'state',
         'tags',
         'teamId',
+        'usesSecrets',
         'workingCopies',
         'workingCopyStore',
         'workspaceId',

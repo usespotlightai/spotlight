@@ -14,6 +14,7 @@ import type {
   OAuth2Authorized,
   OAuth2LinkInput,
   OAuth2LinkingPort,
+  OAuth2Offer,
   OAuth2Refusal,
   OAuth2Refused,
   OAuth2Registration,
@@ -23,8 +24,12 @@ import type {
 import type { OAuth2NoncesPort } from '@integrations/application/ports/oauth2-nonces.port';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
-import { oauth2Of } from '@integrations/infrastructure/integrations/oauth2-config';
+import {
+  oauth2LinkOf,
+  type OAuth2Link,
+} from '@integrations/infrastructure/integrations/oauth2-config';
 import {
   authorizationServerOf,
   ownClientOf,
@@ -42,6 +47,9 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const NONCE_BYTES = 32;
+
+const goesToNow = (link: OAuth2Link): TokenDestinations =>
+  link.tokenGoesTo.refreshingAt(link.oauth2.token);
 
 const sameNonce = (one: string, other: string): boolean => {
   const a = Buffer.from(one);
@@ -83,7 +91,7 @@ export class OAuth2Linking implements OAuth2LinkingPort {
     integration: IntegrationKey,
   ): Promise<OAuth2Registration | null> {
     return this.onBehalfOf(teamId, async () => {
-      const oauth2 = await this.oauth2Of(teamId, integration.value);
+      const oauth2 = (await this.linkOf(teamId, integration.value))?.oauth2;
 
       return oauth2
         ? {
@@ -95,17 +103,39 @@ export class OAuth2Linking implements OAuth2LinkingPort {
     });
   }
 
+  offerOf(
+    teamId: TeamId,
+    integration: IntegrationKey,
+  ): Promise<OAuth2Offer | null> {
+    return this.onBehalfOf(teamId, async () => {
+      const link = await this.linkOf(teamId, integration.value);
+
+      return link
+        ? {
+            goesTo: goesToNow(link),
+            tokenUrl: link.oauth2.token,
+            discoveredAt: link.discoveredAt,
+            authorize: link.oauth2.authorize,
+            scopes: link.oauth2.scopes,
+          }
+        : null;
+    });
+  }
+
   begin(
     input: OAuth2LinkInput,
     client: OAuth2Client,
-  ): Promise<OAuth2Start | null> {
+  ): Promise<OAuth2Start | 'offer-changed' | null> {
     return this.onBehalfOf(input.teamId, () =>
       this.begun(input.teamId, input, client),
     );
   }
 
-  private oauth2Of(teamId: TeamId, integration: string) {
-    return oauth2Of(
+  private linkOf(
+    teamId: TeamId,
+    integration: string,
+  ): Promise<OAuth2Link | null> {
+    return oauth2LinkOf(
       this.defined,
       this.reader,
       this.discovery,
@@ -118,11 +148,17 @@ export class OAuth2Linking implements OAuth2LinkingPort {
     teamId: TeamId,
     input: OAuth2LinkInput,
     client: OAuth2Client,
-  ): Promise<OAuth2Start | null> {
-    const oauth2 = await this.oauth2Of(teamId, input.integration.value);
+  ): Promise<OAuth2Start | 'offer-changed' | null> {
+    const link = await this.linkOf(teamId, input.integration.value);
 
-    if (!oauth2) {
+    if (!link) {
       return null;
+    }
+
+    const { oauth2 } = link;
+
+    if (!input.agreed.equals(goesToNow(link))) {
+      return 'offer-changed';
     }
 
     const nonce = randomBytes(NONCE_BYTES).toString('base64url');
@@ -132,6 +168,7 @@ export class OAuth2Linking implements OAuth2LinkingPort {
       by: input.by.value,
       owner: input.owner,
       returnTo: returnPathOf(input.returnTo),
+      agreement: OAuth2State.agreementOf(input.agreed),
       nonce,
     });
 
@@ -220,16 +257,18 @@ export class OAuth2Linking implements OAuth2LinkingPort {
     intent: OpenedOAuth2Intent,
     returned: OAuth2Returned,
   ): Promise<OAuth2Authorized | OAuth2Refused> {
-    const oauth2 = await oauth2Of(
-      this.defined,
-      this.reader,
-      this.discovery,
-      teamId,
-      intent.integration,
-    );
+    const link = await this.linkOf(teamId, intent.integration);
 
-    if (!oauth2) {
+    if (!link) {
       return refused('no-oauth2-endpoints', intent);
+    }
+
+    const { oauth2 } = link;
+
+    const agreed = goesToNow(link);
+
+    if (OAuth2State.agreementOf(agreed) !== intent.agreement) {
+      return refused('offer-changed', intent);
     }
 
     const client = await this.clients.existingFor(
@@ -262,6 +301,7 @@ export class OAuth2Linking implements OAuth2LinkingPort {
       returnTo: intent.returnTo,
       client: OAuth2ClientId.of(client.id),
       tokens,
+      agreed,
     };
   }
 

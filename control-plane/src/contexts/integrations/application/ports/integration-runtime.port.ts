@@ -5,8 +5,9 @@ import type {
 import type { DefinedIntegration } from '@integrations/application/ports/defined-integrations.port';
 import type { LookupCalling } from '@integrations/application/ports/lookup-calls.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
-import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
+import type { UnansweredExpression } from '@integrations/application/ports/webhook-provider.port';
 import type { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import type { CallFailureFact } from '@integrations/domain/value-objects/hook-failure.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { Integration } from '@integrations/domain/value-objects/integration.vo';
@@ -16,6 +17,7 @@ import type { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-c
 import type { OfferedTools } from '@integrations/domain/value-objects/offered-tools.vo';
 import type { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import type { RefreshToken } from '@integrations/domain/value-objects/refresh-token.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import type { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
 import type { VerifyingSecret } from '@secrets/application/contracts/verifying-secret.contract';
@@ -53,10 +55,10 @@ export interface SigningSecrets {
 }
 
 export interface ActiveConnection {
-  readonly token: AccessToken;
+  readonly token: ConnectionToken;
   readonly owner: ConnectionOwner;
   readonly linkedAccount: string | null;
-  unauthorized(token: AccessToken): Promise<AccessToken | null>;
+  unauthorized(token: ConnectionToken): Promise<ConnectionToken | null>;
 }
 
 export interface CallAuth {
@@ -95,6 +97,15 @@ export const isToolOutput = (value: unknown): value is ToolOutput => {
   return typeof value === 'object' && Object.values(value).every(isToolOutput);
 };
 
+/** An event of a poll of which not all was read. */
+export interface EventNotRead {
+  readonly event: string;
+  readonly location: string;
+  readonly reason: string;
+  /** Whether a later poll reads the rest. */
+  readonly later: boolean;
+}
+
 export type PollResult =
   | {
       readonly kind: 'read';
@@ -102,6 +113,10 @@ export type PollResult =
       readonly happenings: readonly Happened[];
       readonly handled: readonly string[];
       readonly unread: number;
+      readonly notRead: readonly EventNotRead[];
+      readonly unanswered: readonly UnansweredExpression[];
+      /** Whether the expression of the cursor is among them. */
+      readonly cursorUnanswered: boolean;
     }
   | { readonly kind: 'failed'; readonly error: ServiceError };
 
@@ -177,9 +192,16 @@ export type PostResult =
     };
 
 export type RefreshResult =
-  | { readonly kind: 'refreshed'; readonly tokens: OAuthTokens }
+  | {
+      readonly kind: 'refreshed';
+      readonly tokens: OAuthTokens;
+      readonly tokenUrl: string;
+    }
   | { readonly kind: 'failed' }
   | { readonly kind: 'other-client' }
+  | { readonly kind: 'other-token-url' }
+  // The server that the owner agreed to names another token address now, and the agreed one did not refresh the token. The answer can be wrong, so the owner is asked only once the token is over.
+  | { readonly kind: 'moved-token-url' }
   | { readonly kind: 'not-refreshable' };
 
 export interface ToolAnswer {
@@ -204,6 +226,8 @@ export interface ResolvedTool {
   readonly provided: ProvidedTool;
   readonly declared: DeclaredTool;
   readonly injectedSecrets: readonly SecretName[];
+  // The server that gets the token of the connection, where the definition writes it out.
+  readonly tokenGoesTo: string | null;
   defaultFor(input: string): unknown;
   effectKey(inputs: ToolCallInputs): string | null;
   attempt(
@@ -261,5 +285,6 @@ export interface IntegrationRuntimePort {
     integration: IntegrationKey,
     refreshToken: RefreshToken,
     madeThrough: (client: OAuth2ClientId) => boolean,
+    agreed: TokenDestinations,
   ): Promise<RefreshResult>;
 }

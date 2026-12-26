@@ -383,6 +383,14 @@ func (e *Egress) forward(w http.ResponseWriter, r *http.Request, found *run) {
 		return
 	}
 
+	if denied, ok := way.injector.Denied(r); ok && !way.injector.InjectsFor(host) {
+		e.record(found, host, port, started, protocol.EgressConnection{Outcome: protocol.ConnectionBlocked, Reason: protocol.ReasonNotBound})
+		http.Error(w, fmt.Sprintf(
+			"Egress did not send this request to %s, because Spotlight does not let this run use secret %s. Reason: %s", host, denied.Secret, denied.Reason,
+		), http.StatusForbidden)
+		return
+	}
+
 	metered := &metered{next: way.transport}
 	status := 0
 	var failure error

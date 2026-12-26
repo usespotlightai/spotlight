@@ -19,6 +19,9 @@ export interface JudgeProposalRepository {
   // The newest proposal held for want of work people sent back (R11-P3-20).
   heldAt(stationId: StationId): Promise<JudgeProposal | null>;
 
+  // Every proposal held at the station, newest first: one, or more where holds from before one ended the others.
+  allHeldAt(stationId: StationId): Promise<readonly JudgeProposal[]>;
+
   madeFrom(stationId: StationId, evidence: string): Promise<boolean>;
 
   // The proposals Spotlight declined as no better at the station on this replay, newest first.

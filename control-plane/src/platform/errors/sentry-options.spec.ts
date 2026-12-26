@@ -94,6 +94,15 @@ describe('sentryOptions', () => {
     );
   });
 
+  it.each(['53100', '53200', '25006'])(
+    'keeps the grouping of a query that fails with %s, which a single query can bring about',
+    (code) => {
+      expect(
+        sendEvent(queryError('insert into "task"', code)).fingerprint,
+      ).toBeUndefined();
+    },
+  );
+
   it('keeps the grouping of a query that fails on its own', () => {
     const event = sendEvent(queryError('insert into "task"', '23505'));
 

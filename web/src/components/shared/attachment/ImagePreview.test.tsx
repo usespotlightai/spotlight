@@ -58,7 +58,12 @@ describe('ImagePreview', () => {
   });
 
   it('draws an uploaded image from its address, with no object URL', () => {
-    render(<ImagePreview source={{ url: '/uploaded.png' }} name="shot.png" />);
+    render(
+      <ImagePreview
+        source={{ url: '/uploaded.png', id: 'file_1' }}
+        name="shot.png"
+      />,
+    );
 
     expect(
       screen
@@ -69,7 +74,12 @@ describe('ImagePreview', () => {
   });
 
   it('shows an image icon when the image does not load', () => {
-    render(<ImagePreview source={{ url: '/gone.png' }} name="shot.png" />);
+    render(
+      <ImagePreview
+        source={{ url: '/gone.png', id: 'file_1' }}
+        name="shot.png"
+      />,
+    );
 
     fireEvent.error(
       htmlElement(

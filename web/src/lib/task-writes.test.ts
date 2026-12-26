@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type {
   LineResponseDto,
+  LinkedTaskResponseDto,
   StationResponseDto,
   TaskResponseDto,
 } from '@/lib/api';
@@ -13,6 +14,7 @@ import {
   mayWait,
   type TaskWrite,
   taskWithWrites,
+  waitsFor,
   withWrites,
 } from '@/lib/task-writes';
 import { partial } from '@/test/partial';
@@ -196,5 +198,30 @@ describe('a write may wait for the network', () => {
   it('nor when the board does not know the task or the station', () => {
     expect(waits(move('b', 'done'))).toBe(false);
     expect(waits(move('a', 'elsewhere'))).toBe(false);
+  });
+});
+
+describe('waitsFor', () => {
+  const adding: TaskWrite = {
+    ...of('new'),
+    kind: 'add',
+    lineId: 'line_1',
+    task: drafted('new'),
+    attachments: ['file_1'],
+  };
+  const block: TaskWrite = {
+    ...of('other'),
+    kind: 'block',
+    blockedBy: [partial<LinkedTaskResponseDto>({ id: 'new' })],
+    was: [],
+  };
+
+  it('holds back what changes or names a task that is not added yet', () => {
+    expect(waitsFor(move('new', 'checks'), adding)).toBe(true);
+    expect(
+      waitsFor({ ...move('other', 'checks'), afterTaskId: 'new' }, adding),
+    ).toBe(true);
+    expect(waitsFor(block, adding)).toBe(true);
+    expect(waitsFor(move('other', 'checks'), adding)).toBe(false);
   });
 });

@@ -41,6 +41,7 @@ type fakeControlPlane struct {
 
 	mu          sync.Mutex
 	active      map[string]bool
+	denied      map[string]string
 	grants      map[string]map[string]string
 	recorded    []protocol.EgressConnection
 	runnerCalls int
@@ -81,6 +82,14 @@ func (f *fakeControlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		runID := "run_" + received.ProxyCredential
 		fetched := protocol.EgressSecrets{RunID: runID, ExtraAllowedHosts: []string{}, Secrets: []protocol.FetchedSecret{}, Denied: []protocol.DeniedSecret{}}
+		if reason := f.denied[received.ProxyCredential]; reason != "" {
+			for host := range f.grants[received.ProxyCredential] {
+				fetched.Bound = append(fetched.Bound, host)
+			}
+			fetched.Denied = append(fetched.Denied, protocol.DeniedSecret{Secret: "LINEAR_API_KEY", Reason: reason})
+			_ = json.NewEncoder(w).Encode(fetched)
+			return
+		}
 		for host, value := range f.grants[received.ProxyCredential] {
 			sealed, err := sealtest.Seal(received.Recipient, value, runID, "LINEAR_API_KEY")
 			if err != nil {
@@ -96,7 +105,7 @@ func (f *fakeControlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var received protocol.ActiveRunsRequest
 		_ = json.NewDecoder(r.Body).Decode(&received)
 		answer := protocol.ActiveRunsResponse{Active: slices.DeleteFunc(received.ProxyCredentials, func(credential string) bool {
-			return !f.active[credential]
+			return !f.active[credential] || f.denied[credential] != ""
 		})}
 		_ = json.NewEncoder(w).Encode(answer)
 	case "/api/egress/connections":
@@ -113,6 +122,12 @@ func (f *fakeControlPlane) deactivate(credential string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.active[credential] = false
+}
+
+func (f *fakeControlPlane) withdraw(credential, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.denied[credential] = reason
 }
 
 func (f *fakeControlPlane) outcomes() map[string][]string {
@@ -164,6 +179,7 @@ func sharedEgress(t *testing.T) *shared {
 	plane := &fakeControlPlane{
 		t:      t,
 		active: map[string]bool{"one": true, "two": true},
+		denied: map[string]string{},
 		grants: map[string]map[string]string{"one": {"mcp.example.com": linearKey}, "two": {}},
 	}
 	controlPlane := httptest.NewServer(plane)
@@ -390,4 +406,36 @@ func TestTheSharedEgressEvictsARunThatIsNoLongerActive(t *testing.T) {
 		}
 	}
 	t.Error("still injects the secret of a run that is not active")
+}
+
+func TestARunThatMayNotUseItsSecretsAnyMoreKeepsItsNetworkAndReadsWhy(t *testing.T) {
+	s := sharedEgress(t)
+	one := s.sandbox(t, "one")
+	one.client.Timeout = 5 * time.Second
+	if status, _ := one.get(t, "https://mcp.example.com/"); status != http.StatusOK || s.upstream.last() != "Bearer "+linearKey {
+		t.Fatalf("the bound host got %q (%d)", s.upstream.last(), status)
+	}
+
+	s.control.withdraw("one", "The operator does not allow it.")
+
+	refused := 0
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && refused < 10; time.Sleep(20 * time.Millisecond) {
+		status, body := one.get(t, "https://mcp.example.com/")
+		if status != http.StatusForbidden {
+			if refused > 0 {
+				t.Fatalf("answered %d %s after it refused the secret", status, body)
+			}
+			continue
+		}
+		refused++
+		if !strings.Contains(body, "LINEAR_API_KEY") || !strings.Contains(body, "The operator does not allow it.") {
+			t.Fatalf("the agent read %s", body)
+		}
+		if status, body := one.get(t, "https://api.example.com/"); status != http.StatusOK {
+			t.Fatalf("another host answered %d %s", status, body)
+		}
+	}
+	if refused < 10 {
+		t.Errorf("refused the secret %d times", refused)
+	}
 }

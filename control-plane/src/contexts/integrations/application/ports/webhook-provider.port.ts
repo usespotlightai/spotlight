@@ -13,6 +13,18 @@ export interface Delivered {
   readonly raw: Uint8Array | null;
 }
 
+/** A delivery that anyone can have sent. Its body is read only once it is known who did, or where telling needs it. */
+export interface UnverifiedDelivery {
+  readonly headers: WebhookHeaders;
+  readonly raw: Uint8Array | null;
+
+  /** Told from the text of the body, without reading it. It says no where it cannot tell. */
+  hasMoreValuesThan(most: number): boolean;
+
+  /** Throws a DeliveryUnreadableError where the body is not what its content type says. */
+  read(): unknown;
+}
+
 export interface HappeningDeclaration {
   readonly happening: HappeningName;
   readonly label: string;
@@ -20,9 +32,16 @@ export interface HappeningDeclaration {
   readonly answers: boolean;
 }
 
+export interface UnansweredExpression {
+  readonly location: string;
+  readonly reason: string;
+}
+
 export interface WebhookReading {
   readonly happenings: readonly Happened[];
   readonly unread: number;
+  /** The expressions that had no answer because of their time or size, and why. */
+  readonly unanswered: readonly UnansweredExpression[];
 }
 
 export interface WebhookProviderPort {
@@ -30,7 +49,7 @@ export interface WebhookProviderPort {
 
   readonly happenings: readonly HappeningDeclaration[];
 
-  verifies(delivered: Delivered): Promise<boolean>;
+  verifies(delivery: UnverifiedDelivery): Promise<boolean>;
 
   delivery(delivered: Delivered): string;
 

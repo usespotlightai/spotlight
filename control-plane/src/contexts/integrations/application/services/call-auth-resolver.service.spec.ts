@@ -17,7 +17,12 @@ import { RefreshToken } from '@integrations/domain/value-objects/refresh-token.v
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import { InjectedCallCredentials } from '@integrations/infrastructure/acl/spotlight-credentials.adapter';
 import { injecting } from '@integrations/integrations.secrets.fake-spec';
+import {
+  goingTo,
+  agreedAsStored,
+} from '@integrations/integrations.tokens.fake-spec';
 import type { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -29,6 +34,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 const TEAM = TeamId.of('team_1');
 
+const NOW = new Date('2026-10-05T10:00:00.000Z');
+
 const integration = (
   requiresConnection: boolean,
   actsAs: ActsAs = ActsAs.team(),
@@ -38,6 +45,7 @@ const integration = (
     connectsOver: requiresConnection ? 'oauth2' : null,
     actsAs,
     apiSpecs: ['mcp'],
+    tokenGoesTo: goingTo('https://slack.com', 'https://files.slack.com'),
   });
 
 const ALICE = UserId.of('user_alice');
@@ -60,6 +68,7 @@ const connected = (token: string, owner: ConnectionOwner) =>
     linkedAccount: '@alice',
     refreshFailedAt: null,
     refreshClaim: null,
+    agreed: goingTo('https://slack.com'),
     version: 1,
     connectedAt: new Date('2026-09-01T00:00:00.000Z'),
   });
@@ -76,7 +85,10 @@ const resolving = (
   const onTeam = vi.fn(async () =>
     over.member === false ? null : partial<TeamWorkspaceMembership>({}),
   );
-  const afterUnauthorized = vi.fn(async () => AccessToken.of('xoxp-refreshed'));
+  const afterUnauthorized = vi.fn(async () => ({
+    access: AccessToken.of('xoxp-refreshed'),
+    agreed: goingTo('https://files.slack.com'),
+  }));
   const find = vi.fn(async () =>
     inWorkspace
       ? {
@@ -98,6 +110,8 @@ const resolving = (
       secrets.injection,
       new InjectedCallCredentials(secrets.injection),
       partial<ConnectionRefresh>({ afterUnauthorized }),
+      agreedAsStored,
+      partial<ClockPort>({ now: () => NOW }),
     ),
     of,
     find,
@@ -136,6 +150,17 @@ describe('CallAuthResolver', () => {
     );
   });
 
+  it('lets the token go only where the integration names the server and the owner agreed to it', async () => {
+    const { resolver } = resolving('xoxp-2');
+
+    const token = (await resolver.of(TEAM, integration(true))).connection
+      ?.token;
+
+    expect(token?.refusalAt('https://slack.com/api/x')).toBeNull();
+    expect(token?.refusalAt('https://files.slack.com/x')).toBe('not-agreed');
+    expect(token?.refusalAt('https://other.example/x')).toBe('not-named');
+  });
+
   it('uses the team’s connection for polls, schedules and posts even where tools act as each person', async () => {
     const { resolver, of } = resolving('xoxp-2');
 
@@ -153,10 +178,12 @@ describe('CallAuthResolver', () => {
 
     const callAuth = await resolver.of(TEAM, integration(true));
     const refreshed = await callAuth.connection?.unauthorized(
-      AccessToken.of('xoxp-2'),
+      callAuth.connection.token,
     );
 
     expect(refreshed?.value).toBe('xoxp-refreshed');
+    expect(refreshed?.refusalAt('https://files.slack.com/x')).toBeNull();
+    expect(refreshed?.refusalAt('https://slack.com/x')).toBe('not-agreed');
     expect(afterUnauthorized).toHaveBeenCalledWith(
       TEAM,
       IntegrationKey.of('slack'),
@@ -173,6 +200,7 @@ describe('CallAuthResolver', () => {
         TEAM,
         integration(true, ActsAs.requester()),
         ALICE,
+        null,
       );
 
       expect(found.kind === 'chosen' && found.owner.personId).toEqual(ALICE);
@@ -194,6 +222,7 @@ describe('CallAuthResolver', () => {
         TEAM,
         integration(true, ActsAs.requester()),
         ALICE,
+        null,
       );
 
       expect(found.kind === 'missing' && found.missing.because).toBe(
@@ -209,6 +238,7 @@ describe('CallAuthResolver', () => {
         TEAM,
         integration(true, ActsAs.requester()),
         ALICE,
+        null,
       );
 
       expect(found.kind === 'missing' && found.missing.because).toBe(
@@ -224,12 +254,32 @@ describe('CallAuthResolver', () => {
         TEAM,
         integration(true),
         ALICE,
+        null,
       );
 
       expect(found.kind === 'chosen' && found.owner).toEqual(
         ConnectionOwner.team(),
       );
       expect(onTeam).not.toHaveBeenCalled();
+    });
+
+    it('asks the requester to connect again only for a server they did not agree to', async () => {
+      const { resolver } = resolving('xoxp-alice');
+      const calling = (url: string) =>
+        resolver.connectionFor(
+          TEAM,
+          integration(true, ActsAs.requester()),
+          ALICE,
+          url,
+        );
+
+      const refused = await calling('https://files.slack.com');
+
+      expect(refused.kind === 'missing' && refused.missing).toMatchObject({
+        because: 'new-host',
+        host: 'files.slack.com',
+      });
+      expect((await calling('https://slack.com')).kind).toBe('chosen');
     });
   });
 
@@ -282,6 +332,7 @@ describe('CallAuthResolver', () => {
         run: RunAttemptRef.of(RunId.of('run_1'), 2),
         injectedSecrets: [SecretName.of('SLACK_BOT_TOKEN')],
       },
+      integration(true),
       null,
     );
     await callAuth.credentials.injectedFor('https://slack.com/api/x', [
@@ -313,6 +364,7 @@ describe('CallAuthResolver', () => {
         run: RunAttemptRef.of(RunId.of('run_1'), 1),
         injectedSecrets: [],
       },
+      integration(true),
       null,
     );
 

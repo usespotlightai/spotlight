@@ -59,11 +59,39 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
   useWorkspace: () => ({ data: { id: 'ws_1', role: role() } }),
 }));
 
+const OFFER = {
+  integration: 'linear',
+  name: 'Linear',
+  owner: 'person',
+  changedBy: 'Bob',
+  changedAt: '2026-10-05T12:00:00.000Z',
+  servers: [{ origin: 'https://api.linear.app', added: false }],
+  authorizeUrl: 'https://linear.app/oauth/authorize',
+  tokenUrl: 'https://api.linear.app/oauth/token',
+  tokenUrlAdded: false,
+  scopes: ['read'],
+};
+
+const AGREED = {
+  servers: ['https://api.linear.app'],
+  tokenUrl: 'https://api.linear.app/oauth/token',
+};
+
+vi.mock('@/hooks/api/useConnectionOffer', () => ({
+  useConnectionOffer: () => ({
+    data: OFFER,
+    isFetching: false,
+    isError: false,
+  }),
+}));
+
 vi.mock('@/hooks/api/useConnectIntegration', () => ({
   useConnectIntegration: () => ({
     mutate: connect,
     isPending: false,
     isError: connectFailed(),
+    error: new Error('Sorry, the account couldn’t be connected.'),
+    reset: vi.fn(),
   }),
 }));
 
@@ -113,6 +141,7 @@ const integration = (over: Record<string, unknown> = {}) => ({
   connectionProblem: null,
   actsAs: 'team',
   linkedAccount: null,
+  newHosts: [],
   spec: null,
   ...over,
 });
@@ -162,6 +191,9 @@ const fact = (opened: HTMLElement, label: string): HTMLElement =>
   htmlElement(
     within(opened).getByText(label, { selector: 'dt' }).nextElementSibling,
   );
+
+const goingOn = (name: string) =>
+  userEvent.click(screen.getByRole('button', { name: `Continue to ${name}` }));
 
 const opening = async (name: string) => {
   await userEvent.click(screen.getByRole('button', { name }));
@@ -361,11 +393,16 @@ describe('TeamIntegrations', () => {
       }),
     );
 
-    expect(connect).toHaveBeenCalledWith({ integration: 'grafana' });
-    expect(screen.getByRole('button', { name: 'Grafana' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    expect(connect).not.toHaveBeenCalled();
+    await goingOn('Grafana');
+
+    expect(connect).toHaveBeenCalledWith({
+      integration: 'grafana',
+      agreed: AGREED,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Grafana', hidden: true }),
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('tells a member that an admin has to connect the team account', () => {
@@ -489,11 +526,80 @@ describe('TeamIntegrations', () => {
       }),
     );
 
+    await goingOn('Linear');
+
     expect(connect).toHaveBeenCalledWith({
       integration: 'linear',
       actsAs: 'requester',
       returnTo: '/w/acme/settings/team/team_1/integrations',
+      agreed: AGREED,
     });
+  });
+
+  it('tells a person which hosts their account is not allowed for, and lets them connect again', async () => {
+    configuration.mockReturnValue(read([personal()]));
+    connections.mockReturnValue(
+      joined({
+        mine: [
+          {
+            integration: 'linear',
+            linkedAccount: '@sam',
+            connectedAt: new Date().toISOString(),
+            newHosts: ['files.example.com'],
+            tools: [],
+          },
+        ],
+      }),
+    );
+    showing();
+
+    expect(
+      head('Linear').getByRole('button', {
+        name: 'Connect your account again for Linear',
+      }),
+    ).toBeEnabled();
+    const account = fact(await opening('Linear'), 'Your account');
+    expect(
+      within(account).getByRole('button', {
+        name: 'Connect your account again for Linear',
+      }),
+    ).toBeEnabled();
+    expect(account).toHaveTextContent(
+      'Linear was changed and now also uses files.example.com. Connect again to allow it. Until then, tools that need this host wait.',
+    );
+  });
+
+  it('tells an admin which hosts the team account is not allowed for, and asks a member for nothing', async () => {
+    configuration.mockReturnValue(
+      read([
+        integration({
+          connectionStatus: 'connected',
+          connectionProblem: 'new-host',
+          linkedAccount: 'Acme',
+          newHosts: ['files.example.com'],
+          name: 'Slack',
+          integration: 'slack',
+        }),
+      ]),
+    );
+    const again = { name: 'Connect team account again for Slack' };
+    const { unmount } = showing();
+
+    expect(head('Slack').getByRole('button', again)).toBeEnabled();
+    const account = fact(await opening('Slack'), 'Team account');
+    expect(account).toHaveTextContent(
+      'The team account is not allowed for files.example.com yet. Connect it again.',
+    );
+    expect(within(account).getByRole('button', again)).toBeEnabled();
+
+    unmount();
+    role.mockReturnValue('member');
+    showing();
+
+    expect(head('Slack').queryByRole('button', again)).not.toBeInTheDocument();
+    expect(fact(await opening('Slack'), 'Team account')).toHaveTextContent(
+      'The team account is not allowed for files.example.com yet. An admin must connect it again.',
+    );
   });
 
   it('shows both accounts side by side, with the person’s rule for each tool', async () => {
@@ -505,6 +611,7 @@ describe('TeamIntegrations', () => {
             integration: 'linear',
             linkedAccount: '@sam',
             connectedAt: new Date().toISOString(),
+            newHosts: [],
             tools: [{ tool: 'linear.issue-create', rule: 'needs-approval' }],
           },
         ],
@@ -557,7 +664,12 @@ describe('TeamIntegrations', () => {
       await screen.findByRole('menuitem', { name: 'Change account' }),
     );
 
-    expect(connect).toHaveBeenCalledWith({ integration: 'linear' });
+    await goingOn('Linear');
+
+    expect(connect).toHaveBeenCalledWith({
+      integration: 'linear',
+      agreed: AGREED,
+    });
   });
 
   it('shows an admin who has connected their own account, and who has not', async () => {
@@ -619,6 +731,7 @@ describe('TeamIntegrations', () => {
     expect(head('Grafana').queryByRole('alert')).not.toBeInTheDocument();
     expect(button).toBeEnabled();
     await userEvent.click(button);
+    await goingOn('Grafana');
     expect(connect).toHaveBeenCalled();
   });
 
@@ -634,6 +747,7 @@ describe('TeamIntegrations', () => {
     expect(head('Linear').queryByRole('alert')).not.toBeInTheDocument();
     expect(button).toBeEnabled();
     await userEvent.click(button);
+    await goingOn('Linear');
     expect(connect).toHaveBeenCalled();
   });
 
@@ -647,6 +761,7 @@ describe('TeamIntegrations', () => {
             integration: 'linear',
             linkedAccount: '@sam',
             connectedAt: new Date().toISOString(),
+            newHosts: [],
             tools: [],
           },
         ],

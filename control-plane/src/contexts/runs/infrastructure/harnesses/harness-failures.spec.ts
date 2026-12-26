@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { HarnessFailures } from '@runs/infrastructure/harnesses/harness-failures';
 import { describe, expect, it } from 'vitest';
 
@@ -106,5 +109,32 @@ describe('HarnessFailures.showsARejectedCredential (R11-P3-14)', () => {
         "You've hit your 5-hour limit · resets 2:20pm (UTC)",
       ),
     ).toBe(false);
+  });
+});
+
+describe('HarnessFailures.showsARefusalByEgress', () => {
+  const failures = new HarnessFailures();
+
+  it('knows the words with which egress turns a sandbox away, which it says in its Go code', () => {
+    const words = 'Egress does not know this sandbox.';
+
+    expect(failures.showsARefusalByEgress(`API Error: 407 ${words}`)).toBe(
+      true,
+    );
+    expect(
+      failures.showsARefusalByEgress('API Error: 401 Invalid bearer token'),
+    ).toBe(false);
+    // Another proxy on the way.
+    expect(
+      failures.showsARefusalByEgress(
+        'API Error: 407 Proxy Authentication Required',
+      ),
+    ).toBe(false);
+    expect(
+      readFileSync(
+        join(__dirname, '../../../../../../data-plane/egress/serve/serve.go'),
+        'utf8',
+      ),
+    ).toContain(words);
   });
 });

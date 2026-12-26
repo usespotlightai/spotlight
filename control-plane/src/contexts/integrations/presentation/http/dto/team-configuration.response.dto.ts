@@ -84,12 +84,21 @@ export class IntegrationViewResponseDto {
 
   @ApiProperty({
     description:
-      'Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none',
+      'Why the team connection no longer works: it was made through another OAuth client than the definition names now, its token stopped working and did not refresh, or the integration uses a host now that nobody agreed to for the team. Null while it works or where there is none',
     enum: [...CONNECTION_PROBLEMS, null],
     example: 'other-client',
     nullable: true,
   })
   readonly connectionProblem: TeamIntegrationDto['connectionProblem'];
+
+  @ApiProperty({
+    description:
+      'The hosts the integration uses now that the team account is not allowed for. Nothing is sent there until an admin connects it again',
+    example: ['files.example.com'],
+    type: String,
+    isArray: true,
+  })
+  readonly newHosts: readonly string[];
 
   @ApiProperty({
     description:
@@ -123,6 +132,7 @@ export class IntegrationViewResponseDto {
     this.path = integration.path;
     this.connectionStatus = integration.connectionStatus;
     this.connectionProblem = integration.connectionProblem;
+    this.newHosts = integration.newHosts;
     this.actsAs = integration.actsAs;
     this.linkedAccount = integration.linkedAccount;
     this.spec = integration.spec

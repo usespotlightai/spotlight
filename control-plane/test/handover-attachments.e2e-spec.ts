@@ -5,6 +5,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import {
   ATTACHMENT_STORE,
@@ -413,6 +414,34 @@ describe('files a run attaches to its handover', () => {
     ).toEqual([{ notePosition: 0, name: 'light.png' }]);
   });
 
+  it('reads a task whose file has a stored name that begins with a dot, and saves it again', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+    const shot = await upload(token, runId, 'light.png');
+
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        handover: { next: 'review', note: 'See this.', attachments: [shot.id] },
+      })
+      .expect(204);
+    await eventually(async () => (await filesOnNotes(taskId))[0] ?? null);
+    await db
+      .update(schema.taskAttachment)
+      .set({ name: '. .env' })
+      .where(eq(schema.taskAttachment.id, shot.id));
+
+    const tasks = app.get(DrizzleTaskRepository);
+    const read = await tasks.find(TaskId.of(taskId));
+    expect(read?.allAttachments.map((each) => each.name)).toEqual(['env']);
+
+    if (read) {
+      await tasks.save(read);
+    }
+    expect(await tasks.find(TaskId.of(taskId))).not.toBeNull();
+  });
+
   it('refuses a handover with a file that was never uploaded', async () => {
     const { runId } = await aTaskWithLeasedRun();
     const token = await claimed(runId);
@@ -523,5 +552,61 @@ describe('a handover note that says checks pass (R8-23)', () => {
     expect(await passedOnWith('npm test')).toEqual([
       'Sorted. `npm test` passes.',
     ]);
+  });
+});
+
+describe('what a run says with a character Postgres refuses', () => {
+  const NUL = String.fromCharCode(0);
+  const HALF = '🚀'.slice(0, 1);
+
+  it('keeps its journal and its handover note, with the character replaced', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await runner(token)
+      .post(`/api/runs/${runId}/events`, {
+        events: [
+          {
+            seq: 1,
+            type: 'step.started',
+            at: new Date().toISOString(),
+            message: `Set up a${NUL}b`,
+            data: Buffer.from('{"id":"s1"}').toString('base64'),
+          },
+        ],
+      })
+      .expect(204);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        sessionId: 'session_1',
+        handover: { next: 'review', note: `Printed a${NUL}b and ${HALF}.` },
+      })
+      .expect(204);
+
+    expect(
+      await eventually(async () => {
+        const notes = await db
+          .select({ body: schema.taskNote.body })
+          .from(schema.taskNote)
+          .where(eq(schema.taskNote.taskId, taskId));
+
+        return notes.length > 0 ? notes : null;
+      }),
+    ).toEqual([{ body: 'Printed a\uFFFDb and \uFFFD.' }]);
+  });
+
+  it('ends as failed, saying why', async () => {
+    const { runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 1,
+        outcome: 'failed',
+        message: `Printed a${NUL}b and ${HALF}.`,
+      })
+      .expect(204);
   });
 });

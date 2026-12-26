@@ -14,6 +14,11 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const RUN_REPOSITORY = Symbol('RUN_REPOSITORY');
 
+export interface RunPlace {
+  readonly id: RunId;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface RunRepository {
   add(run: Run): Promise<void>;
 
@@ -28,6 +33,9 @@ export interface RunRepository {
   ): Promise<readonly RunRequester[]>;
 
   findById(id: RunId): Promise<Run | null>;
+
+  // Until the transaction ends, no other one changes the run or locks it this way. Each waits for its turn.
+  findLocked(id: RunId): Promise<Run | null>;
 
   newestWithKey(
     workspaceId: WorkspaceId,
@@ -58,13 +66,14 @@ export interface RunRepository {
     },
   ): Promise<QueuedRuns>;
 
-  expiredLeases(now: Date): Promise<readonly Run[]>;
+  // Where they are and not what they hold, so that one that cannot be read holds up no other.
+  expiredLeases(now: Date): Promise<readonly RunPlace[]>;
 
   claimedBy(runner: RunnerId): Promise<readonly Run[]>;
 
   reservedFor(runner: RunnerId): Promise<Run | null>;
 
-  withExpiredReservations(now: Date): Promise<readonly Run[]>;
+  withExpiredReservations(now: Date): Promise<readonly RunPlace[]>;
 
   save(run: Run): Promise<void>;
 }

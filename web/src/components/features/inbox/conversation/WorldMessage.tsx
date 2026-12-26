@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/tooltip';
 import type { MessageSource } from '@/hooks/api/useMessageSources';
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { namesOf } from '@/lib/people-list';
 import type { Person } from '@/lib/person';
@@ -41,14 +42,16 @@ export function WorldMessage({
 
       <div className="self-stretch">
         <MessageCard>
-          <ExpandableText what="message">
+          <ExpandableText what={t('shared.expandableText.message')}>
             <MarkdownEditor
               readOnly
               keepLineBreaks
               initialValue={body}
-              placeholder=""
+              placeholder={''}
               ariaLabel={
-                nonEmpty(from) ? `What came from ${from}` : 'What came in'
+                nonEmpty(from)
+                  ? t('inbox.worldMessage.bodyLabel', { from })
+                  : t('inbox.worldMessage.bodyLabelUnknownSource')
               }
               className={cn('border-none bg-transparent p-0', signed && 'pr-7')}
             />
@@ -65,8 +68,7 @@ export function WorldMessage({
 
       {nonEmpty(deferredTo) && (
         <p className="px-3 text-muted-foreground text-xs">
-          Arrived during a run. If the run does not pass the task on, the task
-          moves to {deferredTo} when the run ends.
+          {t('inbox.worldMessage.deferredTo', { deferredTo })}
         </p>
       )}
     </div>
@@ -90,10 +92,15 @@ function SourceAvatars({
 
   const label =
     authors.length === 0
-      ? `From ${from}`
+      ? t('inbox.worldMessage.receivedFrom', { from: from ?? '' })
       : nonEmpty(from)
-        ? `${namesOf(authors)} wrote this in ${from}`
-        : `${namesOf(authors)} wrote this`;
+        ? t('inbox.worldMessage.writtenByWithSource', {
+            authors: namesOf(authors),
+            from,
+          })
+        : t('inbox.worldMessage.writtenBy', {
+            authors: namesOf(authors),
+          });
 
   return (
     <Tooltip>

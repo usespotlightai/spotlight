@@ -6,6 +6,7 @@ import {
   type OperationRecord,
   type ReadOperations,
   SpecUnreadable,
+  shownName,
   toolWordsOf,
 } from '@integrations/infrastructure/specs/operation-record';
 import { SchemaBudget } from '@integrations/infrastructure/specs/schema-budget';
@@ -151,11 +152,11 @@ const operationOf = (
   const unnameable = field.args.find((arg) => !isNameable(arg.name));
 
   if (name === '') {
-    return `skips ${field.name}. It has no name that a tool can take`;
+    return `skips ${shownName(field.name)}. It has no name that a tool can take`;
   }
 
   if (unnameable) {
-    return `skips ${field.name}. It takes ${unnameable.name}, which a tool cannot take`;
+    return `skips ${shownName(field.name)}. It takes ${shownName(unnameable.name)}, which a tool cannot take`;
   }
 
   const variables = field.args.map(declared);

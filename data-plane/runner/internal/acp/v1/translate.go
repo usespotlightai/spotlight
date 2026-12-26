@@ -24,6 +24,7 @@ type notification struct {
 			ClaudeCode struct {
 				ToolName string `json:"toolName"`
 			} `json:"claudeCode"`
+			Model string `json:"_claude/model"`
 		} `json:"_meta"`
 		Content            json.RawMessage      `json:"content"`
 		ToolCallID         string               `json:"toolCallId"`
@@ -75,11 +76,12 @@ type translator struct {
 	root     string
 	tools    map[string]*protocol.ToolChanged
 	speaking map[string]speech
+	models   acp.Models
 	messages int
 }
 
 func newTranslator() *translator {
-	return &translator{tools: map[string]*protocol.ToolChanged{}, speaking: map[string]speech{}}
+	return &translator{tools: map[string]*protocol.ToolChanged{}, speaking: map[string]speech{}, models: acp.Models{}}
 }
 
 func (t *translator) opened(root string) {
@@ -126,8 +128,9 @@ func (t *translator) translate(params json.RawMessage) []protocol.Event {
 		if update.Used == nil || update.Size == nil {
 			return nil
 		}
+		t.models.Used(session, update.Meta.Model)
 		return []protocol.Event{protocol.HarnessEvent(protocol.EventContextChanged, protocol.ContextChanged{
-			Session: session, Used: *update.Used, Size: *update.Size, Cost: update.Cost,
+			Session: session, Used: *update.Used, Size: *update.Size, Cost: update.Cost, Models: t.models.Of(session),
 		})}
 	case "subagent_update":
 		if update.SessionID == "" {

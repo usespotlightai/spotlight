@@ -21,7 +21,20 @@ const hunkIn = (raw: string, where: string, unknown: Unknown): HunkId[] => {
   return [hunk];
 };
 
-const RENAME = / \(renamed from [^)]*\)$/;
+const RENAMED = ' (renamed from ';
+
+const withoutRename = (path: string): string => {
+  if (!path.endsWith(')')) {
+    return path;
+  }
+
+  const start = path.indexOf(
+    RENAMED,
+    path.lastIndexOf(')', path.length - 2) + 1,
+  );
+
+  return start === -1 ? path : path.slice(0, start);
+};
 
 const layersIn = (
   layers: readonly DraftedLayer[],
@@ -37,7 +50,7 @@ const layersIn = (
     ),
     notes: layer.notes.map((each) => ({
       ...each,
-      path: each.path.trim().replace(RENAME, ''),
+      path: withoutRename(each.path.trim()),
     })),
     questions: layer.questions.map((each) => ({
       ...each,

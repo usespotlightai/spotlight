@@ -1,4 +1,7 @@
+import { InstallationRefusedError } from '@github/application/errors/installation-refused.error';
+import { NoGitHubInstallationError } from '@github/application/errors/no-github-installation.error';
 import type { BranchPushesPort } from '@github/application/ports/branch-pushes.port';
+import { NoRepositoryAccessError } from '@maintenance/application/errors/no-repository-access.error';
 import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -56,6 +59,20 @@ describe('reading the pushes of a task in each repository', () => {
         ['acme/api'],
       ),
     ).toEqual([{ kind: 'unknown', repository: Repository.of('acme/api') }]);
+  });
+
+  it.each([
+    ['is not connected', new NoGitHubInstallationError()],
+    ['has the app suspended', new InstallationRefusedError(403)],
+  ])('says so of a workspace that %s', async (_name, error) => {
+    await expect(
+      of(
+        reading(async () => {
+          throw error;
+        }),
+        ['acme/api'],
+      ),
+    ).rejects.toBeInstanceOf(NoRepositoryAccessError);
   });
 
   it('throws a failure GitHub may recover from, to be read again', async () => {

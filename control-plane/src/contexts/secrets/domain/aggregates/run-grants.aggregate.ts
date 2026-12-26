@@ -129,6 +129,19 @@ export class RunGrants extends EventRecorder {
       : current.with({ stage: { ...active, fetcher } });
   }
 
+  // The run waits for another runner on the same attempt, so whoever fetches next is pinned afresh.
+  handBack(lease: RunLease): RunGrants {
+    this.guardRun(lease);
+
+    const { stage } = this.state;
+
+    return stage.kind === 'active' &&
+      stage.fetcher !== null &&
+      lease.equals(this.state.lease)
+      ? this.with({ stage: { ...stage, fetcher: null } })
+      : this;
+  }
+
   loseLease(lease: RunLease): RunGrants {
     this.guardRun(lease);
 

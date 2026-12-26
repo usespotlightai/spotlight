@@ -4,6 +4,7 @@ import type {
   FailureCauseKind,
 } from '@replays/domain/value-objects/failure-cause.vo';
 import type { ReflectionResult } from '@replays/domain/value-objects/reflection-result';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const MAX_POINTS = 20;
@@ -60,7 +61,7 @@ const happeningOf = ({
     : HAPPENINGS[result](looked);
 
 const clipped = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, Math.max(max - 1, 0))}…` : text;
+  text.length > max ? `${startOf(text, Math.max(max - 1, 0))}…` : text;
 
 const UNTITLED = 'Untitled task';
 

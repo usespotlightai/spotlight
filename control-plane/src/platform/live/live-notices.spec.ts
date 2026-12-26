@@ -29,6 +29,31 @@ describe('LiveNotices', () => {
     expect(await live.publishLeft(new Date(0), 500)).toBe(2);
   });
 
+  it('tells the last changes again under their sequences, and says how far it came', async () => {
+    const publish = vi.fn();
+    const upTo = new Date('2026-12-24T09:00:10.000Z');
+    const { id: _id, ...change } = notice(1);
+    const live = new LiveNotices(
+      partial<LiveFeedPort>({ publish }),
+      partial<LiveNoticeLogPort>({
+        lastNumbered: async () => ({
+          notices: [{ ...change, sequence: 4 }],
+          upTo,
+        }),
+      }),
+      partial<LoggerPort>({}),
+    );
+
+    expect(
+      await live.tellAgain(null, { leastMs: 5_000, mostMs: 60_000 }, 2),
+    ).toEqual(upTo);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith('workspace:ws_1', {
+      type: 'changed',
+      data: { channel: 'workspace:ws_1', topic: 'task', ids: {}, sequence: 4 },
+    });
+  });
+
   it('warns of the error when the changes could not be numbered', async () => {
     const gone = new Error('database gone');
     const warn = vi.fn();

@@ -2,14 +2,13 @@ import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposa
 import { MEMORY_PULL_REQUEST_STATES } from '@memory/domain/lifecycles/memory-pull-request.lifecycle';
 import { MEMORY_RETIREMENT_STATES } from '@memory/domain/lifecycles/memory-retirement.lifecycle';
 import { MEMORY_USES } from '@memory/domain/value-objects/memory-use';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

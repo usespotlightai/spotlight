@@ -9,7 +9,8 @@ import type { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo
 export const NOTICE_REPOSITORY = Symbol('NOTICE_REPOSITORY');
 
 export interface NoticeRepository {
-  add(notice: Notice): Promise<void>;
+  // False when a notice on its subject is stored already; the caller's transaction can still go on.
+  add(notice: Notice): Promise<boolean>;
 
   save(notice: Notice): Promise<void>;
 

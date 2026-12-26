@@ -10,6 +10,11 @@ import type {
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+export interface SandboxPlace {
+  readonly id: SandboxId;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface SandboxRepository {
   add(sandbox: Sandbox): Promise<void>;
 
@@ -52,11 +57,12 @@ export interface SandboxRepository {
 
   holdingRun(runId: RunId): Promise<readonly Sandbox[]>;
 
-  idleSince(cutoff: Date): Promise<readonly Sandbox[]>;
+  // These three say where the sandboxes are and not what they hold, so that one that cannot be read holds up no other.
+  idleSince(cutoff: Date): Promise<readonly SandboxPlace[]>;
 
-  retiring(): Promise<readonly Sandbox[]>;
+  retiring(): Promise<readonly SandboxPlace[]>;
 
-  withArchiveLeaseRenewedBefore(cutoff: Date): Promise<readonly Sandbox[]>;
+  withArchiveLeaseRenewedBefore(cutoff: Date): Promise<readonly SandboxPlace[]>;
 
   purgeGoneBefore(cutoff: Date, max: number): Promise<number>;
 

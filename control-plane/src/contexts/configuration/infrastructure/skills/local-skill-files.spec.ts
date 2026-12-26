@@ -15,6 +15,7 @@ describe('LocalSkillFiles', () => {
     expect(main?.text).not.toContain('{{SPOTLIGHT_URL}}');
     expect(files?.map((each) => each.path).sort()).toEqual([
       'SKILL.md',
+      'runner-image.yml',
       'workflow.yml',
     ]);
   });

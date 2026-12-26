@@ -3,16 +3,25 @@ import { WorkspaceTokenVersionConflictError } from '@identity/domain/exceptions/
 import type { WorkspaceTokenRepository } from '@identity/domain/repositories/workspace-token.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 const EXPIRE_BATCH = 100;
 
 export class IssuedTokens {
+  readonly #entries: EntriesApart;
+
   constructor(
     private readonly tokens: WorkspaceTokenRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#entries = apart.job('Expiring issued tokens');
+  }
 
   async revokeIssuedBy(deleted: OidcTrustDeleted): Promise<void> {
     const by = ChangeActor.spotlight(deleted.workspaceId);
@@ -28,13 +37,26 @@ export class IssuedTokens {
 
   async expireDue(): Promise<number> {
     const now = this.clock.now();
-    const expired = await this.tokens.dueToExpireBy(now, EXPIRE_BATCH);
+    const expired = await this.tokens.dueToExpireBy(
+      now,
+      EXPIRE_BATCH,
+      this.#entries.resting(),
+    );
 
-    for (const token of expired.filter((each) => each.isDueToExpireAt(now))) {
-      await this.ignoringVersionConflict(() =>
-        this.transaction.inTransaction(() =>
-          this.tokens.save(token.expire(now)),
-        ),
+    for (const { id, workspaceId } of expired) {
+      await this.#entries.work(
+        { key: id.value, about: { workspaceId: workspaceId.value } },
+        async () => {
+          const token = await this.tokens.find(id);
+
+          if (token?.isDueToExpireAt(now)) {
+            await this.ignoringVersionConflict(() =>
+              this.transaction.inTransaction(() =>
+                this.tokens.save(token.expire(now)),
+              ),
+            );
+          }
+        },
       );
     }
 

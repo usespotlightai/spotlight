@@ -1,11 +1,12 @@
+import { t } from '@/lib/i18n';
+import { listOf } from '@/lib/list-format';
+
 export const namesOf = (
   people: readonly { readonly name: string }[],
 ): string => {
-  const names = people.map((each) => each.name.trim() || 'Someone');
+  const names = people.map(
+    (each) => each.name.trim() || t('members.peopleList.someone'),
+  );
 
-  if (names.length <= 1) {
-    return names.join('');
-  }
-
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return listOf(names);
 };

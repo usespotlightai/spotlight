@@ -4,6 +4,7 @@ import {
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatCount, formatShare } from '@/lib/insights';
 import { type WeekShare, weekFilter } from '@/lib/insights-pull-requests';
 
@@ -35,36 +36,36 @@ export function SpotlightShareTable({
   const columns: InsightsColumn<WeekShare>[] = [
     {
       id: 'week',
-      header: 'Week of',
+      header: t('insights.spotlightShareTable.week'),
       cell: (week) => formatDay(week.week),
     },
     {
       id: 'merged',
-      header: 'Merged',
+      header: t('insights.spotlightShareTable.merged'),
       numeric: true,
       cell: (week) => counted(week, week.merged),
     },
     {
       id: 'authored',
-      header: 'Made by Spotlight',
+      header: t('insights.spotlightShareTable.madeBySpotlight'),
       numeric: true,
       cell: (week) => counted(week, week.authored, 'spotlight'),
     },
     {
       id: 'reviewed',
-      header: 'Reviewed by Spotlight',
+      header: t('insights.spotlightShareTable.reviewedBySpotlight'),
       numeric: true,
       cell: (week) => counted(week, week.reviewed, 'reviewed'),
     },
     {
       id: 'bots',
-      header: 'Bots alone',
+      header: t('insights.spotlightShareTable.botsAlone'),
       numeric: true,
       cell: (week) => counted(week, week.bots, 'bots'),
     },
     {
       id: 'share',
-      header: 'Share',
+      header: t('insights.spotlightShareTable.share'),
       numeric: true,
       cell: (week) => formatShare(week.rate),
     },
@@ -72,7 +73,7 @@ export function SpotlightShareTable({
 
   return (
     <InsightsTable
-      label="Merged pull requests by week"
+      label={t('insights.spotlightShareTable.label')}
       columns={columns}
       rows={weeks}
       rowKey={(week) => week.week}

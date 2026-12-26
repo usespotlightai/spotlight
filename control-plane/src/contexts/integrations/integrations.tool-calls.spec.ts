@@ -62,6 +62,10 @@ import {
   resolvedTool,
 } from '@integrations/integrations.tool-answers.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import { fieldOf } from '@platform/json/field-of';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
@@ -659,6 +663,56 @@ describe('IntegrationToolCalls', () => {
 
     expect(resolved.effectKey({ issue: 'ENG-12', body: 'Fixed.' })).toBe(
       'ENG-12:Implementation',
+    );
+  });
+
+  it('refuses a call before it is made where its idempotency has no answer', async () => {
+    const resolved = await resolvedTool(
+      using(undefined, {
+        file: LINEAR.replace(
+          `    output: '\${{ capture.url }}'`,
+          `    output: '\${{ capture.url }}'\n    idempotency: '\${{ inputs.body.matches("${LINE_OF_WORDS}") ? "a" : "b" }}'`,
+        ),
+      }).resolving('linear.comment'),
+    );
+
+    expect(() =>
+      resolved.effectKey({ issue: 'ENG-12', body: LONG_LINE }),
+    ).toThrow('took too long');
+  });
+
+  it('says that a call was made where its answer has no answer in time', async () => {
+    const { comment } = using(
+      {
+        ok: true,
+        status: 200,
+        response: { url: LONG_LINE },
+        capture: {},
+      },
+      {
+        file: LINEAR.replace(
+          `    output: '\${{ capture.url }}'`,
+          `    output: '\${{ response.url.matches("${LINE_OF_WORDS}") ? "a" : "b" }}'`,
+        ),
+      },
+    );
+
+    await expect(comment({ body: 'x' })).resolves.toEqual(
+      expect.stringMatching(/^The call was made .* took too long/),
+    );
+  });
+
+  it('says that a call was made where nobody knows whether it was accepted', async () => {
+    const { comment } = using({
+      ok: false,
+      status: 200,
+      response: {},
+      capture: {},
+      undecided: 'Whether it accepted the call is not known',
+    });
+
+    await expect(comment({ body: 'x' })).resolves.toEqual(
+      'The call was made. Whether it accepted the call is not known. Look whether it took effect before you make it again.',
     );
   });
 

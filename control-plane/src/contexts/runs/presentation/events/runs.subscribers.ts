@@ -18,6 +18,7 @@ import type { RunPaused } from '@runs/domain/events/run-paused.event';
 import type { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
 import type { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
+import type { RunSecretsNotAllowed } from '@runs/domain/events/run-secrets-not-allowed.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import type { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
@@ -50,6 +51,7 @@ const LEFT = [
   'run.unfetched',
   'run.usage-limited',
   'run.credential-rejected',
+  'run.secrets-not-allowed',
 ];
 
 type Ended = RunEnded | RunExhausted | RunCancelled;
@@ -59,7 +61,8 @@ type Left =
   | RunSuspended
   | RunUnfetched
   | RunUsageLimited
-  | RunCredentialRejected;
+  | RunCredentialRejected
+  | RunSecretsNotAllowed;
 
 // An attempt that left its runner, or was never taken, before it showed whether the hold's cause is gone; one that reported its turn changes the hold as it completes, also when its run is suspended then.
 const LEFT_SHORT_OF_THE_LIMIT = [

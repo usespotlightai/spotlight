@@ -85,6 +85,21 @@ describe('filingBlockOf', () => {
     ).toBeNull();
   });
 
+  it('lets a pattern from the code go to the search of the pattern it is linked to, though every slot is taken', () => {
+    const lead = surfaced('pattern_1', 'station');
+    const linked = surfaced('pattern_2').linkedTo(
+      lead,
+      'Seen on the same 2 tasks',
+      NOW,
+    );
+    const onLine = [lead, linked, filedToTask('pattern_3')];
+
+    expect(filingBlockOf(linked, LINE, onLine, NOW)).toBeNull();
+    expect(
+      filingBlockOf(linked, { hasStation: false, maxOpen: 1 }, onLine, NOW),
+    ).toBeNull();
+  });
+
   it('says a pattern that no longer waits for the team cannot be filed', () => {
     const filed = filedToTask('pattern_1');
 

@@ -36,11 +36,12 @@ let traced: DrizzleTracedTaskReader;
 beforeAll(async () => {
   database = await openDatabase('chat_traces');
   db = database.db;
-  chats = new DrizzleChatRepository(new DrizzleContext(db), {
+  const context = new DrizzleContext(db);
+  chats = new DrizzleChatRepository(context, {
     dispatch: async () => {},
   });
   leases = runFactsOver(db);
-  traced = new DrizzleTracedTaskReader(db);
+  traced = new DrizzleTracedTaskReader(context);
 }, 60_000);
 
 afterAll(async () => {

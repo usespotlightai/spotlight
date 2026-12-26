@@ -73,6 +73,27 @@ describe('CeilingRaise', () => {
     expect(raise?.under({ search: null, threshold: null })).toBeNull();
   });
 
+  it('raises a ceiling up to the highest there may be, and none past it', () => {
+    expect(raiseOf(10, 1_000)?.to).toEqual(usd(1_000));
+    expect(raiseOf(10, 1_000.01)).toBeNull();
+  });
+
+  it('is none where the live config no longer writes that ceiling', () => {
+    const nothing = { search: null, threshold: null };
+    const check = CeilingRaise.of({
+      ceiling: 'replay_check',
+      onStation: false,
+      written: usd(10),
+      needed: usd(20),
+    });
+    const month = CeilingRaise.ofMonth({ written: usd(10), needed: usd(20) });
+
+    expect(check).not.toBeNull();
+    expect(check?.under(nothing)).toBeNull();
+    expect(month).not.toBeNull();
+    expect(month?.under(nothing)).toBeNull();
+  });
+
   it('keeps what it is when stored', () => {
     const raise = CeilingRaise.of({
       ceiling: 'search',
@@ -84,5 +105,63 @@ describe('CeilingRaise', () => {
     expect(raise && CeilingRaise.rehydrate(raise.toPrimitives())).toEqual(
       raise,
     );
+  });
+
+  describe('of a search month', () => {
+    const month = (written: number | null, needed: number) =>
+      CeilingRaise.ofMonth({
+        written: written === null ? null : usd(written),
+        needed: usd(needed),
+      });
+
+    it('is written where Spotlight sized it, raised where a line wrote it, to a whole amount past the most another ceiling may be', () => {
+      expect(month(null, 40.2)?.toPrimitives()).toEqual({
+        ceiling: 'search_month',
+        onStation: false,
+        from: null,
+        to: 41,
+        currency: 'USD',
+      });
+      expect(month(40, 1_200.5)?.toPrimitives()).toMatchObject({
+        from: 40,
+        to: 1_201,
+      });
+      // One already whole stays as it is.
+      expect(month(null, 40)?.to).toEqual(usd(40));
+    });
+
+    it('is none once the written month holds the need, for no need, or in another currency', () => {
+      expect(month(41, 40.2)).toBeNull();
+      expect(month(null, 0)).toBeNull();
+      expect(
+        CeilingRaise.ofMonth({
+          written: usd(10),
+          needed: Money.of(40, 'EUR'),
+        }),
+      ).toBeNull();
+    });
+
+    it('keeps what it is when stored, however high', () => {
+      const raise = month(null, 1_200.5);
+
+      expect(raise && CeilingRaise.rehydrate(raise.toPrimitives())).toEqual(
+        raise,
+      );
+    });
+  });
+
+  it('pays for two starts with the one that raises further, the first when they are the same', () => {
+    const [low, high, same] = [
+      raiseOf(10, 20),
+      raiseOf(10, 30),
+      raiseOf(12, 30),
+    ];
+
+    expect(CeilingRaise.furthest(low, high)).toBe(high);
+    expect(CeilingRaise.furthest(high, low)).toBe(high);
+    expect(CeilingRaise.furthest(high, same)).toBe(high);
+    expect(CeilingRaise.furthest(low, null)).toBe(low);
+    expect(CeilingRaise.furthest(null, high)).toBe(high);
+    expect(CeilingRaise.furthest(null, null)).toBeNull();
   });
 });

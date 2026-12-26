@@ -52,6 +52,7 @@ import {
   chatRunSpend,
   teamRunSpend,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
+import { DrizzleStationWatchLocks } from '@insights/infrastructure/persistence/drizzle/station-watch-locks';
 import { insightsSubscribers } from '@insights/presentation/events/insights.subscribers';
 import { checkOf, factOf, lastConfigRunsFrom } from '@insights/runs.fake-spec';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -351,7 +352,11 @@ beforeAll(async () => {
         teamRepositories: async () => [],
         alertsAt: async () => null,
       },
-      { facts: stationFacts, alertStates },
+      {
+        facts: stationFacts,
+        alertStates,
+        locks: new DrizzleStationWatchLocks(context),
+      },
       recorder,
       context,
       { generate: () => 'alert_1' },

@@ -1,3 +1,4 @@
+import { terraformNameOf } from '@configuration/application/contracts/terraform-names.contract';
 import type {
   CeilingRaiseRequest,
   StationSourceBlock,
@@ -10,7 +11,6 @@ import type {
 import {
   stationFileOf,
   terraformAttributeOf,
-  terraformNameOf,
   terraformTypeOf,
 } from '@configuration/application/rendering/terraform-layout';
 import {

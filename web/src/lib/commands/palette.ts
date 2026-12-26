@@ -72,7 +72,7 @@ export const paletteActions = (
       id: command.id,
       title: command.title ?? shortcutOf(command.id).title,
       icon: ICONS[command.id] ?? CircleDashed,
-      navigates: shortcutOf(command.id).group === 'Navigation',
+      navigates: shortcutOf(command.id).group === 'navigation',
       run: command.run,
     }));
 

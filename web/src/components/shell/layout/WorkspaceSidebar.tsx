@@ -6,6 +6,7 @@ import { TeamNav } from '@/components/shell/layout/TeamNav';
 import { WorkspaceMenu } from '@/components/shell/layout/WorkspaceMenu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useInbox } from '@/hooks/api/useInbox';
+import { t } from '@/lib/i18n';
 import { inboxPath, unreadCountOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { isAdmin, type Role } from '@/lib/role';
@@ -30,7 +31,10 @@ export function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const { data: waiting } = useInbox(slug);
   const unseen = unreadCountOf(waiting ?? []);
-  const unread = unseen > 0 ? `${unseen} new` : undefined;
+  const unread =
+    unseen > 0
+      ? t('shell.workspaceSidebar.newCount', { count: unseen })
+      : undefined;
 
   return (
     <>
@@ -55,7 +59,7 @@ export function WorkspaceSidebar({
                 nonEmpty(unread) ? <p className="text-xs">{unread}</p> : null
               }
             >
-              Inbox
+              {t('shell.workspaceSidebar.inbox')}
             </SidebarLink>
           </div>
 

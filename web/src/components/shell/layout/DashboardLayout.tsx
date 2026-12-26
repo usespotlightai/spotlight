@@ -19,6 +19,7 @@ import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { useSettling } from '@/hooks/useSettling';
 import { useSnapOnChange } from '@/hooks/useSnapOnChange';
 import { framesWindow } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import { SPRING, SPRING_MS } from '@/lib/motion';
 import { PANE_GAP_PX, PANE_MIN_PX, TWO_PANES_PX } from '@/lib/panes';
 import { cn } from '@/lib/utils';
@@ -45,7 +46,7 @@ const SPLIT_PANE = {
   min: PANE_MIN_PX,
   max: 1600,
   initial: 560,
-  label: 'Resize split view',
+  label: t('shell.dashboardLayout.resizeSplitView'),
   edge: 'left' as const,
   property: '--split-width',
 };

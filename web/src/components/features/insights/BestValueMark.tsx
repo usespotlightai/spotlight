@@ -1,6 +1,5 @@
 import { WithTooltip } from '@/components/shared/WithTooltip';
-
-export const BEST_VALUE = 'Best for the cost';
+import { BEST_VALUE } from '@/lib/insights-candidates';
 
 export function BestValueMark() {
   return (

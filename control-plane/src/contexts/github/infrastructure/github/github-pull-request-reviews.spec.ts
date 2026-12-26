@@ -7,6 +7,8 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
+
 const JSON_OBJECT = z.record(z.string(), z.unknown());
 
 interface SentRequest {
@@ -195,6 +197,120 @@ describe('GitHubPullRequestReviews', () => {
         { id: 11, url: 'c11' },
         { id: 12, url: 'c12' },
       ],
+    });
+  });
+
+  it('leaves one review on GitHub where the person’s token posts it and then may not read it', async () => {
+    const requests = answering(({ url, method, token }) => {
+      if (method === 'POST') {
+        return { status: 200, body: { id: 900, html_url: 'r' } };
+      }
+      if (isFiles(url)) {
+        return { status: 200, body: FILES };
+      }
+      if (url.includes('/reviews/900/comments')) {
+        return token === 'personal'
+          ? { status: 404, body: { message: 'Not Found' } }
+          : { status: 200, body: [] };
+      }
+
+      return { status: 200, body: { head: { sha: 'abc123' } } };
+    });
+
+    await reviews('personal').submit({
+      ...ON,
+      event: 'approve',
+      body: 'Good',
+      comments: COMMENTS,
+      onFiles: [],
+    });
+
+    expect(
+      requests
+        .filter((each) => each.method === 'POST')
+        .map((each) => [each.token, each.body?.event]),
+    ).toEqual([['personal', 'APPROVE']]);
+  });
+
+  describe('where GitHub took the review but does not list its comments', () => {
+    const submittedWhereListing = async (
+      listing: () => { status: number; body: unknown },
+    ) => {
+      const requests = answering(({ url, method }) => {
+        if (method === 'POST') {
+          return { status: 200, body: { id: 900, html_url: 'r' } };
+        }
+        if (isFiles(url)) {
+          return { status: 200, body: FILES };
+        }
+
+        return url.includes('/reviews/900/comments')
+          ? listing()
+          : { status: 200, body: { head: { sha: 'abc123' } } };
+      });
+      const submitted = await reviews('personal').submit({
+        ...ON,
+        event: 'approve',
+        body: 'Good',
+        comments: COMMENTS,
+        onFiles: [],
+      });
+
+      return {
+        submitted,
+        posts: requests.filter((each) => each.method === 'POST').length,
+      };
+    };
+
+    it.each([401, 403, 404, 410, 422, 500, 502])(
+      'posts it once and knows no links when the listing answers %i',
+      async (status) => {
+        const { submitted, posts } = await submittedWhereListing(() => ({
+          status,
+          body: { message: 'No' },
+        }));
+
+        expect(posts).toBe(1);
+        expect(submitted).toEqual({
+          githubId: 900,
+          postedAs: 'approve',
+          comments: [null, null],
+        });
+      },
+    );
+
+    it('posts it once when the listing breaks off or is no list', async () => {
+      const brokenOff = await submittedWhereListing(() => {
+        throw new TypeError('fetch failed');
+      });
+      const noList = await submittedWhereListing(() => ({
+        status: 200,
+        body: {},
+      }));
+
+      expect(brokenOff.posts).toBe(1);
+      expect(brokenOff.submitted.comments).toEqual([null, null]);
+      expect(noList.posts).toBe(1);
+      expect(noList.submitted.comments).toEqual([null, null]);
+    });
+
+    it('asks for the listing again where GitHub fails in passing', async () => {
+      const answers = [502, 200];
+      const { submitted, posts } = await submittedWhereListing(() => ({
+        status: answers.shift() ?? 200,
+        body: [
+          {
+            id: 11,
+            html_url: 'c11',
+            path: 'src/a.ts',
+            line: 3,
+            body: 'Rename',
+          },
+        ],
+      }));
+
+      expect(posts).toBe(1);
+      expect(submitted.comments).toEqual([{ id: 11, url: 'c11' }, null]);
     });
   });
 

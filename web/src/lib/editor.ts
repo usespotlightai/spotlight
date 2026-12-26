@@ -1,4 +1,5 @@
-import { atAddress } from '@/lib/cli-command';
+import { atAddress, LOGIN_COMMAND, SSH_SETUP_COMMAND } from '@/lib/cli-command';
+import { t } from '@/lib/i18n';
 
 export type SandboxTarget = {
   readonly kind: 'task' | 'chat';
@@ -38,17 +39,24 @@ export const editorSetupSteps = (
   app: EditorApp,
 ): readonly SetupStep[] => [
   {
-    title: 'Install the Spotlight CLI',
+    title: t('common.editor.installCli'),
     command: `curl -fsSL ${origin}/api/install.sh | sh`,
   },
-  { title: 'Log in', command: atAddress('spotlight login', origin) },
   {
-    title: 'Configure SSH',
-    command: atAddress('spotlight ssh setup', origin),
+    title: t('common.editor.logIn'),
+    command: atAddress(LOGIN_COMMAND, origin),
   },
   {
-    title: `Add to the ${EDITOR_NAMES[app]} settings`,
+    title: t('common.editor.configureSsh'),
+    command: atAddress(SSH_SETUP_COMMAND, origin),
+  },
+  {
+    title: t('common.editor.addSettings', {
+      editor: EDITOR_NAMES[app],
+    }),
     command: EDITOR_TIMEOUT_SETTING,
-    note: 'A stopped sandbox can take minutes to start. spotlight ssh setup can set this.',
+    note: t('common.editor.slowStartHint', {
+      command: SSH_SETUP_COMMAND,
+    }),
   },
 ];

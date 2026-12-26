@@ -1,3 +1,9 @@
+import { execFile } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+
 import { BuiltInHarnesses } from '@runs/infrastructure/harnesses/built-in-harnesses';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -91,6 +97,66 @@ describe('the harnesses Spotlight knows', () => {
     expect(started?.env?.CLAUDE_CODE_EFFORT_LEVEL).toBe('high');
     expect(started?.executable).toBe('claude-agent-acp');
   });
+
+  it('gives only Claude Code a price probe, because only it can say that a cost is a guess', () => {
+    const probed = known
+      .catalogue()
+      .filter(
+        ({ id }) =>
+          known.commandFor(HarnessId.of(id), null_())?.priceProbe !== undefined,
+      )
+      .map(({ id }) => id);
+
+    expect(probed).toEqual(['claude-code']);
+  });
+
+  // A stand-in for the CLI: it sends one request to the server the probe names, and reports the cost basis of the model.
+  const claudeCli = (basis: string) => `#!${process.execPath}
+const args = process.argv.slice(2);
+const model = args[args.indexOf('--model') + 1];
+fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages?beta=true', { method: 'POST', body: JSON.stringify({ model, stream: true }) })
+  .then((answer) => answer.text())
+  .then((text) => {
+    if (!text.includes('message_stop') || process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.CLAUDE_CONFIG_DIR) process.exit(1);
+    console.log(JSON.stringify({ type: 'result', total_cost_usd: 1, modelUsage: { [model]: ${basis} } }));
+  });
+`;
+
+  it.each([
+    ["{ costBasis: 'list' }", 'known'],
+    ["{ costBasis: 'managed' }", 'known'],
+    ["{ costBasis: 'unknown' }", 'unknown'],
+    ['{}', 'unknown'],
+    ['oops', 'unknown'],
+  ])(
+    'asks the CLI for the cost basis of a model: %s is %s',
+    async (basis, answer) => {
+      const folder = mkdtempSync(path.join(tmpdir(), 'claude-cli-'));
+
+      try {
+        const cli = path.join(folder, 'claude');
+        writeFileSync(cli, claudeCli(basis));
+        chmodSync(cli, 0o755);
+
+        const [, ...args] = known.commandFor(claude, null_())?.priceProbe ?? [];
+        const { stdout } = await promisify(execFile)(
+          process.execPath,
+          [...args, 'claude-opus-9'],
+          {
+            env: {
+              CLAUDE_CODE_EXECUTABLE: cli,
+              CLAUDE_CODE_OAUTH_TOKEN: 'the-run-s-own',
+              CLAUDE_CONFIG_DIR: folder,
+            },
+          },
+        );
+
+        expect(stdout).toBe(answer);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('folds Cursor’s effort into the model it is given', () => {
     const started = known.commandFor(cursor, {

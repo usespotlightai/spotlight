@@ -1,0 +1,194 @@
+{
+  "inviteActions": {
+    "resent": "Resent",
+    "label": "Actions for {{email}}",
+    "resendInvite": "Resend invite",
+    "revokeInvite": "Revoke invite"
+  },
+  "inviteEmailsField": {
+    "label": "Email addresses",
+    "hint": "Separate addresses with commas or new lines.",
+    "invalidAddresses": "Not an email address: {{addresses}}"
+  },
+  "inviteForm": {
+    "title": "Invite people",
+    "description": "Spotlight emails a link to each address. People join when they sign in with that address.",
+    "roleLabel": "Invite as",
+    "teams": "Teams",
+    "rolePlaceholder": "Member",
+    "pending": "Sending…",
+    "confirm": "Send invites",
+    "tooMany_one": "Sorry, the list has {{count}} address. Please invite at most {{most}} at once.",
+    "tooMany_other": "Sorry, the list has {{count}} addresses. Please invite at most {{most}} at once."
+  },
+  "inviteOutcomes": {
+    "done": "Done",
+    "listLabel": "What happened to each address"
+  },
+  "memberActions": {
+    "changeRole": "Change role",
+    "suspend": "Suspend",
+    "unsuspend": "Unsuspend",
+    "leaveWorkspace": "Leave workspace",
+    "label": "Actions for {{name}}"
+  },
+  "memberConfirmDialog": {
+    "unsuspend": {
+      "title": "Unsuspend {{name}}?",
+      "description": "They get back their role, their teams and their access. Revoked tokens stay revoked, and they must connect their own accounts again.",
+      "confirm": "Unsuspend",
+      "pending": "Unsuspending…"
+    },
+    "leave": {
+      "title": "Leave this workspace?",
+      "description": "You lose access at once. You stay in the members list, and an admin or an owner can let you back in.",
+      "confirm": "Leave workspace",
+      "pending": "Leaving…",
+      "descriptionForOwner": "You lose access at once. You stay in the members list, and another owner can let you back in."
+    },
+    "whatKeepsWorking": "Tokens and OIDC trusts you created keep working, and invitations you sent stop.",
+    "lowerOwnRole": {
+      "title": "Make yourself a member?",
+      "descriptionForOwner": "You can no longer change the workspace’s configuration, and only another owner can give you your role back.",
+      "descriptionForAdmin": "You can no longer change the workspace’s configuration, and only another admin or an owner can give you your role back.",
+      "confirm": "Change role",
+      "pending": "Changing the role…"
+    }
+  },
+  "members": {
+    "outcome": {
+      "invited": "Invited",
+      "resent": "Resent",
+      "alreadyMember": "Already a member",
+      "notSent": "Not sent. Please resend it from Pending invites."
+    },
+    "invites": "Invites",
+    "noTeam": "No team",
+    "unknownInviter": "Someone who has left",
+    "show": {
+      "owner": "Owners",
+      "admin": "Admins",
+      "member": "Members",
+      "invited": "Pending invites"
+    },
+    "expired": "Expired",
+    "expiresWithinDay": "Expires within a day",
+    "outcomeCount": {
+      "invited_one": "{{count}} invited",
+      "invited_other": "{{count}} invited",
+      "resent_one": "{{count}} resent",
+      "resent_other": "{{count}} resent",
+      "alreadyMember_one": "{{count}} already in the workspace",
+      "alreadyMember_other": "{{count}} already in the workspace",
+      "notSent_one": "{{count}} not sent",
+      "notSent_other": "{{count}} not sent"
+    },
+    "invitedBy": "Invited by {{name}}",
+    "invitedByUnknown": "Invited by someone who has left",
+    "expiresInDays_one": "Expires in {{count}} day",
+    "expiresInDays_other": "Expires in {{count}} days",
+    "joinAsAdmin": "You join as an admin of the workspace on Spotlight.",
+    "joinAsMember": "You join as a member of the workspace on Spotlight.",
+    "joinTeamsAsAdmin_one": "You join as an admin, on the {{teams}} team.",
+    "joinTeamsAsAdmin_other": "You join as an admin, on the {{teams}} teams.",
+    "joinTeamsAsMember_one": "You join as a member, on the {{teams}} team.",
+    "joinTeamsAsMember_other": "You join as a member, on the {{teams}} teams.",
+    "inviteStopped": "Stopped: its sender is no longer an admin. Check the address, then resend it."
+  },
+  "membersFilterMenu": {
+    "label": "Filter members",
+    "show": "Show",
+    "everyone": "Everyone"
+  },
+  "membersList": {
+    "title": "Members",
+    "loadErrorSubject": "Members",
+    "loading": "Loading the members",
+    "empty": "No members yet.",
+    "noMatch": {
+      "owner": "No owners match. Please clear the filter to see everyone.",
+      "admin": "No admins match. Please clear the filter to see everyone.",
+      "member": "No members match. Please clear the filter to see everyone."
+    }
+  },
+  "pendingInvites": {
+    "empty": "No pending invites.",
+    "title": "Pending invites",
+    "loadErrorSubject": "Pending invites",
+    "loading": "Loading the pending invites"
+  },
+  "peopleList": {
+    "someone": "Someone"
+  },
+  "role": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member"
+  },
+  "suspendedMembers": {
+    "title": "Suspended"
+  },
+  "teamsSelect": {
+    "label": "Teams: {{teams}}"
+  },
+  "endAccessDialog": {
+    "checkingTokens": "Checking for tokens…",
+    "consequences": "Invitations they sent stop working. Their runs, schedules and hooks go on. Tokens made by others that they may have copied are not listed.",
+    "checkAgain": "Check again",
+    "pending": "Working…"
+  },
+  "madeAccessList": {
+    "tokensDescription": "Anyone who has a copy can keep using it. If you revoke one that your CI uses, the CI stops until you give it a new token. You can’t undo revoking.",
+    "revokeTokenLabel": "Revoke {{name}}",
+    "revokeToken": "Revoke <token>{{name}}</token>"
+  },
+  "memberAccess": {
+    "tokensCreated_one": "{{name}} created {{count}} token that still works",
+    "tokensCreated_other": "{{name}} created {{count}} tokens that still work",
+    "tokensCreatedUncertain_one": "{{name}} created {{count}} token that may still work",
+    "tokensCreatedUncertain_other": "{{name}} created {{count}} tokens that may still work",
+    "trustsCreated_one": "{{name}} created {{count}} OIDC trust",
+    "trustsCreated_other": "{{name}} created {{count}} OIDC trusts",
+    "checkWorkloads_one": "It keeps giving tokens to this workload. Check that the workload is yours.",
+    "checkWorkloads_other": "They keep giving tokens to these workloads. Check that the workloads are yours.",
+    "suspend": {
+      "title": "Suspend {{name}}?",
+      "description": "They lose their own access at once. They stay in the members list with their teams and their work, and you can unsuspend them later.",
+      "confirm": "Suspend",
+      "confirmAndRevoke_one": "Suspend and revoke {{count}} token",
+      "confirmAndRevoke_other": "Suspend and revoke {{count}} tokens",
+      "pending": "Suspending…",
+      "success": "{{name}} is suspended",
+      "successWithRemaining": "{{name}} is suspended, but {{found}}",
+      "unanswered": "Sorry, no answer came, so {{name}} may or may not be suspended. Try again."
+    },
+    "makeMember": {
+      "title": "Make {{name}} a member?",
+      "description": "They can no longer change the workspace’s configuration.",
+      "confirm": "Change role",
+      "confirmAndRevoke_one": "Change role and revoke {{count}} token",
+      "confirmAndRevoke_other": "Change role and revoke {{count}} tokens",
+      "pending": "Changing the role…",
+      "success": "{{name}} is a member now",
+      "successWithRemaining": "{{name}} is a member now, but {{found}}",
+      "unanswered": "Sorry, no answer came, so the role may or may not have changed. Try again."
+    },
+    "revokeTokens_one": "Revoke {{count}} token",
+    "revokeTokens_other": "Revoke {{count}} tokens",
+    "tokensLoadError": "Sorry, the tokens couldn’t be checked.",
+    "trustsLoadError": "Sorry, the OIDC trusts couldn’t be checked.",
+    "loadError": "Sorry, the tokens and OIDC trusts couldn’t be checked.",
+    "tokensStillWork_one": "{{names}} still works.",
+    "tokensStillWork_other": "{{names}} still work.",
+    "tokensMayStillWork_one": "{{names}} may still work.",
+    "tokensMayStillWork_other": "{{names}} may still work.",
+    "tryAgain": "Try again.",
+    "revokeToo_one": "Revoke it too.",
+    "revokeToo_other": "Revoke them too.",
+    "newTrusts_one": "a new OIDC trust was created: {{names}}. Check it.",
+    "newTrusts_other": "new OIDC trusts were created: {{names}}. Check them.",
+    "trustsStillWork_one": "an OIDC trust they created still works: {{names}}. Check it.",
+    "trustsStillWork_other": "OIDC trusts they created still work: {{names}}. Check them.",
+    "tokensAndTrusts": "{{tokens}} Also, {{trusts}}"
+  }
+}

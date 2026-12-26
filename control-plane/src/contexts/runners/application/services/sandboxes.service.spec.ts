@@ -30,6 +30,10 @@ import {
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -64,6 +68,21 @@ const placed = (
     at: STARTED_AT,
   });
 
+const refuseSaving = (
+  sandboxes: ReturnType<typeof storedSandboxes>['sandboxes'],
+  id: string,
+  error: Error,
+): void => {
+  const save = sandboxes.save.getMockImplementation();
+
+  sandboxes.save.mockImplementation(async (sandbox) => {
+    if (sandbox.id.value === id) {
+      throw error;
+    }
+    await save?.(sandbox);
+  });
+};
+
 const serving = (
   input: {
     known?: Sandbox[];
@@ -96,6 +115,9 @@ const serving = (
     }),
   );
   let next = 0;
+  const { apart, reported: failures } = entriesApart(
+    () => input.now ?? STARTED_AT,
+  );
   const service = new Sandboxes(
     sandboxes,
     hosts,
@@ -106,9 +128,17 @@ const serving = (
     { now: () => input.now ?? STARTED_AT, sleep: async () => {} },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
     { of: async () => input.workingCopies ?? null, exists: async () => true },
+    apart,
   );
 
-  return { stored, sandboxes, placements, hosts: hostsStored, service };
+  return {
+    stored,
+    sandboxes,
+    placements,
+    hosts: hostsStored,
+    service,
+    reported: failures,
+  };
 };
 
 const forRun = (
@@ -479,6 +509,85 @@ describe('Sandboxes', () => {
 
     await service.drainIdle(later(24 * 60 * 60_000));
     expect(stored.has('sandbox_1')).toBe(false);
+  });
+
+  it('drains the sandboxes behind one that cannot be saved, and reports that one', async () => {
+    const { stored, sandboxes, service, reported } = serving({
+      known: [
+        placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT),
+        placed('sandbox_2', { key: 'chat-chat_1', runId: 'run_2' }).releaseRun(
+          RunId.of('run_2'),
+          STARTED_AT,
+        ),
+      ],
+    });
+    refuseSaving(sandboxes, 'sandbox_1', new Error('the row is refused'));
+
+    await service.drainIdle(later(GRACE_MS));
+
+    expect(stored.get('sandbox_1')?.current).toBe('open');
+    expect(stored.get('sandbox_2')?.current).toBe('draining');
+    expect(reported).toMatchObject([
+      { about: { source: 'Upkeep of idle sandboxes' } },
+    ]);
+  });
+
+  it('drains the sandboxes behind one that cannot be read', async () => {
+    const { stored, sandboxes, service, reported } = serving({
+      known: [
+        placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT),
+        placed('sandbox_2', { key: 'chat-chat_1', runId: 'run_2' }).releaseRun(
+          RunId.of('run_2'),
+          STARTED_AT,
+        ),
+      ],
+    });
+    const find = sandboxes.find.getMockImplementation();
+    sandboxes.find.mockImplementation(async (id) => {
+      if (id.value === 'sandbox_1') {
+        throw new Error('the row cannot be read');
+      }
+      return (await find?.(id)) ?? null;
+    });
+
+    await service.drainIdle(later(GRACE_MS));
+
+    expect(stored.get('sandbox_2')?.current).toBe('draining');
+    // Once for each step of the upkeep that came to it.
+    expect(new Set(reported.map((each) => each.about.source))).toEqual(
+      new Set(['Upkeep of idle sandboxes']),
+    );
+  });
+
+  it('loses the sandboxes of silent hosts behind one that cannot be saved', async () => {
+    const { stored, sandboxes, service } = serving({
+      known: ['sandbox_1', 'sandbox_2'].map((id) =>
+        placed(id, { key: `chat-${id}`, host: OTHER_HOST }),
+      ),
+      silentHosts: [OTHER_HOST],
+    });
+    refuseSaving(sandboxes, 'sandbox_1', new Error('the row is refused'));
+
+    await service.drainIdle(later(1_000));
+
+    expect(stored.get('sandbox_1')?.current).toBe('open');
+    expect(stored.get('sandbox_2')?.current).toBe('gone');
+  });
+
+  it('stops the upkeep at an outage', async () => {
+    const { sandboxes, service, reported } = serving({
+      known: [placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT)],
+    });
+    refuseSaving(
+      sandboxes,
+      'sandbox_1',
+      new FakeOutage('the database is down'),
+    );
+
+    await expect(service.drainIdle(later(GRACE_MS))).rejects.toThrow(
+      'the database is down',
+    );
+    expect(reported).toEqual([]);
   });
 
   it('removes gone sandboxes in batches until none is left', async () => {
@@ -1253,6 +1362,42 @@ describe('Sandboxes', () => {
       expect(stored.get('sandbox_e')?.current).toBe('open');
       await service.drainIdle(later(GRACE_MS * 3));
       expect(stored.get('sandbox_e')?.current).toBe('draining');
+    });
+
+    it('lets go of a holder that left, and of no other, while others keep changing the sandbox', async () => {
+      const { stored, sandboxes, service } = serving({ known: [idleReady()] });
+      await service.holdAttached('sandbox_e', editor('left'), later(1_000));
+      await service.holdAttached('sandbox_e', editor('stays'), later(1_000));
+      const saves = sandboxes.save.mock.calls.length;
+      const save = sandboxes.save.getMockImplementation();
+      sandboxes.save.mockImplementation(async (sandbox) => {
+        if (sandboxes.save.mock.calls.length <= saves + 10) {
+          throw new SandboxVersionConflictError('sandbox_e');
+        }
+        await save?.(sandbox);
+      });
+
+      await service.releaseAttached('sandbox_e', editor('left'), later(2_000));
+
+      expect(
+        stored.get('sandbox_e')?.leases.map((each) => each.holder.id),
+      ).toEqual(['stays']);
+    });
+
+    it('does not try for ever to let go of a holder that left', async () => {
+      const { sandboxes, service } = serving({ known: [idleReady()] });
+      await service.holdAttached('sandbox_e', editor('left'), later(1_000));
+      const saves = sandboxes.save.mock.calls.length;
+      sandboxes.save.mockImplementation(async () => {
+        if (sandboxes.save.mock.calls.length > saves + 100) {
+          throw new Error('it tried more than 100 times');
+        }
+        throw new SandboxVersionConflictError('sandbox_e');
+      });
+
+      await expect(
+        service.releaseAttached('sandbox_e', editor('left'), later(2_000)),
+      ).rejects.toThrow(SandboxVersionConflictError);
     });
 
     it('names the host of a ready sandbox only, so an editor joins its stream there', async () => {

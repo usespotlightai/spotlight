@@ -1,0 +1,180 @@
+{
+  "addBlockerMenu": {
+    "addBlocker": "Add blocker",
+    "empty": "No other open tasks.",
+    "tooltip": "The task starts when each blocker is completed."
+  },
+  "assigneePicker": {
+    "assign": "Assign",
+    "noAssignee": "No assignee",
+    "assignedTo": "Assigned to {{name}}",
+    "assignTask": "Assign this task"
+  },
+  "blockedBySection": {
+    "title": "Blocked by"
+  },
+  "blocksSection": {
+    "title": "Blocks"
+  },
+  "board": {
+    "moveTo": "Move to {{name}}",
+    "backlog": "Backlog",
+    "active": "Active",
+    "completed": "Completed"
+  },
+  "boardSkeleton": {
+    "loading": "Loading the line"
+  },
+  "completedTasksMore": {
+    "completedTasks": "The completed tasks",
+    "loading": "Loading the completed tasks"
+  },
+  "linkedTaskRow": {
+    "removeBlocker": "Remove blocker {{title}}"
+  },
+  "newTaskDialog": {
+    "createMore": "Create more",
+    "createTask": "Create task",
+    "newTask": "New task",
+    "titleLabel": "Task title",
+    "descriptionPlaceholder": "Add description…",
+    "descriptionLabel": "Task description"
+  },
+  "relatedSection": {
+    "title": "Related"
+  },
+  "savedTaskWrites": {
+    "unnamedTask": "The task",
+    "namedTask": "“{{title}}”",
+    "notDone": {
+      "add": "{{task}} was not added",
+      "move": "{{task}} was not moved",
+      "assign": "{{task}} keeps its assignee",
+      "block": "{{task}} keeps its blocking tasks",
+      "delete": "{{task}} was not deleted"
+    },
+    "moveConflict": "Someone else moved it first.",
+    "changeConflict": "Someone else changed it first."
+  },
+  "selectionBar": {
+    "actions": "Actions"
+  },
+  "sendBackDialog": {
+    "title": "Send it back to {{station}}",
+    "description": "The task leaves its station and {{station}} works on it again. The next run reads your reason.",
+    "sendBack": "Send back",
+    "reasonPlaceholder": "Say what to change…",
+    "reasonLabel": "Reason"
+  },
+  "stationSection": {
+    "createTask": "Create a task",
+    "addTaskTo": "Add task to {{name}}",
+    "createTaskInStation": "Create a task in {{name}}"
+  },
+  "stationSelect": {
+    "blocked": "Blocked",
+    "station": "Station",
+    "moveAndResume": "Move to a station and resume the line",
+    "move": "Move to a station"
+  },
+  "stopRunDialog": {
+    "title": "Move \"{{title}}\" to {{station}}?",
+    "description": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. You can’t undo this.",
+    "keepRunning": "Keep it running",
+    "stopRunAndMove": "Stop run and move"
+  },
+  "task": {
+    "skips": "Skips {{skipped}}",
+    "denial": {
+      "betweenWorkStations": "Only runs move it here",
+      "outOfCompleted": "A completed task stays completed",
+      "onHold": "On hold for someone else",
+      "blocked": "Waits for the tasks it is blocked by"
+    },
+    "sendsBack": "Sends it back with a reason",
+    "reroutes": "Reroutes this maintenance task",
+    "otherTeamTask": "A task on another team",
+    "blockedTitle": "Blocked",
+    "blockedDescription": "The task starts when each blocker is completed.",
+    "blockedBy": "Blocked by",
+    "blockingTitle": "Blocking",
+    "blockingDescription": "Each task starts when its blockers are completed.",
+    "blocks": "Blocks",
+    "changedDuringRun": "{{changed}} changed after this run started. Answering keeps the old run.",
+    "configurationChanged": {
+      "image": "the runner image",
+      "setup": "a repository’s setup",
+      "prompt": "the station’s prompt"
+    }
+  },
+  "taskActions": {
+    "copyLink": "Copy link",
+    "startOver": "Start over",
+    "deleteTask": "Delete task",
+    "deleteTitle": "Delete \"{{title}}\"?",
+    "deleteDescription": "Spotlight also deletes the station notes on this task. You can’t undo this.",
+    "keep": "Keep it",
+    "taskOptions": "Task options",
+    "stopRunAndDelete": "Stop run and delete",
+    "deleteDescriptionRunning": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. Spotlight also deletes the station notes on this task. You can’t undo this."
+  },
+  "taskCouldNotLoad": {
+    "task": "Task",
+    "loadErrorSubject": "The task"
+  },
+  "taskLinkChips": {
+    "blocked": "Blocked",
+    "blocking": "Blocking"
+  },
+  "taskPage": {
+    "noDescription": "No description",
+    "description": "Description"
+  },
+  "taskProperties": {
+    "title": "Properties"
+  },
+  "taskProposal": {
+    "proposedCount_one": "This run proposed {{count}} task",
+    "proposedCount_other": "This run proposed {{count}} tasks",
+    "openToDecide": "{{proposed}}, {{open}} to decide",
+    "allDecided": "{{proposed}}, all decided"
+  },
+  "taskPullRequestLink": {
+    "pullRequestInRepository": "Pull request in {{repository}}",
+    "pullRequest": "Pull request",
+    "inState": ", {{state}}"
+  },
+  "taskRow": {
+    "selectLabel": "Select {{title}}",
+    "deselect": "Deselect",
+    "select": "Select"
+  },
+  "taskSkeleton": {
+    "properties": "Properties",
+    "activity": "Activity",
+    "loading": "Loading the task"
+  },
+  "taskWrites": {
+    "unsentChanges_one": "{{count}} change not sent yet",
+    "unsentChanges_other": "{{count}} changes not sent yet"
+  },
+  "stationMention": {
+    "stationInLine": "<station/> in <line/>"
+  },
+  "taskPullRequestPill": {
+    "name": "Pull request {{number}} in {{repository}}",
+    "nameInState": "Pull request {{number}} in {{repository}}, {{state}}",
+    "nameChecksFailing": "Pull request {{number}} in {{repository}}, checks failing",
+    "nameInStateFailing": "Pull request {{number}} in {{repository}}, {{state}}, checks failing"
+  },
+  "taskPullRequestChecks": {
+    "failingChecks": "Checks failing: {{checks}}"
+  },
+  "taskMove": {
+    "movedTo": "Moved to {{station}}",
+    "movedToBy": "Moved to {{station}} by {{person}}",
+    "movedToAnother": "Moved to another station",
+    "movedToAnotherBy": "Moved to another station by {{person}}",
+    "moveWithReason": "{{move}}: {{why}}"
+  }
+}

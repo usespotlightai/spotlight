@@ -405,6 +405,27 @@ describe('workspaceTerraform', () => {
     );
   });
 
+  it('gives the memories of a line "team" another name than the memories of the team itself', () => {
+    const own = resourceOf('memory-set', 'core');
+    const ofLine = {
+      ...own,
+      id: 'memory_set_team',
+      address: 'core/team',
+      line: 'team',
+    };
+    const imports = fileOf(
+      { ...CONFIGURATION, resources: [...CONFIGURATION.resources, ofLine] },
+      'imports.tf',
+    );
+
+    expect(imports).toContain(
+      `  to = spotlight_memories.core_team\n  id = "${WORKSPACE_ID}/core"\n`,
+    );
+    expect(imports).toContain(
+      `  to = spotlight_memories.core__team\n  id = "${WORKSPACE_ID}/core/team"\n`,
+    );
+  });
+
   it('writes an integration as its definition, keeping its expressions from Terraform', () => {
     const main = mainOf(CONFIGURATION);
 
@@ -608,6 +629,44 @@ describe('workspaceTerraform', () => {
     expect(exported(6, 21)).not.toMatch(/gate_tasks|gate_wait_days/);
     expect(exported(8, 28)).toMatch(/^ {4}gate_tasks += 8$/m);
     expect(exported(8, 28)).toMatch(/^ {4}gate_wait_days += 28$/m);
+  });
+
+  it('writes the canary of a line and its month where the line sets them, so a canary that is off stays off', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const exported = resourceHcl(CONFIGURATION, {
+      ...delivery,
+      definition: {
+        ...delivery.definition,
+        search: { ...delivery.definition.search, canaryMonthlyCeiling: 40 },
+        maintenance: {
+          enabled: true,
+          maxOpen: 3,
+          searchMaxOpen: 1,
+          file: 'suggest',
+          search: 'suggest',
+          canary: {
+            enabled: false,
+            share: 0.3,
+            window: '14d',
+            margin: 0.05,
+            harmMargin: 0.1,
+            onPass: 'suggest',
+          },
+        },
+      },
+    }).hcl;
+
+    expect(exported).toMatch(/^ {4}canary_monthly_ceiling = 40$/m);
+    expect(blockOf(exported, '    canary')).toContain(
+      [
+        '      enabled     = false',
+        '      share       = 0.3',
+        '      window      = "14d"',
+        '      margin      = 0.05',
+        '      harm_margin = 0.1',
+        '      on_pass     = "suggest"',
+      ].join('\n'),
+    );
   });
 
   it('writes the default assignee of a line only when it names one', () => {

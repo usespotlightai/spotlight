@@ -1,7 +1,10 @@
 import { PushDiff } from '@change-review/domain/aggregates/push-diff.aggregate';
 import { PushAlreadyWaitingError } from '@change-review/domain/exceptions/push-already-waiting.error';
 import { PushDiffVersionConflictError } from '@change-review/domain/exceptions/push-diff-version-conflict.error';
-import type { PushDiffRepository } from '@change-review/domain/repositories/push-diff.repository';
+import type {
+  ExpiredPushDiffReservation,
+  PushDiffRepository,
+} from '@change-review/domain/repositories/push-diff.repository';
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
@@ -218,13 +221,35 @@ export class DrizzlePushDiffRepository implements PushDiffRepository {
     return rows.map((row) => WorkspaceId.of(row.workspaceId));
   }
 
-  async reserved(): Promise<readonly PushDiff[]> {
+  async withExpiredReservations(
+    now: Date,
+  ): Promise<readonly ExpiredPushDiffReservation[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        id: pushDiff.id,
+        runner: pushDiff.reservedFor,
+        until: pushDiff.reservedUntil,
+      })
       .from(pushDiff)
-      .where(isNotNull(pushDiff.reservedFor));
+      .where(
+        and(
+          eq(pushDiff.status, 'waiting'),
+          isNotNull(pushDiff.reservedFor),
+          lte(pushDiff.reservedUntil, now),
+        ),
+      );
 
-    return rows.map(toPushDiff);
+    return rows.flatMap(({ runner, until, ...row }) =>
+      runner === null || until === null
+        ? []
+        : [
+            {
+              id: PushDiffId.of(row.id),
+              runner: RunnerId.of(runner),
+              until,
+            },
+          ],
+    );
   }
 
   async reservedFor(runner: RunnerId): Promise<readonly PushDiff[]> {

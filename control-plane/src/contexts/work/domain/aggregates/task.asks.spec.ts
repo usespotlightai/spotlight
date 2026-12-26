@@ -433,6 +433,21 @@ describe('a turn that asks again after a question was answered in words', () => 
     ).toEqual({ body: 'y' });
   });
 
+  it('changes nothing where the request is dismissed, or is not what the task waits on', () => {
+    const asked = askingApproval(held(), run, PEOPLE.leon, START);
+    const question = held().putToAPerson(
+      run,
+      said('Which issue?', Voice.station(run)),
+    );
+    const edits = { body: 'y' };
+
+    expect(asked.changesAt(openFrom(asked), 'dismissed', edits)).toBeNull();
+    expect(asked.changesAt(NotePosition.of(99), 'approved', edits)).toBeNull();
+    expect(
+      question.changesAt(openFrom(question), 'approved', edits),
+    ).toBeNull();
+  });
+
   it('counts a newer connection ask as asked already, and only for that connection', () => {
     const asking = held().askToConnect(
       run,

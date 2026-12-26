@@ -4,6 +4,7 @@ import type {
   RunFactsMaintenance,
 } from '@insights/application/services/project-run-facts.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
 
 const HOUR = 60 * 60_000;
@@ -28,6 +29,7 @@ const setUp = (drift: RunFactsDrift = { checked: 4, repaired: [] }) => {
     facts,
     { now: () => now, sleep: vi.fn() },
     logger,
+    entriesApart(() => now).apart,
   );
 
   return {
@@ -70,6 +72,7 @@ describe('CheckRunFacts', () => {
 
     expect(facts.repairEndedSince).toHaveBeenCalledWith(
       new Date(new Date('2026-10-14T12:00:00Z').getTime() - 3 * DAY),
+      expect.anything(),
     );
   });
 
@@ -82,6 +85,22 @@ describe('CheckRunFacts', () => {
     later(HOUR);
     await check.processDue();
 
+    expect(facts.repairEndedSince).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks again a minute after a check was cut short', async () => {
+    const { check, facts, later } = setUp();
+    vi.mocked(facts.repairEndedSince).mockRejectedValueOnce(
+      new Error('the database is gone'),
+    );
+
+    await expect(check.processDue()).rejects.toThrow('the database is gone');
+    await check.processDue();
+    expect(facts.repairEndedSince).toHaveBeenCalledTimes(1);
+
+    later(60_000);
+    await check.processDue();
+    await check.processDue();
     expect(facts.repairEndedSince).toHaveBeenCalledTimes(2);
   });
 

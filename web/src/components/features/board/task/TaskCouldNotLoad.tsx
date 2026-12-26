@@ -5,6 +5,7 @@ import {
   Breadcrumbs,
 } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
+import { t } from '@/lib/i18n';
 
 type TaskCouldNotLoadProps = {
   known: readonly BreadcrumbSegment[];
@@ -20,12 +21,20 @@ export function TaskCouldNotLoad({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
-        title={<Breadcrumbs segments={[...known, { label: 'Task' }]} />}
+        title={
+          <Breadcrumbs
+            segments={[...known, { label: t('board.taskCouldNotLoad.task') }]}
+          />
+        }
         heading={false}
       />
 
       <Notice>
-        <CouldNotLoad what="The task" retrying={retrying} onRetry={onRetry} />
+        <CouldNotLoad
+          what={t('board.taskCouldNotLoad.loadErrorSubject')}
+          retrying={retrying}
+          onRetry={onRetry}
+        />
       </Notice>
     </div>
   );

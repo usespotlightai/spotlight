@@ -3,7 +3,10 @@ import { ReadDeliveryCommand } from '@integrations/application/commands/read-del
 import type { ReceivedDelivery } from '@integrations/application/dto/received-delivery.dto';
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
 import type { HookFiringHistoryPort } from '@integrations/application/ports/hook-firing-history.port';
-import type { WebhookProviderPort } from '@integrations/application/ports/webhook-provider.port';
+import type {
+  UnansweredExpression,
+  WebhookProviderPort,
+} from '@integrations/application/ports/webhook-provider.port';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import { CausalChain } from '@integrations/domain/value-objects/causal-chain.vo';
@@ -45,7 +48,11 @@ const stored: ReceivedDelivery = {
 
 const reading = (
   carried: readonly Happened[],
-  over: { workspaceId?: string | null; unread?: number } = {},
+  over: {
+    workspaceId?: string | null;
+    unread?: number;
+    unanswered?: UnansweredExpression[];
+  } = {},
 ) => {
   const react = vi.fn(async (): Promise<HappeningsReaction> => ({
     kind: 'reacted',
@@ -53,6 +60,7 @@ const reading = (
   const read = vi.fn(async () => ({
     happenings: carried,
     unread: over.unread ?? 0,
+    unanswered: over.unanswered ?? [],
   }));
   const causation = causationInMemory();
   const chains: string[] = [];
@@ -228,6 +236,24 @@ describe('ReadDeliveryHandler', () => {
     ).resolves.toEqual(
       DeliveryFailure.permanent(
         'The delivery reached the limit of 20 lookup calls in one read, so it did not read 3 of its events',
+      ),
+    );
+    expect(react).toHaveBeenCalledOnce();
+  });
+
+  it('reacts to what it read, then fails for good with the expressions that had no answer', async () => {
+    const { handler, react } = reading([payloadOf()], {
+      unanswered: [
+        { location: 'webhook.events[1].when', reason: 'took too long' },
+        { location: 'webhook.events[2].when', reason: 'reads too much' },
+      ],
+    });
+
+    await expect(
+      handler.execute(new ReadDeliveryCommand(stored)),
+    ).resolves.toEqual(
+      DeliveryFailure.permanent(
+        'These expressions had no answer, so what they read is missing: webhook.events[1].when took too long, webhook.events[2].when reads too much',
       ),
     );
     expect(react).toHaveBeenCalledOnce();

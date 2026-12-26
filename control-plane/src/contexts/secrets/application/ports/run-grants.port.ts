@@ -9,5 +9,8 @@ export interface RunLeaseDto {
 export interface RunGrantsPort {
   leaseLost(lease: RunLeaseDto): Promise<void>;
 
+  // The runner gave the run back, and another one takes it on the same attempt.
+  handedBack(lease: RunLeaseDto): Promise<void>;
+
   endedFor(lease: RunLeaseDto): Promise<void>;
 }

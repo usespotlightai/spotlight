@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { StationFailures } from '@/components/features/insights/StationFailures';
+import { FAILURES_TITLE } from '@/components/features/stations/activity/attention';
 import { TabSection } from '@/components/features/stations/TabSection';
 import { useInsightsStations } from '@/hooks/api/useInsightsStations';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
@@ -11,8 +12,6 @@ import {
   stationReportOf,
 } from '@/lib/insights';
 import { type ActivityPeriod, LIVE_CONFIG } from '@/lib/station';
-
-export const FAILURES_TITLE = 'Why runs failed';
 
 type StationFailureReasonsProps = {
   slug: string;

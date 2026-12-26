@@ -6,6 +6,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 
 type InsightsPagerProps = {
   label: string;
@@ -36,7 +37,7 @@ export function InsightsPager({
               type="button"
               variant="outline"
               size="icon-sm"
-              aria-label="Previous page"
+              aria-label={t('insights.insightsPager.previousPage')}
               disabled={page <= 1}
               onClick={() => onPage(page - 1)}
             />
@@ -44,7 +45,9 @@ export function InsightsPager({
         >
           <ChevronLeft aria-hidden />
         </TooltipTrigger>
-        <TooltipContent>Previous page</TooltipContent>
+        <TooltipContent>
+          {t('insights.insightsPager.previousPage')}
+        </TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger
@@ -54,7 +57,7 @@ export function InsightsPager({
               type="button"
               variant="outline"
               size="icon-sm"
-              aria-label="Next page"
+              aria-label={t('insights.insightsPager.nextPage')}
               disabled={page >= lastPage}
               onClick={() => onPage(page + 1)}
             />
@@ -62,7 +65,7 @@ export function InsightsPager({
         >
           <ChevronRight aria-hidden />
         </TooltipTrigger>
-        <TooltipContent>Next page</TooltipContent>
+        <TooltipContent>{t('insights.insightsPager.nextPage')}</TooltipContent>
       </Tooltip>
     </nav>
   );

@@ -1,11 +1,10 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 import { sql } from 'drizzle-orm';
 import {
   check,
   doublePrecision,
   integer,
-  jsonb,
   pgTable,
   text,
 } from 'drizzle-orm/pg-core';

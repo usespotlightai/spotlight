@@ -1,4 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { withoutTrailing } from '@shared-kernel/domain/without-end';
 
 const LONGEST = 200;
 
@@ -10,7 +11,7 @@ export class ApprovalIntent {
       return null;
     }
 
-    const line = text.replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+    const line = withoutTrailing(text.replace(/\s+/g, ' ').trim(), /[\s.]/);
     const characters = Array.from(line);
 
     if (characters.length === 0) {
@@ -27,10 +28,12 @@ export class ApprovalIntent {
     );
   }
 
-  static rehydrate(value: string): ApprovalIntent {
+  static rehydrate(stored: string): ApprovalIntent {
+    // A stored intent may end in a space.
+    const value = stored.trimEnd();
     const length = Array.from(value).length;
 
-    if (length === 0 || length > LONGEST || value.trim() !== value) {
+    if (length === 0 || length > LONGEST || value.trimStart() !== value) {
       throw new InconsistentStateError(
         'approval intent',
         'is empty, padded or longer than one short line',

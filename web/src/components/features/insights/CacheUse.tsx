@@ -9,6 +9,7 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import {
   CACHE_HEADINGS,
   CACHE_NOTE,
@@ -35,16 +36,16 @@ export function CacheUse({ slug, teamId, stations, names }: CacheUseProps) {
     <InsightsCard
       flat
       tableOnly={stations.length > 0}
-      title="Cache share by station"
+      title={t('insights.cacheUse.title')}
       description={CACHE_NOTE}
     >
       {stations.length === 0 ? (
         <p className="py-2 text-muted-foreground text-sm">
-          No station reported tokens in this period.
+          {t('insights.cacheUse.empty')}
         </p>
       ) : (
         <NestedTable
-          label="Cache share by station"
+          label={t('insights.cacheUse.title')}
           headings={CACHE_HEADINGS}
           compact
         >
@@ -84,16 +85,16 @@ export function CacheUse({ slug, teamId, stations, names }: CacheUseProps) {
                     formatStation(names, station.stationId)
                   )}
                 </span>
-                <CacheCell heading="Cache share" strong>
+                <CacheCell heading={t('insights.cacheUse.cacheShare')} strong>
                   {formatCache(station.cacheRate)}
                 </CacheCell>
-                <CacheCell heading="Cache read">
+                <CacheCell heading={t('insights.cacheUse.cacheRead')}>
                   {formatTokens(station.cacheRead)}
                 </CacheCell>
-                <CacheCell heading="Cache write">
+                <CacheCell heading={t('insights.cacheUse.cacheWrite')}>
                   {formatTokens(station.cacheWrite)}
                 </CacheCell>
-                <CacheCell heading="Input">
+                <CacheCell heading={t('insights.cacheUse.input')}>
                   {formatTokens(station.input)}
                 </CacheCell>
               </li>

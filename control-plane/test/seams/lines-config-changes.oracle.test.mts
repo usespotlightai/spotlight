@@ -328,9 +328,14 @@ const driver = async (
 ): Promise<void> => {
   const lines = new LinesInMemory();
   let ids = 0;
-  const applying = new ApplyLines(lines, lines, {
-    generate: () => `id_${(ids += 1)}`,
-  });
+  const applying = new ApplyLines(
+    lines,
+    lines,
+    { lock: async () => {} },
+    {
+      generate: () => `id_${(ids += 1)}`,
+    },
+  );
   const created = await applying.create(
     {
       id: TEAM,

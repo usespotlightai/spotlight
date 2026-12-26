@@ -141,6 +141,13 @@ const commandOf = (raw: unknown): RunCommand => {
             sessionOptionOf,
           ),
         }),
+    ...(input.priceProbe === undefined
+      ? {}
+      : {
+          priceProbe: listAt(input.priceProbe, 'the price probe', (part) =>
+            stringAt(part, 'the price probe'),
+          ),
+        }),
   };
 };
 

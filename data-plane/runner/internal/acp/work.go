@@ -13,6 +13,7 @@ const SettleQuiet = 5 * time.Second
 type Work struct {
 	Seen       bool
 	Gone       bool
+	Busy       bool
 	Background []protocol.BackgroundTask
 }
 
@@ -69,7 +70,7 @@ func (w *WorkState) Apply(change WorkChange) {
 func (w *WorkState) Now() Work {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return Work{Seen: w.seen, Background: append([]protocol.BackgroundTask(nil), w.live...)}
+	return Work{Seen: w.seen, Busy: w.busy, Background: append([]protocol.BackgroundTask(nil), w.live...)}
 }
 
 func (w *WorkState) Settle(ctx context.Context, done <-chan struct{}) (Work, bool) {

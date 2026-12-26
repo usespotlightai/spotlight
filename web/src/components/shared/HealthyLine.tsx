@@ -1,8 +1,10 @@
 import { CircleCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { t } from '@/lib/i18n';
+
 export function HealthyLine({
-  title = 'All signals are healthy',
+  title = t('shared.healthyLine.title'),
   action,
   children,
 }: {

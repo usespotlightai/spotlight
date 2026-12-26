@@ -10,6 +10,16 @@ describe('FilePath', () => {
     ).toBe(true);
   });
 
+  it('is read back as the same file, whatever spaces and slashes it began with', () => {
+    expect(FilePath.of('/ /src/uploads.ts').value).toBe('src/uploads.ts');
+    expect(() => FilePath.of('/ /')).toThrow(InvalidFilePathError);
+  });
+
+  it('passes over a stored path that names no file', () => {
+    expect(FilePath.parsed(' /')).toBeNull();
+    expect(FilePath.parsed('src/a.ts')?.value).toBe('src/a.ts');
+  });
+
   it('rejects a path that names no file', () => {
     expect(() => FilePath.of('  ')).toThrow(InvalidFilePathError);
     expect(() => FilePath.of('/')).toThrow(InvalidFilePathError);

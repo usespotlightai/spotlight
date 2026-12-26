@@ -31,6 +31,7 @@ import {
   ONE_CLAIM_MARK,
 } from '@replays/domain/value-objects/judging-attempt';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 interface ShownInterval {
@@ -404,7 +405,7 @@ const defused = (text: string): string => text.replace(/@/g, '@\u200b');
 
 const capped = (text: string, max: number): string =>
   text.length > max
-    ? `${text.slice(0, max)}\n… Spotlight cut this value at ${max} characters.`
+    ? `${startOf(text, max)}\n… Spotlight cut this value at ${max} characters.`
     : text;
 
 const isInline = (value: string | null): boolean =>

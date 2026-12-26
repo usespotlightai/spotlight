@@ -6,6 +6,7 @@ import {
   HttpAdapterHost,
 } from '@nestjs/core';
 import { CqrsModule } from '@nestjs/cqrs';
+import { AccessRechecks } from '@platform/access/access-rechecks';
 import { Instance } from '@platform/cluster/instance';
 import { CollabServer } from '@platform/collab/collab-server';
 import { ENV } from '@platform/config/config.constants';
@@ -63,6 +64,7 @@ import { HostResolution } from '@platform/outbound/host-resolution';
 import { OutboundCalls } from '@platform/outbound/outbound-calls';
 import { OutboundGuard } from '@platform/outbound/outbound-guard';
 import { OutboundResolution } from '@platform/outbound/outbound-resolution';
+import { DrizzleOutages } from '@platform/persistence/drizzle/drizzle-outages';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { DrizzleModule } from '@platform/persistence/drizzle/drizzle.module';
 import { DrizzleReading } from '@platform/persistence/drizzle/drizzle.reading';
@@ -87,7 +89,10 @@ import {
 import { DOMAIN_EVENT_DISPATCHER } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { EFFECT_SCOPE } from '@shared-kernel/application/ports/effect-scope.port';
 import { EFFECTS } from '@shared-kernel/application/ports/effects.port';
-import { ERROR_REPORTS } from '@shared-kernel/application/ports/error-reports.port';
+import {
+  ERROR_REPORTS,
+  type ErrorReportsPort,
+} from '@shared-kernel/application/ports/error-reports.port';
 import { ID_GENERATOR } from '@shared-kernel/application/ports/id-generator.port';
 import { IDEMPOTENT_CREATES } from '@shared-kernel/application/ports/idempotent-creates.port';
 import { IDEMPOTENT_LOOKUPS } from '@shared-kernel/application/ports/idempotent-lookups.port';
@@ -96,6 +101,10 @@ import {
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
+import {
   TELEMETRY,
   type TelemetryPort,
 } from '@shared-kernel/application/ports/telemetry.port';
@@ -103,6 +112,10 @@ import { TOKEN_ISSUER } from '@shared-kernel/application/ports/token-issuer.port
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
 import { WORK_SIGNALS } from '@shared-kernel/application/ports/work-signals.port';
 import { WORKLOAD_TOKENS } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
@@ -163,6 +176,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     { provide: APP_FILTER, useClass: SentryGlobalFilter },
     { provide: APP_FILTER, useClass: InternalErrorFilter },
     { provide: APP_FILTER, useClass: ApplicationErrorFilter },
+    AccessRechecks,
     CollabServer,
     OutboundCalls,
     {
@@ -311,6 +325,17 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     { provide: CLOCK, useClass: SystemClock },
     { provide: WALL_CLOCK, useClass: SystemClock },
     { provide: ERROR_REPORTS, useClass: SentryErrorReports },
+    { provide: OUTAGES, useClass: DrizzleOutages },
+    {
+      provide: ENTRIES_APART,
+      inject: [OUTAGES, CLOCK, LOGGER, ERROR_REPORTS],
+      useFactory: (
+        outages: OutagesPort,
+        clock: ClockPort,
+        logger: LoggerPort,
+        reports: ErrorReportsPort,
+      ) => new EntriesApartOf(outages, clock, logger, reports),
+    },
     { provide: TELEMETRY, useClass: OtelTelemetry },
     { provide: EXPRESSION_ENGINE, useClass: CelExpressionEngine },
     RandomTokenIssuer,
@@ -336,8 +361,11 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     RedisConnection,
     Instance,
     Leadership,
+    AccessRechecks,
     CollabServer,
     ERROR_REPORTS,
+    OUTAGES,
+    ENTRIES_APART,
     TELEMETRY,
     ReadinessChecks,
     ConfigModule,
@@ -357,6 +385,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     LIVE_NOTICE_LOG,
     WorkSignalMappers,
     WORK_SIGNALS,
+    LIVE_RANDOM,
     LiveStreams,
     EventOutbox,
     ApiConventions,

@@ -6,14 +6,13 @@ import {
   DECISION_STATUSES,
   type DecisionStatusValue,
 } from '@change-review/domain/value-objects/decision-status.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

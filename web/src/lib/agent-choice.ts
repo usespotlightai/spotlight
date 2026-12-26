@@ -1,4 +1,5 @@
 import type { HarnessResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 export const DEFAULT_CHOICE = '__default';
@@ -15,7 +16,7 @@ export const modelNameOf = (
   model: string | null | undefined,
 ): string =>
   models.find((each) => each.id === model)?.name ??
-  (nonEmpty(model) ? model : 'Default model');
+  (nonEmpty(model) ? model : t('common.agentChoice.defaultModel'));
 
 export const agentName = (
   offered: HarnessResponseDto | undefined,
@@ -28,7 +29,11 @@ export const agentName = (
   const efforts = offered?.efforts ?? [];
   const shownEffort = efforts.length > 0 && effort ? capitalized(effort) : '';
 
-  return [offered?.name ?? 'No agent', modelName, shownEffort]
+  return [
+    offered?.name ?? t('common.agentChoice.noAgent'),
+    modelName,
+    shownEffort,
+  ]
     .filter(Boolean)
     .join(' ');
 };

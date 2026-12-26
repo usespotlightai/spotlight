@@ -52,6 +52,37 @@ describe('a history check', () => {
     expect(() => checked(['a.ts'], 1.5)).toThrow(InvalidPatternError);
   });
 
+  it('reports each correction once, and at least one', () => {
+    const reported = (...ids: readonly string[]) =>
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at: new Date('2026-11-20T10:00:00.000Z'),
+        results: ids.map((id) => ({
+          correctionId: CorrectionId.of(id),
+          outcome: 'caught',
+          paths: [],
+          pathsOmitted: 0,
+        })),
+      });
+
+    expect(reported('corr_1', 'corr_2').tally.caught).toBe(2);
+    expect(() => reported('corr_1', 'corr_1')).toThrow(InvalidPatternError);
+    expect(() => reported()).toThrow(InvalidPatternError);
+  });
+
+  it('names the command it ran, in at most 2,000 characters', () => {
+    const ran = (command: string) =>
+      HistoryCheck.of({
+        command,
+        at: new Date('2026-11-20T10:00:00.000Z'),
+        results: checked([]).results,
+      });
+
+    expect(ran('a'.repeat(2_000)).command).toHaveLength(2_000);
+    expect(() => ran('a'.repeat(2_001))).toThrow(InvalidPatternError);
+    expect(() => ran('   ')).toThrow(InvalidPatternError);
+  });
+
   it('keeps one commit per repository it ran on, and finds it by any case of the name', () => {
     const at = new Date('2026-11-20T10:00:00.000Z');
     const results = [

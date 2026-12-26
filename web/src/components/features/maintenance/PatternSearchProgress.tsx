@@ -1,5 +1,6 @@
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import { useStationRunningReplays } from '@/hooks/api/useStationRunningReplays';
+import { t } from '@/lib/i18n';
 import { searchLadderOf, searchProgressOf } from '@/lib/station-open-work';
 
 type PatternSearchProgressProps = {
@@ -26,12 +27,16 @@ export function PatternSearchProgress({
   return (
     <>
       <FactRow wide>
-        <dt className={FACT_LABEL}>Search</dt>
+        <dt className={FACT_LABEL}>
+          {t('maintenance.patternSearchProgress.search')}
+        </dt>
         <dd className={FACT_VALUE}>{searchProgressOf(search)}</dd>
       </FactRow>
       {ladder !== null && (
         <FactRow wide>
-          <dt className={FACT_LABEL}>Models</dt>
+          <dt className={FACT_LABEL}>
+            {t('maintenance.patternSearchProgress.models')}
+          </dt>
           <dd className={FACT_VALUE}>{ladder}</dd>
         </FactRow>
       )}

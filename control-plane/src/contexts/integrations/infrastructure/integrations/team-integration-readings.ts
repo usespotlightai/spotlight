@@ -23,6 +23,7 @@ export class TeamIntegrationReadings implements TeamIntegrationReadingsPort {
         requiresConnection: each.requiresConnection,
         ownClient: each.ownClient,
         actsAs: each.actsAs,
+        tokenGoesTo: each.tokenGoesTo,
         spec: each.spec
           ? {
               kind: each.spec.kind,

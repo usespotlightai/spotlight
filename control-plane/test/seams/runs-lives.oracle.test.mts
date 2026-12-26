@@ -30,6 +30,7 @@ const STEPS: readonly Step[] = [
   'a reports a failed turn',
   'a meets the usage limit',
   'a is refused its credential',
+  'a may not use its secrets any more',
   'a is refused a key of its own',
   'a cannot fetch',
   '60 s pass',

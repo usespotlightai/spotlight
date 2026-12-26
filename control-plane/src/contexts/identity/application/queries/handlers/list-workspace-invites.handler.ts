@@ -31,12 +31,12 @@ export class ListWorkspaceInvitesHandler implements QueryHandlerPort<
         return null;
       }
 
-      const pending = await this.invites.pendingInWorkspace(
+      const waiting = await this.invites.waitingInWorkspace(
         administered.workspace.id,
         this.clock.now(),
       );
 
-      return pending.map((invite) => ({
+      return waiting.map((invite) => ({
         id: invite.id,
         email: invite.email,
         role: invite.role,
@@ -44,6 +44,7 @@ export class ListWorkspaceInvitesHandler implements QueryHandlerPort<
         invitedBy: invite.invitedBy,
         invitedAt: invite.invitedAt.toISOString(),
         expiresAt: invite.expiresAt.toISOString(),
+        status: invite.status,
       }));
     } catch (error) {
       rethrowAsApplicationError(error);

@@ -1,3 +1,8 @@
+import {
+  terraformMemoriesNameOf,
+  terraformNameOf,
+} from '@configuration/application/contracts/terraform-names.contract';
+
 const MODULE_FOLDER = 'memory';
 
 export interface HclPlace {
@@ -12,14 +17,8 @@ const moduleFileOf = (place: HclPlace, name: string): string =>
     .filter((each) => each !== null)
     .join('/');
 
-const resourceNameOf = (place: HclPlace): string =>
-  [place.teamKey, place.line ?? 'team', place.station]
-    .filter((each) => each !== null)
-    .join('_')
-    .replaceAll('-', '_');
-
 const fileEntry = (place: HclPlace, name: string): string =>
-  `${name} = file("\${path.module}/${moduleFileOf(place, name)}")`;
+  `"${name}" = file("\${path.module}/${moduleFileOf(place, name)}")`;
 
 /**
  * What to add to a team's Terraform for a memory: one entry in the files of its memory set when the set exists,
@@ -35,8 +34,8 @@ export const memoryHcl = (
   }
 
   return [
-    `resource "spotlight_memories" "${resourceNameOf(place)}" {`,
-    `  team_id = spotlight_team.${place.teamKey.replaceAll('-', '_')}.id`,
+    `resource "spotlight_memories" "${terraformMemoriesNameOf(place.teamKey, place.line, place.station)}" {`,
+    `  team_id = spotlight_team.${terraformNameOf(place.teamKey)}.id`,
     ...(place.line === null ? [] : [`  line    = "${place.line}"`]),
     ...(place.station === null ? [] : [`  station = "${place.station}"`]),
     '  files = {',

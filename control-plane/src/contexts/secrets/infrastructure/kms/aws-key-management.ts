@@ -11,8 +11,16 @@ import type {
   KeyContext,
   KeyManagement,
 } from '@secrets/infrastructure/kms/key-management';
+import { OutageError } from '@shared-kernel/application/errors/outage.error';
 
 type Kms = Pick<KMSClient, 'send'>;
+
+// KMS takes no wrapped key of another length, and refuses it with the same error as a wrong setting of its own.
+const LONGEST_WRAPPED_BYTES = 6_144;
+
+// Whether throttled, disabled, refused or out of reach, the one key serves every workspace, so none of them is at fault.
+const unanswered = (error: unknown): OutageError =>
+  new OutageError('AWS KMS gave no data key', error);
 
 export class AwsKeyManagement implements KeyManagement {
   constructor(
@@ -21,13 +29,17 @@ export class AwsKeyManagement implements KeyManagement {
   ) {}
 
   async issue(context: KeyContext): Promise<IssuedDataKey> {
-    const issued = await this.kms.send(
-      new GenerateDataKeyCommand({
-        KeyId: this.keyId,
-        KeySpec: 'AES_256',
-        EncryptionContext: { ...context },
-      }),
-    );
+    const issued = await this.kms
+      .send(
+        new GenerateDataKeyCommand({
+          KeyId: this.keyId,
+          KeySpec: 'AES_256',
+          EncryptionContext: { ...context },
+        }),
+      )
+      .catch((error: unknown) => {
+        throw unanswered(error);
+      });
 
     if (!issued.Plaintext || !issued.CiphertextBlob) {
       throw new Error('AWS KMS issued a data key without its parts');
@@ -40,11 +52,19 @@ export class AwsKeyManagement implements KeyManagement {
   }
 
   async unwrap(wrapped: string, context: KeyContext): Promise<Uint8Array> {
+    const blob = Buffer.from(wrapped, 'base64');
+
+    if (blob.length === 0 || blob.length > LONGEST_WRAPPED_BYTES) {
+      throw new DecryptionFailedError(
+        `The stored data key has ${blob.length} bytes, which no wrapped key has`,
+      );
+    }
+
     const unwrapped = await this.kms
       .send(
         new DecryptCommand({
           KeyId: this.keyId,
-          CiphertextBlob: Buffer.from(wrapped, 'base64'),
+          CiphertextBlob: blob,
           EncryptionContext: { ...context },
         }),
       )
@@ -58,7 +78,7 @@ export class AwsKeyManagement implements KeyManagement {
           );
         }
 
-        throw error;
+        throw unanswered(error);
       });
 
     if (!unwrapped.Plaintext) {

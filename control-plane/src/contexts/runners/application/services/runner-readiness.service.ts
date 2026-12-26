@@ -2,6 +2,7 @@ import type { PlatformSetup } from '@runners/application/ports/platform-setup.po
 import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
+import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import {
   type PlatformProvisioning,
   type WorkspaceRunnerFacts,
@@ -16,11 +17,16 @@ export class RunnerReadiness implements RunnerReadinessPort {
   constructor(
     private readonly pools: RunnerPoolRepository,
     private readonly hosts: RunnerHostRepository,
+    private readonly trusts: RunnerTrustRepository,
     private readonly clock: ClockPort,
-    setup: Pick<PlatformSetup, 'platformPoolSet' | 'platformEgressSet'>,
+    setup: Pick<
+      PlatformSetup,
+      'platformPoolSet' | 'platformPoolStartsDisabled' | 'platformEgressSet'
+    >,
   ) {
     this.platform = {
       poolSet: setup.platformPoolSet,
+      poolStartsDisabled: setup.platformPoolStartsDisabled,
       egressSet: setup.platformEgressSet,
     };
   }
@@ -32,6 +38,18 @@ export class RunnerReadiness implements RunnerReadinessPort {
   async hasPlatformRunners(workspaceId: WorkspaceId): Promise<boolean> {
     return WorkspaceReadiness.hasPlatformRunners({
       pools: await this.pools.inWorkspace(workspaceId),
+      platform: this.platform,
+    });
+  }
+
+  async secretsWaitForTheOperator(workspaceId: WorkspaceId): Promise<boolean> {
+    // One after the other, as in factsOf.
+    const pools = await this.pools.inWorkspace(workspaceId);
+    const trusts = await this.trusts.inWorkspace(workspaceId);
+
+    return WorkspaceReadiness.secretsWaitForTheOperator({
+      pools,
+      trusts,
       platform: this.platform,
     });
   }

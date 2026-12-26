@@ -322,6 +322,7 @@ export const RUN_STORIES: Partial<Record<string, RunStory>> = {
             personId: SAM.id,
             personName: SAM.name,
             met: false,
+            newHost: null,
           },
         },
       ),

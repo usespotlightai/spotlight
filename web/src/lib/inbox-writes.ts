@@ -35,6 +35,7 @@ type AnswerWrite = InTask & {
   readonly kind: 'answer';
   readonly slug: string;
   readonly itemId: string;
+  readonly taskId: string;
   readonly files: OutgoingMessage['files'];
   readonly coAuthors?: string[];
   readonly draftGeneration?: number;
@@ -74,6 +75,27 @@ export type MessageWrite = Extract<NewInboxWrite, Message>;
 
 export const isMessage = (write: NewInboxWrite): write is MessageWrite =>
   write.kind !== 'read' && write.kind !== 'resolve';
+
+const conversationOf = (write: MessageWrite): string => {
+  switch (write.kind) {
+    case 'chat-message':
+      return write.chatId;
+    case 'answer':
+      return write.taskId;
+    case 'run-message':
+      return write.taskId ?? write.runId;
+    case 'task-message':
+      return write.taskId;
+  }
+};
+
+export const inOneConversation = (
+  one: NewInboxWrite,
+  other: NewInboxWrite,
+): boolean =>
+  isMessage(one) &&
+  isMessage(other) &&
+  conversationOf(one) === conversationOf(other);
 
 // A read mark is not something that a person waits for, so nothing tells them about it.
 export const isToldAbout = (write: NewInboxWrite): boolean =>

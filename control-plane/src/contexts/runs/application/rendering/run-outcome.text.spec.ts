@@ -69,4 +69,23 @@ describe('runOutcomeText', () => {
   ])('words %o from its code and facts', (outcome, text) => {
     expect(runOutcomeText(outcome)).toBe(text);
   });
+
+  it('says that the operator took the permission away before what the harness said', () => {
+    const notAllowed = (detail: string | null) =>
+      runOutcomeText(
+        RunOutcome.of({
+          exitCode: ExitCode.of(1),
+          failed: true,
+          secretsNotAllowed: true,
+          detail,
+        }),
+      );
+
+    expect(notAllowed('Failed to authenticate.')).toBe(
+      'The operator of this deployment stopped letting the platform pool use secrets while the run was going on. The harness said: Failed to authenticate.',
+    );
+    expect(notAllowed(null)).toBe(
+      'The operator of this deployment stopped letting the platform pool use secrets while the run was going on.',
+    );
+  });
 });

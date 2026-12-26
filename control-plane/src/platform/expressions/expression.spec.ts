@@ -234,7 +234,7 @@ describe('sanitizing a payload for CEL', () => {
   it('rejects a list longer than anyone would walk', () => {
     expect(() =>
       sanitizedForCel({ many: Array.from({ length: 600 }, () => 1) }),
-    ).toThrow(/longer list/);
+    ).toThrow('the list the payload.many: has 600 items, and the most');
   });
 
   it('reads a payload as deep, as long and as big as it may be, and no more', () => {
@@ -258,11 +258,11 @@ describe('sanitizing a payload for CEL', () => {
       512,
     );
     expect(() => sanitizedForCel(Array.from({ length: 513 }, () => 1))).toThrow(
-      /longer list/,
+      /has 513 items/,
     );
     expect(() => sanitizedForCel(values(20_000))).not.toThrow();
     expect(() => sanitizedForCel(values(20_001))).toThrow(
-      /more than can be read/,
+      /more than 20000 values/,
     );
   });
 
@@ -283,7 +283,7 @@ describe('sanitizing a payload for CEL', () => {
       ]),
     );
 
-    expect(() => sanitizedForCel(wide)).toThrow(/more than can be read/);
+    expect(() => sanitizedForCel(wide)).toThrow(/more than 20000 values/);
   });
 });
 

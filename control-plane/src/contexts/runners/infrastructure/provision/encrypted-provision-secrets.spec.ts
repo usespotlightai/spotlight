@@ -16,6 +16,7 @@ const HOLDER = { id: POOL_ID, workspaceId: WorkspaceId.of('ws_1') };
 
 const encryption = (decrypts = true) =>
   ({
+    ready: vi.fn(async () => {}),
     encrypt: vi.fn(
       async (workspaceId: string, label: string, plain: Credential) =>
         `${workspaceId}|${label}|${plain.revealed()}`,

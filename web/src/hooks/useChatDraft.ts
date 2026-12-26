@@ -14,6 +14,7 @@ import {
   withoutContent,
 } from '@/lib/chat-draft';
 import type { Reference } from '@/lib/chat-input';
+import { t } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
 type DraftContent = {
@@ -145,7 +146,7 @@ export function useChatDraft(
     if (start.expired.length > 0) {
       toast.add({
         type: 'warning',
-        title: 'Some attachments expired and were removed',
+        title: t('common.useChatDraft.attachmentsExpired'),
         description: start.expired.map((each) => each.name).join(', '),
       });
     }

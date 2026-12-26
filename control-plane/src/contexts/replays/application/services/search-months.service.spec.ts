@@ -4,19 +4,23 @@ import {
   judgedOnce,
 } from '@replays/application/services/judgings.fake-spec';
 import { InMemoryReplays } from '@replays/application/services/replays.fake-spec';
+import { SearchMonths } from '@replays/application/services/search-months.service';
 import {
   ADMISSION_LEASE_MS,
   LineSearchBudget,
 } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { aLooserJudge, held } from '@replays/domain/judge-proposals.fake-spec';
 import { JUDGE, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -24,7 +28,7 @@ import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
 
-const POLICY = SearchPolicy.of({
+const TERMS = {
   enabled: true,
   monthlyCeiling: 50,
   currency: 'USD',
@@ -37,7 +41,9 @@ const POLICY = SearchPolicy.of({
   repeats: null,
   objective: null,
   requestsPerDay: 3,
-});
+};
+
+const POLICY = SearchPolicy.of(TERMS);
 
 describe('SearchMonths', () => {
   it('holds the ceiling of a search admitted but not started yet, for whoever asks what the month has left, until its lease ends', async () => {
@@ -82,6 +88,9 @@ describe('SearchMonths', () => {
       await memory.budgetRepository.of(STATION.lineId, monthStartOf(NOW)),
     );
 
+    expect(month.workspaceId).toEqual(STATION.workspaceId);
+    expect(month.teamId).toEqual(STATION.teamId);
+
     await memory.budgetRepository.save(
       month.admit(
         {
@@ -97,6 +106,68 @@ describe('SearchMonths', () => {
     );
 
     expect(await locked()).toEqual(usd(30));
+  });
+
+  it('counts each judge proposal of the month for what it spent in its own currency, and one still proving for its estimate', async () => {
+    const memory = new InMemoryReplays();
+    const inMonth = async (id: string, proves: boolean, spent: Money[]) => {
+      const proposal = aLooserJudge(id, NOW);
+
+      memory.proposals.set(id, proves ? proposal : held(proposal, NOW));
+      for (const [at, each] of spent.entries()) {
+        await memory.proposalSpendRepository.record({
+          workspaceId: STATION.workspaceId,
+          purpose: 'replays.change-judge',
+          key: `${id}_${at}`,
+          proposalId: proposal.id,
+          spent: each,
+          at: NOW,
+        });
+      }
+    };
+    const committed = async () =>
+      (await memory.months().of(STATION.lineId, POLICY, NOW)).tally.search;
+
+    await inMonth('proposal_held', false, [
+      usd(1),
+      usd(0.5),
+      Money.of(7, 'EUR'),
+    ]);
+    expect(await committed()).toEqual(usd(1.5));
+
+    // aLooserJudge estimates 3.75.
+    await inMonth('proposal_proving', true, [usd(0.25)]);
+    expect(await committed()).toEqual(usd(1.5 + 3.75));
+  });
+
+  it('sizes a month the line does not write from the live spend of the days before it asks', async () => {
+    const memory = new InMemoryReplays();
+    const read: (readonly [Date, Date])[] = [];
+    const months = new SearchMonths(
+      memory.searchRepository,
+      memory.judgeSpendRepository,
+      partial<CanaryRepository>({}),
+      {
+        of: async (_line, from, to) => {
+          read.push([from, to]);
+
+          return usd(1_000);
+        },
+      },
+      memory.proposalRepository,
+      memory.proposalSpendRepository,
+      memory.replaySpendRepository,
+      memory.budgetRepository,
+      memory.judgings,
+    );
+    const unwritten = SearchPolicy.of({ ...TERMS, monthlyCeiling: null });
+
+    expect(
+      (await months.ceilingsOf(STATION.lineId, unwritten, NOW)).sizedFrom,
+    ).toEqual(usd(1_000));
+    expect(read).toEqual([
+      [later(-SIZED_SEARCH_MONTH.overDays * 24 * 60 * 60_000), NOW],
+    ]);
   });
 
   describe('second judgings whose verdicts are out', () => {

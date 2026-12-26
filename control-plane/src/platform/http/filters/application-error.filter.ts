@@ -7,6 +7,7 @@ import {
   HttpException,
   HttpStatus,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
@@ -29,6 +30,7 @@ const AS_HTTP: Record<
   'not-found': (message) => new NotFoundException(message),
   'payment-required': (message) =>
     new HttpException(message, HttpStatus.PAYMENT_REQUIRED),
+  unavailable: (message) => new ServiceUnavailableException(message),
   'upstream-error': (message) => new BadGatewayException(message),
 };
 

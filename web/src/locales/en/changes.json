@@ -1,0 +1,152 @@
+{
+  "changeStack": {
+    "verdict": {
+      "right": "Right",
+      "partlyRight": "Partly right",
+      "missed": "Missed"
+    },
+    "modifiedLabel": "Changed",
+    "modifiedDescription": "This layer changed since the previous stack. Read it again.",
+    "addedLabel": "New",
+    "addedDescription": "This layer is new since the previous stack.",
+    "resize": "Resize the change stack"
+  },
+  "changeStackNotice": {
+    "emptyDescription": "A stack appears here when a run finishes at a station that generates change stacks.",
+    "onHold": "Change stack on hold",
+    "generatingTitle": "Generating the change stack",
+    "errorTitle": "Sorry, the change stack couldn’t be generated",
+    "errorDescription": "Generation stopped before it finished.",
+    "emptyTitle": "No change stack yet",
+    "generatingDescription": "Grouping {{hunks}} across {{files}} into review order."
+  },
+  "changeStackPage": {
+    "title": "Change stack"
+  },
+  "changeStackSkeleton": {
+    "loading": "Loading the change stack"
+  },
+  "changeStackView": {
+    "navLabel": "Change stack"
+  },
+  "changesRow": {
+    "changes": "Changes"
+  },
+  "fileDiffSkeleton": {
+    "loading": "Loading the changes"
+  },
+  "fileThread": {
+    "commentsLabel": "Comments on {{path}}",
+    "commentLabel": "Comment on {{path}}",
+    "replyToSummary": "Reply to the summary"
+  },
+  "largeDiffNotice": {
+    "description": "This large diff isn’t shown. Lines changed: {{lines}}",
+    "loadDiff": "Load diff"
+  },
+  "layerDetail": {
+    "files": "Files in this layer",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "layers": "Layers"
+  },
+  "layerFileDiff": {
+    "binary": "This file is binary. It has no lines to show.",
+    "noLinesChanged": "No lines changed."
+  },
+  "layerFileHeader": {
+    "comment": "Comment on this file",
+    "status": {
+      "added": "Added",
+      "deleted": "Deleted",
+      "renamed": "Renamed"
+    }
+  },
+  "layerQuestionThread": {
+    "grading": "Grading",
+    "notGraded": "Not graded",
+    "question": "Question",
+    "dontKnow": "I don’t know.",
+    "changed": "Changed",
+    "changedDescription": "The code changed after you answered. Please answer again.",
+    "gradingAnswer": "Grading your answer…",
+    "gradingError": "Spotlight couldn’t grade your answer. Compare it with the expected answer.",
+    "expectedAnswer": "Expected answer: {{expected}}",
+    "questionLabel": "Question: {{question}}"
+  },
+  "layerQuestions": {
+    "title": "Check your understanding"
+  },
+  "pullRequestState": {
+    "state": {
+      "draft": "Draft",
+      "open": "Open",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "checks": {
+      "passing": "Checks passing",
+      "pending": "Checks pending",
+      "failing": "Checks failing",
+      "cancelled": "Checks cancelled"
+    },
+    "stateInSentence": {
+      "draft": "draft",
+      "open": "open",
+      "merged": "merged",
+      "closed": "closed"
+    }
+  },
+  "questionAnswerForm": {
+    "dontKnow": "I don’t know",
+    "saveError": "Sorry, the answer couldn’t be saved. Please try again.",
+    "label": "Answer “{{question}}”",
+    "placeholder": "Your answer…",
+    "check": "Check"
+  },
+  "review": {
+    "line": "line {{line}}",
+    "lines": "lines {{startLine}}–{{line}}",
+    "verdict": {
+      "comment": "Comment",
+      "approve": "Approve",
+      "requestChanges": "Request changes"
+    },
+    "verdictDescription": {
+      "comment": "Feedback without a verdict",
+      "approve": "Good to merge",
+      "requestChanges": "Needs another pass before merging"
+    },
+    "you": "You"
+  },
+  "stackNavLayer": {
+    "readAgainTooltip": "An answer about this layer is not right. Read the layer again.",
+    "readAgain": "Read again"
+  },
+  "stackNavRemoved": {
+    "title": "Removed since the previous stack"
+  },
+  "stackNavToggle": {
+    "position": "{{at}} of {{total}}"
+  },
+  "stackPushOrigin": {
+    "commit": "Commit {{head}}",
+    "pushedBy": "Pushed by {{pushedBy}}",
+    "pushedByUnknown": "Pushed to the pull request"
+  },
+  "files": {
+    "count_one": "{{count}} file",
+    "count_other": "{{count}} files"
+  },
+  "hunks": {
+    "count_one": "{{count}} hunk",
+    "count_other": "{{count}} hunks"
+  },
+  "stackNavCohort": {
+    "incidental": "Incidental · {{intent}}"
+  },
+  "signInToAnswer": {
+    "membersOnly": "Only team members can answer this question.",
+    "login": "<login>Log in</login> or <signup>create an account</signup> to answer this question."
+  }
+}

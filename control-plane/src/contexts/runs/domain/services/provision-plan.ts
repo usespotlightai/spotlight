@@ -1,4 +1,9 @@
-type ProvisionAttemptOutcome = 'provisioned' | 'failed' | 'full' | 'gone';
+type ProvisionAttemptOutcome =
+  | 'provisioned'
+  | 'failed'
+  | 'full'
+  | 'not-ready'
+  | 'gone';
 
 type ProvisionNextStep = 'done' | 'record-failure' | 'try-another-pool';
 

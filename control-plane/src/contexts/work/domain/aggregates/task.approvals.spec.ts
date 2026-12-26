@@ -202,7 +202,17 @@ describe('clearing a tool call that needs approval', () => {
     const { task, at } = decided('approved');
     const claimed = clear(runningAt(task)).task;
 
-    const returned = runningAt(claimed.returnApproval(at));
+    expect(claimed.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'task.approval-claimed', at }),
+    );
+
+    const handedBack = claimed.returnApproval(at);
+
+    expect(handedBack.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'task.approval-returned', at }),
+    );
+
+    const returned = runningAt(handedBack);
 
     expect(returned.approvalFor(CALL)?.approval.grants).toBe(true);
     expect(kindOf(clear(returned).check)).toBe('approved');

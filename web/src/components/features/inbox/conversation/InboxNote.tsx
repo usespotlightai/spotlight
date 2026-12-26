@@ -18,6 +18,7 @@ import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { useSession } from '@/hooks/api/useSession';
 import { useInAppLinks } from '@/hooks/useInAppLinks';
 import { useJournalSight } from '@/hooks/useJournalSight';
+import { t } from '@/lib/i18n';
 import {
   ARRIVING,
   type ConversationItem,
@@ -113,8 +114,10 @@ export function InboxNote({
             readOnly
             keepLineBreaks
             initialValue={note.body}
-            placeholder=""
-            ariaLabel={`What ${note.station} said`}
+            placeholder={''}
+            ariaLabel={t('inbox.inboxNote.bodyLabel', {
+              station: note.station,
+            })}
             className="border-none bg-transparent p-0"
           />
         </div>

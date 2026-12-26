@@ -9,6 +9,7 @@ import { ConnectionOwner } from '@integrations/domain/value-objects/connection-o
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import type { INestApplication } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import type { Env } from '@platform/config/env.schema';
@@ -417,6 +418,7 @@ describe('a secret injected into a tool call that the control plane makes (e2e)'
           accessToken: 'xoxb-encrypted-1',
           refreshToken: 'xoxe-encrypted-1',
         }),
+        agreed: goingTo('https://api.linear.app'),
         at: new Date('2026-09-01T00:00:00.000Z'),
       }),
     );

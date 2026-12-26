@@ -1,6 +1,7 @@
 import { SidebarHeading } from '@/components/shell/layout/SidebarHeading';
 import { TeamNavItem } from '@/components/shell/layout/TeamNavItem';
 import { useCollapsed } from '@/hooks/useCollapsed';
+import { t } from '@/lib/i18n';
 import type { Team } from '@/lib/team';
 
 const TEAMS_STORAGE_KEY = 'spotlight.collapsed-teams';
@@ -15,7 +16,7 @@ export function TeamNav({ slug, teams }: TeamNavProps) {
 
   return (
     <section>
-      <SidebarHeading>Your teams</SidebarHeading>
+      <SidebarHeading>{t('shell.teamNav.title')}</SidebarHeading>
 
       <ul className="flex flex-col gap-0.5">
         {teams.map((team) => (

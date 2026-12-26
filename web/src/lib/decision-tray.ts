@@ -4,6 +4,7 @@ export type DockedDecision = {
   readonly id: string;
   readonly kind: string;
   readonly label: string;
+  readonly groupId: string;
   readonly group: string;
   readonly content: ReactNode;
 };
@@ -40,8 +41,8 @@ export const decisionGroups = (
   const groups = new Map<string, DockedDecision[]>();
 
   for (const decision of decisions) {
-    groups.set(decision.group, [
-      ...(groups.get(decision.group) ?? []),
+    groups.set(decision.groupId, [
+      ...(groups.get(decision.groupId) ?? []),
       decision,
     ]);
   }

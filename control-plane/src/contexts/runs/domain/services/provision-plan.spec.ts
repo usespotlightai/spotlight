@@ -11,8 +11,8 @@ describe('ProvisionPlan', () => {
     expect(ProvisionPlan.after('failed', false)).toBe('try-another-pool');
   });
 
-  it('tries another pool when one is full or gone, never counting it', () => {
-    for (const outcome of ['full', 'gone'] as const) {
+  it('tries another pool when one is full, not ready or gone, never counting it', () => {
+    for (const outcome of ['full', 'not-ready', 'gone'] as const) {
       expect(ProvisionPlan.after(outcome, true)).toBe('try-another-pool');
     }
   });

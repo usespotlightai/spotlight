@@ -1,0 +1,1 @@
+ALTER TABLE "correction" ADD COLUMN "reverted_pull_request" text;

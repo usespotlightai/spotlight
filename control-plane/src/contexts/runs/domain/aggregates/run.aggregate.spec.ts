@@ -873,6 +873,28 @@ describe('Run', () => {
       expect(claimed().injectedSecretsFor(runner())).toEqual([]);
     });
 
+    it('uses secrets when egress injects them or its sandbox gets their real values, and needs egress only for the first', () => {
+      const inSandbox = Run.enqueue({
+        id: RunId.of('run_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        harness: HarnessId.of('dev'),
+        ...orderedFor.spec(),
+        spec: RunSpec.of({
+          command: { executable: 'sh', args: [] },
+          briefing: 'do the thing',
+          handover: { options: [], noteLimit: 4_000 },
+          resume: {},
+          sandboxEnv: [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+        }),
+      });
+
+      expect(queued().usesSecrets).toBe(false);
+      expect(injecting().usesSecrets).toBe(true);
+      expect(inSandbox.usesSecrets).toBe(true);
+      expect(inSandbox.injectsSecrets).toBe(false);
+      expect(inSandbox.provisionableAt(noon)).toBe(true);
+    });
+
     it('is never reserved for a runner a pool provisions, which has no egress to inject them', () => {
       expect(injecting().injectsSecrets).toBe(true);
       expect(injecting().provisionableAt(noon)).toBe(false);

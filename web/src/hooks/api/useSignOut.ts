@@ -6,12 +6,13 @@ import {
 
 import { unsubscribeFromPush } from '@/lib/api';
 import { authClient } from '@/lib/authClient';
+import { forgetDeviceFilesOf } from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import { isToldAbout } from '@/lib/inbox-writes';
 import { currentPushSubscription } from '@/lib/notifications';
-import { forgetQueryCache } from '@/lib/query-cache';
+import { forgetQueryCache, queryCacheOwner } from '@/lib/query-cache';
 import { savedInboxWrites } from '@/lib/saved-inbox-writes';
 import { savedTaskWrites } from '@/lib/saved-task-writes';
-import { unsentWords } from '@/lib/task-writes';
 
 const withoutPush = async () => {
   const subscription = await currentPushSubscription();
@@ -47,18 +48,20 @@ export function useSignOut(): UseMutationResult<void, Error, void> {
         }
 
         throw new Error(
-          `${unsentWords(unsent.length)}. Log out again to discard ${unsent.length === 1 ? 'it' : 'them'}.`,
+          t('common.useSignOut.unsentChanges', { count: unsent.length }),
         );
       }
 
       await withoutPush().catch(() => undefined);
       const { error } = await authClient.signOut();
       if (error) {
-        throw new Error(
-          error.message ?? 'Sorry, sign-out failed. Please try again.',
-        );
+        throw new Error(error.message ?? t('common.useSignOut.error'));
       }
-      await Promise.all([tasks.forget(), inbox.forget()]);
+      await Promise.all([
+        tasks.forget(),
+        inbox.forget(),
+        forgetDeviceFilesOf(queryCacheOwner()),
+      ]);
     },
     onSuccess: () => {
       queryClient.clear();

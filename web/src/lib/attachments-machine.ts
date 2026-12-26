@@ -10,20 +10,27 @@ export type AttachmentsEvent =
       readonly id: string;
       readonly uploadedAt: number;
     }
+  | {
+      readonly type: 'kept';
+      readonly key: string;
+      readonly id: string;
+      readonly keptAt: number;
+    }
   | { readonly type: 'failed'; readonly key: string; readonly problem: string }
   | { readonly type: 'removed'; readonly key: string }
   | { readonly type: 'cleared' }
   | { readonly type: 'restored'; readonly back: Attachments };
 
-const uploading = (all: Attachments, key: string): boolean =>
-  all.some((each) => each.key === key && each.state === 'uploading');
+const awaitsUpload = (each: PendingAttachment): boolean =>
+  each.state === 'uploading' ||
+  (each.state === 'ready' && each.onDevice !== undefined);
 
 const settled = (
   all: Attachments,
   key: string,
   done: (each: PendingAttachment) => PendingAttachment,
 ): Attachments =>
-  uploading(all, key)
+  all.some((each) => each.key === key && awaitsUpload(each))
     ? all.map((each) => (each.key === key ? done(each) : each))
     : all;
 
@@ -44,6 +51,19 @@ export const attachmentsMachine = (
         state: 'ready',
         id: event.id,
         uploadedAt: event.uploadedAt,
+        ...(each.state === 'ready' && { onDevice: 'uploaded' }),
+      }));
+    case 'kept':
+      return settled(all, event.key, (each) => ({
+        key: each.key,
+        name: each.name,
+        size: each.size,
+        contentType: each.contentType,
+        imageSource: each.imageSource,
+        state: 'ready',
+        id: event.id,
+        uploadedAt: event.keptAt,
+        onDevice: 'waiting',
       }));
     case 'failed':
       return settled(all, event.key, (each) => ({

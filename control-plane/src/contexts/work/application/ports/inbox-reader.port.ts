@@ -58,6 +58,7 @@ export interface InboxConnection {
   readonly personId: string;
   readonly personName: string;
   readonly met: boolean;
+  readonly newHost: string | null;
 }
 
 interface InboxResumption {

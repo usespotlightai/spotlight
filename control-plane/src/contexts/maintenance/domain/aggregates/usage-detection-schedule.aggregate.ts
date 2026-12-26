@@ -109,8 +109,11 @@ export class UsageDetectionSchedule implements HasPendingJob<UsageDetectionSched
     return this.with({ digestedAt: now });
   }
 
+  // While a look may be running, the sweep is asked for now, so that the look keeps it for the next one.
   sweepAsked(now: Date): UsageDetectionSchedule {
-    return this.s.sweepDueAt <= now ? this : this.with({ sweepDueAt: now });
+    return !this.hasPendingJob && this.s.sweepDueAt <= now
+      ? this
+      : this.with({ sweepDueAt: now });
   }
 
   // It looked, starting at startedAt. A sweep asked for or a run digested since then is kept for the next look.

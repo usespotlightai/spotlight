@@ -64,7 +64,7 @@ const memoryOf = (row: RevisionRow): Memory =>
       repository: nonEmpty(row.repository)
         ? Repository.of(row.repository)
         : null,
-      paths: row.paths.map(MemoryPath.of),
+      paths: row.paths.flatMap((each) => MemoryPath.parsed(each) ?? []),
     }),
     stoodFrom: row.stoodFrom,
   });

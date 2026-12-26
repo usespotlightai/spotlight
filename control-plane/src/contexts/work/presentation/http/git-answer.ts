@@ -1,3 +1,6 @@
+import type { Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
 import {
   GIT_SERVICES,
   type GitAnswerDto,
@@ -11,12 +14,15 @@ export interface GitIncoming extends AsyncIterable<Uint8Array> {
   headers: Record<string, string | string[] | undefined>;
 }
 
-export interface GitOutgoing {
+export interface GitOutgoing extends Writable {
   status(code: number): GitOutgoing;
   setHeader(name: string, value: string): void;
-  write(chunk: Uint8Array): boolean;
-  end(): void;
 }
+
+const readerLeft = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  error.code === 'ERR_STREAM_PREMATURE_CLOSE';
 
 export const writeGitAnswer = async (
   answered: GitAnswerDto,
@@ -27,11 +33,17 @@ export const writeGitAnswer = async (
     response.setHeader(name, value);
   }
 
-  if (answered.body) {
-    for await (const chunk of answered.body) {
-      response.write(chunk);
-    }
+  if (!answered.body) {
+    response.end();
+    return;
   }
 
-  response.end();
+  // A pack can be larger than the memory, so no more of it is taken than its reader takes.
+  try {
+    await pipeline(answered.body, response);
+  } catch (error) {
+    if (!readerLeft(error)) {
+      throw error;
+    }
+  }
 };

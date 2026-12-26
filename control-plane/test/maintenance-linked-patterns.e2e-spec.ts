@@ -456,3 +456,62 @@ describe('patterns of one fault with Spotlight’s own tools (R11-P3-22)', () =>
     );
   });
 });
+
+describe('a linked pattern whose lead a person dismissed', () => {
+  it.each([
+    { goesTo: 'task', promptAsks: undefined },
+    { goesTo: 'search', promptAsks: 'Repeat the check until it passes.' },
+  ])(
+    'goes to a $goesTo of its own when a person files it',
+    async ({ goesTo, promptAsks }) => {
+      maintained = { ...lineWith(false), maxOpen: 20 };
+      const command = `check-${goesTo}`;
+      const tasks = [1, 2, 3, 4].map(() => `task_${randomUUID()}`);
+      const [lead, linked] = [60_000, 0].map((ago) =>
+        aToolCallPattern({
+          id: randomUUID(),
+          detector: ago > 0 ? 'failing-tool-call' : 'retry-loop',
+          command,
+          tasks,
+          at: new Date(Date.now() - ago),
+          station: STATION.id.value,
+          place: {
+            workspaceId: team.workspaceId,
+            teamId: team.teamId,
+            lineId: team.line.id,
+          },
+          promptAsks,
+        }),
+      );
+
+      await patterns.add(lead);
+      await patterns.add(linked);
+      await app.get(PatternLinking).linked(team.line.id);
+      expect((await patternOf(linked.id.value)).link?.patternId).toBe(
+        lead.id.value,
+      );
+
+      const settled = async (id: string, action: 'dismiss' | 'file') =>
+        served(app)
+          .post(
+            `/api/teams/${team.teamId.value}/maintenance/patterns/${id}/${action}`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .send({})
+          .expect(200);
+      const before = { asked: asked.length, filed: filed.length };
+
+      await settled(lead.id.value, 'dismiss');
+      await settled(linked.id.value, 'file');
+
+      expect(
+        asked.slice(before.asked).map((each) => each.patternId.value),
+      ).toEqual(goesTo === 'search' ? [linked.id.value] : []);
+      expect(filed.length - before.filed).toBe(goesTo === 'task' ? 1 : 0);
+      expect((await patternOf(lead.id.value)).state).toBe('dismissed');
+      expect((await patternOf(linked.id.value)).state).toBe(
+        goesTo === 'task' ? 'filed' : 'fixing',
+      );
+    },
+  );
+});

@@ -3,6 +3,7 @@ import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskCompose
 import { ConfigurationChangedNotice } from '@/components/features/runs/ConfigurationChangedNotice';
 import { RunNotStartedNotice } from '@/components/features/runs/RunNotStartedNotice';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
+import { t } from '@/lib/i18n';
 import { answerPlaceholder, followed, type InboxItem } from '@/lib/inbox';
 import { type Progress, stoppable } from '@/lib/run';
 
@@ -65,9 +66,11 @@ export function InboxItemFooter({
         teamId={item.teamId}
         taskId={item.taskId}
         station={item.station}
-        label={`Answer ${item.station}`}
+        label={t('inbox.inboxItemFooter.label', {
+          station: item.station,
+        })}
         placeholder={placeholder}
-        because="You follow this task. Its assignee answers here."
+        because={t('inbox.inboxItemFooter.followerReadOnly')}
         stopRunId={stoppable({ ...item, progress }) ? item.runId : null}
       />
     );
@@ -77,8 +80,8 @@ export function InboxItemFooter({
     return (
       <p className="pb-5 text-center text-muted-foreground text-xs">
         {item.standing === null
-          ? 'Its assignee answers here.'
-          : 'You see the tasks of this team, but do not act on them.'}
+          ? t('inbox.inboxItemFooter.assigneeOnly')
+          : t('inbox.inboxItemFooter.viewerReadOnly')}
       </p>
     );
   }
@@ -109,12 +112,16 @@ export function InboxItemFooter({
       teamId={item.teamId}
       taskId={item.taskId}
       station={item.station}
-      label={`Answer ${item.station}`}
+      label={t('inbox.inboxItemFooter.label', {
+        station: item.station,
+      })}
       placeholder={placeholder}
       because={
         currentStation.name === item.station
-          ? 'The conversation is closed here. Nothing is left to answer.'
-          : `The task moved on to ${currentStation.name}. Nothing is left to answer.`
+          ? t('inbox.inboxItemFooter.conversationClosed')
+          : t('inbox.inboxItemFooter.movedTo', {
+              name: currentStation.name,
+            })
       }
     />
   );

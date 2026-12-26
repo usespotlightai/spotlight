@@ -4,6 +4,7 @@ import { use } from 'react';
 import { CopyIconAction } from '@/components/shared/CopyIconAction';
 import { IconAction } from '@/components/shared/IconAction';
 import { DockedContext } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 
 type DecisionActionsProps = {
   copy: { text: string; label: string };
@@ -28,8 +29,8 @@ export function DecisionActions({
     <div className="flex items-center gap-0.5">
       {onRestore && (
         <IconAction
-          label={restoreLabel ?? 'Restore'}
-          tip="Restore"
+          label={restoreLabel ?? t('shared.decisionActions.restore')}
+          tip={t('shared.decisionActions.restore')}
           disabled={pending}
           focusNext
           onClick={onRestore}
@@ -41,7 +42,7 @@ export function DecisionActions({
       {onEdit && (
         <IconAction
           label={editLabel}
-          tip="Edit"
+          tip={t('shared.decisionActions.edit')}
           disabled={pending}
           onClick={onEdit}
         >

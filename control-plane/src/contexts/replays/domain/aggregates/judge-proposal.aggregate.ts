@@ -947,10 +947,21 @@ export class JudgeProposal {
       : this;
   }
 
-  // A newer hold at the station, read on a newer replay, replaces this one: the station waits on one hold at a time.
+  // Only a person proposes a change that loosens the judge and read no work people sent back: it was held before.
+  private get isSentHold(): boolean {
+    const { stage, before, after } = this.state;
+
+    return (
+      stage === 'proposed' &&
+      after !== null &&
+      BlindLooseningHold.holds(takenOf(this.state), { before, after })
+    );
+  }
+
+  // A newer one at the station, held or just sent by a person, replaces this one: the station waits on one hold at a time.
   supersededBy(newer: JudgeProposal, at: Date): JudgeProposal {
     return this.isHeld &&
-      newer.isHeld &&
+      (newer.isHeld || newer.isSentHold) &&
       !newer.id.equals(this.state.id) &&
       newer.station.stationId.equals(this.state.station.stationId)
       ? this.with({ stage: 'released', concludedAt: at })

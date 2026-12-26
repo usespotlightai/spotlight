@@ -1,6 +1,9 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { WorkspaceOutboundScopePort } from '@identity/application/ports/workspace-outbound-scope.port';
-import { BeginOAuth2ConnectionCommand } from '@integrations/application/commands/begin-oauth2-connection.command';
+import {
+  type AgreedOffer,
+  BeginOAuth2ConnectionCommand,
+} from '@integrations/application/commands/begin-oauth2-connection.command';
 import { FinishOAuth2ConnectionCommand } from '@integrations/application/commands/finish-oauth2-connection.command';
 import {
   BeginOAuth2ConnectionHandler,
@@ -8,7 +11,10 @@ import {
 } from '@integrations/application/commands/handlers/oauth2-connection.handler';
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
 import { OAuth2ClientMissingError } from '@integrations/application/errors/oauth2-client-missing.error';
-import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
+import type {
+  DefinedIntegration,
+  DefinedIntegrationsPort,
+} from '@integrations/application/ports/defined-integrations.port';
 import type { IntegrationRuntimePort } from '@integrations/application/ports/integration-runtime.port';
 import type {
   OAuth2Authorized,
@@ -17,8 +23,10 @@ import type {
   OAuth2Registration,
   OAuth2Start,
 } from '@integrations/application/ports/oauth2-linking.port';
+import { Connecting } from '@integrations/application/services/connecting.service';
 import type { OAuth2ClientResolution } from '@integrations/application/services/oauth2-client-resolution.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
+import { IntegrationConnectionVersionConflictError } from '@integrations/domain/exceptions/integration-connection-version-conflict.error';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
@@ -28,6 +36,8 @@ import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { RefreshToken } from '@integrations/domain/value-objects/refresh-token.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -74,6 +84,11 @@ const STARTED = {
 
 const CLIENT = { id: 'c-1', secret: 's-1' };
 
+const SHOWN = {
+  servers: ['https://slack.com'],
+  tokenUrl: 'https://slack.com/api/oauth.v2.access',
+};
+
 describe('BeginOAuth2ConnectionHandler', () => {
   const beginning = (
     over: {
@@ -83,7 +98,9 @@ describe('BeginOAuth2ConnectionHandler', () => {
       defined?: boolean;
     } = {},
   ) => {
-    const begin = vi.fn(async (): Promise<OAuth2Start | null> => STARTED);
+    const begin = vi.fn(
+      async (): Promise<OAuth2Start | 'offer-changed' | null> => STARTED,
+    );
     const scoped: string[] = [];
     const clientFor = vi.fn(async () => CLIENT);
     const registrationFor = vi.fn(
@@ -106,13 +123,20 @@ describe('BeginOAuth2ConnectionHandler', () => {
       registrationFor,
       scoped,
       handler: new BeginOAuth2ConnectionHandler(
-        authorizing(over.allowed ?? true, over.member ?? true),
-        partial<DefinedIntegrationsPort>({
-          ofTeam: async () => [],
-        }),
-        partial<IntegrationRuntimePort>({
-          integrations: () => (over.defined === false ? [] : [integration]),
-        }),
+        new Connecting(
+          authorizing(over.allowed ?? true, over.member ?? true),
+          partial<DefinedIntegrationsPort>({
+            ofTeam: async () => [
+              partial<DefinedIntegration>({
+                id: 'definition_1',
+                integration: 'slack',
+              }),
+            ],
+          }),
+          partial<IntegrationRuntimePort>({
+            integrations: () => (over.defined === false ? [] : [integration]),
+          }),
+        ),
         partial<OAuth2LinkingPort>({ begin, registrationFor }),
         partial<OAuth2ClientResolution>({ clientFor }),
         {
@@ -129,6 +153,7 @@ describe('BeginOAuth2ConnectionHandler', () => {
   const command = (
     actsAs: 'team' | 'requester' | null = null,
     returnTo: string | null = null,
+    agreed: AgreedOffer | null = SHOWN,
   ) =>
     new BeginOAuth2ConnectionCommand(
       'team_1',
@@ -136,6 +161,7 @@ describe('BeginOAuth2ConnectionHandler', () => {
       'user_1',
       actsAs,
       returnTo,
+      agreed,
     );
 
   it('returns the authorize URL for an admin connecting the team', async () => {
@@ -149,6 +175,10 @@ describe('BeginOAuth2ConnectionHandler', () => {
         by: UserId.of('user_1'),
         owner: 'team',
         returnTo: null,
+        agreed: TokenDestinations.of({
+          origins: SHOWN.servers,
+          tokenUrl: SHOWN.tokenUrl,
+        }),
       },
       CLIENT,
     );
@@ -206,6 +236,27 @@ describe('BeginOAuth2ConnectionHandler', () => {
     await expect(handler.execute(command())).rejects.toMatchObject({
       kind: 'upstream-error',
       message: 'OAuth2 endpoints for integration slack not found.',
+    });
+  });
+
+  it('does not begin where the page did not show where the access goes', async () => {
+    const { handler, begin, clientFor } = beginning();
+
+    await expect(
+      handler.execute(command(null, null, null)),
+    ).rejects.toMatchObject({ kind: 'conflict' });
+    expect(clientFor).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+  });
+
+  it('says to look again where the integration was changed after the page showed it', async () => {
+    const { handler, begin } = beginning();
+    begin.mockResolvedValueOnce('offer-changed');
+
+    await expect(handler.execute(command())).rejects.toMatchObject({
+      kind: 'conflict',
+      message:
+        'slack was changed while you were looking at it. Look again at where the access goes.',
     });
   });
 
@@ -280,6 +331,7 @@ describe('FinishOAuth2ConnectionHandler', () => {
     returnTo: null,
     client: OAuth2ClientId.of('client_1'),
     tokens: OAuthTokens.of({ accessToken: 'xoxb-1', linkedAccount: 'Acme' }),
+    agreed: goingTo('https://slack.com'),
   };
 
   const finishing = (
@@ -385,6 +437,7 @@ describe('FinishOAuth2ConnectionHandler', () => {
       linkedAccount: 'Acme',
       refreshFailedAt: new Date('2026-09-06T10:00:00.000Z'),
       refreshClaim: null,
+      agreed: goingTo('https://old.slack.com'),
       connectedAt: new Date('2026-09-01T10:00:00.000Z'),
       version: 4,
     });
@@ -401,10 +454,34 @@ describe('FinishOAuth2ConnectionHandler', () => {
     expect(connection?.accessToken.value).toBe('xoxb-1');
     expect(connection?.refreshToken).toBeNull();
     expect(connection?.usable).toBe(true);
+    expect(connection?.agreed?.origins).toEqual(['https://slack.com']);
     expect(connection?.connectedAt).toEqual(CONNECTED_AT);
     expect(dispatch.mock.calls[0]?.[0]?.map((each) => each.kind)).toEqual([
       'integration.connected',
     ]);
+  });
+
+  it('uses the code once and saves its tokens again where another server writes the connection meanwhile', async () => {
+    const { handler, save, returned } = finishing();
+    save.mockRejectedValueOnce(
+      new IntegrationConnectionVersionConflictError('slack'),
+    );
+
+    expect(await handler.execute(command())).not.toBeNull();
+
+    expect(returned).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[0]?.accessToken.value).toBe('xoxb-1');
+  });
+
+  it('saves the tokens once where the database fails otherwise, and says so', async () => {
+    const { handler, save } = finishing();
+    save.mockRejectedValue(new Error('the database is away'));
+
+    await expect(handler.execute(command())).rejects.toThrow(
+      'the database is away',
+    );
+    expect(save).toHaveBeenCalledOnce();
   });
 
   it('stores nothing when the callback is not valid', async () => {

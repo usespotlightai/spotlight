@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useInsightsTraces } from '@/hooks/api/useInsightsTraces';
 import { useListKeys } from '@/hooks/useListKeys';
+import { t } from '@/lib/i18n';
 import { narrowedBy, type RunFilter, TRUNCATED_TRACES } from '@/lib/insights';
 import { failed, loading } from '@/lib/query';
 import { rangeOf } from '@/lib/range';
@@ -76,7 +77,7 @@ export function TraceList({
         <NarrowFilters>{filters}</NarrowFilters>
         <Notice>
           <CouldNotLoad
-            what="Traces"
+            what={t('trace.traceList.loadErrorSubject')}
             retrying={traces.isFetching}
             onRetry={() => void traces.refetch()}
           />
@@ -93,10 +94,12 @@ export function TraceList({
       <Notice>
         <EmptyState
           icon={Binoculars}
-          title="No traces"
+          title={t('trace.traceList.emptyTitle')}
           action={<CreateTaskLink slug={slug} teamId={teamId} />}
         >
-          {`No traces in the ${rangeOf(range).label.toLowerCase()}. Create a task to leave one.`}
+          {t('trace.traceList.emptyDescription', {
+            range: rangeOf(range).span,
+          })}
         </EmptyState>
       </Notice>
     );
@@ -143,9 +146,11 @@ export function TraceList({
 
         {worked.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10">
-            <p className="text-muted-foreground text-sm">No traces match.</p>
+            <p className="text-muted-foreground text-sm">
+              {t('trace.traceList.noMatches')}
+            </p>
             <Button type="button" variant="outline" onClick={onEveryTrace}>
-              Show every trace
+              {t('trace.traceList.showEveryTrace')}
             </Button>
           </div>
         ) : (

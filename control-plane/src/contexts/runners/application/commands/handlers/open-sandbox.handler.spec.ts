@@ -8,6 +8,7 @@ import {
   storedSandboxes,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +28,7 @@ describe('OpenSandboxHandler', () => {
         { now: () => NOW, sleep: async () => {} },
         partial<LoggerPort>({ info: vi.fn() }),
         { of: async () => null, exists: async () => true },
+        entriesApart(() => NOW).apart,
       ),
       { now: () => NOW, sleep: async () => {} },
     );

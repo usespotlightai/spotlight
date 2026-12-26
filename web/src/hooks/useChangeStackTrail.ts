@@ -1,5 +1,6 @@
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath, type TeamRun } from '@/lib/run';
 import { taskPath } from '@/lib/task';
@@ -18,17 +19,17 @@ export function useChangeStackTrail(
     ...(run && nonEmpty(slug) && nonEmpty(teamId)
       ? [
           {
-            label: run.taskTitle ?? 'Run',
+            label: run.taskTitle ?? t('common.useChangeStackTrail.run'),
             to: nonEmpty(run.taskId)
               ? taskPath(slug, teamId, run.taskId)
               : undefined,
           },
           {
-            label: run.station?.name ?? 'Run',
+            label: run.station?.name ?? t('common.useChangeStackTrail.run'),
             to: runPath(slug, teamId, run.id),
           },
         ]
       : []),
-    { label: 'Change stack' },
+    { label: t('common.useChangeStackTrail.changeStack') },
   ];
 }

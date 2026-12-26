@@ -12,7 +12,9 @@ import {
   type JudgePricing,
   type JudgeSession,
   judgingPriceOf,
+  judgingShareOf,
   replaysPricingJudge,
+  runsPaidBy,
 } from '@replays/domain/services/judging-price';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -159,6 +161,19 @@ describe('judgingPriceOf (R10-13)', () => {
       ).toEqual(['replay_v30', 'replay_v29']);
     });
 
+    it('still tries an older config’s replays when the live config has more than the newest few', () => {
+      const live = [10, 20, 30, 40].map((at) => replayAt(`replay_${at}`, at));
+
+      expect(
+        replaysPricingJudge({
+          live,
+          station: [before, ...live],
+          judge: JUDGE_VERSION,
+          judgedBy: null,
+        }).map((each) => each.id.value),
+      ).toEqual(['replay_40', 'replay_30', 'replay_20', 'replay_v29']);
+    });
+
     it('never prices it from a replay another judge judged', () => {
       expect(
         sessionPriceOf(
@@ -289,5 +304,50 @@ describe('pricing the team’s judge (R11-P1-83)', () => {
         'USD',
       ),
     ).toEqual(usd(0.4));
+  });
+});
+
+describe('the price of a judge without a paid session', () => {
+  const replay = replayAt('replay_free', 0);
+
+  it('is unknown while its sessions cost nothing, or there are none', () => {
+    expect(
+      judgingPriceOf(liveOnly([replay]), () => sessionsOn(replay, 0), 'USD'),
+    ).toBeNull();
+    expect(judgingPriceOf(liveOnly([replay]), () => [], 'USD')).toBeNull();
+    expect(judgingPriceOf(liveOnly([]), () => [], 'USD')).toBeNull();
+  });
+});
+
+describe('runsPaidBy', () => {
+  it('counts the runs a spend pays for, a started one whole, and none at no price', () => {
+    expect(runsPaidBy(usd(3), usd(1))).toBe(3);
+    expect(runsPaidBy(usd(3.5), usd(1))).toBe(4);
+    // 0.14 / 0.02 is 7.000000000000001 in floating point.
+    expect(runsPaidBy(usd(0.14), usd(0.02))).toBe(7);
+    expect(runsPaidBy(usd(0), usd(1))).toBeCloseTo(0);
+    expect(runsPaidBy(usd(3), usd(0))).toBe(0);
+  });
+});
+
+describe('judgingShareOf (R10-21)', () => {
+  const share = (perRun: number, perSession: Money | null, sessions = 1) =>
+    judgingShareOf({
+      perRun: usd(perRun),
+      perSession,
+      sessionsPerRun: sessions,
+    });
+
+  it('is what judging takes beside the runs it judges', () => {
+    expect(share(3, usd(1))).toBeCloseTo(0.25);
+    expect(share(3, usd(1), 3)).toBeCloseTo(0.5);
+  });
+
+  it('is nothing while the judge or a run has no price in one currency, or nothing is judged', () => {
+    expect(share(3, null)).toBe(0);
+    expect(share(3, Money.of(1, 'EUR'))).toBe(0);
+    expect(share(0, usd(1))).toBe(0);
+    expect(share(3, usd(1), 0)).toBe(0);
+    expect(share(0, usd(0), 0)).toBe(0);
   });
 });

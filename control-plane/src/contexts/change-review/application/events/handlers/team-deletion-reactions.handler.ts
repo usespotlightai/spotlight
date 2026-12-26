@@ -1,7 +1,6 @@
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { QuestionAnswerRepository } from '@change-review/domain/repositories/question-answer.repository';
 import type { StackCheckRepository } from '@change-review/domain/repositories/stack-check.repository';
-import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export class TeamDeletionReactions {
@@ -9,12 +8,11 @@ export class TeamDeletionReactions {
     private readonly checks: StackCheckRepository,
     private readonly answers: QuestionAnswerRepository,
     private readonly stacks: ChangeStackRepository,
-    private readonly clock: ClockPort,
   ) {}
 
   async removeChecks(teamId: TeamId): Promise<void> {
     for (const check of await this.checks.ofTeam(teamId)) {
-      await this.checks.remove(check.delete(this.clock.now()));
+      await this.checks.remove(check.delete());
     }
   }
 

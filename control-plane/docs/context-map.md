@@ -22,7 +22,7 @@ A context may import another only through its public module: `application/ports/
 | notifications | Push subscriptions and the notification stream. | work |
 | replays | Replays, calibration, station searches, picks, canaries and the search budget. | change-review, insights, configuration, assist |
 | runners | Runners, hosts and their outages, pools, sandboxes and egress. | identity, secrets |
-| runs | The run lifecycle: start, harness, journal, usage, archives and how a run ended. | identity, secrets, runners, lines |
+| runs | The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended. | identity, secrets, runners, lines |
 | secrets | Secrets and the grants that hand them to runs. | identity |
 | work | Tasks, their dispatch to stations, chats, inbox requests and notices. | catalog, github, runners, lines, runs |
 
@@ -32,8 +32,10 @@ Each concept has one owner. Others consume its published answer and never re-der
 
 | Concept | Question | Owner | Rule | Published as | Consumers |
 |---|---|---|---|---|---|
+| terraform-names | What does the exported Terraform call a resource? | configuration | `configuration/application/contracts/terraform-names.contract.ts` terraformNameOf | contract `configuration/application/contracts/terraform-names.contract.ts` | memory |
 | station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>port `insights/application/ports/line-hand-offs.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
 | outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |
+| working-copy-access | May this person open the working copy of a task or a chat now? | work | `work/application/services/working-copy-targets.service.ts` WorkingCopyTargets | inverted-port `runners/application/ports/working-copy-access.port.ts` | runners |
 | conflict-only-send-back | Was a run sent back only because its branch conflicts with its base, by a correction or by the line, which no replay meets? | maintenance | `maintenance/domain/services/conflict-only.ts` conflictOnlyRunsOf | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays |
 | base-moved | Did the base branch take work under the run's pushed head? | github | `github/domain/services/pushes-on-base.ts` baseMovedUnder | port `github/application/ports/branch-pushes.port.ts` | maintenance |
 | correction | Did a person's or agent's correction fault a run's own work? | maintenance | `maintenance/domain/aggregates/correction.aggregate.ts` Correction | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts` | replays, insights |

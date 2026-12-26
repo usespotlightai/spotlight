@@ -94,6 +94,7 @@ const integration = (
   connectionProblem: null,
   actsAs: 'team',
   linkedAccount: null,
+  newHosts: [],
   spec: null,
   ...over,
 });
@@ -207,6 +208,7 @@ const CONNECTIONS: Record<string, TeamConnections> = {
         integration: 'linear',
         linkedAccount: '@sam',
         connectedAt: daysAgo(6),
+        newHosts: [],
         tools: [
           { tool: 'linear.issue', rule: 'allowed' },
           { tool: 'linear.comment', rule: 'allowed' },
@@ -227,6 +229,7 @@ const CONNECTIONS: Record<string, TeamConnections> = {
         integration: 'linear',
         linkedAccount: '@sam',
         connectedAt: daysAgo(6),
+        newHosts: [],
         tools: toolRules('linear'),
       },
     ],
@@ -299,7 +302,7 @@ const TOKENS: WorkspaceTokenResourceResponseDto[] = [
   }),
 ];
 
-const oidcTrust = (
+export const oidcTrust = (
   key: string,
   over: Partial<OidcTrustSummaryResponseDto> = {},
 ): OidcTrustSummaryResponseDto => ({

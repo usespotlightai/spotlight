@@ -9,19 +9,27 @@ import { AcceptDeliveryCommand } from '@integrations/application/commands/accept
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
 import { ReadDeliveryHandler } from '@integrations/application/commands/handlers/read-delivery.handler';
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type { Delivered } from '@integrations/application/ports/webhook-provider.port';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
-import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import {
+  type DeliveryKey,
+  type DeliveryVersion,
+  InboundDelivery,
+} from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery-reactions.adapter';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -61,8 +69,8 @@ const NO_OUTPUT = async (): Promise<readonly never[]> => [];
 
 const QUIET_LOGGER = { ...QUIET, debug: () => undefined };
 
-const keyOf = (delivery: InboundDelivery): string =>
-  `${delivery.integration.value}/${delivery.id.value}`;
+const keyOf = ({ integration, id }: DeliveryKey): string =>
+  `${integration.value}/${id.value}`;
 
 class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   readonly #stored = new Map<string, InboundDelivery>();
@@ -78,7 +86,7 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   }
 
   async add(delivery: InboundDelivery): Promise<boolean> {
-    if (this.#stored.has(keyOf(delivery))) {
+    if (this.#stored.has(keyOf(delivery.key))) {
       return false;
     }
     this.store(delivery, 1);
@@ -96,18 +104,22 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   async claimCandidates(
     now: Date,
     max: number,
-  ): Promise<readonly InboundDelivery[]> {
+    except: readonly DeliveryKey[],
+  ): Promise<readonly DeliveryKey[]> {
+    const left = new Set(except.map(keyOf));
+
     return [...this.#stored.values()]
-      .filter((each) => each.isClaimableAt(now))
-      .slice(0, max);
+      .filter((each) => each.isClaimableAt(now) && !left.has(keyOf(each.key)))
+      .slice(0, max)
+      .map((each) => each.key);
   }
 
-  async current(delivery: InboundDelivery): Promise<InboundDelivery | null> {
+  async current(delivery: DeliveryKey): Promise<InboundDelivery | null> {
     return this.#stored.get(keyOf(delivery)) ?? null;
   }
 
   async save(delivery: InboundDelivery): Promise<void> {
-    if (this.#stored.get(keyOf(delivery))?.version !== delivery.version) {
+    if (this.#stored.get(keyOf(delivery.key))?.version !== delivery.version) {
       throw new InboundDeliveryVersionConflictError(delivery.id.value);
     }
     this.store(delivery, delivery.version + 1);
@@ -119,8 +131,8 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
 
   failedSince = NO_OUTPUT;
 
-  async remove(delivery: InboundDelivery): Promise<void> {
-    this.#stored.delete(keyOf(delivery));
+  async remove(delivery: DeliveryVersion): Promise<void> {
+    this.#stored.delete(keyOf(delivery.key));
   }
 
   private store(delivery: InboundDelivery, version: number): void {
@@ -128,7 +140,7 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
     const { receivedAt, progress, attempts } = delivery;
 
     this.#stored.set(
-      keyOf(delivery),
+      keyOf(delivery.key),
       InboundDelivery.rehydrate({
         integration,
         to,
@@ -449,7 +461,12 @@ export class SpotlightHearing {
       now: () => new Date(this.#now),
       sleep: () => Promise.resolve(),
     };
-    const provider = new GitHubWebhookProvider(this.github());
+    const provider = new GitHubWebhookProvider(
+      this.github(),
+      new ThreadedGitHubMarkdown(
+        partial<LoggerPort>({ warn: () => undefined }),
+      ),
+    );
     const providers = new ProviderForDelivery(WebhookProviders.of([provider]), {
       find: () => Promise.resolve(null),
       all: () => Promise.resolve([]),
@@ -476,6 +493,7 @@ export class SpotlightHearing {
       clock,
       QUIET_LOGGER,
       telemetryInMemory(),
+      entriesApart(clock.now).apart,
     );
     this.#reconciled = new ReconciledCloseReactions(
       provider,
@@ -498,7 +516,12 @@ export class SpotlightHearing {
 
   async arrive(id: string, webhook: Webhook): Promise<void> {
     await this.#accepting.execute(
-      new AcceptDeliveryCommand('github', null, deliveredAs(id, webhook), null),
+      new AcceptDeliveryCommand(
+        'github',
+        null,
+        unverified(deliveredAs(id, webhook)),
+        null,
+      ),
     );
   }
 

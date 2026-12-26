@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -174,31 +175,35 @@ const reply = {
 describe('the Slack webhook runtime', () => {
   describe('verifying the v0 signed base', () => {
     it('takes a delivery signed over v0:timestamp:body', async () => {
-      expect(await runtime().verifies(delivered(mention))).toBe(true);
-    });
-
-    it('rejects one signed with another secret', async () => {
-      expect(await runtime().verifies(delivered(mention, NOW, 'wrong'))).toBe(
-        false,
+      expect(await runtime().verifies(unverified(delivered(mention)))).toBe(
+        true,
       );
     });
 
+    it('rejects one signed with another secret', async () => {
+      expect(
+        await runtime().verifies(unverified(delivered(mention, NOW, 'wrong'))),
+      ).toBe(false);
+    });
+
     it('fails one where the workspace has no such secret', async () => {
-      await expect(runtime(null).verifies(delivered(mention))).rejects.toThrow(
+      await expect(
+        runtime(null).verifies(unverified(delivered(mention))),
+      ).rejects.toThrow(
         'Secret SLACK_SIGNING_SECRET not found. Please create it first.',
       );
     });
 
     it('rejects a replay outside the freshness window', async () => {
-      expect(await runtime().verifies(delivered(mention, NOW - 301))).toBe(
-        false,
-      );
+      expect(
+        await runtime().verifies(unverified(delivered(mention, NOW - 301))),
+      ).toBe(false);
     });
 
     it('takes one still inside it', async () => {
-      expect(await runtime().verifies(delivered(mention, NOW - 299))).toBe(
-        true,
-      );
+      expect(
+        await runtime().verifies(unverified(delivered(mention, NOW - 299))),
+      ).toBe(true);
     });
   });
 

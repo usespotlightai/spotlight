@@ -513,7 +513,7 @@ describe('deleting the checks of a deleted task', () => {
     expect(check.stackId).toEqual(reserved.stackId);
     expect(check.taskId).toEqual(task);
 
-    await repository.remove(check.delete(NOW));
+    await repository.remove(check.delete());
 
     await expect(repository.ofTask(task)).resolves.toEqual([]);
     await expect(
@@ -536,7 +536,7 @@ describe('deleting the checks of a deleted task', () => {
       stale.reservedFor(RunnerId.of(randomUUID()), PoolId.of('pool_1'), NOW),
     );
 
-    await expect(repository.remove(stale.delete(NOW))).rejects.toThrow(
+    await expect(repository.remove(stale.delete())).rejects.toThrow(
       StackCheckVersionConflictError,
     );
   });

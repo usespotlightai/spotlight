@@ -169,6 +169,8 @@ const scoreOf = (
   heldOutScore: null,
   heldOutInterval: null,
   costPerRun: 1,
+  costAgainstSeed: null,
+  comparableCost: 1,
   spent: Money.of(1, 'USD'),
 });
 

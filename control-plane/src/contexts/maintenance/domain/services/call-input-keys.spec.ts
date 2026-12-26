@@ -132,3 +132,12 @@ describe('the shown input of a call', () => {
     expect(shownInputOf('y'.repeat(1_000))).toHaveLength(DIGEST_LIMITS.input);
   });
 });
+
+describe('an input cut in the middle of its emojis', () => {
+  it.each([0, 1])('keeps no half of one, %i in', (before) => {
+    const command = 'x'.repeat(before) + '🚀'.repeat(5_000);
+
+    expect(shownInputOf(command)).toMatch(/^x?(?:🚀)+ …$/u);
+    expect(keyOf(command)).toMatch(/^x?(?:🚀)+ #[0-9a-f]{8}$/u);
+  });
+});

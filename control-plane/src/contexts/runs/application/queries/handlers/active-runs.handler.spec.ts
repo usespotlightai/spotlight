@@ -23,10 +23,11 @@ const checker = (
   authorized: Record<string, ReturnType<typeof runOf>[1]>,
   leased: readonly string[],
   checksLeased: readonly string[] = [],
+  withdrawn: readonly string[] = [],
 ) =>
   new ActiveRunsHandler(
     sharedEgress(authorized),
-    partial<EgressSecretFetches>(leasing(leased)),
+    partial<EgressSecretFetches>(leasing(leased, leased, withdrawn)),
     partial<ReviewWorkPort>({
       isLeasedBy: async (lease: ReviewWorkLease) =>
         checksLeased.includes(`${lease.kind}:${lease.id.value}`),
@@ -63,6 +64,34 @@ describe('ActiveRunsHandler', () => {
     ).resolves.toEqual({
       outcome: 'checked',
       active: ['leased', 'waiting', 'checking'],
+    });
+  });
+
+  it('leaves out a run that may not use its secrets any more, so that egress drops them and asks again', async () => {
+    const handler = checker(
+      Object.fromEntries([
+        runOf('allowed', 'run_1'),
+        runOf('withdrawn', 'run_2'),
+        runOf('waiting', 'run_2', null),
+        runOf('checking', 'run_2', { kind: 'check', id: 'stack_1' }),
+      ]),
+      ['run_1', 'run_2'],
+      ['check:stack_1'],
+      ['runner_run_2'],
+    );
+
+    await expect(
+      handler.execute(
+        new ActiveRunsQuery(SHARED_TOKEN, [
+          'allowed',
+          'withdrawn',
+          'waiting',
+          'checking',
+        ]),
+      ),
+    ).resolves.toEqual({
+      outcome: 'checked',
+      active: ['allowed', 'waiting', 'checking'],
     });
   });
 

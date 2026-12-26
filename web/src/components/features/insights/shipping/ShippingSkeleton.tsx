@@ -17,6 +17,7 @@ import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import {
   MERGE_BY_TYPE_NOTE,
   TIME_TO_MERGE_NOTE,
@@ -45,7 +46,7 @@ const percentile = (
 
 const smoothing = (
   <Segmented
-    label="Smoothing"
+    label={t('insights.shippingSkeleton.smoothingLabel')}
     segments={SMOOTHINGS}
     value="rolling"
     onChange={ignore}
@@ -60,21 +61,21 @@ const DEPTH_LEGEND = ROUNDS.map((rounds) => ({
 export function ShippingSkeleton() {
   return (
     <>
-      <InsightsSection title="What the agents ship">
+      <InsightsSection title={t('insights.shippingSkeleton.shippedTitle')}>
         <LoadingStatus
-          label="Loading what the agents ship"
+          label={t('insights.shippingSkeleton.shippedLoading')}
           className="flex flex-col gap-2"
         >
           <InsightsCardSkeleton
             flat
             switchable
-            title="Flow through the pipeline"
+            title={t('insights.shippingSkeleton.pipelineFlowTitle')}
             description={PIPELINE_NOTE}
             actions={
               <div inert className="flex items-center gap-1.5">
                 <SkeletonLine className="w-32 text-xs" />
                 <Segmented
-                  label="Show coding as"
+                  label={t('insights.shippingSkeleton.codingViewLabel')}
                   segments={FLOW_LAYOUTS}
                   value="stations"
                   onChange={ignore}
@@ -82,7 +83,7 @@ export function ShippingSkeleton() {
                 {percentile}
                 <Button type="button" variant="outline" size="sm">
                   <Play aria-hidden />
-                  Play
+                  {t('insights.shippingSkeleton.play')}
                 </Button>
               </div>
             }
@@ -97,7 +98,7 @@ export function ShippingSkeleton() {
           <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
             <InsightsCardSkeleton
               flat
-              title="Time to merge"
+              title={t('insights.shippingSkeleton.timeToMerge')}
               description={TIME_TO_MERGE_NOTE}
               actions={
                 <div inert className="flex items-center gap-1.5">
@@ -129,7 +130,7 @@ export function ShippingSkeleton() {
 
             <InsightsCardSkeleton
               flat
-              title="Time to merge by PR type"
+              title={t('insights.shippingSkeleton.mergeTimeByType')}
               description={MERGE_BY_TYPE_NOTE}
               actions={<div inert>{percentile}</div>}
             >
@@ -153,7 +154,7 @@ export function ShippingSkeleton() {
 
           <InsightsCardSkeleton
             flat
-            title="Review depth by week"
+            title={t('insights.shippingSkeleton.reviewDepthTitle')}
             description={DEPTH_OVER_TIME_NOTE}
             actions={
               <span className="text-muted-foreground text-xs">
@@ -169,15 +170,15 @@ export function ShippingSkeleton() {
         </LoadingStatus>
       </InsightsSection>
 
-      <InsightsSection title="Review and approval">
+      <InsightsSection title={t('insights.shippingSkeleton.reviewTitle')}>
         <LoadingStatus
-          label="Loading the reviews"
+          label={t('insights.shippingSkeleton.reviewLoading')}
           className="flex flex-col gap-2"
         >
           <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
             <InsightsCardSkeleton
               flat
-              title="Time to first review"
+              title={t('insights.shippingSkeleton.timeToFirstReview')}
               description={FIRST_REVIEW_NOTE}
               actions={
                 <div inert className="flex items-center gap-1.5">
@@ -190,7 +191,7 @@ export function ShippingSkeleton() {
             </InsightsCardSkeleton>
             <InsightsCardSkeleton
               flat
-              title="PRs awaiting first review"
+              title={t('insights.shippingSkeleton.awaitingReviewTitle')}
               description={AWAITING_REVIEW_NOTE}
             >
               <DayChartSkeleton />
@@ -200,17 +201,22 @@ export function ShippingSkeleton() {
             <InsightsCardSkeleton
               flat
               tableOnly
-              title="AI review agents"
+              title={t('insights.shippingSkeleton.reviewBotsTitle')}
               description={REVIEW_BOTS_NOTE}
             >
               <InsightsTableSkeleton
-                label="Loading the AI review agents"
-                headers={['Agent', 'Comments', 'Reviews', 'Resolved']}
+                label={t('insights.shippingSkeleton.reviewBotsLoading')}
+                headers={[
+                  t('insights.shippingSkeleton.agent'),
+                  t('insights.shippingSkeleton.comments'),
+                  t('insights.shippingSkeleton.reviews'),
+                  t('insights.shippingSkeleton.resolved'),
+                ]}
               />
             </InsightsCardSkeleton>
             <InsightsCardSkeleton
               flat
-              title="Human reviews"
+              title={t('insights.shippingSkeleton.humanReviewsTitle')}
               description={HUMAN_REVIEWS_NOTE}
             >
               <DayChartSkeleton />

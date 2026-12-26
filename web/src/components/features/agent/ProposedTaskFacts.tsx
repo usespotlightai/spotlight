@@ -4,8 +4,10 @@ import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { Listing } from '@/components/shared/Listing';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import { Translated } from '@/components/shared/Translated';
 import type { Attachment } from '@/lib/attachment';
 import type { Proposal } from '@/lib/chat';
+import { type MessageKey, t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { taskPath } from '@/lib/task';
 
@@ -18,13 +20,21 @@ type ProposedTaskFactsProps = {
   titleId: string;
 };
 
-const VERBS: Record<Proposal['state'], string> = {
-  open: 'starts',
-  dismissed: 'would start',
-  replaced: 'would start',
-  accepted: 'starts',
-  created: 'started',
-};
+const STARTS = {
+  open: 'agent.proposedTaskFacts.starts',
+  dismissed: 'agent.proposedTaskFacts.wouldStart',
+  replaced: 'agent.proposedTaskFacts.wouldStart',
+  accepted: 'agent.proposedTaskFacts.starts',
+  created: 'agent.proposedTaskFacts.started',
+} as const satisfies Record<Proposal['state'], MessageKey>;
+
+const STARTS_AT_DELETED_STATION = {
+  open: 'agent.proposedTaskFacts.startsAtDeletedStation',
+  dismissed: 'agent.proposedTaskFacts.wouldStartDeletedStation',
+  replaced: 'agent.proposedTaskFacts.wouldStartDeletedStation',
+  accepted: 'agent.proposedTaskFacts.startsAtDeletedStation',
+  created: 'agent.proposedTaskFacts.startedAtDeletedStation',
+} as const satisfies Record<Proposal['state'], MessageKey>;
 
 export function ProposedTaskFacts({
   slug,
@@ -36,49 +46,62 @@ export function ProposedTaskFacts({
 }: ProposedTaskFactsProps) {
   const station = proposal.stationName;
   const made = proposal.state === 'accepted' || proposal.state === 'created';
+  const start = (
+    <Translated
+      message={
+        nonEmpty(station)
+          ? STARTS[proposal.state]
+          : STARTS_AT_DELETED_STATION[proposal.state]
+      }
+      parts={{
+        task: (
+          <Mention
+            id={titleId}
+            title={proposal.title}
+            focusNext={nonEmpty(proposal.taskId)}
+            to={
+              nonEmpty(proposal.taskId)
+                ? taskPath(slug, teamId, proposal.taskId)
+                : undefined
+            }
+          >
+            {proposal.title}
+          </Mention>
+        ),
+        station: (
+          <StationMention
+            name={station ?? ''}
+            position={proposal.stationPosition}
+            count={proposal.stationCount}
+            color={proposal.stationColor}
+            line={proposal.lineName}
+          />
+        ),
+      }}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-2">
       <Sentence>
-        <Mention
-          id={titleId}
-          title={proposal.title}
-          focusNext={nonEmpty(proposal.taskId)}
-          to={
-            nonEmpty(proposal.taskId)
-              ? taskPath(slug, teamId, proposal.taskId)
-              : undefined
+        <Translated
+          message={
+            blockerTitles.length > 0
+              ? 'agent.proposedTaskFacts.sentenceAfterTasks'
+              : 'agent.proposedTaskFacts.sentence'
           }
-        >
-          {proposal.title}
-        </Mention>{' '}
-        {VERBS[proposal.state]}{' '}
-        {nonEmpty(station) ? (
-          <>
-            at{' '}
-            <StationMention
-              name={station}
-              position={proposal.stationPosition}
-              count={proposal.stationCount}
-              color={proposal.stationColor}
-              line={proposal.lineName}
-            />
-          </>
-        ) : (
-          'at a station that was deleted'
-        )}
-        {blockerTitles.length > 0 && (
-          <>
-            , after{' '}
-            <Listing
-              items={blockerTitles.map((title) => ({
-                key: title,
-                node: <Mention title={title}>{title}</Mention>,
-              }))}
-            />
-          </>
-        )}
-        .
+          parts={{
+            start,
+            tasks: (
+              <Listing
+                items={blockerTitles.map((title) => ({
+                  key: title,
+                  node: <Mention title={title}>{title}</Mention>,
+                }))}
+              />
+            ),
+          }}
+        />
       </Sentence>
 
       {!made && nonEmpty(proposal.description) && (
@@ -86,8 +109,10 @@ export function ProposedTaskFacts({
           key={proposal.description}
           readOnly
           initialValue={proposal.description}
-          placeholder=""
-          ariaLabel={`What ${proposal.title} is about`}
+          placeholder={''}
+          ariaLabel={t('agent.proposedTaskFacts.descriptionLabel', {
+            title: proposal.title,
+          })}
           className="border-none bg-transparent p-0 text-muted-foreground text-sm"
         />
       )}

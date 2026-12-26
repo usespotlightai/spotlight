@@ -18,12 +18,15 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
+import { ReplayStarted } from '@replays/domain/events/replay-started.event';
+import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import {
   aBudget,
   AGENT,
   aSet,
   BY,
   candidateOf,
+  FINGERPRINT,
   later,
   NOW,
   replayedAs,
@@ -40,11 +43,14 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SEED = ReplayId.of('replay_seed');
 const AGENT_RUN = RunId.of('search_run_1');
@@ -58,46 +64,53 @@ const replay = (model: string) => ReplayId.of(`replay_${model}`);
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 
+// What a search for a fix of the pattern starts from.
+const pattern = (
+  aim: PatternAim,
+  gate: { needed: number; waitDays: number } | null = null,
+): Parameters<typeof Search.start>[0] => ({
+  id: SEARCH_ID,
+  calibrates: false,
+  set: set.snapshot,
+  agent: AGENT,
+  budget: aBudget({ iterations: 1 }),
+  objective: 'pattern',
+  aim,
+  gate,
+  split: HeldOutSplit.drawn({
+    searchId: SEARCH_ID,
+    entries: set.entries,
+    hash: sha256,
+    excluding: aim.tasks,
+  }),
+  seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+  trigger: 'request',
+  requests: [],
+  asks: [
+    SearchAsk.of({
+      id: CandidateId.of('ask_pattern'),
+      name: CandidateName.searched('pattern'),
+      hypothesis: Hypothesis.of('Runs cost more than they used to.'),
+      requestedBy: null,
+      from: 1,
+    }),
+  ],
+  at: NOW,
+  by: BY,
+});
+
 // A search whose seed showed the pattern on its tasks.
 const reproduced = (
   aim: PatternAim,
   gate: { needed: number; waitDays: number } | null = null,
+  seedEnd: 'finished' | 'ceiling-reached' = 'finished',
 ): Search => {
   const runIds = searchRunIds();
 
-  return Search.start({
-    id: SEARCH_ID,
-    calibrates: false,
-    set: set.snapshot,
-    agent: AGENT,
-    budget: aBudget({ iterations: 1 }),
-    objective: 'pattern',
-    aim,
-    gate,
-    split: HeldOutSplit.drawn({
-      searchId: SEARCH_ID,
-      entries: set.entries,
-      hash: sha256,
-      excluding: aim.tasks,
-    }),
-    seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
-    trigger: 'request',
-    requests: [],
-    asks: [
-      SearchAsk.of({
-        id: CandidateId.of('ask_pattern'),
-        name: CandidateName.searched('pattern'),
-        hypothesis: Hypothesis.of('Runs cost more than they used to.'),
-        requestedBy: null,
-        from: 1,
-      }),
-    ],
-    at: NOW,
-    by: BY,
-  })
+  return Search.start(pattern(aim, gate))
     .recordReplayEndState(
       SEED,
-      'finished',
+      seedEnd,
       { spent: Money.of(5, 'USD'), unpriced: 0 },
       NOW,
       runIds,
@@ -266,6 +279,21 @@ describe('a search’s replays held for want of the team’s judge', () => {
     expect([...memory.replays.keys()]).toEqual([replay(RUNGS[0]).value]);
   });
 
+  it('starts a replay once, though its event and a look at the search both ask for it', async () => {
+    const search = proposed(reproduced(costly.steppingDown(RUNGS)));
+
+    await kept(search);
+    await starting().judgeChanged(set.station.teamId);
+
+    const started = memory.replays.get(replay(RUNGS[0]).value);
+
+    // The look reads the search as it was before the replay started.
+    await starting().held(search);
+
+    expect(memory.replays.size).toBe(1);
+    expect(memory.replays.get(replay(RUNGS[0]).value)).toBe(started);
+  });
+
   it('starts none of a search that was stopped while it waited for gate tasks', async () => {
     const tasks = set.entries.slice(0, 2).map((each, at) => ({
       taskId: TaskId.of(`task_new_${at}`),
@@ -355,5 +383,107 @@ describe('a search’s replays held for want of the team’s judge', () => {
     await starting().judgeChanged(set.station.teamId);
 
     expect([...memory.replays.keys()]).toEqual([probe.value]);
+  });
+
+  const planned = (model: string) =>
+    starting().planned(
+      new SearchReplaysPlanned(
+        SEARCH_ID,
+        set.workspaceId,
+        [replay(model)],
+        set.station.lineId,
+      ),
+    );
+
+  it('starts no rung of the cost ladder before its turn, though its event says so', async () => {
+    await kept(proposed(reproduced(costly.steppingDown(RUNGS))));
+    await planned(RUNGS[1]);
+
+    expect(memory.replays.size).toBe(0);
+  });
+
+  it('starts a candidate’s replay beside the seed, on the runs a seed stopped at its ceiling ran and at the ceiling the search left it', async () => {
+    const search = proposed(
+      reproduced(costly.steppingDown(RUNGS), null, 'ceiling-reached'),
+    );
+    const [skipped, ...ran] = search.split.searchedRuns;
+
+    await kept(search);
+    memory.replays.set(
+      SEED.value,
+      replayedAs(
+        replayFor(set, SEED.value, search.seed.candidateId.value, ran),
+        () => 'completed',
+      ),
+    );
+    await planned(RUNGS[0]);
+
+    const started = present(memory.replays.get(replay(RUNGS[0]).value));
+    const terms = present(search.plannedReplay(replay(RUNGS[0]), ran));
+
+    expect(started.entries.map((each) => each.original)).not.toContainEqual(
+      skipped,
+    );
+    expect(started).toMatchObject({
+      baseline: false,
+      ceiling: terms.ceiling,
+      unpricedRate: terms.unpricedRate,
+      pairwiseReferenceId: SEED,
+      searchId: SEARCH_ID,
+      startedAt: CLOCK.now(),
+    });
+    expect(
+      memory.events.find((each) => each instanceof ReplayStarted)?.change.by,
+    ).toEqual(ChangeActor.spotlight(set.workspaceId));
+  });
+
+  it('plans a candidate’s replay at the price of the cheaper model it changed to', async () => {
+    const search = proposed(reproduced(costly.steppingDown(RUNGS)));
+    const plannedReplay = vi.spyOn(search, 'plannedReplay');
+
+    await kept(search);
+    vi.spyOn(
+      present(memory.candidates.get(candidate(RUNGS[0]).value)),
+      'changedFrom',
+      'get',
+    ).mockReturnValue(
+      StationChanges.of(FINGERPRINT, [
+        {
+          part: 'model',
+          name: null,
+          kind: 'changed',
+          was: 'claude-opus-5-5',
+          now: RUNGS[0],
+        },
+      ]),
+    );
+    await planned(RUNGS[0]);
+
+    const [, , share] = present(plannedReplay.mock.calls[0]);
+
+    // By list price: 100 against 500 cents per million input tokens.
+    expect(share).toEqual({ parts: 100, of: 500 });
+    expect(memory.replays.size).toBe(1);
+  });
+
+  it('has the judge mark the claim of the pattern as often as the search asked', async () => {
+    const aim = PatternAim.of({
+      code: '{"detector":"claim"}',
+      shows: 'Runs leave out the tests',
+      gate: 'yes',
+      tasks: costly.tasks,
+      runs: [],
+      claim: 'Adds a test.',
+      claimMarks: 2,
+    });
+    const search = Search.start(pattern(aim));
+
+    await kept(search);
+    await starting().held(search);
+
+    expect(memory.replays.get(SEED.value)).toMatchObject({
+      patternClaim: 'Adds a test.',
+      claimMarks: 2,
+    });
   });
 });

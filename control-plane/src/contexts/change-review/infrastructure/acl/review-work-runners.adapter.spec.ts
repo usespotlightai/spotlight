@@ -1,4 +1,5 @@
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
+import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { ReviewWorkRunners } from '@change-review/infrastructure/acl/review-work-runners.adapter';
 import type { RunnersPort } from '@runners/application/ports/runners.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -7,6 +8,7 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-09-24T12:00:00.000Z');
+const RUNNER = RunnerId.of('pooled_1');
 const clock = partial<ClockPort>({ now: () => NOW });
 
 describe('ReviewWorkRunners', () => {
@@ -16,11 +18,27 @@ describe('ReviewWorkRunners', () => {
     await new ReviewWorkRunners(
       partial<RunnersPort>({ workEnded }),
       clock,
-    ).checkReleased(ChangeStackId.of('stack_1'));
+    ).checkReleased(ChangeStackId.of('stack_1'), RUNNER);
 
     expect(workEnded).toHaveBeenCalledWith(
       { kind: 'check', id: 'stack_1' },
       NOW,
+      RUNNER,
+    );
+  });
+
+  it('names the runner that is done with a push diff', async () => {
+    const workEnded = vi.fn(async () => {});
+
+    await new ReviewWorkRunners(
+      partial<RunnersPort>({ workEnded }),
+      clock,
+    ).diffReleased(PushDiffId.of('diff_1'), RUNNER);
+
+    expect(workEnded).toHaveBeenCalledWith(
+      { kind: 'diff', id: 'diff_1' },
+      NOW,
+      RUNNER,
     );
   });
 
@@ -31,11 +49,12 @@ describe('ReviewWorkRunners', () => {
     await new ReviewWorkRunners(
       partial<RunnersPort>({ workEnded }),
       clock,
-    ).checkReleased(ChangeStackId.of('stack_1'), at);
+    ).checkReleased(ChangeStackId.of('stack_1'), RUNNER, at);
 
     expect(workEnded).toHaveBeenCalledWith(
       { kind: 'check', id: 'stack_1' },
       at,
+      RUNNER,
     );
   });
 

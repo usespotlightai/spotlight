@@ -12,6 +12,7 @@ import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
 import { useMyEmails } from '@/hooks/api/useMyEmails';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 
 export function AccountEmails() {
@@ -21,15 +22,18 @@ export function AccountEmails() {
   return (
     <>
       <SettingsPage
-        title="Emails"
-        description="Spotlight recognizes you by your sign-in email and any additional verified email addresses. This allows Spotlight to identify you across connected services, regardless of which verified address you use."
+        title={t('pages.accountEmails.title')}
+        description={t('pages.accountEmails.description')}
       >
         {loading(emails) && (
-          <LoadingStatus label="Loading your emails" className="contents">
-            <SettingsSection title="Sign-in email">
+          <LoadingStatus
+            label={t('pages.accountEmails.loading')}
+            className="contents"
+          >
+            <SettingsSection title={t('pages.accountEmails.signInEmail')}>
               <IconRowSkeleton nameWidth="w-40" />
             </SettingsSection>
-            <SettingsSection title="Additional emails">
+            <SettingsSection title={t('pages.accountEmails.additionalEmails')}>
               <IconRowSkeleton nameWidth="w-48" />
             </SettingsSection>
           </LoadingStatus>
@@ -38,7 +42,7 @@ export function AccountEmails() {
         {failed(emails) && (
           <SettingsSection>
             <CouldNotLoad
-              what="Your emails"
+              what={t('pages.accountEmails.loadErrorSubject')}
               retrying={emails.isFetching}
               onRetry={() => void emails.refetch()}
               className="px-4 py-6 text-center"
@@ -48,7 +52,7 @@ export function AccountEmails() {
 
         {emails.data && (
           <>
-            <SettingsSection title="Sign-in email">
+            <SettingsSection title={t('pages.accountEmails.signInEmail')}>
               <SettingsRow
                 label={emails.data.signInEmail}
                 leading={<RowIcon icon={LogIn} />}
@@ -56,19 +60,18 @@ export function AccountEmails() {
             </SettingsSection>
 
             <SettingsSection
-              title="Additional emails"
+              title={t('pages.accountEmails.additionalEmails')}
               count={emails.data.additional.length}
-              listLabel="Additional emails"
+              listLabel={t('pages.accountEmails.additionalEmails')}
               action={
                 <Button variant="outline" onClick={() => setAdding(true)}>
-                  Add email
+                  {t('pages.accountEmails.addEmail')}
                 </Button>
               }
             >
               {emails.data.additional.length === 0 ? (
                 <li className="px-4 py-4 text-muted-foreground text-sm">
-                  No additional email addresses yet. Add any other email
-                  addresses you use across connected services.
+                  {t('pages.accountEmails.empty')}
                 </li>
               ) : (
                 emails.data.additional.map((email) => (

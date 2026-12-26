@@ -13,14 +13,13 @@ import type {
   StoredRemovedLayer,
   StoredStackProblem,
 } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.rows';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,

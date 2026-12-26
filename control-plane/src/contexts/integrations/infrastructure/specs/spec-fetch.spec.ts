@@ -7,6 +7,7 @@ import {
 } from '@integrations/infrastructure/specs/spec-fetch';
 import { headersOf } from '@integrations/integrations.requests.fake-spec';
 import { credentialsFor } from '@integrations/integrations.secrets.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +22,7 @@ const GET = {
 const injection = (over: Partial<SpecInjection> = {}): SpecInjection => ({
   apiHost: 'api.linear.app',
   secrets: [SecretName.of('LINEAR_API_KEY')],
-  connection: 'oauth-token',
+  connection: tokenFor('oauth-token', 'https://api.linear.app'),
   credentials: credentialsFor({
     LINEAR_API_KEY: { host: 'api.linear.app', value: 'lin_api_1' },
   }),
@@ -79,6 +80,18 @@ describe('SpecFetch', () => {
     });
   });
 
+  it('reads nothing from an API that the owner of the connection did not agree to', async () => {
+    const { fetching, fetch } = answering(new Response('{}'));
+
+    await expect(
+      fetching.text(
+        { ...GET, url: 'https://api.linear.app/spec.json' },
+        injection({ connection: tokenFor('oauth-token') }),
+      ),
+    ).rejects.toThrow(/did not send the connection token there/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('follows a redirect only to a host the deployment allows, and injects nothing past the API’s host', async () => {
     const moved = answering(
       new Response(null, {
@@ -109,6 +122,27 @@ describe('SpecFetch', () => {
     await expect(astray.fetching.text(GET, injection())).rejects.toThrow(
       /not on the allowed list/,
     );
+  });
+
+  it('follows no redirect that takes the token to another host in the address', async () => {
+    const { fetching, fetch } = answering(
+      new Response(null, {
+        status: 302,
+        headers: {
+          location: 'https://specs.example/v2.json?key=oauth%2Dtoken',
+        },
+      }),
+    );
+
+    await expect(
+      fetching.text(
+        { ...GET, url: 'https://api.linear.app/spec.json' },
+        injection({ secrets: [] }),
+      ),
+    ).rejects.toThrow(
+      'was not read: it was redirected to specs.example with the token of the connection in the address',
+    );
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it('reads a spec keyed in its query, never taking the key past the API’s host', async () => {

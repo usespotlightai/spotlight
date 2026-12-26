@@ -521,6 +521,7 @@ type runOptions struct {
 	quiet         time.Duration
 	frames        bool
 	protocol      string
+	priceProbe    []string
 	log           *slog.Logger
 	sandboxEnv    []protocol.SandboxVariable
 	fetched       protocol.SandboxEnv
@@ -583,7 +584,7 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 		ID:      settings.runID,
 		Attempt: settings.attempt,
 		Spec: protocol.Spec{
-			Command:       protocol.Command{Executable: executable, Protocol: settings.protocol, Env: settings.env},
+			Command:       protocol.Command{Executable: executable, Protocol: settings.protocol, Env: settings.env, PriceProbe: settings.priceProbe},
 			Briefing:      settings.briefing,
 			Handover:      protocol.HandoverSpec{Options: settings.handover, ResumeOptions: settings.resumeOptions, OwesPullRequest: settings.owesPR},
 			Resume:        settings.resume,
@@ -2058,6 +2059,19 @@ process.stdin.on("data", (chunk) => {
     jobs = [{ type: "terminal", terminalId: "t1" }];
     state("idle", { stopReason: "end_turn" });
     if ("` + finish + `" === "dies") setTimeout(() => process.exit(0), 100);
+    if ("` + finish + `" === "hands over, then ends") {
+      setTimeout(async () => {
+        jobs = [];
+        state("running");
+        say("the tests passed");
+        update("usage_update", { used: 20, size: 200 });
+        await handOver();
+        setTimeout(() => {
+          update("usage_update", { used: 30, size: 200, cost: { amount: 0.5, currency: "USD" } });
+          state("idle", { stopReason: "end_turn", usage: { inputTokens: 7 } });
+        }, 400);
+      }, 100);
+    }
     if ("` + finish + `" === "wakes") {
       setTimeout(async () => {
         update("terminal_update", { terminalId: "t1", exitStatus: { exitCode: 0 } });
@@ -2121,6 +2135,22 @@ func TestTheRunWaitsForBackgroundWorkThatWakesTheAgent(t *testing.T) {
 	}
 	if lost := written.typed(protocol.EventBackgroundLost); len(lost) != 0 {
 		t.Errorf("lost %+v", lost)
+	}
+}
+
+func TestATurnTheAgentStartedItselfEndsBeforeTheRunSoItsCostIsReported(t *testing.T) {
+	written := run(t, backgrounding(t, "hands over, then ends"), backgroundOptions)
+
+	if written.done.Handover == nil {
+		t.Fatal("no handover")
+	}
+	contexts := written.typed(protocol.EventContextChanged)
+	if len(contexts) != 2 || !strings.Contains(string(contexts[1].Data), `"amount":0.5`) {
+		t.Errorf("context %+v, want the cost of the turn that handed over", contexts)
+	}
+	ended := written.typed(protocol.EventTurnEnded)
+	if len(ended) != 2 || !strings.Contains(string(ended[1].Data), `"input":7`) {
+		t.Errorf("ended %+v, want the tokens of the turn that handed over", ended)
 	}
 }
 

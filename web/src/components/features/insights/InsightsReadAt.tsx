@@ -1,4 +1,5 @@
 import { useOfflineInsights } from '@/hooks/api/useOfflineInsights';
+import { t } from '@/lib/i18n';
 import type { InsightsView } from '@/lib/insights';
 import { since } from '@/lib/since';
 
@@ -13,7 +14,9 @@ export function InsightsReadAt({ teamId, view }: InsightsReadAtProps) {
   return (
     readAt !== null && (
       <span className="whitespace-nowrap text-muted-foreground text-xs">
-        Updated {since(new Date(readAt).toISOString())}
+        {t('insights.insightsReadAt.updatedAt', {
+          at: since(new Date(readAt).toISOString()),
+        })}
       </span>
     )
   );

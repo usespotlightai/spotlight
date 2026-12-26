@@ -21,6 +21,23 @@ describe('BetterAuthSessionReader', () => {
     });
   });
 
+  it('makes a session last longer when it is read, unless told otherwise', async () => {
+    const getSession = vi.fn<SessionAuth['api']['getSession']>(
+      async () => null,
+    );
+    const reader = readerFailingWith(getSession);
+
+    await reader.read({});
+    await reader.read({}, { extend: false });
+    await reader.readBearer('token', { extend: false });
+
+    expect(getSession.mock.calls.map(([{ query }]) => query)).toEqual([
+      { disableRefresh: false },
+      { disableRefresh: true },
+      { disableRefresh: true },
+    ]);
+  });
+
   it('returns null when better-auth finds no session', async () => {
     const reader = readerFailingWith(async () => null);
 

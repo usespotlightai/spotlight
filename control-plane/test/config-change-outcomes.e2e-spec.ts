@@ -43,6 +43,7 @@ import { DeleteInsights } from '@insights/application/services/delete-insights.s
 import { FactRecorder } from '@insights/application/services/fact-recorder.service';
 import { LinkConfigChangePullRequests } from '@insights/application/services/link-config-change-pull-requests.service';
 import { RemeasureConfigChangeOutcomes } from '@insights/application/services/remeasure-config-change-outcomes.service';
+import { ConfigChangeOutcomeVersionConflictError } from '@insights/domain/exceptions/config-change-outcome-version-conflict.error';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { DrizzleConfigChangeOutcomeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/config-change-outcome.repository';
 import type { INestApplication } from '@nestjs/common';
@@ -187,6 +188,20 @@ const commented = async () => {
 };
 
 const commentJobs = () => db.select().from(schema.configChangeOutcomeComment);
+
+// The job that comments can save what is being erased. The deletion then starts again, as the delivery of its event does.
+const erased = (scope: DeletionScope) =>
+  eventually(async () => {
+    try {
+      await app.get(DeleteInsights).configChangeOutcomes(scope);
+      return true;
+    } catch (error) {
+      if (error instanceof ConfigChangeOutcomeVersionConflictError) {
+        return false;
+      }
+      throw error;
+    }
+  });
 
 type Size = 'small' | 'large';
 
@@ -712,14 +727,12 @@ describe('the outcome of a station config change (e2e)', () => {
       ])
       .onConflictDoNothing();
 
-    await app
-      .get(DeleteInsights)
-      .configChangeOutcomes(
-        DeletionScope.ofTeam(
-          WorkspaceId.of(linked.workspaceId),
-          TeamId.of(randomUUID()),
-        ),
-      );
+    await erased(
+      DeletionScope.ofTeam(
+        WorkspaceId.of(linked.workspaceId),
+        TeamId.of(randomUUID()),
+      ),
+    );
 
     const afterTeam = await commentJobs();
 
@@ -736,11 +749,7 @@ describe('the outcome of a station config change (e2e)', () => {
       }),
     );
 
-    await app
-      .get(DeleteInsights)
-      .configChangeOutcomes(
-        DeletionScope.ofWorkspace(WorkspaceId.of(elsewhere)),
-      );
+    await erased(DeletionScope.ofWorkspace(WorkspaceId.of(elsewhere)));
 
     expect(
       (await commentJobs()).filter((each) => each.workspaceId === elsewhere),

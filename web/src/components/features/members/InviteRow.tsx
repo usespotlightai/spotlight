@@ -4,9 +4,9 @@ import { InviteActions } from '@/components/features/members/InviteActions';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { RowIcon } from '@/components/shared/RowIcon';
 import {
+  describeInviteLink,
   describeInviter,
   describeTeams,
-  expiryOfInvite,
   type WorkspaceInvite,
 } from '@/lib/members';
 import { nameOfRole } from '@/lib/role';
@@ -25,7 +25,7 @@ export function InviteRow({ slug, invite }: InviteRowProps) {
         description={[
           describeTeams(invite.teams),
           describeInviter(invite.invitedBy?.name),
-          expiryOfInvite(invite.expiresAt),
+          describeInviteLink(invite),
         ].join(' · ')}
       >
         <span className="flex items-center gap-2">

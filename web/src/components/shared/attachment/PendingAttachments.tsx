@@ -2,6 +2,7 @@ import { ImageGallery } from '@/components/shared/attachment/ImageGallery';
 import { PendingAttachmentChip } from '@/components/shared/attachment/PendingAttachmentChip';
 import { useLeaving } from '@/hooks/useLeaving';
 import type { PendingAttachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const LEAVING_MS = 140;
@@ -34,7 +35,7 @@ export function PendingAttachments({
     >
       <ImageGallery>
         <ul
-          aria-label="Attachments"
+          aria-label={t('shared.pendingAttachments.attachments')}
           className={cn('flex flex-wrap gap-y-2', className)}
         >
           {attachments.map((each) => (

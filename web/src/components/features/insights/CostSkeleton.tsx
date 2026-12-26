@@ -9,23 +9,33 @@ import {
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { t } from '@/lib/i18n';
 import { CACHE_HEADINGS, CACHE_NOTE, COST_SANKEY_NOTE } from '@/lib/insights';
 import type { TileBones } from '@/lib/insights-tiles';
 
 const TILES: readonly TileBones[] = [
-  { label: 'Spend', wide: true, delta: true },
-  { label: 'Cache share', detail: 'Of tokens read' },
+  { label: t('insights.costSkeleton.spend'), wide: true, delta: true },
+  {
+    label: t('insights.costSkeleton.cacheShare'),
+    detail: t('insights.costSkeleton.cacheShareDetail'),
+  },
 ];
 
 export function CostSkeleton() {
   return (
-    <LoadingStatus label="Loading the cost" className={OVERVIEW_LAYOUT}>
-      <InsightsTilesSkeleton label="Spend" tiles={TILES} />
+    <LoadingStatus
+      label={t('insights.costSkeleton.loading')}
+      className={OVERVIEW_LAYOUT}
+    >
+      <InsightsTilesSkeleton
+        label={t('insights.costSkeleton.spend')}
+        tiles={TILES}
+      />
 
       <InsightsCardSkeleton
         switchable
         flat
-        title="Where the spend goes"
+        title={t('insights.costSkeleton.flowTitle')}
         description={COST_SANKEY_NOTE}
       >
         <ChartSkeleton height={COST_SANKEY_HEIGHT} />
@@ -36,11 +46,11 @@ export function CostSkeleton() {
         <InsightsCardSkeleton
           tableOnly
           flat
-          title="Cache share by station"
+          title={t('insights.costSkeleton.cacheTitle')}
           description={CACHE_NOTE}
         >
           <NestedTableSkeleton
-            label="Loading the cache share"
+            label={t('insights.costSkeleton.cacheLoading')}
             headings={CACHE_HEADINGS}
             compact
             rowClassName="py-2"

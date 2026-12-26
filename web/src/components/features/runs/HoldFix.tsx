@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { CredentialFix } from '@/components/features/runs/CredentialFix';
 import { HoldRetry } from '@/components/features/runs/HoldRetry';
+import { t } from '@/lib/i18n';
 import type { HeldHarness } from '@/lib/run-waiting';
 
 type HoldFixProps = {
@@ -20,7 +21,7 @@ export function HoldFix({ slug, held }: HoldFixProps) {
 
   return (
     <span className="inline-flex items-center gap-2">
-      <span id={words}>Switched accounts?</span>
+      <span id={words}>{t('runs.holdFix.switchedAccounts')}</span>
       <HoldRetry
         key={key}
         slug={slug}

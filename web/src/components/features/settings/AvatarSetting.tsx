@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { AvatarChange } from '@/hooks/api/useAvatar';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
@@ -71,12 +72,12 @@ export function AvatarSetting({
     </>
   );
 
-  const label = `Change the avatar of ${name}`;
+  const label = t('settings.avatarSetting.change', { name });
 
   return (
     <SettingsRow
-      label="Avatar"
-      description={editable ? 'Recommended size is 256×256 px' : undefined}
+      label={t('settings.avatarSetting.label')}
+      description={editable ? t('settings.avatarSetting.hint') : undefined}
     >
       {editable ? (
         <>
@@ -96,10 +97,10 @@ export function AvatarSetting({
                 className="min-w-44"
               >
                 <DropdownMenuItem onClick={() => picker.current?.click()}>
-                  Upload a new image
+                  {t('settings.avatarSetting.upload')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => send(null)}>
-                  Remove
+                  {t('settings.avatarSetting.remove')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -120,7 +121,9 @@ export function AvatarSetting({
             type="file"
             accept={ACCEPTED}
             hidden
-            aria-label={`Avatar image for ${name}`}
+            aria-label={t('settings.avatarSetting.fileLabel', {
+              name,
+            })}
             onChange={(event) => {
               const file: File | undefined = event.target.files?.[0];
               event.target.value = '';

@@ -7,6 +7,7 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import {
   formatCount,
@@ -28,10 +29,12 @@ export function SpendByPurpose({ purposes, currency }: SpendByPurposeProps) {
   return (
     <InsightsCard flat title={PURPOSE_TITLE} description={PURPOSE_NOTE}>
       {purposes.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nothing priced.</p>
+        <p className="text-muted-foreground text-sm">
+          {t('insights.spendByPurpose.empty')}
+        </p>
       ) : (
         <NestedTable
-          label="Spend by what it paid for"
+          label={t('insights.spendByPurpose.label')}
           headings={PURPOSE_HEADINGS}
           compact
         >
@@ -46,7 +49,7 @@ export function SpendByPurpose({ purposes, currency }: SpendByPurposeProps) {
                   {SPEND_PURPOSE_LABELS[slice.purpose]}
                 </span>
               </span>
-              <NestedCell heading="Share">
+              <NestedCell heading={t('insights.spendByPurpose.share')}>
                 <span className="inline-flex items-center justify-end gap-2.5">
                   <span className="w-9 text-right">
                     {formatShare(slice.share)}
@@ -62,8 +65,10 @@ export function SpendByPurpose({ purposes, currency }: SpendByPurposeProps) {
                   </span>
                 </span>
               </NestedCell>
-              <NestedCell heading="Runs">{formatCount(slice.runs)}</NestedCell>
-              <NestedCell heading="Spend" strong>
+              <NestedCell heading={t('insights.spendByPurpose.runs')}>
+                {formatCount(slice.runs)}
+              </NestedCell>
+              <NestedCell heading={t('insights.spendByPurpose.spend')} strong>
                 {spentIn(slice.amount, currency)}
               </NestedCell>
             </li>

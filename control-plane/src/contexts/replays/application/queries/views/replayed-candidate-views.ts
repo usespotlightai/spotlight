@@ -31,6 +31,7 @@ import {
   chartStatusOf,
 } from '@replays/application/queries/views/replayed-chart';
 import { servingBaselineOf } from '@replays/domain/services/baseline';
+import { costsBetween } from '@replays/domain/services/cost-comparison';
 import { frontierOf } from '@replays/domain/services/frontier';
 import {
   gainBetween,
@@ -239,6 +240,8 @@ const gainOverReference = (
   const theirs = live ? scoredOn(live, shared, live.currency) : null;
   const ours =
     replay && live ? scoredOn(replay, shared, replay.currency) : null;
+  // On the same priced tasks where they compare, so one missing price does not hide both.
+  const costs = replay && live ? costsBetween(replay, live, shared) : null;
 
   return {
     live:
@@ -246,14 +249,14 @@ const gainOverReference = (
         ? {
             successRate: theirs.score,
             interval: intervalView(theirs.interval),
-            costPerRun: theirs.costPerRun,
+            costPerRun: costs?.baseline ?? theirs.costPerRun,
             currency: live.currency,
             usage: theirs.usage && usageView(theirs.usage),
           }
         : null,
     successRateOnCompared: ours?.score ?? null,
     intervalOnCompared: intervalView(ours?.interval ?? null),
-    costPerRunOnCompared: ours?.costPerRun ?? null,
+    costPerRunOnCompared: costs?.candidate ?? ours?.costPerRun ?? null,
     usageOnCompared: ours?.usage ? usageView(ours.usage) : null,
     usageChangeOverLive:
       ours?.usage && theirs?.usage

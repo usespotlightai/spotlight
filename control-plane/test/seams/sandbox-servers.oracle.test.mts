@@ -30,6 +30,7 @@ import { KeptServersChanged } from '@runners/domain/events/kept-servers-changed.
 import type { SandboxPortsRepository } from '@runners/domain/repositories/sandbox-ports.repository';
 import { runnersSubscribers } from '@runners/presentation/events/runners.subscribers';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -323,6 +324,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     clock,
     partial<LoggerPort>({ info: () => {} }),
     { of: async () => null, exists: async () => true },
+    entriesApart(() => clock.now()).apart,
   );
   const lock = sandboxLock();
   const hooks = {

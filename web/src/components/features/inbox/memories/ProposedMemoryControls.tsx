@@ -1,6 +1,7 @@
 import { MemoryCopyButton } from '@/components/features/inbox/memories/MemoryCopyButton';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
+import { t } from '@/lib/i18n';
 import {
   copyable,
   dismissable,
@@ -25,43 +26,53 @@ export function ProposedMemoryControls({
   onAccept,
   onReject,
 }: ProposedMemoryControlsProps) {
-  const verb = memory.forgets ? 'Forget' : 'Remember';
-
   return (
     <DecisionControls>
       <DecisionButton
         disabled={pending || !dismissable(memory)}
         onClick={onReject}
-        aria-label={`Dismiss memory ${position}`}
+        aria-label={t('inbox.proposedMemoryControls.dismissLabel', {
+          position,
+        })}
         aria-describedby={bodyId}
       >
-        Dismiss
+        {t('inbox.proposedMemoryControls.dismiss')}
       </DecisionButton>
       {undecided(memory) && (
         <DecisionButton
           variant="default"
           disabled={pending}
           onClick={onAccept}
-          aria-label={`${verb} memory ${position}`}
+          aria-label={
+            memory.forgets
+              ? t('inbox.proposedMemoryControls.forgetLabel', { position })
+              : t('inbox.proposedMemoryControls.rememberLabel', { position })
+          }
           aria-describedby={bodyId}
         >
-          {verb}
+          {memory.forgets
+            ? t('inbox.proposedMemoryControls.forget')
+            : t('inbox.proposedMemoryControls.remember')}
         </DecisionButton>
       )}
       {copyable(memory) && (
         <>
           <MemoryCopyButton
             text={memory.draft.hcl}
-            label={`Copy memory ${position} as HCL`}
+            label={t('inbox.proposedMemoryControls.copyHclLabel', {
+              position,
+            })}
           >
-            Copy as HCL
+            {t('inbox.proposedMemoryControls.copyHcl')}
           </MemoryCopyButton>
           <MemoryCopyButton
             primary
             text={memory.draft.text}
-            label={`Copy the file of memory ${position}`}
+            label={t('inbox.proposedMemoryControls.copyLabel', {
+              position,
+            })}
           >
-            Copy
+            {t('inbox.proposedMemoryControls.copy')}
           </MemoryCopyButton>
         </>
       )}

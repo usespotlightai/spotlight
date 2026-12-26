@@ -4,6 +4,7 @@ import type {
   TaskPersonResponseDto,
   TaskResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
 import { type NewTask, placed } from '@/lib/task';
@@ -68,17 +69,28 @@ export const alreadyDone = (
     case 'assign':
       return (task.assignee?.id ?? null) === (write.assignee?.id ?? null);
     case 'block': {
-      const waitsFor = new Set(task.blockedBy.map((each) => each.id));
+      const blockers = new Set(task.blockedBy.map((each) => each.id));
 
       return (
-        waitsFor.size === write.blockedBy.length &&
-        write.blockedBy.every((each) => waitsFor.has(each.id))
+        blockers.size === write.blockedBy.length &&
+        write.blockedBy.every((each) => blockers.has(each.id))
       );
     }
     case 'delete':
       return false;
   }
 };
+
+// A move or a block can name a task that an earlier write still has to add.
+const names = (write: TaskWrite, taskId: string): boolean =>
+  write.taskId === taskId ||
+  (write.kind === 'move' && write.afterTaskId === taskId) ||
+  (write.kind === 'block' &&
+    write.blockedBy.some((each) => each.id === taskId));
+
+export const waitsFor = (later: TaskWrite, earlier: TaskWrite): boolean =>
+  later.taskId === earlier.taskId ||
+  (earlier.kind === 'add' && names(later, earlier.taskId));
 
 const written = (
   tasks: readonly TaskResponseDto[],
@@ -206,7 +218,7 @@ export const draftedTask = (input: {
     revision: 0,
     title: task.title,
     description: nonEmpty(task.description) ? task.description : null,
-    attachments: [],
+    attachments: task.attachments,
     createdAt: now.toISOString(),
     progress: null,
     awaitingReview: null,
@@ -241,4 +253,4 @@ export const draftedTask = (input: {
 };
 
 export const unsentWords = (unsent: number): string =>
-  `${unsent} ${unsent === 1 ? 'change' : 'changes'} not sent yet`;
+  t('board.taskWrites.unsentChanges', { count: unsent });

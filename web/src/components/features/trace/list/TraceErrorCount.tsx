@@ -1,5 +1,6 @@
 import { CircleAlert } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function TraceErrorCount({
@@ -13,7 +14,7 @@ export function TraceErrorCount({
     return null;
   }
 
-  const label = `${errors} ${errors === 1 ? 'error' : 'errors'}`;
+  const label = t('trace.traceErrorCount.errorCount', { count: errors });
 
   return (
     <span

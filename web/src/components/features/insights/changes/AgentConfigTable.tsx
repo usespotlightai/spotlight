@@ -7,6 +7,7 @@ import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { useCollapsibles } from '@/hooks/useCollapsibles';
 import type { HarnessResponseDto } from '@/lib/api';
 import { formatHarness } from '@/lib/harness-name';
+import { t } from '@/lib/i18n';
 import {
   type AgentConfigOutcome,
   AGENT_CONFIG_HEADINGS,
@@ -30,7 +31,7 @@ export function AgentConfigTable({
 
   return (
     <NestedTable
-      label="Harness, model, effort and profile"
+      label={t('insights.agentConfigTable.label')}
       headings={AGENT_CONFIG_HEADINGS}
     >
       {harnessGroupsOf(agentConfigs).map((group) => {

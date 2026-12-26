@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream';
+import { addAbortSignal, Readable } from 'node:stream';
 
 import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import {
@@ -19,7 +19,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const TIMEOUT_MS = 600_000;
+// How long a call can stand still: until GitHub answers, and then between two parts of the answer. A large pack can take a slow reader longer than this in all.
+const STILL_MS = 600_000;
 
 // Never forward the caller's own authorization upstream.
 const FORWARDED = [
@@ -49,6 +50,20 @@ const carried = (
   return taken;
 };
 
+async function* goingOn(
+  body: AsyncIterable<Uint8Array>,
+  still: NodeJS.Timeout,
+): AsyncGenerator<Uint8Array> {
+  try {
+    for await (const part of body) {
+      still.refresh();
+      yield part;
+    }
+  } finally {
+    clearTimeout(still);
+  }
+}
+
 const reasonOf = (error: unknown): string => {
   const cause =
     typeof error === 'object' && error !== null && 'cause' in error
@@ -75,8 +90,14 @@ export class GitHubGitTransport implements RepositoryGitPort {
     const credential = await this.access.credential(workspaceId);
     const upstream = `${repository.url}.git${call.path}${call.search}`;
 
+    const stopping = new AbortController();
+    const still = setTimeout(() => {
+      stopping.abort(new DOMException('The call stood still', 'TimeoutError'));
+    }, STILL_MS);
+    still.unref();
+
     const response = await fetch(upstream, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: stopping.signal,
       method: call.method,
       headers: {
         ...carried(call.headers, FORWARDED),
@@ -96,6 +117,7 @@ export class GitHubGitTransport implements RepositoryGitPort {
         : {}),
       redirect: 'manual',
     }).catch((error: unknown) => {
+      clearTimeout(still);
       this.logger.warn(
         {
           repository: repository.value,
@@ -115,15 +137,21 @@ export class GitHubGitTransport implements RepositoryGitPort {
       }
     }
 
+    if (!response.body) {
+      clearTimeout(still);
+      return { status: response.status, headers: answered, body: null };
+    }
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const body = Readable.fromWeb(response.body as never);
+
     return {
       status: response.status,
       headers: answered,
-      body: response.body
-        ? (Readable.fromWeb(
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-            response.body as never,
-          ) as AsyncIterable<Uint8Array>)
-        : null,
+      body: addAbortSignal(
+        stopping.signal,
+        Readable.from(goingOn(body, still), { highWaterMark: 1 }),
+      ),
     };
   }
 }

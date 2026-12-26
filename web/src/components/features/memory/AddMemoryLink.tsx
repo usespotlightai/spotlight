@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router';
 
 import { GitHubFileLink } from '@/components/features/memory/GitHubFileLink';
 import { useMemorySets } from '@/hooks/api/useMemorySets';
+import { t } from '@/lib/i18n';
 import {
   filterOf,
   newMemoryUrl,
@@ -23,6 +24,8 @@ export function AddMemoryLink({ teamId }: AddMemoryLinkProps) {
   }
 
   return (
-    <GitHubFileLink href={newMemoryUrl(source)}>Add on GitHub</GitHubFileLink>
+    <GitHubFileLink href={newMemoryUrl(source)}>
+      {t('memory.addMemoryLink.addOnGithub')}
+    </GitHubFileLink>
   );
 }

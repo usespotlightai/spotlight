@@ -85,7 +85,9 @@ const uploads = perWorld(
   (): Partial<Record<string, AttachmentResponseDto>> => ({}),
 );
 
-const attachmentsOf = (ids: readonly string[] = []) =>
+export const attachmentsOf = (
+  ids: readonly string[] = [],
+): AttachmentResponseDto[] =>
   ids
     .map((id) => uploads()[id])
     .filter((each): each is AttachmentResponseDto => each !== undefined);
@@ -764,7 +766,7 @@ export const workHandlers: RequestHandler[] = [
       }
 
       const body = await request.json();
-      const id = nextId('attachment');
+      const id = body.id ?? nextId('attachment');
       const contentType = body.contentType ?? 'application/octet-stream';
 
       uploads()[id] = { id, name: body.name, contentType, size: body.size };

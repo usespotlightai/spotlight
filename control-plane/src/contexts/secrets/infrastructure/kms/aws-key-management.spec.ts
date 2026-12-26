@@ -83,7 +83,23 @@ describe('AwsKeyManagement', () => {
     ).rejects.toBeInstanceOf(DecryptionFailedError);
   });
 
-  it('lets a passing KMS failure through as it is', async () => {
+  it.each([
+    ['nothing', ''],
+    ['no base64', '!!!'],
+    ['more than KMS takes', Buffer.alloc(6_145).toString('base64')],
+  ])(
+    'says that a stored data key of %s does not decrypt, without asking KMS',
+    async (_, wrapped) => {
+      const { send, kms } = kmsAnswering();
+
+      await expect(
+        new AwsKeyManagement(kms, KEY_ID).unwrap(wrapped, CONTEXT),
+      ).rejects.toBeInstanceOf(DecryptionFailedError);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it('calls any other KMS failure an outage, as no workspace is at fault', async () => {
     const throttled = new KMSInternalException({
       message: 'slow',
       $metadata: {},
@@ -94,7 +110,10 @@ describe('AwsKeyManagement', () => {
 
     await expect(
       new AwsKeyManagement(kms, KEY_ID).unwrap('d3JhcHBlZA==', CONTEXT),
-    ).rejects.toBe(throttled);
+    ).rejects.toMatchObject({ name: 'OutageError', cause: throttled });
+    await expect(
+      new AwsKeyManagement(kms, KEY_ID).issue(CONTEXT),
+    ).rejects.toMatchObject({ name: 'OutageError', cause: throttled });
   });
 
   it('rejects a data key KMS issued without its parts', async () => {

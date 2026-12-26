@@ -15,9 +15,14 @@ const failureOf = (input: {
   readonly unfetched?: boolean;
   readonly usageLimited?: boolean;
   readonly credentialRejected?: boolean;
+  readonly secretsNotAllowed?: boolean;
 }): RunFailureCode => {
   if (input.setupFailed) {
     return input.unfetched ? 'unfetched' : 'unprepared';
+  }
+  // Egress refused the credential, so the provider never saw it.
+  if (input.secretsNotAllowed) {
+    return 'secrets-not-allowed';
   }
   if (input.credentialRejected) {
     return 'credential-rejected';
@@ -58,6 +63,7 @@ export class RunOutcome {
     unfetched?: boolean;
     usageLimited?: boolean;
     credentialRejected?: boolean;
+    secretsNotAllowed?: boolean;
     detail?: string | null;
   }): RunOutcome {
     return new RunOutcome(

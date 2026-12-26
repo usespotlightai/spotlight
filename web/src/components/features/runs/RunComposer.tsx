@@ -5,7 +5,12 @@ import { useSendMessage, useSendTaskMessage } from '@/hooks/api/useSendMessage';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { useSharedDraft } from '@/hooks/useSharedDraft';
-import { LINE_SETS_REPOSITORIES, type YourMessage } from '@/lib/run';
+import { t } from '@/lib/i18n';
+import {
+  LINE_SETS_REPOSITORIES,
+  WRITE_A_MESSAGE,
+  type YourMessage,
+} from '@/lib/run';
 
 // A task whose agent did not start has no run to message at its station.
 type Target =
@@ -35,28 +40,26 @@ const MODES: Partial<Record<YourMessage, Mode>> = {
 
 const labelFor = (mode: Mode, station: string): string => {
   if (mode === 'answering') {
-    return `Answer ${station}`;
+    return t('runs.runComposer.label.answering', { station });
   }
   if (mode === 'restarts') {
-    return `Send it back to ${station}`;
+    return t('runs.runComposer.label.restarts', { station });
   }
-  return `Message ${station}`;
+  return t('runs.runComposer.label.message', { station });
 };
 
-export const WRITE_A_MESSAGE = 'Write a message…';
-
 const PLACEHOLDERS: Record<Mode, string> = {
-  answering: 'Reply to continue the run…',
-  driving: 'Tell the agent what to do next…',
-  holds: 'Your message puts the task on hold…',
-  restarts: 'Say what to change…',
-  kept: 'Your message goes to the agent chat that holds the task…',
+  answering: t('runs.runComposer.placeholder.answering'),
+  driving: t('runs.runComposer.placeholder.driving'),
+  holds: t('runs.runComposer.placeholder.holds'),
+  restarts: t('runs.runComposer.placeholder.restarts'),
+  kept: t('runs.runComposer.placeholder.kept'),
   message: WRITE_A_MESSAGE,
 };
 
 const placeholderFor = (mode: Mode, stoppable: boolean): string =>
   mode === 'holds' && stoppable
-    ? 'Your message stops the run and puts the task on hold…'
+    ? t('runs.runComposer.placeholder.holdsAndStops')
     : PLACEHOLDERS[mode];
 
 export function RunComposer({
@@ -109,6 +112,7 @@ export function RunComposer({
           teamId,
           runId,
           shownRunId,
+          taskId,
           body,
           attachments,
           files,

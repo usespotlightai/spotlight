@@ -1,7 +1,9 @@
 import type { WarmSandboxKeepingPort } from '@runs/application/ports/warm-sandbox-keeping.port';
 import { WarmSandboxKeeping } from '@runs/application/services/warm-sandbox-keeping.service';
+import type { KeptWarmSandbox } from '@runs/domain/services/warm-sandbox-demand';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import { warmLineOf } from '@runs/domain/value-objects/warm-line.fake-spec';
+import type { WarmLine } from '@runs/domain/value-objects/warm-line.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
@@ -40,7 +42,11 @@ const keepingWith = (
     error: vi.fn(),
   });
   const keeping = new WarmSandboxKeeping(
-    { keepingWarmSandboxes: async () => [line], at: async () => null },
+    {
+      keepingWarmSandboxes: async () => [line],
+      askingForWarmSandboxes: async () => [],
+      at: async () => null,
+    },
     sandboxes,
     { now: () => NOW, sleep: async () => {} },
     logger,
@@ -49,7 +55,67 @@ const keepingWith = (
   return { keeping, sandboxes, logger };
 };
 
+const twoServers = () => {
+  const kept: KeptWarmSandbox[] = [];
+  const retired: string[] = [];
+  const sandboxes: WarmSandboxKeepingPort = {
+    kept: async () => [...kept],
+    lostSince: async () => [],
+    request: async ({ line: { id: lineId }, fingerprint }) => {
+      const id = `sandbox_${kept.length + retired.length + 1}`;
+      kept.push({ id, lineId, fingerprint, placed: true });
+    },
+    retire: async (id) => {
+      retired.push(id);
+      kept.splice(
+        kept.findIndex((each) => each.id === id),
+        1,
+      );
+    },
+  };
+  const stored = [warmLineOf({ id: 'line_1' }), warmLineOf({ id: 'line_2' })];
+  const serverReading = (reads: (line: WarmLine) => boolean) =>
+    new WarmSandboxKeeping(
+      {
+        keepingWarmSandboxes: async () => stored.filter(reads),
+        askingForWarmSandboxes: async (lineIds) =>
+          lineIds.filter((lineId) =>
+            stored.some((each) => each.id.equals(lineId)),
+          ),
+        at: async () => null,
+      },
+      sandboxes,
+      { now: () => NOW, sleep: async () => {} },
+      partial<LoggerPort>({ error: vi.fn() }),
+    );
+
+  return {
+    kept,
+    retired,
+    stored,
+    reads: serverReading(() => true),
+    cannot: serverReading((each) => each.id.value === 'line_1'),
+  };
+};
+
 describe('WarmSandboxKeeping', () => {
+  it('keeps the warm sandboxes of a line that one server can read and another cannot, until the line is gone', async () => {
+    const { kept, retired, stored, reads, cannot } = twoServers();
+
+    await reads.keep();
+    await cannot.keep();
+    await reads.keep();
+    await cannot.keep();
+
+    expect(kept.map((each) => each.id)).toEqual(['sandbox_1', 'sandbox_2']);
+    expect(retired).toEqual([]);
+
+    stored.pop();
+    await cannot.keep();
+
+    expect(retired).toEqual(['sandbox_2']);
+  });
+
   it('retires the outdated warm sandboxes and requests the missing ones, backing off after the losses of the last 15 minutes', async () => {
     const { keeping, sandboxes } = keepingWith();
 

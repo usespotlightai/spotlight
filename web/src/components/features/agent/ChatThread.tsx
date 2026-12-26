@@ -38,6 +38,7 @@ import {
   turnsOf,
 } from '@/lib/chat';
 import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import {
   type JournalledRun,
   type RunJournal,
@@ -109,9 +110,10 @@ export function ChatThread({
         return [
           {
             id: moment.key,
-            kind: 'Task proposal',
+            kind: t('agent.chatThread.taskProposal'),
             label: moment.proposal.title,
-            group: 'Tasks proposed',
+            groupId: 'tasks',
+            group: t('agent.chatThread.tasksProposed'),
             content: proposalOf(moment),
           },
         ];
@@ -120,9 +122,10 @@ export function ChatThread({
         return [
           {
             id: moment.key,
-            kind: 'Pull request on hold',
+            kind: t('agent.chatThread.pullRequestOnHold'),
             label: moment.message.body,
-            group: 'Pull requests on hold',
+            groupId: 'pull-requests',
+            group: t('agent.chatThread.pullRequestsOnHold'),
             content: pullRequestOf(moment),
           },
         ];

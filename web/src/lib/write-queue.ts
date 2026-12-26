@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 export type SavedWrite<Write> = {
   readonly write: Write;
   readonly sentBefore: boolean;
@@ -40,6 +42,19 @@ export interface WriteChannel<Write, Answer> {
 
 export type WriteResult = 'confirmed' | 'kept';
 
+type Drained<Write> =
+  | { readonly type: 'stopped'; readonly by: unknown }
+  | { readonly type: 'done'; readonly heldBack: readonly Write[] };
+
+type Next<Write> =
+  | { readonly type: 'send'; readonly saved: SavedWrite<Write> }
+  | {
+      readonly type: 'failed';
+      readonly saved: SavedWrite<Write>;
+      readonly reason: unknown;
+    }
+  | { readonly type: 'none' };
+
 type Identified = { readonly id: string };
 
 export type Sending = { readonly late: boolean; readonly mayWait: boolean };
@@ -50,6 +65,9 @@ type WriteQueueOptions<Write, Answer> = {
   readonly channel: WriteChannel<Write, Answer>;
   readonly alone: (work: () => Promise<void>) => Promise<void>;
   readonly send: (write: Write, sending: Sending) => Promise<Answer>;
+  // Resolves to false while a write cannot be sent yet. Others go ahead of it, except those that wait for it.
+  readonly ready: (write: Write) => Promise<boolean>;
+  readonly waitsFor: (later: Write, earlier: Write) => boolean;
   readonly unreachable: (error: unknown) => boolean;
   readonly refresh: (writes: readonly Write[]) => Promise<void>;
   readonly answered: (write: Write, answer: Answer) => void;
@@ -86,8 +104,7 @@ type Waiter = {
 const CONFIRMED_KEPT = 100;
 const TOLD_WITHIN_MS = 500;
 
-const loggedOut = () =>
-  new Error('You are logged out. Log in to change a task.');
+const loggedOut = () => new Error(t('common.writeQueue.loggedOut'));
 
 export const createWriteQueue = <Write extends Identified, Answer>(
   options: WriteQueueOptions<Write, Answer>,
@@ -339,18 +356,75 @@ export const createWriteQueue = <Write extends Identified, Answer>(
     show();
   };
 
-  // Sends the saved writes in order. Gives the failure that stopped it, if one did.
-  const drained = async (): Promise<{ readonly stoppedBy: unknown } | null> => {
+  const nextOf = async (
+    waiting: readonly SavedWrite<Write>[],
+  ): Promise<Next<Write>> => {
+    const heldBack: Write[] = [];
+
+    for (const each of waiting) {
+      const behind = heldBack.some((earlier) =>
+        options.waitsFor(each.write, earlier),
+      );
+
+      try {
+        if (!behind && (await options.ready(each.write))) {
+          return { type: 'send', saved: each };
+        }
+      } catch (reason) {
+        return { type: 'failed', saved: each, reason };
+      }
+
+      heldBack.push(each.write);
+    }
+
+    return { type: 'none' };
+  };
+
+  const keepAll = async (waiting: readonly SavedWrite<Write>[]) => {
+    const ids = new Set(waiting.map((each) => each.write.id));
+
+    if (waiting.some((each) => !each.kept)) {
+      await storage.change((all) =>
+        all.map((each) =>
+          ids.has(each.write.id) ? { ...each, kept: true } : each,
+        ),
+      );
+    }
+
+    tell({ type: 'kept', ids: [...ids] });
+  };
+
+  // Sends the saved writes in order. Gives the failure that stopped it, or the writes that cannot go yet.
+  const drained = async (): Promise<Drained<Write>> => {
     for (;;) {
       const known = saved.filter((each) => !storing.has(each.id));
       const waiting = await storage.list();
 
-      if (waiting.length === 0) {
-        settleElsewhere(known);
-        return null;
+      const chosen = await nextOf(waiting);
+
+      if (chosen.type === 'none') {
+        const heldBack = waiting.map((each) => each.write);
+
+        settleElsewhere(without(known, heldBack));
+
+        if (heldBack.length > 0) {
+          await keepAll(waiting);
+        }
+
+        return { type: 'done', heldBack };
       }
 
-      const write = rebasedNow(waiting[0].write);
+      if (chosen.type === 'failed') {
+        if (options.unreachable(chosen.reason)) {
+          await keepAll(waiting);
+          return { type: 'stopped', by: chosen.reason };
+        }
+
+        await refuse(chosen.saved, chosen.reason);
+        continue;
+      }
+
+      const write = rebasedNow(chosen.saved.write);
       const claimed: SavedWrite<Write>[] = [];
 
       await storage.change((all) =>
@@ -378,11 +452,8 @@ export const createWriteQueue = <Write extends Identified, Answer>(
         await confirm(write, answer);
       } catch (error) {
         if (options.unreachable(error)) {
-          await storage.change((all) =>
-            all.map((each) => ({ ...each, kept: true })),
-          );
-          tell({ type: 'kept', ids: waiting.map((each) => each.write.id) });
-          return { stoppedBy: error };
+          await keepAll(waiting);
+          return { type: 'stopped', by: error };
         }
 
         await refuse({ ...next, write }, error);
@@ -395,7 +466,7 @@ export const createWriteQueue = <Write extends Identified, Answer>(
 
     try {
       await options.alone(async () => {
-        if (await drained()) {
+        if ((await drained()).type === 'stopped') {
           retryLater();
         }
       });
@@ -428,11 +499,15 @@ export const createWriteQueue = <Write extends Identified, Answer>(
 
     try {
       await options.alone(async () => {
-        const stopped = await drained();
+        const before = await drained();
 
-        if (stopped) {
+        if (before.type === 'stopped') {
           retryLater();
-          throw stopped.stoppedBy;
+          throw before.by;
+        }
+
+        if (before.heldBack.some((each) => options.waitsFor(write, each))) {
+          throw new Error(t('common.writeQueue.waitingForFilesError'));
         }
 
         const now = rebasedNow(write);

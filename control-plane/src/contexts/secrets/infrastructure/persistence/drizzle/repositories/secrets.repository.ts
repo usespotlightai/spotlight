@@ -3,13 +3,12 @@ import {
   codeOf,
   UNIQUE_VIOLATION,
 } from '@platform/persistence/drizzle/violations';
-import { Secret } from '@secrets/domain/aggregates/secret.aggregate';
+import type { Secret } from '@secrets/domain/aggregates/secret.aggregate';
 import { SecretAlreadyExistsError } from '@secrets/domain/exceptions/secret-already-exists.error';
 import { SecretVersionConflictError } from '@secrets/domain/exceptions/secret-version-conflict.error';
 import type { SecretRepository } from '@secrets/domain/repositories/secret.repository';
-import { SecretBindings } from '@secrets/domain/value-objects/secret-bindings.vo';
-import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
-import { ValueVersion } from '@secrets/domain/value-objects/value-version.vo';
+import type { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
+import { rehydratedSecret } from '@secrets/infrastructure/persistence/drizzle/mappers/secret.mapper';
 import {
   secret,
   secretValue,
@@ -17,33 +16,12 @@ import {
 import type { EncryptedSecretStore } from '@secrets/infrastructure/store/encrypted-secret.store';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, type SQL } from 'drizzle-orm';
 
 const collided = (error: unknown): boolean =>
   codeOf(error) === UNIQUE_VIOLATION;
-
-type Row = typeof secret.$inferSelect;
-
-interface Held {
-  readonly row: Row;
-  readonly valueOf: string | null;
-}
-
-const rehydrated = ({ row, valueOf }: Held): Secret =>
-  Secret.rehydrate({
-    id: SecretId.of(row.id),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    name: SecretName.of(row.name),
-    bindings: SecretBindings.of(row.bindings),
-    sandbox: row.sandbox,
-    valueVersion:
-      row.valueVersion === null ? null : ValueVersion.of(row.valueVersion),
-    holdsValue: valueOf !== null,
-    rotatedAt: row.rotatedAt,
-    version: row.version,
-  });
 
 const inPlace = (record: Secret) =>
   and(eq(secret.id, record.id.value), eq(secret.version, record.version));
@@ -70,7 +48,7 @@ export class DrizzleSecrets implements SecretRepository {
 
   async inWorkspace(workspaceId: WorkspaceId): Promise<readonly Secret[]> {
     return (await this.held(eq(secret.workspaceId, workspaceId.value))).map(
-      rehydrated,
+      rehydratedSecret,
     );
   }
 
@@ -143,7 +121,7 @@ export class DrizzleSecrets implements SecretRepository {
   private async first(where: SQL | undefined): Promise<Secret | null> {
     const found = firstOf(await this.held(where).limit(1));
 
-    return found !== undefined ? rehydrated(found) : null;
+    return found !== undefined ? rehydratedSecret(found) : null;
   }
 
   private held(where: SQL | undefined) {

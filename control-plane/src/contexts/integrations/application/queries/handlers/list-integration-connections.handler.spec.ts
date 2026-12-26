@@ -24,6 +24,7 @@ import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.v
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { InMemoryPersonToolPolicies } from '@integrations/integrations.policies.fake-spec';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -49,12 +50,14 @@ const listing = (membership: Partial<TeamWorkspaceMembership> | null) =>
           personId: UserId.of('user_1'),
           linkedAccount: '@me',
           connectedAt: AT,
+          agreed: goingTo('https://api.linear.app'),
         },
         {
           integration: IntegrationKey.of('linear'),
           personId: UserId.of('user_2'),
           linkedAccount: '@bob',
           connectedAt: AT,
+          agreed: null,
         },
       ],
     } satisfies IntegrationConnectionRosterPort,
@@ -76,6 +79,18 @@ const listing = (membership: Partial<TeamWorkspaceMembership> | null) =>
     }),
     policies,
     partial<IntegrationRuntimePort>({
+      integrations: () => [
+        Integration.of({
+          key: IntegrationKey.of('linear'),
+          connectsOver: 'oauth2',
+          actsAs: ActsAs.requester(),
+          apiSpecs: ['openapi'],
+          tokenGoesTo: goingTo(
+            'https://api.linear.app',
+            'https://files.example.com',
+          ),
+        }),
+      ],
       offered: () => [
         OfferedTools.listed(
           Integration.of({
@@ -104,7 +119,7 @@ const listing = (membership: Partial<TeamWorkspaceMembership> | null) =>
 const query = () => new ListIntegrationConnectionsQuery('team_1', 'user_1');
 
 describe('ListIntegrationConnectionsHandler', () => {
-  it('shows a member only their own connections, with their rule for each tool', async () => {
+  it('shows a member only their own connections, with the hosts they have not agreed to and their rule for each tool', async () => {
     await policies.save(
       PersonToolPolicy.none({
         teamId: TeamId.of('team_1'),
@@ -119,6 +134,7 @@ describe('ListIntegrationConnectionsHandler', () => {
           integration: 'linear',
           linkedAccount: '@me',
           connectedAt: AT,
+          newHosts: ['files.example.com'],
           tools: [
             { tool: 'linear.comment', rule: 'blocked' },
             { tool: 'linear.issue-create', rule: 'allowed' },

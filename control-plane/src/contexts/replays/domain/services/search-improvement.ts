@@ -1,10 +1,11 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { costsBetween } from '@replays/domain/services/cost-comparison';
 import { gainBetween } from '@replays/domain/services/gain-estimate';
 import {
   isCheaperAtParity,
   rankedOf,
 } from '@replays/domain/services/search-ranking';
-import { scoredOn, scoresOf } from '@replays/domain/services/search-scores';
+import { scoresOf } from '@replays/domain/services/search-scores';
 import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
@@ -59,11 +60,10 @@ export const improvedOnBestBefore = (
     return estimate.significance === 'better';
   }
 
-  const currency = search.budget.ceiling.currency;
-  const cost = scoredOn(candidate, runSubset, currency).costPerRun;
-  const bestCost = scoredOn(bestReplay, runSubset, currency).costPerRun;
-
-  return isCheaperAtParity(estimate.significance, cost, bestCost);
+  return isCheaperAtParity(
+    estimate.significance,
+    costsBetween(candidate, bestReplay, runSubset),
+  );
 };
 
 /**

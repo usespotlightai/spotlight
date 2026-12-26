@@ -1,0 +1,228 @@
+{
+  "appTabItem": {
+    "close": "Close {{title}}"
+  },
+  "appTabStrip": {
+    "backTooltip": "Go back",
+    "forwardTooltip": "Go forward",
+    "newTabTooltip": "Open a new tab",
+    "label": "Tabs",
+    "back": "Back",
+    "forward": "Forward",
+    "newTab": "New tab"
+  },
+  "cantReachServer": {
+    "description": "Retrying automatically. You won’t need to sign in again once it’s back.",
+    "retry": "Try now",
+    "title": "Spotlight can’t reach its server"
+  },
+  "collapsibleSidebar": {
+    "label": "Sidebar"
+  },
+  "commandPalette": {
+    "empty": "No results.",
+    "placeholder": {
+      "lines": "Open a line…",
+      "stations": "Open a station…",
+      "tasks": "Open a task…",
+      "createTask": "Create a task on a line…",
+      "all": "Search commands, pages, tasks, chats, memories, patterns and runs…"
+    },
+    "title": "Search",
+    "description": "Run a command, or go to a page, line, station, task, chat, memory, pattern or run",
+    "actions": "Actions"
+  },
+  "connectionNotice": {
+    "offline": "Offline"
+  },
+  "contextMenuPopup": {
+    "newWindow": "New window",
+    "copyLink": "Copy link",
+    "openIn": "Open in",
+    "newTab": "New tab",
+    "browser": "Browser",
+    "browserTab": "Browser tab"
+  },
+  "continueWithGitHub": {
+    "label": "Continue with GitHub"
+  },
+  "dashboardLayout": {
+    "resizeSplitView": "Resize split view"
+  },
+  "desktopHandoff": {
+    "title": "Opened in the Spotlight desktop app.",
+    "description": "If the app did not open, it is not installed on this computer.",
+    "openAppAgain": "Open the app again",
+    "openHere": "Open here instead"
+  },
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Shift",
+    "backspace": "Backspace",
+    "enter": "Enter",
+    "esc": "Esc",
+    "del": "Del",
+    "tab": "Tab",
+    "space": "Space",
+    "command": "Command",
+    "option": "Option",
+    "control": "Control",
+    "escape": "Escape",
+    "delete": "Delete",
+    "upArrow": "Up arrow",
+    "downArrow": "Down arrow",
+    "leftArrow": "Left arrow",
+    "rightArrow": "Right arrow",
+    "slash": "Slash",
+    "questionMark": "Question mark",
+    "leftBracket": "Left bracket",
+    "rightBracket": "Right bracket",
+    "comma": "Comma",
+    "chordSequence": "{{first}}, then {{next}}"
+  },
+  "logOutMenuItem": {
+    "logOut": "Log out"
+  },
+  "pageErrorBoundary": {
+    "page": "This page"
+  },
+  "pageHeader": {
+    "breadcrumb": "Breadcrumb"
+  },
+  "searchedTargets": {
+    "unnamedRun": "Run"
+  },
+  "settingsSidebar": {
+    "backToApp": "Back to app",
+    "emails": "Emails",
+    "notifications": "Notifications",
+    "general": "General",
+    "members": "Members",
+    "runners": "Runners",
+    "secrets": "Secrets",
+    "apiAccess": "API access",
+    "label": "Settings",
+    "account": "Account",
+    "workspace": "Workspace"
+  },
+  "sheet": {
+    "desktopApp": "Desktop app"
+  },
+  "shortcutSheet": {
+    "title": "Keyboard shortcuts",
+    "description": "Every keyboard shortcut in Spotlight",
+    "empty": "No shortcuts match.",
+    "searchLabel": "Search shortcuts",
+    "searchPlaceholder": "Search shortcuts…"
+  },
+  "shortcuts": {
+    "group": {
+      "general": "General",
+      "navigation": "Navigation",
+      "lists": "Lists",
+      "tasks": "Tasks",
+      "inbox": "Inbox"
+    },
+    "openCommandPalette": "Open the command palette",
+    "search": "Search",
+    "showShortcuts": "Show keyboard shortcuts",
+    "toggleSidebar": "Show or hide the sidebar",
+    "goToInbox": "Go to Inbox",
+    "goToAgent": "Go to Agent",
+    "goToRuns": "Go to Runs",
+    "goToInsights": "Go to Insights",
+    "goToMemory": "Go to Memory",
+    "goToLine": "Go to a line",
+    "goToSettings": "Go to settings",
+    "openLine": "Open a line",
+    "openStation": "Open a station",
+    "openTask": "Open a task",
+    "moveDown": "Move down",
+    "moveUp": "Move up",
+    "openItem": "Open the focused item",
+    "selectItem": "Select the focused item",
+    "clearSelection": "Clear the selection",
+    "createTask": "Create a task",
+    "moveToStation": "Move to a station",
+    "moveToBacklog": "Move to Backlog",
+    "moveToCompleted": "Move to Completed",
+    "assign": "Assign",
+    "resumeLine": "Resume the line",
+    "deleteTask": "Delete the task",
+    "resolve": "Resolve",
+    "reply": "Reply",
+    "approve": "Approve the focused card",
+    "newTab": "New tab",
+    "newWindow": "New window",
+    "closeTab": "Close the tab",
+    "nextTab": "Show the next tab",
+    "previousTab": "Show the previous tab",
+    "tabByNumber": "Show tab 1 to 8",
+    "lastTab": "Show the last tab",
+    "goBack": "Go back",
+    "goForward": "Go forward",
+    "openSettings": "Open settings"
+  },
+  "sidebarAccount": {
+    "accountSettings": "Account settings",
+    "docs": "Docs",
+    "pending": "Updating…",
+    "update": "Update"
+  },
+  "sidebarSearch": {
+    "label": "Search"
+  },
+  "sidebarToggle": {
+    "expand": "Expand sidebar",
+    "collapse": "Collapse sidebar"
+  },
+  "signInToContinue": {
+    "finishInBrowser": "Finish logging in in your browser. The app then opens again."
+  },
+  "signupSurveyFields": {
+    "roleQuestion": "What is your role?",
+    "referralLabel": "Where did you hear about us?",
+    "optional": "(optional)",
+    "roleLabel": "Role",
+    "rolePlaceholder": "Select your role",
+    "referralPlaceholder": "For example, a colleague or a web search"
+  },
+  "targets": {
+    "goToTeamPage": "Go to {{label}}",
+    "goToInbox": "Go to Inbox",
+    "goToEmails": "Go to your emails",
+    "goToWorkspaceSettings": "Go to workspace settings",
+    "goToMembers": "Go to members",
+    "goToRunners": "Go to runners",
+    "goToSecrets": "Go to secrets",
+    "goToApiAccess": "Go to API access",
+    "goToGeneralSettings": "Go to general settings",
+    "goToIntegrationsSettings": "Go to integrations settings",
+    "goToSkillsSettings": "Go to skills settings"
+  },
+  "teamLines": {
+    "lines": "Lines"
+  },
+  "teamNav": {
+    "title": "Your teams"
+  },
+  "themeToggle": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "workspaceMenu": {
+    "settings": "Settings",
+    "manageMembers": "Invite and manage members",
+    "switchWorkspace": "Switch workspace",
+    "account": "Account",
+    "addWorkspace": "Create or join a workspace…"
+  },
+  "workspaceSidebar": {
+    "inbox": "Inbox",
+    "newCount_one": "{{count}} new",
+    "newCount_other": "{{count}} new"
+  }
+}

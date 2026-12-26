@@ -1,14 +1,17 @@
 import { EGRESS_ID } from '@runners/domain/aggregates/egress.fake-spec';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
   aHost,
   aPlatformPool,
   aPullPool,
   aPushPool,
   aSandboxReport,
+  aTrust,
   HOST_ID,
   STARTED_AT,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
+import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import {
   type WorkspaceRunnerFacts,
   WorkspaceReadiness,
@@ -18,6 +21,7 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
+import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -28,7 +32,7 @@ const facts = (
 ): WorkspaceRunnerFacts => ({
   pools: [],
   hosts: [],
-  platform: { poolSet: true, egressSet: true },
+  platform: { poolSet: true, poolStartsDisabled: false, egressSet: true },
   now: STARTED_AT,
   ...over,
 });
@@ -61,6 +65,16 @@ describe('WorkspaceReadiness', () => {
     );
   });
 
+  it('is not ready with a limited platform pool that stays while no provisioner is set', () => {
+    const limited = facts({
+      pools: [aPlatformPool({ maxRuns: 5 })],
+      platform: { poolSet: false, poolStartsDisabled: false, egressSet: true },
+    });
+
+    expect(WorkspaceReadiness.readyToRun(limited)).toBe(false);
+    expect(WorkspaceReadiness.hasPlatformRunners(limited)).toBe(false);
+  });
+
   it('is ready with a pool that provisions, as RunnerPool.canProvision decides', () => {
     expect(WorkspaceReadiness.readyToRun(facts({ pools: [aPushPool()] }))).toBe(
       true,
@@ -72,7 +86,11 @@ describe('WorkspaceReadiness', () => {
       WorkspaceReadiness.readyToRun(
         facts({
           pools: [aPlatformPool()],
-          platform: { poolSet: false, egressSet: true },
+          platform: {
+            poolSet: false,
+            poolStartsDisabled: false,
+            egressSet: true,
+          },
         }),
       ),
     ).toBe(false);
@@ -131,6 +149,33 @@ describe('WorkspaceReadiness', () => {
     ).toBe(true);
   });
 
+  it('says that runs that use secrets wait for the operator only while the platform pool is there without permission, and no own pool or trust', () => {
+    const waits = (
+      pools: RunnerPool[],
+      trusts: RunnerTrust[] = [],
+      poolSet = true,
+    ) =>
+      WorkspaceReadiness.secretsWaitForTheOperator({
+        pools,
+        trusts,
+        platform: { poolSet },
+      });
+
+    expect(waits([aPlatformPool()])).toBe(true);
+    expect(waits([aPlatformPool({ allows: { allowsSecrets: true } })])).toBe(
+      false,
+    );
+    expect(waits([aPlatformPool(), aPushPool()])).toBe(false);
+    expect(waits([aPlatformPool(), aPullPool()])).toBe(false);
+    expect(waits([aPlatformPool()], [aTrust()])).toBe(false);
+    expect(waits([aPlatformPool()], [aTrust().delete(changeActorIn())])).toBe(
+      true,
+    );
+    expect(waits([aPlatformPool({ disabled: true })])).toBe(false);
+    expect(waits([aPlatformPool()], [], false)).toBe(false);
+    expect(waits([])).toBe(false);
+  });
+
   it('gives platform runners while the deployment sets the provisioner and the operator did not disable the pool, also before the pool is there', () => {
     expect(WorkspaceReadiness.hasPlatformRunners(facts())).toBe(true);
     expect(
@@ -145,9 +190,32 @@ describe('WorkspaceReadiness', () => {
     ).toBe(false);
     expect(
       WorkspaceReadiness.hasPlatformRunners(
-        facts({ platform: { poolSet: false, egressSet: true } }),
+        facts({
+          platform: {
+            poolSet: false,
+            poolStartsDisabled: false,
+            egressSet: true,
+          },
+        }),
       ),
     ).toBe(false);
+  });
+
+  it('gives no platform runners before the pool is there where it starts disabled, and gives them once the operator enables it', () => {
+    const platform = {
+      poolSet: true,
+      poolStartsDisabled: true,
+      egressSet: true,
+    };
+
+    expect(WorkspaceReadiness.hasPlatformRunners(facts({ platform }))).toBe(
+      false,
+    );
+    expect(
+      WorkspaceReadiness.hasPlatformRunners(
+        facts({ platform, pools: [aPlatformPool()] }),
+      ),
+    ).toBe(true);
   });
 
   it('counts the slots of the hosts that take work now, and none without such a host', () => {

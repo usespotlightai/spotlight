@@ -12,6 +12,7 @@ import { PROPERTIES_LAYOUT } from '@/components/features/stations/config/Station
 import { TabSection } from '@/components/features/stations/TabSection';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 const PROMPT_LINES = [
   ['first', 'w-full'],
@@ -24,33 +25,33 @@ const PROMPT_LINES = [
 
 const GROUPS = [
   [
-    'Live config',
+    t('stations.stationConfigSkeleton.liveConfig'),
     [
-      ['Since', 'w-14'],
-      ['Change', 'w-24'],
+      [t('stations.stationConfigSkeleton.since'), 'w-14'],
+      [t('stations.stationConfigSkeleton.change'), 'w-24'],
     ],
   ],
   [
-    'Agent',
+    t('stations.stationConfigSkeleton.agent'),
     [
-      ['Harness', 'w-24'],
-      ['Model', 'w-16'],
-      ['Effort', 'w-14'],
+      [t('stations.stationConfigSkeleton.harness'), 'w-24'],
+      [t('stations.stationConfigSkeleton.model'), 'w-16'],
+      [t('stations.stationConfigSkeleton.effort'), 'w-14'],
     ],
   ],
   [
-    'Line',
+    t('stations.stationConfigSkeleton.line'),
     [
-      ['Name', 'w-16'],
-      ['Repositories', 'w-28'],
-      ['Skills', 'w-24'],
+      [t('stations.stationConfigSkeleton.name'), 'w-16'],
+      [t('stations.stationConfigSkeleton.repositories'), 'w-28'],
+      [t('stations.stationConfigSkeleton.skills'), 'w-24'],
     ],
   ],
   [
-    'Automatic improvement',
+    t('stations.stationConfigSkeleton.automaticImprovement'),
     [
-      ['Searches', 'w-28'],
-      ['Budget', 'w-20'],
+      [t('stations.stationConfigSkeleton.searches'), 'w-28'],
+      [t('stations.stationConfigSkeleton.budget'), 'w-20'],
     ],
   ],
 ] as const;
@@ -61,7 +62,10 @@ type StationConfigSkeletonProps = {
 };
 
 const GROUPS_BEFORE_LINE = [
-  ['Live config', [['Since', 'w-14']]],
+  [
+    t('stations.stationConfigSkeleton.liveConfig'),
+    [[t('stations.stationConfigSkeleton.since'), 'w-14']],
+  ],
   GROUPS[1],
 ] as const;
 
@@ -77,7 +81,7 @@ export function StationConfigSkeleton({
         {station ? (
           <PromptSection stationId={station.id} prompt={station.agentPrompt} />
         ) : (
-          <TabSection title="Prompt">
+          <TabSection title={t('stations.stationConfigSkeleton.prompt')}>
             <AuthoredText>
               <div className="text-sm leading-5">
                 {PROMPT_LINES.map(([key, width]) => (
@@ -90,9 +94,11 @@ export function StationConfigSkeleton({
         {station ? (
           <JudgeSection station={station} />
         ) : (
-          <TabSection title="Judge">
+          <TabSection title={t('stations.stationConfigSkeleton.judge')}>
             <dl className={PROPERTY_GRID}>
-              <dt className="text-muted-foreground">Asks</dt>
+              <dt className="text-muted-foreground">
+                {t('stations.stationConfigSkeleton.asks')}
+              </dt>
               <dd>
                 <SkeletonLine className="w-64" />
               </dd>

@@ -6,7 +6,6 @@ import type { QuestionAnswerRepository } from '@change-review/domain/repositorie
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import type { StackCheckRepository } from '@change-review/domain/repositories/stack-check.repository';
-import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export class TaskDeletionReactions {
@@ -19,7 +18,6 @@ export class TaskDeletionReactions {
     private readonly stacks: ChangeStackRepository,
     private readonly sets: DecisionSetRepository,
     private readonly diffs: PushDiffRepository,
-    private readonly clock: ClockPort,
   ) {}
 
   async dropDeliveries(taskId: TaskId): Promise<void> {
@@ -39,10 +37,8 @@ export class TaskDeletionReactions {
   }
 
   async removeChecks(taskId: TaskId): Promise<void> {
-    const now = this.clock.now();
-
     for (const check of await this.checks.ofTask(taskId)) {
-      await this.checks.remove(check.delete(now));
+      await this.checks.remove(check.delete());
     }
   }
 
@@ -59,10 +55,8 @@ export class TaskDeletionReactions {
   }
 
   async removePushDiffs(taskId: TaskId): Promise<void> {
-    const now = this.clock.now();
-
     for (const diff of await this.diffs.ofTask(taskId)) {
-      await this.diffs.remove(diff.delete(now));
+      await this.diffs.remove(diff.delete());
     }
   }
 

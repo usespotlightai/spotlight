@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -31,6 +32,7 @@ import {
 import { AcceptsLargeBody } from '@platform/http/decorators/accepts-large-body.decorator';
 import { CurrentMachine } from '@platform/http/decorators/current-machine.decorator';
 import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
+import { ReceivedJsonPipe } from '@platform/http/pipes/received-json.pipe';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
@@ -49,7 +51,7 @@ import { PendingMessagesQuery } from '@work/application/queries/pending-messages
 import { ReadRunAttachmentQuery } from '@work/application/queries/read-run-attachment.query';
 import { ReadRunnerHistoryQuery } from '@work/application/queries/read-runner-history.query';
 import { ReadRunnerTraceQuery } from '@work/application/queries/read-runner-trace.query';
-import { GrantAttachmentUploadRequestDto } from '@work/presentation/http/dto/attachment.request.dto';
+import { GrantRunAttachmentUploadRequestDto } from '@work/presentation/http/dto/attachment.request.dto';
 import { AttachmentUploadResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import {
   PendingMessageResponseDto,
@@ -164,7 +166,7 @@ export class RunWorkController {
   async grantAttachment(
     @Param('runId') runId: string,
     @CurrentMachine() runnerId: string,
-    @Body() body: GrantAttachmentUploadRequestDto,
+    @Body() body: GrantRunAttachmentUploadRequestDto,
   ): Promise<AttachmentUploadResponseDto> {
     const granted = await this.commandBus.execute<
       GrantRunAttachmentUploadCommand,
@@ -328,12 +330,16 @@ export class RunWorkController {
     @Param('runId') runId: string,
     @Param('tool') tool: string,
     @CurrentMachine() runnerId: string,
-    @Body() input: Record<string, unknown> | undefined,
+    @Body(ReceivedJsonPipe) input: Record<string, unknown> | undefined,
   ): Promise<ToolAnswerResponseDto> {
+    if (input === undefined) {
+      throw new BadRequestException('Send the input of the tool as JSON');
+    }
+
     const answered = await this.commandBus.execute<
       UseToolCommand,
       ToolAnswerDto
-    >(new UseToolCommand(runId, runnerId, tool, input ?? {}));
+    >(new UseToolCommand(runId, runnerId, tool, input));
 
     return new ToolAnswerResponseDto(
       answered.output,

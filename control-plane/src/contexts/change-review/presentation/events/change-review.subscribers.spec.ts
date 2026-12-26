@@ -20,6 +20,7 @@ import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorde
 import { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
 import { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -427,17 +428,38 @@ describe('change review receiving a stack’s check end', () => {
           startedAt: new Date('2026-10-02T09:00:00.000Z'),
         }),
         new Date('2026-10-02T09:30:00.000Z'),
+        RunnerId.of('pooled_1'),
       ),
       anOutboxRecord(),
     );
 
     expect(released).toHaveBeenCalledWith(
       ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
       new Date('2026-10-02T09:30:00.000Z'),
     );
   });
 
   it('releases the runner of a stack whose layers failed their check', async () => {
+    const { subscriber, released } = releasing();
+
+    await subscriber.handle(
+      new StackCheckLayersFailed(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunId.of('run_1'),
+        RunnerId.of('pooled_1'),
+      ),
+      anOutboxRecord(),
+    );
+
+    expect(released).toHaveBeenCalledWith(
+      ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
+      undefined,
+    );
+  });
+
+  it('releases every runner of the stack when the event was recorded before it kept the runner', async () => {
     const { subscriber, released } = releasing();
 
     await subscriber.handle(
@@ -450,13 +472,31 @@ describe('change review receiving a stack’s check end', () => {
 
     expect(released).toHaveBeenCalledWith(
       ChangeStackId.of('stack_1'),
+      null,
       undefined,
     );
   });
 });
 
-describe('change review receiving that a check was deleted while a runner leased it', () => {
-  it('releases the runner that was checking it', async () => {
+describe('change review receiving that the lease of a check ended', () => {
+  it.each([
+    [
+      'the check was deleted',
+      'change-review.release-runner-of-deleted-check',
+      new LeasedStackCheckDeleted(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunnerId.of('pooled_1'),
+      ),
+    ],
+    [
+      'another runner claimed it',
+      'change-review.release-runner-of-lapsed-check',
+      new StackCheckLeaseReleased(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunnerId.of('pooled_1'),
+      ),
+    ],
+  ])('releases the runner that had it when %s', async (_, name, event) => {
     const released = vi.fn(async () => {});
     const subscriber = changeReviewSubscribers(
       partial<ChangeStackReactions>({}),
@@ -473,22 +513,19 @@ describe('change review receiving that a check was deleted while a runner leased
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
       partial<HeldStacks>({}),
-    ).find(
-      (each) => each.name === 'change-review.release-runner-of-deleted-check',
-    );
+    ).find((each) => each.name === name);
 
     if (!subscriber) {
-      throw new Error('nobody releases the runner of a deleted check');
+      throw new Error(`nobody is ${name}`);
     }
 
-    await subscriber.handle(
-      new LeasedStackCheckDeleted(
-        StackCheckId.first(ChangeStackId.of('stack_1')),
-      ),
-      anOutboxRecord(),
-    );
+    expect(subscriber.kinds).toEqual([event.kind]);
+    await subscriber.handle(event, anOutboxRecord());
 
-    expect(released).toHaveBeenCalledWith(ChangeStackId.of('stack_1'));
+    expect(released).toHaveBeenCalledWith(
+      ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
+    );
   });
 });
 
@@ -624,11 +661,22 @@ describe('change review receiving a push to a pull request', () => {
     );
 
     await subscriber.handle(
-      new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+      new PushDiffLeaseReleased(
+        PushDiffId.of('diff_1'),
+        RunnerId.of('pooled_1'),
+      ),
+      anOutboxRecord(),
+    );
+    await subscriber.handle(
+      new PushDiffLeaseReleased(PushDiffId.of('diff_2')),
       anOutboxRecord(),
     );
 
-    expect(diffReleased).toHaveBeenCalledWith(PushDiffId.of('diff_1'));
+    expect(diffReleased.mock.calls).toEqual([
+      [PushDiffId.of('diff_1'), RunnerId.of('pooled_1')],
+      // Recorded before the event kept the runner.
+      [PushDiffId.of('diff_2'), null],
+    ]);
   });
 
   it('releases the runner reserved for a push diff that no longer waits', async () => {
@@ -696,6 +744,7 @@ describe('change review removing what a deleted task or team owned', () => {
     expect(releasing.map((each) => [each.name, each.callsOut])).toEqual([
       ['change-review.release-runner-of-checked-stack', true],
       ['change-review.release-runner-of-deleted-check', true],
+      ['change-review.release-runner-of-lapsed-check', true],
       ['change-review.release-runner-of-push-diff', true],
       ['change-review.release-reserved-runner-of-push-diff', true],
       ['change-review.release-reserved-runner', true],

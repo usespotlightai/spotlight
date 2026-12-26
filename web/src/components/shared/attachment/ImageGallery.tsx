@@ -19,6 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 import { prefersReducedMotion } from '@/lib/motion';
 
 const MARGIN_X = 64;
@@ -338,20 +339,25 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                               event.stopPropagation();
                               go(previous);
                             }}
-                            aria-label="Previous image"
+                            aria-label={t('shared.imageGallery.previousImage')}
                             className={OVERLAY_BUTTON}
                           />
                         }
                       >
                         <ChevronLeftIcon aria-hidden />
                       </TooltipTrigger>
-                      <TooltipContent>Previous image</TooltipContent>
+                      <TooltipContent>
+                        {t('shared.imageGallery.previousImage')}
+                      </TooltipContent>
                     </Tooltip>
                     <span
                       aria-live="polite"
                       className="text-sm text-white/80 tabular-nums"
                     >
-                      {index + 1} of {sorted.length}
+                      {t('shared.imageGallery.position', {
+                        place: index + 1,
+                        total: sorted.length,
+                      })}
                     </span>
                     <Tooltip>
                       <TooltipTrigger
@@ -365,14 +371,16 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                               event.stopPropagation();
                               go(next);
                             }}
-                            aria-label="Next image"
+                            aria-label={t('shared.imageGallery.nextImage')}
                             className={OVERLAY_BUTTON}
                           />
                         }
                       >
                         <ChevronRightIcon aria-hidden />
                       </TooltipTrigger>
-                      <TooltipContent>Next image</TooltipContent>
+                      <TooltipContent>
+                        {t('shared.imageGallery.nextImage')}
+                      </TooltipContent>
                     </Tooltip>
                   </div>
                 )}
@@ -411,7 +419,7 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                       event.stopPropagation();
                       void close();
                     }}
-                    aria-label="Close"
+                    aria-label={t('common.action.close')}
                     className={`absolute top-0 left-full ml-2 ${OVERLAY_BUTTON}`}
                   >
                     <XIcon aria-hidden />

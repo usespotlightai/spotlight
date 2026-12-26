@@ -25,6 +25,7 @@ import { DrizzleSandboxPortsRepository } from '@runners/infrastructure/persisten
 import { DrizzleSandboxRepository } from '@runners/infrastructure/persistence/drizzle/repositories/sandbox.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -98,6 +99,7 @@ beforeAll(async () => {
     clock,
     silent,
     { of: async () => null, exists: async () => true },
+    entriesApart(() => clock.now()).apart,
   );
   kept = new DrizzleKeptServersRepository(context, events);
   servers = serversWith(kept);

@@ -1,4 +1,5 @@
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { fieldOf, isRecord } from '@/lib/record';
 
@@ -23,6 +24,15 @@ const pathOf = (url: string): string => {
     return url;
   }
 };
+
+// The address of an upload carries a signature in its query, so only its path is kept.
+export const sentWith = (
+  thrown: unknown,
+  { method, url, status }: Omit<SentRequest, 'path'> & { readonly url: string },
+): Error =>
+  Object.assign(new Error(messageOf(thrown), { cause: thrown }), {
+    [SENT]: { method, path: pathOf(url).split('?')[0], status },
+  });
 
 export const withSentRequest = (
   thrown: unknown,
@@ -74,7 +84,7 @@ const STATUS_TEXT: Partial<Record<number, string>> = {
   504: 'Gateway Timeout',
 };
 
-const UNANSWERED = 'Network error. Control plane didn’t respond.';
+const UNANSWERED = t('common.requestFailure.unanswered');
 
 const statusOf = (thrown: unknown): number | null => {
   const status = fieldOf(thrown, 'status') ?? fieldOf(thrown, 'statusCode');

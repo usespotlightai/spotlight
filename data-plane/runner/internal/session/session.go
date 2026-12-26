@@ -583,6 +583,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		return finish(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 	}
 
+	prices := pricesFor(ctx, run.Spec.Command.PriceProbe, env, opts.AgentUser, log)
+	defer prices.stop()
+
 	talk := &conversation{
 		run:        run,
 		harness:    harness,
@@ -622,6 +625,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		},
 		lost:    space.TakeLostBackground(),
 		servers: keptFor(ctx, run, opts.Servers),
+		prices:  prices,
 		log:     log,
 	}
 	journal.record(ctx, protocol.HarnessEvent(protocol.EventHarnessConnected, protocol.HarnessConnected{

@@ -13,6 +13,7 @@ export const CALIBRATION_WAIT_REASONS = [
   'no-default-image',
   'harness-unavailable',
   'platform-pool-not-allowed',
+  'platform-pool-disabled',
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
   'usage-limit',

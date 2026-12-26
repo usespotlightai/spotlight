@@ -1,3 +1,4 @@
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import {
   DomainError,
@@ -15,6 +16,10 @@ class Refused extends DomainError {
   }
 }
 
+class Busy extends ApplicationError {
+  readonly kind = 'unavailable' as const;
+}
+
 describe('failedReactionOf', () => {
   it.each<[string, unknown, boolean]>([
     [
@@ -28,6 +33,7 @@ describe('failedReactionOf', () => {
       false,
     ],
     ['a change made at the same time', new Refused('conflict', 'later'), true],
+    ['a service that is busy', new Busy('ask again'), true],
     ['a word that names no task', new Refused('invalid', 'no task'), false],
     ['a word it may not act on', new Refused('not-allowed', 'no'), false],
     ['a word about nothing it knows', new Refused('not-found', 'gone'), false],

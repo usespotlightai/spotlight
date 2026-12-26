@@ -1,10 +1,9 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,

@@ -13,6 +13,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunnerReadiness } from '@runners/application/services/runner-readiness.service';
 import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
 import { DrizzleRunnerPoolRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-pool.repository';
+import { DrizzleRunnerTrustRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-trust.repository';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -246,6 +247,9 @@ describe('whether a workspace is ready to run', () => {
       new DrizzleRunnerHostRepository(new DrizzleContext(db), {
         dispatch: async () => {},
       }),
+      new DrizzleRunnerTrustRepository(new DrizzleContext(db), {
+        dispatch: async () => {},
+      }),
       {
         now: () => NOW,
         sleep: async () => {},
@@ -253,6 +257,7 @@ describe('whether a workspace is ready to run', () => {
       {
         platformEgressSet: true,
         platformPoolSet: platformPool,
+        platformPoolStartsDisabled: false,
       },
     );
 

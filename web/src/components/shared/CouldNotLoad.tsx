@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type CouldNotLoadProps = {
@@ -22,7 +23,7 @@ export function CouldNotLoad({
       className={cn('flex flex-col items-center gap-2', className)}
     >
       <p className="text-muted-foreground text-sm">
-        {what} could not be loaded.
+        {t('shared.couldNotLoad.loadError', { what })}
       </p>
 
       <Button
@@ -31,12 +32,12 @@ export function CouldNotLoad({
         onClick={onRetry}
         disabled={retrying}
       >
-        Try again
+        {t('common.action.tryAgain')}
       </Button>
 
       {onStartOver && (
         <Button type="button" variant="ghost" size="sm" onClick={onStartOver}>
-          Clear saved data and reload
+          {t('shared.couldNotLoad.clearAndReload')}
         </Button>
       )}
     </div>

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { usePatternTaskDraft } from '@/hooks/api/useMaintenance';
+import { t } from '@/lib/i18n';
 import type { PatternTaskEdit } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
@@ -33,7 +34,7 @@ function DraftBody({
     return (
       <div
         role="status"
-        aria-label="Loading the task"
+        aria-label={t('maintenance.filePatternDialog.loading')}
         className="flex flex-col gap-3"
       >
         <SkeletonLine className="w-40 text-sm leading-9" />
@@ -46,7 +47,7 @@ function DraftBody({
   if (failed(draft) || !draft.data) {
     return (
       <CouldNotLoad
-        what="The task"
+        what={t('maintenance.filePatternDialog.loadErrorSubject')}
         retrying={draft.isFetching}
         onRetry={() => void draft.refetch()}
       />
@@ -76,10 +77,9 @@ export function FilePatternDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>File a task</DialogTitle>
+          <DialogTitle>{t('maintenance.filePatternDialog.title')}</DialogTitle>
           <DialogDescription>
-            Read the task before you file it. You can change its station, its
-            title and its description.
+            {t('maintenance.filePatternDialog.description')}
           </DialogDescription>
         </DialogHeader>
 

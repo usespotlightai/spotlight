@@ -23,8 +23,16 @@ type fakeForwards struct {
 	server  *httptest.Server
 	grants  atomic.Int32
 	refuse  atomic.Int32
+	answer  atomic.Pointer[refusal]
+	closing atomic.Pointer[websocket.CloseError]
+	aborts  atomic.Bool
 	granted chan protocol.ServerForwardRequest
 	dialed  chan *http.Request
+}
+
+type refusal struct {
+	status int
+	text   string
 }
 
 func newFakeForwards(t *testing.T) *fakeForwards {
@@ -55,6 +63,13 @@ func newFakeForwards(t *testing.T) *fakeForwards {
 				http.Error(w, "lease expired", http.StatusNotFound)
 				return
 			}
+			if fake.aborts.Load() {
+				panic(http.ErrAbortHandler)
+			}
+			if refused := fake.answer.Load(); refused != nil {
+				http.Error(w, refused.text, refused.status)
+				return
+			}
 			conn, err := websocket.Accept(w, r, nil)
 			if err != nil {
 				return
@@ -63,6 +78,10 @@ func newFakeForwards(t *testing.T) *fakeForwards {
 			for {
 				kind, message, err := conn.Read(r.Context())
 				if err != nil {
+					return
+				}
+				if closing := fake.closing.Load(); closing != nil {
+					_ = conn.Close(closing.Code, closing.Reason)
 					return
 				}
 				_ = conn.Write(r.Context(), kind, []byte(strings.ToUpper(string(message))))
@@ -183,6 +202,157 @@ func TestForwardGrantsAgainWhenTheLeaseExpired(t *testing.T) {
 	<-fake.dialed
 	if retried := <-fake.dialed; retried.URL.Query().Get("holder") != "holder_2" {
 		t.Errorf("retried with %s", retried.URL)
+	}
+}
+
+func endedTrip(t *testing.T, fake *fakeForwards, port string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.WriteString(conn, "hello\n")
+	if got, err := io.ReadAll(conn); len(got) != 0 || isTimeout(err) {
+		t.Fatalf("received %q, %v", got, err)
+	}
+	<-fake.dialed
+}
+
+func isTimeout(err error) bool {
+	timeout, ok := err.(net.Error)
+	return ok && timeout.Timeout()
+}
+
+func saysSoon(t *testing.T, run *proxyRun, text string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(run.errs.String(), text) {
+		if time.Now().After(deadline) {
+			t.Fatalf("said %q, want %q", run.errs.String(), text)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestForwardSaysOnceWhyItsConnectionsEnd(t *testing.T) {
+	const noAccess = "Sorry, you do not have access to this sandbox now\n"
+	const unchecked = "Sorry, Spotlight could not check your access. Please try again\n"
+	const signedOut = "ended. Sign in again, and then start the forward again. Run: "
+
+	for name, each := range map[string]struct {
+		closing websocket.CloseError
+		answer  refusal
+		want    string
+	}{
+		"signed out": {
+			websocket.CloseError{Code: protocol.EditorSignedOut, Reason: "Your session ended."},
+			refusal{http.StatusUnauthorized, "Your session is missing or expired."},
+			signedOut,
+		},
+		"no access": {
+			websocket.CloseError{Code: protocol.EditorAccessRefused, Reason: "You do not have access to this sandbox now."},
+			refusal{http.StatusForbidden, "You do not have access to this sandbox now."},
+			noAccess,
+		},
+		"unchecked": {
+			websocket.CloseError{Code: protocol.EditorAccessUnchecked, Reason: "Sorry, Spotlight could not check your access. Please try again."},
+			refusal{http.StatusServiceUnavailable, "Sorry, Spotlight could not check your access. Please try again."},
+			unchecked,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeForwards(t)
+			run, _, _ := forwarding(t, fake, "--local-port", freePort(t), "task_1", "5173")
+			local := localPortIn(t, run)
+
+			fake.closing.Store(&each.closing)
+			endedTrip(t, fake, local)
+			saysSoon(t, run, each.want)
+			fake.answer.Store(&each.answer)
+			endedTrip(t, fake, local)
+			endedTrip(t, fake, local)
+			if got := run.errs.String(); strings.Count(got, "\n") != 1 {
+				t.Errorf("said %q", got)
+			}
+
+			fake.answer.Store(nil)
+			fake.closing.Store(nil)
+			if got := roundTrip(t, local, "back"); got != "BACK" {
+				t.Errorf("received %q", got)
+			}
+			<-fake.dialed
+			fake.answer.Store(&each.answer)
+			endedTrip(t, fake, local)
+			if got := run.errs.String(); strings.Count(got, each.want) != 2 {
+				t.Errorf("said %q", got)
+			}
+		})
+	}
+}
+
+func TestForwardSaysOnceWhyConnectionsThatOpenedFail(t *testing.T) {
+	const offline = "Sorry, the host of the sandbox is not connected to Spotlight. Please try again\n"
+
+	fake := newFakeForwards(t)
+	run, _, _ := forwarding(t, fake, "--local-port", freePort(t), "task_1", "5173")
+	local := localPortIn(t, run)
+
+	fake.closing.Store(&websocket.CloseError{Code: protocol.EditorHostOffline, Reason: "The host of the sandbox is not connected."})
+	for range 5 {
+		endedTrip(t, fake, local)
+	}
+	if got := run.errs.String(); got != offline {
+		t.Errorf("said %q", got)
+	}
+
+	fake.closing.Store(nil)
+	if got := roundTrip(t, local, "back"); got != "BACK" {
+		t.Errorf("received %q", got)
+	}
+	<-fake.dialed
+	fake.closing.Store(&websocket.CloseError{Code: protocol.EditorHostOffline})
+	endedTrip(t, fake, local)
+	if got := run.errs.String(); got != offline+offline {
+		t.Errorf("said %q", got)
+	}
+}
+
+func TestForwardNamesNoSandboxOrLeaseWhenTheSocketFails(t *testing.T) {
+	fake := newFakeForwards(t)
+	run, _, _ := forwarding(t, fake, "--local-port", freePort(t), "task_1", "5173")
+	local := localPortIn(t, run)
+
+	fake.aborts.Store(true)
+	endedTrip(t, fake, local)
+
+	got := run.errs.String()
+	if !strings.Contains(got, "Spotlight at "+fake.server.URL+" cannot be reached: ") {
+		t.Errorf("said %q", got)
+	}
+	for _, id := range []string{"sandbox_1", "holder_1", "?"} {
+		if strings.Contains(got, id) {
+			t.Errorf("said %q, with %q in it", got, id)
+		}
+	}
+}
+
+func TestForwardSaysNothingWhenTheServerClosesAConnection(t *testing.T) {
+	fake := newFakeForwards(t)
+	run, _, _ := forwarding(t, fake, "--local-port", freePort(t), "task_1", "5173")
+	local := localPortIn(t, run)
+
+	for _, code := range []websocket.StatusCode{websocket.StatusNormalClosure, websocket.StatusGoingAway} {
+		fake.closing.Store(&websocket.CloseError{Code: code})
+		endedTrip(t, fake, local)
+	}
+	fake.closing.Store(nil)
+	if got := roundTrip(t, local, "open"); got != "OPEN" {
+		t.Errorf("received %q", got)
+	}
+	if got := run.errs.String(); got != "" {
+		t.Errorf("said %q", got)
 	}
 }
 

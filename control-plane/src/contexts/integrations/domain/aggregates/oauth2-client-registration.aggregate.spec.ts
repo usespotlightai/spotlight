@@ -75,6 +75,11 @@ describe('OAuth2ClientRegistration', () => {
     expect(registered().servedBy(SERVER)).toBe(true);
   });
 
+  it('served only the token address of the server it was registered with', () => {
+    expect(registered().servedAt('https://mcp.example/token')).toBe(true);
+    expect(registered().servedAt('https://other.example/token')).toBe(false);
+  });
+
   it('does not fit once its secret expired', () => {
     expect(
       registered(new Date('2026-10-05T09:59:59.000Z')).fits(WANTED, NOW),

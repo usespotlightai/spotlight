@@ -7,6 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const LOOKS = {
@@ -56,7 +57,11 @@ export function FilterMenu({
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={filled ? `${label}, ${applied} applied` : label}
+        aria-label={
+          filled
+            ? t('shared.filterMenu.appliedLabel', { label, applied })
+            : label
+        }
         render={
           <Button
             variant="outline"
@@ -88,7 +93,7 @@ export function FilterMenu({
               className="text-muted-foreground"
               onClick={onClear}
             >
-              Clear filters
+              {t('shared.filterMenu.clearFilters')}
             </Button>
           </div>
         )}

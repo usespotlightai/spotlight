@@ -43,6 +43,7 @@ export interface AwaitingRun {
   readonly tags: RunTags;
   readonly placement: RunnerPlacement;
   readonly harness: HarnessId;
+  readonly usesSecrets: boolean;
   readonly injectsSecrets: boolean;
   readonly exclusive: boolean;
   readonly requester: RunRequester;

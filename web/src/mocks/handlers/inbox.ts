@@ -11,6 +11,7 @@ import type {
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
+import { attachmentsOf } from '@/mocks/handlers/work';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf, wholeList } from '@/mocks/paging';
 import { taskOfRun, teamOfTask, world } from '@/mocks/world';
@@ -139,7 +140,7 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     stationPosition: item.stationPosition,
     runId: null,
     body: reply.body,
-    attachments: [],
+    attachments: attachmentsOf(reply.attachments),
     at: now(),
     author: SAM,
     coAuthors: [],

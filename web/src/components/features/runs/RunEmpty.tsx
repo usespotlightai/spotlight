@@ -1,4 +1,5 @@
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { idleNoteOf, type TeamRun } from '@/lib/run';
 import { taskPath } from '@/lib/task';
@@ -16,7 +17,7 @@ export function RunEmpty({ slug, teamId, run }: RunEmptyProps) {
 
       {nonEmpty(run.taskId) && (
         <ButtonLink to={taskPath(slug, teamId, run.taskId)} variant="outline">
-          Open the task
+          {t('runs.runEmpty.openTask')}
         </ButtonLink>
       )}
     </div>

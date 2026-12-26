@@ -22,6 +22,7 @@ import { useListKeys } from '@/hooks/useListKeys';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { useTimedFlag } from '@/hooks/useTimedFlag';
 import { tabLinksOutside } from '@/lib/app-tabs';
+import { t } from '@/lib/i18n';
 import { entryKey, inboxPath, resolvedCountOf } from '@/lib/inbox';
 import { DISCLOSURE_MS } from '@/lib/motion';
 import { nonEmpty } from '@/lib/non-empty';
@@ -40,7 +41,7 @@ const LIST_PANE = {
   min: 240,
   max: 520,
   initial: 340,
-  label: 'Resize the inbox list',
+  label: t('pages.inbox.resizeList'),
   property: '--inbox-list-width',
 };
 
@@ -103,7 +104,9 @@ export function Inbox() {
   const done = entries.filter((each) => each.section === RESOLVED);
 
   return (
-    <TrailContext value={[{ label: 'Inbox', to: inboxPath(slug) }]}>
+    <TrailContext
+      value={[{ label: t('pages.inbox.title'), to: inboxPath(slug) }]}
+    >
       <FileDropZone className="flex min-h-0 flex-1 flex-col rounded-lg">
         <div
           {...tabLinksOutside(inboxPath(slug))}
@@ -120,9 +123,11 @@ export function Inbox() {
             )}
           >
             <PageHeader
-              title={<Breadcrumbs segments={[{ label: 'Inbox' }]} />}
+              title={
+                <Breadcrumbs segments={[{ label: t('pages.inbox.title') }]} />
+              }
               heading={Boolean(listing)}
-              trailLabel="Inbox list"
+              trailLabel={t('pages.inbox.listLabel')}
             />
 
             <DndContext sensors={drag.sensors} {...drag.handlers}>
@@ -144,7 +149,7 @@ export function Inbox() {
                     <InboxDropZone id={OPEN_DROP}>
                       <InboxSection
                         slug={slug}
-                        label="Open"
+                        label={t('pages.inbox.open')}
                         entries={waiting}
                         {...section(OPEN)}
                       />
@@ -155,7 +160,7 @@ export function Inbox() {
                     <div className="mt-auto pt-4">
                       <InboxSection
                         slug={slug}
-                        label="Running"
+                        label={t('pages.inbox.running')}
                         entries={working}
                         {...section(RUNNING)}
                       />
@@ -163,7 +168,7 @@ export function Inbox() {
                       {following.length > 0 && (
                         <InboxSection
                           slug={slug}
-                          label="Following"
+                          label={t('pages.inbox.following')}
                           entries={following}
                           {...section(FOLLOWING)}
                         />
@@ -172,14 +177,14 @@ export function Inbox() {
                       <InboxDropZone id={RESOLVED_DROP}>
                         <InboxSection
                           slug={slug}
-                          label="Resolved"
+                          label={t('pages.inbox.resolved')}
                           entries={done}
                           count={resolvedCount(resolvedInbox, done.length)}
                           {...section(RESOLVED)}
                           after={
                             <ShowMore
                               list={resolvedInbox}
-                              what="Resolved items"
+                              what={t('pages.inbox.resolvedItems')}
                               skeleton={<InboxRowSkeleton />}
                             />
                           }
@@ -207,7 +212,7 @@ export function Inbox() {
               showsOutlet ? 'flex' : 'hidden',
             )}
           >
-            <PageOutlet what="The message" centered />
+            <PageOutlet what={t('pages.inbox.itemLoadErrorSubject')} centered />
           </div>
         </div>
       </FileDropZone>

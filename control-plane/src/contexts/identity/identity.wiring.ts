@@ -307,6 +307,10 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import { WORKLOAD_TOKENS } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -472,12 +476,18 @@ const services: Provider[] = [
   },
   {
     provide: IssuedTokens,
-    inject: [DrizzleWorkspaceTokenRepository, CLOCK, TRANSACTION],
+    inject: [
+      DrizzleWorkspaceTokenRepository,
+      CLOCK,
+      TRANSACTION,
+      ENTRIES_APART,
+    ],
     useFactory: (
       tokens: DrizzleWorkspaceTokenRepository,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new IssuedTokens(tokens, clock, transaction),
+      apart: EntriesApartOf,
+    ) => new IssuedTokens(tokens, clock, transaction, apart),
   },
   {
     provide: ExpiredTokensWorker,
@@ -706,6 +716,7 @@ const handlers: Provider[] = [
       TOKEN_ISSUER,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
   ),
   ...bindQueryHandler(
@@ -767,6 +778,7 @@ const handlers: Provider[] = [
     DrizzleWorkspaceRepository,
     TOKEN_ISSUER,
     CLOCK,
+    TRANSACTION,
   ]),
   ...bindQueryHandler(ListUserEmailsQuery, ListUserEmailsHandler, [
     USER_EMAIL_READER,

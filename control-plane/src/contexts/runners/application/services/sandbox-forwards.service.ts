@@ -110,6 +110,22 @@ export class SandboxForwards
     );
   }
 
+  reattach(ticket: ForwardTicket): Promise<AttachedSandbox | null> {
+    return this.attached.holdAttached(
+      ticket.sandboxId,
+      forwardOf(ticket),
+      this.clock.now(),
+    );
+  }
+
+  release(ticket: ForwardTicket): Promise<void> {
+    return this.attached.releaseAttached(
+      ticket.sandboxId,
+      forwardOf(ticket),
+      this.clock.now(),
+    );
+  }
+
   async stream(ticket: ForwardTicket): Promise<Duplex | null> {
     const hostId = await this.attached.readyOn(ticket.sandboxId);
 

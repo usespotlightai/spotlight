@@ -1,6 +1,10 @@
 import { DeleteIntegrationCommand } from '@integrations/application/commands/delete-integration.command';
 import { DeleteIntegrationHandler } from '@integrations/application/commands/handlers/delete-integration.handler';
+import type { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
+import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
+import { ConnectionsStillChangingError } from '@integrations/domain/exceptions/connections-still-changing.error';
 import { IntegrationDefinitionVersionConflictError } from '@integrations/domain/exceptions/integration-definition-version-conflict.error';
+import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { ToolUses } from '@integrations/domain/value-objects/tool-uses.vo';
 import {
@@ -11,8 +15,10 @@ import {
   transaction,
 } from '@integrations/integrations.resources.fake-spec';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
-import { describe, expect, it } from 'vitest';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { describe, expect, it, vi } from 'vitest';
 
 const deleting = (
   over: {
@@ -21,11 +27,17 @@ const deleting = (
   } & Parameters<typeof definitions>[0] = {},
 ) => {
   const repository = definitions({ stored: storedAt(3), ...over });
+  const settleBeforeChangeOf = vi.fn(
+    async (_team: TeamId, _integration: IntegrationKey) => {
+      expect(repository.save).not.toHaveBeenCalled();
+    },
+  );
   const handler = new DeleteIntegrationHandler(
     access(over.isAdmin),
     repository,
     enabledTools(over.enabled),
     transaction,
+    partial<AgreedDestinations>({ settleBeforeChangeOf }),
   );
 
   return {
@@ -38,10 +50,76 @@ const deleting = (
         ),
       ),
     repository,
+    settleBeforeChangeOf,
   };
 };
 
 describe('DeleteIntegrationHandler', () => {
+  it('settles where the connections of the integration may send their tokens before it deletes the integration', async () => {
+    const { remove, repository, settleBeforeChangeOf } = deleting();
+
+    await remove();
+
+    expect(settleBeforeChangeOf).toHaveBeenCalledExactlyOnceWith(
+      storedAt(3).teamId,
+      storedAt(3).integration,
+    );
+    expect(repository.save).toHaveBeenCalledOnce();
+  });
+
+  it('settles the connections before it waits for the lines and hooks of the team, and deletes the integration while they wait', async () => {
+    const steps: string[] = [];
+    const noting = <T>(step: string, answer: T) =>
+      vi.fn(async () => {
+        steps.push(step);
+        return answer;
+      });
+    const repository = definitions({ stored: storedAt(3) });
+    repository.save.mockImplementation(noting('saves', undefined));
+
+    await new DeleteIntegrationHandler(
+      access(),
+      repository,
+      partial<EnabledTools>({
+        lock: noting('locks', undefined),
+        onTeam: noting('reads the uses', ToolUses.none()),
+      }),
+      {
+        inTransaction: async (work) => {
+          steps.push('begins');
+          const done = await work();
+          steps.push('commits');
+          return done;
+        },
+      },
+      partial<AgreedDestinations>({
+        settleBeforeChangeOf: noting('settles', undefined),
+      }),
+    ).execute(
+      new DeleteIntegrationCommand('integration_1', actorFor('user_1'), 3),
+    );
+
+    expect(steps).toEqual([
+      'settles',
+      'begins',
+      'locks',
+      'reads the uses',
+      'saves',
+      'commits',
+    ]);
+  });
+
+  it('changes nothing where a connection of the integration cannot be settled', async () => {
+    const { remove, repository, settleBeforeChangeOf } = deleting();
+    settleBeforeChangeOf.mockRejectedValueOnce(
+      new ConnectionsStillChangingError('linear'),
+    );
+
+    await expect(remove()).rejects.toMatchObject({ kind: 'conflict' });
+
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
   it('deletes the requested version', async () => {
     const { remove, repository } = deleting();
 

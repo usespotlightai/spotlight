@@ -10,6 +10,7 @@ import { useChatDraft } from '@/hooks/useChatDraft';
 import type { SharedTrace, TargetStation } from '@/lib/chat';
 import { prefillSignature, validSettings } from '@/lib/chat-draft';
 import { stationReference, traceReference } from '@/lib/chat-input';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type NewChatComposerProps = {
@@ -74,8 +75,8 @@ export function NewChatComposer({
   return (
     <ChatInput
       slug={slug}
-      label="Plan with the agent"
-      placeholder="What do you want to plan?"
+      label={t('agent.newChatComposer.label')}
+      placeholder={t('agent.newChatComposer.placeholder')}
       pending={start.isPending}
       locked={harness ? null : heldBecause(harnesses, harnessesFailed)}
       draft={draft}
@@ -96,7 +97,7 @@ export function NewChatComposer({
           slug={slug}
           value={repositories}
           onChange={chooseRepositories}
-          none="Choose repositories"
+          none={t('agent.newChatComposer.chooseRepositories')}
           className="h-6 w-auto pointer-coarse:h-9"
         />
       }
@@ -128,10 +129,10 @@ const heldBecause = (
   failed: boolean,
 ): string => {
   if (failed) {
-    return 'The agents could not be loaded. Reload the page to try again.';
+    return t('agent.newChatComposer.agentsLoadError');
   }
 
   return harnesses
-    ? 'No agent is set up for this workspace yet.'
-    : 'Loading the agents…';
+    ? t('agent.newChatComposer.noAgent')
+    : t('agent.newChatComposer.agentsLoading');
 };

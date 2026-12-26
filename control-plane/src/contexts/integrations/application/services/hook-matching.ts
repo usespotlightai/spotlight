@@ -1,21 +1,22 @@
 import type {
+  HookCondition,
   HookEventInstance,
   HookRuntimePort,
   ListeningHook,
 } from '@integrations/application/ports/hook-runtime.port';
 
-export const hookMatches = (
+export const hookMatching = (
   runtime: HookRuntimePort,
   hook: ListeningHook,
   instance: HookEventInstance,
-): boolean =>
-  (hook.written?.matches(
+): HookCondition =>
+  hook.written?.matches(
     {
       line: instance.task.line,
       stationKey: instance.task.stationKey,
       repositories: instance.task.repositories,
     },
     instance.event,
-  ) ??
-    false) &&
-  runtime.whenHolds(hook, instance);
+  )
+    ? runtime.condition(hook, instance)
+    : 'does-not-hold';

@@ -9,8 +9,12 @@ import { PipelineFlowTable } from '@/components/features/insights/shipping/Pipel
 import { Segmented } from '@/components/shared/Segmented';
 import { Button } from '@/components/ui/button';
 import { useElementWidth } from '@/hooks/useElementWidth';
+import { t } from '@/lib/i18n';
 import { formatCount, formatDurationOrNone } from '@/lib/insights';
-import { formatType, type PullRequestType } from '@/lib/insights-pull-requests';
+import {
+  type PullRequestType,
+  pullRequestTypeName,
+} from '@/lib/insights-pull-requests';
 import {
   DEFAULT_PERCENTILE,
   FLOW_LAYOUTS,
@@ -37,14 +41,26 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
   const merged = focus
     ? (flow.types.find((each) => each.type === focus)?.merged ?? 0)
     : flow.merged;
-  const which = focus ? `${formatType(focus).toLowerCase()} ` : '';
+  const type = focus && pullRequestTypeName(focus);
+  const times = {
+    count: merged,
+    merged: formatCount(merged),
+    percentile,
+    stages: stages
+      .map((stage) => `${stage.label} ${formatDurationOrNone(stage.ms)}`)
+      .join(', '),
+  };
+  const timesSaid =
+    type === null
+      ? t('insights.pipelineFlow.stageTimes', times)
+      : t('insights.pipelineFlow.stageTimesOfType', { ...times, type });
   const frame = useRef<HTMLDivElement>(null);
   const width = useElementWidth(frame);
   const narrow = width > 0 && width < NARROW;
   const pickers = (
     <>
       <Segmented
-        label="Show coding as"
+        label={t('insights.pipelineFlow.codingViewLabel')}
         segments={FLOW_LAYOUTS}
         value={layout}
         onChange={setLayout}
@@ -59,7 +75,7 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
         <InsightsCard
           flat
           tableOnly
-          title="Flow through the pipeline"
+          title={t('insights.pipelineFlow.title')}
           description={PIPELINE_NOTE}
           actions={<div className="flex items-center gap-1.5">{pickers}</div>}
         >
@@ -73,13 +89,22 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
     <div ref={frame}>
       <InsightsCard
         flat
-        title="Flow through the pipeline"
+        title={t('insights.pipelineFlow.title')}
         description={PIPELINE_NOTE}
         table={<PipelineFlowTable stages={stages} />}
         actions={
           <div className="flex items-center gap-1.5">
             <span className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums @xl/pane:inline">
-              {formatCount(merged)} Spotlight {which}PRs merged
+              {type === null
+                ? t('insights.pipelineFlow.spotlightMerged', {
+                    count: merged,
+                    merged: formatCount(merged),
+                  })
+                : t('insights.pipelineFlow.spotlightMergedOfType', {
+                    count: merged,
+                    merged: formatCount(merged),
+                    type,
+                  })}
             </span>
             {pickers}
             <Button
@@ -90,7 +115,9 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
               onClick={() => setPlaying((was) => !was)}
             >
               {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-              {playing ? 'Pause' : 'Play'}
+              {playing
+                ? t('insights.pipelineFlow.pause')
+                : t('insights.pipelineFlow.play')}
             </Button>
           </div>
         }
@@ -100,11 +127,11 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
           shares={flow.types}
           focus={focus}
           playing={playing}
-          label={`${formatCount(merged)} merged ${which}pull requests by Spotlight at ${percentile}: ${stages
-            .map((stage) => `${stage.label} ${formatDurationOrNone(stage.ms)}`)
-            .join(
-              ', ',
-            )}.${worst ? ` The slowest stage is ${worst.label}.` : ''}`}
+          label={
+            worst === undefined
+              ? timesSaid
+              : `${timesSaid} ${t('insights.pipelineFlow.slowestStage', { stage: worst.label })}`
+          }
         />
         <PipelineFlowLegend
           shares={flow.types}

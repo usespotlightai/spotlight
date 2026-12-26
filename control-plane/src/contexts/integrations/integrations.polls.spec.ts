@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
+
 import type {
   TeamDirectoryPort,
   TeamProfile,
 } from '@identity/application/ports/team-directory.port';
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
 import type {
   DefinedIntegrationsPort,
   TeamDefinedIntegrations,
@@ -54,10 +57,18 @@ import {
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -117,8 +128,8 @@ const READS_A_SECRET = `    auth:
       secrets: [secret.LINEAR_TOKEN]
 `;
 
-const config = (file: string): TeamDefinedIntegrations => ({
-  teamId: TEAM,
+const config = (file: string, teamId = TEAM): TeamDefinedIntegrations => ({
+  teamId,
   integrations: [defined(file)],
 });
 
@@ -147,10 +158,13 @@ const polling = (
   injection: SecretInjectionPort = injecting().injection,
   lookups: LookupCallsPort = noLookups,
   now: () => Date = () => NOW,
+  teams: readonly TeamId[] = [TEAM],
+  apart = entriesApart(now).apart,
+  warn: LoggerPort['warn'] = vi.fn(),
 ) =>
   new ProcessDuePolls(
     partial<DefinedIntegrationsPort>({
-      everywhere: async () => [config(file)],
+      everywhere: async () => teams.map((each) => config(file, each)),
     }),
     runtimeWith({ run }),
     partial<TeamDirectoryPort>({
@@ -167,7 +181,8 @@ const polling = (
     new WorkDeliveryReactions({ react }),
     lookups,
     partial<ClockPort>({ now }),
-    { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    apart,
   );
 
 const working = (
@@ -243,6 +258,75 @@ describe('ProcessDuePolls', () => {
     });
   });
 
+  it('reads in the next polls what it had no time for, and moves its cursor after that', async () => {
+    const cursors = new FakePollCursors();
+    const issues = [
+      ...Array.from({ length: 50 }, (_, at) => ({
+        id: `ENG-${at}`,
+        done: LONG_LINE,
+      })),
+      { id: 'ENG-LAST', done: 'done' },
+    ];
+    const raised: string[] = [];
+    let at = NOW;
+    const polls = polling(
+      cursors,
+      async () => ({ ...REPLY, response: { issues, lastId: 'ENG-LAST' } }),
+      async (_workspace, _team, happenings) => {
+        raised.push(
+          ...happenings.flatMap((each) =>
+            each.correlationKeys.marks.map((mark) => mark.value),
+          ),
+        );
+
+        return { kind: 'reacted' };
+      },
+      poll().replace('item.done', `item.done.matches("${LINE_OF_WORDS}")`),
+      undefined,
+      undefined,
+      () => at,
+    );
+
+    await polls.processDue();
+
+    const first = cursors.stateOf(TEAM, 'linear');
+    expect(first).toMatchObject({ cursor: null });
+    // Those that were stopped on their own are not read again.
+    expect(first?.handled.length).toBeGreaterThan(0);
+
+    for (
+      let nth = 1;
+      nth < 60 && cursors.stateOf(TEAM, 'linear')?.cursor === null;
+      nth += 1
+    ) {
+      at = new Date(NOW.getTime() + nth * 61_000);
+      await polls.processDue();
+    }
+
+    expect(raised).toEqual(['ENG-LAST']);
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({
+      cursor: 'ENG-LAST',
+      handled: [],
+    });
+  }, 60_000);
+
+  it('knows an item by the same key as before', async () => {
+    const { polls, react } = working({
+      cursor: 'ENG-0',
+      handled: [
+        createHash('sha256')
+          .update('["linear.issue.completed#0",{"done":true,"id":"ENG-1"},0]')
+          .digest('hex')
+          .slice(0, 32),
+      ],
+      polledAt: null,
+    });
+
+    await polls.processDue();
+
+    expect(react.mock.calls[0]?.[2]).toEqual([]);
+  });
+
   it('does not poll one that is not yet due', async () => {
     const { polls, run } = working({
       cursor: 'ENG-0',
@@ -284,6 +368,31 @@ describe('ProcessDuePolls', () => {
         response: null,
         capture: {},
       }),
+      react,
+    ).processDue();
+
+    expect(react).not.toHaveBeenCalled();
+    expect(cursors.stateOf(TEAM, 'linear')).toEqual({
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: NOW,
+    });
+  });
+
+  it('keeps its cursor and does not react while nobody allowed the team account for its host', async () => {
+    const react = vi.fn(async () => ({ kind: 'reacted' }) as const);
+    const cursors = new FakePollCursors();
+    cursors.setState(TEAM, 'linear', {
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
+
+    await polling(
+      cursors,
+      async () => {
+        throw new TokenHostNotAgreedError('Linear', 'files.example.com', false);
+      },
       react,
     ).processDue();
 
@@ -834,5 +943,209 @@ describe('a polled event over items CEL writes', () => {
       handled: [],
       polledAt: NOW,
     });
+  });
+
+  it('keeps its cursor where the expression of the cursor had no answer, and raises nothing twice', async () => {
+    const cursors = new FakePollCursors();
+    const raised: number[] = [];
+    const keys: (string | null)[] = [];
+    let at = NOW;
+    cursors.setState(TEAM, 'linear', {
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
+
+    const polls = polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: {
+          issues: [{ id: 'ENG-1', done: true }],
+          lastId: LONG_LINE,
+        },
+      }),
+      async (_workspace, _team, happenings, receivedAs) => {
+        raised.push(happenings.length);
+        keys.push(receivedAs);
+
+        return { kind: 'reacted' };
+      },
+      poll().replace(
+        'body.lastId',
+        `body.lastId.matches("${LINE_OF_WORDS}") ? "one" : "other"`,
+      ),
+      undefined,
+      undefined,
+      () => at,
+    );
+
+    await polls.processDue();
+    at = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({ cursor: 'ENG-0' });
+    expect(raised).toEqual([1, 0]);
+    expect(keys[0]).toBe('poll:linear:team_1:ENG-0');
+  });
+});
+
+describe('what a poll logs of the events it did not read', () => {
+  const REPEATED = Array.from({ length: 39 }, () => 'body.issues').join(' + ');
+  const reading = (forEach: string, happening: string) => `
+    - forEach: '\${{ ${forEach} }}'
+      when: '\${{ item.done }}'
+      raise:
+        happening: linear.issue.${happening}
+        label: Done
+        summary: Done.
+        marks:
+          - kind: linear.issue
+            value: '\${{ item.id }}'
+`;
+  const EVENTS = [reading('body.due', 'due')];
+  const loggedFor = async (events: readonly string[], text: string) => {
+    const warn = vi.fn<LoggerPort['warn']>();
+    const cursors = new FakePollCursors();
+    const react = reacting();
+    await polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: {
+          issues: Array.from({ length: 512 }, (_, at) => ({
+            id: `ENG-${at}`,
+            done: false,
+            text,
+          })),
+          due: [{ id: 'DUE-1', done: true }],
+          lastId: 'NEXT',
+        },
+      }),
+      react,
+      `${poll().split('  events:\n')[0]}  events:${events.join('')}`,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      warn,
+    ).processDue();
+
+    return {
+      raised: markValues(react, 0),
+      logged: warn.mock.calls.filter(([context]) => 'event' in Object(context)),
+    };
+  };
+
+  it('names each event whose list had no answer, with its integration', async () => {
+    const { raised, logged } = await loggedFor(
+      [reading(REPEATED, 'first'), reading(REPEATED, 'second'), ...EVENTS],
+      'word '.repeat(12_000),
+    );
+
+    expect(raised).toEqual(['DUE-1']);
+    expect(logged).toEqual(
+      ['first', 'second'].map((each, at) => [
+        {
+          team: 'team_1',
+          integration: 'linear',
+          event: `linear.issue.${each}#0`,
+          location: `poll.events[${at}].forEach`,
+          reason: 'answers with more than 70,000,000 characters',
+        },
+        'A poll gave up on an event, so what it would have raised is missing',
+      ]),
+    );
+  });
+
+  it('names nothing where all was read', async () => {
+    const { raised, logged } = await loggedFor(EVENTS, '');
+
+    expect(raised).toEqual(['DUE-1']);
+    expect(logged).toEqual([]);
+  });
+});
+
+describe('polls of several teams', () => {
+  const OTHER = TeamId.of('team_2');
+
+  const pollingBoth = (
+    cursors: FakePollCursors,
+    run: Parameters<typeof polling>[1],
+    react: Parameters<typeof polling>[2],
+    apart = entriesApart(() => NOW).apart,
+  ) =>
+    polling(
+      cursors,
+      run,
+      react,
+      poll(),
+      injecting().injection,
+      noLookups,
+      () => NOW,
+      [TEAM, OTHER],
+      apart,
+    );
+
+  it('polls for the other teams when the cursor of one cannot be read', async () => {
+    const { run, react, cursors } = working();
+    const { apart, logged } = entriesApart(() => NOW);
+    const read = cursors.of.bind(cursors);
+    vi.spyOn(cursors, 'of').mockImplementation((teamId, integration) =>
+      teamId.equals(TEAM)
+        ? Promise.reject(new Error('unreadable'))
+        : read(teamId, integration),
+    );
+    const polls = pollingBoth(cursors, run, react, apart);
+
+    await polls.processDue();
+    await polls.processDue();
+
+    expect(react.mock.calls.map(([, teamId]) => teamId)).toEqual([OTHER]);
+    expect(logged).toMatchObject([{ team: 'team_1', integration: 'linear' }]);
+  });
+
+  it('polls for the other teams while the service of one takes long to answer', async () => {
+    const { react, cursors } = working();
+    let answer = (): void => undefined;
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let calls = 0;
+    const done = pollingBoth(
+      cursors,
+      async () => {
+        calls += 1;
+        if (calls === 1) {
+          await slow;
+        }
+        return REPLY;
+      },
+      react,
+    ).processDue();
+
+    await vi.waitFor(() => {
+      expect(react).toHaveBeenCalledTimes(1);
+    });
+    answer();
+    await done;
+    expect(react).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends the pass, and blames no poll, when the database is gone as a cursor is stored', async () => {
+    const { run, react, cursors } = working();
+    const { apart, logged } = entriesApart(() => NOW);
+    const save = cursors.save.bind(cursors);
+    vi.spyOn(cursors, 'save').mockImplementation((cursor) =>
+      cursor.cursor === null
+        ? save(cursor)
+        : Promise.reject(new FakeOutage('gone')),
+    );
+
+    await expect(
+      pollingBoth(cursors, run, react, apart).processDue(),
+    ).rejects.toBeInstanceOf(FakeOutage);
+    expect(logged).toEqual([]);
   });
 });

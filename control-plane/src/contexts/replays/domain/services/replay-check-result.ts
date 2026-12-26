@@ -91,7 +91,7 @@ export const evaluationOf = (
 ): CheckEvaluation => {
   if (!replay) {
     return {
-      ...(check.wasStopped
+      ...(check.endedEarly
         ? { result: 'undecided', because: 'stopped', failedBecause: null }
         : awaitingBaseline
           ? { result: 'running', because: null, failedBecause: null }

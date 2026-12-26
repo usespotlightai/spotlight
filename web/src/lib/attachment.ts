@@ -1,12 +1,15 @@
 import type { ClipboardEvent, DragEvent } from 'react';
 
 import type { AttachmentResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export type Attachment = AttachmentResponseDto;
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
-export type ImageSource = { readonly blob: Blob } | { readonly url: string };
+export type ImageSource =
+  | { readonly blob: Blob }
+  | { readonly url: string; readonly id: string };
 
 export type PendingAttachment = {
   readonly key: string;
@@ -21,6 +24,8 @@ export type PendingAttachment = {
       readonly id: string;
       readonly uploadedAt?: number;
       readonly restored?: boolean;
+      // The device has the file as well: before its upload, and until it is sent.
+      readonly onDevice?: 'waiting' | 'uploaded';
     }
   | { readonly state: 'failed'; readonly problem: string }
 );
@@ -41,7 +46,23 @@ export const uploadedImage = (
   attachmentId: string,
   image: boolean,
 ): ImageSource | null =>
-  image ? { url: attachmentPath(slug, attachmentId) } : null;
+  image ? { url: attachmentPath(slug, attachmentId), id: attachmentId } : null;
+
+export const filesOf = (
+  attachments: readonly PendingAttachment[],
+): Attachment[] =>
+  attachments.flatMap((each) =>
+    each.state === 'ready'
+      ? [
+          {
+            id: each.id,
+            name: each.name,
+            size: each.size,
+            contentType: each.contentType ?? '',
+          },
+        ]
+      : [],
+  );
 
 export const downloadPath = (slug: string, attachmentId: string): string =>
   `${attachmentPath(slug, attachmentId)}?download=1`;
@@ -57,7 +78,12 @@ const DRAWN = new Set([
 
 export const drawn = (contentType: string): boolean => DRAWN.has(contentType);
 
-const UNITS = ['B', 'KB', 'MB', 'GB'] as const;
+const UNITS: readonly ((size: number) => string)[] = [
+  (size) => t('common.attachment.bytes', { size }),
+  (size) => t('common.attachment.kilobytes', { size }),
+  (size) => t('common.attachment.megabytes', { size }),
+  (size) => t('common.attachment.gigabytes', { size }),
+];
 
 export const sized = (bytes: number): string => {
   let value = bytes;
@@ -71,12 +97,14 @@ export const sized = (bytes: number): string => {
   const shown =
     unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
 
-  return `${shown} ${UNITS[unit]}`;
+  return UNITS[unit]?.(shown) ?? '';
 };
 
 export const sizeProblem = (file: { readonly size: number }): string | null =>
   file.size > MAX_ATTACHMENT_BYTES
-    ? `The file is too large. Maximum size: ${sized(MAX_ATTACHMENT_BYTES)}`
+    ? t('common.attachment.tooLarge', {
+        maxAttachmentBytes: sized(MAX_ATTACHMENT_BYTES),
+      })
     : null;
 
 export const carriesFiles = (carried: DataTransfer | null): boolean =>

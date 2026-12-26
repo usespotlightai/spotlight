@@ -1,0 +1,55 @@
+{
+  "hold": {
+    "heldByYourChat": "Your agent chat opened the pull request of this task {{startedAt}}. The line continues when you hand the task to the line.",
+    "heldByYou": "You put the task on hold {{startedAt}}. The line continues when a person on the team resumes it.",
+    "heldBy": "{{name}} put the task on hold {{startedAt}}. The line continues when a person on the team resumes it.",
+    "heldByChat": "The agent chat of {{name}} opened the pull request of this task {{startedAt}}. The line continues when they hand the task to the line.",
+    "resumed": {
+      "moveOn": "The task moved to {{name}}.",
+      "continue": "{{name}} runs again with your changes.",
+      "finish": "The task is completed."
+    },
+    "notePlaceholder": {
+      "moveOn": "What should {{name}} know? (optional)",
+      "continue": "What should {{name}} do next? (optional)",
+      "finish": "Note for your team (optional)"
+    },
+    "resumeAt": "Resume at {{name}}",
+    "resumeThenMoveDescription": "The station agent reads your changes and continues. Then the task moves to {{name}}, as an event asked while it was on hold.",
+    "moveOnTo": "Move on to {{name}}",
+    "notRight": "The line got it wrong",
+    "notRightDescription": "Counts against the last run at this station.",
+    "exploring": "I want to try something",
+    "exploringDescription": "Does not count against the line.",
+    "heldExploring": "The task is on hold to try something.",
+    "heldNotRight": "The task is on hold because the line got it wrong.",
+    "moveOn": "Move it on",
+    "finish": "Finish the task",
+    "resume": "Resume",
+    "resumeLine": "Resume the line",
+    "resumeThenFinishDescription": "An event asked to finish the task while it was on hold. The task moves to Completed. Spotlight does not push your commits.",
+    "resumeAtDescription": "The station agent reads your changes and continues.",
+    "moveOnDescription": "Your changes are the work of this station.",
+    "finishDescription": "The task moves to Completed. Spotlight does not push your commits."
+  },
+  "onHoldPill": {
+    "label": "On hold"
+  },
+  "resumeButton": {
+    "resume": "Resume",
+    "resumeTooltip": "Resume the line"
+  },
+  "resumeDialog": {
+    "title": "Resume the line",
+    "description": "Your changes stay in the workspace. Spotlight records them as the work of {{name}}.",
+    "next": "Next",
+    "destination": "To",
+    "reason": "Why you put it on hold",
+    "changeReason": "Change",
+    "turnInProgress": "A turn is in progress. You can resume the line when it ends.",
+    "stopTurn": "Stop the turn",
+    "success": "Line resumed",
+    "noteLabel": "Note",
+    "error": "Sorry, Spotlight could not resume the line. Please try again."
+  }
+}

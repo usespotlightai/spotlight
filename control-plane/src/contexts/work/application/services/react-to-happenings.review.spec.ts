@@ -77,6 +77,7 @@ const members: MemberDirectoryPort = {
 };
 const files = {
   grant: vi.fn(),
+  uploadedByAnother: vi.fn(async () => false),
   received: vi.fn(async () => []),
   save: vi.fn(),
   stored: vi.fn(async () => true),

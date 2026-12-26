@@ -7,6 +7,7 @@ import {
 import { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
+import { RunSecretsNotAllowed } from '@runs/domain/events/run-secrets-not-allowed.event';
 import { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
@@ -175,6 +176,53 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
 
     expect(last.state).toBe('failed');
     expect(last.outcome?.failure?.code).toBe('credential-rejected');
+    expect(last.outcome?.attempts).toBe(6);
+  });
+});
+
+describe('a run whose operator took away the permission to use secrets while it was going on', () => {
+  const NOT_ALLOWED = RunOutcome.of({
+    exitCode: ExitCode.of(1),
+    failed: true,
+    secretsNotAllowed: true,
+    credentialRejected: true,
+    detail: 'Failed to authenticate. API Error: 403',
+  });
+  const refused = (run: Run): Run =>
+    run.complete(RUNNER, NOT_ALLOWED, NO_REPORT, NOW, false, true);
+
+  it('goes back on the queue to wait for the permission when it works a task, and leaves its runner', () => {
+    const run = refused(claimed());
+
+    expect(run.state).toBe('queued');
+    expect(run.claimedBy).toBeNull();
+    expect(run.attempt.number).toBe(2);
+    expect(run.heldAttempts.map((each) => each.number)).toEqual([1]);
+
+    const [event] = run.pullEvents();
+    expect(event).toBeInstanceOf(RunSecretsNotAllowed);
+    expect(event).toMatchObject({ runner: RUNNER, at: NOW });
+  });
+
+  it('ends as infrastructure for a requester that re-runs it itself, such as a replay', () => {
+    const run = refused(claimed(enqueued(orderedFor.isolated('replay_1'))));
+
+    expect(run.hasEnded).toBe(true);
+    expect(run.outcome?.failure?.code).toBe('secrets-not-allowed');
+    expect(run.outcome?.failure?.cause).toBe('infrastructure');
+  });
+
+  it('fails with the attempts it made after six', () => {
+    let run = refused(claimed());
+
+    for (let attempt = 2; attempt < 6; attempt++) {
+      run = refused(claimed(quiet(run)));
+    }
+
+    const last = refused(claimed(quiet(run)));
+
+    expect(last.state).toBe('failed');
+    expect(last.outcome?.failure?.code).toBe('secrets-not-allowed');
     expect(last.outcome?.attempts).toBe(6);
   });
 });

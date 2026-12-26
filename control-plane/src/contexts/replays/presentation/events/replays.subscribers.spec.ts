@@ -13,4 +13,13 @@ describe('replaysSubscribers', () => {
 
     expect(stopping?.callsOut).toBe(true);
   });
+
+  it('starts each check’s replay held for the team’s judge on its own, never one check while it holds another', () => {
+    const starting = replaysSubscribers(partial<ReplaysReactions>({})).find(
+      (each) =>
+        each.name === 'replays.start-check-replays-held-for-the-team-judge',
+    );
+
+    expect(starting?.callsOut).toBe(true);
+  });
 });

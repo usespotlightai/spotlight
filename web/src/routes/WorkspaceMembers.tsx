@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router';
 
+import {
+  type AccessQuestion,
+  EndAccessDialog,
+} from '@/components/features/members/EndAccessDialog';
 import { InviteDialog } from '@/components/features/members/InviteDialog';
 import { MembersFilterMenu } from '@/components/features/members/MembersFilterMenu';
 import { MembersList } from '@/components/features/members/MembersList';
@@ -13,15 +17,16 @@ import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useWorkspaceInvites } from '@/hooks/api/useWorkspaceInvites';
 import { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
+import { t } from '@/lib/i18n';
 import { showOf, showsInvites } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
 import { workspacePath } from '@/lib/workspace';
 
-const TITLE = 'Members';
+const TITLE = t('pages.workspaceMembers.title');
 
-const DESCRIPTION = 'Everyone in this workspace, their role and their teams.';
+const DESCRIPTION = t('pages.workspaceMembers.description');
 
 export function WorkspaceMembers() {
   const { slug } = useParams();
@@ -32,6 +37,7 @@ export function WorkspaceMembers() {
   const members = useWorkspaceMembers(admin ? slug : undefined);
   const invites = useWorkspaceInvites(admin ? slug : undefined);
   const [inviting, setInviting] = useState(false);
+  const [question, setQuestion] = useState<AccessQuestion | null>(null);
   const show = showOf(params);
 
   if (!nonEmpty(slug)) {
@@ -47,7 +53,7 @@ export function WorkspaceMembers() {
       <SettingsPage title={TITLE} description={DESCRIPTION}>
         <SettingsSection>
           <CouldNotLoad
-            what="The workspace’s members"
+            what={t('pages.workspaceMembers.loadErrorSubject')}
             retrying={found.isFetching}
             onRetry={() => void found.refetch()}
             className="items-start px-4 py-3"
@@ -65,7 +71,7 @@ export function WorkspaceMembers() {
         onClick={() => setInviting(true)}
         disabled={!admin}
       >
-        Invite people
+        {t('pages.workspaceMembers.invitePeople')}
       </Button>
     </span>
   );
@@ -79,10 +85,17 @@ export function WorkspaceMembers() {
             members={members}
             show={show}
             action={actions}
+            onEndAccess={setQuestion}
           />
         )}
 
-        {show === null && <SuspendedMembers slug={slug} members={members} />}
+        {show === null && (
+          <SuspendedMembers
+            slug={slug}
+            members={members}
+            onEndAccess={setQuestion}
+          />
+        )}
 
         {showsInvites(show) && (
           <PendingInvites
@@ -93,6 +106,13 @@ export function WorkspaceMembers() {
           />
         )}
       </SettingsPage>
+
+      <EndAccessDialog
+        slug={slug}
+        workspaceId={workspace?.id}
+        question={question}
+        onClose={() => setQuestion(null)}
+      />
 
       <InviteDialog
         open={inviting}

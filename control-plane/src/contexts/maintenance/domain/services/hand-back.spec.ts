@@ -1,4 +1,8 @@
 import { namesStationConfig } from '@maintenance/domain/services/hand-back';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 describe('a hand-back note that names the station config', () => {
@@ -41,5 +45,31 @@ describe('a hand-back note that names the station config', () => {
     ]) {
       expect(namesStationConfig(note)).toBe(false);
     }
+  });
+
+  it('leaves out no more than the name of the station before the config', () => {
+    expect(
+      namesStationConfig('Caused by The New Big Code Review station prompt.'),
+    ).toBe(false);
+    expect(namesStationConfig('Caused by Code Review station prompt.')).toBe(
+      true,
+    );
+    expect(namesStationConfig('In Station Prompt')).toBe(false);
+  });
+
+  it('reads a note that names the station config many times quickly', () => {
+    const named = 'not in the Code Review station prompt '.repeat(8_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(namesStationConfig(named)).toBe(false);
+        expect(namesStationConfig(`${named}but in the station prompt`)).toBe(
+          true,
+        );
+        expect(
+          namesStationConfig(`${'A-'.repeat(60_000)}! station prompt`),
+        ).toBe(false);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

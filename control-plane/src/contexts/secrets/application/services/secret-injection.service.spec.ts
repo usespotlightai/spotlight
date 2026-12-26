@@ -21,7 +21,7 @@ import {
   NOW,
   WORKSPACE,
 } from '@secrets/testing/secrets.fakes.fake-spec';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const URL = 'https://api.linear.app/graphql';
 
@@ -56,10 +56,9 @@ const setUp = async () => {
 
   return {
     injection: new SecretInjection(
-      secrets,
       grants,
       new RunGrantsChanges(grants),
-      store,
+      secrets,
     ),
     secrets,
     grants,
@@ -163,9 +162,8 @@ describe('SecretInjection', () => {
   });
 
   describe('for a request that a host of the workspace sends', () => {
-    it('places a stand-in where the binding injects the secret, and reads no value', async () => {
-      const { injection, store } = await setUp();
-      const read = vi.spyOn(store, 'read');
+    it('places a stand-in where the binding injects the secret, and opens no value', async () => {
+      const { injection, secrets } = await setUp();
 
       expect(
         await headersOf(
@@ -185,7 +183,7 @@ describe('SecretInjection', () => {
           }),
         ),
       ).toEqual({ 'x-sentry-token': 'spotlight-egress:SENTRY_TOKEN' });
-      expect(read).not.toHaveBeenCalled();
+      expect(secrets.opened).toEqual([]);
     });
 
     it('places a stand-in in the query where the binding says', async () => {

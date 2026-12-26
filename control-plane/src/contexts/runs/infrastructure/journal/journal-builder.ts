@@ -87,6 +87,7 @@ import {
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
 import { workingCopyDiffOf } from '@runs/infrastructure/journal/working-copy-diff';
+import { startOf } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -136,10 +137,13 @@ const USAGE_EVENTS: ReadonlySet<string> = new Set([
 
 const DETAIL_LIMIT = 4_000;
 
+const cutOrNone = (text: string | null | undefined): string | null =>
+  text === null || text === undefined ? null : startOf(text, DETAIL_LIMIT);
+
 const DETAIL_CUT: OutputCut = { limit: DETAIL_LIMIT, head: 1_000, tail: 2_900 };
 
 const trailInput = (text: string | null): string | null =>
-  text === null ? null : text.slice(0, TRAIL_CUT.limit);
+  text === null ? null : startOf(text, TRAIL_CUT.limit);
 
 export interface JournalTrailCall extends Omit<TrailCall, 'journalStep'> {
   readonly position: number;
@@ -156,8 +160,12 @@ const inTimeOrder = <T extends { readonly at: Date }>(
   readings: readonly T[],
 ): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
 
+// A guessed cost is the price of another model, so the run has no price rather than a wrong one.
 const priced = (cost: ContextChanged['cost']): Money | null =>
-  cost !== undefined && cost.currency !== '' && Money.isCurrency(cost.currency)
+  cost !== undefined &&
+  cost.guessed !== true &&
+  cost.currency !== '' &&
+  Money.isCurrency(cost.currency)
     ? Money.maybe(cost.amount, cost.currency)
     : null;
 
@@ -184,8 +192,8 @@ const changed = (
   return file
     ? {
         path: file.path,
-        before: (file.before ?? '').slice(0, DETAIL_LIMIT),
-        after: (file.after ?? '').slice(0, DETAIL_LIMIT),
+        before: startOf(file.before ?? '', DETAIL_LIMIT),
+        after: startOf(file.after ?? '', DETAIL_LIMIT),
       }
     : null;
 };
@@ -215,8 +223,7 @@ const textOf = (raw: unknown): string | null => {
   }
 };
 
-const written = (raw: unknown): string | null =>
-  textOf(raw)?.slice(0, DETAIL_LIMIT) ?? null;
+const written = (raw: unknown): string | null => cutOrNone(textOf(raw));
 
 const trailOutputIn = (raw: unknown): TrailOutput | null => {
   const text = textOf(raw);
@@ -383,15 +390,17 @@ const NOTIFIED = new Set<HarnessEvent['type']>([
 ]);
 
 const transcriptOf = (steps: readonly JournalStep[]): string | null =>
-  steps
-    .flatMap((step) => {
-      if (step.kind === 'tool') {
-        return [`- ${step.text}`];
-      }
-      return step.kind === 'message' && step.text ? [step.text] : [];
-    })
-    .join('\n')
-    .slice(0, DETAIL_LIMIT) || null;
+  startOf(
+    steps
+      .flatMap((step) => {
+        if (step.kind === 'tool') {
+          return [`- ${step.text}`];
+        }
+        return step.kind === 'message' && step.text ? [step.text] : [];
+      })
+      .join('\n'),
+    DETAIL_LIMIT,
+  ) || null;
 
 export class JournalBuilder {
   #steps: Building[] = [];
@@ -724,7 +733,7 @@ export class JournalBuilder {
       status: 'ok',
       tool: null,
       detail:
-        facts.type === HOOK_BRIEFED ? facts.text.slice(0, DETAIL_LIMIT) : null,
+        facts.type === HOOK_BRIEFED ? startOf(facts.text, DETAIL_LIMIT) : null,
       ms: 0,
       startedAt: event.at,
       locations: [],
@@ -756,7 +765,7 @@ export class JournalBuilder {
     step.status = 'failed';
     step.detail =
       facts.type === 'provision.failed'
-        ? facts.detail.slice(0, DETAIL_LIMIT)
+        ? startOf(facts.detail, DETAIL_LIMIT)
         : null;
 
     this.#steps.push(step);
@@ -1200,10 +1209,10 @@ export class JournalBuilder {
     const fromStep = from ? itemAt(this.#steps, from.at) : undefined;
 
     if (toStep && toStep.input === null) {
-      toStep.input = text.slice(0, DETAIL_LIMIT);
+      toStep.input = startOf(text, DETAIL_LIMIT);
     }
     if (fromStep && !to) {
-      fromStep.output = text.slice(0, DETAIL_LIMIT);
+      fromStep.output = startOf(text, DETAIL_LIMIT);
     }
   }
 

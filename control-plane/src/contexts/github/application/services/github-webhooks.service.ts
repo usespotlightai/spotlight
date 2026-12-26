@@ -1,4 +1,7 @@
-import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
+import type {
+  GitHubDelivery,
+  UnverifiedGitHubDelivery,
+} from '@github/application/dto/github-delivery.dto';
 import type {
   BaseChecks,
   PullRequestActivity,
@@ -59,7 +62,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     this.belonging = new AuthorBelonging(collaborators, logger);
   }
 
-  verifies(delivery: GitHubDelivery): boolean {
+  verifies(delivery: UnverifiedGitHubDelivery): boolean {
     return (
       delivery.raw !== null &&
       this.signature.signs(delivery.raw, this.parser.signatureOf(delivery))

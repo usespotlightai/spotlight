@@ -1,6 +1,8 @@
 import type { PlatformSetup } from '@runners/application/ports/platform-setup.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type {
+  ImageRoomAtWork,
+  OfferAtWork,
   OffersAtWork,
   PoolAtWork,
   RunnerPoolsPort,
@@ -8,6 +10,7 @@ import type {
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import type { FullPools } from '@runners/application/services/full-pools';
 import { occupancyOf } from '@runners/application/services/pool-occupancy';
+import type { UnreadyImages } from '@runners/application/services/unready-images';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
@@ -29,10 +32,14 @@ export class RunnerPools implements RunnerPoolsPort {
     private readonly runners: RunnerRepository,
     private readonly placements: SandboxPlacementsPort,
     private readonly authenticator: RunnerAuthenticatorPort,
-    private readonly setup: PlatformSetup,
+    private readonly setup: Pick<
+      PlatformSetup,
+      'platformEgressSet' | 'platformPoolSet' | 'platformImages'
+    >,
     private readonly hosts: RunnerHostRepository,
     private readonly clock: ClockPort,
     private readonly fullPools: FullPools,
+    private readonly unreadyImages: UnreadyImages,
   ) {}
 
   async pulledWith(
@@ -68,6 +75,11 @@ export class RunnerPools implements RunnerPoolsPort {
       pools: pools
         .filter((pool) => pool.canProvision(this.setup.platformPoolSet))
         .map((pool) => this.atWork(pool)),
+      disabledPlatformPools: pools
+        .filter((pool) =>
+          pool.provisionsOnceEnabled(this.setup.platformPoolSet),
+        )
+        .map((pool) => this.offerOf(pool)),
       hostOffers: [
         ...pools.filter((pool) => pool.acceptsPullToken),
         ...trusts,
@@ -110,18 +122,28 @@ export class RunnerPools implements RunnerPoolsPort {
     return pool ? pool.roomFor(await this.occupancyOf(id, now)) : 0;
   }
 
+  imageRoomsIn(poolId: string, now: Date): readonly ImageRoomAtWork[] {
+    return this.unreadyImages.roomsIn(poolId, now);
+  }
+
   private occupancyOf(id: PoolId, now: Date): Promise<PoolOccupancy> {
     return occupancyOf(this.runners, this.placements, id, now);
   }
 
   private atWork(pool: RunnerPool): PoolAtWork {
     return {
+      ...this.offerOf(pool),
       poolId: pool.id.value,
-      workspaceId: pool.workspaceId,
       key: pool.key.value,
+      platform: pool.isPlatform,
+    };
+  }
+
+  private offerOf(pool: RunnerPool): OfferAtWork {
+    return {
+      workspaceId: pool.workspaceId,
       labels: pool.offer,
       egress: pool.offersEgress(this.setup.platformEgressSet),
-      platform: pool.isPlatform,
       images: pool.isPlatform ? this.setup.platformImages : null,
       allowsSecrets: pool.allowsSecrets,
       allowsReviewWork: pool.allowsReviewWork,

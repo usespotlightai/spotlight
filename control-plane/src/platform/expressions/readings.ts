@@ -4,6 +4,7 @@ import type { CelVariables } from '@platform/expressions/cel-variables';
 import type { Expression } from '@platform/expressions/expression-engine.port';
 import {
   ExpressionFailedError,
+  ExpressionStoppedError,
   firstLine,
 } from '@platform/expressions/expression.errors';
 import { fieldOf } from '@platform/json/field-of';
@@ -101,6 +102,26 @@ export const required = (
       expression.source,
       firstLine(error, 'could not be read'),
     );
+  }
+};
+
+/** As evaluateText, but fails where the expression had no answer because of its time or size. */
+export const textUnlessStopped = (
+  expression: Expression,
+  against: CelVariables,
+): string | null => {
+  try {
+    return asText(expression.evaluate(against));
+  } catch (error) {
+    if (error instanceof ExpressionStoppedError) {
+      throw new ExpressionFailedError(
+        expression.location,
+        expression.source,
+        error.message,
+      );
+    }
+
+    return readAs(expression, error, null);
   }
 };
 

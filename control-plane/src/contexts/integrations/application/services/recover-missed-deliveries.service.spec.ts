@@ -4,6 +4,7 @@ import type {
   MissedDeliveriesPort,
   MissedDelivery,
 } from '@integrations/application/ports/missed-deliveries.port';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import { RecoverMissedDeliveries } from '@integrations/application/services/recover-missed-deliveries.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { describe, expect, it, vi } from 'vitest';
@@ -25,11 +26,13 @@ const setup = (
     confirmed: vi.fn((each: MissedDelivery) => {
       answered = answered.filter((other) => other.id !== each.id);
     }),
-    read: vi.fn(async (each: MissedDelivery) => ({
-      headers: { 'x-github-delivery': each.id },
-      body: { action: 'submitted' },
-      raw: new Uint8Array([1]),
-    })),
+    read: vi.fn(async (each: MissedDelivery) =>
+      unverified({
+        headers: { 'x-github-delivery': each.id },
+        body: { action: 'submitted' },
+        raw: new Uint8Array([1]),
+      }),
+    ),
     recovered: vi.fn((each: MissedDelivery) => {
       missed = missed.filter((other) => other.id !== each.id);
       answered = answered.filter((other) => other.id !== each.id);
@@ -77,18 +80,16 @@ describe('RecoverMissedDeliveries', () => {
 
     await recovering.recover();
 
-    expect(accepting.execute).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        integration: 'github',
-        addressedTo: null,
-        delivered: {
-          headers: { 'x-github-delivery': 'review-178' },
-          body: { action: 'submitted' },
-          raw: new Uint8Array([1]),
-        },
-        causeFiringId: null,
-      }),
-    );
+    expect(accepting.execute).toHaveBeenCalledTimes(1);
+    expect(accepting.execute.mock.calls[0]?.[0]).toMatchObject({
+      integration: 'github',
+      addressedTo: null,
+      delivery: {
+        headers: { 'x-github-delivery': 'review-178' },
+        raw: new Uint8Array([1]),
+      },
+      causeFiringId: null,
+    });
     expect(deliveries.recovered).toHaveBeenCalledExactlyOnceWith(REVIEW);
   });
 

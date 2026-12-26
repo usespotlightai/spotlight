@@ -1,9 +1,9 @@
 import { TaskPullRequestStateIcon } from '@/components/features/board/task/TaskPullRequestStateIcon';
-import { nonEmpty } from '@/lib/non-empty';
+import { t } from '@/lib/i18n';
 import { pullRequestOf } from '@/lib/pull-request-link';
 import {
   type PullRequestState,
-  pullRequestStateName,
+  pullRequestStateWord,
 } from '@/lib/pull-request-state';
 
 type TaskPullRequestLinkProps = {
@@ -17,8 +17,6 @@ export function TaskPullRequestLink({
   named,
   state,
 }: TaskPullRequestLinkProps) {
-  const stateName = pullRequestStateName(state);
-
   return (
     <a
       href={href}
@@ -31,10 +29,16 @@ export function TaskPullRequestLink({
 
       <span className="truncate text-foreground">
         {named
-          ? `Pull request in ${pullRequestOf(href).repository}`
-          : 'Pull request'}
-        {nonEmpty(stateName) && (
-          <span className="sr-only">, {stateName.toLowerCase()}</span>
+          ? t('board.taskPullRequestLink.pullRequestInRepository', {
+              repository: pullRequestOf(href).repository,
+            })
+          : t('board.taskPullRequestLink.pullRequest')}
+        {state && (
+          <span className="sr-only">
+            {t('board.taskPullRequestLink.inState', {
+              state: pullRequestStateWord(state),
+            })}
+          </span>
         )}
       </span>
     </a>

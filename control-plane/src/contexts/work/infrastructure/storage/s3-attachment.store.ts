@@ -102,6 +102,20 @@ export class S3AttachmentStore implements AttachmentStorePort {
     return { url, headers };
   }
 
+  async uploadedByAnother(
+    workspaceId: WorkspaceId,
+    id: AttachmentId,
+    uploader: UserId,
+  ): Promise<boolean> {
+    this.assertBucket();
+
+    const head =
+      (await this.storedHead(workspaceId, id)) ??
+      (await this.pending(workspaceId, id));
+
+    return head !== null && head.Metadata?.[UPLOADER] !== uploader.value;
+  }
+
   async received(
     workspaceId: WorkspaceId,
     ids: readonly AttachmentId[],

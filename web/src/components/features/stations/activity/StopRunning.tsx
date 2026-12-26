@@ -11,6 +11,7 @@ import {
   useStopRunningReplays,
 } from '@/hooks/api/useStopRunningReplays';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 type StopRunningProps = {
   target: StopRunningInput;
@@ -20,22 +21,22 @@ type StopRunningProps = {
 
 const WORDS = {
   search: {
-    question: 'Stop the search?',
-    effect: 'Its queued replays are dropped. It proposes no change.',
-    confirm: 'Stop search',
-    failed: 'Could not stop the search.',
+    question: t('stations.stopRunning.title.search'),
+    effect: t('stations.stopRunning.description.search'),
+    confirm: t('stations.stopRunning.confirm.search'),
+    failed: t('stations.stopRunning.error.search'),
   },
   calibration: {
-    question: 'Stop the calibration?',
-    effect: 'Its queued replays are dropped.',
-    confirm: 'Stop calibration',
-    failed: 'Could not stop the calibration.',
+    question: t('stations.stopRunning.title.calibration'),
+    effect: t('stations.stopRunning.description.calibration'),
+    confirm: t('stations.stopRunning.confirm.calibration'),
+    failed: t('stations.stopRunning.error.calibration'),
   },
   check: {
-    question: 'Stop the replay check?',
-    effect: 'Its queued replays are dropped. It ends without a verdict.',
-    confirm: 'Stop check',
-    failed: 'Could not stop the check.',
+    question: t('stations.stopRunning.title.check'),
+    effect: t('stations.stopRunning.description.check'),
+    confirm: t('stations.stopRunning.confirm.check'),
+    failed: t('stations.stopRunning.error.check'),
   },
 } as const;
 
@@ -56,7 +57,9 @@ export function StopRunning({ target, onStopped }: StopRunningProps) {
         <PopoverTrigger
           render={
             <Button variant="outline" size="sm" disabled={stopping.isPending}>
-              {stopping.isPending ? 'Stopping…' : 'Stop'}
+              {stopping.isPending
+                ? t('stations.stopRunning.pending')
+                : t('stations.stopRunning.stop')}
             </Button>
           }
         />
@@ -72,7 +75,7 @@ export function StopRunning({ target, onStopped }: StopRunningProps) {
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.action.cancel')}
             </Button>
             <Button variant="destructive" size="sm" onClick={stop}>
               {words.confirm}

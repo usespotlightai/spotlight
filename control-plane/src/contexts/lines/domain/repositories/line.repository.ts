@@ -10,6 +10,10 @@ export interface LineRepository {
 
   find(id: LineId): Promise<Line | null>;
 
+  // The line without a stored repository whose name is none, which `find` refuses: for its deletion, or a change that writes all its repositories anew.
+  findToReplace(id: LineId): Promise<Line | null>;
+
+  // The lines as `findToReplace` reads them, so that one of them keeps no other from being changed.
   ofTeam(teamId: TeamId): Promise<readonly Line[]>;
 
   withDefaultAssignee(
