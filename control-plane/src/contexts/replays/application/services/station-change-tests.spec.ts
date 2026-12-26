@@ -74,6 +74,7 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -140,8 +141,9 @@ const policyOf = (over: Partial<Parameters<typeof SearchPolicy.of>[0]> = {}) =>
     ...over,
   });
 
+// Each joins a search of its own, so each takes one of the day's requests.
 const joinOf = (request: string) => ({
-  searchId: SearchId.of('search_other'),
+  searchId: SearchId.of(`search_of_${request}`),
   request: CandidateId.of(request),
   at: now,
   requestsPerDay: 3,
@@ -1951,6 +1953,41 @@ describe('StationChangeTests', () => {
       });
     });
 
+    it('counts once for the day when two people join it at the same moment', async () => {
+      await memory.candidateRepository.add(candidateOf('live'));
+      await memory.searchRepository.add(scheduled(true));
+
+      const { locked } = memory.scheduleRepository;
+      const answers: StationChangeTestOutcome[] = [];
+
+      Object.assign(memory.scheduleRepository, {
+        locked: async (id: StationId) => {
+          Object.assign(memory.scheduleRepository, { locked });
+          answers.push(
+            await asked({
+              mode: 'search',
+              name: 'theirs',
+              requester: UserId.of('user_other'),
+            }),
+          );
+
+          return locked(id);
+        },
+      });
+      answers.push(
+        await asked({
+          mode: 'search',
+          name: 'ours',
+          fields: { prompt: 'Test twice.' },
+        }),
+      );
+
+      expect(answers.map((each) => each.outcome)).toEqual(['joined', 'joined']);
+      expect(
+        memory.schedules.get(STATION.stationId.value)?.requests?.counted,
+      ).toHaveLength(1);
+    });
+
     it('stays when the pattern’s search would be refused for its readiness, which is checked before the scheduled search gives way', async () => {
       await memory.searchRepository.add(scheduled(true));
       suppliers.dispatch.invalidAgent = {
@@ -2090,7 +2127,12 @@ describe('StationChangeTests', () => {
           memory.searches.set('search_spent', finished('search_spent', 995));
         };
 
-        expect(await asked(FIX)).toMatchObject({ code: 'monthly-ceiling' });
+        expect(await asked(FIX)).toMatchObject({
+          code: 'monthly-ceiling',
+          reason: expect.stringContaining(
+            'The scheduled search of the station goes on and holds up to',
+          ) as unknown,
+        });
         expect(searches().map((each) => each.isActive)).toEqual([true, false]);
         memory.searches.delete('search_spent');
         stays();
@@ -2098,8 +2140,11 @@ describe('StationChangeTests', () => {
 
       it('stays for a person who asked it for something just before the fix would start', async () => {
         await running();
+        await memory.candidateRepository.add(candidateOf('live'));
         meanwhile(async () => {
-          await asked({ mode: 'search', name: 'theirs' });
+          expect(await asked({ mode: 'search', name: 'theirs' })).toMatchObject(
+            { outcome: 'joined' },
+          );
         });
 
         expect(await asked(FIX)).toMatchObject({ code: 'search-running' });
@@ -2107,6 +2152,48 @@ describe('StationChangeTests', () => {
         expect(searches()[0]?.requested.map((each) => each.name.value)).toEqual(
           ['theirs'],
         );
+      });
+
+      it('leaves the set as it is when a person started a replay of it just before the fix starts', async () => {
+        await running();
+        suppliers.trialableRuns.recent = [ranOnce('task_new')];
+        suppliers.insights.acceptedLater.set('run_of_task_new', 'accepted_new');
+        meanwhile(async () => {
+          await memory.replayRepository.add(aReplay());
+        });
+
+        expect(
+          await asked(
+            fixFor('task_0', 'task_1', 'task_2', 'task_3', 'task_new'),
+          ),
+        ).toMatchObject({ outcome: 'started' });
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+        expect(
+          [...memory.sets.values()].some((each) =>
+            each.entries.some((entry) => entry.taskId.value === 'task_new'),
+          ),
+        ).toBe(false);
+      });
+
+      it('stops its replays, which do not keep the set from the fix, as the fix starts', async () => {
+        await memory.searchRepository.add(
+          aSearch({ id: 'search_scheduled', set: aSet(10) }),
+        );
+        await memory.replayRepository.add(
+          aReplay({
+            id: 'replay_seed',
+            searchId: SearchId.of('search_scheduled'),
+          }),
+        );
+        suppliers.trialableRuns.recent = [ranOnce('task_new')];
+        suppliers.insights.acceptedLater.set('run_of_task_new', 'accepted_new');
+
+        expect(
+          await asked(
+            fixFor('task_0', 'task_1', 'task_2', 'task_3', 'task_new'),
+          ),
+        ).toMatchObject({ outcome: 'started' });
+        expect(memory.replays.get('replay_seed')?.isInProgress).toBe(false);
       });
 
       it('looks again when the set changed just before the fix would start', async () => {

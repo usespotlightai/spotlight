@@ -68,6 +68,12 @@ const isStep = (step: SearchStepKey, key: SearchStepKey): boolean =>
   (key.kind === 'start' ||
     (key.request !== null && (step.request?.equals(key.request) ?? false)));
 
+const joins = (
+  step: SearchStepKey,
+  searchId: SearchId,
+  request: CandidateId,
+): boolean => isStep(step, { kind: 'join', searchId, request });
+
 const includes = (tasks: readonly TaskId[], task: TaskId): boolean =>
   tasks.some((each) => each.equals(task));
 
@@ -273,10 +279,12 @@ export class StationSearchSchedule extends EventRecorder {
   takesJoinOn(
     at: Date,
     requestsPerDay: number,
+    searchId: SearchId,
     ofSearch: (request: CandidateId) => boolean,
   ): boolean {
     return (
-      this.countedToday(at, ofSearch) || this.takesRequestOn(at, requestsPerDay)
+      this.countedToday(at, searchId, ofSearch) ||
+      this.takesRequestOn(at, requestsPerDay)
     );
   }
 
@@ -304,7 +312,7 @@ export class StationSearchSchedule extends EventRecorder {
     // Whether a counted request is one the joined search holds.
     ofSearch: (request: CandidateId) => boolean;
   }): StationSearchSchedule {
-    const counted = this.countedToday(input.at, input.ofSearch)
+    const counted = this.countedToday(input.at, input.searchId, input.ofSearch)
       ? this
       : this.counted(input.request, input.at, input.requestsPerDay);
 
@@ -530,7 +538,7 @@ export class StationSearchSchedule extends EventRecorder {
 
   stepConfirmed(key: SearchStepKey): StationSearchSchedule {
     const step = this.stepOf(key);
-    const confirmed = this.resolved(key);
+    const confirmed = this.resolved(key).countedBy(key);
 
     return step
       ? confirmed.with({
@@ -560,7 +568,15 @@ export class StationSearchSchedule extends EventRecorder {
     );
     const handedOn = step.addedTasks.filter(searchedElsewhere);
     const withdrawn = this.resolved(key)
-      .uncounted(step.request)
+      .uncounted(
+        step.request,
+        others.find(
+          (each) =>
+            step.kind === 'join' &&
+            each.kind === 'join' &&
+            each.searchId.equals(step.searchId),
+        )?.request ?? null,
+      )
       .with({
         searchedTasks,
         pendingSteps: others.map((each) => ({
@@ -639,23 +655,53 @@ export class StationSearchSchedule extends EventRecorder {
     });
   }
 
+  // By a request the search holds, or by one that joins it at this moment.
   private countedToday(
     at: Date,
+    searchId: SearchId,
     ofSearch: (request: CandidateId) => boolean,
   ): boolean {
-    const { requests } = this.state;
+    const { requests, pendingSteps } = this.state;
 
-    return requests?.day === dayOf(at) && requests.counted.some(ofSearch);
+    return (
+      requests?.day === dayOf(at) &&
+      requests.counted.some(
+        (counted) =>
+          ofSearch(counted) ||
+          pendingSteps.some((each) => joins(each, searchId, counted)),
+      )
+    );
   }
 
-  private uncounted(request: CandidateId | null): StationSearchSchedule {
+  // The day may count a search by a request that has not joined it yet, and may never. Once another one joined, it counts the search by that one.
+  private countedBy({ kind, searchId, request }: SearchStepKey) {
+    const { requests, pendingSteps } = this.state;
+
+    if (kind !== 'join' || !request || !requests) {
+      return this;
+    }
+
+    const counted = requests.counted.map((each) =>
+      pendingSteps.some((step) => joins(step, searchId, each)) ? request : each,
+    );
+
+    return this.with({ requests: { day: requests.day, counted } });
+  }
+
+  // Another request that joins the same search at this moment is counted in its place.
+  private uncounted(
+    request: CandidateId | null,
+    instead: CandidateId | null,
+  ): StationSearchSchedule {
     const { requests } = this.state;
 
     if (!request || !requests) {
       return this;
     }
 
-    const counted = requests.counted.filter((each) => !each.equals(request));
+    const counted = requests.counted.flatMap((each) =>
+      each.equals(request) ? (instead ? [instead] : []) : [each],
+    );
 
     return this.with({
       requests: counted.length > 0 ? { day: requests.day, counted } : null,

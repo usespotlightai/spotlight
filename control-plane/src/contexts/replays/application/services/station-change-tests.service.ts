@@ -827,15 +827,16 @@ export class StationChangeTests {
     at: Date,
     requestsPerDay: number,
   ): Promise<StationChangeTestOutcome | null> {
-    const ofSearch = (each: CandidateId) => search.holdsRequest(each);
-
     return this.transaction.inTransaction(async () => {
       const schedule = await this.schedules.locked(stationId);
+      // Read once the schedule is locked: a request that joined since is on the search by then, and one that joins now is on the schedule.
+      const latest = (await this.searches.find(search.id)) ?? search;
+      const ofSearch = (each: CandidateId) => latest.holdsRequest(each);
 
       if (!schedule) {
         return this.refused('no-replay-set');
       }
-      if (!schedule.takesJoinOn(at, requestsPerDay, ofSearch)) {
+      if (!schedule.takesJoinOn(at, requestsPerDay, search.id, ofSearch)) {
         return this.refused(
           'request-limit',
           this.limitOf(requestsPerDay, schedule.requestsResetAfter(at)),

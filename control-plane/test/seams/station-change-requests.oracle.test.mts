@@ -359,9 +359,6 @@ const TO_ITS_END = 30;
 const STARTS = 8;
 const JOINS = 5;
 
-const isSent = (one: Request, other: Request): boolean =>
-  JSON.stringify(one) === JSON.stringify(other);
-
 const overlapping: readonly History[] = pairs.flatMap((requests) => [
   ...upTo(STARTS).flatMap((first) =>
     upTo(STARTS + JOINS + 1).map((second) => ({
@@ -381,12 +378,12 @@ const overlapping: readonly History[] = pairs.flatMap((requests) => [
   ),
 ]);
 
-// The day counts a search of the schedule once somebody joins it: two different requests that join it at the same moment are left out.
+// The day counts a search of the schedule once somebody joins it.
 const joiningTheSchedule: readonly History[] = pairs.flatMap((requests) =>
   [
-    ...(isSent(...requests) || requests.some((each) => each.pattern !== null)
-      ? upTo(STARTS + 2)
-      : []),
+    ...upTo(
+      requests.some((each) => each.pattern !== null) ? STARTS + 2 : JOINS,
+    ),
     TO_ITS_END,
   ].flatMap((first) =>
     (first === TO_ITS_END ? [1] : [1, 2, 3, 4, 6, 9, 12]).map((second) => ({
@@ -538,11 +535,11 @@ oracleProperty({
   id: 'station-change-requests',
   law: {
     statement:
-      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again, for the same pattern or again for none, gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it, as it starts and not before: while the month has no room for both, or where the fix breaks off or another request comes first, the search of the schedule runs on. Each search counts once as a request of the day, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing, and one that had not joined when the search stopped is not told that it did: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
+      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again, for the same pattern or again for none, gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it, as it starts and not before: while the month has no room for both, or where the fix breaks off or another request comes first, the search of the schedule runs on. Each search counts once as a request of the day, also when two join it at the same moment and one of them breaks off, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing, and one that had not joined when the search stopped is not told that it did: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
     authority:
       "station-change-tests.spec.ts: 'answers a retry of the same change by the same person with the earlier answer', 'adds a change to a running search, and refuses a name another candidate has', 'adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', 'counts a running search once a day: a change that joins it after the requests of the day takes no other (DOP-12)' and 'gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts'. station-change-tests.contract.ts: 'The search compares on this pattern, for Spotlight’s ask or a person’s own fix: it starts its own search, never joins one.' That a request which broke off leaves nothing is the code’s own, at PendingSearchSteps.",
     limits:
-      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as an open question: two different requests that join a search of the schedule at the same moment while the day has room for more, which count twice. What the replay set takes in for a fix that replaces a search, and one that it cannot take in, are left to plain specs. A search that ends with a result of its own while a request comes is left to plain specs. Who may ask is not checked here.',
+      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. What the replay set takes in for a fix that replaces a search, and one that it cannot take in, are left to plain specs. A search that ends with a result of its own while a request comes is left to plain specs. Who may ask is not checked here.',
   },
   owns: [
     'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.request',
