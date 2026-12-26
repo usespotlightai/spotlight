@@ -794,8 +794,13 @@ export const searchShortfall = (
         ?.needed ??
       (patternTasks > 0 ? patternNeededAt({ ...input, cost }, ceiling) : null),
   );
+  // No ceiling can be set past the most, so a larger need is read at that.
   const raised = judgedSearchBudget(
-    budget.withCeiling(needed),
+    budget.withCeiling(
+      needed.amount > MAX_CEILING
+        ? Money.ceiling(MAX_CEILING, needed.currency)
+        : needed,
+    ),
     split,
     calibrates,
     price,

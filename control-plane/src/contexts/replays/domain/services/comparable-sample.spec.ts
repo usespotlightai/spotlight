@@ -390,6 +390,29 @@ describe('searchShortfall (DOP-54)', () => {
     expect(refusedAt(named.needed.amount * 0.95)).not.toBeNull();
   });
 
+  it('names what a search needs past the highest ceiling a person can set', () => {
+    const short = present(
+      searchShortfall({
+        budget: aBudget({ ceiling: 100, iterations: 1, perIteration: 2 }),
+        split: SPLIT,
+        calibrates: true,
+        price: {
+          kind: 'priced',
+          perRun: usd(0.68),
+          p90: usd(0.68),
+          from: 'replay',
+          judging: usd(4.5),
+        },
+        calibrationTasks: 10,
+        patternTasks: 12,
+        claimMarks: 2,
+      }),
+    );
+
+    expect(short.needed.amount).toBeGreaterThan(MAX_CEILING);
+    expect(present(short.judging).isWithin(short.needed)).toBe(true);
+  });
+
   it('names no calibration when the search does not calibrate, and nothing at a ceiling that pays for all', () => {
     expect(present(shortOf(5, null)).calibratedTasks).toBeNull();
     expect(shortOf(500, 10)).toBeNull();

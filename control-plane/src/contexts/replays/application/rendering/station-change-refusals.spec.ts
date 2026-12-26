@@ -77,6 +77,25 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('names no ceiling for the pattern’s tasks that nobody can set', () => {
+    expect(
+      stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
+        patternCost: {
+          tasks: 10,
+          runs: 20,
+          perRun: Money.of(15, 'USD'),
+          needed: Money.of(300, 'USD'),
+          judging: null,
+          ceiling: Money.of(2, 'USD'),
+          searchCeiling: Money.of(1001, 'USD'),
+          searchCeilingNow: Money.of(10, 'USD'),
+        },
+      }),
+    ).toMatch(
+      /Raise the search ceiling of the station or the line in Terraform; it is 10\.00 USD\. A search ceiling goes up to 1,000 USD, so lower the iterations or the candidates per iteration too\.$/,
+    );
+  });
+
   it('says how many control tasks gate (b) has and needs at the measured A/A discordance (DOP-74)', () => {
     expect(
       stationChangeRefusalReason('control-underpowered', NEXT_MONTH, {

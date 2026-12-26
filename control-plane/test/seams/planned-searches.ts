@@ -38,7 +38,7 @@ export const PLANNED_SEARCHES: readonly PlannedSearch[] = [12, 20, 30].flatMap(
           [true, false].flatMap((agent) =>
             [0.41, 0.05, 1.63].flatMap((run) =>
               [1, 2.2].flatMap((dear) =>
-                [null, 0.03, 0.45].flatMap((judging) =>
+                [null, 0.03, 0.45, 2.56].flatMap((judging) =>
                   [null, 10].flatMap((calibratedTasks) =>
                     [
                       { patternTasks: 0, claimMarks: 0 },

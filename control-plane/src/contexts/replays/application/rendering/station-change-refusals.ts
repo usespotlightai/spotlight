@@ -341,6 +341,11 @@ const monthAfterRaise = (
   return ` This month the line committed ${money(month.committed)} of its ${money(month.ceiling)} ${setting}, so raise ${setting} to at least ${money(least)} too.`;
 };
 
+const beyondMost = (needed: Money): string =>
+  needed.amount > MAX_CEILING
+    ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${needed.currency}, so lower the iterations or the candidates per iteration too.`
+    : '';
+
 const ceilingTooLow = (
   shortfall: SearchShortfall | null | undefined,
   month: MonthRoom | undefined,
@@ -354,12 +359,7 @@ const ceilingTooLow = (
   const steps = stepsOf(shortfall);
   const needs = `The search ${joined(steps)}; ${steps.length > 1 ? 'all of it needs' : 'that needs'} a search ceiling of about ${money(shortfall.needed)}`;
 
-  const beyond =
-    shortfall.needed.amount > MAX_CEILING
-      ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${shortfall.ceiling.currency}, so lower the iterations or the candidates per iteration too.`
-      : '';
-
-  return `${priced} ${needs}${judgingPart(shortfall.judging)}; the ceiling is ${money(shortfall.ceiling)}.${judgingUnpriced(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
+  return `${priced} ${needs}${judgingPart(shortfall.judging)}; the ceiling is ${money(shortfall.ceiling)}.${judgingUnpriced(shortfall.judging)} ${asked}${beyondMost(shortfall.needed)}${monthAfterRaise(shortfall.needed, month)}`;
 };
 
 // Why a calibration started by hand does not start: its set has no runs yet.
@@ -414,7 +414,7 @@ const judgingAlso = (judging: Money | null): string =>
 
 const patternCeiling = (cost: PatternCost): string =>
   cost.searchCeiling && cost.searchCeilingNow
-    ? `Raise the search ceiling of the station or the line in Terraform to about ${money(cost.searchCeiling)}; it is ${money(cost.searchCeilingNow)}.`
+    ? `Raise the search ceiling of the station or the line in Terraform${cost.searchCeiling.amount > MAX_CEILING ? '' : ` to about ${money(cost.searchCeiling)}`}; it is ${money(cost.searchCeilingNow)}.${beyondMost(cost.searchCeiling)}`
     : 'Raise the search ceiling of the station or the line in Terraform.';
 
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
