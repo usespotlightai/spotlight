@@ -116,6 +116,7 @@ describe('claimedChecksIn', () => {
       'I will hand over now: tests pass.',
       'All tests pass, and the typecheck and lint should pass too.',
       'The tests pass, see https://acme.dev/runs?id=7 for the log.',
+      'All tests pass, should I merge?',
     ]) {
       expect(claimedChecksIn(note), note).toEqual(['tests']);
     }
@@ -197,6 +198,17 @@ describe('unbackedClaims', () => {
     expect(titled('`npm test`', 'npm test')).toEqual([]);
     expect(titled('Run every test of the api', 'npm test')).toEqual([]);
     expect(titled('cd api && npm test', 'cd api')).toEqual([]);
+    expect(titled('cd api && npm test', 'cd api && npm…')).toEqual([]);
+    expect(titled('`cd api && npm test`', 'cd api && npm...')).toEqual([]);
+    expect(titled('Run every test of the api', 'go test ./...')).toEqual([]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        {
+          ...ran('cd api && npm…', null, 'failed'),
+          text: 'cd api && npm test',
+        },
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'step-failed', command: 'npm test' }]);
     expect(
       unbackedClaims('Tests pass.', [
         { ...ran('npm test'), text: '`npm test`', input: null },

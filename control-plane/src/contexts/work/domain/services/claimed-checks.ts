@@ -73,7 +73,7 @@ const PASSED =
 
 // A clause about failing, skipping or another place's checks (CI) claims no pass of the run's own.
 const DOUBTED =
-  /n't\b|\b(?:not|never|cannot|fail\w*|skip\w*|except|flaky|red|ci|github|pipeline)\b|\?["')*_\]]*$/;
+  /n't\b|\b(?:not|never|cannot|fail\w*|skip\w*|except|flaky|red|ci|github|pipeline)\b/;
 
 // "Merge it once the tests pass" or "make sure the tests pass" hopes for a pass or asks for one.
 const HOPED =
@@ -85,6 +85,9 @@ const HOPE_GOES_ON =
 
 // "It returns 404 if the user is missing, and all tests pass" hopes in one part and claims in the other.
 const PARTS = /[,:]\s+/;
+
+// "All tests pass, should I merge?" asks only in its last part.
+const ASKS = /\?["')*_\]]*$/;
 
 const CLAIMED: Readonly<Record<ClaimedCheck, RegExp>> = {
   tests:
@@ -276,6 +279,9 @@ const checkOf = (command: readonly string[]): ClaimedCheck | null => {
 const unquoted = (title: string): string =>
   /^`[^`]+`$/.test(title) ? title.slice(1, -1) : title;
 
+// A shortened command ends in dots, and so does the whole of `go test ./...`.
+const DOTS = /(?:…|\.{3})$/;
+
 const scriptIn = (step: RanStep): string => {
   const title = unquoted(step.text);
 
@@ -291,7 +297,9 @@ const scriptIn = (step: RanStep): string => {
         parsed.command !== ''
       ) {
         // Where the input was shortened, the title still has the whole command.
-        return title.startsWith(parsed.command) ? title : parsed.command;
+        return title.startsWith(parsed.command.replace(DOTS, ''))
+          ? title
+          : parsed.command;
       }
     } catch {
       // A title stands in for an input that is not JSON.
@@ -718,9 +726,11 @@ export const claimedChecksIn = (note: string): readonly ClaimedCheck[] => {
   const claimed = new Set<ClaimedCheck>();
 
   for (const clause of note.toLowerCase().split(CLAUSES)) {
-    const says = clause.split(PARTS).flatMap(withoutHopesIn).join(', ');
+    const parts = clause.trim().split(PARTS);
+    const stated = ASKS.test(clause.trim()) ? parts.slice(0, -1) : parts;
+    const says = stated.flatMap(withoutHopesIn).join(', ');
 
-    if (!PASSED.test(says) || DOUBTED.test(clause.trim())) {
+    if (!PASSED.test(says) || DOUBTED.test(clause)) {
       continue;
     }
 

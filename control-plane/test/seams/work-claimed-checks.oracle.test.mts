@@ -241,6 +241,10 @@ const NOTES = {
     says: 'The tests and the typecheck pass, see https://acme.dev/runs?id=7 for more.',
     claims: ['tests', 'typecheck'],
   },
+  'a claim before a question': {
+    says: 'All tests pass, should I merge?',
+    claims: ['tests'],
+  },
   'a hope for two': {
     says: 'Merge it once lint and the tests pass. The typecheck and the tests should pass.',
     claims: [],
@@ -265,6 +269,7 @@ const HOPING_NOTES = [
   'what it does next',
   'a claim before a hope',
   'a link with a question mark',
+  'a claim before a question',
   'a hope for two',
 ] as const;
 
@@ -272,7 +277,7 @@ const HOPING_NOTES = [
 const TOLD = {
   // A command's output comes before its end, and its title is the command.
   'by ACP 2': { output: 'before', quoted: false, twice: false, runners: 'one' },
-  // Its output comes after its end, and its title is quoted.
+  // Its output comes after its end, and its title is quoted, and its input is cut short.
   'by ACP 1': { output: 'after', quoted: true, twice: false, runners: 'one' },
   'with every event twice': {
     output: 'before',
@@ -311,7 +316,10 @@ const eventsOf = (tool: Tool, id: string, told: Told): readonly Event[] => {
     id,
     kind: tool.does,
     title: quoted && command !== undefined ? `\`${command}\`` : title,
-    input: command === undefined ? { path: tool.file } : { command },
+    input:
+      command === undefined
+        ? { path: tool.file }
+        : { command: quoted ? `${command.slice(0, 5)}…` : command },
   };
   const changed = (status: string, more: object = {}): Event => ({
     type: 'tool.changed',
