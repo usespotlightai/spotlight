@@ -414,6 +414,7 @@ oracleProperty({
                 teamId: pattern.teamId,
                 lineId: pattern.lineId,
                 title: 'Fix the null checks',
+                finishedAt: null,
                 pullRequests: pullRequests(),
               }
             : null,

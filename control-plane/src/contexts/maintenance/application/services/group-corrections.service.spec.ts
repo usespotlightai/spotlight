@@ -140,7 +140,7 @@ const answering = (
 
 // A grouping as it is stored once it is saved: one version on.
 const again = (
-  { round, pending, job, version }: TaskGrouping,
+  { round, isDecided, pending, job, version }: TaskGrouping,
   over: { readonly pending?: boolean } = {},
 ): TaskGrouping =>
   TaskGrouping.rehydrate({
@@ -149,6 +149,7 @@ const again = (
     teamId: TEAM,
     lineId: LINE,
     round,
+    decided: isDecided,
     pending,
     job,
     version: version + 1,
@@ -261,6 +262,10 @@ const sorting = (input: {
         touched.push('locked');
 
         return [...patterns.values()];
+      },
+      lockLines: async (lineIds) => {
+        locked.push(...lineIds);
+        touched.push('locked');
       },
       withKey: async (lineId, source, key) => {
         touched.push('read');
@@ -588,7 +593,24 @@ describe('sorting the corrections of a task into patterns', () => {
     expect(answered.indexOf('locked')).toBe(0);
     expect(answered).toEqual(expect.arrayContaining(['read', 'written']));
     expect(nightly.touched).toEqual(['locked', 'read']);
-    expect([...sort.locked, ...nightly.locked]).toEqual([LINE, LINE]);
+    expect(new Set(sort.locked)).toEqual(new Set([LINE]));
+    expect(nightly.locked).toEqual([LINE]);
+  });
+
+  it('locks at once every line whose patterns the corrections join, also one the task left since', async () => {
+    const before = LineId.of('line_0');
+    const sort = sorting({
+      corrections: [said('corr_1', { lineId: before }), said('corr_2')],
+      answer: answering({
+        corr_1: patternClassification(naming('null-check')),
+        corr_2: patternClassification(naming('null-check')),
+      }),
+    });
+
+    await sort.sorted();
+
+    expect(new Set(sort.locked)).toEqual(new Set([LINE, before]));
+    expect(sort.touched.filter((each) => each === 'locked')).toHaveLength(1);
   });
 
   it('keeps what a known pattern is about, whatever the grouper says of it this time (R11-P3-47)', async () => {

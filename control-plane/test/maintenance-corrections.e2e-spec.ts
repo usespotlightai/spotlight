@@ -49,6 +49,7 @@ import {
   nextMonthStart,
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -479,6 +480,7 @@ const correctedTask = (): TaskId => {
     teamId: team.teamId,
     lineId: work.lineId,
     title: 'Read the timeout from settings',
+    finishedAt: null,
     pullRequests: [],
   });
   return id;
@@ -877,6 +879,7 @@ describe('maintenance from corrections', () => {
       teamId: team.teamId,
       lineId: work.lineId,
       title: 'Stop a repeated correction',
+      finishedAt: null,
       pullRequests: [
         { url: PULL_REQUEST, merged: false, closed: false },
         { url: OTHER_PULL_REQUEST, merged: false, closed: false },
@@ -1194,6 +1197,81 @@ describe('maintenance from corrections', () => {
     expect(after.sessions).toBe(before.sessions + 2);
   });
 
+  it('pays once for a task that finished without a pull request, though two servers hear it and it finishes again', async () => {
+    const taskId = correctedTask();
+    const task = work.tasks.get(taskId.value);
+
+    if (!task) {
+      throw new Error('the task is gone');
+    }
+
+    await said(taskId, 1, team.owner.value, 'Null check the user');
+    work.tasks.set(taskId.value, {
+      ...task,
+      finishedAt: new Date(AT.getTime() + 60_000),
+    });
+
+    // The first server is done only once the second one waits for it.
+    let heard = false;
+    const isSecondWaiting = gate();
+    const first = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await recording.finished(taskId);
+        heard = true;
+        await isSecondWaiting.opened;
+      });
+    await eventually(async () => heard);
+    const second = recording.finished(taskId);
+
+    try {
+      await aLockIsAwaitedIn('pg_advisory_xact_lock');
+    } finally {
+      isSecondWaiting.open();
+      await Promise.all([first, second]);
+    }
+
+    const groupingOfTask = async () =>
+      firstOf(
+        await db
+          .select()
+          .from(schema.taskGrouping)
+          .where(eq(schema.taskGrouping.taskId, taskId.value)),
+      );
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+
+      return (await groupingOfTask())?.pending === false;
+    });
+    await said(taskId, 2, team.owner.value, 'Null check the port too');
+    await recording.finished(taskId);
+    await grouping.processDue();
+    await grouping.idle();
+
+    expect(await groupingOfTask()).toMatchObject({
+      round: 1,
+      decided: false,
+      pending: false,
+    });
+    expect(
+      seenRequests.filter((each) => each.taskId.equals(taskId)),
+    ).toHaveLength(1);
+    expect(
+      (await corrections.ofTask(taskId)).map((each) => each.classified),
+    ).toEqual([true, false]);
+
+    // As a server from before this rule would, which does not know the column.
+    await expect(
+      db
+        .update(schema.taskGrouping)
+        .set({ round: 2, pending: true })
+        .where(eq(schema.taskGrouping.taskId, taskId.value)),
+    ).rejects.toMatchObject({
+      cause: { constraint: 'task_grouping_one_round_until_decided' },
+    });
+  });
+
   // The transaction of the one is held open on its connection while that of the other runs on a second.
   describe.each(['is recorded', 'ends the round'] as const)(
     'when a correction comes while the round ends, and what is done first %s',
@@ -1278,6 +1356,58 @@ describe('maintenance from corrections', () => {
       });
     },
   );
+
+  it('makes whoever locks a line wait for the pattern that another adds, also when a third adds one meanwhile', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const transaction = app.get<TransactionPort>(TRANSACTION);
+    const line = LineId.of(randomUUID());
+    const patternOf = (key: string) =>
+      Pattern.ofCorrection({
+        id: PatternId.of(randomUUID()),
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: line,
+        key,
+        summary: 'Null checks are missing',
+        type: 'codebase',
+        member: {
+          correctionId: CorrectionId.of(randomUUID()),
+          taskId: TaskId.of(randomUUID()),
+          stationId: StationId.of(randomUUID()),
+          at: new Date(),
+          by: 'person',
+        },
+        surfaces: true,
+      });
+    const commits = gate();
+    let isAdded = false;
+    const first = transaction.inTransaction(async () => {
+      expect(await patterns.ofLineLocked(line)).toEqual([]);
+      await patterns.add(patternOf('null-checks'));
+      isAdded = true;
+      await commits.opened;
+    });
+
+    try {
+      await Promise.race([first, eventually(async () => isAdded)]);
+      // As the usage detectors do, without the lock.
+      await patterns.add(patternOf('found-meanwhile'));
+      const second = transaction.inTransaction(() =>
+        patterns.ofLineLocked(line),
+      );
+      await Promise.race([second, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
+      commits.open();
+
+      expect((await second).map((each) => each.key).sort()).toEqual([
+        'found-meanwhile',
+        'null-checks',
+      ]);
+    } finally {
+      commits.open();
+      await first;
+      await app.get(EraseMaintenance).lineDeleted(line);
+    }
+  });
 
   it('does not lose a correction recorded while its task is decided for the first time', async () => {
     const taskId = correctedTask();
@@ -2213,10 +2343,10 @@ describe('maintenance from corrections', () => {
         reads.open();
         await eventually(async () => isReadyToCommit);
 
-        // The sorting begins at once, and may only wait for the patterns of the line.
+        // The sorting begins at once, and may only wait for the lock on the line.
         await grouping.processDue();
         const sorted = grouping.idle();
-        await Promise.race([sorted, aLockIsAwaitedIn('select "id"')]);
+        await Promise.race([sorted, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
         commits.open();
         await sorted;
 

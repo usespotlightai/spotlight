@@ -32,6 +32,7 @@ import {
 import {
   afterNothingToSort,
   afterSorting,
+  beforeItsSession,
   sortedByAnswer,
 } from '@maintenance/domain/services/sorting-rounds';
 import {
@@ -293,6 +294,35 @@ export class GroupCorrections implements PendingJobsPort {
     return this.openOf(grouping.taskId);
   }
 
+  // Whether a sorting that only the end of the task started may go on to its session. The task is read while the grouping is locked: an end that comes meanwhile waits, and then starts a sorting of its own.
+  private goesOnAfterTheEnd(grouping: TaskGrouping): Promise<boolean> {
+    return this.transaction.inTransaction(async () => {
+      this.standsAs(
+        grouping,
+        await this.groupings.ofTaskLocked(grouping.taskId),
+      );
+
+      const task = await this.work.task(grouping.taskId);
+      const next = task
+        ? beforeItsSession(grouping, task, await this.paidFor(grouping))
+        : grouping;
+
+      if (next) {
+        return true;
+      }
+
+      await this.groupings.remove(grouping);
+
+      return false;
+    });
+  }
+
+  private async paidFor(grouping: TaskGrouping): Promise<boolean> {
+    return (
+      (await this.spends.holding(grouping.teamId, grouping.session)) !== null
+    );
+  }
+
   private standsAs(
     grouping: TaskGrouping,
     standing: TaskGrouping | null,
@@ -310,11 +340,22 @@ export class GroupCorrections implements PendingJobsPort {
     if (open.length === 0) {
       await this.transaction.inTransaction(async () => {
         const left = await this.leftOpen(grouping);
+        const next = afterNothingToSort(
+          grouping,
+          { left: left.length, paid: await this.paidFor(grouping) },
+          now,
+        );
 
-        await this.saved(afterNothingToSort(grouping, left.length, now));
+        await (next ? this.saved(next) : this.groupings.remove(grouping));
       });
       return null;
     }
+
+    if (!grouping.isDecided && !(await this.goesOnAfterTheEnd(grouping))) {
+      return null;
+    }
+
+    const task = await this.work.task(grouping.taskId);
 
     const reading = await this.corrections.causeBeingRead(
       open
@@ -326,7 +367,6 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.heldUntil(new Date(now.getTime() + CAUSE_READ_WAIT_MS));
     }
 
-    const task = await this.work.task(grouping.taskId);
     const known = (await this.patterns.ofLine(grouping.lineId)).filter(
       (each) => each.source === 'corrections',
     );
@@ -387,7 +427,11 @@ export class GroupCorrections implements PendingJobsPort {
     await this.transaction.inTransaction(async () => {
       this.standsAs(grouping, await this.groupings.ofTask(grouping.taskId));
 
-      await this.patterns.ofLineLocked(grouping.lineId);
+      // A correction joins the patterns of the line its task was on then.
+      await this.patterns.lockLines([
+        grouping.lineId,
+        ...sorted.map((each) => each.lineId),
+      ]);
       const absorbedInto = await this.absorbedSameMistakes(
         grouping.lineId,
         answer.sameMistakes,
