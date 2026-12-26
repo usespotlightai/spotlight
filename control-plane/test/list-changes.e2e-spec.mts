@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -7,6 +8,7 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { oracleProperty } from '@tanstack/oracles';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
 import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
 import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
@@ -16,20 +18,14 @@ import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzl
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import type { TaskResponseDto } from '@work/presentation/http/dto/task.response.dto';
 import fc from 'fast-check';
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { agentStationOn } from './support/agent-station';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { lastOnceEqual } from './support/last-once-equal';
+import { judgedBy } from './support/laws.mjs';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
@@ -74,7 +70,7 @@ const teamPath = () => `/api/teams/${team.teamId.value}`;
 const inboxPath = () => `/api/workspaces/${team.slug}/inbox`;
 const linePath = () => `${teamPath()}/lines/${team.line.id.value}`;
 
-const read = async <T>(path: string, query: object = {}): Promise<T> =>
+const read = async <T,>(path: string, query: object = {}): Promise<T> =>
   bodyOf<T>(
     await served(app)
       .get(path)
@@ -86,10 +82,10 @@ const read = async <T>(path: string, query: object = {}): Promise<T> =>
 const post = (path: string, body: object = {}) =>
   served(app).post(path).set(TEST_USER_HEADER, owner()).send(body);
 
-const changesAt = <T>(path: string, since: string | null) =>
+const changesAt = <T,>(path: string, since: string | null) =>
   read<Changes<T>>(path, since === null ? {} : { since });
 
-const applied = <T>(
+const applied = <T,>(
   held: Held<T> | null,
   got: Changes<T>,
   idOf: (item: T) => string,
@@ -107,18 +103,19 @@ const applied = <T>(
   return { byId, position: got.position };
 };
 
-const reader = <T>(path: string, idOf: (item: T) => string) => {
+const reader = <T,>(path: string, idOf: (item: T) => string) => {
   let held: Held<T> | null = null;
-  let onlyChanged = 0;
+  let whole = true;
 
   return {
     catchUp: async () => {
       const got = await changesAt<T>(path, held?.position ?? null);
-      onlyChanged += got.whole ? 0 : 1;
+      whole = got.whole;
       held = applied(held, got, idOf);
     },
     items: () => [...(held?.byId.values() ?? [])],
-    onlyChanged: () => onlyChanged,
+    // Whether its last read got the whole list, and not only what changed.
+    whole: () => whole,
   };
 };
 
@@ -245,16 +242,21 @@ const KINDS = [
   'reopen notice',
 ] as const;
 
-const step = fc.record({
+interface Step {
+  readonly kind: (typeof KINDS)[number];
+  readonly at: number;
+}
+
+const step: fc.Arbitrary<Step> = fc.record({
   kind: fc.constantFrom(...KINDS),
   at: fc.nat({ max: 5 }),
 });
 
 const taken = async (
-  { kind, at }: { readonly kind: (typeof KINDS)[number]; readonly at: number },
+  { kind, at }: Step,
   made: { readonly chats: string[]; readonly notices: string[] },
 ): Promise<void> => {
-  const picked = <T>(from: readonly T[]) =>
+  const picked = <T,>(from: readonly T[]) =>
     itemAt(from, at % Math.max(from.length, 1));
   const task = kind.endsWith('task') ? picked(await boardTasks()) : undefined;
   const chat = picked(made.chats);
@@ -316,60 +318,117 @@ const taken = async (
   }
 };
 
-describe('the changes of the inbox, the runs and the chats', () => {
-  it('keep readers that apply only the changes equal to readers of the whole lists', async () => {
-    let onlyChanged = 0;
-    let shown = 0;
+interface Shown {
+  readonly lists: readonly (readonly Identified[])[];
+  readonly whole: readonly boolean[];
+}
 
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(step, { minLength: 4, maxLength: 10 }),
-        async (steps) => {
-          await newTeam();
-          const made = { chats: [], notices: [] };
-          const [runs, chats, inbox] = [runsOf(), chatsOf(), inboxOf()];
-          const caughtUp = async () => {
-            await Promise.all([
-              runs.catchUp(),
-              chats.catchUp(),
-              inbox.catchUp(),
-            ]);
-          };
-          await caughtUp();
+interface Read {
+  readonly fromChanges: Shown;
+  readonly fromTheLists: readonly (readonly Identified[])[];
+}
 
-          for (const each of steps) {
-            await taken(each, made);
-            await caughtUp();
-          }
+const readAlong = async (steps: readonly Step[]): Promise<Read> => {
+  await newTeam();
+  const made = { chats: [], notices: [] };
+  const [runs, chats, inbox] = [runsOf(), chatsOf(), inboxOf()];
+  const caughtUp = async () => {
+    await Promise.all([runs.catchUp(), chats.catchUp(), inbox.catchUp()]);
+  };
+  await caughtUp();
 
-          // Subscribers write after the request ends, so the readers agree once those writes are done.
-          await vi.waitFor(
-            async () => {
-              await caughtUp();
-              expect(newestFirst(runs.items(), (run) => run.startedAt)).toEqual(
-                await wholeRuns(),
-              );
-              expect(
-                newestFirst(chats.items(), (chat) => chat.updatedAt),
-              ).toEqual(await wholeChats());
-              expect(
-                inInboxOrder(inbox.items()).map((each) => each.entry),
-              ).toEqual(await wholeInbox());
-            },
-            { timeout: 8_000, interval: 50 },
-          );
-          onlyChanged +=
-            runs.onlyChanged() + chats.onlyChanged() + inbox.onlyChanged();
-          shown += runs.items().length + inbox.items().length;
+  for (const each of steps) {
+    await taken(each, made);
+    await caughtUp();
+  }
+
+  // Subscribers write after the request ends, so the readers agree once those writes are done.
+  const [fromChanges, fromTheLists] = await lastOnceEqual<Shown>(
+    async () => {
+      await caughtUp();
+
+      return [
+        {
+          lists: [
+            newestFirst(runs.items(), (run) => run.startedAt),
+            newestFirst(chats.items(), (chat) => chat.updatedAt),
+            inInboxOrder(inbox.items()).map((each) => each.entry),
+          ],
+          whole: [runs, chats, inbox].map((each) => each.whole()),
         },
-      ),
-      { numRuns: 20 },
-    );
+        {
+          lists: await Promise.all([wholeRuns(), wholeChats(), wholeInbox()]),
+          whole: [false, false, false],
+        },
+      ];
+    },
+    { timeout: 8_000, interval: 50 },
+  );
 
-    expect(onlyChanged).toBeGreaterThan(30);
-    expect(shown).toBeGreaterThan(10);
-  }, 180_000);
+  return { fromChanges, fromTheLists: fromTheLists.lists };
+};
 
+const ONE_OF_EACH = 'a task, a chat and a notice';
+
+oracleProperty({
+  id: 'list-changes',
+  law: {
+    statement:
+      'Readers that apply only the changes of the runs, the chats and the inbox show what readers of the whole lists show, once what follows from the last request is written. Once nothing changes any more, they are not given a whole list again.',
+    authority:
+      "The test this replaces: 'keep readers that apply only the changes equal to readers of the whole lists'.",
+    limits:
+      'One person in one team, who asks after each of up to ten steps. When a whole list is given again is checked by the tests below.',
+  },
+  owns: [
+    'src/contexts/work/application/queries/handlers/read-inbox-changes.handler.ts#ReadInboxChangesHandler.execute',
+    'src/contexts/work/application/queries/handlers/read-run-changes.handler.ts#ReadRunChangesHandler.execute',
+    'src/contexts/work/application/queries/handlers/read-chat-changes.handler.ts#ReadChatChangesHandler.execute',
+  ],
+  histories: {
+    arbitrary: fc.array(step, { minLength: 4, maxLength: 10 }),
+    runs: 20,
+    fixedSeeds: [],
+    fixed: [
+      {
+        name: ONE_OF_EACH,
+        history: [
+          { kind: 'start task', at: 0 },
+          { kind: 'start chat', at: 0 },
+          { kind: 'raise notice', at: 0 },
+          { kind: 'resolve notice', at: 0 },
+        ],
+      },
+    ],
+  },
+  ...judgedBy<readonly Step[], Read>(readAlong, [
+    {
+      law: 'readers of the changes show the whole lists',
+      holds: ({ fromChanges, fromTheLists }) =>
+        isDeepStrictEqual(fromChanges.lists, fromTheLists),
+      broken: {
+        history: { fixed: ONE_OF_EACH },
+        shows: (outcome) => ({
+          ...outcome,
+          fromChanges: { ...outcome.fromChanges, lists: [[], [], []] },
+        }),
+      },
+    },
+    {
+      law: 'they are not given a whole list while nothing changes',
+      holds: ({ fromChanges }) => !fromChanges.whole.includes(true),
+      broken: {
+        history: { fixed: ONE_OF_EACH },
+        shows: (outcome) => ({
+          ...outcome,
+          fromChanges: { ...outcome.fromChanges, whole: [true, false, false] },
+        }),
+      },
+    },
+  ]),
+});
+
+describe('the changes of the inbox, the runs and the chats', () => {
   it('are empty when nothing changed', async () => {
     await noticeRaised();
     await changesNumbered();
