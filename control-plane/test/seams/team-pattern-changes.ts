@@ -72,7 +72,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-import type { Place } from './team-money-ways-in';
+import { FROM_RUNS, type Place } from './team-money-ways-in';
 
 // ---- The ways ----
 
@@ -87,6 +87,7 @@ export const CHANGES = [
 
 export const READS = [
   'reads whether they may change a pattern',
+  'reads whether they may change a pattern from the runs',
   'reads whether they may change the pattern of a task',
   'reads whether they may retract a correction',
 ] as const;
@@ -393,7 +394,7 @@ export class TeamLearning {
 
     for (const each of way === 'unlinks a pattern'
       ? [WAITING, LINKED]
-      : [WAITING, FILED]) {
+      : [WAITING, FILED, FROM_RUNS]) {
       this.patterns.set(each.id.value, each);
     }
 
@@ -477,13 +478,17 @@ export class TeamLearning {
         await this.retractions.reviewDismissed(WORKSPACE, 1);
         break;
       case 'reads whether they may change a pattern':
-        return told(
-          (
-            await this.reading.execute(
-              new ReadPatternQuery(team, WAITING.id.value, PAT),
-            )
-          ).mayChange,
+      case 'reads whether they may change a pattern from the runs': {
+        const { id } =
+          way === 'reads whether they may change a pattern'
+            ? WAITING
+            : FROM_RUNS;
+        const { mayChange } = await this.reading.execute(
+          new ReadPatternQuery(team, id.value, PAT),
         );
+
+        return told(mayChange);
+      }
       case 'reads whether they may change the pattern of a task': {
         const fixes = await this.readingTask.execute(
           new ReadTaskMaintenanceQuery(team, TASK.value, PAT),

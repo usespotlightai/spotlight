@@ -65,6 +65,7 @@ const DOES: Readonly<Record<Way, readonly string[]>> = {
   ],
   'asks for a sweep': ['the sweep is due 2026-12-26T09:00:00.000Z'],
   'reads whether they may change a pattern': [],
+  'reads whether they may change a pattern from the runs': [],
   'reads whether they may change the pattern of a task': [],
   'reads whether they may retract a correction': [],
   'has the operator sweep the line': [
@@ -97,7 +98,7 @@ oracleProperty({
     authority:
       "team-patterns.service.spec.ts: 'is not given to a reader to %s, who is told who can'. retract-correction.handler.spec.ts: 'changes nothing for a person who only reads the workspace, and says who can'. sweep-line-usage.handler.spec.ts: 'sweeps nothing for a person who only reads the workspace, and says who can', 'sweeps any line for the operator of the deployment, and says when it knows none'.",
     limits:
-      'One person, two teams of one workspace, two patterns, one correction, one line and two requests. The person’s place is set in the stored workspace, not through the requests that change it. The services stay the same from one request to the next, and what is stored is put back. The sweep is made due, not run. Filing is in team-spending-access. API tokens cannot reach these ways in, and are left out.',
+      'One person, two teams of one workspace, three patterns, one correction, one line and two requests. The person’s place is set in the stored workspace, not through the requests that change it. The services stay the same from one request to the next, and what is stored is put back. The sweep is made due, not run. Filing is in team-spending-access. API tokens cannot reach these ways in, and are left out.',
   },
   owns: [
     'src/contexts/identity/application/services/workspace-access.service.ts#WorkspaceAccess.actorOnTeam',
