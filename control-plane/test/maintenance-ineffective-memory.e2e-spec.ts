@@ -107,6 +107,7 @@ const pullRequests: MemoryPullRequestsPort = {
   close: async () => {},
   closeOpenFrom: async () => {},
   heldByAPerson: async () => false,
+  newestFrom: async () => null,
 };
 
 const ranAt = async (input: {

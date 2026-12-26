@@ -19,7 +19,8 @@ export interface JobSource<Job extends HasPendingJob<Job>, Key> {
   readonly batchSize: number;
   due(now: Date): Promise<Job | null>;
   find(key: Key): Promise<Job | null>;
-  save(job: Job): Promise<void>;
+  // With the job as it was leased, when it stores what processing it did.
+  save(job: Job, leased?: Job): Promise<void>;
   keyOf(job: Job): Key;
   ids(job: Job): JobIds;
   about(job: Job): Record<string, unknown>;
@@ -142,7 +143,7 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
       const processed = await this.source.process(job);
 
       if (processed) {
-        await this.source.save(processed);
+        await this.source.save(processed, job);
       }
 
       this.counted('processed');

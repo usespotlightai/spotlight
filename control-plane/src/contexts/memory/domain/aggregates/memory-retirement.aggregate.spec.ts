@@ -21,18 +21,24 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('workspace_1');
+const BY = ChangeActor.spotlight(WORKSPACE);
 const AT = new Date('2026-12-10T09:00:00Z');
 const REVISION = MemoryRevisionId.of('revision_1');
 const URL = PullRequestUrl.of('https://github.com/acme/handbook/pull/4');
 const PULL_REQUEST = { number: 4, url: URL };
 
-const setOf = (writable: boolean) =>
+const setOf = (
+  writable: boolean,
+  path = 'memory',
+  revision = REVISION,
+  repository = 'acme/handbook',
+) =>
   MemorySet.create({
     id: MemorySetId.of('set_1'),
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     keys: { line: null, station: null },
-    source: MemorySetSource.of({ repository: 'acme/handbook', path: 'memory' }),
+    source: MemorySetSource.of({ repository, path }),
     writable,
     files: [
       {
@@ -47,9 +53,9 @@ const setOf = (writable: boolean) =>
       },
     ],
     lines: [],
-    revisions: () => REVISION,
+    revisions: () => revision,
     at: AT,
-    by: ChangeActor.spotlight(WORKSPACE),
+    by: BY,
   });
 
 const proposed = () =>
@@ -117,13 +123,12 @@ describe('retiring a memory', () => {
   it('merges once an apply removed its file, even before the merge is heard', () => {
     const opened = proposed().opened(PULL_REQUEST);
 
-    expect(
-      opened.gone(MemorySetId.of('set_1'), [MemoryName.of('queues')], AT).stage
-        .kind,
-    ).toBe('merged');
-    expect(
-      opened.gone(MemorySetId.of('set_2'), [MemoryName.of('queues')], AT),
-    ).toBe(opened);
+    expect(opened.gone(setOf(true).delete(AT, BY), AT).stage.kind).toBe(
+      'merged',
+    );
+    expect(opened.gone(null, AT).stage.kind).toBe('merged');
+    expect(opened.gone(setOf(true), AT)).toBe(opened);
+    expect(proposed().gone(null, AT).stage.kind).toBe('proposed');
   });
 
   it('closes with no pull request once its opening keeps failing', () => {
@@ -182,5 +187,22 @@ describe('retiring a memory', () => {
 
     expect(() => merged.opened(PULL_REQUEST)).toThrow(InconsistentStateError);
     expect(() => merged.closed(AT)).toThrow(InconsistentStateError);
+  });
+
+  it('finds its memory only as it was found, in the same folder, while Spotlight may write there', () => {
+    expect(proposed().foundIn(setOf(true))?.file.content).toBe(
+      'Queues drain.\n',
+    );
+    expect(proposed().foundIn(setOf(false))).toBeNull();
+    expect(proposed().foundIn(setOf(true, 'moved'))).toBeNull();
+    expect(
+      proposed().foundIn(
+        setOf(true, 'memory', MemoryRevisionId.of('revision_2')),
+      ),
+    ).toBeNull();
+    expect(
+      proposed().foundIn(setOf(true, 'memory', REVISION, 'acme/runbooks')),
+    ).toBeNull();
+    expect(proposed().foundIn(null)).toBeNull();
   });
 });
