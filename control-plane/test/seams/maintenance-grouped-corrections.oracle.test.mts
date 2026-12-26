@@ -479,6 +479,7 @@ const walked = async (history: History): Promise<Observed> => {
     partial<PatternRepository>({
       ofLine: async () => [...patterns.values()],
       ofLineLocked: async () => [...patterns.values()],
+      lockLines: async () => {},
       withKey: async (_line, _source, key) =>
         [...patterns.values()].find((each) => each.key === key) ?? null,
       add: keep,

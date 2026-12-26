@@ -427,7 +427,11 @@ export class GroupCorrections implements PendingJobsPort {
     await this.transaction.inTransaction(async () => {
       this.standsAs(grouping, await this.groupings.ofTask(grouping.taskId));
 
-      await this.patterns.ofLineLocked(grouping.lineId);
+      // A correction joins the patterns of the line its task was on then.
+      await this.patterns.lockLines([
+        grouping.lineId,
+        ...sorted.map((each) => each.lineId),
+      ]);
       const absorbedInto = await this.absorbedSameMistakes(
         grouping.lineId,
         answer.sameMistakes,

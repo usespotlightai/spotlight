@@ -49,6 +49,7 @@ import {
   nextMonthStart,
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -1356,6 +1357,58 @@ describe('maintenance from corrections', () => {
     },
   );
 
+  it('makes whoever locks a line wait for the pattern that another adds, also when a third adds one meanwhile', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const transaction = app.get<TransactionPort>(TRANSACTION);
+    const line = LineId.of(randomUUID());
+    const patternOf = (key: string) =>
+      Pattern.ofCorrection({
+        id: PatternId.of(randomUUID()),
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: line,
+        key,
+        summary: 'Null checks are missing',
+        type: 'codebase',
+        member: {
+          correctionId: CorrectionId.of(randomUUID()),
+          taskId: TaskId.of(randomUUID()),
+          stationId: StationId.of(randomUUID()),
+          at: new Date(),
+          by: 'person',
+        },
+        surfaces: true,
+      });
+    const commits = gate();
+    let isAdded = false;
+    const first = transaction.inTransaction(async () => {
+      expect(await patterns.ofLineLocked(line)).toEqual([]);
+      await patterns.add(patternOf('null-checks'));
+      isAdded = true;
+      await commits.opened;
+    });
+
+    try {
+      await Promise.race([first, eventually(async () => isAdded)]);
+      // As the usage detectors do, without the lock.
+      await patterns.add(patternOf('found-meanwhile'));
+      const second = transaction.inTransaction(() =>
+        patterns.ofLineLocked(line),
+      );
+      await Promise.race([second, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
+      commits.open();
+
+      expect((await second).map((each) => each.key).sort()).toEqual([
+        'found-meanwhile',
+        'null-checks',
+      ]);
+    } finally {
+      commits.open();
+      await first;
+      await app.get(EraseMaintenance).lineDeleted(line);
+    }
+  });
+
   it('does not lose a correction recorded while its task is decided for the first time', async () => {
     const taskId = correctedTask();
     const commits = gate();
@@ -2290,10 +2343,10 @@ describe('maintenance from corrections', () => {
         reads.open();
         await eventually(async () => isReadyToCommit);
 
-        // The sorting begins at once, and may only wait for the patterns of the line.
+        // The sorting begins at once, and may only wait for the lock on the line.
         await grouping.processDue();
         const sorted = grouping.idle();
-        await Promise.race([sorted, aLockIsAwaitedIn('select "id"')]);
+        await Promise.race([sorted, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
         commits.open();
         await sorted;
 
