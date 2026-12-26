@@ -583,6 +583,35 @@ describe('ConcludeCanaries on a pass', () => {
       expect((await said(MERGE, over)).headline).toBe(REFUSED);
     },
   );
+
+  it.each([
+    {
+      name: 'was merged meanwhile, or its answer was lost',
+      found: 'merged',
+      headline:
+        'The canary passed and Spotlight merged the config pull request',
+    },
+    {
+      name: 'was closed meanwhile',
+      found: 'closed',
+      headline: 'The canary passed',
+    },
+  ] as const)(
+    'asks for no merge by hand when GitHub does not merge a pull request that $name',
+    async ({ found, headline }) => {
+      let state: 'open' | 'closed' | 'merged' = 'open';
+
+      expect(
+        await said(MERGE, {
+          statusOf: async () => ({ state, closedAt: null }),
+          merged: async () => {
+            state = found;
+            throw new Error('Pull Request is not mergeable');
+          },
+        }),
+      ).toMatchObject({ headline, points: [] });
+    },
+  );
 });
 
 describe('ConcludeCanaries on a stop', () => {

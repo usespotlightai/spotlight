@@ -292,7 +292,7 @@ export class ConcludeCanaries {
         await notify(
           merge === 'merged'
             ? 'The canary passed and Spotlight merged the config pull request'
-            : open
+            : open && merge !== 'closed'
               ? 'The canary passed: merge the config pull request'
               : 'The canary passed',
         );
@@ -473,7 +473,7 @@ export class ConcludeCanaries {
   private async merged(
     canary: Canary,
     pullRequest: ConfigPullRequest,
-  ): Promise<'merged' | 'refused'> {
+  ): Promise<'merged' | 'closed' | 'refused'> {
     const at = pullRequest.hostPullRequest;
 
     if (!at || canary.commit === null) {
@@ -484,7 +484,12 @@ export class ConcludeCanaries {
       await this.configs.merged(pullRequest.workspaceId, at, canary.commit);
       return 'merged';
     } catch (error) {
-      return this.unmerged(error, pullRequest);
+      this.unmerged(error, pullRequest);
+
+      // Somebody may have merged or closed it first, or GitHub merged it and its answer was lost.
+      const onHost = await this.onHost(canary, pullRequest);
+
+      return onHost === 'open' ? 'refused' : onHost;
     }
   }
 
