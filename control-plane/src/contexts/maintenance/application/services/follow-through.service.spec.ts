@@ -983,8 +983,9 @@ describe('following maintenance through', () => {
     expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
   });
 
+  // Null for a revert recorded before Spotlight kept what it undid.
   const revertRecorded = (at: Date, reverted: PullRequestUrl | null = null) =>
-    Correction.noted({
+    Correction.rehydrate({
       id: CorrectionId.of('corr_revert'),
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -1002,6 +1003,11 @@ describe('following maintenance through', () => {
       notePosition: null,
       author: null,
       at,
+      classification: null,
+      outside: null,
+      retraction: null,
+      restoration: null,
+      version: 1,
     });
 
   it('finds on its sweep a fix reverted before Spotlight followed reverts through, by the revert its corrections recorded', async () => {

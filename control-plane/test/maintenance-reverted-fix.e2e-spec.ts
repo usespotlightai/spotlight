@@ -571,7 +571,7 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     },
   );
 
-  it('names the fix, and counts the revert once, when the sweep finds the recorded revert before the event is followed', async () => {
+  it('names the fix, counts the revert once and raises one notice, when the sweep finds the recorded revert before the event is followed', async () => {
     const { surfaced } = await patternWithMergedFix();
     await app.get(RecordCorrections).reverted({
       workspaceId: team.workspaceId,
@@ -581,6 +581,7 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
       reason: REASON,
       at: new Date(),
     });
+    // The sweep keeps this time as its last run, also once the clock is right again: this app then does not sweep for about three hours. So this case stays the last of the file.
     const later = new Date(Date.now() + 2 * HOUR);
     const clock = vi
       .spyOn(app.get<ClockPort>(CLOCK), 'now')
@@ -593,16 +594,33 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
           (each) => each.id === surfaced.id && each.state === 'surfaced',
         );
       });
+      await app.get(FollowThrough).reverted({
+        workspaceId: team.workspaceId,
+        pullRequest: urlOf(155),
+        revertedBy: urlOf(162),
+        reason: REASON,
+      });
+
+      // Read while the clock is ahead, as the events recorded now are due only then.
+      const notices = await drained(async () => {
+        const open = await db
+          .select({ headline: schema.notice.headline })
+          .from(schema.notice)
+          .where(
+            and(
+              eq(
+                schema.notice.link,
+                `insights?tab=patterns&pattern=${surfaced.id}`,
+              ),
+              isNull(schema.notice.resolvedAt),
+            ),
+          );
+        return open.some((each) => each.headline.includes('reverted')) && open;
+      });
+      expect(notices).toEqual([{ headline: 'The fix was reverted in #162' }]);
     } finally {
       clock.mockRestore();
     }
-
-    await app.get(FollowThrough).reverted({
-      workspaceId: team.workspaceId,
-      pullRequest: urlOf(155),
-      revertedBy: urlOf(162),
-      reason: REASON,
-    });
 
     const { measures, patterns } = await linePatterns();
     expect(measures).toMatchObject({ filed: 1, merged: 0, closed: 1 });

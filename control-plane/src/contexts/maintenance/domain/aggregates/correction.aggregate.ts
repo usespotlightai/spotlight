@@ -154,9 +154,9 @@ const checked = (fields: CorrectionFields): CorrectionFields => {
     commitOf(fields.reviewedHead, 'reviewed commit');
   }
 
-  if (fields.reverted !== null && fields.source !== 'revert') {
+  if ((fields.source === 'revert') !== (fields.reverted !== null)) {
     throw new InvalidCorrectionError(
-      'names a reverted pull request only when it is a revert',
+      'names the pull request it undid when it is a revert, and only then',
     );
   }
 
