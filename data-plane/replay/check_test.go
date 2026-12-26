@@ -446,11 +446,14 @@ func TestCheckLooksASecondTimeBeforeItEndsWithoutACheckOfAnOlderPush(t *testing.
 
 	for name, each := range map[string]struct {
 		answers []func(w http.ResponseWriter) bool
+		args    []string
+		waits   time.Duration
 		code    int
 		says    string
 	}{
-		"is still older":        {[]func(w http.ResponseWriter) bool{overtaken, overtaken}, 3, "is not the newest push of PR #42"},
-		"is the newest by then": {[]func(w http.ResponseWriter) bool{overtaken}, 0, ""},
+		"is still older":        {[]func(w http.ResponseWriter) bool{overtaken, overtaken}, nil, 30 * time.Second, 3, "is not the newest push of PR #42"},
+		"is the newest by then": {[]func(w http.ResponseWriter) bool{overtaken}, nil, 30 * time.Second, 0, ""},
+		"has less time":         {[]func(w http.ResponseWriter) bool{overtaken, overtaken}, []string{"--timeout", "10s"}, 10 * time.Second, 3, "is not the newest push of PR #42"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := 0
@@ -463,7 +466,7 @@ func TestCheckLooksASecondTimeBeforeItEndsWithoutACheckOfAnOlderPush(t *testing.
 			defer server.Close()
 
 			env := map[string]string{urlVar: server.URL, tokenVar: token}
-			got := runCheck(t, env, withoutUnknowns(t, planFixture(t)))
+			got := runCheck(t, env, withoutUnknowns(t, planFixture(t)), each.args...)
 
 			if got.code != each.code {
 				t.Fatalf("code = %d, want %d, out:\n%s%s", got.code, each.code, got.out, got.errOut)
@@ -479,8 +482,8 @@ func TestCheckLooksASecondTimeBeforeItEndsWithoutACheckOfAnOlderPush(t *testing.
 					t.Fatalf("known problems = %q", known)
 				}
 			}
-			if waited := got.waited; waited < 30*time.Second {
-				t.Fatalf("waited %s, want 30s before the second look", waited)
+			if waited := got.waited; waited != each.waits {
+				t.Fatalf("waited %s, want %s before the second look", waited, each.waits)
 			}
 		})
 	}
