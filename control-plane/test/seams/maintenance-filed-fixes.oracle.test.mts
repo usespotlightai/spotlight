@@ -479,6 +479,8 @@ oracleProperty({
       fixing: async () => (pattern.state === 'fixing' ? [pattern] : []),
       filedToTasks: async () => (pattern.state === 'filed' ? [pattern] : []),
       fixedIn: async (taskId) => filedTo(taskId)[0] ?? null,
+      // One thing happens at a time here, so there is nobody to wait for.
+      lock: async () => {},
       allFixedIn: async (taskId) => filedTo(taskId),
       allClosedIn: async (taskId) =>
         pattern.closedTask?.equals(taskId) ? [pattern] : [],
@@ -550,7 +552,7 @@ oracleProperty({
       partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
       patterns,
-      partial<TaskGroupingRepository>({ ofTask: async () => null }),
+      partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
       partial({}),
       partial({}),
       partial<RunDigestRepository>({ ofTask: async () => [] }),
