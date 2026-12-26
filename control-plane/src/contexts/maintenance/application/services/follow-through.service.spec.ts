@@ -1337,6 +1337,7 @@ describe('following maintenance through', () => {
       saved: Pattern[],
       configFilesOf: StationConfigChecks['configFilesOf'],
       now: () => Date,
+      shownAt = TAKEN_BY,
     ) =>
       followingReverts(
         checked(),
@@ -1346,7 +1347,7 @@ describe('following maintenance through', () => {
         configFilesOf,
         undefined,
         now,
-        [TAKEN_BY],
+        [shownAt],
       );
 
     it('reads the files once more before it says that the station did not take the fix, as they may be of the reverted one', async () => {
@@ -1368,25 +1369,37 @@ describe('following maintenance through', () => {
       ]);
     });
 
-    it('waits for these files for a day at most, then goes by the ones it has', async () => {
-      const { givingUp, configFilesOf } = unanswered();
-      const saved: Pattern[] = [];
-      let now = TAKEN_BY;
-      const service = withUnmovedRuns(saved, configFilesOf, () => now);
+    it.each([
+      ['as soon as the station had its time', 0],
+      ['only two days after that', 2],
+    ])(
+      'waits for these files for a day at most, then goes by the ones it has, when a run shows the old config %s',
+      async (_when, days) => {
+        const { givingUp, configFilesOf } = unanswered();
+        const saved: Pattern[] = [];
+        const shownAt = new Date(TAKEN_BY.getTime() + days * DAY_MS);
+        let now = shownAt;
+        const service = withUnmovedRuns(
+          saved,
+          configFilesOf,
+          () => now,
+          shownAt,
+        );
 
-      for (let hours = 0; hours < 24; hours += 1) {
-        now = new Date(TAKEN_BY.getTime() + hours * 60 * 60_000);
+        for (let hours = 0; hours < 24; hours += 1) {
+          now = new Date(shownAt.getTime() + hours * 60 * 60_000);
+          await service.processDue();
+        }
+
+        expect(saved).toEqual([]);
+
+        now = new Date(shownAt.getTime() + DAY_MS);
         await service.processDue();
-      }
 
-      expect(saved).toEqual([]);
-
-      now = new Date(TAKEN_BY.getTime() + DAY_MS);
-      await service.processDue();
-
-      expect(saved.map((each) => each.state)).toEqual(['surfaced']);
-      expect(givingUp).toHaveLength(25);
-    });
+        expect(saved.map((each) => each.state)).toEqual(['surfaced']);
+        expect(givingUp).toHaveLength(25);
+      },
+    );
 
     it('asks GitHub on its sweeps for a day after the merge, and no longer', async () => {
       const reads: Date[] = [];

@@ -34,7 +34,7 @@ import {
   harmVerdictOf,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
-import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
+import { unchangedSince } from '@maintenance/domain/services/config-fix';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
@@ -79,9 +79,9 @@ const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
 
-// Whether the sweep no longer asks GitHub for the files of a fix that merged then.
-const isPastAskingFor = (mergedAt: Date, now: Date): boolean =>
-  now.getTime() - mergedAt.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS;
+// Whether the sweep no longer asks GitHub for the files of a fix that merged then, or that a run showed then as not taken.
+const isPastAskingFor = (since: Date, now: Date): boolean =>
+  now.getTime() - since.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS;
 
 // The window after its search's change, from when the station took it. Empty when Spotlight did not see that, or only after the window ended.
 const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
@@ -699,22 +699,24 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
-    const mergedAt = pattern.configFix?.mergedAt;
+    const fix = pattern.configFix;
 
-    if (!pattern.checksConfigFix || !mergedAt) {
+    if (!pattern.checksConfigFix || !fix) {
       return pattern;
     }
 
-    const next = pattern.stationConfigRead(
-      await this.configs.read(pattern, mergedAt, now),
-      now,
-    );
+    const read = await this.configs.read(pattern, fix.mergedAt, now);
+    const next = pattern.stationConfigRead(read, now);
 
     if (next.state !== 'surfaced') {
       return next;
     }
 
-    const known = await this.filesReadOnceMore(pattern, mergedAt, now);
+    const known = await this.filesReadOnceMore(
+      pattern,
+      unchangedSince(fix, read),
+      now,
+    );
 
     if (known === pattern) {
       return next;
@@ -722,16 +724,16 @@ export class FollowThrough implements PendingJobsPort {
 
     return known.checksConfigFix
       ? known.stationConfigRead(
-          await this.configs.read(known, mergedAt, now),
+          await this.configs.read(known, fix.mergedAt, now),
           now,
         )
       : known;
   }
 
-  // The station seems not to have taken the config of a fix that landed again, but the files may still be those of the reverted one, which no run ever takes. While GitHub does not send them it throws, so that the next sweep asks again, for a day after the station had its time; then the files it has count.
+  // The station seems not to have taken the config of a fix that landed again, but the files may still be those of the reverted one, which no run ever takes. While GitHub does not send them it throws, so that the next sweep asks again, for a day after a run first showed it; then the files it has count.
   private async filesReadOnceMore(
     pattern: Pattern,
-    mergedAt: Date,
+    shownAt: Date,
     now: Date,
   ): Promise<Pattern> {
     const taskId = pattern.fixedIn;
@@ -752,10 +754,7 @@ export class FollowThrough implements PendingJobsPort {
         pattern,
         task,
         revert.fix,
-        isPastAskingFor(
-          new Date(mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS),
-          now,
-        ),
+        isPastAskingFor(shownAt, now),
       ),
     );
   }

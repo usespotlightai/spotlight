@@ -68,6 +68,21 @@ describe('fixLandedAgainOf', () => {
     });
   });
 
+  it('names the last merge after the reverted fix, though the fix counts from another moment', () => {
+    const later = aFixingPattern(
+      'pattern_1',
+      new Date(LANDED_AT.getTime() + 60_000),
+    );
+
+    expect(
+      fixLandedAgainOf(
+        later,
+        [revertOf(155, 162)],
+        [...MERGED, mergedAt(150, new Date(FIXED_AT.getTime() - 60_000))],
+      )?.pullRequest,
+    ).toEqual(urlOf(170));
+  });
+
   it('is null without a revert, for the reverted fix itself, and while the pattern is not fixed', () => {
     expect(fixLandedAgainOf(fixing, [], MERGED)).toBeNull();
     expect(fixLandedAgainOf(fixing, [revertOf(170, 171)], MERGED)).toBeNull();
