@@ -112,7 +112,7 @@ const hasStation = (row: Row): row is Row & StationRow =>
 export class DrizzleLineReader implements LineReaderPort {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
 
-  // All in one snapshot, so that a line saved meanwhile does not come with the parts of two versions.
+  // All in one snapshot, so that a line saved meanwhile does not come with the parts of two versions. It stays on the root database: inside a transaction Drizzle drops the isolation level without a word.
   ofTeam(teamId: TeamId): Promise<LineDetail[]> {
     return this.db.transaction((tx) => linesOf(tx, teamId), {
       isolationLevel: 'repeatable read',

@@ -300,7 +300,7 @@ interface ReadLines {
   readonly changing: readonly LineRow[];
 }
 
-// The rows and their parts are read one after the other, so a line that is saved or deleted in between comes with the parts of another version, or with none. Every save raises the version of a line: one that still has its version is kept, one that is gone is left out, and only the others are read again.
+// The rows and their parts are read one after the other, so a line that is saved or deleted in between comes with the parts of another version, or with none. Every save raises the version of a line: one that still has its version is kept, one that is gone is left out, and only the others are read again. Each line is whole, but the list is not one moment: its lines can be from different reads.
 const linesWithParts = async (
   context: DrizzleContext,
   read: ReadRows,

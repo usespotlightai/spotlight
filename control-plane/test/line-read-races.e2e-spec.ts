@@ -18,7 +18,7 @@ import {
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -43,6 +43,25 @@ const CHANGED = {
   stations: DELIVERY.stations.map((each) => ({
     ...each,
     name: `${each.name} again`,
+  })),
+};
+
+const [, REPLACED] = DELIVERY.stations;
+
+const replacing = (key: string): string =>
+  key === REPLACED.key ? 'another-station' : key;
+
+// The second station is gone, and another one is in its place.
+const WITH_ANOTHER_STATION = {
+  ...DELIVERY,
+  stations: DELIVERY.stations.map((each) => ({
+    ...each,
+    key: replacing(each.key),
+    passesTo: each.passesTo.map(replacing),
+  })),
+  reactions: DELIVERY.reactions.map((each) => ({
+    ...each,
+    to: replacing(each.to),
   })),
 };
 
@@ -180,12 +199,13 @@ describe('a line read while it is saved or deleted (e2e)', () => {
     { id }: LineAnswer,
     version: number,
     key: string,
+    definition: object = CHANGED,
   ): Promise<LineAnswer> => {
     const answer: Answer<LineAnswer> = await served(app)
       .put(`/api/v1/resources/lines/${id}`)
       .set(TEST_USER_HEADER, seat.owner)
       .set('If-Match', `"${version}"`)
-      .send({ ...CHANGED, key, role: undefined });
+      .send({ ...definition, key, role: undefined });
 
     expect(answer.status).toBe(200);
 
@@ -345,6 +365,29 @@ describe('a line read while it is saved or deleted (e2e)', () => {
     expect(read?.version).toBe(saved[0].version);
     expect(read?.definition).toEqual(saved[0].definition);
     expect(context.reads).toBe(2);
+  });
+
+  it('is no longer found by a station that is removed from it meanwhile', async () => {
+    const line = await create('replaced');
+    const [removed] = await db
+      .select({ id: schema.station.id })
+      .from(schema.station)
+      .where(
+        and(
+          eq(schema.station.lineId, line.id),
+          eq(schema.station.key, REPLACED.key),
+        ),
+      );
+    const at = StationId.of(removed.id);
+    const context = new MetWhileReading(db, [
+      () => changed(line, line.version, 'replaced', WITH_ANOTHER_STATION),
+    ]);
+
+    expect((await viewsIn(new DrizzleContext(db)).atStation(at))?.id).toBe(
+      line.id,
+    );
+    expect(await viewsIn(context).atStation(at)).toBeNull();
+    expect(context.reads).toBe(1);
   });
 
   it('is read once when nothing changes it', async () => {
