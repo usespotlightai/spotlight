@@ -62,7 +62,7 @@ type Step = (typeof STEPS)[number];
 const TO_THE_END: readonly Step[] = ['polled', 'polled', 'polled', 'polled'];
 
 // The service lists so many at a time.
-const PAGE = 2;
+const PAGE = 3;
 
 interface Seen {
   readonly raised: readonly number[];
@@ -391,7 +391,7 @@ oracleProperty({
     authority:
       "integrations.polls.spec.ts: 'names what it received by the cursor it polled from, so a poll taken again acts once', 'reads the events past its limit of lookup calls on the next poll, and moves its cursor only then', 'keeps its cursor and does not react when the service answers with an error' and 'will not move the cursor back when a later poll got the turn'; poll-cursor.aggregate.spec.ts, 'keeps its cursor and what it read of the page where a poll left events for later' and 'forgets what it read once it moves its cursor'.",
     limits:
-      'One integration of one team, whose service lists at most two items at a time, only those after the cursor, and always names a cursor: with one that names none on a page Spotlight begins again at the start. Every item raises something different; Work takes equal ones of one page as one. What Work does with an item is a stand-in that knows an item by the name of the page and its mark, as ReactToHappenings does. Up to five steps after a first item, and then four polls without trouble.',
+      'One integration of one team, whose service lists at most three items at a time, only those after the cursor, and always names a cursor: with one that names none on a page Spotlight begins again at the start. Every item raises something different; Work takes equal ones of one page as one. What Work does with an item is a stand-in that knows an item by the name of the page and its mark, as ReactToHappenings does. Up to four steps after a first item, or three after three items, and then four polls without trouble.',
   },
   owns: [
     'src/contexts/integrations/application/services/process-due-polls.service.ts#ProcessDuePolls.processDue',
@@ -401,10 +401,23 @@ oracleProperty({
     'src/contexts/integrations/domain/aggregates/poll-cursor.aggregate.ts#PollCursor.claimed',
     'src/contexts/integrations/infrastructure/integrations/happenings.ts#readEvents',
   ],
-  histories: sequences(STEPS, 4).map((steps): readonly Step[] => [
-    ITEM,
-    ...steps,
-  ]),
+  histories: [
+    ...new Map(
+      [
+        ...sequences(STEPS, 4).map((steps): readonly Step[] => [
+          ITEM,
+          ...steps,
+        ]),
+        // A page that takes three polls to look up.
+        ...sequences(STEPS, 3).map((steps): readonly Step[] => [
+          ITEM,
+          ITEM,
+          ITEM,
+          ...steps,
+        ]),
+      ].map((steps) => [steps.join('; '), steps]),
+    ).values(),
+  ],
   label: (steps) => steps.join('; '),
   model: (steps) => byRule([...steps, ...TO_THE_END]),
   driver: noting(async (steps, observe) => {
