@@ -81,7 +81,27 @@ export const proposedSummary = (
     : t('memory.memory.proposedAllDecided', { proposed });
 };
 
+/** Accepted to be forgotten, but Spotlight let it go: the team changed or removed the memory before it could. */
+export const leftAsItIs = (memory: ProposedMemory): boolean =>
+  memory.state === 'closed' &&
+  memory.forgets !== null &&
+  memory.acceptedBy !== null &&
+  memory.closedBy === null &&
+  memory.pullRequest === null;
+
+export const leftAsItIsText = (memory: ProposedMemory): string => {
+  const name = memory.acceptedBy?.name;
+
+  return nonEmpty(name)
+    ? t('memory.memory.leftAsItIsBy', { name })
+    : t('memory.memory.leftAsItIsByUnknown');
+};
+
 export const proposalTitleOf = (memory: ProposedMemory): string => {
+  if (memory.forgets && leftAsItIs(memory)) {
+    return t('memory.memory.keptKey', { key: memory.forgets.key });
+  }
+
   if (memory.state === 'closed') {
     return DISMISSED;
   }
@@ -305,13 +325,22 @@ export const acceptedMemory = <Review extends { memories: ProposedMemory[] }>(
   ),
 });
 
+// Who dismisses it is known only once the server answers.
+const THE_VIEWER: NonNullable<ProposedMemory['closedBy']> = {
+  id: 'viewer',
+  name: null,
+  image: null,
+};
+
 export const rejectedMemory = <Review extends { memories: ProposedMemory[] }>(
   review: Review,
   id: string,
 ): Review => ({
   ...review,
   memories: review.memories.map((memory) =>
-    memory.id === id ? { ...memory, state: 'closed' } : memory,
+    memory.id === id
+      ? { ...memory, state: 'closed', closedBy: THE_VIEWER }
+      : memory,
   ),
 });
 

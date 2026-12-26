@@ -18,6 +18,7 @@ import {
   type ProposedMemory,
   paramsOf,
   placeTreeOf,
+  leftAsItIsText,
   proposalStateOf,
   proposalStatusOf,
   proposalTitleOf,
@@ -119,6 +120,53 @@ describe('proposalTitleOf', () => {
     expect(
       proposalTitleOf(memory({ forgets: FORGETTING, state: 'merged' })),
     ).toBe('Forgot delivery/retries');
+  });
+
+  it('says a memory was kept when the team changed it before Spotlight could forget it, not that somebody dismissed it', () => {
+    const ada = { id: 'user_ada', name: 'Ada', image: null };
+    const kept = memory({
+      forgets: FORGETTING,
+      state: 'closed',
+      acceptedBy: ada,
+    });
+    const titled = (over: Partial<ProposedMemory>) =>
+      proposalTitleOf({ ...kept, ...over });
+
+    expect(proposalTitleOf(kept)).toBe('Kept delivery/retries');
+    expect(leftAsItIsText(kept)).toBe(
+      'Ada chose to forget it, but the team changed or removed it first. Spotlight left it as it is.',
+    );
+    expect(
+      leftAsItIsText({ ...kept, acceptedBy: { ...ada, name: null } }),
+    ).toBe(
+      'Chosen to forget, but the team changed or removed it first. Spotlight left it as it is.',
+    );
+    expect(titled({ closedBy: ada })).toBe('Dismissed');
+    expect(titled({ acceptedBy: null })).toBe('Dismissed');
+    expect(titled({ forgets: null })).toBe('Dismissed');
+    expect(
+      titled({
+        pullRequest: {
+          url: 'https://github.com/acme/handbook/pull/7',
+          state: 'closed',
+          held: false,
+        },
+      }),
+    ).toBe('Dismissed');
+  });
+
+  it('says dismissed at once for one that was to be forgotten, before the server answers', () => {
+    const forgetting = memory({
+      forgets: FORGETTING,
+      state: 'accepted',
+      acceptedBy: { id: 'user_ada', name: 'Ada', image: null },
+    });
+
+    expect(
+      rejectedMemory({ memories: [forgetting] }, forgetting.id).memories.map(
+        proposalTitleOf,
+      ),
+    ).toEqual(['Dismissed']);
   });
 
   it('waits while it is proposed, accepted or in a pull request', () => {

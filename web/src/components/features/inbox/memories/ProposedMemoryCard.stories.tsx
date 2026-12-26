@@ -184,6 +184,42 @@ export const Merged: Story = {
   play: headed('Remembered', 'merged'),
 };
 
+const KEPT: ProposedMemory = {
+  ...PROPOSED,
+  state: 'closed',
+  forgets: FORGETS,
+  draft: { ...PROPOSED.draft, text: '' },
+  pullRequest: null,
+};
+
+const keptSaying =
+  (sentence: string): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: /^Kept delivery\/staging-restart/,
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByText(sentence)).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Show memory 1' }),
+    ).toBeVisible();
+  };
+
+export const KeptSinceTheTeamChangedIt: Story = {
+  args: { memory: KEPT },
+  play: keptSaying(
+    'Ada Lovelace chose to forget it, but the team changed or removed it first. Spotlight left it as it is.',
+  ),
+};
+
+export const KeptWithNobodyNamed: Story = {
+  args: { memory: { ...KEPT, acceptedBy: { ...ADA, name: null } } },
+  play: keptSaying(
+    'Chosen to forget, but the team changed or removed it first. Spotlight left it as it is.',
+  ),
+};
+
 export const Dismissed: Story = {
   args: {
     memory: {
