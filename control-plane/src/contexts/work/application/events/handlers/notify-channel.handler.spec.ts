@@ -182,16 +182,21 @@ describe('NotifyChannel', () => {
     );
   });
 
-  it('does not say that a run is dispatched once it is over', async () => {
-    const chat = started();
-    const { handler, notify } = notifying(chat);
+  it.each([
+    ['no run works the chat', started()],
+    ['another run follows', started().assignRun(RunId.of('run_2'), NOW)],
+  ])(
+    'does not say that a run is dispatched once it is over and %s',
+    async (_, chat) => {
+      const { handler, notify } = notifying(chat);
 
-    await handler.onChatRunAssigned(
-      new ChatRunAssigned(chat.id, WORKSPACE, chat.startedBy, RUN, []),
-    );
+      await handler.onChatRunAssigned(
+        new ChatRunAssigned(chat.id, WORKSPACE, chat.startedBy, RUN, []),
+      );
 
-    expect(notify).not.toHaveBeenCalled();
-  });
+      expect(notify).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ['ended', (chat: Chat) => ended(chat, true)],
