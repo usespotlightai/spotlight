@@ -19,5 +19,9 @@
   },
   "setupStepsSkeleton": {
     "loading": "Loading the setup steps"
+  },
+  "nameAgentStep": {
+    "title": "Name your first agent",
+    "description": "It works with everyone on your team."
   }
 }

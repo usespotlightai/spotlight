@@ -1,5 +1,6 @@
 import { Inbox } from 'lucide-react';
 
+import { AgentNav } from '@/components/features/agents/AgentNav';
 import { SidebarLink } from '@/components/shell/layout/SidebarLink';
 import { SidebarSearch } from '@/components/shell/layout/SidebarSearch';
 import { TeamNav } from '@/components/shell/layout/TeamNav';
@@ -63,6 +64,7 @@ export function WorkspaceSidebar({
             </SidebarLink>
           </div>
 
+          <AgentNav slug={slug} teams={workspace.teams} />
           <TeamNav slug={slug} teams={workspace.teams} />
         </nav>
       </ScrollArea>

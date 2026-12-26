@@ -7,7 +7,16 @@ import {
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { cn } from '@/lib/utils';
 
-export function ChatInputSkeleton({ placeholder }: { placeholder: string }) {
+type ChatInputSkeletonProps = {
+  placeholder: string;
+  // Without a model to pick or repositories below.
+  plain?: boolean;
+};
+
+export function ChatInputSkeleton({
+  placeholder,
+  plain = false,
+}: ChatInputSkeletonProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <div
@@ -23,9 +32,11 @@ export function ChatInputSkeleton({ placeholder }: { placeholder: string }) {
         <p className="min-w-0 truncate px-1.5 text-muted-foreground text-sm leading-6 [grid-area:editor]">
           {placeholder}
         </p>
-        <span className="flex h-7 items-center px-2 text-sm [grid-area:settings]">
-          <SkeletonLine className="w-32" />
-        </span>
+        {!plain && (
+          <span className="flex h-7 items-center px-2 text-sm [grid-area:settings]">
+            <SkeletonLine className="w-32" />
+          </span>
+        )}
         <span
           aria-hidden
           className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-50 [grid-area:send]"
@@ -34,9 +45,11 @@ export function ChatInputSkeleton({ placeholder }: { placeholder: string }) {
         </span>
       </div>
 
-      <div className="flex h-6 items-center px-3 text-sm">
-        <SkeletonLine className="w-24" />
-      </div>
+      {!plain && (
+        <div className="flex h-6 items-center px-3 text-sm">
+          <SkeletonLine className="w-24" />
+        </div>
+      )}
     </div>
   );
 }

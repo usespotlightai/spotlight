@@ -1,0 +1,150 @@
+{
+  "mood": {
+    "idle": "Ready",
+    "thinking": "Thinking",
+    "working": "Working",
+    "waiting": "Waiting for you",
+    "stuck": "Stuck",
+    "merged": "Task merged",
+    "asleep": "Asleep",
+    "paused": "Paused"
+  },
+  "agentPage": {
+    "about": "About {{name}}",
+    "placeholder": "Message {{name}}…",
+    "privatePlaceholder": "Message {{name}} privately…",
+    "private": "Private",
+    "hidePanel": "Hide panel",
+    "showPanel": "Show panel"
+  },
+  "agentPageSkeleton": {
+    "loading": "Loading the agent",
+    "placeholder": "Message…"
+  },
+  "agentHello": {
+    "description": "Say what you need, or tag @{{name}} in Slack, GitHub or an inbox question.",
+    "needsHost": "To start {{name}}, connect a host."
+  },
+  "agentNav": {
+    "title": "Agents",
+    "all": "All agents"
+  },
+  "agentNow": {
+    "doing": "{{doing}}…"
+  },
+  "artifactCard": {
+    "version": "Version {{version}}"
+  },
+  "artifactPane": {
+    "version": "Version",
+    "latest": "Version {{version}}, latest",
+    "copyLink": "Copy link"
+  },
+  "threadPane": {
+    "title": "Thread",
+    "placeholder": "Reply…",
+    "label": "Reply in the thread"
+  },
+  "agentAside": {
+    "teamConversation": "Team chat",
+    "privateChats": "Private chats",
+    "newChat": "New chat",
+    "threads": "Threads",
+    "artifacts": "Artifacts",
+    "noArtifacts": "No artifacts yet",
+    "next": "Planned",
+    "noPlans": "Nothing planned yet",
+    "settings": "Settings"
+  },
+  "loadErrorSubject": "The agent",
+  "threadReplies": {
+    "replies_one": "{{count}} reply",
+    "replies_other": "{{count}} replies"
+  },
+  "replyLink": {
+    "to": "Reply to {{name}}, {{time}}",
+    "reply": "Reply in a thread"
+  },
+  "dayMarker": {
+    "today": "Today"
+  },
+  "agentPanel": {
+    "resize": "Resize the panel",
+    "close": "Close",
+    "backTo": "Back to {{name}}",
+    "backToThread": "Back to the thread"
+  },
+  "shape": {
+    "flower": "Flower",
+    "diamond": "Diamond",
+    "square": "Square",
+    "clover": "Clover",
+    "star": "Star"
+  },
+  "color": {
+    "amber": "Amber",
+    "red": "Red",
+    "blue": "Blue",
+    "green": "Green",
+    "purple": "Purple",
+    "pink": "Pink",
+    "teal": "Teal",
+    "orange": "Orange",
+    "brown": "Brown"
+  },
+  "agentLookPicker": {
+    "shape": "Shape",
+    "color": "Colour"
+  },
+  "agentDraftFields": {
+    "name": "Name",
+    "look": "Avatar",
+    "taken": "Agent {{name}} already exists. Please choose another name."
+  },
+  "newAgentDialog": {
+    "title": "Create an agent",
+    "description": "It works with everyone on its team.",
+    "role": "What it does <optional>(optional)</optional>",
+    "rolePlaceholder": "Fixes flaky tests",
+    "team": "Team",
+    "confirm": "Create agent"
+  },
+  "agentsPage": {
+    "name": "Name",
+    "role": "What it does",
+    "team": "Team",
+    "empty": "No agents yet",
+    "emptyDescription": "An agent works with everyone on its team.",
+    "create": "Create agent",
+    "status": "Status"
+  },
+  "agentSettings": {
+    "fromTerraform": "Terraform manages these settings.",
+    "forAdmins": "Only a workspace admin can change its tools, lines and ceiling.",
+    "model": "Model",
+    "prompt": "Prompt",
+    "promptPlaceholder": "Say how it must work, and when it must ask first.",
+    "savePrompt": "Save prompt",
+    "tools": "Tools",
+    "noTools": "This team has no integrations.",
+    "noToolsChosen": "No tools",
+    "lines": "Lines it starts tasks on",
+    "linesDescription": "On all other lines, it asks first.",
+    "noLines": "This team has no lines.",
+    "noLinesChosen": "It asks before it starts a task.",
+    "spending": "Spending",
+    "spendingDescription": "At the ceiling, it still answers people but does not start work.",
+    "ceiling": "Monthly ceiling",
+    "spent": "{{amount}} spent this month",
+    "ceilingProblem": "Please enter a whole number of dollars.",
+    "pause": "Pause",
+    "pauseDescription": "A paused agent answers people but does not start work.",
+    "delete": "Delete agent",
+    "deleteDescription": "This also deletes its chats and artifacts.",
+    "deleteNamed": "Delete {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "You cannot undo this.",
+    "deleteConfirm": "Delete",
+    "deleting": "Deleting…"
+  }
+}
