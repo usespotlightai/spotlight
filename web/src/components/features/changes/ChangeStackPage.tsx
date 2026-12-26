@@ -56,7 +56,7 @@ function ChangeStackLayout({
             </>
           )
         }
-        actions={ready && actions}
+        actions={actions}
       />
 
       {ready !== null && (
@@ -111,7 +111,11 @@ export function ChangeStackPage({
         <ChangeStackLayout
           view={view}
           title={<Breadcrumbs segments={trail} />}
-          actions={nonEmpty(taskId) ? <SubmitReviewButton /> : undefined}
+          actions={
+            nonEmpty(taskId) ? (
+              <SubmitReviewButton ready={view.stack?.state === 'ready'} />
+            ) : undefined
+          }
           back={back}
         />
       </DecisionsProvider>
