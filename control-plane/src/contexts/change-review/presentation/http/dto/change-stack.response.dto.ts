@@ -7,7 +7,7 @@ import {
   LAYER_REVISION_STATUS_NAMES,
   STACK_CHECK_STATUS_NAMES,
 } from '@change-review/application/dto/change-stack.dto';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class DiffHunkResponseDto {
   @ApiProperty({ example: 'h3' })
@@ -264,6 +264,14 @@ export class AnswerQuestionRequestDto {
       'The answer in the reviewer’s own words; null to say they do not know',
   })
   readonly reply!: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'What does the API send for an expired invitation?',
+    description:
+      'The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept',
+  })
+  readonly asked?: string;
 }
 
 export class StackLayerResponseDto {

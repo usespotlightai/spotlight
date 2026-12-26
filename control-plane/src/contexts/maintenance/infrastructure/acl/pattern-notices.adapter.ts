@@ -56,6 +56,9 @@ const againBecause = (why: SearchAgain, endedAt: Date): string =>
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
 
+const revertSubjectOf = (patternId: PatternId, revertedAt: Date): string =>
+  `${subjectOf(patternId)} fix reverted ${revertedAt.toISOString()}`;
+
 const headlineOf = (notice: PatternNotice): string =>
   notice.evidence.source === 'corrections'
     ? `The agents keep being corrected for the same thing: ${notice.summary}`
@@ -135,7 +138,7 @@ export class PatternNotices implements PatternNoticesPort {
     });
   }
 
-  // One notice for each revert of a fix, as for an ended search. A person resolves it once read.
+  // One notice for each revert of a fix, as for an ended search. A person resolves it once read, and Spotlight does once the pattern no longer waits because of it.
   fixReverted(notice: FixRevertNotice): Promise<void> {
     const number = notice.revertedBy?.number ?? null;
     const url = notice.revertedBy?.value ?? null;
@@ -145,7 +148,7 @@ export class PatternNotices implements PatternNoticesPort {
       teamId: notice.teamId,
       addressee: null,
       form: 'pattern',
-      subject: `${subjectOf(notice.patternId)} fix reverted ${notice.at.toISOString()}`,
+      subject: revertSubjectOf(notice.patternId, notice.at),
       link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
       linkLabel: 'Open the pattern',
       externalLink:
@@ -161,6 +164,19 @@ export class PatternNotices implements PatternNoticesPort {
         'The pattern waits for the team again. File a new task, or dismiss the pattern.',
       ],
       autoResolve: false,
+    });
+  }
+
+  revertPassed(
+    patternId: PatternId,
+    teamId: TeamId,
+    revertedAt: Date,
+  ): Promise<void> {
+    return this.notices.resolve({
+      teamId,
+      form: 'pattern',
+      subject: revertSubjectOf(patternId, revertedAt),
+      endedAt: null,
     });
   }
 

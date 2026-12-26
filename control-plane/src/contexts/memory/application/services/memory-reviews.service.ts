@@ -3,12 +3,16 @@ import type {
   ProposedMemoryDto,
 } from '@memory/application/dto/memory-review.dto';
 import type { PeoplePort } from '@memory/application/ports/people.port';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import type { WorkPort } from '@memory/application/ports/work.port';
 import type { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { lookUpOnce } from '@memory/application/services/people-lookup';
 import { provenanceNotes } from '@memory/application/services/provenance-notes';
 import type { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
-import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import type {
+  MemoryProposal,
+  MemoryProposalEnding,
+} from '@memory/domain/entities/memory-proposal.entity';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -17,6 +21,7 @@ export class MemoryReviews {
     private readonly work: WorkPort,
     private readonly people: PeoplePort,
     private readonly drafts: MemoryDrafts,
+    private readonly standing: StandingMemoriesPort,
   ) {}
 
   async of(set: MemoryProposalSet, runId: RunId): Promise<MemoryReviewDto> {
@@ -103,6 +108,7 @@ export class MemoryReviews {
           closedBy:
             stage.kind === 'closed' && stage.by ? await person(stage.by) : null,
           settledAt: proposal.settledAt?.toISOString() ?? null,
+          ending: await this.endingOf(proposal),
           harness,
           steps: (steps ?? []).filter((each) =>
             proposal.provenance.steps.includes(each.index),
@@ -115,5 +121,17 @@ export class MemoryReviews {
         };
       }),
     );
+  }
+
+  private async endingOf(
+    proposal: MemoryProposal,
+  ): Promise<MemoryProposalEnding | null> {
+    const { forgets, scope, settledAt, teamWasFirst } = proposal;
+    const stood =
+      teamWasFirst && forgets
+        ? await this.standing.withKeys(scope.teamId, [forgets.key], settledAt)
+        : [];
+
+    return proposal.endingWhen(stood.length > 0);
   }
 }

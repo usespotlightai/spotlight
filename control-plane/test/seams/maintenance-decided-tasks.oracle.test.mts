@@ -215,6 +215,7 @@ const walked = async ({ happenings, deleted }: History): Promise<Expected> => {
     { inTransaction: async <T,>(work: () => Promise<T>) => work() },
     partial<LoggerPort>({ info: () => {}, warn: () => {} }),
     { now: () => new Date(NOW), sleep: async () => {} },
+    { mergedAt: async () => new Map() },
   );
   const sorted = (): void => {
     grouping = grouping?.pending ? grouping.grouped() : grouping;

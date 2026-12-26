@@ -7,7 +7,7 @@ export interface MemoryUseWindow {
   readonly to: Date;
 }
 
-/** A memory the team forgot in the window: a pull request that deleted its file merged. */
+/** A memory the team forgot in the window: a pull request that deleted its file merged, or the team removed it first. */
 interface ForgottenMemory {
   readonly revisionId: string;
   readonly key: string;

@@ -939,3 +939,42 @@ describe('reading the outside cause of a message recorded earlier (R11-P3-18)', 
     expect(unread.size).toBe(0);
   });
 });
+
+describe('a pass that starts while another is on its way', () => {
+  it('reads a correction that comes before the place the other reached', async () => {
+    const due = ['z1', 'z2', 'z3'].map((id) => conflictOf(id));
+    let reachThird = (): void => {};
+    let goOn = (): void => {};
+    const third = new Promise<void>((resolve) => {
+      reachThird = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    let asked = 0;
+    const { job, unread } = reading({
+      due,
+      pushes: async () => {
+        asked += 1;
+
+        if (asked === 3) {
+          reachThird();
+          await held;
+        }
+
+        return [{ head: 'abc1234', baseMoved: false }];
+      },
+    });
+    const first = job.processDue();
+
+    await third;
+    due.unshift(conflictOf('a1'));
+    unread.set('a1', null);
+    await job.processDue();
+
+    expect(unread.has('a1')).toBe(false);
+
+    goOn();
+    await first;
+  });
+});
