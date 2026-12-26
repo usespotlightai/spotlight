@@ -13055,6 +13055,10 @@
         "task_grouping_counts_not_negative": {
           "name": "task_grouping_counts_not_negative",
           "value": "\"task_grouping\".\"round\" >= 1 and \"task_grouping\".\"job_attempts\" >= 0"
+        },
+        "task_grouping_one_round_until_decided": {
+          "name": "task_grouping_one_round_until_decided",
+          "value": "\"task_grouping\".\"decided\" or \"task_grouping\".\"round\" = 1"
         }
       },
       "isRLSEnabled": false

@@ -1,1 +1,2 @@
-ALTER TABLE "task_grouping" ADD COLUMN "decided" boolean DEFAULT true NOT NULL;
+ALTER TABLE "task_grouping" ADD COLUMN "decided" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "task_grouping" ADD CONSTRAINT "task_grouping_one_round_until_decided" CHECK ("task_grouping"."decided" or "task_grouping"."round" = 1);

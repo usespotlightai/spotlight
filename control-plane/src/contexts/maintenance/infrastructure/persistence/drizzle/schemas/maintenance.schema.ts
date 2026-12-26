@@ -571,6 +571,11 @@ export const taskGrouping = pgTable(
       'task_grouping_counts_not_negative',
       sql`${table.round} >= 1 and ${table.jobAttempts} >= 0`,
     ),
+    // A task that only finished has one paid session. A server from before that rule cannot start another round for it either.
+    check(
+      'task_grouping_one_round_until_decided',
+      sql`${table.decided} or ${table.round} = 1`,
+    ),
   ],
 );
 

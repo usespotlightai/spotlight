@@ -28,7 +28,7 @@ import {
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -49,7 +49,6 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -76,12 +75,11 @@ const HAPPENINGS = [
   'the session answers',
 ] as const;
 
-// What can happen around the first correction of the task, and while Spotlight or an old server works.
+// What can happen around the first correction of the task, and while Spotlight works.
 const TWISTS = [
   'a member corrects the agent',
   'the first correction is retracted',
   'the retraction is undone',
-  'an old server starts another round',
   'the agent ends the task',
   'the agent ends the task while Spotlight looks',
   'the task is reopened',
@@ -175,12 +173,7 @@ interface Expected {
 // Who had the corrections sorted, and how far that is: with a session asked about some, once it was paid.
 interface Sorting {
   readonly by: 'the end' | 'a decision';
-  readonly at:
-    | 'waits'
-    | 'waits for next month'
-    | 'another round of an old server'
-    | 'over'
-    | readonly number[];
+  readonly at: 'waits' | 'waits for next month' | 'over' | readonly number[];
 }
 
 interface State {
@@ -198,12 +191,8 @@ const endedByItself = ({ finished, pullRequest }: State): boolean =>
 const looked = (state: State, capSpent: boolean): State => {
   const { sorting, open, paid } = state;
 
-  // What an old server started does not get a second session, and a session has nothing left to say once each correction it was asked about is retracted.
-  if (
-    sorting &&
-    (sorting.at === 'another round of an old server' ||
-      (typeof sorting.at === 'object' && open.length === 0))
-  ) {
+  // A session has nothing left to say once each correction it was asked about is retracted.
+  if (sorting && typeof sorting.at === 'object' && open.length === 0) {
     return { ...state, sorting: { ...sorting, at: 'over' } };
   }
 
@@ -317,13 +306,6 @@ const after = (
         ? { ...next, sorting: { by: 'the end', at: 'waits' } }
         : next;
     }
-    case 'an old server starts another round':
-      return sorting?.by === 'the end' && sorting.at === 'over'
-        ? {
-            ...state,
-            sorting: { by: 'the end', at: 'another round of an old server' },
-          }
-        : state;
     case 'the end is heard again':
       return heardTheEnd(state);
     case 'the task is reopened':
@@ -339,12 +321,7 @@ const after = (
             pullRequest: 'closed',
             sorting: {
               by: 'a decision',
-              at:
-                sorting &&
-                sorting.at !== 'over' &&
-                sorting.at !== 'another round of an old server'
-                  ? sorting.at
-                  : 'waits',
+              at: sorting && sorting.at !== 'over' ? sorting.at : 'waits',
             },
           }
         : state;
@@ -789,22 +766,6 @@ const walked = async ({
         }
         return;
       }
-      case 'an old server starts another round':
-        // It knows no grouping that is not decided, and leaves that column as it is.
-        if (grouping && !grouping.isDecided && !grouping.pending) {
-          grouping = TaskGrouping.rehydrate({
-            taskId: TASK,
-            workspaceId: WORKSPACE,
-            teamId: TEAM,
-            lineId: LINE,
-            round: grouping.round + 1,
-            decided: false,
-            pending: true,
-            job: PendingJob.fresh(),
-            version: grouping.version,
-          });
-        }
-        return;
       case 'the task is reopened':
         finishedAt = null;
         return;
@@ -865,11 +826,11 @@ oracleProperty({
   id: 'maintenance-finished-tasks',
   law: {
     statement:
-      'When a task finishes without a pull request, what was corrected on it before that is sorted, in one paid session at most for the task: however often the end is heard, though the session fails or forgets some, and though the task is reopened, corrected and ended again. What was said before the end but is heard after it counts too; what is said after the end starts nothing. A task that nobody corrected costs nothing. A task that is reopened or gets a pull request before its session is paid for costs nothing yet, and nothing is lost when it ends again while Spotlight looks at it. A correction that was retracted when the task ended is sorted once that is undone, if nothing was paid for yet. A further round that an old server starts during a deploy ends without a session. Once a pull request of it closes, it is sorted like any task that was decided, with another session for what is left or comes later. Refusing a tool call starts nothing. No session starts while the money of the month is spent.',
+      'When a task finishes without a pull request, what was corrected on it before that is sorted, in one paid session at most for the task: however often the end is heard, though the session fails or forgets some, and though the task is reopened, corrected and ended again. What was said before the end but is heard after it counts too; what is said after the end starts nothing. A task that nobody corrected costs nothing. A task that is reopened or gets a pull request before its session is paid for costs nothing yet, and nothing is lost when it ends again while Spotlight looks at it. A correction that was retracted when the task ended is sorted once that is undone, if nothing was paid for yet. Once a pull request of it closes, it is sorted like any task that was decided, with another session for what is left or comes later. Refusing a tool call starts nothing. No session starts while the money of the month is spent.',
     authority:
       'The owner decided on 2026-12-26 (point 15) that Spotlight also learns from corrections when an agent ends its task without a pull request, with at most one paid session for each such task, within the monthly cap. sorting-rounds.ts has the rule. task.aggregate.ts: finishHere records that a task finished, and not that a person accepted it.',
     limits:
-      'One task with at most one pull request: up to four happenings where the session forgets some, and up to three where it names each or fails; or its end with a correction, with or without a session after it, and up to three more, or up to four of those around a retraction, an old server and an end that comes while Spotlight looks. An old server that asks its session itself is not looked at. Two servers that hear the end at once take turns on a lock, which is in maintenance-corrections.e2e-spec.ts. A person who moves the task to its last station decides it, which is in the oracle maintenance-decided-tasks. A month that ends is not looked at.',
+      'One task with at most one pull request: up to four happenings where the session forgets some, and up to three where it names each or fails; or its end with a correction, with or without a session after it, and up to three more, or up to four of those around a retraction and an end that comes while Spotlight looks. During a deploy, the database refuses a further round from an old server, which is in maintenance-corrections.e2e-spec.ts. Two servers that hear the end at once take turns on a lock, which is in maintenance-corrections.e2e-spec.ts. A person who moves the task to its last station decides it, which is in the oracle maintenance-decided-tasks. A month that ends is not looked at.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.finished',

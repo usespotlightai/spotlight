@@ -11,7 +11,6 @@ import {
 } from '@maintenance/domain/services/sorting-rounds';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -131,27 +130,5 @@ describe('the rounds in which the corrections of a task are sorted', () => {
     ).toBeNull();
     expect(beforeItsSession(finished, reopened, true)).toBe(finished);
     expect(beforeItsSession(decided, reopened, false)).toBe(decided);
-  });
-
-  it('end without a session after the first one, when a server from before this rule began another', () => {
-    const now = new Date('2026-12-10T12:00:00.000Z');
-    const ended = { finishedAt: new Date(), pullRequests: [] };
-    const second = TaskGrouping.rehydrate({
-      ...PLACE,
-      round: 2,
-      decided: false,
-      pending: true,
-      job: PendingJob.fresh(),
-      version: 3,
-    });
-
-    expect(beforeItsSession(second, ended, false)).toMatchObject({
-      pending: false,
-      round: 2,
-    });
-    expect(beforeItsSession(second, ended, true)).toBe(second);
-    expect(
-      afterNothingToSort(second, { left: 0, paid: false }, now),
-    ).toMatchObject({ pending: false, round: 2 });
   });
 });

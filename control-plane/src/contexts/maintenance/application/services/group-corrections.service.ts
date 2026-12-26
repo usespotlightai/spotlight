@@ -307,11 +307,11 @@ export class GroupCorrections implements PendingJobsPort {
         ? beforeItsSession(grouping, task, await this.paidFor(grouping))
         : grouping;
 
-      if (next === grouping) {
+      if (next) {
         return true;
       }
 
-      await (next ? this.saved(next) : this.groupings.remove(grouping));
+      await this.groupings.remove(grouping);
 
       return false;
     });

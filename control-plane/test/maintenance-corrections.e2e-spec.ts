@@ -1258,6 +1258,16 @@ describe('maintenance from corrections', () => {
     expect(
       (await corrections.ofTask(taskId)).map((each) => each.classified),
     ).toEqual([true, false]);
+
+    // As a server from before this rule would, which does not know the column.
+    await expect(
+      db
+        .update(schema.taskGrouping)
+        .set({ round: 2, pending: true })
+        .where(eq(schema.taskGrouping.taskId, taskId.value)),
+    ).rejects.toMatchObject({
+      cause: { constraint: 'task_grouping_one_round_until_decided' },
+    });
   });
 
   // The transaction of the one is held open on its connection while that of the other runs on a second.

@@ -52,30 +52,16 @@ export const afterNothingToSort = (
     return grouping.heldUntil(now);
   }
 
-  return grouping.isDecided || paid || grouping.round > 1
-    ? grouping.grouped()
-    : null;
+  return grouping.isDecided || paid ? grouping.grouped() : null;
 };
 
-/**
- * The grouping before a session is asked: as it is when it may go on.
- * One that began as the task finished has one round: a later one, which a server from before that rule can start during a deploy, ends without a session. One whose task was reopened or got a pull request before its session was paid for is forgotten: null. It is then sorted once the task is decided, or finishes again.
- */
+/** The grouping before a session is asked: as it is when it may go on. One that began as the task finished is forgotten if the task was reopened or got a pull request before its session was paid for: null. It is then sorted once the task is decided, or finishes again. */
 export const beforeItsSession = (
   grouping: TaskGrouping,
   task: EndingTask,
   paid: boolean,
-): TaskGrouping | null => {
-  if (grouping.isDecided || paid) {
-    return grouping;
-  }
-
-  if (grouping.round > 1) {
-    return grouping.grouped();
-  }
-
-  return finishedByItself(task) ? grouping : null;
-};
+): TaskGrouping | null =>
+  grouping.isDecided || paid || finishedByItself(task) ? grouping : null;
 
 /** The grouping once a session sorted some corrections: it goes on in a new round for those that are still open, if the task was decided. */
 export const afterSorting = (
