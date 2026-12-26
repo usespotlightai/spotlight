@@ -255,6 +255,20 @@ describe('LineSearchPolicy', () => {
     });
   });
 
+  it('takes a station that writes no ceiling below a month smaller than the ceiling Spotlight starts from', () => {
+    const station = StationSearchOverride.of({ objective: 'cost' });
+
+    for (const written of [
+      LineSearchPolicy.of({ monthlyCeiling: 5 }),
+      LineSearchPolicy.of({ canaryMonthlyCeiling: 8 }),
+    ]) {
+      expect(written.overrideProblem(station)).toBeNull();
+      expect(
+        written.resolvedFor({ kind: 'work', search: station })?.ceilingSized,
+      ).toBe(true);
+    }
+  });
+
   it('finds a resolved cooldown longer than the resolved period at its cooldown', () => {
     expect(
       LineSearchPolicy.DEFAULT.overrideProblem(
