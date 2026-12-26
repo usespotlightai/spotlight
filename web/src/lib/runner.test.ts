@@ -386,6 +386,7 @@ describe('withActivity', () => {
           runner({ id: 'runner_1', hostId: 'K7Q2M4ZC3VYH6N5RB8WX1TDJ9P' }),
         ],
         readyToRun: true,
+        platformPoolOn: false,
       },
       {
         runners: [{ runnerId: 'runner_1', currentRun: LEASED_RUN }],
@@ -416,6 +417,7 @@ describe('withActivity', () => {
         ],
         runners: [],
         readyToRun: true,
+        platformPoolOn: false,
       },
       {
         runners: [],
@@ -444,6 +446,7 @@ describe('withActivity', () => {
           runner({ id: 'runner_3' }),
         ],
         readyToRun: true,
+        platformPoolOn: false,
       },
       { runners: [], workingCopies: [] },
     );
@@ -535,6 +538,7 @@ describe('onlineCount', () => {
         hosts: [hosted(), hosted({ online: false })],
         pools: [],
         readyToRun: true,
+        platformPoolOn: false,
       }),
     ).toBe(1);
   });

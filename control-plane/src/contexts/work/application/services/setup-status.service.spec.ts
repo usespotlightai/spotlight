@@ -11,6 +11,7 @@ type Options = {
   connected?: boolean;
   harness?: boolean;
   platform?: boolean;
+  selfService?: boolean;
   applied?: boolean;
 };
 
@@ -22,6 +23,7 @@ const read = (options: Options = {}) => {
   const runners = partial<RunnerReadinessPort>({
     readyToRun: vi.fn().mockResolvedValue(options.harness ?? false),
     hasPlatformRunners: vi.fn().mockResolvedValue(options.platform ?? false),
+    platformPoolSelfService: () => options.selfService ?? false,
   });
 
   return new SetupStatus(connections, runners, {
@@ -37,13 +39,19 @@ describe('SetupStatus', () => {
         hasHarness: false,
         configured: false,
       },
-      runners: { platform: false },
+      runners: { platform: false, selfService: false },
     });
   });
 
   it('says whether the deployment gives the workspace platform runners', async () => {
     await expect(read({ platform: true })).resolves.toMatchObject({
       runners: { platform: true },
+    });
+  });
+
+  it('says whether the workspace turns the platform runners on itself', async () => {
+    await expect(read({ selfService: true })).resolves.toMatchObject({
+      runners: { platform: false, selfService: true },
     });
   });
 

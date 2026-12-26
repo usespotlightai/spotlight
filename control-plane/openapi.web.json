@@ -7799,6 +7799,25 @@
         ],
         "description": "The sidebar group of the page"
       },
+      "CustomSettingsPagePlatformPoolDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Cloud sandboxes",
+            "description": "What this deployment calls its platform pool"
+          },
+          "description": {
+            "type": "string",
+            "example": "No setup needed.",
+            "description": "One line about the pool"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
       "CustomSettingsPageDto": {
         "type": "object",
         "properties": {
@@ -7845,6 +7864,16 @@
             "type": "string",
             "example": "x-handbook-page",
             "description": "The name of the custom element that the page shows"
+          },
+          "platformPool": {
+            "nullable": true,
+            "description": "Set on the page that turns the platform pool of a workspace on and off. At most one page has it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomSettingsPagePlatformPoolDto"
+              }
+            ]
           }
         },
         "required": [
@@ -7853,7 +7882,8 @@
           "group",
           "roles",
           "script",
-          "element"
+          "element",
+          "platformPool"
         ]
       },
       "CustomSettingsPagesResponseDto": {
@@ -10286,12 +10316,18 @@
             "type": "boolean",
             "example": true,
             "description": "Whether a runner can start work in the workspace: a push pool can provision one, or an online host runs a harness. When false, queued work waits until a host connects"
+          },
+          "platformPoolOn": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the platform pool is on for the workspace: this deployment has a provisioner for it, and the pool is not disabled. False without a platform pool"
           }
         },
         "required": [
           "hosts",
           "runners",
-          "readyToRun"
+          "readyToRun",
+          "platformPoolOn"
         ]
       },
       "AttachmentUploadResponseDto": {

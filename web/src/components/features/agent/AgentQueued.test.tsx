@@ -4,9 +4,24 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AgentQueued } from '@/components/features/agent/AgentQueued';
+import type { PlatformPool } from '@/hooks/usePlatformPool';
+
+const platformPool = vi.fn<() => PlatformPool | null>(() => null);
+const platformPoolOn = vi.fn<() => boolean>(() => false);
+
+vi.mock('@/hooks/usePlatformPool', () => ({
+  usePlatformPool: () => platformPool(),
+}));
 
 vi.mock('@/hooks/api/useRunners', () => ({
-  useRunners: () => ({ data: { hosts: [], pools: [], readyToRun: true } }),
+  useRunners: () => ({
+    data: {
+      hosts: [],
+      pools: [],
+      readyToRun: true,
+      platformPoolOn: platformPoolOn(),
+    },
+  }),
 }));
 
 vi.mock('@/hooks/api/useHarnesses', () => ({
@@ -76,5 +91,29 @@ describe('AgentQueued of a chat that cannot start until something changes', () =
         /^Queued\. The agent starts when a runner is free\.$/,
       );
     }
+  });
+});
+
+describe('AgentQueued of a chat that only the platform pool can take', () => {
+  const waiting = {
+    reason: 'platform-pool-disabled',
+    since: '2026-12-19T09:00:00.000Z',
+    quiet: null,
+    image: null,
+    until: null,
+    harness: null,
+  } as const;
+
+  it('says whom to ask when a workspace turns the pool on itself', () => {
+    platformPool.mockReturnValue({
+      name: 'Cloud sandboxes',
+      description: 'No setup.',
+      path: null,
+    });
+    const { container } = render(<AgentQueued slug="acme" waiting={waiting} />);
+
+    expect(container).toHaveTextContent(
+      'Ask an owner or admin to turn on Cloud sandboxes to start this chat.',
+    );
   });
 });

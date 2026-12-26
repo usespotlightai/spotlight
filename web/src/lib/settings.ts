@@ -20,6 +20,14 @@ export const workspaceGeneralPath = (slug: string): string =>
 export const customSettingsPath = (slug: string, pageId: string): string =>
   `${settingsPath(slug)}/custom/${pageId}`;
 
+// The page that turns the platform pool on. It gets the path to lead back to afterwards.
+export const platformPoolPath = (
+  slug: string,
+  pageId: string,
+  from: string,
+): string =>
+  `${customSettingsPath(slug, pageId)}?from=${encodeURIComponent(from)}`;
+
 // Whether a person with this role sees a custom settings page. It only hides the page: the service of the page checks the role itself.
 export const seesCustomSettingsPage = (
   page: CustomSettingsPageDto,

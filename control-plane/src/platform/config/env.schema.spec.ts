@@ -153,6 +153,32 @@ describe('envSchema platform pool', () => {
     ).toBe(false);
   });
 
+  it('takes a settings page that turns the platform pool on only with that pool', () => {
+    const withPage = {
+      ...required,
+      SPOTLIGHT_CUSTOM_SETTINGS_PAGES: JSON.stringify([
+        {
+          id: 'pool',
+          label: 'Pool',
+          script: '/pool/element.js',
+          element: 'x-pool',
+          platformPool: { name: 'Cloud', description: 'No setup.' },
+        },
+      ]),
+    };
+
+    expect(envSchema.safeParse(withPage).error?.issues[0]?.path).toEqual([
+      'SPOTLIGHT_CUSTOM_SETTINGS_PAGES',
+    ]);
+    expect(
+      envSchema.safeParse({
+        ...withPage,
+        SPOTLIGHT_PLATFORM_POOL_URL: 'https://provision.example.com/runs',
+        SPOTLIGHT_PLATFORM_POOL_SECRET: SECRET,
+      }).success,
+    ).toBe(true);
+  });
+
   it('says whether the platform pool of a new workspace starts enabled or disabled, and nothing else', () => {
     const withUrl = {
       ...required,

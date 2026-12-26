@@ -10,6 +10,10 @@ import type { RunWaiting } from '@/lib/run-waiting';
 const fleet = vi.hoisted(() => ({ readyToRun: true }));
 const workspace = vi.hoisted(() => ({ role: 'member' }));
 
+vi.mock('@/hooks/usePlatformPool', () => ({
+  usePlatformPool: () => null,
+}));
+
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({ data: [] }),
 }));

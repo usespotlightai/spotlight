@@ -51,7 +51,12 @@
     "title": "No hosts yet",
     "addFirstHost": "Add the first host",
     "descriptionForAdmin": "Add a host to start runs. The host starts a fresh runner for each run.",
-    "descriptionForMember": "Only workspace owners and admins can add hosts."
+    "descriptionForMember": "Only workspace owners and admins can add hosts.",
+    "titleForChoice": "Nowhere to run yet",
+    "descriptionForChoice": "Turn on {{name}} or add a host to start runs.",
+    "descriptionWithPool": "Runs start in {{name}}. Add a host to use your own computer too.",
+    "descriptionToAsk": "Ask an owner or admin to turn on {{name}} or add a host.",
+    "poolForMember": "Runs start in {{name}}."
   },
   "poolEgress": {
     "teamEgressTooltip": "The runs of this pool go out through an egress that your team operates. Runs whose secrets egress injects can run here.",
@@ -140,5 +145,8 @@
   "hostImageCell": {
     "unavailableCount_one": "{{count}} unavailable",
     "unavailableCount_other": "{{count}} unavailable"
+  },
+  "turnOnPoolLink": {
+    "label": "Turn on {{name}}"
   }
 }

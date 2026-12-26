@@ -40,6 +40,7 @@ export type Fleet = {
   readonly hosts: readonly Host[];
   readonly pools: readonly PushPool[];
   readonly readyToRun: boolean;
+  readonly platformPoolOn: boolean;
 };
 
 export const poolKeyOf = (source: CredentialSourceResponseDto): string =>
@@ -84,6 +85,7 @@ export const withActivity = (
         : [];
     }),
     readyToRun: fleet.readyToRun,
+    platformPoolOn: fleet.platformPoolOn,
   };
 };
 

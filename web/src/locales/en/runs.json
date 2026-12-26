@@ -256,5 +256,11 @@
   "connectionRow": {
     "connectionCount_one": "{{count}} connection",
     "connectionCount_other": "{{count}} connections"
+  },
+  "platformPoolOff": {
+    "turnOnOrAdd": "<on>Turn on {{name}}</on> or <add>add a host</add> to start this {{what}}.",
+    "turnOn": "<on>Turn on {{name}}</on> to start this {{what}}.",
+    "addOrAsk": "<add>Add a host</add> to start this {{what}}, or ask an owner to turn on {{name}}.",
+    "ask": "Ask an owner or admin to turn on {{name}} to start this {{what}}."
   }
 }

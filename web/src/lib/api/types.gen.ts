@@ -32,6 +32,17 @@ export type ErrorReportingResponseDto = {
  */
 export type CustomSettingsPageGroup = 'account' | 'workspace';
 
+export type CustomSettingsPagePlatformPoolDto = {
+  /**
+   * What this deployment calls its platform pool
+   */
+  name: string;
+  /**
+   * One line about the pool
+   */
+  description: string;
+};
+
 export type CustomSettingsPageDto = {
   /**
    * The id of the page in its path, /settings/custom/{id}
@@ -57,6 +68,10 @@ export type CustomSettingsPageDto = {
    * The name of the custom element that the page shows
    */
   element: string;
+  /**
+   * Set on the page that turns the platform pool of a workspace on and off. At most one page has it
+   */
+  platformPool: CustomSettingsPagePlatformPoolDto | null;
 };
 
 export type CustomSettingsPagesResponseDto = {
@@ -2569,6 +2584,10 @@ export type RunnerFleetResponseDto = {
    * Whether a runner can start work in the workspace: a push pool can provision one, or an online host runs a harness. When false, queued work waits until a host connects
    */
   readyToRun: boolean;
+  /**
+   * Whether the platform pool is on for the workspace: this deployment has a provisioner for it, and the pool is not disabled. False without a platform pool
+   */
+  platformPoolOn: boolean;
 };
 
 export type RegisterRunnerRequestDto = {

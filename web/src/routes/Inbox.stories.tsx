@@ -13,7 +13,7 @@ import {
   TASK_PROPOSALS_REQUEST_ID,
 } from '@/mocks/world/inbox';
 import { inboxStore } from '@/mocks/world/inbox-store';
-import { settingsWorld } from '@/mocks/world/settings';
+import { offerSandboxes, settingsWorld } from '@/mocks/world/settings';
 import { NO_FLEET } from '@/mocks/world/settings-runners';
 import {
   choice,
@@ -62,12 +62,15 @@ const SETTING_UP = { arg: 'opened', eq: SETUP_ITEM_ID };
 
 type Standing = 'seeded' | 'assignee' | 'team' | 'following';
 
+type Sandboxes = 'not-offered' | 'off' | 'on';
+
 type InboxArgs = {
   readonly opened: string;
   readonly groupedTask: boolean;
   readonly gitHubInstalled: boolean;
   readonly hostConnected: boolean;
   readonly terraformApplied: boolean;
+  readonly sandboxes: Sandboxes;
   readonly standing: Standing;
 };
 
@@ -86,6 +89,7 @@ const meta = {
       gitHubInstalled: true,
       hostConnected: true,
       terraformApplied: true,
+      sandboxes: 'not-offered',
       standing: 'seeded',
     },
     argTypes: {
@@ -115,6 +119,14 @@ const meta = {
       gitHubInstalled: { ...toggle('GitHub App installed'), if: SETTING_UP },
       hostConnected: { ...toggle('Host connected'), if: SETTING_UP },
       terraformApplied: { ...toggle('Terraform applied'), if: SETTING_UP },
+      sandboxes: {
+        ...choice<Sandboxes>('Sandboxes on a settings page', {
+          'not-offered': 'Not offered',
+          off: 'Off',
+          on: 'On',
+        }),
+        if: SETTING_UP,
+      },
       standing: choice<Standing>('Viewer stands as', {
         seeded: 'As seeded',
         assignee: 'Assignee',
@@ -128,6 +140,7 @@ const meta = {
       gitHubInstalled,
       hostConnected,
       terraformApplied,
+      sandboxes,
       standing,
     }) => {
       if (groupedTask) {
@@ -148,6 +161,12 @@ const meta = {
       settings.gitHubConnected = gitHubInstalled;
       settings.terraformApplied = terraformApplied;
       if (!hostConnected) settings.fleet = structuredClone(NO_FLEET);
+      if (sandboxes !== 'not-offered') {
+        offerSandboxes({ on: sandboxes === 'on' });
+        // The steps of a resolved setup show dimmed.
+        const setup = inboxStore().entries.find(({ id }) => id === opened);
+        if (setup) Object.assign(setup, { resolved: false });
+      }
     },
   }),
 } satisfies Meta<PageArgs & InboxArgs>;
@@ -410,6 +429,52 @@ export const SettingUpFromNothing: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Connect GitHub')).toBeVisible();
+  },
+};
+
+const choosing = {
+  opened: SETUP_ITEM_ID,
+  hostConnected: false,
+  terraformApplied: false,
+  sandboxes: 'off',
+} as const;
+
+export const ChoosingWhereAgentsRun: Story = {
+  args: choosing,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('link', { name: 'Turn on Cloud sandboxes' }),
+    ).toHaveAttribute(
+      'href',
+      `/w/acme/settings/custom/sandboxes?from=${encodeURIComponent(inboxItemPath(SLUG, SETUP_ITEM_ID))}`,
+    );
+    await expect(
+      canvas.getByRole('link', { name: 'Add a host' }),
+    ).toBeVisible();
+  },
+};
+
+export const ChoosingWhereAgentsRunAsAMember: Story = {
+  args: { ...choosing, account: 'member' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Ask an owner or admin to set this up.'),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: /^Turn on/ })).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Add a host' })).toBeNull();
+  },
+};
+
+export const SandboxesTurnedOn: Story = {
+  args: { ...choosing, sandboxes: 'on' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Choose where agents run/ }),
+    );
+    await waitFor(() => expect(canvas.getByText('On')).toBeVisible());
+    await expect(
+      canvas.getByRole('link', { name: 'Add a host' }),
+    ).toBeVisible();
   },
 };
 

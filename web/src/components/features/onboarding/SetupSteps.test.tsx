@@ -15,6 +15,18 @@ const onboardingState = {
   refetch,
 };
 
+vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
+  useCustomSettingsPages: () => ({
+    data: [],
+    isPending: false,
+    errorUpdateCount: 0,
+  }),
+}));
+
+vi.mock('@/hooks/usePlatformPool', () => ({
+  usePlatformPool: () => null,
+}));
+
 vi.mock('@/hooks/api/useOnboarding', () => ({
   useOnboarding: () => onboardingState,
 }));

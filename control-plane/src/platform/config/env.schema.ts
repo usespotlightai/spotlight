@@ -295,6 +295,18 @@ export const envSchema = databaseSchema
   )
   .refine(
     (env) =>
+      env.SPOTLIGHT_PLATFORM_POOL_URL !== undefined ||
+      env.SPOTLIGHT_CUSTOM_SETTINGS_PAGES.every(
+        (page) => page.platformPool === undefined,
+      ),
+    {
+      path: ['SPOTLIGHT_CUSTOM_SETTINGS_PAGES'],
+      error:
+        'has a page with platformPool, but there is no platform pool to turn on. Please set SPOTLIGHT_PLATFORM_POOL_URL, or leave platformPool out',
+    },
+  )
+  .refine(
+    (env) =>
       env.SPOTLIGHT_PLATFORM_POOL_EGRESS === undefined ||
       env.SPOTLIGHT_PLATFORM_EGRESS_URL !== undefined,
     {

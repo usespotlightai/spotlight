@@ -358,13 +358,22 @@ export class RunnerFleetResponseDto {
   })
   readonly readyToRun: boolean;
 
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether the platform pool is on for the workspace: this deployment has a provisioner for it, and the pool is not disabled. False without a platform pool',
+  })
+  readonly platformPoolOn: boolean;
+
   constructor(
     hosts: readonly HostResponseDto[],
     runners: readonly LiveRunnerResponseDto[],
     readyToRun: boolean,
+    platformPoolOn: boolean,
   ) {
     this.hosts = hosts;
     this.runners = runners;
     this.readyToRun = readyToRun;
+    this.platformPoolOn = platformPoolOn;
   }
 }

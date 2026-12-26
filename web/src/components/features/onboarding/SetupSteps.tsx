@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
+import { RunnerChoice } from '@/components/features/onboarding/RunnerChoice';
 import {
   SetupAbout,
   type SetupAboutProps,
@@ -11,8 +12,10 @@ import { SetupSkillCommand } from '@/components/features/onboarding/SetupSkillCo
 import { SetupStepsSkeleton } from '@/components/features/onboarding/SetupStepsSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
+import { usePlatformPool } from '@/hooks/usePlatformPool';
 import type { SetupStepResponseDto } from '@/lib/api/types.gen';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -57,6 +60,11 @@ function Step({ step, action, disabled }: StepProps) {
 
   return (
     <li className="flex items-start gap-3">
+      <span className="sr-only">
+        {step.done
+          ? t('onboarding.setupSteps.done')
+          : t('onboarding.setupSteps.notDone')}
+      </span>
       <span
         aria-hidden
         className={
@@ -74,7 +82,7 @@ function Step({ step, action, disabled }: StepProps) {
             type="button"
             onClick={() => setExpanded((open) => !open)}
             aria-expanded={expanded}
-            className="flex w-full items-start justify-between gap-2 text-left outline-none"
+            className="flex w-full items-start justify-between gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring/50 focus-visible:outline-offset-4"
           >
             {heading}
             <ChevronDown
@@ -125,8 +133,10 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
   const query = useOnboarding(teamId);
   const onboarding = query.data;
   const github = useGitHub(slug);
+  const pages = useCustomSettingsPages();
+  const platformPool = usePlatformPool(slug);
 
-  if (nonEmpty(slug) && (loading(query) || loading(github))) {
+  if (nonEmpty(slug) && (loading(query) || loading(github) || loading(pages))) {
     return <SetupStepsSkeleton about={about} />;
   }
 
@@ -162,6 +172,10 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
     if (step.key === 'configuration') {
       return <SetupSkillCommand origin={window.location.origin} />;
+    }
+
+    if (platformPool) {
+      return <RunnerChoice slug={slug} platformPool={platformPool} />;
     }
 
     return (
