@@ -394,6 +394,13 @@ const queuedFor = (correctionId: string) =>
     .from(schema.causeUnreadCorrection)
     .where(eq(schema.causeUnreadCorrection.correctionId, correctionId));
 
+// Nothing asks for the cause any more. The job that reads causes takes a known one off the queue as soon as it runs, or later when it rests the correction, so the row may be gone or still there.
+const causeSettled = async (correctionId: string): Promise<void> => {
+  for (const each of await queuedFor(correctionId)) {
+    expect(each).toMatchObject({ found: 'retracted' });
+  }
+};
+
 const recordedFor = async (reviewId: number) => {
   await reviewed(reviewId, '7c9f74bc');
 
@@ -472,9 +479,7 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
     });
     expect(retracted).toMatchObject({ verdict: 'none', retractedBy: null });
     expect(retracted.retractedAt).toBeInstanceOf(Date);
-    expect(await queuedFor(recorded.id)).toEqual([
-      expect.objectContaining({ found: 'retracted' }),
-    ]);
+    await causeSettled(recorded.id);
     expect(await listed()).toEqual([
       expect.objectContaining({ id: recorded.id, retracted: true }),
     ]);
@@ -488,7 +493,7 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
         await retraction('put', recorded.id).expect(200),
       ),
     ).toMatchObject({ id: recorded.id, retracted: true });
-    expect(await queuedFor(recorded.id)).toHaveLength(1);
+    await causeSettled(recorded.id);
 
     expect(
       bodyOf<TaskCorrectionBody>(
