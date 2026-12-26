@@ -3,6 +3,9 @@ import type { AcceptedReference } from '@replays/domain/value-objects/accepted-r
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
+// Why the judge was asked nothing about a run: its candidate is gone, or no accepted change is there to compare it with.
+export type JudgingNotAsked = 'interrupted' | 'no-reference';
+
 export type JudgingRequest =
   | {
       readonly judged: true;
@@ -12,7 +15,7 @@ export type JudgingRequest =
     }
   | {
       readonly judged: false;
-      readonly failure: 'interrupted' | 'no-reference';
+      readonly failure: JudgingNotAsked;
     };
 
 export const judgingRequestOf = (

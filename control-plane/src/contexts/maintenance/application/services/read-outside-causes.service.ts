@@ -102,8 +102,21 @@ export class ReadOutsideCauses implements PendingJobsPort {
   readonly #stuck = new Map<string, { team: string; at: number }>();
 
   async processDue(): Promise<void> {
+    const pass = { after: this.#after };
+
+    // Kept once the pass ends or stops, so one that starts meanwhile misses nothing before the place this one reached.
+    try {
+      await this.readDue(pass);
+    } finally {
+      this.#after = pass.after;
+    }
+  }
+
+  private async readDue(pass: {
+    after: QueuedCorrection | null;
+  }): Promise<void> {
     const now = this.clock.now();
-    const due = await this.corrections.causeUnread(AT_ONCE, this.#after, now, {
+    const due = await this.corrections.causeUnread(AT_ONCE, pass.after, now, {
       corrections: this.#entries.resting(),
       workspaces: this.#workspaces.resting(),
     });
@@ -130,7 +143,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
         () => this.outcomeOf(each, now),
       );
 
-      this.#after = correction;
+      pass.after = correction;
       this.#seen.set(correction.teamId.value, correction.teamId);
 
       // GitHub may be slow to fail, and other jobs wait for this one: the pass goes on at the next call.
@@ -145,7 +158,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     if (due.length < AT_ONCE) {
-      this.#after = null;
+      pass.after = null;
       await this.unstuck(now);
     }
 

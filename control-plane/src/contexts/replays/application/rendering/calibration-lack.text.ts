@@ -1,7 +1,7 @@
 import {
+  barSaid,
   MORE_DECIDED,
   offLiveFixes,
-  percent,
 } from '@replays/application/rendering/skip-advice';
 import type {
   CalibrationLack,
@@ -11,6 +11,8 @@ import type {
 
 const sentence = (clause: string): string =>
   `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
+
+const tasksOf = (count: number): string => (count === 1 ? 'task' : 'tasks');
 
 const RAISE_CEILING = 'Raise the ceiling of the line’s replay_check block.';
 
@@ -27,11 +29,11 @@ const missSaid = ({
 
   switch (figure) {
     case 'success':
-      return `Replays of accepted runs succeeded in ${count} of ${of}, ${percent(bar)} needed.`;
+      return `Replays of accepted runs succeeded in ${count} of ${of}, ${barSaid(bar)} needed.`;
     case 'sent-back':
-      return `Replays of sent-back runs succeeded in ${count} of ${of}, at most ${percent(bar)} allowed.`;
+      return `Replays of sent-back runs succeeded in ${count} of ${of}, at most ${barSaid(bar)} allowed.`;
     case 'discordance':
-      return `Two replays disagreed on ${count} of ${of} tasks, at most ${percent(bar)} allowed.`;
+      return `Two replays disagreed on ${count} of ${of} tasks, at most ${barSaid(bar)} allowed.`;
   }
 };
 
@@ -44,9 +46,9 @@ const stepOf = (
     case undefined:
       return ceilingReached ? RAISE_CEILING : null;
     case 'tasks':
-      return `Accept ${set.more} more tasks at the station.`;
+      return `Accept ${set.more} more ${tasksOf(set.more)} at the station.`;
     case 'sent-back':
-      return `Send back ${set.more} more first runs the station gets wrong.`;
+      return `Send back ${set.more} more first ${set.more === 1 ? 'run' : 'runs'} the station gets wrong.`;
     case 'sides':
       return sentence(MORE_DECIDED);
   }
@@ -86,12 +88,12 @@ export const calibrationLackText = (lack: CalibrationLack): string => {
   switch (lack.kind) {
     case 'paired':
       return withStep(
-        `Calibration replayed ${lack.read} tasks twice, ${lack.needed} needed.`,
+        `Calibration replayed ${lack.read} ${tasksOf(lack.read)} twice, ${lack.needed} needed.`,
         lack,
       );
     case 'sent-back':
       return withStep(
-        `Calibration read ${lack.read} sent-back tasks, ${lack.needed} needed.`,
+        `Calibration read ${lack.read} sent-back ${tasksOf(lack.read)}, ${lack.needed} needed.`,
         lack,
       );
     case 'sides':

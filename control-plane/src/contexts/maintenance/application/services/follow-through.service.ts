@@ -1,5 +1,6 @@
 import type { ChangeOutcomesPort } from '@maintenance/application/ports/change-outcomes.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type {
   RoutesPort,
   SearchProgress,
@@ -33,12 +34,19 @@ import {
   harmVerdictOf,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
+import { unchangedSince } from '@maintenance/domain/services/config-fix';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import {
+  revertedAfter,
+  type TimedRevert,
+} from '@maintenance/domain/value-objects/correction-revert';
+import {
   type FixPullRequest,
+  type FixTask,
+  landedAgainAt,
   lastMergedAt,
 } from '@maintenance/domain/value-objects/fix-pull-request';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
@@ -71,6 +79,10 @@ const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
 
+// Whether the sweep no longer asks GitHub for the files of a fix that merged then, or that a run showed then as not taken.
+const isPastAskingFor = (since: Date, now: Date): boolean =>
+  now.getTime() - since.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS;
+
 // The window after its search's change, from when the station took it. Empty when Spotlight did not see that, or only after the window ended.
 const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
   const since = pattern.fixRunsSince ?? until;
@@ -80,6 +92,10 @@ const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
 
 const hasMerged = (progress: SearchProgress): boolean =>
   progress.state === 'proposed' && progress.pullRequest.state === 'merged';
+
+const namedOf = <T extends FixPullRequest & { readonly url: string }>(
+  pullRequest: T,
+) => ({ ...pullRequest, url: PullRequestUrl.of(pullRequest.url) });
 
 const isOver = (progress: SearchProgress): boolean =>
   progress.state === 'ended' ||
@@ -116,6 +132,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
     apart: EntriesApartOf,
+    private readonly merges: PullRequestMergesPort,
   ) {
     this.#entries = apart.job(this.name, { longestMs: LONGEST_REST_MS });
   }
@@ -152,27 +169,63 @@ export class FollowThrough implements PendingJobsPort {
       },
     ];
 
+    const named = pullRequests.map(namedOf);
+    const reverted = await this.patterns.revertedIn(
+      input.workspaceId,
+      named.map((each) => each.url),
+    );
+    const fix = { id: taskId, pullRequests: named };
+    const revertsMadeAt = await this.revertsMadeAt(input.workspaceId, reverted);
+    const landing = (
+      pattern: Pattern,
+      now: Date,
+      configFiles: readonly string[] | null = null,
+    ): Pattern => {
+      const by = pattern.fixRevert?.by;
+
+      return pattern.landedAgain(
+        fix,
+        now,
+        configFiles,
+        by ? revertsMadeAt.get(by.value) : null,
+      );
+    };
     // Read first, since it can throw for the outbox to deliver the event again.
+    const merging = await this.mergingNow(taskId, reverted, landing);
     const configFiles = await this.configFilesOf(
-      taskId,
-      pullRequests,
+      merging,
+      fix,
+      merging?.fixRevert?.fix ?? null,
       this.clock.now().getTime() - input.recordedAt.getTime() >=
         CONFIG_FILES_RETRIED_WITHIN_MS,
     );
 
     await this.recording.decided(taskId);
 
-    await this.changed(taskId, (pattern, now) =>
-      pattern.followed(pullRequests, now, configFiles),
-    );
+    await this.changedWithReverted(input.workspaceId, fix, (pattern, now) => {
+      const followed = pattern.followed(pullRequests, now, configFiles ?? []);
+      const landed = landing(followed, now, configFiles);
+
+      // Its fix was reverted since the files were read, so they were not read for this. The outbox delivers the event again.
+      if (
+        landed !== followed &&
+        !reverted.some((each) => each.id.equals(pattern.id))
+      ) {
+        throw new PatternVersionConflictError();
+      }
+
+      return landed;
+    });
   }
 
-  // A person reverted a merged pull request: when it is the fix of a pattern's task, the fix failed.
+  // A person reverted a merged pull request: when it is the fix of a pattern's task, the fix failed, unless the task landed one again since.
   async reverted(input: {
     workspaceId: WorkspaceId;
     pullRequest: string;
     revertedBy: string;
     reason: string | null;
+    // When the outbox recorded the update of the reverted pull request that names the revert.
+    recordedAt: Date;
   }): Promise<void> {
     const taskId = await this.work.taskWithPullRequest(
       input.workspaceId,
@@ -183,14 +236,31 @@ export class FollowThrough implements PendingJobsPort {
       return;
     }
 
+    const by = PullRequestUrl.of(input.revertedBy);
+    const madeAt = await this.merges.mergedAt(input.workspaceId, [by]);
     const revert = {
-      by: PullRequestUrl.of(input.revertedBy),
+      madeAt: madeAt.get(by.value) ?? null,
+      by,
       reason: input.reason,
       fix: PullRequestUrl.of(input.pullRequest),
     };
+    const task = await this.fixTaskOf(taskId);
+    const configFiles =
+      landedAgainAt(task, revert) === null
+        ? []
+        : await this.configFilesOf(
+            (await this.patterns.fixedIn(taskId)) ??
+              firstOf(await this.patterns.allClosedIn(taskId)) ??
+              firstOf(await this.revertedOf(input.workspaceId, task)) ??
+              null,
+            task,
+            revert.fix,
+            this.clock.now().getTime() - input.recordedAt.getTime() >=
+              CONFIG_FILES_RETRIED_WITHIN_MS,
+          );
 
-    await this.changed(taskId, (pattern, now) =>
-      pattern.fixReverted(revert, now),
+    await this.changedWithReverted(input.workspaceId, task, (pattern, now) =>
+      pattern.taskFixReverted(revert, task, now, configFiles),
     );
   }
 
@@ -242,14 +312,23 @@ export class FollowThrough implements PendingJobsPort {
   // A search of the workspace came to its result, or the config pull request of one merged, closed or was undone: each pattern that went to one follows it.
   // A pattern a person changed meanwhile is left to them; the others still follow.
   async searchSettled(workspaceId: WorkspaceId): Promise<void> {
+    const changed: Pattern[] = [];
+
     for (const pattern of searchAskersFirst(
       await this.patterns.followingSearches(this.followedSince(), workspaceId),
     )) {
       const followed = await this.searchFollowed(pattern);
 
       if (followed !== pattern) {
-        await this.unlessChanged(followed, () => this.patterns.save(followed));
+        changed.push(followed);
       }
+    }
+
+    // Saved in the transaction of the event, so locked in one order first, as eachChanged does.
+    await this.patterns.lock(changed.map((each) => each.id));
+
+    for (const followed of changed) {
+      await this.unlessChanged(followed, () => this.patterns.save(followed));
     }
   }
 
@@ -333,6 +412,16 @@ export class FollowThrough implements PendingJobsPort {
       await this.patterns.closedInTasks(now),
       (pattern) => this.endedFixFollowed(pattern, now),
     );
+
+    // Its task may have landed the reverted fix again while nothing heard it.
+    await this.each(
+      'reverted',
+      // Nothing tells what merged after a revert made at no known time: that one is left to the team.
+      (await this.patterns.waitingAfterReverts()).filter(
+        ({ fixRevert }) => fixRevert !== null && fixRevert.madeAt !== null,
+      ),
+      (pattern) => this.landedAgainFollowed(pattern, now),
+    );
   }
 
   // Follows each through by itself, so that one that fails holds up no other, and saves it if that changed it.
@@ -377,15 +466,89 @@ export class FollowThrough implements PendingJobsPort {
     const mergedAt = lastMergedAt(pullRequests);
     const configFiles = await this.configFilesChangedBy(
       pattern,
-      pullRequests,
-      mergedAt === null ||
-        now.getTime() - mergedAt.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS,
+      { id: taskId, pullRequests: pullRequests.map(namedOf) },
+      null,
+      mergedAt === null || isPastAskingFor(mergedAt, now),
     );
 
     // As when the end is heard: a pull request that ended decides the task, so its corrections are sorted.
     await this.recording.decided(taskId);
 
-    return pattern.followed(pullRequests, now, configFiles);
+    return pattern.followed(pullRequests, now, configFiles ?? []);
+  }
+
+  // Its task landed the fix again, or that one was reverted too, while nothing heard it. The corrections of the task stay as they are: a fix that lands again groups none.
+  private async landedAgainFollowed(
+    pattern: Pattern,
+    now: Date,
+  ): Promise<Pattern> {
+    const waitsOn = pattern.fixRevert;
+    const taskId =
+      waitsOn?.fix &&
+      (await this.work.taskWithPullRequest(
+        pattern.workspaceId,
+        waitsOn.fix.value,
+      ));
+
+    if (!waitsOn || !taskId) {
+      return pattern;
+    }
+
+    const task = await this.fixTaskOf(taskId);
+    const last = await this.lastRevertIn(pattern.workspaceId, taskId);
+    const newer = last && revertedAfter(last, waitsOn) ? last : null;
+    const configFiles = await this.configFilesLanded(
+      pattern,
+      task,
+      newer ?? waitsOn,
+      now,
+    );
+
+    return (
+      newer ? pattern.taskFixReverted(newer, task, now, configFiles) : pattern
+    ).landedAgain(task, now, configFiles);
+  }
+
+  private async fixTaskOf(taskId: TaskId): Promise<FixTask> {
+    const task = await this.work.task(taskId);
+
+    return {
+      id: taskId,
+      pullRequests: (await this.dated(taskId, task?.pullRequests ?? [])).map(
+        namedOf,
+      ),
+    };
+  }
+
+  private async lastRevertIn(
+    workspaceId: WorkspaceId,
+    taskId: TaskId,
+  ): Promise<TimedRevert | null> {
+    const corrections = await this.corrections.ofTask(taskId);
+    const reverts = corrections.flatMap(({ revert }) =>
+      revert ? [revert.by] : [],
+    );
+
+    return reverts.length === 0
+      ? null
+      : lastRevertOf(
+          corrections,
+          await this.merges.mergedAt(workspaceId, reverts),
+        );
+  }
+
+  // When the revert that each of the patterns waits because of was made, by its link.
+  private async revertsMadeAt(
+    workspaceId: WorkspaceId,
+    patterns: readonly Pattern[],
+  ): Promise<ReadonlyMap<string, Date>> {
+    const unknown = patterns.flatMap(({ fixRevert }) =>
+      fixRevert?.by && fixRevert.madeAt === null ? [fixRevert.by] : [],
+    );
+
+    return unknown.length === 0
+      ? new Map()
+      : this.merges.mergedAt(workspaceId, unknown);
   }
 
   // The pull requests of the task, each with when it merged.
@@ -463,44 +626,153 @@ export class FollowThrough implements PendingJobsPort {
     };
   }
 
-  // Read before the transaction, since it asks GitHub: the files of the line's station config that the fix that merges now changed.
-  private async configFilesOf(
+  // The pattern that the last end of the task's pull requests fixes: one filed there, one Spotlight dismissed as they had all closed, or one whose reverted fix the task lands again.
+  private async mergingNow(
     taskId: TaskId,
-    pullRequests: readonly { url: string; merged: boolean }[],
-    givingUp: boolean,
-  ): Promise<readonly string[]> {
+    reverted: readonly Pattern[],
+    landing: (pattern: Pattern, now: Date) => Pattern,
+  ): Promise<Pattern | null> {
     const fixed = await this.patterns.fixedIn(taskId);
-    const pattern =
-      fixed?.state === 'filed'
-        ? fixed
-        : firstOf(await this.patterns.allClosedIn(taskId));
+    const now = this.clock.now();
 
+    return (
+      (fixed?.state === 'filed' ? fixed : null) ??
+      firstOf(await this.patterns.allClosedIn(taskId)) ??
+      reverted.find((each) => landing(each, now) !== each) ??
+      null
+    );
+  }
+
+  // Read before the transaction, since it asks GitHub: the files of the line's station config that the fix that merges now changed, or null when it gave up on GitHub.
+  private async configFilesOf(
+    pattern: Pattern | null,
+    task: FixTask,
+    undone: PullRequestUrl | null,
+    givingUp: boolean,
+  ): Promise<readonly string[] | null> {
     return pattern
-      ? this.configFilesChangedBy(pattern, pullRequests, givingUp)
+      ? this.configFilesChangedBy(pattern, task, undone, givingUp)
       : [];
   }
 
-  private configFilesChangedBy(
+  // As configFilesOf, for a fix that landed again after a revert and that the sweep finds.
+  private async configFilesLanded(
     pattern: Pattern,
-    pullRequests: readonly { url: string; merged: boolean }[],
+    task: FixTask,
+    revert: {
+      readonly madeAt: Date | null;
+      readonly fix: PullRequestUrl | null;
+    },
+    now: Date,
+  ): Promise<readonly string[] | null> {
+    const landedAt = landedAgainAt(task, revert);
+
+    return landedAt === null
+      ? []
+      : this.configFilesChangedBy(
+          pattern,
+          task,
+          revert.fix,
+          isPastAskingFor(landedAt, now),
+        );
+  }
+
+  // A reverted pull request left no change in the config, so only the others count: undone, when its revert is followed now, and each whose revert the corrections of the task record.
+  private async configFilesChangedBy(
+    pattern: Pattern,
+    task: Pick<FixTask, 'id' | 'pullRequests'>,
+    undone: PullRequestUrl | null,
     givingUp: boolean,
-  ): Promise<readonly string[]> {
+  ): Promise<readonly string[] | null> {
+    const merged = task.pullRequests.filter((each) => each.merged);
+    const reverted =
+      merged.length > 1
+        ? [
+            ...(undone ? [undone] : []),
+            ...(await this.corrections.ofTask(task.id)).flatMap(
+              ({ revert }) => revert?.fix ?? [],
+            ),
+          ]
+        : [];
+
     return this.configs.configFilesOf(
       pattern,
-      pullRequests.filter((each) => each.merged).map((each) => each.url),
+      merged
+        .filter((each) => !reverted.some((one) => one.equals(each.url)))
+        .map((each) => each.url.value),
       givingUp,
     );
   }
 
-  private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
-    const mergedAt = pattern.configFix?.mergedAt;
+  private revertedOf(
+    workspaceId: WorkspaceId,
+    task: FixTask,
+  ): Promise<Pattern[]> {
+    return this.patterns.revertedIn(
+      workspaceId,
+      task.pullRequests.map((each) => each.url),
+    );
+  }
 
-    return pattern.checksConfigFix && mergedAt
-      ? pattern.stationConfigRead(
-          await this.configs.read(pattern, mergedAt, now),
+  private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
+    const fix = pattern.configFix;
+
+    if (!pattern.checksConfigFix || !fix) {
+      return pattern;
+    }
+
+    const read = await this.configs.read(pattern, fix.mergedAt, now);
+    const next = pattern.stationConfigRead(read, now);
+
+    if (next.state !== 'surfaced') {
+      return next;
+    }
+
+    const known = await this.filesReadOnceMore(
+      pattern,
+      unchangedSince(fix, read),
+      now,
+    );
+
+    if (known === pattern) {
+      return next;
+    }
+
+    return known.checksConfigFix
+      ? known.stationConfigRead(
+          await this.configs.read(known, fix.mergedAt, now),
           now,
         )
-      : pattern;
+      : known;
+  }
+
+  // The station seems not to have taken the config of a fix that landed again, but the files may still be those of the reverted one, which no run ever takes. While GitHub does not send them it throws, so that the next sweep asks again, for a day after a run first showed it; then the files it has count.
+  private async filesReadOnceMore(
+    pattern: Pattern,
+    shownAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const taskId = pattern.fixedIn;
+    const revert =
+      taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
+
+    if (!taskId || !revert || !pattern.fixedAfter(revert)) {
+      return pattern;
+    }
+
+    const task = await this.fixTaskOf(taskId);
+
+    return pattern.taskFixReverted(
+      revert,
+      task,
+      now,
+      await this.configFilesChangedBy(
+        pattern,
+        task,
+        revert.fix,
+        isPastAskingFor(shownAt, now),
+      ),
+    );
   }
 
   // Where the search it went to is: ended without a change, or proposed one whose config pull request merged, closed or was undone.
@@ -942,20 +1214,33 @@ export class FollowThrough implements PendingJobsPort {
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.
   private async fixRevertedEarlier(pattern: Pattern): Promise<Pattern> {
     const taskId = pattern.state === 'fixing' ? pattern.fixedIn : null;
-    const since = pattern.fixingSince;
+    const revert =
+      taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
 
-    if (!taskId || !since) {
+    if (!taskId || !revert) {
       return pattern;
     }
 
-    // A revert from before the fix merged last reverted an earlier fix of the task, which a later one relanded.
-    const revert = lastRevertOf(
-      (await this.corrections.ofTask(taskId)).filter(
-        (each) => each.at.getTime() >= since.getTime(),
-      ),
-    );
+    const now = this.clock.now();
 
-    return revert ? pattern.fixReverted(revert, this.clock.now()) : pattern;
+    // Its fix is a later one: only the files whose config it checks can still be those of the reverted one, and GitHub is asked for them no longer than after any merge.
+    if (
+      pattern.fixedAfter(revert) &&
+      (!pattern.checksConfigFix ||
+        (pattern.fixingSince !== null &&
+          isPastAskingFor(pattern.fixingSince, now)))
+    ) {
+      return pattern;
+    }
+
+    const task = await this.fixTaskOf(taskId);
+
+    return pattern.taskFixReverted(
+      revert,
+      task,
+      now,
+      await this.configFilesLanded(pattern, task, revert, now),
+    );
   }
 
   // Another writer that was first is no fault: the next sweep looks at it again.
@@ -985,19 +1270,50 @@ export class FollowThrough implements PendingJobsPort {
     taskId: TaskId,
     change: (pattern: Pattern, now: Date) => Pattern,
   ): Promise<void> {
-    return this.transaction.inTransaction(async () => {
-      const now = this.clock.now();
+    return this.transaction.inTransaction(async () =>
+      this.eachChanged(() => this.goingWith(taskId), change),
+    );
+  }
 
-      for (const pattern of [
-        ...(await this.patterns.allFixedIn(taskId)),
-        ...(await this.patterns.allClosedIn(taskId)),
-      ]) {
-        const next = change(pattern, now);
+  // As changed, with the patterns that a revert of the task's fix sent back to the team.
+  private changedWithReverted(
+    workspaceId: WorkspaceId,
+    task: FixTask,
+    change: (pattern: Pattern, now: Date) => Pattern,
+  ): Promise<void> {
+    return this.transaction.inTransaction(async () =>
+      this.eachChanged(
+        async () => [
+          ...(await this.goingWith(task.id)),
+          ...(await this.revertedOf(workspaceId, task)),
+        ],
+        change,
+      ),
+    );
+  }
 
-        if (next !== pattern) {
-          await this.patterns.save(next);
-        }
+  private async goingWith(taskId: TaskId): Promise<Pattern[]> {
+    return [
+      ...(await this.patterns.allFixedIn(taskId)),
+      ...(await this.patterns.allClosedIn(taskId)),
+    ];
+  }
+
+  // Locked in one order before they are read to be changed: a sorting of their line changes several at once too, and neither may wait for the other.
+  private async eachChanged(
+    read: () => Promise<readonly Pattern[]>,
+    change: (pattern: Pattern, now: Date) => Pattern,
+  ): Promise<void> {
+    await this.patterns.lock((await read()).map((each) => each.id));
+
+    const now = this.clock.now();
+
+    for (const pattern of await read()) {
+      const next = change(pattern, now);
+
+      if (next !== pattern) {
+        await this.patterns.save(next);
       }
-    });
+    }
   }
 }
