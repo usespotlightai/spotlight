@@ -1,4 +1,5 @@
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { QUIET } from '@replays/application/services/replays.fake-spec';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aReplay,
@@ -43,6 +44,7 @@ beforeAll(async () => {
     context,
     { dispatch: async () => {} },
     new DrizzleReplayOutcomes(context),
+    QUIET,
   );
 });
 
