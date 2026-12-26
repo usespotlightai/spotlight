@@ -199,7 +199,7 @@ describe('SearchMonths', () => {
           teamId: STATION.teamId,
           criteria: JUDGE,
         });
-        await changeJudgingRequestsFor(judgings).requeue(run);
+        await changeJudgingRequestsFor(judgings).requeue(run, 'judge_1');
       }
 
       return memory;

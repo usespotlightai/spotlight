@@ -863,6 +863,7 @@ export class JudgeProposals implements PendingJobsPort {
               claims: started.markedClaims,
               reference,
               referenceStacks,
+              judgedBy: replay.judgedBy,
               now,
             }),
           );
@@ -949,7 +950,7 @@ export class JudgeProposals implements PendingJobsPort {
 
     for (const { run, wantsRejudging } of replay.entries) {
       if (run && wantsRejudging) {
-        await this.requests.requeue(run);
+        await this.requests.requeue(run, replay.judgedBy);
       }
     }
 

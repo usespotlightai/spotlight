@@ -107,12 +107,13 @@ export class ChangeJudging
     claims: readonly string[];
     reference: RunId;
     referenceStacks: readonly string[];
+    // The judge of the replay the proposal is proved on.
+    judgedBy: string;
     now: Date;
   }): ChangeJudging {
     const first = ChangeJudging.requested({
       ...input,
       criteria: JudgeCriteria.of({ claims: input.claims }),
-      judgedBy: null,
     });
 
     return new ChangeJudging({
@@ -219,7 +220,8 @@ export class ChangeJudging
     return this.state.version;
   }
 
-  requeued(now: Date): ChangeJudging {
+  // One stored before judgings named their judge takes its replay's, so no other judge answers for it.
+  requeued(judgedBy: string, now: Date): ChangeJudging {
     const notJudgedOnce = (): InvalidJudgingError =>
       new InvalidJudgingError('can be requeued only for a change judged once');
 
@@ -230,6 +232,7 @@ export class ChangeJudging
     return new ChangeJudging({
       ...this.state,
       attempt: 2,
+      judgedBy: this.state.judgedBy ?? judgedBy,
       queuedAt: now,
       progress: {
         kind: CHANGE_JUDGING_LIFECYCLE.next(
@@ -364,7 +367,7 @@ export class ChangeJudging
   }
 
   // Its replay resumed past the ceiling that stopped it before a session was asked for: it is judged after all.
-  reopened(now: Date): ChangeJudging {
+  reopened(judgedBy: string, now: Date): ChangeJudging {
     const { progress } = this.state;
 
     if (
@@ -375,6 +378,7 @@ export class ChangeJudging
     }
 
     return this.with({
+      judgedBy: this.state.judgedBy ?? judgedBy,
       queuedAt: now,
       progress: {
         kind: CHANGE_JUDGING_LIFECYCLE.next('reopen', progress.kind),

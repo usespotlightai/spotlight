@@ -146,14 +146,14 @@ describe('the second judgings of a line whose verdict is out', () => {
         );
 
     await judgings.add(first(asked));
-    await judgings.add(first(asked).requeued(NOW));
+    await judgings.add(first(asked).requeued('judge_1', NOW));
     await judgings.add(
       first(judged)
-        .requeued(NOW)
+        .requeued('judge_1', NOW)
         .leaseJob(NOW)
         .failed(JudgingFailure.of('judge-changed', NOW)),
     );
-    await judgings.add(first(askedBefore).requeued(later(-1)));
+    await judgings.add(first(askedBefore).requeued('judge_1', later(-1)));
 
     const { lineId } = STATION;
     const out = await judgings.secondJudgingsOut(lineId, later(-1));

@@ -709,6 +709,14 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     expect(marks.every((each) => each.claims[0] === CHANGELOG_CLAIM)).toBe(
       true,
     );
+    // Only the judge of the reading marks them.
+    expect(new Set(marks.map((each) => each.judgedBy))).toEqual(
+      new Set([
+        present(
+          await app.get(DrizzleReplayRepository).find(ReplayId.of(replayId)),
+        ).judgedBy,
+      ]),
+    );
 
     for (const { run, original } of await replayedRuns(replayId)) {
       if (!sentBack.includes(original)) {

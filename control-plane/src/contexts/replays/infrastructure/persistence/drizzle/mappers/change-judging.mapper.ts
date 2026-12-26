@@ -3,8 +3,10 @@ import {
   isJudgingAttempt,
   type JudgingAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
-import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
-import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
+import {
+  judgingFailureOf,
+  judgingProgressOf,
+} from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
 import type { changeJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -14,19 +16,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type ChangeJudgingRow = typeof changeJudging.$inferSelect;
-
-const failureOf = (row: ChangeJudgingRow): JudgingFailure | null => {
-  if ((row.failure === null) !== (row.failedAt === null)) {
-    throw new InconsistentStateError(
-      'change judging',
-      'failed without saying when, or says when without a failure',
-    );
-  }
-
-  return row.failure && row.failedAt
-    ? JudgingFailure.of(row.failure, row.failedAt)
-    : null;
-};
 
 const attemptOf = (row: ChangeJudgingRow): JudgingAttempt => {
   if (!isJudgingAttempt(row.attempt)) {
@@ -63,7 +52,7 @@ export const toChangeJudging = (row: ChangeJudgingRow): ChangeJudging =>
           })
         : null,
       judgedAt: row.judgedAt,
-      failure: failureOf(row),
+      failure: judgingFailureOf('change judging', row),
     }),
     version: row.version,
   });

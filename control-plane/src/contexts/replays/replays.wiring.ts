@@ -3047,11 +3047,16 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: RequestReplayRejudging,
-    inject: [RequestChangeJudging, RecordReplayVerdict],
+    inject: [
+      DrizzleReplayRepository,
+      RequestChangeJudging,
+      RecordReplayVerdict,
+    ],
     useFactory: (
+      replays: DrizzleReplayRepository,
       judgings: RequestChangeJudging,
       verdicts: RecordReplayVerdict,
-    ) => new RequestReplayRejudging(judgings, verdicts),
+    ) => new RequestReplayRejudging(replays, judgings, verdicts),
   },
   {
     provide: RequestReplayRecheck,

@@ -1,8 +1,9 @@
 import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
-import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
-import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
+import {
+  judgingFailureOf,
+  judgingProgressOf,
+} from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
 import type { sideBySideJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -10,19 +11,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type SideBySideJudgingRow = typeof sideBySideJudging.$inferSelect;
-
-const failureOf = (row: SideBySideJudgingRow): JudgingFailure | null => {
-  if ((row.failure === null) !== (row.failedAt === null)) {
-    throw new InconsistentStateError(
-      'side-by-side judging',
-      'failed without saying when, or says when without a failure',
-    );
-  }
-
-  return row.failure && row.failedAt
-    ? JudgingFailure.of(row.failure, row.failedAt)
-    : null;
-};
 
 export const toSideBySideJudging = (
   row: SideBySideJudgingRow,
@@ -51,7 +39,7 @@ export const toSideBySideJudging = (
           })
         : null,
       judgedAt: row.judgedAt,
-      failure: failureOf(row),
+      failure: judgingFailureOf('side-by-side judging', row),
     }),
     version: row.version,
   });
