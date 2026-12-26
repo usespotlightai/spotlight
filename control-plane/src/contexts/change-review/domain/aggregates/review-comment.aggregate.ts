@@ -9,6 +9,7 @@ import {
   type ReviewCommentState,
 } from '@change-review/domain/lifecycles/review-comment.lifecycle';
 import type { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
+import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import type { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import type { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
@@ -22,8 +23,6 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const MAX_REVIEW_COMMENT = 65_000;
-
-const MAX_PENDING_OWN_EDITS = 5;
 
 // What happened on GitHub to a comment there.
 export type GitHubAction = 'created' | 'edited' | 'deleted';
@@ -90,7 +89,7 @@ export class ReviewComment extends EventRecorder {
     readonly author: ReviewAuthor,
     readonly replyTo: ReviewCommentId | null,
     readonly stage: ReviewCommentStage,
-    readonly pendingOwnEdits: readonly string[],
+    readonly pendingOwnEdits: PendingOwnEdits,
     readonly createdAt: Date,
     readonly editedAt: Date | null,
     // When GitHub last changed it, as far as Spotlight heard.
@@ -126,7 +125,7 @@ export class ReviewComment extends EventRecorder {
       input.author,
       null,
       { kind: 'draft' },
-      [],
+      PendingOwnEdits.none(),
       input.now,
       null,
       null,
@@ -165,7 +164,7 @@ export class ReviewComment extends EventRecorder {
       input.author,
       input.inReplyTo?.threadRoot ?? null,
       { kind: 'posted', reviewId: null, github: copyOf(input.github) },
-      [],
+      PendingOwnEdits.none(),
       input.at,
       input.heardBy?.action === 'edited' ? input.heardBy.at : null,
       input.changedOnGitHubAt ?? null,
@@ -189,7 +188,7 @@ export class ReviewComment extends EventRecorder {
     author: ReviewAuthor;
     replyTo: ReviewCommentId | null;
     stage: ReviewCommentStage;
-    pendingOwnEdits: readonly string[];
+    pendingOwnEdits: PendingOwnEdits;
     createdAt: Date;
     editedAt: Date | null;
     changedOnGitHubAt: Date | null;
@@ -241,7 +240,7 @@ export class ReviewComment extends EventRecorder {
       input.author,
       to.threadRoot,
       { kind: 'sending', sentBody: body, reviewId: null },
-      [],
+      PendingOwnEdits.none(),
       input.now,
       null,
       null,
@@ -612,16 +611,17 @@ export class ReviewComment extends EventRecorder {
   editSent(body: string): ReviewComment {
     return this.with({
       stage: this.withCopyEditPending(this.editPending && this.body !== body),
-      pendingOwnEdits: [
-        ...this.pendingOwnEdits.filter((each) => each !== body),
-        body,
-      ].slice(-MAX_PENDING_OWN_EDITS),
+      pendingOwnEdits: this.pendingOwnEdits.sending(body),
     });
   }
 
+  // The words stay here, also when Spotlight hears later that the ones it sent before them arrived.
   editNotSent(): ReviewComment {
     return this.editPending
-      ? this.with({ stage: this.withCopyEditPending(false) })
+      ? this.with({
+          stage: this.withCopyEditPending(false),
+          pendingOwnEdits: this.pendingOwnEdits.refused(),
+        })
       : this;
   }
 
@@ -646,25 +646,43 @@ export class ReviewComment extends EventRecorder {
       : (changedOnGitHubAt ?? this.changedOnGitHubAt);
 
     if (this.pendingOwnEdits.includes(edited)) {
-      return this.with({
-        pendingOwnEdits: this.pendingOwnEdits.filter((each) => each !== edited),
+      const cameBack = this.with({
+        pendingOwnEdits: this.pendingOwnEdits.cameBack(edited),
         changedOnGitHubAt: heard,
       });
+
+      return edited !== this.body && this.hasLastSaid(edited, changedOnGitHubAt)
+        ? cameBack.with({ body: edited, editedAt: at })
+        : cameBack;
     }
     if (stale) {
       return this;
     }
-    if (this.editPending || edited === this.body) {
+    if (
+      this.editPending ||
+      (edited === this.body && !this.pendingOwnEdits.lastRefused)
+    ) {
       return heard?.getTime() === this.changedOnGitHubAt?.getTime()
         ? this
         : this.with({ changedOnGitHubAt: heard });
     }
 
     return this.with({
-      body: edited,
-      editedAt: at,
+      ...(edited === this.body ? {} : { body: edited, editedAt: at }),
       changedOnGitHubAt: heard,
+      pendingOwnEdits: this.pendingOwnEdits.overtaken(),
     });
+  }
+
+  // Whether these words, which Spotlight sent last, are the newest on GitHub: they replaced what someone wrote there, heard of only after they were sent.
+  private hasLastSaid(body: string, changedOnGitHubAt: Date | null): boolean {
+    return (
+      !this.editPending &&
+      this.pendingOwnEdits.isLast(body) &&
+      changedOnGitHubAt !== null &&
+      this.changedOnGitHubAt !== null &&
+      changedOnGitHubAt.getTime() > this.changedOnGitHubAt.getTime()
+    );
   }
 
   deletedOnGitHub(): ReviewComment {
@@ -681,7 +699,7 @@ export class ReviewComment extends EventRecorder {
         github: withEditPending(this.copy, false),
         sentBody: null,
       },
-      pendingOwnEdits: [],
+      pendingOwnEdits: PendingOwnEdits.none(),
     });
   }
 
@@ -732,7 +750,7 @@ export class ReviewComment extends EventRecorder {
   private with(change: {
     body?: string;
     stage?: ReviewCommentStage;
-    pendingOwnEdits?: readonly string[];
+    pendingOwnEdits?: PendingOwnEdits;
     editedAt?: Date;
     replyTo?: ReviewCommentId;
     changedOnGitHubAt?: Date | null;

@@ -44,6 +44,7 @@ import { DraftingRound } from '@change-review/domain/value-objects/drafting-roun
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
 import { GradingRound } from '@change-review/domain/value-objects/grading-round.vo';
+import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
@@ -66,6 +67,7 @@ import { WorkingCopyPath } from '@change-review/domain/value-objects/working-cop
 export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   AuthorName,
   ChangeStackId,
+  PendingOwnEdits,
   RunnerClaim,
   RunnerAssignment,
   Diff,
