@@ -16306,7 +16306,7 @@ export type AddTeamMemberErrors = {
    */
   409: unknown;
   /**
-   * They are not in the workspace
+   * They are not in the workspace, or suspended in it
    */
   422: unknown;
 };
