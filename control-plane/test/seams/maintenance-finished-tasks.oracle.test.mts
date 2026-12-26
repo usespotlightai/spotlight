@@ -93,14 +93,18 @@ const ENDED: readonly Happening[] = [
   'the agent ends the task',
 ];
 
+// The answer that leaves something open is where a second session could start, so it gets the longest histories.
+const mostHappenings = (answer: Answer): number =>
+  answer === 'names only the first' ? 4 : 3;
+
 const HISTORIES: readonly History[] = [
   ...ANSWERS.flatMap((answer) => [
-    ...sequences(HAPPENINGS, 4).map((happenings) => ({
+    ...sequences(HAPPENINGS, mostHappenings(answer)).map((happenings) => ({
       happenings,
       answer,
       capSpent: false,
     })),
-    ...sequences(HAPPENINGS, 4).map((more) => ({
+    ...sequences(HAPPENINGS, mostHappenings(answer)).map((more) => ({
       happenings: [...ENDED, ...more],
       answer,
       capSpent: false,
@@ -661,7 +665,7 @@ oracleProperty({
     authority:
       'The owner decided on 2026-12-26 (point 15) that Spotlight also learns from corrections when an agent ends its task without a pull request, with at most one paid session for each such task, within the monthly cap. sorting-rounds.ts has the rule. task.aggregate.ts: finishHere records that a task finished, and not that a person accepted it.',
     limits:
-      'One task with at most one pull request, up to four happenings, or its end with a correction and up to four more, or the same after a session and up to three more. Two servers that hear the end at once take turns on a lock, which is in maintenance-corrections.e2e-spec.ts. A person who moves the task to its last station decides it, which is in the oracle maintenance-decided-tasks. Retracted corrections and a month that ends are not looked at.',
+      'One task with at most one pull request: up to four happenings, or its end with a correction and up to four more, where the session forgets some, and up to three where it names each or fails; or that end, its session and up to three more. Two servers that hear the end at once take turns on a lock, which is in maintenance-corrections.e2e-spec.ts. A person who moves the task to its last station decides it, which is in the oracle maintenance-decided-tasks. Retracted corrections and a month that ends are not looked at.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.finished',
