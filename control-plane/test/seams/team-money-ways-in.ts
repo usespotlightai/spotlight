@@ -11,24 +11,39 @@ import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo'
 import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
-import type { LinesPort as FilingLinesPort } from '@maintenance/application/ports/lines.port';
+import type {
+  LinesPort as FilingLinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { ReadPatternHandler } from '@maintenance/application/queries/handlers/read-pattern.handler';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
+import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
-import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
-import { aSurfacedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  aSurfacedPattern,
+  memberOf,
+} from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 // A person of a workspace, their place on one of its teams, and every way they have of spending that team's money: over the real access rules of
 // identity, with the searches of the station in memory.
 import { People as FilingPeople } from '@maintenance/infrastructure/acl/people.adapter';
+import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
+import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
+import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
 import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
+import type { ConfigRevertsPort } from '@replays/application/ports/config-reverts.port';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
@@ -72,6 +87,8 @@ import { isJsonObject } from '@shared-kernel/domain/json-value';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 import { WorkspaceInMemory } from './workspace-in-memory';
@@ -105,11 +122,14 @@ export const WAYS = [
   'tests a change in a chat',
   'starts a search in a chat',
   'joins a running search in a chat',
-  'has a pattern searched',
-  'files a pattern',
-  'reads whether they may file',
+  'tests a fix for a pattern in a chat',
+  'files a pattern as a task',
+  'files a pattern as a search',
+  'files a pattern from the runs',
+  'reads whether they may file one',
+  'reads whether they may file one from the runs',
   'stops a search',
-  'has Spotlight search by itself',
+  'has Spotlight file one by itself',
 ] as const;
 
 export type Way = (typeof WAYS)[number];
@@ -120,9 +140,13 @@ export interface Outcome {
   readonly answer: Answer;
   // The searches, the changes asked of them and the patterns filed that the request added.
   readonly spent: number;
+  // In whose name.
+  readonly by: readonly string[];
 }
 
-const PAT = 'user_pat';
+export const PAT = 'user_pat';
+
+export const SPOTLIGHT = 'Spotlight';
 
 // An owner who is on the team throughout and starts the search that others join or stop.
 const ANN = 'user_ann';
@@ -130,6 +154,15 @@ const ANN = 'user_ann';
 const TELLS_WHO = /^"?Only members of the team and workspace admins can /;
 
 const CHANGE = '{"prompt":"Test first."}';
+
+// The pattern a person tests their own fix for in a chat.
+const AIM = {
+  code: '{"mode":"failing-tool-call","failure":"f"}',
+  shows: 'The run calls cat on a path that is not there',
+  gate: 'yes' as const,
+  tasks: ['task_0', 'task_1', 'task_2', 'task_3'],
+  runs: [],
+};
 
 const LIVE = { key: 'build', name: 'Build', kind: 'work' };
 
@@ -188,9 +221,14 @@ const teamWith = (place: Place): Team =>
 
 // ---- The station and its searches ----
 
+// The services stay the same from one request to the next, so what they remember would show; what they stored is emptied.
 class Station {
   private readonly memory = new InMemoryReplays();
   private readonly suppliers = new FakeSuppliers();
+  private readonly tests: StationChangeTests;
+  readonly requests: StationSearchRequests;
+  readonly tool: TestStationChangeExtension;
+  readonly stopping: StopSearchHandler;
 
   constructor(private readonly people: SearchPeople) {
     this.memory.startsPlannedReplays = true;
@@ -213,61 +251,23 @@ class Station {
         effort: null,
       }),
     });
-  }
 
-  async withItsSet(): Promise<this> {
-    const set = aSet(10);
-
-    await this.memory.setRepository.add(
-      withAcceptedChanges(this.suppliers.insights, set),
-    );
-    await this.memory.scheduleRepository.add(
-      StationSearchSchedule.create({
-        station: STATION,
-        setId: set.id,
-        at: NOW,
-      }),
+    const validate = this.suppliers.configs.validate.bind(
+      this.suppliers.configs,
     );
 
-    return this;
-  }
-
-  // The searches, and the changes and fixes asked of them.
-  get started(): readonly string[] {
-    return [...this.memory.searches.values()].flatMap((each) => [
-      each.id.value,
-      ...each.requests.map(
-        (asked) => `${each.id.value} ${asked.candidateId.value}`,
-      ),
-      ...each.asks.map((asked) => `${each.id.value} ${asked.id.value}`),
-    ]);
-  }
-
-  get running(): string | null {
-    const running = [...this.memory.searches.values()].find(
-      (each) => each.isActive,
-    );
-
-    return running?.id.value ?? null;
-  }
-
-  // A search that changes nothing asks its agent for a fix: its config validates as the live one.
-  asksForAFix(): void {
-    const { configs } = this.suppliers;
-    const validate = configs.validate.bind(configs);
-
-    configs.validate = async (...args) => {
+    // A request that changes nothing asks the search agent for a fix: its config validates as the live one.
+    this.suppliers.configs.validate = async (...args) => {
       const validated = await validate(...args);
 
-      return validated?.ok
+      return validated?.ok === true && !JSON.stringify(args).includes('prompt')
         ? { ...validated, hashes: validated.liveHashes }
         : validated;
     };
-  }
 
-  requests(): StationSearchRequests {
-    return new StationSearchRequests(
-      this.tests(),
+    this.tests = this.changeTests();
+    this.requests = new StationSearchRequests(
+      this.tests,
       this.memory.searchRepository,
       new InMemoryConfigPullRequests(),
       partial<CanaryRepository>({}),
@@ -275,20 +275,19 @@ class Station {
       CLOCK,
       TRANSACTION,
     );
-  }
-
-  tool(): TestStationChangeExtension {
-    return new TestStationChangeExtension(
+    this.tool = new TestStationChangeExtension(
       new TestStationChange(
-        this.tests(),
+        this.tests,
         this.suppliers.lines,
-        partial<PatternAimsPort>({}),
+        partial<PatternAimsPort>({
+          ofPattern: async ({ teamId, patternId }) =>
+            teamId === STATION.teamId.value && patternId === 'pattern_aim'
+              ? { kind: 'found', pattern: AIM }
+              : { kind: 'unknown' },
+        }),
       ),
     );
-  }
-
-  stopping(): StopSearchHandler {
-    return new StopSearchHandler(
+    this.stopping = new StopSearchHandler(
       new ReplaysAccess(
         this.people,
         this.suppliers.lines,
@@ -302,7 +301,68 @@ class Station {
     );
   }
 
-  private tests(): StationChangeTests {
+  async emptied(): Promise<void> {
+    const { memory } = this;
+
+    for (const each of [
+      memory.sets,
+      memory.candidates,
+      memory.replays,
+      memory.searches,
+      memory.schedules,
+      memory.budgets,
+      memory.calibrations,
+      memory.judgeSpends,
+    ]) {
+      each.clear();
+    }
+
+    const set = aSet(10);
+
+    await memory.setRepository.add(
+      withAcceptedChanges(this.suppliers.insights, set),
+    );
+    await memory.scheduleRepository.add(
+      StationSearchSchedule.create({
+        station: STATION,
+        setId: set.id,
+        at: NOW,
+      }),
+    );
+  }
+
+  // The searches, and the changes and fixes asked of them, with who asked; nobody for the search itself.
+  get started(): ReadonlyMap<string, string | null> {
+    return new Map(
+      [...this.memory.searches.values()].flatMap((each) => [
+        [each.id.value, null] as const,
+        ...each.requests.map(
+          (asked) =>
+            [
+              `${each.id.value} ${asked.candidateId.value}`,
+              asked.requestedBy.value,
+            ] as const,
+        ),
+        ...each.asks.map(
+          (asked) =>
+            [
+              `${each.id.value} ${asked.id.value}`,
+              asked.requestedBy?.value ?? SPOTLIGHT,
+            ] as const,
+        ),
+      ]),
+    );
+  }
+
+  get running(): string | null {
+    const running = [...this.memory.searches.values()].find(
+      (each) => each.isActive,
+    );
+
+    return running?.id.value ?? null;
+  }
+
+  private changeTests(): StationChangeTests {
     const { memory, suppliers } = this;
     const sha = { sha256: (text: string) => text };
 
@@ -370,8 +430,9 @@ const calling = async (
   person: string,
   mode: 'test' | 'search',
   name: string,
+  pattern: string | null = null,
 ): Promise<Answer> => {
-  const answer = await station.tool().call(
+  const answer = await station.tool.call(
     {
       workspaceId: STATION.workspaceId.value,
       chatId: `chat_of_${person}`,
@@ -387,7 +448,13 @@ const calling = async (
         stationName: 'Build',
       },
     },
-    { mode, name, hypothesis: 'Fewer missed tests.', config: CHANGE },
+    {
+      mode,
+      name,
+      hypothesis: 'Fewer missed tests.',
+      config: CHANGE,
+      pattern,
+    },
   );
 
   if (!isJsonObject(answer)) {
@@ -409,77 +476,189 @@ const answerIn = (started: boolean, reason: string): Answer => {
   throw new Error(`Something else was said: ${reason}`);
 };
 
-const searching = async (
-  station: Station,
-  requester: string | null,
-): Promise<Answer> => {
-  station.asksForAFix();
+// ---- The patterns ----
 
-  const outcome = await station.requests().request({
-    workspaceId: STATION.workspaceId.value,
-    teamId: STATION.teamId.value,
-    lineId: STATION.lineId.value,
-    stationId: STATION.stationId.value,
-    requester,
-    name: 'pattern-p1',
-    hypothesis: 'Fewer missed tests.',
+const BUILD = {
+  id: STATION.stationId,
+  name: 'Build',
+  prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
+};
+
+const LINE: MaintainedLine = {
+  id: STATION.lineId,
+  workspaceId: STATION.workspaceId,
+  teamId: STATION.teamId,
+  name: 'Delivery',
+  repositories: ['acme/api'],
+  enabled: true,
+  files: true,
+  searches: true,
+  maxOpen: 1,
+  searchMaxOpen: 1,
+  needsStation: false,
+  stationWarning: null,
+  stationDelivers: null,
+  station: BUILD,
+  stations: [BUILD],
+  source: null,
+};
+
+const AS_TASK = aSurfacedPattern('pattern_task', NOW);
+
+const AS_SEARCH = Pattern.ofCorrection({
+  id: PatternId.of('9f1c2a3b-4d5e-6f70-8192-a3b4c5d6e7f8'),
+  workspaceId: STATION.workspaceId,
+  teamId: STATION.teamId,
+  lineId: STATION.lineId,
+  key: 'polish',
+  summary: 'Agents polish out of order',
+  type: 'station',
+  member: memberOf('polish_1', 'task_1', NOW),
+  surfaces: true,
+})
+  .joined(memberOf('polish_2', 'task_1', NOW), true)
+  .joined(memberOf('polish_3', 'task_2', NOW), true);
+
+const fromRuns = (): Pattern => {
+  const detected = checksAfterHandOverFindings({
+    station: BUILD,
+    read: {
+      kind: 'read',
+      failures: ['task_a', 'task_b', 'task_c'].map((task, index) => ({
+        runId: RunId.of(`run_${index}`),
+        taskId: TaskId.of(task),
+        beganAt: new Date(NOW.getTime() - (3 - index) * 60_000),
+        repository: 'acme/api',
+        command: 'npm test',
+        output: `FAIL on ${task}`,
+      })),
+    },
+    names: new Map(),
+    now: NOW,
   });
 
-  return outcome.outcome === 'refused'
-    ? answerIn(false, outcome.reason)
-    : answerIn(true, '');
+  if (detected.kind === 'unmeasured') {
+    throw new Error('The checks were not measured');
+  }
+
+  return Pattern.ofFinding({
+    id: PatternId.of('pattern_runs'),
+    workspaceId: STATION.workspaceId,
+    teamId: STATION.teamId,
+    lineId: STATION.lineId,
+    finding: detected.findings[0],
+    now: NOW,
+    surfaces: true,
+  });
 };
 
-// ---- The pattern ----
+const FROM_RUNS = fromRuns();
 
-const PATTERN = aSurfacedPattern('pattern_1', NOW);
+// The patterns of the line and their filing, down to the searches of the station; the tasks it files are listed.
+class Patterns {
+  private readonly stored = new Map<string, Pattern>();
+  readonly filed: string[] = [];
+  private readonly filing: PatternFiling;
+  private readonly handler: FilePatternHandler;
+  private readonly reader: ReadPatternHandler;
 
-const filing = (may: MaintenanceAccess, filed: string[]) => {
-  const patterns = new TeamPatterns(
-    may,
-    partial<PatternRepository>({
-      find: async (id) => (id.equals(PATTERN.id) ? PATTERN : null),
-    }),
-  );
+  constructor(may: MaintenanceAccess, searches: StationSearchRequests) {
+    const patterns = partial<PatternRepository>({
+      find: async (id) => this.stored.get(id.value) ?? null,
+      ofLine: async () => [...this.stored.values()],
+      ofLineLocked: async () => [...this.stored.values()],
+      ofWorkspace: async () => [...this.stored.values()],
+      save: async (each) => {
+        this.stored.set(each.id.value, each);
+      },
+    });
+    const corrections = partial<CorrectionRepository>({ find: async () => [] });
+    const lines = partial<FilingLinesPort>({
+      line: async (id) => (id.equals(LINE.id) ? LINE : null),
+    });
+    const work = partial<WorkPort>({
+      taskNames: async () => new Map(),
+      mergedPullRequests: async () => [],
+      file: async (task) => {
+        this.filed.push(task.filedBy?.value ?? SPOTLIGHT);
 
-  return {
-    file: () =>
-      new FilePatternHandler(
-        patterns,
-        partial<PatternFiling>({
-          file: async (id, by) => {
-            filed.push(`${id.value} by ${by?.value ?? 'nobody'}`);
+        return TaskId.of('task_fix');
+      },
+    });
+    const seen = new TeamPatterns(may, patterns);
 
-            return PATTERN;
-          },
-        }),
-        may,
-      ).execute(
-        new FilePatternCommand(STATION.teamId.value, PATTERN.id.value, PAT),
+    this.filing = new PatternFiling(
+      patterns,
+      corrections,
+      lines,
+      work,
+      new Routes(
+        searches,
+        partial<ProposedMemoriesPort>({}),
+        partial<RetirementProposalsPort>({}),
+        partial<ConfigRevertsPort>({}),
       ),
-    read: () =>
-      new ReadPatternHandler(
+      noLessons,
+      noLinking,
+      CLOCK,
+      TRANSACTION,
+    );
+    this.handler = new FilePatternHandler(seen, this.filing, may);
+    this.reader = new ReadPatternHandler(
+      seen,
+      new PatternViews(
+        corrections,
+        partial<CorrectionsWithoutRunPort>({ countOnLine: async () => 0 }),
         patterns,
-        new PatternViews(
-          partial<CorrectionRepository>({ find: async () => [] }),
-          partial<CorrectionsWithoutRunPort>({ countOnLine: async () => 0 }),
-          partial<PatternRepository>({ ofLine: async () => [PATTERN] }),
-          partial<FilingLinesPort>({ line: async () => null }),
-          partial<RunCountsPort>({ atStation: async () => [0, 0] }),
-          partial<WorkPort>({
-            taskNames: async () => new Map(),
-            mergedPullRequests: async () => [],
-          }),
-          partial<UsageMemoriesPort>({}),
-          { ofLines: async () => new Map() },
-          CLOCK,
-        ),
-        may,
-      ).execute(
-        new ReadPatternQuery(STATION.teamId.value, PATTERN.id.value, PAT),
+        lines,
+        partial<RunCountsPort>({ atStation: async () => [0, 0] }),
+        work,
+        partial<UsageMemoriesPort>({}),
+        { ofLines: async () => new Map() },
+        CLOCK,
       ),
-  };
-};
+      may,
+    );
+  }
+
+  only(pattern: Pattern): void {
+    this.stored.clear();
+    this.stored.set(pattern.id.value, pattern);
+    this.filed.length = 0;
+  }
+
+  async file(pattern: Pattern): Promise<Answer> {
+    this.only(pattern);
+    await this.handler.execute(
+      new FilePatternCommand(STATION.teamId.value, pattern.id.value, PAT),
+    );
+
+    return 'goes';
+  }
+
+  async read(pattern: Pattern): Promise<Answer> {
+    this.only(pattern);
+
+    const { filingBlock } = await this.reader.execute(
+      new ReadPatternQuery(STATION.teamId.value, pattern.id.value, PAT),
+    );
+
+    if (filingBlock !== null && filingBlock !== 'may-not-file') {
+      throw new Error(`The page says something else: ${filingBlock}`);
+    }
+
+    return filingBlock === null ? 'goes' : 'told who can';
+  }
+
+  async fillSlots(pattern: Pattern): Promise<Answer> {
+    this.only(pattern);
+    await this.filing.fillSlots(LINE.id);
+
+    return 'goes';
+  }
+}
 
 const refusalOf = (error: unknown): Answer => {
   const kind =
@@ -502,53 +681,57 @@ const refusalOf = (error: unknown): Answer => {
 
 // ---- One request ----
 
-const asked = async (
+const stopped = async (station: Station): Promise<Answer> => {
+  const { outcome } = await station.stopping.execute(
+    new StopSearchCommand(
+      STATION.teamId.value,
+      station.running ?? 'none',
+      actorFor(PAT),
+    ),
+  );
+
+  if (outcome !== 'updated' || station.running !== null) {
+    throw new Error(`The search was not stopped: ${outcome}`);
+  }
+
+  return 'goes';
+};
+
+const asked = (
   way: Way,
-  may: MaintenanceAccess,
   station: Station,
-  filed: string[],
+  patterns: Patterns,
 ): Promise<Answer> => {
   switch (way) {
     case 'tests a change in a chat':
       return calling(station, PAT, 'test', 'of-pat');
+    case 'tests a fix for a pattern in a chat':
+      return calling(station, PAT, 'test', 'of-pat', 'pattern_aim');
     case 'starts a search in a chat':
     case 'joins a running search in a chat':
       return calling(station, PAT, 'search', 'of-pat');
-    case 'has a pattern searched':
-      return searching(station, PAT);
-    case 'has Spotlight search by itself':
-      return searching(station, null);
-    case 'files a pattern':
-      await filing(may, filed).file();
-
-      return 'goes';
-    case 'reads whether they may file': {
-      const { filingBlock } = await filing(may, filed).read();
-
-      return filingBlock === 'not-on-team' ? 'told who can' : 'goes';
-    }
-    case 'stops a search': {
-      const search = station.running ?? 'none';
-      const stopped = await station
-        .stopping()
-        .execute(
-          new StopSearchCommand(STATION.teamId.value, search, actorFor(PAT)),
-        );
-
-      if (stopped.outcome !== 'updated' || station.running !== null) {
-        throw new Error(`The search was not stopped: ${stopped.outcome}`);
-      }
-
-      return 'goes';
-    }
+    case 'files a pattern as a task':
+      return patterns.file(AS_TASK);
+    case 'files a pattern as a search':
+      return patterns.file(AS_SEARCH);
+    case 'files a pattern from the runs':
+      return patterns.file(FROM_RUNS);
+    case 'reads whether they may file one':
+      return patterns.read(AS_TASK);
+    case 'reads whether they may file one from the runs':
+      return patterns.read(FROM_RUNS);
+    case 'has Spotlight file one by itself':
+      return patterns.fillSlots(AS_SEARCH);
+    case 'stops a search':
+      return stopped(station);
   }
 };
 
 // The workspace over time. The access rules are the same ones throughout, so what they remember of a person would show.
 export class TeamMoney {
   private readonly workspace: WorkspaceInMemory;
-  private readonly searchers: SearchPeople;
-  private readonly filers: MaintenanceAccess;
+  private readonly station: Station;
+  private readonly patterns: Patterns;
 
   constructor(place: Place) {
     this.workspace = new WorkspaceInMemory(
@@ -562,22 +745,27 @@ export class TeamMoney {
       this.workspace.teams,
     );
 
-    this.searchers = new SearchPeople(
-      access,
-      partial<TeamDirectoryPort>({
-        find: async (id) =>
-          id.equals(STATION.teamId)
-            ? {
-                id,
-                workspaceId: STATION.workspaceId,
-                key: 'core',
-                name: 'Core',
-                members: [],
-              }
-            : null,
-      }),
+    this.station = new Station(
+      new SearchPeople(
+        access,
+        partial<TeamDirectoryPort>({
+          find: async (id) =>
+            id.equals(STATION.teamId)
+              ? {
+                  id,
+                  workspaceId: STATION.workspaceId,
+                  key: 'core',
+                  name: 'Core',
+                  members: [],
+                }
+              : null,
+        }),
+      ),
     );
-    this.filers = new MaintenanceAccess(new FilingPeople(access));
+    this.patterns = new Patterns(
+      new MaintenanceAccess(new FilingPeople(access)),
+      this.station.requests,
+    );
   }
 
   moved(place: Place): void {
@@ -587,8 +775,10 @@ export class TeamMoney {
 
   // What becomes of one request, at a station with nothing else asked of it but the search that is joined or stopped.
   async asked(way: Way): Promise<Outcome> {
-    const station = await new Station(this.searchers).withItsSet();
-    const filed: string[] = [];
+    const { station, patterns } = this;
+
+    await station.emptied();
+    patterns.filed.length = 0;
 
     if (
       way === 'joins a running search in a chat' ||
@@ -597,17 +787,21 @@ export class TeamMoney {
       await calling(station, ANN, 'search', 'of-ann');
     }
 
-    const before = new Set(station.started);
+    const before = station.started;
     let answer: Answer;
 
     try {
-      answer = await asked(way, this.filers, station, filed);
+      answer = await asked(way, station, patterns);
     } catch (error) {
       answer = refusalOf(error);
     }
 
-    const added = station.started.filter((each) => !before.has(each));
+    const added = [...station.started].filter(([id]) => !before.has(id));
 
-    return { answer, spent: added.length + filed.length };
+    return {
+      answer,
+      spent: added.length + patterns.filed.length,
+      by: [...added.flatMap(([, person]) => person ?? []), ...patterns.filed],
+    };
   }
 }

@@ -17,11 +17,11 @@ export class People implements PeoplePort {
   }
 
   async maySpend(teamId: TeamId, userId: UserId): Promise<boolean> {
-    const person = PersonPrincipal.of(userId);
-
-    return (
-      (await this.access.permissionsAsTeamMember(teamId, person)) !== null &&
-      this.access.mayPlan(person)
+    const spender = await this.access.spenderOnTeam(
+      teamId,
+      PersonPrincipal.of(userId),
     );
+
+    return spender?.maySpend ?? false;
   }
 }

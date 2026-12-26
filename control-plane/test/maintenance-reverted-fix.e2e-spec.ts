@@ -426,12 +426,32 @@ const patternWithMergedFix = async () => {
     throw new Error('the pattern did not surface');
   }
 
-  await served(app)
-    .post(
-      `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
-    )
-    .set(TEST_USER_HEADER, team.owner.value)
+  const file = (person: string) =>
+    served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+      )
+      .set(TEST_USER_HEADER, person);
+  // One who reads the workspace and is not on the team sees the pattern, but does not file it.
+  const reader = randomUUID();
+  await db
+    .insert(schema.user)
+    .values({ id: reader, name: 'Cy', email: `${reader}@example.com` });
+  await db.insert(schema.workspaceMember).values({
+    workspaceId: team.workspaceId.value,
+    userId: reader,
+    role: 'member',
+  });
+  const seen = await served(app)
+    .get(`/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}`)
+    .set(TEST_USER_HEADER, reader)
     .expect(200);
+  expect(seen.body).toMatchObject({ filingBlock: 'may-not-file' });
+  const refused = await file(reader).expect(403);
+  expect(JSON.stringify(refused.body)).toContain(
+    'Only members of the team and workspace admins can file its patterns.',
+  );
+  await file(team.owner.value).expect(200);
   const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
   if (!fixTask) {
     throw new Error('no maintenance task was filed');

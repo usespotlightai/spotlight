@@ -37,6 +37,13 @@ export interface TeamPermissions extends WorkspacePermissions {
   readonly teamId: TeamId;
 }
 
+// Somebody who acts on a team: a member of it, or an admin of its workspace.
+export interface TeamSpender {
+  readonly workspaceId: WorkspaceId;
+  // They may start and stop what costs the team money. A token acts on a team without this when it may not plan.
+  readonly maySpend: boolean;
+}
+
 interface TeamAccessEntry {
   readonly teamId: TeamId;
   readonly sees: boolean;
@@ -101,6 +108,12 @@ export interface WorkspaceAccessPort {
     teamId: TeamId,
     principal: Principal,
   ): Promise<TeamPermissions | null>;
+
+  // Null for one who does not act on the team, who then may not spend either.
+  spenderOnTeam(
+    teamId: TeamId,
+    principal: Principal,
+  ): Promise<TeamSpender | null>;
 
   accessOnTeam(
     teamId: TeamId,

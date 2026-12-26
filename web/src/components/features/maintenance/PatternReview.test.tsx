@@ -1196,7 +1196,7 @@ describe('PatternReview', () => {
   it.each(['codebase', 'station'] as const)(
     'tells a person who is not on the team that they cannot file a %s pattern',
     (type) => {
-      showing(pattern({ type }), 'not-on-team');
+      showing(pattern({ type }), 'may-not-file');
 
       expect(
         screen.getByRole('button', {

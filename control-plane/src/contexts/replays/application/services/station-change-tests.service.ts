@@ -257,7 +257,7 @@ export class StationChangeTests {
       return this.refused('station-gone');
     }
     if (!(await this.mayStart(request))) {
-      return this.refused('not-on-team');
+      return this.refused('may-not-spend');
     }
 
     const live = await this.configs.live(lineId, stationId);

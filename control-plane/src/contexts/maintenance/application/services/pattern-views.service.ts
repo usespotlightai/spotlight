@@ -435,17 +435,16 @@ export class PatternViews {
     const route = await this.routeOf(pattern);
     const line = await this.lines.line(pattern.lineId);
     const routing = routingOf(line);
-    const filingBlock = mayFile
-      ? filingBlockOf(
-          pattern,
-          {
-            hasStation: (line?.station ?? null) !== null,
-            maxOpen: line?.maxOpen ?? 0,
-          },
-          onLine,
-          now,
-        )
-      : 'not-on-team';
+    const filingBlock = filingBlockOf(
+      pattern,
+      {
+        hasStation: (line?.station ?? null) !== null,
+        maxOpen: line?.maxOpen ?? 0,
+      },
+      onLine,
+      now,
+      mayFile,
+    );
 
     if (evidence.source === 'usage') {
       return {

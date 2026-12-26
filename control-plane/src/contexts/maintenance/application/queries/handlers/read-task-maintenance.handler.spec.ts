@@ -33,7 +33,7 @@ const readBy = (person: string) =>
     partial<PatternViews>({
       detail: async (_pattern, mayFile) =>
         partial<PatternDetailDto>({
-          filingBlock: mayFile ? null : 'not-on-team',
+          filingBlock: mayFile ? null : 'may-not-file',
         }),
     }),
   ).execute(
@@ -43,7 +43,7 @@ const readBy = (person: string) =>
 describe('the pattern a maintenance task fixes', () => {
   it.each([
     ['user_member', null],
-    ['user_outsider', 'not-on-team'],
+    ['user_outsider', 'may-not-file'],
   ])('tells %s whether they may file it', async (person, filingBlock) => {
     expect(await readBy(person)).toMatchObject({ filingBlock });
   });

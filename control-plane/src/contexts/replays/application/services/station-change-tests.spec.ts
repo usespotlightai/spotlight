@@ -832,7 +832,7 @@ describe('StationChangeTests', () => {
 
   const NOT_ON_TEAM = {
     outcome: 'refused',
-    code: 'not-on-team',
+    code: 'may-not-spend',
     reason:
       'Only members of the team and workspace admins can start or join a test or search of its stations.',
   };
