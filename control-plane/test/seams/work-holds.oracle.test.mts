@@ -12,7 +12,9 @@ import { Hold } from '@work/domain/entities/hold.entity';
 import { InvalidHoldTransitionError } from '@work/domain/exceptions/invalid-hold-transition.error';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
+import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
+import type { HoldVerdict } from '@work/domain/value-objects/hold-verdict';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -62,6 +64,15 @@ const MOVES: Partial<Record<Step, string>> = {
   'a move to Build waits': 'build',
 };
 
+// Every other step that ends the hold would do so before it started.
+const ENDS: Partial<
+  Record<Step, { readonly end: HoldEnd; readonly verdict: HoldVerdict | null }>
+> = {
+  'continues, not right': { end: 'continue', verdict: 'not-right' },
+  'moves on, exploring': { end: 'move-on', verdict: 'exploring' },
+  'finishes, saying nothing': { end: 'finish', verdict: null },
+};
+
 const BEGUN: State = {
   refused: false,
   turns: [],
@@ -78,12 +89,6 @@ const after =
     const refused = { ...state, refused: true };
     const turn = TURNS[step];
     const move = MOVES[step];
-    const ended = (end: string, verdict: string): State => ({
-      ...kept,
-      move: null,
-      end,
-      verdict,
-    });
 
     if (state.end !== null) {
       return refused;
@@ -98,19 +103,22 @@ const after =
       return move === 'build' ? refused : { ...kept, move };
     }
 
-    switch (step) {
-      case 'continues, not right':
-        return held === 'for a chat' ? refused : ended('continue', 'not-right');
-      case 'moves on, exploring':
-        return ended('move-on', 'exploring');
-      case 'finishes, saying nothing':
-        return ended(
-          'finish',
-          held === 'for a chat' ? 'exploring' : 'not-right',
-        );
-      default:
-        return refused;
+    const ending = ENDS[step];
+
+    if (
+      ending === undefined ||
+      (held === 'for a chat' && ending.verdict === 'not-right')
+    ) {
+      return refused;
     }
+
+    return {
+      ...kept,
+      move: null,
+      end: ending.end,
+      verdict:
+        ending.verdict ?? (held === 'for a chat' ? 'exploring' : 'not-right'),
+    };
   };
 
 interface History {
@@ -149,23 +157,14 @@ const taken = (hold: Hold, step: Step, minute: number): Hold => {
     return hold.holdingMove(DeferredMove.moveTo(StationId.of(move)));
   }
 
-  const ending = { turnHeads: [], at: at(minute) };
+  const ending = ENDS[step];
 
-  switch (step) {
-    case 'continues, not right':
-      return hold.ended({ ...ending, end: 'continue', verdict: 'not-right' });
-    case 'moves on, exploring':
-      return hold.ended({ ...ending, end: 'move-on', verdict: 'exploring' });
-    case 'finishes, saying nothing':
-      return hold.ended({ ...ending, end: 'finish', verdict: null });
-    default:
-      return hold.ended({
-        end: 'continue',
-        verdict: 'exploring',
-        turnHeads: [],
-        at: at(-1),
-      });
-  }
+  return hold.ended({
+    end: ending?.end ?? 'continue',
+    verdict: ending ? ending.verdict : 'exploring',
+    turnHeads: [],
+    at: at(ending ? minute : -1),
+  });
 };
 
 const MEMBER = TeamStanding.of({

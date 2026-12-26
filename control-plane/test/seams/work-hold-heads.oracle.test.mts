@@ -3,6 +3,7 @@
 //   turn 1 api a → b, turn 2 api b → c             // → api a → c
 //   turn 1 api a → ?, turn 2 docs d → e            // → api from a, docs d → e
 //   turn 1 api a → b, the line’s own run api x → y // → api a → b
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -131,10 +132,10 @@ oracleProperty({
   driver: noting<History>(({ reports, come }, observe) => {
     const turnHeads = [
       turnHeadsOf(FROM, { api: 'both', docs: 'both' }),
-      ...reports.flatMap((report, index) => {
-        const run = TURNS[index];
+      ...TURNS.flatMap((run, index) => {
+        const report = itemAt(reports, index);
 
-        return run === undefined ? [] : [turnHeadsOf(run, report)];
+        return report === undefined ? [] : [turnHeadsOf(run, report)];
       }),
     ];
     const hold = TURNS.reduce(
