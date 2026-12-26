@@ -41,6 +41,7 @@ export interface RunCommandShape {
   readonly protocol?: HarnessProtocolShape;
   readonly env?: Readonly<Record<string, string>>;
   readonly sessionOptions?: readonly SessionOptionShape[];
+  readonly priceProbe?: readonly string[];
 }
 
 interface RunHandoverShape {
