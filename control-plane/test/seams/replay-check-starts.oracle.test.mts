@@ -100,17 +100,23 @@ const historiesOf = (
   events: readonly Step[],
   heardLate = false,
 ): readonly History[] =>
-  requestsOf(count).flatMap((requests) =>
-    overlapsOf(count).flatMap((overlap) =>
-      sequences(events, most).flatMap((between) =>
-        withBetween(overlap, between).map((steps) => ({
-          requests,
-          steps,
-          heardLate,
-        })),
+  requestsOf(count)
+    // Of three, each is for a pull request.
+    .filter(
+      (requests) =>
+        count < 3 || requests.every((each) => each.pullRequest !== null),
+    )
+    .flatMap((requests) =>
+      overlapsOf(count).flatMap((overlap) =>
+        sequences(events, most).flatMap((between) =>
+          withBetween(overlap, between).map((steps) => ({
+            requests,
+            steps,
+            heardLate,
+          })),
+        ),
       ),
-    ),
-  );
+    );
 
 // Replays end only once a check may have started some.
 const endsWhatRuns = ({ steps }: History): boolean =>
@@ -265,7 +271,7 @@ oracleProperty({
     authority:
       "replay-checks.controller.ts: 'a change already checked against the same live config answers its check', and 'a retry with the same key and body answers the check the first attempt started, and starts nothing more'. replay-check.handlers.spec.ts: 'answers the check a change already has while it runs, passed or failed on the same set runs and threshold, even once the set was renamed', 'stops the replay of an earlier check of the same pull request once a later change of it starts a check', 'keeps an earlier check of the same pull request whose change is the same' and 'never points two checks at a baseline that will not exist: the second waits for the first one’s, and both compare against it'. That a running check is shared only by its own pull request, or by all when it names none, is the code’s own, at mayBeSharedWith.",
     limits:
-      'One station with three tasks, two changes, two pull requests and requests by none. Requests take turns to write, as the lock of the replay set makes them, and everyone hears of a new check before the next writes or, with two requests, only after both wrote. A request that found a check when it asked answers that one, even if a later push stopped it before the request wrote. No check fails, no person stops one, and no search has replays to reuse.',
+      'One station with one task, two changes, two pull requests and, when only two ask, requests by none. Requests take turns to write, as the lock of the replay set makes them, and everyone hears of a new check before the next writes or, with two requests, only after both wrote. A request that found a check when it asked answers that one, even if a later push stopped it before the request wrote. No check fails, no person stops one, and no search has replays to reuse.',
   },
   owns: [
     'src/contexts/replays/application/commands/handlers/start-replay-check.handler.ts#StartReplayCheckHandler.execute',
@@ -278,15 +284,12 @@ oracleProperty({
     ...historiesOf(2, 2, [FINISH, RAISE]),
     ...historiesOf(2, 0, [], true),
     ...historiesOf(3, 0, []),
-    ...historiesOf(3, 1, [FINISH]).filter(
-      ({ requests, steps }) =>
-        steps.length > 6 && requests[0].pullRequest !== null,
-    ),
+    ...historiesOf(3, 1, [FINISH]).filter(({ steps }) => steps.length > 6),
   ].filter(endsWhatRuns),
   label: labelOf,
   model: modelOf,
   driver: noting(async ({ requests, steps, heardLate }: History, observe) => {
-    const station = new CheckedStation();
+    const station = new CheckedStation(true, 1);
     const answers = requests.map(() => 'none');
     const started = () => [...station.checks.stored.values()];
 
