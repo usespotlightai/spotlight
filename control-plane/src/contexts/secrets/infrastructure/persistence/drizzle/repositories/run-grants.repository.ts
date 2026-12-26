@@ -18,7 +18,7 @@ import type { DomainEventDispatcher } from '@shared-kernel/application/ports/dom
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, gt, inArray, lte, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, lte } from 'drizzle-orm';
 
 type RunGrantsRow = typeof runGrants.$inferSelect;
 
@@ -29,11 +29,20 @@ export class DrizzleRunGrants implements RunGrantsRepository {
   ) {}
 
   async find(runId: RunId): Promise<RunGrants | null> {
-    const found = firstOf(
-      await this.loaded(eq(runGrants.runId, runId.value), 1),
-    );
+    // One statement reads both, so no change of the grants comes between them.
+    const found = await this.context.db
+      .select({ row: runGrants, grant: secretGrant })
+      .from(runGrants)
+      .leftJoin(secretGrant, eq(secretGrant.runId, runGrants.runId))
+      .where(eq(runGrants.runId, runId.value));
+    const first = firstOf(found);
 
-    return found ?? null;
+    return first === undefined
+      ? null
+      : toGrants(
+          first.row,
+          found.flatMap(({ grant }) => (grant === null ? [] : [grant])),
+        );
   }
 
   async runsIn(workspaceId: WorkspaceId): Promise<readonly RunId[]> {
@@ -77,39 +86,6 @@ export class DrizzleRunGrants implements RunGrantsRepository {
 
       await this.events.dispatch(grants.pullEvents());
     });
-  }
-
-  private async loaded(
-    where: SQL | undefined,
-    max?: number,
-  ): Promise<RunGrants[]> {
-    const selected = this.context.db
-      .select()
-      .from(runGrants)
-      .where(where)
-      .orderBy(asc(runGrants.runId));
-    const rows = await (max === undefined ? selected : selected.limit(max));
-
-    if (rows.length === 0) {
-      return [];
-    }
-
-    const granted = await this.context.db
-      .select()
-      .from(secretGrant)
-      .where(
-        inArray(
-          secretGrant.runId,
-          rows.map((row) => row.runId),
-        ),
-      );
-
-    return rows.map((row) =>
-      toGrants(
-        row,
-        granted.filter((each) => each.runId === row.runId),
-      ),
-    );
   }
 
   private async deleted(grants: RunGrants): Promise<void> {

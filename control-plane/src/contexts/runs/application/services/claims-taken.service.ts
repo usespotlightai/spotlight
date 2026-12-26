@@ -10,8 +10,10 @@ import {
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
+import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 
 const ATTEMPTS = 3;
@@ -23,6 +25,8 @@ export class ClaimsTaken {
     private readonly runners: RunnersPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
+    private readonly grants: RunGrantsPort,
+    private readonly transaction: TransactionPort,
   ) {}
 
   async run(claimed: Run, runner: RunnerId): Promise<void> {
@@ -113,7 +117,15 @@ export class ClaimsTaken {
       }
 
       try {
-        await this.runs.save(existing.unclaimedBy(runner, this.clock.now()));
+        // Together, so that no other runner claims the run while the secrets are still sealed to this one.
+        await this.transaction.inTransaction(async () => {
+          await this.runs.save(existing.unclaimedBy(runner, this.clock.now()));
+          await this.grants.handedBack({
+            workspaceId: existing.workspaceId.value,
+            runId: existing.id.value,
+            attempt: existing.attempt.number,
+          });
+        });
         return;
       } catch (error) {
         if (
