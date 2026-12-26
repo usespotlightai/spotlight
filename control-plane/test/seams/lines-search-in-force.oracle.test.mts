@@ -48,7 +48,13 @@ interface Settings {
 
 const LINE_CEILINGS = [{}, { ceiling: 4 }, { ceiling: 20 }] as const;
 
-const MONTHS = [{}, { monthlyCeiling: 5 }, { monthlyCeiling: 50 }] as const;
+// A ceiling may equal its month: 6 and 8 are ceilings of the station too.
+const MONTHS = [
+  {},
+  { monthlyCeiling: 5 },
+  { monthlyCeiling: 6 },
+  { monthlyCeiling: 50 },
+] as const;
 
 const CANARY_MONTHS = [{}, { canaryMonthlyCeiling: 8 }] as const;
 
@@ -56,6 +62,7 @@ const STATION_CEILINGS = [
   {},
   { ceiling: 3 },
   { ceiling: 6 },
+  { ceiling: 8 },
   { ceiling: 30 },
 ] as const;
 

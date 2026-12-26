@@ -163,19 +163,24 @@ class Query extends Promise<readonly Row[]> {
   }
 }
 
-// Json is kept as text, and what a row leaves out is the default of its column.
+// Json is kept as text, and what a row leaves out, or gives as undefined, is the default of its column.
 const stored = (table: PgTable, given: Row): Row =>
   Object.fromEntries(
     Object.entries(getTableColumns(table)).map(([property, column]) => {
-      const value =
-        given[property] ??
-        (property in given || is(column.default, SQL) ? null : column.default);
+      const byDefault = is(column.default, SQL) ? null : column.default;
+      const value = given[property] === undefined ? byDefault : given[property];
 
       return [
         property,
         value === undefined ? null : JSON.parse(JSON.stringify(value)),
       ];
     }),
+  );
+
+// An update leaves a column alone that is given as undefined, as Drizzle does.
+const changedIn = (given: Row): Row =>
+  Object.fromEntries(
+    Object.entries(given).filter(([, value]) => value !== undefined),
   );
 
 export class LineTablesInMemory {
@@ -259,7 +264,7 @@ export class LineTablesInMemory {
               table,
               this.of(table).map((row) =>
                 changed.includes(row)
-                  ? stored(table, { ...row, ...given })
+                  ? stored(table, { ...row, ...changedIn(given) })
                   : row,
               ),
             );
