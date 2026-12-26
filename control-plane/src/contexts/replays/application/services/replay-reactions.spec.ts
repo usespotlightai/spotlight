@@ -1356,6 +1356,41 @@ describe('scoring a replayed task', () => {
       expect(entry()?.judging?.unjudged).toBe('no-reference');
     });
 
+    it('still waits for the judge when the request is heard again after the candidate is gone', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const wanted = present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      );
+
+      memory.candidates.clear();
+      await requestingJudging().requested(wanted);
+      expect(entry()?.judging?.pending).toBe(true);
+      expect(entry()?.claimMarking).toBe(true);
+    });
+
+    it('waits for no judging that its ceiling stopped before a session was asked for, once the candidate is gone', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const wanted = present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      );
+
+      for (const [key, each] of changeJudgings.stored) {
+        changeJudgings.stored.set(key, each.stoppedAtCeiling(NOW));
+      }
+      memory.candidates.clear();
+      await requestingJudging().requested(wanted);
+      expect(entry()?.judging?.pending).toBe(false);
+      expect(entry()?.claimMarking).toBe(false);
+    });
+
     it('has the judge mark it twice on a search that asked two before R11-P1-78, and reads the run once both marks are in', async () => {
       expect(await judgedWith(TWO_CLAIM_MARKS)).toEqual([
         [1, JUDGE.claims.length],

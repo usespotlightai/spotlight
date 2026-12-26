@@ -2151,7 +2151,6 @@ describe('Replay', () => {
           run(0),
           'no-reference',
           later(63_000),
-          BY,
         );
 
         expect(

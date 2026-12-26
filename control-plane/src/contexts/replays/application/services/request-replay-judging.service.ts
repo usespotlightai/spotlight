@@ -8,7 +8,6 @@ import { JUDGED_BEFORE_TEAM_JUDGES } from '@replays/domain/value-objects/team-ju
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 export class RequestReplayJudging {
   constructor(
@@ -45,12 +44,16 @@ export class RequestReplayJudging {
     }
 
     await this.transaction.inTransaction(async () => {
+      // Heard again after its candidate or reference is gone: the sessions asked for then still answer.
+      if (await this.judgings.wasRequested(event.run)) {
+        return;
+      }
+
       const replay = await this.replays.find(event.replayId);
       const failed = replay?.recordJudgingNotAsked(
         event.run,
         ordered,
         this.clock.now(),
-        ChangeActor.spotlight(replay.workspaceId),
       );
 
       if (replay && failed && failed !== replay) {

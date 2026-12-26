@@ -1,5 +1,6 @@
 import { resultOf, type Scoring } from '@replays/domain/services/entry-result';
 import { runAgainAfter } from '@replays/domain/services/failure-blame';
+import type { JudgingNotAsked } from '@replays/domain/services/judging-request';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
@@ -629,7 +630,7 @@ export class ReplayEntry {
   }
 
   // No session was asked for, neither to judge the run nor to mark its pattern claim, so no mark will come either.
-  judgingNotAsked(why: Unjudged): ReplayEntry {
+  judgingNotAsked(why: JudgingNotAsked): ReplayEntry {
     const failed = this.judgingFailed(why);
 
     return failed === this
