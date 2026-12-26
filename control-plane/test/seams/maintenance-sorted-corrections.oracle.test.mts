@@ -220,6 +220,7 @@ const walked = async (
     partial<TaskGroupingRepository>({
       nextDue: async (now) => (grouping?.isDue(now) ? grouping : null),
       ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (saved) => {
         grouping = saved;
       },

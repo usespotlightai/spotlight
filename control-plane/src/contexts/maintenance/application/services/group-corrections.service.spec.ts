@@ -166,6 +166,8 @@ const sorting = (input: {
   task?: null;
   linesOfTeam?: number;
   spend?: GroupingSpend;
+  // Recorded while the round waits for the lock on the task's grouping, one each time.
+  late?: readonly Correction[];
   // What happens while the grouper answers.
   meanwhile?: (grouping: TaskGrouping) => TaskGrouping;
 }) => {
@@ -182,6 +184,7 @@ const sorting = (input: {
   // What touched the patterns and corrections of the line, in order.
   const touched: ('asked' | 'locked' | 'read' | 'written')[] = [];
   const store = {
+    late: [...(input.late ?? [])],
     grouping: TaskGrouping.decided({
       taskId: TASK,
       workspaceId: WORKSPACE,
@@ -211,6 +214,15 @@ const sorting = (input: {
       nextDue: async (now) =>
         store.grouping.isDue(now) ? store.grouping : null,
       ofTask: async (taskId) => (taskId.equals(TASK) ? store.grouping : null),
+      ofTaskLocked: async (taskId) => {
+        const late = store.late.shift();
+
+        if (late) {
+          corrections.set(late.id.value, late);
+        }
+
+        return taskId.equals(TASK) ? store.grouping : null;
+      },
       // Like the real one: only over the version it was read at.
       save: async (saved) => {
         if (saved.version !== store.grouping.version) {
@@ -344,7 +356,7 @@ const sorting = (input: {
 };
 
 describe('sorting the corrections of a task into patterns', () => {
-  it('starts a pattern for a new mistake, adds to a known one, and leaves out what is no mistake', async () => {
+  it('starts a pattern for a new mistake, adds to a known one, leaves out what is no mistake, and keeps what the answer says nothing of for a next round', async () => {
     const at = ago(5 * MINUTE_MS);
     const sort = sorting({
       corrections: [
@@ -390,8 +402,9 @@ describe('sorting the corrections of a task into patterns', () => {
       ['corr_new', 'corr_known', 'corr_thanks', 'corr_unanswered'].map(
         (id) => sort.correction(id).classification?.verdict,
       ),
-    ).toEqual(['pattern', 'pattern', 'none', 'none']);
-    expect(sort.store.grouping.pending).toBe(false);
+    ).toEqual(['pattern', 'pattern', 'none', undefined]);
+    // The answer says nothing of a correction that came after its session was asked, just as of one it forgot, so neither is closed as no mistake: no session has judged it.
+    expect(sort.store.grouping).toMatchObject({ pending: true, round: 2 });
   });
 
   it('puts one correction into each pattern it names, and into one only once', async () => {
@@ -836,6 +849,44 @@ describe('what the grouper is asked', () => {
       expect(sort.asked).toEqual([]);
       expect(sort.store.grouping.pending).toBe(false);
     }
+  });
+
+  it('closes all it asked about when the answer names none, and goes on only for one recorded meanwhile', async () => {
+    const quiet = sorting({ corrections: [said('corr_1'), said('corr_2')] });
+    const late = sorting({
+      corrections: [said('corr_1'), said('corr_2')],
+      late: [said('corr_late')],
+    });
+
+    await quiet.sorted();
+    await late.sorted();
+
+    expect(quiet.store.grouping.pending).toBe(false);
+    expect(late.store.grouping).toMatchObject({ pending: true, round: 2 });
+    expect(late.store.spend.sessions).toBe(1);
+
+    for (const sort of [quiet, late]) {
+      expect(
+        ['corr_1', 'corr_2'].map(
+          (id) => sort.correction(id).classification?.verdict,
+        ),
+      ).toEqual(['none', 'none']);
+    }
+
+    expect(late.correction('corr_late').classified).toBe(false);
+  });
+
+  it('looks again at once, in the same round, when one is recorded while it finds nothing to sort', async () => {
+    const sort = sorting({ late: [said('corr_late')] });
+
+    await sort.sorted();
+
+    expect(sort.asked).toEqual([]);
+    expect(sort.store.grouping).toMatchObject({ pending: true, round: 1 });
+
+    await sort.sorted();
+
+    expect(sort.asked).toHaveLength(1);
   });
 
   it('waits a minute while GitHub is read for the cause of a correction of today, and not for an older one', async () => {

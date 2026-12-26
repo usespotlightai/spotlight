@@ -55,9 +55,11 @@ export class EraseMaintenance {
 
   teamDeleted(teamId: TeamId): Promise<void> {
     return this.transaction.inTransaction(async () => {
+      await this.withdrawn(
+        await this.locked(() => this.patterns.ofTeam(teamId)),
+      );
       await removedAll(this.corrections, await this.corrections.ofTeam(teamId));
       await this.withoutRun.remove({ teamId });
-      await this.withdrawn(await this.patterns.ofTeam(teamId));
       await removedAll(this.groupings, await this.groupings.ofTeam(teamId));
       await removedAll(this.spends, await this.spends.ofTeam(teamId));
       await removedAll(this.refusals, await this.refusals.ofTeam(teamId));
@@ -68,12 +70,14 @@ export class EraseMaintenance {
 
   workspaceDeleted(workspaceId: WorkspaceId): Promise<void> {
     return this.transaction.inTransaction(async () => {
+      await this.withdrawn(
+        await this.locked(() => this.patterns.ofWorkspace(workspaceId)),
+      );
       await removedAll(
         this.corrections,
         await this.corrections.ofWorkspace(workspaceId),
       );
       await this.withoutRun.remove({ workspaceId });
-      await this.withdrawn(await this.patterns.ofWorkspace(workspaceId));
       await removedAll(
         this.groupings,
         await this.groupings.ofWorkspace(workspaceId),
@@ -96,6 +100,12 @@ export class EraseMaintenance {
 
   taskDeleted(taskId: TaskId): Promise<void> {
     return this.transaction.inTransaction(async () => {
+      await this.locked(async () => [
+        ...(await this.patterns.allFixedIn(taskId)),
+        ...(await this.patterns.allClosedIn(taskId)),
+        ...(await this.patterns.withTask(taskId)),
+      ]);
+
       for (const filed of await this.patterns.allFixedIn(taskId)) {
         const abandoned = filed.abandoned(this.clock.now());
 
@@ -116,10 +126,19 @@ export class EraseMaintenance {
       await this.withoutRun.remove({ taskId });
       await removedAll(this.digests, await this.digests.ofTask(taskId));
 
-      const grouping = await this.groupings.ofTask(taskId);
+      const grouping = await this.groupings.ofTaskLocked(taskId);
 
       await this.ungrouped(grouping ? [grouping] : []);
     });
+  }
+
+  // Read again once locked, so one a background pass saves meanwhile is changed as saved.
+  private async locked(
+    read: () => Promise<readonly Pattern[]>,
+  ): Promise<readonly Pattern[]> {
+    await this.patterns.lock((await read()).map((each) => each.id));
+
+    return read();
   }
 
   private async withdrawn(patterns: readonly Pattern[]): Promise<void> {
@@ -131,6 +150,7 @@ export class EraseMaintenance {
   private async ungrouped(groupings: readonly TaskGrouping[]): Promise<void> {
     for (const grouping of groupings) {
       const session = grouping.session;
+      await this.groupings.ofTaskLocked(grouping.taskId);
       const holding = await this.spends.holding(grouping.teamId, session);
 
       if (holding) {
