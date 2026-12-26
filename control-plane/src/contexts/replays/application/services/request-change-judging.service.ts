@@ -89,6 +89,12 @@ export class RequestChangeJudging {
     return 'requested';
   }
 
+  async wasRequested(run: RunId): Promise<boolean> {
+    const first = await this.judgings.of(run, 1);
+
+    return first !== null && !first.endedUnasked;
+  }
+
   requeue(run: RunId, judgedBy: string): Promise<ChangeJudgingAgainAnswer> {
     return this.transaction.inTransaction(async () => {
       const first = await this.judgings.of(run, 1);

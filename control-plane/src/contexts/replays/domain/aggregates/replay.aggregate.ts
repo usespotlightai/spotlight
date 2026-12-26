@@ -22,6 +22,7 @@ import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
 import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import type { Scoring } from '@replays/domain/services/entry-result';
+import type { JudgingNotAsked } from '@replays/domain/services/judging-request';
 import type {
   OracleAnswer,
   OracleAnswered,
@@ -1441,6 +1442,11 @@ export class Replay extends EventRecorder {
     );
 
     return this.haltedBy(recorded, why, at, by);
+  }
+
+  // Spotlight could not ask the judge for anything on the run, as without an accepted change to compare with.
+  recordJudgingNotAsked(run: RunId, why: JudgingNotAsked, at: Date): Replay {
+    return this.changing(run, (entry) => entry.judgingNotAsked(why), at);
   }
 
   private haltedBy(

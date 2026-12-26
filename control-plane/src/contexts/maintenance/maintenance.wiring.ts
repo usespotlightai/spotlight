@@ -19,6 +19,10 @@ import {
   type PastReviewsPort,
 } from '@github/application/ports/past-reviews.port';
 import {
+  PULL_REQUEST_SUMMARIES,
+  type PullRequestSummariesPort,
+} from '@github/application/ports/pull-request-summaries.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -135,6 +139,10 @@ import {
   PEOPLE,
   type PeoplePort,
 } from '@maintenance/application/ports/people.port';
+import {
+  PULL_REQUEST_MERGES,
+  type PullRequestMergesPort,
+} from '@maintenance/application/ports/pull-request-merges.port';
 import {
   PUSHES_ON_BASE,
   type PushesOnBasePort,
@@ -313,6 +321,7 @@ import { PatternAims } from '@maintenance/infrastructure/acl/pattern-aims.adapte
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
+import { PullRequestMerges } from '@maintenance/infrastructure/acl/pull-request-merges.adapter';
 import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
 import { ReviewDismissals } from '@maintenance/infrastructure/acl/review-dismissals.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
@@ -733,6 +742,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new ReviewDismissals(github),
   },
   {
+    provide: PULL_REQUEST_MERGES,
+    inject: [PULL_REQUEST_SUMMARIES],
+    useFactory: (summaries: PullRequestSummariesPort) =>
+      new PullRequestMerges(summaries),
+  },
+  {
     provide: PUSHES_ON_BASE,
     inject: [BRANCH_PUSHES],
     useFactory: (pushes: BranchPushesPort) => new PushesOnBase(pushes),
@@ -1007,6 +1022,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       LOGGER,
       CLOCK,
+      PULL_REQUEST_MERGES,
     ],
     useFactory: (
       work: WorkPort,
@@ -1019,6 +1035,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       logger: LoggerPort,
       clock: ClockPort,
+      merges: PullRequestMergesPort,
     ) =>
       new RecordCorrections(
         work,
@@ -1031,6 +1048,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
         clock,
+        merges,
       ),
   },
   {
@@ -1315,6 +1333,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       LOGGER,
       ENTRIES_APART,
+      PULL_REQUEST_MERGES,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -1332,6 +1351,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       logger: LoggerPort,
       apart: EntriesApartOf,
+      merges: PullRequestMergesPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -1349,6 +1369,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
         apart,
+        merges,
       ),
   },
   {

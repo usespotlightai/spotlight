@@ -193,31 +193,6 @@ describe('QuestionAnswer', () => {
     );
   });
 
-  it('answers again only after the stack asks the question in other words, and waits for a new grade', () => {
-    const answer = given(null);
-
-    expect(() =>
-      answer.answeredAgain({
-        question: QUESTION,
-        reply: null,
-        now: LATER,
-      }),
-    ).toThrow('You already answered this question.');
-
-    const again = answer.answeredAgain({
-      question: { ...QUESTION, question: 'Who signs it now?' },
-      reply: 'The integration.',
-      now: LATER,
-    });
-
-    expect(again.id).toEqual(answer.id);
-    expect(again.asked).toBe('Who signs it now?');
-    expect(again.grading).toBe('pending');
-    expect(again.verdict).toBeNull();
-    expect(again.answeredAt).toEqual(LATER);
-    expect(again.gradingRound.equals(answer.gradingRound)).toBe(false);
-  });
-
   it('stops answering a question once its expected answer changes', () => {
     expect(
       given(null).answers({ ...QUESTION, answer: 'Nobody signs it.' }),

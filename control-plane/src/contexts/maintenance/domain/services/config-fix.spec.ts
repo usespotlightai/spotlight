@@ -1,6 +1,8 @@
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
+  CONFIG_FIX_RUNS,
   configFixOutcomeOf,
+  unchangedSince,
   configFixFeedsOf,
   stationConfigFilesOf,
 } from '@maintenance/domain/services/config-fix';
@@ -321,5 +323,39 @@ describe('what the runs show of a config fix', () => {
       kind: 'unchanged',
       parts: [{ kind: 'skill', key: 'tidepool-conventions' }],
     });
+  });
+});
+
+describe('unchangedSince', () => {
+  const MERGED = new Date('2026-12-01T10:00:00.000Z');
+  const DUE = MERGED.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS;
+  const HOUR_MS = 60 * 60_000;
+  const fix = { mergedAt: MERGED, files: null };
+  // Newest first, as read.
+  const read = (...hoursAfterDue: readonly number[]) => ({
+    before: { agentFingerprint: 'old', config: null },
+    since: hoursAfterDue.map((hours) => ({
+      beganAt: new Date(DUE + hours * HOUR_MS),
+      agentFingerprint: 'old',
+      config: null,
+    })),
+  });
+
+  it('is when the first run began that shows the config once the time was up', () => {
+    expect(unchangedSince(fix, read(60, 48, -5))).toEqual(
+      new Date(DUE + 48 * HOUR_MS),
+    );
+  });
+
+  it('counts from when the time was up once earlier runs may be left out, so that a busy station does not start it anew each time', () => {
+    const newest = Array.from(
+      { length: CONFIG_FIX_RUNS },
+      (_, back) => 100 - back / 10,
+    );
+
+    expect(unchangedSince(fix, read(...newest))).toEqual(new Date(DUE));
+    expect(unchangedSince(fix, read(...newest.slice(1), -1))).toEqual(
+      new Date(DUE + (100 - (CONFIG_FIX_RUNS - 1) / 10) * HOUR_MS),
+    );
   });
 });

@@ -19,6 +19,8 @@ export interface PullRequestSummaryDto {
   readonly deletions: number | null;
   readonly changedFiles: number | null;
   readonly updatedAt: Date;
+  /** When it merged, as GitHub says; null while it did not, or when GitHub did not say. */
+  readonly mergedAt: Date | null;
   readonly checks: HeadChecksSummaryDto | null;
 }
 

@@ -49,6 +49,36 @@ const body = JudgeProposalBody.of({
 });
 
 describe('the body of a judge proposal (DOP-67)', () => {
+  it('shows each share on the side of its bar that it is on', () => {
+    const said = JudgeProposalBody.of({
+      stationKey: 'implementation',
+      lineKey: 'tp-a',
+      added: [],
+      removed: [],
+      kept: [],
+      hardened: [],
+      tightened: [],
+      effects: [],
+      before: { ...figures(2, 0), discordance: 9 / 44 },
+      after: { ...figures(2, 0), discordance: 8 / 44 },
+      agreement: {
+        before: { agreed: 35, compared: 44 },
+        after: { agreed: 36, compared: 44 },
+        flips: { before: 0, after: 0 },
+      },
+      standard: CalibrationStandard.of({}),
+      marked: 0,
+      spent: null,
+    });
+
+    expect(said).toContain(
+      "The judge gave the same verdict twice for 79.5% (35 of 44) of the runs it judged twice with the station's claims, and for 82% (36 of 44) with the proposed ones; Spotlight needs at least 80%.",
+    );
+    expect(said).toMatch(
+      /A\/A discordance \| 20\.5% .* \| 18% .* at most 20% /,
+    );
+  });
+
   it('says what each proposed claim does on its own', () => {
     expect(body).toContain(
       `- “${DOCS}” (must hold)\n  - from \`docs-not-updated-with-api-change\`: An API change was made without updating the docs. (3 corrections on 3 tasks)\n  - on its own: sent back 16 → 0 of 18 succeed`,
