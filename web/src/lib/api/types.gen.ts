@@ -10886,6 +10886,10 @@ export type JudgeConsistencyResponseDto = {
    * No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it
    */
   unread: boolean;
+  /**
+   * The least agreement that is not unstable
+   */
+  unstableBelow: number;
 };
 
 export type FlakyCheckResponseDto = {
