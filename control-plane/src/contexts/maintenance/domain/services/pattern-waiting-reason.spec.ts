@@ -110,7 +110,7 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
       );
 
     expect(
-      filingBlockOf(refused, { hasStation: true, maxOpen: 1 }, [], NOW),
+      filingBlockOf(refused, { hasStation: true, maxOpen: 1 }, [], NOW, true),
     ).toBe('search-refused');
     expect(waitingReasonOf(refused, 'search', ROUTES_ALL, NOW)).toBe(refusal);
     expect(() => refused.claimedForSearch(NOW, true)).toThrow(
@@ -123,6 +123,7 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
         { hasStation: true, maxOpen: 1 },
         [],
         NOW,
+        true,
       ),
     ).toBeNull();
   });
@@ -152,6 +153,7 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
         { hasStation: true, maxOpen: 1 },
         [refused, follower],
         NOW,
+        true,
       ),
     ).toBe('search-refused');
   });

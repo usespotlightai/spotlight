@@ -1,6 +1,7 @@
 import type {
   MemberTeamAccess,
   TeamPermissions,
+  TeamSpender,
   WorkspaceTeamAccess,
   TeamWorkspaceMembership,
   WorkspaceAccessPort,
@@ -205,6 +206,20 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
       TeamAccess.actsOnTeam(team, workspace, principal)
         ? published(workspace, workspace.permissionsFor(principal))
         : null,
+    );
+  }
+
+  async spenderOnTeam(
+    teamId: TeamId,
+    principal: Principal,
+  ): Promise<TeamSpender | null> {
+    const permissions = await this.permissionsAsTeamMember(teamId, principal);
+
+    return (
+      permissions && {
+        workspaceId: permissions.workspaceId,
+        maySpend: this.mayPlan(principal),
+      }
     );
   }
 
