@@ -94,6 +94,7 @@ const IMPLEMENTATION_SET: CandidatesSet = {
       agreement: 0.7,
       unstable: true,
       unread: false,
+      unstableBelow: 0.8,
     },
     checks: {
       replayId: 'replay_live_impl_noise',

@@ -226,6 +226,12 @@ export class JudgeConsistencyResponseDto {
   })
   readonly unread: boolean;
 
+  @ApiProperty({
+    example: JUDGE_UNSTABLE_BELOW,
+    description: 'The least agreement that is not unstable',
+  })
+  readonly unstableBelow: number;
+
   constructor(judge: JudgeConsistencyDto) {
     this.replayId = judge.replayId;
     this.compared = judge.compared;
@@ -234,6 +240,7 @@ export class JudgeConsistencyResponseDto {
     this.agreement = judge.agreement;
     this.unstable = judge.unstable;
     this.unread = judge.unread;
+    this.unstableBelow = judge.unstableBelow;
   }
 }
 

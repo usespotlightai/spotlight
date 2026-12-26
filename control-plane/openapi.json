@@ -26769,7 +26769,7 @@
             }
           },
           "400": {
-            "description": "The reply is not words or null, or it is too long"
+            "description": "The reply is not words or null, it is too long, or the question it names is not words"
           },
           "401": {
             "description": "No valid session"
@@ -26781,7 +26781,7 @@
             "description": "No such change stack or question for this caller"
           },
           "409": {
-            "description": "The caller already answered it"
+            "description": "The caller already answered it, or the stack asks another question in its place since the caller read it"
           }
         },
         "summary": "Answer a question about a layer of a change stack. The reply comes back with the expected answer and a pending grade; a session grades it against the expected answer shortly after",
@@ -54962,6 +54962,11 @@
           "unread": {
             "type": "boolean",
             "description": "No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it"
+          },
+          "unstableBelow": {
+            "type": "number",
+            "example": 0.8,
+            "description": "The least agreement that is not unstable"
           }
         },
         "required": [
@@ -54971,7 +54976,8 @@
           "pending",
           "agreement",
           "unstable",
-          "unread"
+          "unread",
+          "unstableBelow"
         ]
       },
       "FlakyCheckResponseDto": {
@@ -59212,6 +59218,11 @@
             "nullable": true,
             "example": "It sends no invitation.",
             "description": "The answer in the reviewer’s own words; null to say they do not know"
+          },
+          "asked": {
+            "type": "string",
+            "example": "What does the API send for an expired invitation?",
+            "description": "The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept"
           }
         },
         "required": [
