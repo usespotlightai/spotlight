@@ -3,6 +3,7 @@ import { ReviewCommentVersionConflictError } from '@change-review/domain/excepti
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
 import type { FilePath } from '@change-review/domain/value-objects/file-path.vo';
+import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -16,7 +17,7 @@ import {
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -49,6 +50,19 @@ const anchorOf = (row: Row): ReviewAnchor => {
   });
 };
 
+// How a refused edit is stored after those sent. No comment says it, as each is trimmed.
+const REFUSED = ' ';
+
+const storedEdits = ({ sent, lastRefused }: PendingOwnEdits): string[] =>
+  lastRefused ? [...sent, REFUSED] : [...sent];
+
+// A server of an earlier version can have sent an edit after a refused one: then it is not the last, and is over.
+const pendingOwnEditsOf = (stored: readonly string[]): PendingOwnEdits =>
+  PendingOwnEdits.rehydrate({
+    sent: stored.filter((each) => each !== REFUSED),
+    lastRefused: itemAt(stored, stored.length - 1) === REFUSED,
+  });
+
 const toComment = (row: Row): ReviewComment =>
   ReviewComment.rehydrate({
     id: ReviewCommentId.of(row.id),
@@ -64,7 +78,7 @@ const toComment = (row: Row): ReviewComment =>
     }),
     replyTo: nonEmpty(row.replyToId) ? ReviewCommentId.of(row.replyToId) : null,
     stage: reviewCommentStageOf(row),
-    pendingOwnEdits: row.pendingOwnEdits,
+    pendingOwnEdits: pendingOwnEditsOf(row.pendingOwnEdits),
     createdAt: row.createdAt,
     editedAt: row.editedAt,
     changedOnGitHubAt: row.changedOnGitHubAt,
@@ -93,7 +107,7 @@ const toRow = (comment: ReviewComment): Row => ({
   githubUrl: comment.github?.url ?? null,
   sentBody: comment.sentBody,
   editPending: comment.editPending,
-  pendingOwnEdits: [...comment.pendingOwnEdits],
+  pendingOwnEdits: storedEdits(comment.pendingOwnEdits),
   createdAt: comment.createdAt,
   editedAt: comment.editedAt,
   changedOnGitHubAt: comment.changedOnGitHubAt,

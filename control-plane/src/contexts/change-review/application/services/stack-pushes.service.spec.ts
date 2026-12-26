@@ -246,6 +246,7 @@ const pushing = (
   return {
     added,
     saved,
+    diffs,
     steps,
     prepare,
     start,
@@ -411,6 +412,42 @@ describe('StackPushes', () => {
 
       expect(added).toEqual([]);
       expect(saved).toEqual([]);
+    });
+
+    it('lets the diff of a commit pushed back while its runner reads it be of the newer push, so that the one between is over', async () => {
+      const { pushes, added, diff } = pushing({
+        stacks: [stack('stack_run', ofRun('run_1'))],
+        diffs: [
+          waitingDiff(
+            'diff_1',
+            'b',
+            RunnerPlacement.anywhere(),
+            EARLIER,
+          ).claimedFor(RUNNER, RunnerOffer.none(), NOW),
+          waitingDiff('diff_2', 'c'),
+        ],
+      });
+
+      await pushes.pushed({ ...push('b'), pushedAt: LATER });
+      await pushes.supersedeEarlier(PushDiffId.of('diff_1'));
+
+      expect(added).toEqual([]);
+      expect(diff('diff_1').push.pushedAt).toEqual(LATER);
+      expect(diff('diff_1').beingDiffedBy(RUNNER, NOW)).toBe(true);
+      expect(diff('diff_2').status).toBe('superseded');
+    });
+
+    it('reads the diffs again where one changed as the push came', async () => {
+      const { pushes, diff, saved } = pushing({
+        stacks: [stack('stack_run', ofRun('run_1'))],
+        diffs: [waitingDiff('diff_1', 'b')],
+        conflictsOnSave: 1,
+      });
+
+      await pushes.pushed({ ...push('b'), pushedAt: LATER });
+
+      expect(saved).toHaveLength(1);
+      expect(diff('diff_1').push.pushedAt).toEqual(LATER);
     });
 
     it('records the push to diff, and says so for the earlier pushes still waiting to be superseded', async () => {
@@ -917,13 +954,28 @@ describe('StackPushes', () => {
   });
 
   it('takes the same push recorded at once by another writer as recorded', async () => {
-    const { pushes, added } = pushing({
+    const { pushes, added, diffs, saved } = pushing({
+      stacks: [stack('stack_run', ofRun('run_1'))],
+      diffs: [waitingDiff('diff_1', 'b')],
+      adding: new PushAlreadyWaitingError(sha('b')),
+    });
+    vi.spyOn(diffs, 'ofTask').mockResolvedValueOnce([]);
+
+    await expect(pushes.pushed(push('b'))).resolves.toBeUndefined();
+    expect(diffs.ofTask).toHaveBeenCalledTimes(2);
+    expect(added).toEqual([]);
+    expect(saved).toEqual([]);
+  });
+
+  it('fails, to hear of the push again, where its commit still counts as waiting at the last look', async () => {
+    const { pushes } = pushing({
       stacks: [stack('stack_run', ofRun('run_1'))],
       adding: new PushAlreadyWaitingError(sha('b')),
     });
 
-    await expect(pushes.pushed(push('b'))).resolves.toBeUndefined();
-    expect(added).toEqual([]);
+    await expect(pushes.pushed(push('b'))).rejects.toThrow(
+      PushAlreadyWaitingError,
+    );
   });
 
   it('lets any other failure to record the push through', async () => {

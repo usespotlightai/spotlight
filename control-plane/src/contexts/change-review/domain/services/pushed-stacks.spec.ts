@@ -11,6 +11,7 @@ import {
   showsPush,
   stackedLater,
   pushStacking,
+  pushedBefore,
   supersededBy,
 } from '@change-review/domain/services/pushed-stacks';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -375,6 +376,58 @@ describe('recordsPush', () => {
     expect(
       recordsPush([diffOf('diff_1', { head: '1', minutes: 1 })], next, onShow),
     ).toBe(true);
+  });
+});
+
+describe('pushedBefore', () => {
+  const followed = stack('stack_run', ofRun('run_1'), 'widgets');
+  const next = diffOf('diff_9', { head: 'b', minutes: 3, recordedAfter: 3 });
+  const first = diffOf('diff_1', { head: 'b', minutes: 1 });
+  const between = diffOf('diff_2', {
+    head: 'c',
+    minutes: 2,
+    recordedAfter: 2,
+  });
+
+  it('finds the diff of the commit that still waits, also before the push in between is heard of', () => {
+    expect(pushedBefore([first, between], next, followed)).toBe(first);
+    expect(pushedBefore([first], next, followed)).toBe(first);
+  });
+
+  it('finds the diff of the commit on show, and none of one that is no longer on show', () => {
+    const made = diffed(first);
+
+    expect(
+      pushedBefore(
+        [made],
+        next,
+        stack('stack_push', pushedAt('b'), 'widgets', 1),
+      ),
+    ).toBe(made);
+    expect(pushedBefore([made], next, followed)).toBeNull();
+  });
+
+  it('finds none where the push is no newer, a later one is known, or no stack is followed', () => {
+    const same = diffOf('diff_9', { head: 'b', minutes: 1, recordedAfter: 3 });
+
+    expect(pushedBefore([first], same, followed)).toBeNull();
+    expect(
+      pushedBefore([first, diffOf('diff_4', { minutes: 4 })], next, followed),
+    ).toBeNull();
+    expect(pushedBefore([first], next, null)).toBeNull();
+  });
+
+  it('tells pushes within one second apart by the one between them', () => {
+    const within = (id: string, head: string, recordedAfter: number) =>
+      diffOf(id, { head, minutes: 1, recordedAfter });
+
+    expect(
+      pushedBefore(
+        [within('diff_1', 'b', 0), within('diff_2', 'c', 1)],
+        within('diff_9', 'b', 2),
+        followed,
+      )?.id.value,
+    ).toBe('diff_1');
   });
 });
 

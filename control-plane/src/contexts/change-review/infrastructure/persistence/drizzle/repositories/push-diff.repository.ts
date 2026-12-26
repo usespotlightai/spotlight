@@ -102,6 +102,10 @@ const toPushDiff = (row: Row): PushDiff =>
   });
 
 const valuesOf = (diff: PushDiff) => ({
+  baseTip: diff.push.baseTip.value,
+  pushedBy: diff.push.pushedBy?.value ?? null,
+  pushedAt: diff.push.pushedAt,
+  recordedAt: diff.recordedAt,
   status: diff.status,
   failure: diff.failure,
   claimedBy: diff.claim.claimedBy?.value ?? null,
@@ -139,12 +143,8 @@ export class DrizzlePushDiffRepository implements PushDiffRepository {
         pullRequest: added.pullRequest.value,
         repository: added.repository.value,
         head: added.push.head.value,
-        baseTip: added.push.baseTip.value,
-        pushedBy: added.push.pushedBy?.value ?? null,
-        pushedAt: added.push.pushedAt,
         placement: added.placement.labelGroups,
         placementImage: added.placement.image?.value ?? null,
-        recordedAt: added.recordedAt,
         version: added.version,
         ...valuesOf(added),
       });

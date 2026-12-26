@@ -118,6 +118,41 @@ export const recordsPush = (
   !pushSuperseded(diffs, next) &&
   (!showsPush(followed, next.push.head) || waitingBefore(diffs, next));
 
+// The diff that is of the next push too, as its commit was pushed before: one still waiting or being read, or the one on
+// show. Without it a push made in between, which can still be on its way, would count as the last.
+export const pushedBefore = (
+  diffs: readonly PushDiff[],
+  next: PushDiff,
+  followed: ChangeStack | null,
+): PushDiff | null => {
+  const alive = otherPushes(diffs, next).filter(
+    (each) => each.status === 'waiting' || each.status === 'diffed',
+  );
+  const ofCommit = alive.filter((each) =>
+    each.push.head.equals(next.push.head),
+  );
+  const before =
+    ofCommit.find((each) => each.status === 'waiting') ??
+    (showsPush(followed, next.push.head)
+      ? ofCommit.sort(pushOrder)[ofCommit.length - 1]
+      : undefined);
+
+  if (
+    !followed ||
+    !before ||
+    pushOrder(before, next) > 0 ||
+    alive.some((each) => pushOrder(each, next) > 0)
+  ) {
+    return null;
+  }
+
+  // GitHub tells times to the second: within one, only a push between them tells that this is another.
+  return before.push.pushedAt.getTime() < next.push.pushedAt.getTime() ||
+    alive.some((each) => pushOrder(each, before) > 0)
+    ? before
+    : null;
+};
+
 export type PushStacking =
   | 'wanted'
   | Extract<PushSettlement, 'shown' | 'superseded'>;
