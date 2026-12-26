@@ -252,7 +252,7 @@ describe('a runner that gives a run back while its egress fetches the secrets (e
 
     const later = fetching(FIRST, 'key_1');
 
-    // The later fetch waits too, and does not share the lock of the first one.
+    // The later fetch waits too.
     await waitingForALock(2);
     goOn();
     await Promise.all([first, back]);

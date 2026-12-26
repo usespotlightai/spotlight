@@ -3,6 +3,11 @@ import type {
   RunForReview,
   WorkPort,
 } from '@change-review/application/ports/work.port';
+import type {
+  CheckedOutCommit,
+  TurnCommits,
+} from '@change-review/domain/services/reviewed-commit';
+import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -10,7 +15,10 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { WorkRunLookupPort } from '@work/application/ports/work-run-lookup.port';
+import type {
+  CheckoutCommit,
+  WorkRunLookupPort,
+} from '@work/application/ports/work-run-lookup.port';
 import type {
   TaskLookup,
   WorkTaskLookupPort,
@@ -25,6 +33,11 @@ const reviewed = (task: TaskLookup): ReviewedTask => ({
   reviewedPullRequest: task.reviewedPullRequest,
   reviewing: task.reviewedPullRequest !== null,
   currentRunId: task.currentRunId,
+});
+
+const checkedOut = ({ path, commit }: CheckoutCommit): CheckedOutCommit => ({
+  folder: path,
+  commit: CommitSha.parsed(commit),
 });
 
 export class Work implements WorkPort {
@@ -67,6 +80,18 @@ export class Work implements WorkPort {
 
   async teamOfRun(runId: RunId): Promise<TeamId | null> {
     return (await this.work.contextOfRun(runId))?.teamId ?? null;
+  }
+
+  async commitsOfTurn(runId: RunId): Promise<TurnCommits | null> {
+    const turn = await this.work.latestTurnOf(runId);
+
+    return (
+      turn && {
+        startedAt: turn.startedAt,
+        started: turn.began.map(checkedOut),
+        ended: turn.ended.map(checkedOut),
+      }
+    );
   }
 
   async repositoriesOfRun(runId: RunId): Promise<readonly Repository[]> {

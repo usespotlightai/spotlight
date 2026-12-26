@@ -61,6 +61,7 @@ const recording = (
       placement: RunnerPlacement.anywhere(),
       ...over.run,
     }),
+    commitsOfTurn: async () => null,
     teamOfRun: async () => null,
     task: async (): Promise<ReviewedTask> => ({
       id: TASK,

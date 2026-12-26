@@ -47,6 +47,7 @@ const generating = (
       checkouts: 1,
       placement: RunnerPlacement.anywhere(),
     }),
+    commitsOfTurn: async () => null,
     teamOfRun: async () => TeamId.of('team_1'),
     repositoriesOfRun: async () =>
       over.repositories ?? [

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -8,8 +8,8 @@ type TaskChangeStackArgs = {
 };
 
 const OPENED_QUERY: Record<TaskChangeStackArgs['opened'], string> = {
-  run: '?repository=acme%2Fapi',
-  push: '?repository=acme%2Fworker',
+  run: '?repository=api',
+  push: '?repository=worker',
 };
 
 const meta = {
@@ -53,6 +53,31 @@ export const FromARun: Story = {
     await expect(
       canvas.getByRole('heading', { name: 'Removed since the previous stack' }),
     ).toBeVisible();
+  },
+};
+
+export const Approving: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Finish/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole('radio', { name: /^Approve/ }),
+    );
+
+    await expect(
+      screen.getByText(
+        'Covers the change shown here. If the pull request is at another commit when Spotlight posts it, it becomes a comment.',
+      ),
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Submit review' }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Submit review' }),
+      ).toBeNull(),
+    );
   },
 };
 

@@ -1,3 +1,4 @@
+import { commitSha } from '@change-review/domain/value-objects/commit-sha.fake-spec';
 import { Work } from '@change-review/infrastructure/acl/work.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -32,5 +33,29 @@ describe('Work, as change review reads it', () => {
     expect(run?.placement.workingCopies.isAny).toBe(true);
     expect(run?.checking?.placement.workingCopies.isAny).toBe(true);
     expect(run?.placement.requiredLabels).toEqual(['gpu']);
+  });
+
+  it('knows the commits of a run’s latest turn, but not one that GitHub cannot name', async () => {
+    const startedAt = new Date('2026-12-26T09:00:00.000Z');
+    const work = new Work(
+      partial<WorkRunLookupPort>({
+        latestTurnOf: async (runId) =>
+          runId.value === 'run_1'
+            ? {
+                startedAt,
+                began: [{ path: 'web', commit: 'a'.repeat(40) }],
+                ended: [{ path: 'web', commit: 'b'.repeat(64) }],
+              }
+            : null,
+      }),
+      partial<WorkTaskLookupPort>({}),
+    );
+
+    expect(await work.commitsOfTurn(RunId.of('run_1'))).toEqual({
+      startedAt,
+      started: [{ folder: 'web', commit: commitSha('a') }],
+      ended: [{ folder: 'web', commit: null }],
+    });
+    expect(await work.commitsOfTurn(RunId.of('run_gone'))).toBeNull();
   });
 });

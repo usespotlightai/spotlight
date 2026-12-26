@@ -160,6 +160,7 @@ import { ReceiveReviewComment } from '@change-review/application/services/receiv
 import { RecheckTrialChanges } from '@change-review/application/services/recheck-trial-changes.service';
 import { RedraftChangeStack } from '@change-review/application/services/redraft-change-stack.service';
 import { ReviewWorkAccess } from '@change-review/application/services/review-work-access.service';
+import { ReviewedCommits } from '@change-review/application/services/reviewed-commits.service';
 import { SignalReviewing } from '@change-review/application/services/signal-reviewing.service';
 import { StackPushes } from '@change-review/application/services/stack-pushes.service';
 import { SubmitReview } from '@change-review/application/services/submit-review.service';
@@ -844,6 +845,12 @@ const services: Provider[] = [
     ) => new SubmitReview(comments, reviews, transaction, ids, clock),
   },
   {
+    provide: ReviewedCommits,
+    inject: [DrizzleChangeStackRepository, WORK],
+    useFactory: (stacks: DrizzleChangeStackRepository, work: WorkPort) =>
+      new ReviewedCommits(stacks, work),
+  },
+  {
     provide: DeliverReviews,
     inject: [
       REVIEW_DELIVERIES,
@@ -926,6 +933,7 @@ const services: Provider[] = [
       WORK,
       DrizzleReviewCommentRepository,
       SubmitReview,
+      ReviewedCommits,
       ID_GENERATOR,
       CLOCK,
     ],
@@ -933,9 +941,10 @@ const services: Provider[] = [
       work: WorkPort,
       comments: DrizzleReviewCommentRepository,
       submitting: SubmitReview,
+      commits: ReviewedCommits,
       ids: IdGeneratorPort,
       clock: ClockPort,
-    ) => new AgentReviews(work, comments, submitting, ids, clock),
+    ) => new AgentReviews(work, comments, submitting, commits, ids, clock),
   },
 ];
 
@@ -959,6 +968,7 @@ const handlers: Provider[] = [
   ...bindCommandHandler(SubmitReviewCommand, SubmitReviewHandler, [
     TeamWorkAccess,
     SubmitReview,
+    ReviewedCommits,
   ]),
   ...bindCommandHandler(
     GenerateRunChangeStackCommand,

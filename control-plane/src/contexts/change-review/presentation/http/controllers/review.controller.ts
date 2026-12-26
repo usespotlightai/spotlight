@@ -199,7 +199,8 @@ export class ReviewController {
       'The caller is not a member of the team, nor a workspace admin',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'A comment or request for changes that says nothing',
+    description:
+      'A comment or request for changes that says nothing, or a change stack that is not of the task and repository',
   })
   async submit(
     @Param('teamId') teamId: string,
@@ -215,6 +216,7 @@ export class ReviewController {
         sentFields(body).verdict ?? '',
         sentFields(body).body ?? '',
         body.repository ?? null,
+        body.changeStack ?? null,
       ),
     );
 

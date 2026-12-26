@@ -43,6 +43,7 @@
       "waiting_one": "When the task opens its pull request, Spotlight posts {{count}} comment.",
       "waiting_other": "When the task opens its pull request, Spotlight posts {{count}} comments."
     },
+    "newerChange": "A newer change is here. This review covers the one you opened it on.",
     "summaryLabel": "Review summary",
     "summaryPlaceholder": "Leave a summary (optional)",
     "open": "Finish <review>review</review>"

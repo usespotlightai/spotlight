@@ -207,7 +207,7 @@ const RECORDING_DECISIONS = [
 const REVIEWING_AGAIN = [
   '## Reviewing again',
   'An earlier run of this task reviewed this pull request. A review it submitted stays on GitHub, with its verdict, until you submit a new one. Spotlight does not dismiss it.',
-  'Check whether the issues it raised are fixed. Where all of them are, submit your review with `--verdict approve`. Where some are not, say which ones, and give the verdict they need.',
+  'Check whether the issues it raised are fixed. Where all of them are, submit your review with `--verdict approve`. Where some are not, say which ones, and give the verdict they need. Spotlight may post an approval as a comment, for example after a push or in a later turn. An earlier request for changes then stays. Do not check for it or submit again.',
 ].join('\n\n');
 
 const PERSISTENT_WORKING_COPY =

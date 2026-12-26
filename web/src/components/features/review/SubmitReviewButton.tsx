@@ -18,7 +18,9 @@ import {
   routeOf,
   VERDICTS,
 } from '@/lib/review';
-import { useReviewing } from '@/lib/review-context';
+import { type Reviewing, useReviewing } from '@/lib/review-context';
+
+type ReviewedChange = Pick<Reviewing, 'changeStack' | 'repository'>;
 
 const LANDS_ON: Record<PullRequestRoute, (count: number) => string> = {
   routed: (count) =>
@@ -28,33 +30,41 @@ const LANDS_ON: Record<PullRequestRoute, (count: number) => string> = {
   ambiguous: () => t('review.submitReviewButton.destination.ambiguous'),
 };
 
-export function SubmitReviewButton() {
+type SubmitReviewButtonProps = {
+  /** Whether the change on the page can be reviewed yet. A dialog that is open stays open while a newer one is prepared. */
+  ready: boolean;
+};
+
+export function SubmitReviewButton({ ready }: SubmitReviewButtonProps) {
   const reviewing = useReviewing();
-  const [open, setOpen] = useState(false);
+  // The change that was on the page when the dialog opened. The page can show a newer one before the person submits.
+  const [openedOn, setOpenedOn] = useState<ReviewedChange | null>(null);
   const [verdict, setVerdict] = useState<ReviewVerdict>('comment');
   const [body, setBody] = useState('');
   const submit = useSubmitReview();
 
-  if (!reviewing) {
+  if (!reviewing || (!ready && !openedOn)) {
     return null;
   }
 
+  const { changeStack, repository } = openedOn ?? reviewing;
   const pending = drafts(reviewing.review);
   const written = body.trim().length > 0 || pending > 0;
-  const ready = !submit.isPending && (verdict === 'approve' || written);
+  const submittable = !submit.isPending && (verdict === 'approve' || written);
 
   const send = () =>
     submit.mutate(
       {
         teamId: reviewing.teamId,
         taskId: reviewing.taskId,
-        repository: reviewing.repository,
+        repository,
+        changeStack,
         verdict,
         body,
       },
       {
         onSuccess: () => {
-          setOpen(false);
+          setOpenedOn(null);
           setBody('');
           setVerdict('comment');
         },
@@ -62,7 +72,12 @@ export function SubmitReviewButton() {
     );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={openedOn !== null}
+      onOpenChange={(open) =>
+        setOpenedOn(open ? { changeStack, repository } : null)
+      }
+    >
       <PopoverTrigger
         render={
           <Button>
@@ -90,7 +105,11 @@ export function SubmitReviewButton() {
             {t('review.submitReviewButton.title')}
           </h2>
           <p className="text-muted-foreground text-xs">
-            {LANDS_ON[routeOf(reviewing.review, reviewing.repository)](pending)}
+            {LANDS_ON[routeOf(reviewing.review, repository)](pending)}
+          </p>
+          <p role="status" className="text-foreground text-xs">
+            {changeStack !== reviewing.changeStack &&
+              t('review.submitReviewButton.newerChange')}
           </p>
         </div>
 
@@ -120,7 +139,7 @@ export function SubmitReviewButton() {
         </fieldset>
 
         <div className="flex items-center justify-end gap-2">
-          <Button disabled={!ready} onClick={send}>
+          <Button disabled={!submittable} onClick={send}>
             {t('review.submitReviewButton.submit')}
           </Button>
         </div>

@@ -12,6 +12,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   PATTERN_TASKS_PICKED_FROM,
+  takeablePatternTasks,
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
@@ -174,6 +175,27 @@ export class RefreshReplaySets implements PendingJobsPort {
     return ran.some((each) => firstRuns.has(each.runId.value));
   }
 
+  // Those of the pattern's tasks the set lacks and a refresh could still bring in, once the set is free and no run it took in lately holds its room.
+  async takeableTasks(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+  ): Promise<readonly TaskId[]> {
+    const set = await this.sets.find(setId);
+
+    if (!set) {
+      return [];
+    }
+
+    const { station } = await this.readFor(set, patternTasks);
+
+    return takeablePatternTasks({
+      set,
+      ...station,
+      tasks: patternTasks,
+      at: this.clock.now(),
+    });
+  }
+
   private async firstRunsAmong(
     runs: readonly RunId[],
   ): Promise<ReadonlySet<string>> {
@@ -235,17 +257,8 @@ export class RefreshReplaySets implements PendingJobsPort {
     return false;
   }
 
-  private async attemptRefresh(
-    setId: ReplaySetId,
-    due: RefreshCutoff | null,
-    patternTasks: readonly TaskId[],
-  ): Promise<RefreshAttempt> {
-    const seen = await this.sets.find(setId);
-
-    if (!seen || seen.isAtGoneStation || (await this.usage.of(seen.id)).inUse) {
-      return 'not-refreshed';
-    }
-
+  // What a refresh of the set, for these tasks of a pattern, goes by.
+  private async readFor(seen: ReplaySet, patternTasks: readonly TaskId[]) {
     const seenRecent = await this.trialableRuns.recentAt(
       seen.workspaceId,
       seen.station.stationId,
@@ -284,7 +297,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       ...seenHeld,
       ...seenPatternRuns,
     ]);
-    const stationRuns = {
+    const runsOfStation = {
       recent: replayableUpToTheirAsk(
         seenRecent,
         correctedAtTheirAsk,
@@ -296,7 +309,7 @@ export class RefreshReplaySets implements PendingJobsPort {
         originals.outcomes,
       ),
     };
-    const patternRuns = replayableUpToTheirAsk(
+    const newestFirst = replayableUpToTheirAsk(
       seenPatternRuns,
       correctedAtTheirAsk,
       originals.outcomes,
@@ -304,6 +317,25 @@ export class RefreshReplaySets implements PendingJobsPort {
     const taskCaused = tasksWithTaskCause(
       await this.searches.ofStation(seen.station.stationId),
     );
+
+    return {
+      pinned,
+      station: { runs: runsOfStation, newestFirst, taskCaused, originals },
+    };
+  }
+
+  private async attemptRefresh(
+    setId: ReplaySetId,
+    due: RefreshCutoff | null,
+    patternTasks: readonly TaskId[],
+  ): Promise<RefreshAttempt> {
+    const seen = await this.sets.find(setId);
+
+    if (!seen || seen.isAtGoneStation || (await this.usage.of(seen.id)).inUse) {
+      return 'not-refreshed';
+    }
+
+    const { pinned, station } = await this.readFor(seen, patternTasks);
 
     try {
       return await this.transaction.inTransaction(async () => {
@@ -323,7 +355,13 @@ export class RefreshReplaySets implements PendingJobsPort {
 
         const at = this.clock.now();
 
-        const changes = refreshOf(set, stationRuns, originals, at, taskCaused);
+        const changes = refreshOf(
+          set,
+          station.runs,
+          station.originals,
+          at,
+          station.taskCaused,
+        );
 
         await this.sets.save(
           set
@@ -333,11 +371,8 @@ export class RefreshReplaySets implements PendingJobsPort {
                 : withPatternTasks({
                     set,
                     changes,
-                    runs: stationRuns,
-                    newestFirst: patternRuns,
+                    ...station,
                     tasks: patternTasks,
-                    taskCaused,
-                    originals,
                     at,
                   }),
               at,

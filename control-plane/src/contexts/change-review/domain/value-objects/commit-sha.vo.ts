@@ -1,4 +1,8 @@
+import { startOf } from '@shared-kernel/domain/cut';
+
 const SHA = /^[0-9a-f]{40}$/;
+
+const SHORT_LENGTH = 7;
 
 export class CommitSha {
   private constructor(readonly value: string) {}
@@ -11,6 +15,10 @@ export class CommitSha {
 
   equals(other: CommitSha): boolean {
     return this.value === other.value;
+  }
+
+  get short(): string {
+    return startOf(this.value, SHORT_LENGTH);
   }
 
   toString(): string {

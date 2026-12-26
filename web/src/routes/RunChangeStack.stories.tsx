@@ -10,7 +10,7 @@ type ChangeStackArgs = {
 const OPENED_QUERY: Record<ChangeStackArgs['opened'], string> = {
   none: '',
   layer: '?layer=c1.l2',
-  repository: '?repository=acme%2Fworker',
+  repository: '?repository=worker',
 };
 
 const meta = {

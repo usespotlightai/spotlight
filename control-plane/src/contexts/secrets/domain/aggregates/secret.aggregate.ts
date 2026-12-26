@@ -9,6 +9,7 @@ import { SecretInSandboxError } from '@secrets/domain/exceptions/secret-in-sandb
 import { SecretInUseError } from '@secrets/domain/exceptions/secret-in-use.error';
 import { SecretNotBoundError } from '@secrets/domain/exceptions/secret-not-bound.error';
 import { SecretNotInjectableError } from '@secrets/domain/exceptions/secret-not-injectable.error';
+import { SecretPortNotServedError } from '@secrets/domain/exceptions/secret-port-not-served.error';
 import { SecretSandboxNotAllowedError } from '@secrets/domain/exceptions/secret-sandbox-not-allowed.error';
 import { SecretVersionConflictError } from '@secrets/domain/exceptions/secret-version-conflict.error';
 import { isReservedSecretName } from '@secrets/domain/value-objects/reserved-secret-name';
@@ -381,6 +382,16 @@ export class Secret extends EventRecorder {
   bindingForUrl(url: string): SecretBinding {
     const address = parsed(url);
     const binding = address ? this.bindings.forUrl(address) : null;
+
+    const missed = address ? this.bindings.missedByPort(address) : null;
+
+    if (address && missed) {
+      throw new SecretPortNotServedError(
+        this.name.value,
+        missed.host.value,
+        address.port,
+      );
+    }
 
     if (!address || !binding) {
       throw new SecretNotBoundError(
