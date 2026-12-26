@@ -49,6 +49,7 @@ const taskOf = (taskId: TaskId): CorrectedTask => ({
   teamId: TeamId.of('team_1'),
   lineId: LineId.of('line_1'),
   title: 'Fix the pattern',
+  finishedAt: null,
   pullRequests: [
     { url: CLOSED_PR, merged: false, closed: true },
     { url: PR, merged: false, closed: false },

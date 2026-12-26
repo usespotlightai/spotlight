@@ -2,10 +2,12 @@ import type { ReviewDismissalsPort } from '@maintenance/application/ports/review
 import type { RunSuccessPort } from '@maintenance/application/ports/run-success.port';
 import type { StationCalibrationsPort } from '@maintenance/application/ports/station-calibrations.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import { startedAtItsEnd } from '@maintenance/application/services/sorting-at-task-end';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { sendBackNoteOf } from '@maintenance/domain/services/send-back-notes';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -23,12 +25,12 @@ export class CorrectionRetractions {
     private readonly corrections: CorrectionRepository,
     private readonly groupings: Pick<
       TaskGroupingRepository,
-      'ofTaskLocked' | 'save'
+      'ofTaskLocked' | 'add' | 'save'
     >,
     private readonly dismissals: ReviewDismissalsPort,
     private readonly success: RunSuccessPort,
     private readonly calibrations: StationCalibrationsPort,
-    private readonly work: Pick<WorkPort, 'noteStation'>,
+    private readonly work: Pick<WorkPort, 'noteStation' | 'task'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -102,9 +104,20 @@ export class CorrectionRetractions {
       }
 
       const grouping = await this.groupings.ofTaskLocked(restored.taskId);
-      const again = grouping?.decidedAgain();
 
-      if (grouping && again && again !== grouping) {
+      if (!grouping) {
+        // Its task finished while it was retracted, so nothing was sorted then.
+        await startedAtItsEnd(
+          { work: this.work, groupings: this.groupings },
+          restored.taskId,
+          [restored],
+        );
+        return;
+      }
+
+      const again = afterOneMoreOpen(grouping);
+
+      if (again !== grouping) {
         await this.groupings.save(again);
       }
     });

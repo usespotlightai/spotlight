@@ -394,6 +394,7 @@ const walked = async (history: History): Promise<Observed> => {
       teamId: TEAM,
       lineId: LINE,
       title: 'Write the README',
+      finishedAt: null,
       pullRequests: [],
     }),
     message: async (_, position) => noteAt(position),

@@ -480,6 +480,7 @@ const correctedTask = (): TaskId => {
     teamId: team.teamId,
     lineId: work.lineId,
     title: 'Read the timeout from settings',
+    finishedAt: null,
     pullRequests: [],
   });
   return id;
@@ -878,6 +879,7 @@ describe('maintenance from corrections', () => {
       teamId: team.teamId,
       lineId: work.lineId,
       title: 'Stop a repeated correction',
+      finishedAt: null,
       pullRequests: [
         { url: PULL_REQUEST, merged: false, closed: false },
         { url: OTHER_PULL_REQUEST, merged: false, closed: false },
@@ -1193,6 +1195,81 @@ describe('maintenance from corrections', () => {
     expect(after.reserved).not.toContain(sessionOf(taskId));
     expect(after.reserved).toHaveLength(before.reserved.length - 1);
     expect(after.sessions).toBe(before.sessions + 2);
+  });
+
+  it('pays once for a task that finished without a pull request, though two servers hear it and it finishes again', async () => {
+    const taskId = correctedTask();
+    const task = work.tasks.get(taskId.value);
+
+    if (!task) {
+      throw new Error('the task is gone');
+    }
+
+    await said(taskId, 1, team.owner.value, 'Null check the user');
+    work.tasks.set(taskId.value, {
+      ...task,
+      finishedAt: new Date(AT.getTime() + 60_000),
+    });
+
+    // The first server is done only once the second one waits for it.
+    let heard = false;
+    const isSecondWaiting = gate();
+    const first = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await recording.finished(taskId);
+        heard = true;
+        await isSecondWaiting.opened;
+      });
+    await eventually(async () => heard);
+    const second = recording.finished(taskId);
+
+    try {
+      await aLockIsAwaitedIn('pg_advisory_xact_lock');
+    } finally {
+      isSecondWaiting.open();
+      await Promise.all([first, second]);
+    }
+
+    const groupingOfTask = async () =>
+      firstOf(
+        await db
+          .select()
+          .from(schema.taskGrouping)
+          .where(eq(schema.taskGrouping.taskId, taskId.value)),
+      );
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+
+      return (await groupingOfTask())?.pending === false;
+    });
+    await said(taskId, 2, team.owner.value, 'Null check the port too');
+    await recording.finished(taskId);
+    await grouping.processDue();
+    await grouping.idle();
+
+    expect(await groupingOfTask()).toMatchObject({
+      round: 1,
+      decided: false,
+      pending: false,
+    });
+    expect(
+      seenRequests.filter((each) => each.taskId.equals(taskId)),
+    ).toHaveLength(1);
+    expect(
+      (await corrections.ofTask(taskId)).map((each) => each.classified),
+    ).toEqual([true, false]);
+
+    // As a server from before this rule would, which does not know the column.
+    await expect(
+      db
+        .update(schema.taskGrouping)
+        .set({ round: 2, pending: true })
+        .where(eq(schema.taskGrouping.taskId, taskId.value)),
+    ).rejects.toMatchObject({
+      cause: { constraint: 'task_grouping_one_round_until_decided' },
+    });
   });
 
   // The transaction of the one is held open on its connection while that of the other runs on a second.

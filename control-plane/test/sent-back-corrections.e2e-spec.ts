@@ -12,11 +12,14 @@ import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -213,5 +216,56 @@ describe('a person sending work back from a review station (e2e, DOP-70)', () =>
       stationId: stationKeyed('implementation').id.value,
       runId: `implementation-${task.id.value}`,
     });
+  });
+});
+
+describe('an agent ending a corrected task without a pull request (e2e)', () => {
+  it('has the corrections of the task sorted, though nobody accepted it', async () => {
+    const task = await finishedInReview();
+
+    await served(app)
+      .post(`/api/teams/${team.teamId.value}/tasks/${task.id.value}/messages`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send({ body: 'The README still names the old endpoint.' })
+      .expect(200);
+    await settledCorrectionsOf(task);
+
+    const sentBack = await tasks.find(task.id);
+
+    if (!sentBack) {
+      throw new Error('the task is gone');
+    }
+
+    const groupingsOfTask = () =>
+      db
+        .select({ decided: schema.taskGrouping.decided })
+        .from(schema.taskGrouping)
+        .where(eq(schema.taskGrouping.taskId, task.id.value));
+    expect(await groupingsOfTask()).toEqual([]);
+
+    const run = RunId.of(randomUUID());
+    await tasks.save(
+      Task.rehydrate({
+        ...sentBack,
+        stationId: stationKeyed('code-review').id,
+        currentRunId: null,
+        finishedAt: null,
+      })
+        .assignRun(run, line)
+        .finishHere(run, line, {
+          line,
+          voice: Voice.station(run),
+          body: TaskNoteBody.of('The README names the new endpoint now.'),
+          at: new Date(),
+        }),
+    );
+
+    expect(
+      await eventually(async () => {
+        const found = await groupingsOfTask();
+
+        return found.length > 0 ? found : null;
+      }),
+    ).toEqual([{ decided: false }]);
   });
 });

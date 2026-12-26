@@ -338,6 +338,7 @@ beforeEach(async () => {
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'Add the stats endpoint',
+    finishedAt: null,
     pullRequests: [
       { url: urlOf(PULL_REQUEST_NUMBER), merged: false, closed: false },
     ],

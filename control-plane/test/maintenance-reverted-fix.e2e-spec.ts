@@ -316,6 +316,7 @@ const correctedTask = (): TaskId => {
     teamId: team.teamId,
     lineId: work.lineId,
     title: 'Speed up the migration tests',
+    finishedAt: null,
     pullRequests: [],
   });
   return id;
@@ -454,6 +455,7 @@ const patternWithOpenFix = async () => {
     teamId: team.teamId,
     lineId: work.lineId,
     title: 'Stop slow migration tests timing out',
+    finishedAt: null,
     pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
   });
 
