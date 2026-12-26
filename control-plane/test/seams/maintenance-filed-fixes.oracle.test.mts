@@ -486,8 +486,10 @@ oracleProperty({
       lock: async () => {},
       allFixedIn: async (taskId) => filedTo(taskId),
       revertedIn: async () => [],
-      resolvedThoughReverted: async () => [],
+      fixedInRevertedTasks: async () => [],
       waitingAfterReverts: async () => [],
+      cameBackAfter: async (taskId) =>
+        pattern.cameBackAfter?.equals(taskId) ? [pattern] : [],
       allClosedIn: async (taskId) =>
         pattern.closedTask?.equals(taskId) ? [pattern] : [],
       closedInTasks: async () => (pattern.closedTask === null ? [] : [pattern]),

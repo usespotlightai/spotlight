@@ -47,6 +47,7 @@ const correction = Pattern.ofCorrection({
     stationId: STATION,
     at: LEARNED_AT,
     by: 'person' as const,
+    revert: false,
   },
   surfaces: true,
 });

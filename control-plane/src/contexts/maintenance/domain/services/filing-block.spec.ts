@@ -25,6 +25,7 @@ const member = (task: string): PatternMember => {
     stationId: StationId.of('station_build'),
     at: NOW,
     by: 'person' as const,
+    revert: false,
   };
 };
 

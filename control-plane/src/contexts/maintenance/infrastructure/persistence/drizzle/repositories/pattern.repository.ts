@@ -114,8 +114,11 @@ const columnsOf = (written: Pattern) => {
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
+    // One that waits for the team after it came back keeps the task of its fix in the same way.
     // A dismissed pattern keeps the task whose pull requests closed without a route kind, so nothing reads it as filed there. An instance from before this drops the task when it saves the pattern: it then stays dismissed at a late merge, as before.
-    routeTaskId: written.fixedIn?.value ?? written.closedTask?.value ?? null,
+    routeTaskId:
+      (written.fixedIn ?? written.closedTask ?? written.cameBackAfter)?.value ??
+      null,
     routeMemoryId: route?.kind === 'memory' ? route.proposalId : null,
     routeRevisionId: route?.kind === 'memory-change' ? route.revisionId : null,
     routeRetirementId:
@@ -362,11 +365,20 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  resolvedThoughReverted(): Promise<Pattern[]> {
+  cameBackAfter(taskId: TaskId): Promise<Pattern[]> {
+    return this.where(
+      and(eq(pattern.state, 'surfaced'), eq(pattern.routeTaskId, taskId.value)),
+    );
+  }
+
+  fixedInRevertedTasks(): Promise<Pattern[]> {
     return this.where(
       and(
-        eq(pattern.state, 'resolved'),
-        eq(pattern.routeKind, 'task'),
+        or(
+          and(eq(pattern.state, 'resolved'), eq(pattern.routeKind, 'task')),
+          eq(pattern.state, 'surfaced'),
+        ),
+        // The time of the correction can lie before the fix, so it says nothing: it is that of the last update of the pull request.
         exists(
           this.context.db
             .select({ id: correction.id })
@@ -375,7 +387,10 @@ export class DrizzlePatternRepository implements PatternRepository {
               and(
                 eq(correction.taskId, pattern.routeTaskId),
                 eq(correction.source, 'revert'),
-                gt(correction.at, pattern.fixingSince),
+                or(
+                  isNull(correction.outsideCause),
+                  ne(correction.outsideCause, 'retracted'),
+                ),
               ),
             ),
         ),

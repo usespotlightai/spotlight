@@ -213,7 +213,7 @@ oracleProperty({
         afterEndedSearches: async () => [],
         awaitingChangeVerdict: async () => [pattern],
         filedToTasks: async () => [],
-        resolvedThoughReverted: async () => [],
+        fixedInRevertedTasks: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         save: async (saved) => {

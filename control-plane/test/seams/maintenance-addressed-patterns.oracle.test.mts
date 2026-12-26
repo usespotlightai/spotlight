@@ -151,6 +151,7 @@ const addressed = async (history: History): Promise<Addressed | null> => {
             ),
             at: timeOf(at),
             by: 'person' as const,
+            revert: false,
           },
         ]
       : [],

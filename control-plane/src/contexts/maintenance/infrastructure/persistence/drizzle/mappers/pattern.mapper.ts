@@ -390,6 +390,10 @@ const stageOf = (row: Row): PatternStage => {
               : { mergedAt, files, unappliedAt, unappliedParts },
         fixRevert,
         handBack,
+        // Kept without a route kind, since it goes nowhere while it waits for the team.
+        cameBackAfter: nonEmpty(row.routeTaskId)
+          ? TaskId.of(row.routeTaskId)
+          : null,
       };
     case 'fixing': {
       if (route?.kind === 'search' && fixingSince === null) {

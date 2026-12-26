@@ -198,6 +198,7 @@ const memberOf = (task: Task) => ({
   stationId: StationId.of('station_build'),
   at: NOW,
   by: 'person' as const,
+  revert: false,
 });
 
 const patternOn = (task: Task): Pattern =>
@@ -289,6 +290,8 @@ const leftOf = async (history: History): Promise<Left> => {
       ofWorkspace: (id) => patternsWhere((each) => each.workspaceId.equals(id)),
       allFixedIn: (id) => patternsWhere((each) => each.fixedIn?.equals(id)),
       revertedIn: async () => [],
+      cameBackAfter: (id) =>
+        patternsWhere((each) => each.cameBackAfter?.equals(id)),
       allClosedIn: (id) => patternsWhere((each) => each.closedTask?.equals(id)),
       withTask: (id) =>
         patternsWhere(

@@ -252,6 +252,7 @@ export class FollowThrough implements PendingJobsPort {
             (await this.patterns.fixedIn(taskId)) ??
               firstOf(await this.patterns.allClosedIn(taskId)) ??
               firstOf(await this.revertedOf(input.workspaceId, task)) ??
+              firstOf(await this.patterns.cameBackAfter(taskId)) ??
               null,
             task,
             revert.fix,
@@ -413,10 +414,10 @@ export class FollowThrough implements PendingJobsPort {
       (pattern) => this.endedFixFollowed(pattern, now),
     );
 
-    // Its fix may have been reverted after it resolved while nothing heard it: the correction that the revert left does not open it again.
+    // Its fix may have been reverted after it resolved or came back while nothing heard it: the correction that the revert left does not say so by itself.
     await this.each(
-      'resolved',
-      await this.patterns.resolvedThoughReverted(),
+      'fixed',
+      await this.patterns.fixedInRevertedTasks(),
       (pattern) => this.fixRevertedEarlier(pattern),
     );
 
@@ -1223,7 +1224,7 @@ export class FollowThrough implements PendingJobsPort {
     const taskId =
       pattern.state === 'fixing' || pattern.state === 'resolved'
         ? pattern.fixedIn
-        : null;
+        : pattern.cameBackAfter;
     const revert =
       taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
 
@@ -1244,6 +1245,11 @@ export class FollowThrough implements PendingJobsPort {
     }
 
     const task = await this.fixTaskOf(taskId);
+
+    // GitHub is not asked for files that change nothing.
+    if (pattern.cameBackAfter && pattern.leavesRevert(task, revert)) {
+      return pattern;
+    }
 
     return pattern.taskFixReverted(
       revert,
@@ -1285,7 +1291,7 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
-  // As changed, with the patterns that a revert of the task's fix sent back to the team.
+  // As changed, with the patterns that a revert of the task's fix sent back to the team, and those that came back after it.
   private changedWithReverted(
     workspaceId: WorkspaceId,
     task: FixTask,
@@ -1296,6 +1302,7 @@ export class FollowThrough implements PendingJobsPort {
         async () => [
           ...(await this.goingWith(task.id)),
           ...(await this.revertedOf(workspaceId, task)),
+          ...(await this.patterns.cameBackAfter(task.id)),
         ],
         change,
       ),

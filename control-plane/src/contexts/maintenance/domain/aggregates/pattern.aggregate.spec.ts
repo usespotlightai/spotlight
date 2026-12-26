@@ -58,6 +58,7 @@ const member = (task: string, when = NOW): PatternMember => {
     stationId: StationId.of('station_build'),
     at: when,
     by: 'person' as const,
+    revert: false,
   };
 };
 
@@ -1084,6 +1085,99 @@ describe('a pattern from corrections', () => {
       },
     });
     expect(closed.absorbed(recent, past, true).state).toBe('dismissed');
+  });
+
+  it('names the revert of its fix also when it had come back already, as when a person says what broke first', () => {
+    const task = taskWith({ 155: NOW });
+    const broke = fixedByTask().joined(member('task_fix', at(0.5)), true);
+    broke.pullEvents();
+
+    expect(broke.cameBackAfter).toEqual(TASK_ROUTE.taskId);
+    expect(broke.filesAutomatically).toBe(true);
+    expect(broke.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
+    expect(Pattern.rehydrate(fieldsOf(broke)).cameBackAfter).toEqual(
+      TASK_ROUTE.taskId,
+    );
+
+    const heard = broke
+      .joined(correctionOf(TASK_REVERT), true)
+      .taskFixReverted(TASK_REVERT, task, at(2));
+
+    expect(heard.state).toBe('surfaced');
+    expect(heard.surfacedAt).toEqual(at(0.5));
+    expect(heard.fixRevert).toEqual({ ...TASK_REVERT, at: at(1) });
+    expect(heard.filesAutomatically).toBe(false);
+    expect(heard.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+    expect(kinds(heard)).toEqual(['pattern.fix-reverted']);
+    expect(heard.taskFixReverted(TASK_REVERT, task, at(3))).toBe(heard);
+    expect(
+      heard.landedAgain(taskWith({ 155: NOW, 170: at(2) }), at(3)).fixingSince,
+    ).toEqual(at(2));
+
+    // At no known time, it counts from when the pattern came back.
+    expect(
+      broke.taskFixReverted({ ...TASK_REVERT, madeAt: null }, task, at(2))
+        .fixRevert,
+    ).toMatchObject({ at: at(0.5), madeAt: null });
+  });
+
+  it('counts the fix that landed again after it had come back, unless it came back after that one', () => {
+    const landed = taskWith({ 155: NOW, 170: at(2) });
+    const cameBackAt = (days: number) =>
+      fixedByTask().joined(member('task_fix', at(days)), true);
+    const before = cameBackAt(0.5).taskFixReverted(TASK_REVERT, landed, at(4));
+    const after = cameBackAt(3);
+
+    expect(before.state).toBe('fixing');
+    expect(before.fixingSince).toEqual(at(2));
+    expect(before.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
+    expect(after.taskFixReverted(TASK_REVERT, landed, at(4))).toBe(after);
+  });
+
+  it('forgets the fix it came back after once it is filed again, dismissed, or its task is deleted, and leaves a search being asked for it alone', () => {
+    const task = taskWith({ 155: NOW });
+    const elsewhere = { kind: 'task', taskId: TaskId.of('task_2') } as const;
+    const broke = fixedByTask().joined(member('task_fix', at(0.5)), true);
+    const claimed = Pattern.rehydrate({
+      ...fieldsOf(broke),
+      stage: { ...waitingOf(broke), searchClaimedAt: at(0.6) },
+    });
+
+    for (const left of [
+      broke.filed(elsewhere, at(0.6)),
+      broke.filed(elsewhere, at(0.6)).merged(at(0.7)),
+      broke.dismissed(UserId.of('user_1'), at(0.6)),
+      broke.closedTaskLeft(),
+      claimed,
+    ]) {
+      expect(left.taskFixReverted(TASK_REVERT, task, at(2))).toBe(left);
+    }
+    expect(
+      broke.taskFixReverted(
+        TASK_REVERT,
+        { ...task, id: elsewhere.taskId },
+        at(2),
+      ),
+    ).toBe(broke);
+  });
+
+  it('keeps what a pattern folded into it was made of when that is only the revert of its fix', () => {
+    const closed = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .followed([{ merged: false, closed: true }], at(0.1));
+    const folded = started(correctionOf(TASK_REVERT));
+    const other = Pattern.rehydrate({
+      ...fieldsOf(folded),
+      id: PatternId.of('pattern_2'),
+    });
+
+    for (const pattern of [closed, fixedByTask()]) {
+      const joined = pattern.absorbed(other, at(2), true);
+
+      expect(joined.state).toBe(pattern.state);
+      expect(joined.members).toHaveLength(pattern.members.length + 1);
+      expect(joined.merges).toHaveLength(1);
+    }
   });
 
   it('comes back at the revert of another task than that of its fix, and at any other correction of its own', () => {
@@ -2804,6 +2898,7 @@ describe('a hand-off bounce pattern', () => {
         configFix: null,
         fixRevert: null,
         handBack: null,
+        cameBackAfter: null,
       },
     });
   };
