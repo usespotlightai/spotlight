@@ -53,7 +53,7 @@ describe('calibrationCaveatText', () => {
         maxDiscordance: 0.2,
       }),
     ).toMatch(
-      / 2 of its replays never reached the agent, so the reading leaves them out\.$/,
+      / 2 of its replays never reached the agent, so calibration leaves them out\.$/,
     );
   });
 
@@ -69,15 +69,15 @@ describe('calibrationCaveatText', () => {
       });
 
     expect(caveat(4)).toMatch(
-      / 4 runs were sent back only for a conflict with the base, which no replay meets, so the reading leaves them out\.$/,
+      / 4 runs were sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves them out\.$/,
     );
     expect(caveat(1)).toMatch(
-      / 1 run was sent back only for a conflict with the base, which no replay meets, so the reading leaves it out\.$/,
+      / 1 run was sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves it out\.$/,
     );
     expect(caveat(0)).not.toMatch(/conflict/);
   });
 
-  it('says in one sentence how many runs it left out as coming back with nothing faulting their own change (R11-P3-49)', () => {
+  it('says in one sentence how many runs it left out as coming back for reasons unrelated to their own change (R11-P3-49)', () => {
     const caveat = (unattributedRuns: number) =>
       calibrationCaveatText({
         kind: 'replay-borderline',
@@ -89,10 +89,10 @@ describe('calibrationCaveatText', () => {
       });
 
     expect(caveat(3)).toMatch(
-      / 3 runs came back with nothing faulting their own change, so the reading leaves them out\.$/,
+      / 3 runs came back for reasons unrelated to their change, so calibration leaves them out\.$/,
     );
     expect(caveat(1)).toMatch(
-      / 1 run came back with nothing faulting its own change, so the reading leaves it out\.$/,
+      / 1 run came back for reasons unrelated to its change, so calibration leaves it out\.$/,
     );
     expect(caveat(0)).not.toMatch(/faulting/);
   });
@@ -139,7 +139,7 @@ describe('calibrationCaveatText', () => {
 describe('noisyReason', () => {
   it('falls back to the advice alone without counts', () => {
     expect(noisyReason(null)).toBe(
-      'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
+      'Replaying the same tasks with the live configuration gives inconsistent results. Spotlight can’t reliably compare configurations. Check that the station’s judge and check give consistent results for the same work.',
     );
   });
 });
@@ -173,7 +173,7 @@ describe('judgeUnstableFigures (DOP-76)', () => {
         { claim: 'The note names the real files.', flipped: 4 },
       ]),
     ).toEqual([
-      `The judge of the station does not give the same verdict twice for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
+      `The station’s judge gave different verdicts for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
       'Spotlight looks again once that calibration ends.',
     ]);
     expect(
@@ -185,10 +185,10 @@ describe('judgeUnstableFigures (DOP-76)', () => {
       `${figures} The station's newer reading (2027-01-04 06:13 UTC) is not judged twice yet; Spotlight reads the judge on it once it is.`,
     );
     expect(judgeUnstableAsked({ ...before, measuring: false })).toBe(
-      'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.',
+      'Calibrate the station. Until calibration is complete, the judge evaluates each run twice.',
     );
     expect(judgeUnstableAsked(warning)).toBe(
-      'Please make the claims of the judge more exact.',
+      'Make the judge’s claims more specific.',
     );
   });
 

@@ -4,7 +4,7 @@ export class TeamAlreadyExistsError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(key: string) {
-    super(`A team with key ${key} already exists. Please choose another key.`);
+    super(`A team with key ${key} already exists. Choose another key.`);
     this.name = 'TeamAlreadyExistsError';
   }
 }

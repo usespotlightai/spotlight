@@ -4,9 +4,7 @@ export class NoticeVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Notice ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Notice ${id} has changed. Reload and try again.`);
     this.name = 'NoticeVersionConflictError';
   }
 }

@@ -442,7 +442,7 @@ describe('a station’s replay calibration', () => {
     expect(kindsOf(read)).toEqual(['no-judge']);
     expect(read.reasons[0]).toMatchObject({
       reason: 'The station has no judge.',
-      todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+      todo: 'Searches can only compare replays with the accepted change. Add a judge block that defines what a successful run should do.',
       blocking: false,
       severity: 'info',
     });
@@ -498,7 +498,7 @@ describe('a station’s replay calibration', () => {
     expect(
       read.reasons.find((each) => each.kind === 'no-runs-to-replay'),
     ).toMatchObject({
-      reason: 'The station has no runs Spotlight can replay.',
+      reason: 'No runs at this station qualify for replay.',
       todo: '1 of 1 run: it never reported a starting point.',
       severity: 'warning',
     });
@@ -589,7 +589,7 @@ describe('a station’s replay calibration', () => {
       expect(refused.type).toBe('urn:spotlight:problem:awaiting-live-runs');
       expect((await plan()).refusal).toBe(refused.detail);
       expect(refused.detail).toBe(
-        'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
+        'The station’s live configuration changed and no live runs have finished yet. Spotlight needs 3 completed runs with this configuration to estimate replay costs before calibration. Restart calibration when those runs finish.',
       );
 
       // A search would be refused for the same reason, so the station does not read as searchable (R10-34).
@@ -952,7 +952,7 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
           ceiling: 'replay_check',
           proposed: null,
           failed:
-            'Spotlight could not open the pull request: workspace is not connected to GitHub.',
+            'Spotlight could not open the pull request: connect this workspace to GitHub to access repositories.',
         },
       });
     } finally {
@@ -984,7 +984,7 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
     expect(read).toMatchObject({ searchable: false, calibration: 'off-live' });
     expect(kindsOf(read)).toEqual(['no-judge', 'replay-off-live']);
     expect(read.reasons[1]?.todo).toMatch(
-      /^The judge fails work people accepted \(11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. .*Then start a calibration again\.$/,
+      /^The judge rejected work reviewers accepted \(11 of 20 replays of unchanged, accepted first runs. At least 70% must pass\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. .*Then start a calibration again\.$/,
     );
   });
 });
@@ -1063,7 +1063,7 @@ describe('a station whose accepted runs changed no file (R10)', () => {
       searched.reasons.find((each) => each.kind === 'replay-uncalibrated'),
     ).toMatchObject({
       reason: 'Calibrating this station needs runs people sent back.',
-      todo: 'Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+      todo: 'Sent back: 0 of 5 needed. Send back first runs that need corrections.',
       blocking: true,
     });
     expect(searched.sentBackLack).toEqual({
@@ -1130,7 +1130,7 @@ describe('a station whose accepted runs changed no file (R10)', () => {
       'Replay set has too few runs people sent back to calibrate',
     );
     expect(refused.detail).toBe(
-      'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+      'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Send back first runs that need corrections.',
     );
     expect(
       (

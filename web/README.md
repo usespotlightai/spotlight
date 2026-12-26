@@ -23,6 +23,8 @@ npm run test:storybook
 
 ## Text and languages
 
+Follow the [Spotlight UX writing guide](../.agents/skills/ux-writing/SKILL.md) when writing or reviewing interface text.
+
 The text that a person reads is in `src/locales/en`, one JSON file per area of
 the app. Do not write it in the code: lint refuses text in JSX.
 

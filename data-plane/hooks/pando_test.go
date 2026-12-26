@@ -32,6 +32,10 @@ checkpoints)
     if [ -e "$c" ]; then echo '{"event":"checkpoint","checkpoint":"'"$(basename "$c")"'","store":"'"$4"'"}'; fi
   done ;;
 checkpoint)
+  if [ -f "$ROOT/structured-conflict" ]; then
+    echo '{"event":"error","kind":"failed","code":1,"reason":"checkpoint-exists","message":"Name taken"}'
+    exit 1
+  fi
   if [ -f "$ROOT/device-busy" ] || [ -f "$ROOT/device-busy-once" ]; then
     rm -f "$ROOT/device-busy-once"
     failed 3 in-use "detach volume $3: /dev/ublkb4096 is in use: open exclusively"
@@ -52,6 +56,7 @@ create)
   eval "name=\${$#}"
   for arg; do
     case "$arg" in
+    checkpoint=missing) echo "VolumeDriver.Create: [pando:checkpoint-not-found] Source unavailable" >&2; exit 1 ;;
     checkpoint=broken) echo "the plugin failed" >&2; exit 1 ;;
     checkpoint=flaky)
       [ -f "$ROOT/flaky-failed" ] || { touch "$ROOT/flaky-failed"; echo "the plugin timed out" >&2; exit 1; } ;;
@@ -278,7 +283,7 @@ func TestRefusesABaseTheStoreDoesNotHold(t *testing.T) {
 
 	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "base-v1", "name": "runner_1"})
 
-	if err == nil || answered["error"] != "the store pando-eu holds no checkpoint base-v1, the base the pool or trust names" {
+	if err == nil || answered["error"] != "Base checkpoint base-v1 not found in store pando-eu. Check the pool or trust configuration." {
 		t.Errorf("open answered %v, %v", answered, err)
 	}
 	if h.holds(t, "volumes", "spotlight-runner_1") {
@@ -296,7 +301,7 @@ func TestRefusesABaseTheStoreDoesNotHoldWhenTheSnapshotIsGoneToo(t *testing.T) {
 		"store": "pando-eu", "base": "base-v1", "name": "runner_1", "from": "spotlight-archive_1",
 	})
 
-	if err == nil || answered["error"] != "the store pando-eu holds no checkpoint base-v1, the base the pool or trust names" {
+	if err == nil || answered["error"] != "Base checkpoint base-v1 not found in store pando-eu. Check the pool or trust configuration." {
 		t.Errorf("open answered %v, %v", answered, err)
 	}
 }
@@ -307,7 +312,7 @@ func TestSaysWhyTheBaseDoesNotOpen(t *testing.T) {
 
 	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "broken", "name": "runner_1"})
 
-	if err == nil || answered["error"] != "open spotlight-runner_1 from broken: the plugin failed" {
+	if err == nil || answered["error"] != "Couldn’t open spotlight-runner_1 from broken: the plugin failed" {
 		t.Errorf("open answered %v, %v", answered, err)
 	}
 }
@@ -318,7 +323,7 @@ func TestSaysWhyTheStoreCannotBeReached(t *testing.T) {
 
 	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
 
-	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: the store did not answer" {
+	if err == nil || answered["error"] != "Couldn’t list checkpoints in store pando-eu: the store did not answer" {
 		t.Errorf("check answered %v, %v", answered, err)
 	}
 }
@@ -343,7 +348,7 @@ func TestSaysWhyTheCheckpointsDoNotListTwice(t *testing.T) {
 
 	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
 
-	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: checkpoints/base-v1: 409 Conflict" {
+	if err == nil || answered["error"] != "Couldn’t list checkpoints in store pando-eu: checkpoints/base-v1: 409 Conflict" {
 		t.Errorf("check answered %v, %v", answered, err)
 	}
 	if ran := h.commands(t); len(ran) != 2 {
@@ -381,7 +386,7 @@ func TestSaysWhyPandoFailsWithNoErrorEvent(t *testing.T) {
 
 	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
 
-	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: invalid value for '--store'" {
+	if err == nil || answered["error"] != "Couldn’t list checkpoints in store pando-eu: invalid value for '--store'" {
 		t.Errorf("check answered %v, %v", answered, err)
 	}
 }
@@ -432,7 +437,7 @@ func TestSaysWhyTheDeviceStaysInUse(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: detach volume spotlight-runner_1: /dev/ublkb4096 is in use: open exclusively" {
+	if err == nil || answered["error"] != "Couldn’t create checkpoint spotlight-archive_2: detach volume spotlight-runner_1: /dev/ublkb4096 is in use: open exclusively" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 }
@@ -443,7 +448,7 @@ func TestDoesNotCheckpointAgainForALastingFailure(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the store refused the checkpoint" {
+	if err == nil || answered["error"] != "Couldn’t create checkpoint spotlight-archive_2: the store refused the checkpoint" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 	if times := h.ran(t, "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"); times != 1 {
@@ -457,7 +462,7 @@ func TestDoesNotCheckpointAgainForAnotherFailureThatSaysInUse(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the branch state /var/lib/pando/b is in use: locked" {
+	if err == nil || answered["error"] != "Couldn’t create checkpoint spotlight-archive_2: the branch state /var/lib/pando/b is in use: locked" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 	if times := h.ran(t, "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"); times != 1 {
@@ -471,7 +476,7 @@ func TestRefusesASnapshotTheStoreHolds(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "the store pando-eu already holds the checkpoint spotlight-archive_2" {
+	if err == nil || answered["error"] != "Checkpoint spotlight-archive_2 already exists in store pando-eu." {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 	if ran := h.commands(t); !slices.Equal(ran, []string{"pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"}) {
@@ -544,7 +549,7 @@ func TestSaysWhyTheCheckpointDoesNotDelete(t *testing.T) {
 
 	answered, err := h.run(t, "remove", map[string]any{"store": "pando-eu", "snapshot": "spotlight-archive_1"})
 
-	if err == nil || answered["error"] != "delete spotlight-archive_1: the store did not answer" {
+	if err == nil || answered["error"] != "Couldn’t delete checkpoint spotlight-archive_1: the store did not answer" {
 		t.Errorf("remove answered %v, %v", answered, err)
 	}
 }
@@ -590,7 +595,7 @@ func TestSaysWhyTheSnapshotDidNotOpenWhenTheBaseDoesNotEither(t *testing.T) {
 
 	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "base-v1", "name": "runner_1", "from": "broken"})
 
-	if err == nil || answered["error"] != "the store pando-eu holds no checkpoint base-v1, the base the pool or trust names; the snapshot broken did not open: the plugin failed" {
+	if err == nil || answered["error"] != "Base checkpoint base-v1 not found in store pando-eu. Check the pool or trust configuration. Couldn’t open snapshot broken: the plugin failed" {
 		t.Errorf("open answered %v, %v", answered, err)
 	}
 }
@@ -620,7 +625,7 @@ func TestSaysWhyTheVolumeStaysInUse(t *testing.T) {
 
 	answered, err := h.run(t, "close", map[string]any{"store": "pando-eu", "name": "runner_1"})
 
-	if err == nil || answered["error"] != "remove the volume spotlight-runner_1: volume is in use" {
+	if err == nil || answered["error"] != "Couldn’t remove volume spotlight-runner_1: volume is in use" {
 		t.Errorf("close answered %v, %v", answered, err)
 	}
 }
@@ -632,7 +637,7 @@ func TestSaysWhyDockerCannotInspectTheVolume(t *testing.T) {
 
 	answered, err := h.run(t, "close", map[string]any{"store": "pando-eu", "name": "runner_1"})
 
-	if err == nil || !strings.Contains(answered["error"].(string), "docker cannot inspect the volume spotlight-runner_1: permission denied") {
+	if err == nil || !strings.Contains(answered["error"].(string), "Docker couldn’t inspect volume spotlight-runner_1: permission denied") {
 		t.Errorf("close answered %v, %v", answered, err)
 	}
 }
@@ -643,7 +648,7 @@ func TestSaysWhyASnapshotCannotBeMadeWhileTheStoreIsUnreachable(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the store did not answer" {
+	if err == nil || answered["error"] != "Couldn’t create checkpoint spotlight-archive_2: the store did not answer" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 }
@@ -655,7 +660,20 @@ func TestRefusesToOpenWhileAnEarlierSandboxStillUsesTheVolume(t *testing.T) {
 
 	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "name": "runner_1"})
 
-	if err == nil || answered["error"] != "remove the volume spotlight-runner_1: volume is in use" {
+	if err == nil || answered["error"] != "Couldn’t remove volume spotlight-runner_1: volume is in use" {
 		t.Errorf("open answered %v, %v", answered, err)
+	}
+}
+
+func TestCheckpointIdentifiersDoNotDependOnWording(t *testing.T) {
+	h := setUp(t)
+	answer, err := h.run(t, "open", map[string]any{"store": "pando-eu", "name": "runner_1", "from": "missing", "base": "missing"})
+	if err == nil || answer["error"] != "Base checkpoint missing not found in store pando-eu. Check the pool or trust configuration." || h.creates(t, "missing") != 2 {
+		t.Fatalf("open answered %v, %v, commands %q", answer, err, h.commands(t))
+	}
+	h.touch(t, "structured-conflict")
+	answer, err = h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "archive"})
+	if err == nil || answer["error"] != "Checkpoint archive already exists in store pando-eu." {
+		t.Fatalf("snapshot answered %v, %v", answer, err)
 	}
 }

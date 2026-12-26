@@ -4,9 +4,7 @@ export class SkillDefinitionVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(key: string) {
-    super(
-      `Skill ${key} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Skill ${key} has changed. Reload and try again.`);
     this.name = 'SkillDefinitionVersionConflictError';
   }
 }

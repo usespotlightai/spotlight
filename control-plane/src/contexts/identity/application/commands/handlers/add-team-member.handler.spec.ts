@@ -90,7 +90,7 @@ describe('AddTeamMemberHandler', () => {
 
     await expect(handler.execute(add('user_bea'))).rejects.toMatchObject({
       kind: 'conflict',
-      message: 'Platform already includes this person.',
+      message: 'This person already belongs to Platform.',
     });
     expect(save).not.toHaveBeenCalled();
   });

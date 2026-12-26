@@ -85,12 +85,12 @@ describe('searchPolicyNote', () => {
       }).rows,
     ).toEqual([
       ['Line ceiling', '$50 a month'],
-      ['After an alert', "Doesn't start a search"],
+      ['After an alert', 'Doesn’t start a search'],
       ['Cooldown', '3 days'],
       ['Agent', 'claude-code, high'],
       ['Iterations', '4'],
       ['Repeats', '2'],
-      ['Objective', 'The same success for less'],
+      ['Objective', 'Same success rate at lower cost'],
     ]);
   });
 });

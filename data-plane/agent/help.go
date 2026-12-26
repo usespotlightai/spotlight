@@ -136,7 +136,7 @@ var forgetHelp = help.Command{
 
 var hookHelp = help.Command{
 	Path:    "hook post-tool-use",
-	Summary: "Show the agent what the team remembers about a path a tool used. The harness runs it after each tool.",
+	Summary: "Show team memories for a path used by a tool. The harness runs this after each tool call.",
 	Usage:   []string{"spotlight hook post-tool-use < hook.json"},
 	Notes: []string{
 		"It reads the hook input on standard input and writes the hook answer on standard output.",
@@ -147,7 +147,7 @@ var hookHelp = help.Command{
 
 var candidateHelp = help.Command{
 	Path:    "candidate",
-	Summary: "Propose a station config for the search to replay.",
+	Summary: "Propose a station configuration to replay during a search.",
 	Usage:   []string{"spotlight candidate --name <name> --hypothesis <text | @file> <station.json | ->"},
 	Flags: []help.Flag{
 		{Name: "name", Value: "<name>", Usage: "A slug that is unique in the search, as shorter-prompt. Required."},
@@ -178,7 +178,7 @@ var causeHelp = help.Command{
 
 var decideHelp = help.Command{
 	Path:    "decide",
-	Summary: "Record a decision you made on the task, for the people who review it.",
+	Summary: "Record a task decision for reviewers.",
 	Usage:   []string{"spotlight decide --kind <kind> --title <text> --why <text | @file> [--alternative <text>]... --path <path> [--path <path>]..."},
 	Flags: []help.Flag{
 		{Name: "kind", Value: "<kind>", Usage: "One of " + strings.Join(protocol.DecisionKinds, ", ") + ". Required."},
@@ -213,7 +213,7 @@ var submitHelp = help.Command{
 var maintenanceHelp = help.Command{
 	Path:    "maintenance",
 	Group:   true,
-	Summary: "Work on a maintenance task: a task that fixes the cause of a repeated correction.",
+	Summary: "Fix the underlying cause of a recurring correction.",
 	Usage:   []string{"spotlight maintenance <command> [flags]"},
 	Examples: []help.Example{
 		{Command: "spotlight maintenance check -- npx oxlint src"},
@@ -223,7 +223,7 @@ var maintenanceHelp = help.Command{
 
 var maintenanceCheckHelp = help.Command{
 	Path:    "maintenance check",
-	Summary: "Prove that your new check catches the corrected mistakes, and record the result.",
+	Summary: "Verify that your check catches the original mistakes and record the result.",
 	Usage:   []string{"spotlight maintenance check [--overlay <path>]... [--base <ref>] -- <command>..."},
 	Flags: []help.Flag{
 		{Name: "overlay", Value: "<path>", Usage: "A file or folder of the new check to copy onto the old code. Repeat for more than one. Default: the files this branch changed, except the files the corrections name."},
@@ -245,7 +245,7 @@ var maintenanceCheckHelp = help.Command{
 
 var toolsHelp = help.Command{
 	Path:    "tools",
-	Summary: "List, find, read and call the tools of this run.",
+	Summary: "List, search, inspect and call tools available to this run.",
 	Usage:   []string{"spotlight tools", "spotlight tools <command> [flags]"},
 	Notes:   []string{"Without a command, it lists the tools. If there are many, it counts them for each integration."},
 	Docs:    docs + "#spotlight-tools",
@@ -264,7 +264,7 @@ var toolsSearchHelp = help.Command{
 
 var toolsDescribeHelp = help.Command{
 	Path:    "tools describe",
-	Summary: "Show a tool's inputs, its approval, and one call to start from.",
+	Summary: "Show a tool’s inputs, approval requirements and an example call.",
 	Usage:   []string{"spotlight tools describe <tool>"},
 	Examples: []help.Example{
 		{Command: "spotlight tools describe linear.issue-create"},
@@ -274,7 +274,7 @@ var toolsDescribeHelp = help.Command{
 
 var toolsCallHelp = help.Command{
 	Path:    "tools call",
-	Summary: "Call a tool, and print its answer as JSON.",
+	Summary: "Call a tool and print the result as JSON.",
 	Usage:   []string{"spotlight tools call <tool> [--<input> <value>...]", "spotlight tools call <tool> --json <object | ->"},
 	Flags: []help.Flag{
 		{Name: "<input>", Value: "<value>", Usage: "One input of the tool. tools describe lists them."},
@@ -294,7 +294,7 @@ var toolsCallHelp = help.Command{
 
 var showHelp = help.Command{
 	Path:    "show",
-	Summary: "Show a server you started on the task, so that a person can open it.",
+	Summary: "Share a running server with people who can open the task.",
 	Usage:   []string{"spotlight show <port> [label]"},
 	Notes: []string{
 		"Start the server first and leave it running. It stays up after your turn ends.",

@@ -137,7 +137,7 @@ describe('the Candidates tab', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the candidates' }),
+      screen.getByRole('status', { name: 'Loading candidates' }),
     ).toBeInTheDocument();
   });
 
@@ -160,9 +160,7 @@ describe('the Candidates tab', () => {
       screen.getByText('No candidates replayed in this period'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Spotlight replays the candidates of each automatic search/,
-      ),
+      screen.getByText(/Replay results for candidates from automatic searches/),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the line' })).toHaveAttribute(
       'href',

@@ -156,14 +156,14 @@ export class Approval {
       !this.askedOf.equals(decided.by)
     ) {
       throw new InvalidApprovalAnswerError(
-        'Only the person whose connection the tool acts with can approve this request.',
+        'Only the person whose account this tool uses can approve the request.',
       );
     }
 
     if (kind === 'dismissed') {
       if (edits) {
         throw new InvalidApprovalAnswerError(
-          'A dismissed request cannot run with changes.',
+          'You can’t run a dismissed request with changes.',
         );
       }
 
@@ -183,7 +183,7 @@ export class Approval {
       toolCall: (call) => call,
       harnessPermission: () => {
         throw new InvalidApprovalAnswerError(
-          'A harness permission takes only yes or no. Its request cannot be edited.',
+          'Choose yes or no for this harness permission. You can’t edit the request.',
         );
       },
     });
@@ -205,7 +205,7 @@ export class Approval {
 
     if (stage.kind !== 'approved' || stage.spent) {
       throw new InvalidApprovalAnswerError(
-        'Approval grants nothing. The tool cannot run.',
+        'Approval didn’t grant the required permissions. The tool can’t run.',
       );
     }
 

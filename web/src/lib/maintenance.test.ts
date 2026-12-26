@@ -75,9 +75,7 @@ describe('a fix that changed the station config', () => {
           unappliedParts: null,
         },
       }),
-    ).toBe(
-      'Fix merged into the station config, waiting for runs on the new config',
-    );
+    ).toBe('Fix merged. Waiting for runs with the updated configuration');
     expect(stateOf(fixing())).toBe('Fixed, watching for new corrections');
   });
 
@@ -137,7 +135,7 @@ describe('a fix that changed the station config', () => {
     } as const;
 
     expect(stateOf(proposed)).toBe(
-      'Config change proposed in #573, waiting for the team to merge it',
+      'Waiting for the team to merge the configuration change in #573',
     );
     expect(
       searchProposalOf({ ...proposed, searchPullRequest: null }),
@@ -148,10 +146,10 @@ describe('a fix that changed the station config', () => {
     const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
 
     expect(configFixUnappliedOf(unapplied)).toContain(
-      'but the runs of the station still use the tidepool-conventions skill from before it.',
+      'but this station still uses the tidepool-conventions skill from before it.',
     );
     expect(configFixUnappliedOf(unapplied)).toContain(
-      'Apply it and dismiss the pattern, or file the pattern again.',
+      'Apply the line’s Terraform configuration to activate the changes, then dismiss the pattern. You can also file the pattern again.',
     );
     expect(configFixUnappliedOf(fixing())).toBeNull();
   });
@@ -197,14 +195,14 @@ describe('a fix that changed the station config', () => {
         },
       }),
     ).toContain(
-      'still use the station’s prompt, the station’s settings in the Terraform and the tidepool-conventions skill from before it.',
+      'still uses the station’s prompt, the station’s Terraform settings and the tidepool-conventions skill from before it.',
     );
     expect(
       configFixUnappliedOf({
         ...unapplied,
         configFix: { ...fix, files: null, unappliedParts: null },
       }),
-    ).toContain('still use the config from before it.');
+    ).toContain('still uses the config from before it.');
   });
 });
 
@@ -258,16 +256,16 @@ describe('the history check of a pattern', () => {
 
   it('says a check that could check no correction shows nothing about the fix', () => {
     expect(checked({ notCheckable: 1 })).toBe(
-      'No correction could be checked (1 not checkable). This does not show that the fix works.',
+      'None of the corrections could be checked (1 unavailable). The fix is unverified.',
     );
     expect(checked({})).toBe(
-      'No correction could be checked. This does not show that the fix works.',
+      'No corrections could be checked, so the fix is unverified.',
     );
   });
 
   it('counts the corrections it could not check beside the ones it did', () => {
     expect(checked({ caught: 3, notCheckable: 1 })).toBe(
-      '3 caught, 0 missed, 0 too wide, 1 not checkable',
+      '3 caught, 0 missed, 0 too wide, 1 unavailable for review',
     );
     expect(checked({ caught: 2, missed: 1 })).toBe(
       '2 caught, 1 missed, 0 too wide',
@@ -278,7 +276,7 @@ describe('the history check of a pattern', () => {
 describe('corrections no run could take (R11-P3-3)', () => {
   it('says how many the rate leaves out, and nothing when none', () => {
     expect(withoutRunOf({ withoutRun: 2 })).toBe(
-      '2 not linked to a run, so not counted',
+      'Excluded 2 with no linked run',
     );
     expect(withoutRunOf({ withoutRun: 0 })).toBeNull();
   });
@@ -288,7 +286,7 @@ describe('the corrections per run against the 30 days before', () => {
   it('reads as one phrase where nothing ran before', () => {
     expect(rateChangeOf({ before: null, after: 0.02 })).toEqual({
       value: '0.02',
-      detail: 'No runs before to compare with',
+      detail: 'No earlier runs to compare',
     });
   });
 

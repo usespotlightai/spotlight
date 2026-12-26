@@ -303,7 +303,7 @@ describe('the Changes tab', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the changes' }),
+      screen.getByRole('status', { name: 'Loading changes' }),
     ).toBeInTheDocument();
   });
 
@@ -440,7 +440,7 @@ describe('the Changes tab', () => {
     );
 
     const panel = screen.getByRole('complementary', {
-      name: 'Impact of the change',
+      name: 'Change impact',
     });
     const table = within(panel).getByRole('table', {
       name: 'Runs before and after the change',
@@ -477,7 +477,7 @@ describe('the Changes tab', () => {
 
     expect(opener).toHaveAttribute('aria-pressed', 'true');
     const panel = screen.getByRole('complementary', {
-      name: 'Impact of the change',
+      name: 'Change impact',
     });
     expect(panel).toHaveTextContent(/· first run /);
 
@@ -508,7 +508,7 @@ describe('the Changes tab', () => {
 
     expect(opener).toHaveAttribute('aria-pressed', 'true');
     expect(
-      screen.getByRole('complementary', { name: 'Impact of the change' }),
+      screen.getByRole('complementary', { name: 'Change impact' }),
     ).toBeInTheDocument();
   });
 
@@ -570,16 +570,16 @@ describe('the Changes tab', () => {
 
     expect(
       document.querySelector('[data-slot="replayed-legend"]'),
-    ).toHaveTextContent(/Searched.*Live config, replayed/);
+    ).toHaveTextContent(/Searched.*Live configuration replay/);
     expect(
       screen.getByText(
-        /Accepted against cost per run. Replayed points show replay success on past tasks./,
+        /Accepted vs. cost per run. Replay points show success on past tasks./,
       ),
     ).toBeInTheDocument();
     expect(
       document.querySelector('[data-slot="replayed-note"]'),
     ).toHaveTextContent(
-      /replay success on up to 18 runs of past tasks, not live outcomes. Each candidate’s own checks and judge decide whether it succeeded/,
+      /results from up to 18 past runs. Each candidate’s checks and judge determine success/,
     );
   });
 
@@ -594,7 +594,7 @@ describe('the Changes tab', () => {
       within(replayed)
         .queryByText(name)
         ?.closest('[data-slot="replayed-agent-config-row"]');
-    expect(rowOf('Live config, replayed')).toHaveTextContent('SourceLive');
+    expect(rowOf('Live configuration replay')).toHaveTextContent('SourceLive');
     expect(rowOf('opus-with-migrations-skill')).toHaveTextContent(
       '67% of 7 held-out runs',
     );
@@ -624,7 +624,7 @@ describe('the Changes tab', () => {
 
     expect(
       document.querySelector('[data-slot="replayed-note"]'),
-    ).toHaveTextContent('The task-size filter doesn’t apply.');
+    ).toHaveTextContent('The task size filter doesn’t apply to replays.');
   });
 
   it('hides replayed points while the chart shows an outcome where lower is better', async () => {
@@ -662,7 +662,7 @@ describe('the Changes tab', () => {
     expect(
       document.querySelector('[data-slot="replayed-note"]'),
     ).toHaveTextContent(
-      'Replayed candidates aren’t drawn. No live agent config has a priced outcome.',
+      'Replay candidates are hidden because no live configuration has an outcome with a known cost.',
     );
   });
 
@@ -673,7 +673,7 @@ describe('the Changes tab', () => {
     await narrowingTo('Implementation');
 
     expect(
-      screen.getByText('The replayed candidates could not be loaded.'),
+      screen.getByText('Couldn’t load the replayed candidates.'),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('list', { name: 'Config changes' }),
@@ -725,7 +725,7 @@ describe('the Changes tab', () => {
     ).toEqual(['true', 'false', 'false']);
     expect(
       screen.getByRole('complementary', {
-        name: 'Impact of the change',
+        name: 'Change impact',
       }),
     ).toHaveTextContent('Runs1313');
   });

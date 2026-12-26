@@ -224,7 +224,7 @@ describe('RunSecretFetches', () => {
     expect(fetched.denied).toEqual([
       {
         secret: 'NOWHERE',
-        reason: 'Secret NOWHERE not found. Please create it first.',
+        reason: 'Secret NOWHERE not found. Create it first.',
       },
       {
         secret: 'LOOSE',

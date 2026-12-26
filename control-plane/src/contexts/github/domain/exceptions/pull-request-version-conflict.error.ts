@@ -4,9 +4,7 @@ export class PullRequestVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(pullRequest: string) {
-    super(
-      `Pull request ${pullRequest} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Pull request ${pullRequest} has changed. Reload and try again.`);
     this.name = 'PullRequestVersionConflictError';
   }
 }

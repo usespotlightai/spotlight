@@ -67,7 +67,7 @@ export class RateLimitGuard implements CanActivate {
       .getResponse<LimitedResponse>()
       .setHeader('Retry-After', String(Math.ceil(waitMs / 1000)));
     throw new HttpException(
-      'Sorry, too many requests. Try again later.',
+      'Too many requests. Try again later.',
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }

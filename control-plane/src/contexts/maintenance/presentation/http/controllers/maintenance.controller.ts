@@ -77,7 +77,7 @@ import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
 
 const UNCLEAR_TASK =
-  'Sorry, the body must give title, description and stationId as text, if it gives them.';
+  'If provided, title, description and stationId must be strings.';
 
 const textOrNone = (body: object, field: string): string | null => {
   const value: unknown = Reflect.get(body, field);
@@ -113,9 +113,7 @@ const dismissReasonOf = (raw: unknown): string | null => {
     return null;
   }
   if (typeof value !== 'string') {
-    throw new BadRequestException(
-      'Sorry, the body must give the reason as text, if it gives one.',
-    );
+    throw new BadRequestException('If provided, reason must be a string.');
   }
 
   return value;

@@ -4,9 +4,7 @@ export class NoStackOwnerError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'A run without a task or a team has no change stack. Nobody could review it.',
-    );
+    super('A change stack requires a run with a task and a team.');
     this.name = 'NoStackOwnerError';
   }
 }

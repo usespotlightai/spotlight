@@ -204,7 +204,7 @@ func TestLoginPollsUntilApprovedAndKeepsTheLogin(t *testing.T) {
 	for _, want := range []string{
 		"https://spotlight.test/device?user_code=WDJBMJHT",
 		"WDJB-MJHT",
-		"Logged in to " + address + " as person@example.com.",
+		"Signed in to " + address + " as person@example.com.",
 	} {
 		if !strings.Contains(got.out, want) {
 			t.Errorf("output %q, want %q in it", got.out, want)
@@ -389,7 +389,7 @@ func TestLogoutEndsTheSessionAndKeepsTheOtherLogins(t *testing.T) {
 	if len(s.signedOut) != 1 || s.signedOut[0] != "Bearer "+sessionToken {
 		t.Fatalf("signed out with %v", s.signedOut)
 	}
-	if !strings.Contains(out.String(), "Logged out of "+address+".") {
+	if !strings.Contains(out.String(), "Signed out of "+address+".") {
 		t.Fatalf("output %q", out.String())
 	}
 	logins := stored(t, dir)
@@ -409,7 +409,7 @@ func TestLogoutRemovesTheLoginWhenSpotlightFails(t *testing.T) {
 		t.Fatalf("logout: %v", err)
 	}
 
-	if !strings.Contains(out.String(), "did not end the session") || !strings.Contains(out.String(), "Logged out of") {
+	if !strings.Contains(out.String(), "did not end the session") || !strings.Contains(out.String(), "Signed out of") {
 		t.Fatalf("output %q", out.String())
 	}
 	if logins := stored(t, dir); len(logins) != 0 {
@@ -426,7 +426,7 @@ func TestLogoutWithNoLoginSaysSo(t *testing.T) {
 		t.Fatalf("logout: %v", err)
 	}
 
-	if !strings.Contains(out.String(), "You are not logged in to "+address+".") || len(s.signedOut) != 0 {
+	if !strings.Contains(out.String(), "You are not signed in to "+address+".") || len(s.signedOut) != 0 {
 		t.Fatalf("output %q, signed out %v", out.String(), s.signedOut)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "credentials.json")); !errors.Is(err, os.ErrNotExist) {
@@ -507,7 +507,7 @@ func TestLogoutEndsTheOneLoginWithoutAnAddress(t *testing.T) {
 		t.Fatalf("logout: %v", err)
 	}
 
-	if len(s.signedOut) != 1 || !strings.Contains(out.String(), "Logged out of "+address+".") {
+	if len(s.signedOut) != 1 || !strings.Contains(out.String(), "Signed out of "+address+".") {
 		t.Fatalf("output %q, signed out %v", out.String(), s.signedOut)
 	}
 }

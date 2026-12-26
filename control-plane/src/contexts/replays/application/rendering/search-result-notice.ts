@@ -507,7 +507,7 @@ export const SearchResultWording = {
   // reason: null when it is not one a person may read.
   failed(picked: PickedResult, reason: string | null): NoticeWords {
     return {
-      headline: `Sorry, the config pull request for ${stationOf(picked.stationName)} could not be opened`,
+      headline: `Couldn’t open the configuration pull request for ${stationOf(picked.stationName)}`,
       points: [
         changeOf(picked),
         ...(reason === null ? [] : [`Reason: ${reason}`]),
@@ -517,7 +517,7 @@ export const SearchResultWording = {
 
   blocked(picked: PickedResult, reason: string): NoticeWords {
     return {
-      headline: `The config pull request for ${stationOf(picked.stationName)} waits for its file in the repository`,
+      headline: `Waiting for the configuration file before opening a pull request for ${stationOf(picked.stationName)}`,
       points: [changeOf(picked), BLOCKED_PICK_KEPT, `Reason: ${reason}`],
     };
   },
@@ -564,7 +564,7 @@ export const SearchResultWording = {
     flagged: readonly FlaggedCandidate[],
   ): NoticeWords {
     return {
-      headline: `A candidate for ${stationOf(stationName)} needs a person before it becomes a config change`,
+      headline: `Review the proposed configuration for ${stationOf(stationName)}`,
       points: [...flaggedOf(flagged), LEFT_TO_A_PERSON],
     };
   },
@@ -591,7 +591,7 @@ export const SearchResultWording = {
     summary: SearchSummary,
   ): NoticeWords {
     return {
-      headline: `The search of ${stationOf(stationName)} stopped before a result`,
+      headline: `Search stopped before producing a result for ${stationOf(stationName)}`,
       points: [STOPS[reason], ...resultsOf(summary, results)],
     };
   },
@@ -649,7 +649,7 @@ export const SearchResultWording = {
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {
     return {
-      headline: `The search of ${stationOf(stationName)} stalled on causes outside the config`,
+      headline: `Issues outside the configuration blocked the search for ${stationOf(stationName)}`,
       points: fixes,
     };
   },

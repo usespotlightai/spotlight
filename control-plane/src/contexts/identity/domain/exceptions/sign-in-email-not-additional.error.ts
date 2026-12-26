@@ -4,7 +4,7 @@ export class SignInEmailNotAdditionalError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor(email: string) {
-    super(`${email} is your sign-in email. It is not an additional email.`);
+    super(`${email} is your sign-in email. Choose a different address.`);
     this.name = 'SignInEmailNotAdditionalError';
   }
 }

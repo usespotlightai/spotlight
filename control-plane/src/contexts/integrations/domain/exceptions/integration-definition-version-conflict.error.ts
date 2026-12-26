@@ -4,7 +4,7 @@ export class IntegrationDefinitionVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(integration: string) {
-    super(`Integration ${integration} changed while saving. Please try again.`);
+    super(`Integration ${integration} changed while saving. Try again.`);
     this.name = 'IntegrationDefinitionVersionConflictError';
   }
 }

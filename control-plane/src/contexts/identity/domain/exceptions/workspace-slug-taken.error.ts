@@ -4,7 +4,7 @@ export class WorkspaceSlugTakenError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(readonly slug: string) {
-    super(`Workspace URL ${slug} is already taken. Please choose another.`);
+    super(`Workspace URL ${slug} is taken. Choose another URL.`);
     this.name = 'WorkspaceSlugTakenError';
   }
 }

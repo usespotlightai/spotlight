@@ -31,7 +31,7 @@ import {
 } from '@platform/http/redelivery-request';
 
 const UNSET =
-  'Sorry, this deployment sends no events to an event webhook. Set SPOTLIGHT_EVENT_WEBHOOK_URL and SPOTLIGHT_EVENT_WEBHOOK_SECRET to send them.';
+  'Event webhooks are disabled. Set SPOTLIGHT_EVENT_WEBHOOK_URL and SPOTLIGHT_EVENT_WEBHOOK_SECRET to enable them.';
 
 // The deployment event webhook, which SPOTLIGHT_EVENT_WEBHOOK_URL sets.
 @AdminController('event-webhook')

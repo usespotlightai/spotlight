@@ -105,7 +105,7 @@ describe('ShippingPanels', () => {
 
     expect(
       within(card('Review depth by week')).getByText(
-        'Spotlight’s and people’s PRs',
+        'Spotlight and human-only PRs',
       ),
     ).toBeInTheDocument();
   });

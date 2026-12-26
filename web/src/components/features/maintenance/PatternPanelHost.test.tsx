@@ -243,7 +243,7 @@ describe('PatternPanelHost', () => {
 
     expect(
       within(shown()).getByRole('status', {
-        name: 'Loading the pattern',
+        name: 'Loading pattern',
       }),
     ).toBeInTheDocument();
   });

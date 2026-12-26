@@ -142,7 +142,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByText(
-        'Spotlight could not write to acme/api: Repository was archived so is read-only. It tries again each hour.',
+        'Couldn’t write to acme/api. Reason: Repository was archived so is read-only. Spotlight retries hourly.',
       ),
     ).toBeVisible();
   });
@@ -185,7 +185,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByText(
-        'Ada chose to remember it. Spotlight cannot write to its memory folder. Copy it into your configuration.',
+        'Ada chose to remember it. Spotlight can’t write to the memory folder. Copy this memory into your configuration.',
       ),
     ).toBeVisible();
     expect(
@@ -197,7 +197,7 @@ describe('ProposedMemories', () => {
     ).toBeVisible();
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Copy the file of memory 1' }),
+      screen.getByRole('button', { name: 'Copy file for memory 1' }),
     );
     expect(writeText).toHaveBeenCalledWith('Name branches after the ticket.\n');
 
@@ -299,7 +299,7 @@ describe('ProposedMemories', () => {
 
     const [card] = screen.getAllByRole('listitem');
     expect(card.querySelector('p')).toHaveTextContent(
-      /^Remember this as branch-names for the whole team, learned in /,
+      /^Save branch-names for the whole team based on /,
     );
   });
 
@@ -337,7 +337,7 @@ describe('ProposedMemories', () => {
     expect(screen.getByRole('heading', { name: 'Remembering' })).toBeVisible();
     expect(
       screen.getByText(
-        'Ada chose to remember it. Spotlight is writing it into the memory pull request.',
+        'Ada chose to remember it. Adding this change to the memory pull request.',
       ),
     ).toBeVisible();
     expect(
@@ -364,7 +364,7 @@ describe('ProposedMemories', () => {
     const [card] = screen.getAllByRole('listitem');
     expect(
       within(card).getByText(
-        'Ada chose to remember it. Spotlight could not write to acme/handbook: Repository was archived so is read-only. It tries again each hour.',
+        'Ada chose to remember it. Couldn’t write to acme/handbook. Reason: Repository was archived so is read-only. Spotlight retries hourly.',
       ),
     ).toBeVisible();
     expect(screen.queryByText(/is writing it/)).toBeNull();
@@ -382,7 +382,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByText(
-        'Ada chose to forget it. Spotlight is writing it into the memory pull request.',
+        'Ada chose to forget it. Adding this change to the memory pull request.',
       ),
     ).toBeVisible();
   });
@@ -484,7 +484,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByRole('status', {
-        name: 'Loading the memories this run proposed',
+        name: 'Loading proposed memories',
       }),
     ).toBeInTheDocument();
   });

@@ -265,7 +265,7 @@ describe('workspace tokens, acting in their workspace (e2e)', () => {
     expect(checked.body).toEqual({
       ...FORBIDDEN_PROBLEM,
       title: 'Not allowed to plan',
-      detail: 'Planning needs a person or a token with the plan scope.',
+      detail: 'Sign in with your account or use a token with the plan scope.',
       permission: 'plan',
     });
   });
@@ -522,7 +522,7 @@ describe('workspace tokens, acting in their workspace (e2e)', () => {
     ).toMatchObject({
       ...FORBIDDEN_PROBLEM,
       detail:
-        'A workspace token cannot create a workspace. Only a person can create one.',
+        'Workspace tokens can’t create workspaces. Sign in with your account to create one.',
     });
     expect(
       (
@@ -650,9 +650,7 @@ describe('workspace tokens, acting in their workspace (e2e)', () => {
     expect(forbidden.status).toBe(403);
     expect(forbidden.body).toMatchObject({
       ...FORBIDDEN_PROBLEM,
-      detail: expect.stringContaining(
-        'A token can never administer',
-      ) as unknown,
+      detail: expect.stringContaining('Tokens can’t administer') as unknown,
     });
     expect((await as(tokens.configure).get(workspace)).status).toBe(200);
   });

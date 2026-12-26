@@ -72,7 +72,7 @@ describe('TeamJudge', () => {
         by: BY,
       }),
     ).toThrow(
-      'A judge gets no sandbox env, so store ANTHROPIC_API_KEY as a workspace secret of that name.',
+      'Judges can’t use sandbox environment variables. Save ANTHROPIC_API_KEY as a workspace secret with the same name.',
     );
   });
 
@@ -113,7 +113,9 @@ describe('TeamJudge', () => {
         teamId: TEAM,
         by: BY,
       }),
-    ).toThrow('Name a model id, such as claude-opus-5-5, not the alias opus.');
+    ).toThrow(
+      'Use a model ID such as claude-opus-5-5 instead of the alias opus.',
+    );
   });
 
   it('refuses a judge no runner can start', () => {
@@ -168,7 +170,7 @@ describe('TeamJudge', () => {
         by: BY,
       }),
     ).toThrow(
-      "A judge runs no tools, so take hooks, mcpServers out of the profile's claude-code native settings.",
+      'Judges can’t use tools. Remove hooks, mcpServers from the profile’s native settings for claude-code.',
     );
   });
 });

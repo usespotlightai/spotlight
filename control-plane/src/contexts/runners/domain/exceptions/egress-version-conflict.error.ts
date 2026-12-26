@@ -4,9 +4,7 @@ export class EgressVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(egressId: string) {
-    super(
-      `Egress ${egressId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Egress ${egressId} has changed. Reload and try again.`);
     this.name = 'EgressVersionConflictError';
   }
 }

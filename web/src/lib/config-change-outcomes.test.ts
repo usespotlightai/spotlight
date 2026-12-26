@@ -129,7 +129,7 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe(
-      'Difference: -5s to +4m 10s, 95% interval. 30 runs before and 10 after the change. Runs are compared by size.',
+      'Difference: -5s to +4m 10s, 95% interval. 30 runs before the change and 10 after. Runs are compared by size.',
     );
   });
 
@@ -137,7 +137,7 @@ describe('config change outcomes', () => {
     expect(
       measureNote(measure({ measure: 'sent-back-or-held-rate' }), 10),
     ).toBe(
-      'Difference: +10% to +70%, 95% interval. 30 runs before and 10 after the change. Runs are compared by size.',
+      'Difference: +10% to +70%, 95% interval. 30 runs before the change and 10 after. Runs are compared by size.',
     );
     expect(
       measureNote(
@@ -152,7 +152,7 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe(
-      'Not compared. Only 6 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged.',
+      'Not compared. Only 6 runs qualified before the change. A comparison requires 10. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged.',
     );
     expect(
       measureNote(
@@ -178,7 +178,7 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe(
-      'Not compared. Only 7 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. For cost, it must also have a known cost.',
+      'Not compared. Only 7 runs qualified before the change. A comparison requires 10. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged. Cost comparisons also require a known price.',
     );
   });
 
@@ -200,13 +200,13 @@ describe('config change outcomes', () => {
 
     expect(notComparedNote(closed)).toBeNull();
     expect(comparedWithNote(closed)).toBe(
-      'Compared with 30 runs on the config before the change. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      'Compared with 30 runs using the previous configuration. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged. Earlier runs count only if they match the size of runs after the change.',
     );
     expect(notComparedNote({ ...closed, measures: [uncompared] })).toBe(
-      'Spotlight could not compare this change. Only 8 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      'Spotlight couldn’t compare this change. Only 8 runs qualified before the change. A comparison requires 10. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged. Earlier runs count only if they match the size of runs after the change.',
     );
     expect(comparedWithNote({ ...closed, baseline: 'restored-config' })).toBe(
-      'This change brought back an earlier config. Too few runs on the config before it count, so Spotlight compared with 30 earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      'This change restored a previous configuration. Too few runs qualified on the configuration it replaced, so Spotlight used 30 earlier runs with the restored configuration as the baseline. “No clear difference” means performance is consistent with that baseline. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged. Earlier runs count only if they match the size of runs after the change.',
     );
   });
 });

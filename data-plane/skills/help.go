@@ -7,7 +7,7 @@ const docs = "spotlight-command"
 var skillsHelp = help.Command{
 	Path:    "skills",
 	Group:   true,
-	Summary: "Add Spotlight's skills to the agents on this computer.",
+	Summary: "Install Spotlight skills for agents on this computer.",
 	Usage:   []string{"spotlight skills <command> [flags]"},
 	Examples: []help.Example{
 		{Command: "spotlight skills add setup"},
@@ -17,10 +17,10 @@ var skillsHelp = help.Command{
 
 var addHelp = help.Command{
 	Path:    "skills add",
-	Summary: "Write a Spotlight skill into this repository, for Claude Code, Codex and other agents that read skills.",
+	Summary: "Add a Spotlight skill to this repository for Claude Code, Codex and other compatible agents.",
 	Usage:   []string{"spotlight skills add <name> [--url <address>]"},
 	Flags: []help.Flag{
-		{Name: "url", Value: "<address>", Usage: "The Spotlight address. Default: " + urlVar + ", else the address of your one login, else " + defaultAddress + "."},
+		{Name: "url", Value: "<address>", Usage: "Spotlight address. Defaults to " + urlVar + ", then your only signed-in account’s address, then " + defaultAddress + "."},
 	},
 	Env: []help.Flag{{Name: urlVar, Usage: "The Spotlight address, if --url is not set."}},
 	Examples: []help.Example{

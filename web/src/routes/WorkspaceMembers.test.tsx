@@ -341,7 +341,7 @@ describe('WorkspaceMembers', () => {
 
     expect(
       within(invitesList()).getByText(
-        'Platform · Invited by Sam Rivera · Stopped: its sender is no longer an admin. Check the address, then resend it.',
+        'Platform · Invited by Sam Rivera · Invitation inactive. The sender is no longer an admin. Check the address before resending.',
       ),
     ).toBeInTheDocument();
   });
@@ -396,9 +396,7 @@ describe('WorkspaceMembers', () => {
     showing('/w/acme/settings/members?show=admin');
 
     expect(
-      screen.getByText(
-        'No admins match. Please clear the filter to see everyone.',
-      ),
+      screen.getByText('No matching admins. Clear the filter to see everyone.'),
     ).toBeInTheDocument();
   });
 
@@ -496,7 +494,7 @@ describe('WorkspaceMembers', () => {
 
     expect(
       dialog.getByRole('list', {
-        name: 'Maya Chen created 2 tokens that still work',
+        name: 'Maya Chen created 2 active tokens',
       }),
     ).toBeInTheDocument();
     expect(
@@ -506,7 +504,7 @@ describe('WorkspaceMembers', () => {
     );
     expect(
       dialog.getByText(
-        /If you revoke one that your CI uses, the CI stops until you give it a new token\. You can’t undo revoking\./,
+        /Revoking a CI token stops CI until you provide a replacement\. Revocation is permanent\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -625,9 +623,7 @@ describe('WorkspaceMembers', () => {
     showing();
     const dialog = await askToSuspendMaya();
 
-    expect(
-      dialog.getByText('Sorry, the tokens couldn’t be checked.'),
-    ).toBeInTheDocument();
+    expect(dialog.getByText('Couldn’t check tokens.')).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
 
     await userEvent.click(dialog.getByRole('button', { name: 'Check again' }));
@@ -688,8 +684,8 @@ describe('WorkspaceMembers', () => {
   });
 
   it.each([
-    ['owner', 'only another owner can give you your role back.'],
-    ['admin', 'only another admin or an owner can give you your role back.'],
+    ['owner', 'Only another owner can restore your role.'],
+    ['admin', 'Only another admin or an owner can restore your role.'],
   ])('tells an %s who lowers their own role that %s', async (role, back) => {
     members.mockReturnValue([
       member({ role, assignableRoles: ['member'], mayLeave: true }),
@@ -699,7 +695,7 @@ describe('WorkspaceMembers', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(dialog).toHaveTextContent(
-      `You can no longer change the workspace’s configuration, and ${back} Tokens and OIDC trusts you created keep working, and invitations you sent stop.`,
+      `You’ll lose permission to change workspace settings. ${back} Your tokens and OIDC trusts remain active. Invitations you sent will stop working.`,
     );
     expect(changeRole).not.toHaveBeenCalled();
     await userEvent.click(
@@ -713,12 +709,15 @@ describe('WorkspaceMembers', () => {
   });
 
   it.each([
-    ['owner', 'another owner can let you back in. Tokens and OIDC trusts'],
+    [
+      'owner',
+      'Another owner can restore your access. Your tokens and OIDC trusts',
+    ],
     [
       'admin',
-      'an admin or an owner can let you back in. Tokens and OIDC trusts',
+      'An admin or owner can restore your access. Your tokens and OIDC trusts',
     ],
-    ['member', 'an admin or an owner can let you back in.Cancel'],
+    ['member', 'An admin or owner can restore your access.Cancel'],
   ])('tells a leaving %s that %s', async (role, told) => {
     members.mockReturnValue([member({ role, mayLeave: true })]);
     showing();
@@ -956,10 +955,10 @@ describe('WorkspaceMembers', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the members' }),
+      screen.getByRole('status', { name: 'Loading members' }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('status', { name: 'Loading the pending invites' }),
+      screen.queryByRole('status', { name: 'Loading pending invites' }),
     ).toBeNull();
   });
 
@@ -969,7 +968,7 @@ describe('WorkspaceMembers', () => {
     showing();
 
     expect(within(membersList()).getByRole('alert')).toHaveTextContent(
-      'Members could not be loaded.',
+      'Couldn’t load members.',
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

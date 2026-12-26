@@ -5,7 +5,7 @@ export class PersonToolPolicyVersionConflictError extends DomainError {
 
   constructor(integration: string) {
     super(
-      `Your rules for the ${integration} tools changed in another request. Please reload and try again.`,
+      `Another request updated your tool rules for ${integration}. Reload and try again.`,
     );
     this.name = 'PersonToolPolicyVersionConflictError';
   }

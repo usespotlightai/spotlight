@@ -58,7 +58,7 @@ export class ConfigPullRequestReason {
   static noSource(lineKey: string): ConfigPullRequestReason {
     return ConfigPullRequestReason.of({
       code: 'no-source',
-      message: `Line ${lineKey} has no Terraform source. Please add a source block with repository and path to spotlight_line.`,
+      message: `Line ${lineKey} has no Terraform source. Add a source block with repository and path to spotlight_line.`,
     });
   }
 }

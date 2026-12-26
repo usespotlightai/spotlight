@@ -5,7 +5,7 @@ export class ReplayCheckUnconfiguredError extends DomainError {
 
   constructor(lineKey: string) {
     super(
-      `Line ${lineKey} has no replay_check block. Please add one with max_regressions, ceiling and currency.`,
+      `Add a replay_check block to line ${lineKey} with max_regressions, ceiling and currency.`,
     );
     this.name = 'ReplayCheckUnconfiguredError';
   }

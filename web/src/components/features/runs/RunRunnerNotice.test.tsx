@@ -36,7 +36,7 @@ describe('RunRunnerNotice of a run whose usage limit holds its harness (R11-P3-9
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      /^Paused: usage limit until .+\./,
+      /^Paused until .+ due to a usage limit\./,
     );
     expect(
       screen.getByRole('button', { name: 'Retry' }),
@@ -86,7 +86,7 @@ describe('RunRunnerNotice of a run whose agent no online host has', () => {
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      /^Waiting: No online host has Codex in the image that this run uses\. Add it to that image, start a host that has it, or change the station’s agent and start the run over\./,
+      /^Queued\. No online host has Codex in the required image\. Add it to the image, start a compatible host or change the station’s agent and restart the run\./,
     );
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });

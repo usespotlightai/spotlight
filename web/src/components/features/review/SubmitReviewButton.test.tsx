@@ -201,7 +201,7 @@ describe('SubmitReviewButton', () => {
 
     expect(
       screen.getByText(
-        'When the task opens its pull request, Spotlight posts 1 comment.',
+        'Spotlight will post 1 comment when the pull request opens.',
       ),
     ).toBeInTheDocument();
   });
@@ -218,7 +218,7 @@ describe('SubmitReviewButton', () => {
 
     expect(
       screen.getByText(
-        'The task has more than one pull request. The review names no repository.',
+        'This task has multiple pull requests. The review doesn’t specify a repository.',
       ),
     ).toBeInTheDocument();
   });

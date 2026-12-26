@@ -69,9 +69,9 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^No workspace tokens\./),
+      await canvas.findByText(/^No workspace tokens yet\./),
     ).toBeVisible();
-    await expect(canvas.getByText(/^No OIDC trusts\./)).toBeVisible();
+    await expect(canvas.getByText(/^No OIDC trusts yet\./)).toBeVisible();
   },
 };
 
@@ -79,10 +79,10 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the tokens' }),
+      await canvas.findByRole('status', { name: 'Loading tokens' }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('status', { name: 'Loading the OIDC trusts' }),
+      canvas.getByRole('status', { name: 'Loading OIDC trusts' }),
     ).toBeVisible();
   },
 };
@@ -92,11 +92,9 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Tokens could not be loaded.'),
+      await canvas.findByText('Couldn’t load tokens.'),
     ).toBeVisible();
-    await expect(
-      canvas.getByText('OIDC trusts could not be loaded.'),
-    ).toBeVisible();
+    await expect(canvas.getByText('Couldn’t load OIDC trusts.')).toBeVisible();
   },
 };
 
@@ -105,7 +103,7 @@ export const ForAMember: Story = {
   args: { account: 'member' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Choose an item in the list to open it.'),
+      await canvas.findByText('Select an item to open it.'),
     ).toBeVisible();
     await expect(
       canvas.queryByRole('heading', { name: 'API access' }),

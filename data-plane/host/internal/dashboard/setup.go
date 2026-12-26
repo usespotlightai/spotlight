@@ -169,7 +169,7 @@ func (m model) setupLoaded(msg setupLoadedMsg) (tea.Model, tea.Cmd) {
 		v.note = sentence(msg.err.Error())
 		return m, nil
 	case len(msg.workspaces) == 0:
-		v.note = "Your login belongs to no workspace. Make one in Spotlight first."
+		v.note = "You haven’t joined a workspace yet. Create one in Spotlight to continue."
 		return m, nil
 	}
 	v.workspaces, v.held = msg.workspaces, msg.held

@@ -4,7 +4,7 @@ export class AlreadyOnTheTeamError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(team: string) {
-    super(`${team} already includes this person.`);
+    super(`This person already belongs to ${team}.`);
     this.name = 'AlreadyOnTheTeamError';
   }
 }

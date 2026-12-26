@@ -4,9 +4,7 @@ export class CorrectionVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'The correction changed since you loaded it. Please reload and try again.',
-    );
+    super('The correction has changed. Reload and try again.');
     this.name = 'CorrectionVersionConflictError';
   }
 }

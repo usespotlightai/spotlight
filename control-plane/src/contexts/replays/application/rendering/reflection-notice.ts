@@ -29,9 +29,9 @@ const CAUSES: Readonly<Record<OutsideConfig, string>> = {
 
 const FIXES: Readonly<Record<OutsideConfig, string>> = {
   task: 'Spotlight takes the task out of the replay set.',
-  judge: 'Please fix the claims of the judge.',
-  check: 'Please fix the check of the station.',
-  infra: 'Please fix the setup that the run needs.',
+  judge: 'Update the judge’s claims.',
+  check: 'Fix the station’s check.',
+  infra: 'Fix the run’s environment.',
 };
 
 const tasksCounted = (count: number): string =>

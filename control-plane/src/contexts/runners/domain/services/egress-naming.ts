@@ -49,7 +49,7 @@ export const validateEgress = (
   if (availability === 'no-platform-egress') {
     throw new InvalidRunnerPoolError(
       EGRESS_FIELD,
-      `names ${reference.value}. This deployment has no platform egress. Please name an egress of this workspace, or leave provision.egress out`,
+      `names ${reference.value}. This deployment has no platform egress. Name an egress of this workspace, or leave provision.egress out`,
     );
   }
 

@@ -7,9 +7,9 @@ import { type PageArgs, pageStory } from '@/stories/application';
 
 const AT = workspaceGeneralPath(SLUG);
 
-const CHANGE = 'Change the avatar of Acme';
+const CHANGE = 'Change avatar for Acme';
 
-const LOADING = 'Loading the workspace name';
+const LOADING = 'Loading workspace name';
 
 const meta = {
   title: 'Settings/Workspace/General',
@@ -78,7 +78,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The workspace could not be loaded.'),
+      await canvas.findByText('Couldn’t load the workspace.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

@@ -4,7 +4,7 @@ export class ScopesExceedCallerError extends DomainError {
   readonly kind = 'not-allowed' as const;
 
   constructor(key: string) {
-    super(`OIDC trust ${key} grants scopes your token does not have.`);
+    super(`OIDC trust ${key} grants permissions outside your token’s scopes.`);
     this.name = 'ScopesExceedCallerError';
   }
 }

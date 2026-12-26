@@ -5,7 +5,7 @@ export class ReplayCheckAttemptTakenError extends DomainError {
 
   constructor(attempt: number) {
     super(
-      `Another check of the same change started as attempt ${attempt} at the same time. Please try again.`,
+      `Another check started for this change as attempt ${attempt}. Try again.`,
     );
     this.name = 'ReplayCheckAttemptTakenError';
   }

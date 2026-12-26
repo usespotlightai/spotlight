@@ -89,7 +89,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      "The replay set has 12 tasks outside the pattern; bounding how much a candidate could lose within the line's margin of 10% needs 31, at the live config's A/A discordance of 18% (gate (b)). Please let the replay set grow, start a calibration so the bound is sized from this station, or raise catastrophe_margin in the search block of the line.",
+      "The replay set has 12 tasks outside the pattern; bounding how much a candidate could lose within the line's margin of 10% needs 31, at the live config's A/A discordance of 18% (gate (b)). Wait for more tasks, calibrate this station, or raise catastrophe_margin in the line’s search block.",
     );
   });
 
@@ -113,7 +113,7 @@ describe('stationChangeRefusalReason', () => {
         liveRuns: { runs: 1, needed: 3 },
       }),
     ).toBe(
-      'The live config of the station changed, and only 1 run of it has ended live so far. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Once they have ended, the next search calibrates the station by itself.',
+      'The station’s live configuration changed and only 1 run has finished so far. Spotlight needs 3 completed runs with this configuration to estimate replay costs before calibration. Once they have ended, the next search calibrates the station by itself.',
     );
     expect(
       calibrationStartRefusal({
@@ -122,7 +122,7 @@ describe('stationChangeRefusalReason', () => {
         needed: 3,
       }),
     ).toBe(
-      'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
+      'The station’s live configuration changed and no live runs have finished yet. Spotlight needs 3 completed runs with this configuration to estimate replay costs before calibration. Restart calibration when those runs finish.',
     );
   });
 
@@ -134,7 +134,7 @@ describe('stationChangeRefusalReason', () => {
         minSideTasks: 5,
       }),
     ).toBe(
-      'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+      'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Send back first runs that need corrections.',
     );
   });
 
@@ -149,7 +149,7 @@ describe('stationChangeRefusalReason', () => {
         minSideTasks: 5,
       }),
     ).toBe(
-      'The replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 4; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back, then start the calibration again.',
+      'The replay set has 17 tasks. Reviewers accepted 4 first runs unchanged and sent back or corrected 4. Calibration needs 10 decisions in total and at least 5 to evaluate a group. Review more first runs at this station and accept them or send them back, then start the calibration again.',
     );
   });
 
@@ -249,7 +249,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Judging isn’t priced yet. Please raise the search ceiling in the search policy of the line.',
+      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Judging isn’t priced yet. Raise the search ceiling in the line’s search policy.',
     );
   });
 
@@ -277,7 +277,7 @@ describe('stationChangeRefusalReason', () => {
     });
 
     expect(reason).toContain(
-      'needs a search ceiling of about 24.83 USD, 13.11 USD of it for judging; the ceiling is 8.00 USD. Please raise the search ceiling',
+      'needs a search ceiling of about 24.83 USD, 13.11 USD of it for judging; the ceiling is 8.00 USD. Raise the search ceiling',
     );
     // The month admits a search by its ceiling alone, as fitsMonth does: the figure is the least that admits it.
     expect(reason).toContain(
@@ -348,7 +348,7 @@ describe('stationChangeRefusalReason', () => {
         month,
       }),
     ).toContain(
-      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Judging isn’t priced yet. Please raise the search ceiling in the search policy of the line. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
+      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Judging isn’t priced yet. Raise the search ceiling in the line’s search policy. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
     );
     expect(
       stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
@@ -475,10 +475,10 @@ describe('stationChangeRefusalReason', () => {
         ],
       }),
     ).toBe(
-      'The judge of the station does not give the same verdict twice for the same run. Calibration judged 18 runs twice, and the two verdicts agreed for 13 of them (72%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “Each finding is real.” in 5 runs; “Each finding says where it is.” in 4 runs; “A fault went back to Implementation.” in 3 runs. Please make the claims of the judge more exact.',
+      'The station’s judge gave different verdicts for the same run. Calibration judged 18 runs twice, and the two verdicts agreed for 13 of them (72%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “Each finding is real.” in 5 runs; “Each finding says where it is.” in 4 runs; “A fault went back to Implementation.” in 3 runs. Make the judge’s claims more specific.',
     );
     expect(stationChangeRefusalReason('judge-unstable', NEXT_MONTH)).toBe(
-      'The judge of the station does not give the same verdict twice for the same run. Please make the claims of the judge more exact.',
+      'The station’s judge gave different verdicts for the same run. Make the judge’s claims more specific.',
     );
   });
 
@@ -488,7 +488,7 @@ describe('stationChangeRefusalReason', () => {
         warning: OFF_LIVE,
       }),
     ).toBe(
-      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge fails work people accepted (43 of 62 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed). Two replays of the same task disagreed on 20% of 25 tasks, within the 20% Spotlight allows. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, then start a calibration again.',
+      'Replay scores are unreliable at this station. Results for the live configuration differ from the original reviewers’ decisions. The judge rejected work reviewers accepted (43 of 62 replays of unchanged, accepted first runs. At least 70% must pass). Two replays of the same task disagreed on 20% of 25 tasks, within the 20% Spotlight allows. Calibration used only accepted tasks because no task had a first run sent back or corrected. The minimum per group is 5. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures, then start a calibration again.',
     );
   });
 
@@ -506,7 +506,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of first runs people accepted succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
+      'Replay scores are unreliable at this station. Results for the live configuration differ from the original reviewers’ decisions. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of first runs people accepted succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Calibration used only accepted tasks because no task had a first run sent back or corrected. The minimum per group is 5. Check that the station’s judge and check give consistent results for the same work, then start a calibration again.',
     );
   });
 
@@ -524,7 +524,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toContain(
-      'or fix what makes replays fail where live runs passed, and make two replays of the same task end alike',
+      'or fix the cause of replay failures, and check that the station’s judge and check give consistent results',
     );
   });
 
@@ -548,7 +548,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge fails work people accepted (18 of 30 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds tests that fail without it.” (failed in 17) may be stricter than the team. Two replays of the same task disagreed on 20% of 10 tasks, within the 20% Spotlight allows. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, then start a calibration again.',
+      'Replay scores are unreliable at this station. Results for the live configuration differ from the original reviewers’ decisions. The judge rejected work reviewers accepted (18 of 30 replays of unchanged, accepted first runs. At least 70% must pass) — the claim “Adds tests that fail without it.” (failed in 17) may be stricter than the team. Two replays of the same task disagreed on 20% of 10 tasks, within the 20% Spotlight allows. Calibration used only accepted tasks because no task had a first run sent back or corrected. The minimum per group is 5. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures, then start a calibration again.',
     );
   });
 
@@ -572,7 +572,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). Two replays of the same task disagreed on 10% of 30 tasks, within the 20% Spotlight allows. The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too, then start a calibration again.',
+      'Replay scores are unreliable at this station. Results for the live configuration differ from the original reviewers’ decisions. The judge approved work reviewers sent back (passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). Two replays of the same task disagreed on 10% of 30 tasks, within the 20% Spotlight allows. Calibration used only returned tasks because reviewers accepted only 3 tasks without changes on the first run. The minimum per group is 5. Add a claim so the judge catches the issues reviewers send back, then start a calibration again.',
     );
   });
 
@@ -644,14 +644,14 @@ describe('stationChangeRefusalReason', () => {
         warning,
       }),
     ).toBe(
-      'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 3; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back; once enough are, the next search calibrates the station by itself.',
+      'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the replay set has 17 tasks. Reviewers accepted 4 first runs unchanged and sent back or corrected 3. Calibration needs 10 decisions in total and at least 5 to evaluate a group. Review more first runs at this station and accept them or send them back; once enough are, the next search calibrates the station by itself.',
     );
     expect(
       stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
         warning: { ...warning, pairedTasks: 17, measured: true },
       }),
     ).toContain(
-      'accepted or sent back; then start a calibration of the station.',
+      'accept them or send them back; then start a calibration of the station.',
     );
   });
 
@@ -689,17 +689,17 @@ describe('stationChangeRefusalReason', () => {
         setTasks: { tasks: 3, outsidePattern: false },
       }),
     ).toBe(
-      'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 2 more tasks at this station. Once the set has 5, searches can start again.',
+      'The station’s replay set has 3 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 2 more tasks at this station. Once the set has 5, searches can start again.',
     );
     expect(
       stationChangeRefusalReason('set-too-small', NEXT_MONTH, {
         setTasks: { tasks: 4, outsidePattern: true },
       }),
     ).toContain(
-      'The replay set of the station has 4 tasks outside the pattern’s own to measure a change on;',
+      'The station’s replay set has 4 tasks outside the pattern’s own to measure a change on;',
     );
     expect(stationChangeRefusalReason('set-too-small', NEXT_MONTH)).toBe(
-      'The replay set of the station has too few tasks to measure a change. Spotlight needs at least 5. Please merge or accept more tasks at this station.',
+      'The station’s replay set has too few tasks to measure a change. Spotlight needs at least 5. Merge or accept more tasks at this station.',
     );
   });
 
@@ -715,7 +715,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set. Two replays of the same task disagreed on 50% of 18 tasks; Spotlight allows at most 20%. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
+      'Replaying the same tasks with the live configuration gives inconsistent results. Spotlight can’t reliably compare configurations. Two replays of the same task disagreed on 50% of 18 tasks; Spotlight allows at most 20%. Check that the station’s judge and check give consistent results for the same work.',
     );
   });
 });

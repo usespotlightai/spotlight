@@ -74,7 +74,7 @@ describe('useSignOut', () => {
 
     await act(() =>
       expect(hook.current.mutateAsync()).rejects.toThrow(
-        '1 change not sent yet. Log out again to discard it.',
+        '1 unsent change. Sign out again to discard it.',
       ),
     );
 
@@ -89,7 +89,7 @@ describe('useSignOut', () => {
 
     await act(() =>
       expect(hook.current.mutateAsync()).rejects.toThrow(
-        '1 change not sent yet. Log out again to discard it.',
+        '1 unsent change. Sign out again to discard it.',
       ),
     );
     expect(signOut).not.toHaveBeenCalled();

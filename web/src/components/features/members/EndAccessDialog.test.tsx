@@ -131,7 +131,7 @@ describe('EndAccessDialog while an answer does not come', () => {
     await asking();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Sorry, no answer came, so Maya Chen may or may not be suspended. Try again.',
+      'Couldn’t confirm whether Maya Chen was suspended. Check their status before trying again.',
     );
     expect(deleted).not.toHaveBeenCalled();
     await userEvent.click(
@@ -150,7 +150,7 @@ describe('EndAccessDialog while an answer does not come', () => {
     await asking();
 
     const message = await screen.findByRole('alert');
-    expect(message).toHaveTextContent('Sorry, the tokens couldn’t be checked.');
+    expect(message).toHaveTextContent('Couldn’t check tokens.');
     expect(message).toHaveFocus();
     expect(screen.getAllByText(/Maya Chen is suspended/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();

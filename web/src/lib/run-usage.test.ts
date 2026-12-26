@@ -97,12 +97,12 @@ describe('pricedRunsNote', () => {
         usageOf(1, LIVE),
       ),
     ).toBe(
-      'Known price: 16 of 18 candidate runs, 1 of 1 live run. Cost change needs a known price for every run.',
+      'Known prices: 16 of 18 candidate runs, 1 of 1 live run. Calculating the cost change requires a price for every run.',
     );
     expect(
       pricedRunsNote(usageOf(2, LIVE), usageOf(5, { ...LIVE, pricedRuns: 0 })),
     ).toBe(
-      'Known price: 2 of 2 candidate runs, 0 of 5 live runs. Cost change needs a known price for every run.',
+      'Known prices: 2 of 2 candidate runs, 0 of 5 live runs. Calculating the cost change requires a price for every run.',
     );
   });
 

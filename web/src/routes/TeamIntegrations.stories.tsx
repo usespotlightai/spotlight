@@ -71,7 +71,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the integrations' }),
+      await canvas.findByRole('status', { name: 'Loading integrations' }),
     ).toBeVisible();
   },
 };
@@ -81,7 +81,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Integrations could not be loaded.'),
+      await canvas.findByText('Couldn’t load integrations.'),
     ).toBeVisible();
   },
 };
@@ -111,7 +111,7 @@ export const GitHubNotInstalled: Story = {
 
 export const GitHub = opens(
   'GitHub',
-  'Agents read code and open pull requests through it.',
+  'Agents use the app to read code and open pull requests.',
 );
 
 export const Linear = opens('Linear', '@acme-bot');

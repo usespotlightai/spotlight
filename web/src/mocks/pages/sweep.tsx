@@ -10,7 +10,7 @@ import { MockApplication } from '@/stories/MockApplication';
 import { quietBrowser } from '@/test/signed-in';
 
 const EMPTY =
-  /^(No [a-z’' ]+ (yet|match)|Nobody has|Nothing (here|to show|needs attention))|could not be loaded|couldn’t be loaded|not found|no longer here/i;
+  /^(No [a-z’' ]+ (yet|match)|Nobody has|Nothing (here|to show|needs attention))|could not be loaded|couldn’t be loaded|couldn’t load|not found|no longer here/i;
 
 const workspace = `/w/${SLUG}`;
 

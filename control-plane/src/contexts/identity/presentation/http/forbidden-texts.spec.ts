@@ -34,9 +34,9 @@ describe('FORBIDDEN_TEXTS', () => {
   it('says a token can neither create a workspace nor administer one', () => {
     expect(
       registered().textOf('create-workspaces', 'workspace')?.[1],
-    ).toContain('A workspace token cannot create a workspace');
+    ).toContain('Workspace tokens can’t create workspaces');
     expect(registered().textOf('administer', 'workspace')?.[1]).toContain(
-      'A token can never administer',
+      'Tokens can’t administer',
     );
   });
 });

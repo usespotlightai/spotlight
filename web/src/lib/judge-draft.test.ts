@@ -73,6 +73,6 @@ describe('judge draft (R11-P2-93, R11-P2-97)', () => {
     });
     expect(
       draftPullRequestNote({ url: null, state: 'failed', reason: null }).text,
-    ).toBe('Spotlight could not open the pull request.');
+    ).toBe('Spotlight couldn’t open the pull request.');
   });
 });

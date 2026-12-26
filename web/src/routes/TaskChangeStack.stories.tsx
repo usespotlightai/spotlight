@@ -85,7 +85,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the change stack' }),
+      await canvas.findByRole('status', { name: 'Loading change stack' }),
     ).toBeVisible();
   },
 };
@@ -95,7 +95,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The change stack could not be loaded.'),
+      await canvas.findByText('Couldn’t load the change stack.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

@@ -4,9 +4,7 @@ export class TeamJudgeVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      "The team's judge changed since you loaded it. Please reload and try again.",
-    );
+    super("The team's judge has changed. Reload and try again.");
     this.name = 'TeamJudgeVersionConflictError';
   }
 }

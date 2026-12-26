@@ -8,38 +8,37 @@ const placed = (proposal: ListedProposal): string =>
 
 export const ChannelReplies = {
   unknownPerson:
-    'Sorry, no member of this Spotlight workspace uses the email of your account. Add that email in Spotlight under Settings › Emails, or join the workspace with it. Then try again.',
+    'Your account email doesn’t match a member of this Spotlight workspace. Add it in Settings › Emails or join the workspace with that address, then try again.',
 
   notInTeam:
-    'Sorry, you are not a member of the Spotlight team that reads these messages. Ask a team admin to add you, then try again.',
+    'Join the Spotlight team that receives these messages to continue. Ask a team admin to add you, then try again.',
 
   notTheStarter:
-    'Only the person who started this chat can talk to it. To ask your own question, mention Spotlight in a new message.',
+    'Only the person who started this chat can reply. Mention Spotlight in a new message to start your own chat.',
 
-  nothingSaid: 'Please write your question after the mention.',
+  nothingSaid: 'Add your question after the mention.',
 
   taskCompleted:
-    'This task is completed, so Spotlight cannot reopen it. To ask for more, mention Spotlight in a new message.',
+    'This task is complete and can’t be reopened. Mention Spotlight in a new message to ask a follow-up question.',
 
-  failed: 'Sorry, Spotlight could not finish this answer. Please try again.',
+  failed: 'Couldn’t finish the reply. Try again.',
 
-  alreadyMerged:
-    'This pull request is already merged, so Spotlight will not review it.',
+  alreadyMerged: 'Spotlight can’t review a merged pull request.',
 
   mixedImages:
-    'Sorry, no line of this team has all its repositories, and the lines run in different images. Ask a team admin to give the lines one image, or one line all the repositories.',
+    'No single line includes all team repositories, and the lines use different images. Ask a team admin to use the same image across lines or add all repositories to one line.',
 
   mixedWorkingCopyStores:
-    'Sorry, no line of this team has all its repositories, and the lines keep their working copies in different stores. Ask a team admin to give the lines one store, or one line all the repositories.',
+    'No single line includes all team repositories, and the lines use different working copy stores. Ask a team admin to use the same store across lines or add all repositories to one line.',
 
-  noneOpen: 'This chat has no open proposal.',
+  noneOpen: 'There are no open proposals in this chat.',
 
   unknownHarness(harness: string): string {
-    return `Sorry, this integration names the harness ${harness}, which Spotlight does not know. Ask a team admin to change it.`;
+    return `Spotlight doesn’t recognize the harness “${harness}”. Ask a team admin to update this integration.`;
   },
 
   unnamed(open: number): string {
-    return `This chat has ${open} open proposals. Name one, as in “accept 2”.`;
+    return `This chat has ${open} open proposals. Include the proposal number, for example “accept 2”.`;
   },
 
   noSuch(number: number): string {
@@ -51,7 +50,7 @@ export const ChannelReplies = {
   },
 
   created(title: string): string {
-    return `Created the task “${title}”. Its questions come in a new thread in this channel.`;
+    return `Created the task “${title}”. Follow-up questions will appear in a new thread in this channel.`;
   },
 
   answered(said: string | null, open: readonly ListedProposal[]): string {
@@ -69,8 +68,8 @@ export const ChannelReplies = {
       only ? 'Open proposal:' : 'Open proposals:',
       ...listed,
       only
-        ? 'To create the task, reply “accept”. To remove it, reply “dismiss”.'
-        : 'To create a task, reply “accept” and its number, as in “accept 1”. To remove one, reply “dismiss” and its number.',
+        ? 'Reply “accept” to create the task or “dismiss” to remove the proposal.'
+        : 'Reply with “accept” or “dismiss” and the proposal number, for example “accept 1”.',
     ].join('\n');
   },
 };

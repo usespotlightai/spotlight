@@ -138,17 +138,9 @@ describe('EditorSession', () => {
   });
 
   it.each([
-    [
-      'signed-out',
-      4401,
-      'Your session ended. Please sign in, and connect again.',
-    ],
-    ['refused', 4403, 'You do not have access to this sandbox now.'],
-    [
-      'unanswered',
-      4503,
-      'Sorry, Spotlight could not check your access. Please try again.',
-    ],
+    ['signed-out', 4401, 'Your session ended. Sign in and reconnect.'],
+    ['refused', 4403, 'You don’t have access to this sandbox.'],
+    ['unanswered', 4503, 'Couldn’t verify your access. Try again.'],
   ] as const)(
     'closes, says why and lets go of the lease when the answer is %s',
     async (refusal, code, reason) => {

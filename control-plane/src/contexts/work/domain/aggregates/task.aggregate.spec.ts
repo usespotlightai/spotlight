@@ -1408,7 +1408,7 @@ describe('Task, what it is doing', () => {
           ASKED,
           said(ADMIN),
         ),
-      ).toThrow(/only a member of the team can resolve it/);
+      ).toThrow(/Only team members can resolve this request/);
     });
   });
 
@@ -3646,7 +3646,7 @@ describe('Task, its revision', () => {
 
   it('says the task did not move when the revision named is not its own', () => {
     expect(() => added().assertRevision(TaskRevision.of(11))).toThrow(
-      'was not moved. The move was based on revision 11, and the task is at revision 0. The task has not reached that revision yet.',
+      'The request used revision 11, but the current revision is 0. This revision doesn’t exist yet.',
     );
     expect(
       () =>
@@ -3654,7 +3654,7 @@ describe('Task, its revision', () => {
           .assignRun(RUN, LINE)
           .finishHere(RUN, LINE, newNote)
           .assertRevision(TaskRevision.of(0)).revision,
-    ).toThrow('It has moved since then.');
+    ).toThrow('The task has moved since then.');
   });
 });
 

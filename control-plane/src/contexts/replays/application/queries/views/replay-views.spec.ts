@@ -35,8 +35,7 @@ const failed = (id: string) =>
   proposed(id).failed(
     ConfigPullRequestReason.of({
       code: 'repository-unreachable',
-      message:
-        'Workspace is not connected to GitHub. Please connect it to access repositories.',
+      message: 'Connect this workspace to GitHub to access repositories.',
     }),
     NOW,
   );
@@ -46,7 +45,7 @@ describe('the raise a refused start offers', () => {
     expect(ceilingRaiseView(RAISE, [failed('pr_1')])).toMatchObject({
       proposed: null,
       failed:
-        'Spotlight could not open the pull request: workspace is not connected to GitHub.',
+        'Spotlight could not open the pull request: connect this workspace to GitHub to access repositories.',
     });
   });
 

@@ -195,7 +195,7 @@ describe('Runners', () => {
     renderPage();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the hosts' }),
+      screen.getByRole('status', { name: 'Loading hosts' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Name')).toBeInTheDocument();
     expect(screen.queryByText(/No hosts yet/)).not.toBeInTheDocument();
@@ -209,7 +209,7 @@ describe('Runners', () => {
     renderPage();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Runners could not be loaded.',
+      'Couldn’t load runners.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByText(/No hosts yet/)).not.toBeInTheDocument();
@@ -508,17 +508,17 @@ describe('Runners', () => {
       nested.getByRole('link', { name: 'Drain the stuck retry queues' }),
     ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_1');
     expect(nested.getByText('Idle')).toHaveAccessibleDescription(
-      'Sandbox holds this task’s workspace for its next run.',
+      'This sandbox keeps the task’s workspace ready for the next run.',
     );
     expect(nested.getByText(/^Idle since/)).toBeInTheDocument();
     expect(nested.getAllByText('Warm sandbox for Delivery')).toHaveLength(2);
     expect(nested.getByText('Ready')).toHaveAccessibleDescription(
-      'Sandbox has Delivery’s repositories set up. It takes the first run of a task on this line.',
+      'This sandbox has Delivery’s repositories ready for a task’s first run.',
     );
     expect(nested.getByText('Warm sandbox')).toBeInTheDocument();
     expect(nested.getByText('Starting')).toBeInTheDocument();
     expect(nested.getByText('Stopping')).toHaveAccessibleDescription(
-      'Spotlight stops this sandbox. Its slot is free when it stops.',
+      'Stopping this sandbox frees up its slot once it shuts down.',
     );
     expect(
       nested.getAllByRole('listitem').map((row) => row.textContent),

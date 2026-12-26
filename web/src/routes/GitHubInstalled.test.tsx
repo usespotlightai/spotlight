@@ -84,12 +84,10 @@ describe('GitHubInstalled', () => {
 
     expect(
       screen.getByRole('heading', {
-        name: 'Sorry, the GitHub App couldn’t connect',
+        name: 'Couldn’t connect the GitHub App',
       }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Please try again in a few minutes/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Try again in a few minutes/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Back to the team/ }),

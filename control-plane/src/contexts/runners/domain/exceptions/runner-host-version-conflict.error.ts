@@ -4,9 +4,7 @@ export class RunnerHostVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(hostId: string) {
-    super(
-      `Host ${hostId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Host ${hostId} has changed. Reload and try again.`);
     this.name = 'RunnerHostVersionConflictError';
   }
 }

@@ -385,7 +385,7 @@ func TestBlocksAForwardToAHostNoSecretOfTheRunIsBoundTo(t *testing.T) {
 
 	response, body := r.forward(t, "one", "api.example.com:443", "/", standIn())
 
-	if response.StatusCode != http.StatusForbidden || !strings.Contains(body, "api.example.com is not one") {
+	if response.StatusCode != http.StatusForbidden || !strings.Contains(body, "No secret for this run is configured for api.example.com") {
 		t.Errorf("answered %s: %s", response.Status, body)
 	}
 	if r.upstream.last() != nil {
@@ -471,7 +471,7 @@ func TestAnswersTooManyRequestsAboveTheWorkspaceLimit(t *testing.T) {
 	if first.StatusCode != http.StatusOK || other.StatusCode != http.StatusOK {
 		t.Errorf("answered %s and %s", first.Status, other.Status)
 	}
-	if second.StatusCode != http.StatusTooManyRequests || !strings.Contains(body, "more than 1 requests each second") {
+	if second.StatusCode != http.StatusTooManyRequests || !strings.Contains(body, "rate limit exceeded (1 requests/s)") {
 		t.Errorf("answered %s: %s", second.Status, body)
 	}
 }
@@ -483,7 +483,7 @@ func TestLimitsOpenConnectionsForEachWorkspace(t *testing.T) {
 	if reason != "" {
 		t.Fatal(reason)
 	}
-	if _, reason := limited.take("ws_1"); !strings.Contains(reason, "more than 1 connections open") {
+	if _, reason := limited.take("ws_1"); !strings.Contains(reason, "connection limit reached (1)") {
 		t.Errorf("reason %q", reason)
 	}
 	if _, reason := limited.take("ws_2"); reason != "" {

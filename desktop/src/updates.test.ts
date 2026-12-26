@@ -42,7 +42,7 @@ describe('updateCheckOutcome', () => {
     ).toEqual({
       type: 'info',
       message: 'Spotlight 0.0.0-canary.278.1 is downloading.',
-      detail: 'Spotlight installs it when you quit.',
+      detail: 'The update will install when you quit Spotlight.',
     });
   });
 
@@ -59,7 +59,7 @@ describe('updateCheckOutcome', () => {
   it('says updates are not available when the updater does not run', async () => {
     expect(await updateCheckOutcome(updaterFinding(null), VERSION)).toEqual({
       type: 'info',
-      message: 'Updates are not available in this build.',
+      message: 'Updates aren’t available for this build.',
       detail: `Version ${VERSION}`,
     });
   });
@@ -72,7 +72,7 @@ describe('updateCheckOutcome', () => {
 
     expect(await updateCheckOutcome(failing, VERSION)).toEqual({
       type: 'warning',
-      message: 'Spotlight could not check for updates.',
+      message: 'Couldn’t check for updates.',
       detail: 'No published versions on GitHub',
     });
   });

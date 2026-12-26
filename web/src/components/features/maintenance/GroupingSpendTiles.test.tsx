@@ -42,14 +42,12 @@ describe('GroupingSpendTiles', () => {
     expect(
       screen.getByRole('heading', { name: /Grouping spend/ }),
     ).toHaveTextContent('For the team, all lines');
-    const tiles = screen.getByLabelText('Grouping spend of the team');
+    const tiles = screen.getByLabelText('Grouping spend across the team');
     expect(within(tiles).getByText('$0.03')).toBeInTheDocument();
     expect(within(tiles).getByText('$5.00')).toBeInTheDocument();
     expect(within(tiles).getByText('One cap for the team')).toBeInTheDocument();
     expect(
-      within(tiles).getByText(
-        `On every line of the team, ${formatMonth('2026-12')}`,
-      ),
+      within(tiles).getByText(`All team lines, ${formatMonth('2026-12')}`),
     ).toBeInTheDocument();
     expect(within(tiles).queryByText(/2026-12/)).not.toBeInTheDocument();
   });
@@ -60,7 +58,9 @@ describe('GroupingSpendTiles', () => {
     found.isError = true;
     render(<GroupingSpendTiles teamId="team_1" />);
 
-    expect(screen.getByText(/The grouping spend/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Couldn’t load the grouping spend/),
+    ).toBeInTheDocument();
   });
 
   it('says how many sessions had no price, in the spend tooltip', () => {
@@ -71,7 +71,7 @@ describe('GroupingSpendTiles', () => {
 
     expect(
       screen.getByText(
-        'Spotlight groups corrections with a model. All lines of the team share this spend. 2 sessions had no price in dollars. Spotlight charged a set rate for them.',
+        'Spotlight uses a model to group corrections. All lines on this team share the cost. Spotlight applied a fixed rate to 2 sessions with no USD price.',
       ),
     ).toBeInTheDocument();
   });

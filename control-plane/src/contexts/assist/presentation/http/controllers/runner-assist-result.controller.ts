@@ -105,7 +105,7 @@ export class RunnerAssistResultController {
           title: 'The assist session takes no more results',
           status: HttpStatus.CONFLICT,
           detail:
-            'The assist session accepted a result already, or it failed. Stop now.',
+            'This assist session already has a result or has failed. Stop now.',
         });
     }
   }

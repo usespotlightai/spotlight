@@ -27,40 +27,40 @@ export const SKIP_ADVICE: Readonly<
   Record<LastingSkipReason, readonly string[]>
 > = {
   'ceiling-too-low': [
-    'The search ceiling is too low to replay each task of the set for each candidate.',
-    'Please raise the search ceiling in the search policy of the line.',
+    'The search budget doesn’t cover every task for every candidate.',
+    'Raise the search ceiling in the line’s search policy.',
   ],
   'no-agent': [
-    'No runner can start the harness of the search agent.',
-    'Please set a harness for the station, or an agent in its search policy.',
+    'No runner can start the search agent’s harness.',
+    'Set a harness for the station or specify an agent in its search policy.',
   ],
   noisy: [
-    'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set.',
-    'Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
+    'Replaying the same tasks with the live configuration gives inconsistent results. Spotlight can’t reliably compare configurations.',
+    'Check that the station’s judge and check give consistent results for the same work.',
   ],
   'judge-unstable': [
-    'The judge of the station does not give the same verdict twice for the same run.',
-    'Please make the claims of the judge more exact.',
+    'The station’s judge gave different verdicts for the same run.',
+    'Make the judge’s claims more specific.',
   ],
   'replay-off-live': [
-    'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station.',
-    'Please fix what makes replays fail where live runs passed, then start a calibration again.',
+    'Replay scores are unreliable at this station. Results for the live configuration differ from the original reviewers’ decisions.',
+    'Check why replays fail when live runs passed. Fix the cause and recalibrate.',
   ],
   'replay-uncalibrated': [
     'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: too few tasks were replayed twice.',
-    `Please merge or accept more tasks at this station while its replay set has fewer than a calibration needs; once it has enough, ${START_CALIBRATION}.`,
+    `If there aren’t enough tasks to calibrate, merge or accept more tasks at this station. Once there are enough, ${START_CALIBRATION}.`,
   ],
   'control-underpowered': [
-    'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
-    'Please let the replay set grow, start a calibration so the bound is sized from this station, or raise catastrophe_margin in the search block of the line.',
+    'There aren’t enough tasks outside the pattern to estimate how much worse a candidate could perform given the variation in live configuration replays.',
+    'Wait for more tasks, calibrate this station, or raise catastrophe_margin in the line’s search block.',
   ],
   'source-drifted': [
-    "The station's file in the line's declared source does not say what the live config says, so a change Spotlight picks could not be written onto it as tested.",
-    "Please apply the line from its declared source, or point the line's source at the repository and file it is applied from.",
+    'The station’s source file doesn’t match its live configuration. Spotlight can’t apply the change as tested.',
+    'Apply the line from its declared source or update the source to match the repository and file you use.',
   ],
   'flaky-checks': [
-    'The check of the station gives a different result when it runs twice on the same change.',
-    'Please fix the check of the station.',
+    'The station’s check gave different results for the same change.',
+    'Fix the station’s check.',
   ],
 };
 
@@ -90,7 +90,7 @@ export const tooFewSides = ({
   minTasks,
   minSideTasks,
 }: SideCounts): string =>
-  `the replay set of the station has ${tasks} tasks, but too few of their first runs at the station were decided to read a calibration: people accepted ${uncorrected} as the first run left the work and sent back or corrected ${sentBack}; Spotlight reads a side once it has ${minSideTasks} tasks and needs ${minTasks} across both`;
+  `the replay set has ${tasks} tasks. Reviewers accepted ${uncorrected} first runs unchanged and sent back or corrected ${sentBack}. Calibration needs ${minTasks} decisions in total and at least ${minSideTasks} to evaluate a group`;
 
 // A station judged on the handover question reads its claims against runs people sent back, so it calibrates only once it has enough.
 export const NEEDS_SENT_BACK =
@@ -100,13 +100,13 @@ export const sentBackNeeded = (
   sentBack: number,
   minSideTasks: number,
 ): string =>
-  `Sent back: ${sentBack} of ${minSideTasks} needed. Please send back first runs the station gets wrong.`;
+  `Sent back: ${sentBack} of ${minSideTasks} needed. Send back first runs that need corrections.`;
 
 export const sentBackLackSaid = (sentBack: number, needed: number): string =>
   `Calibration needs ${needed} runs people sent back; this station has ${sentBack}.`;
 
 export const MORE_DECIDED =
-  'let more tasks be decided at this station on their first run, accepted or sent back';
+  'Review more first runs at this station and accept them or send them back';
 
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
@@ -132,7 +132,7 @@ const listed = (kind: string, claims: readonly string[]): string | null => {
 
 // The judge fails replays of work people accepted: its comparison with the accepted run fails some, and the claims it failed most may ask more than the team does; a must-hold one fails a run on its own.
 export const judgeStricterThanTeam = (warning: OffLive): string => {
-  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
+  const said = `the judge rejected work reviewers accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of unchanged, accepted first runs. At least ${percent(warning.minSuccess)} must pass)`;
   const named = (mustHold: boolean): readonly string[] =>
     warning.missedClaims
       .filter((each) => each.mustHold === mustHold)
@@ -179,7 +179,7 @@ export const sentBackScoredOf = (
 export const judgeLooserThanTeam = (warning: OffLive): string =>
   refusedOnSentBackSeen(warning)
     ? `the judge passed every sent-back task it saw (${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)})`
-    : `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+    : `the judge approved work reviewers sent back (passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
 
 const tasksCount = (count: number): string =>
   count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;
@@ -204,8 +204,8 @@ export const oneSidedReading = (
   }
 
   return sidesRead[0] === 'accepted'
-    ? `the reading decided on the accepted side alone: ${tasksCount(sentBackTasks)} had a first run people sent back or corrected, and a side needs ${minSideTasks}`
-    : `the reading decided on the sent-back side alone: people accepted ${tasksCount(uncorrectedTasks)} as their first run left the work, and a side needs ${minSideTasks}`;
+    ? `calibration used only accepted tasks because ${tasksCount(sentBackTasks)} had a first run sent back or corrected. The minimum per group is ${minSideTasks}`
+    : `calibration used only returned tasks because reviewers accepted ${tasksCount(uncorrectedTasks)} without changes on the first run. The minimum per group is ${minSideTasks}`;
 };
 
 // The figures that fell short, then the others.
@@ -219,11 +219,11 @@ export const shortfallsFirst = (
 // What fixes each figure of a calibration that fell short of the standard.
 const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
   success:
-    'loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed',
+    'adjust the judge’s claims to match what the team accepts or fix the cause of replay failures',
   'sent-back':
-    'give the judge a claim for what people send work back for, so it fails that work too',
+    'add a claim so the judge catches the issues reviewers send back',
   discordance:
-    'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work',
+    'check that the station’s judge and check give consistent results for the same work',
 };
 
 const declinedResultSaid = (result: DeclinedClaimResult): string =>
@@ -295,7 +295,7 @@ export const judgeUnstableFigures = (
 
 // A judge read under the config before waits on a calibration of the live one; one running needs nothing more.
 const UNMEASURED_JUDGE_ASKED =
-  'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.';
+  'Calibrate the station. Until calibration is complete, the judge evaluates each run twice.';
 
 export const judgeUnstableAsked = (warning: JudgeUnstable | null): string =>
   warning?.earlierConfig
@@ -357,19 +357,19 @@ const BORDERLINE_NEXT = {
 const unreachedText = (unreachedRuns = 0): string | null =>
   unreachedRuns === 0
     ? null
-    : `${unreachedRuns} of its replays never reached the agent, so the reading leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
+    : `${unreachedRuns} of its replays never reached the agent, so calibration leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
 
 // First runs a reading left out because people sent them back only for a conflict with their base, which no replay meets (R11-P3-47).
 const conflictOnlyText = (conflictOnlyRuns = 0): string | null =>
   conflictOnlyRuns === 0
     ? null
-    : `${conflictOnlyRuns === 1 ? '1 run was' : `${conflictOnlyRuns} runs were`} sent back only for a conflict with the base, which no replay meets, so the reading leaves ${conflictOnlyRuns === 1 ? 'it' : 'them'} out.`;
+    : `${conflictOnlyRuns === 1 ? '1 run was' : `${conflictOnlyRuns} runs were`} sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves ${conflictOnlyRuns === 1 ? 'it' : 'them'} out.`;
 
-// First runs a reading left out because their work came back with nothing faulting their own change, such as checks that failed (R11-P3-49).
+// First runs a reading left out because their work came back for reasons unrelated to their own change, such as checks that failed (R11-P3-49).
 const unattributedText = (unattributedRuns = 0): string | null =>
   unattributedRuns === 0
     ? null
-    : `${unattributedRuns === 1 ? '1 run came' : `${unattributedRuns} runs came`} back with nothing faulting ${unattributedRuns === 1 ? 'its' : 'their'} own change, so the reading leaves ${unattributedRuns === 1 ? 'it' : 'them'} out.`;
+    : `${unattributedRuns === 1 ? '1 run came' : `${unattributedRuns} runs came`} back for reasons unrelated to ${unattributedRuns === 1 ? 'its' : 'their'} change, so calibration leaves ${unattributedRuns === 1 ? 'it' : 'them'} out.`;
 
 // What a reading left out of its sides, one sentence each.
 export const leftOutText = (reading: {
@@ -427,5 +427,8 @@ export const offLiveFixes = (
   shortfalls: readonly CalibrationShortfall[],
 ): string =>
   CALIBRATION_SHORTFALLS.filter((each) => shortfalls.includes(each))
-    .map((each) => OFF_LIVE_FIXES[each])
+    .map((each, index) => {
+      const fix = OFF_LIVE_FIXES[each];
+      return index === 0 ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix;
+    })
     .join(', and ');

@@ -6,7 +6,7 @@ import { isoTimeOf } from '@platform/http/iso-time';
 export const redeliverySinceOf = (raw: unknown): Date => {
   if (typeof raw !== 'string') {
     throw new BadRequestException(
-      'Sorry, the body must give since as an ISO 8601 time, as in {"since": "2026-11-01T00:00:00Z"}.',
+      'Provide since as an ISO 8601 timestamp, for example {"since": "2026-11-01T00:00:00Z"}.',
     );
   }
 
@@ -28,7 +28,7 @@ export const redeliveryLimitOf = (
     raw > max
   ) {
     throw new BadRequestException(
-      `Sorry, limit must be a whole number from 1 to ${max}.`,
+      `Set limit to an integer between 1 and ${max}.`,
     );
   }
 

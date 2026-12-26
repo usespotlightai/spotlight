@@ -335,9 +335,11 @@ describe('a pull request the agent opened', () => {
   });
 
   it('says where its task stands', () => {
-    expect(pullRequestTitleOf(PULL_REQUEST)).toBe('Hand this to the line?');
+    expect(pullRequestTitleOf(PULL_REQUEST)).toBe(
+      'Send this task to the line?',
+    );
     expect(pullRequestTitleOf({ ...PULL_REQUEST, state: 'line' })).toBe(
-      'Handed to the line',
+      'Sent to line',
     );
   });
 

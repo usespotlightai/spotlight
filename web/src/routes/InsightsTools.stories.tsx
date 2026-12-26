@@ -34,9 +34,7 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(
-        /^Skills read and MCP servers called show here once/,
-      ),
+      await canvas.findByText(/^Skill usage and MCP server calls appear/),
     ).toBeVisible();
   },
 };
@@ -45,7 +43,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the tools' }),
+      await canvas.findByRole('status', { name: 'Loading tools' }),
     ).toBeVisible();
   },
 };
@@ -55,7 +53,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The tools could not be loaded.'),
+      await canvas.findByText('Couldn’t load the tools.'),
     ).toBeVisible();
   },
 };

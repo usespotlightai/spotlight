@@ -4,9 +4,7 @@ export class WorkspaceTokenAlreadyIssuedError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(readonly tokenName: string) {
-    super(
-      `A token named ${tokenName} already exists. Please choose another name.`,
-    );
+    super(`A token named ${tokenName} already exists. Choose another name.`);
     this.name = 'WorkspaceTokenAlreadyIssuedError';
   }
 }

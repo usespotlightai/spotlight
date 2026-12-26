@@ -9,7 +9,7 @@ export class ToolMayHaveTakenEffectError extends ApplicationError {
     super(
       checksAt
         ? unknownOutcomeCheck(tool, checksAt)
-        : `This run used ${tool} before and Spotlight did not learn how it ended, so it sent nothing this time. It may already have taken effect: look before you go on.`,
+        : `This run already requested ${tool}, but the outcome is unknown. Nothing was sent this time. Check whether the original call took effect before continuing.`,
     );
     this.name = 'ToolMayHaveTakenEffectError';
   }

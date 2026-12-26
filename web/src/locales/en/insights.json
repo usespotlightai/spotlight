@@ -1,10 +1,10 @@
 {
   "agentConfigComparison": {
     "noMatches": "No runs match these filters in this period.",
-    "chartEmpty": "No priced runs to chart. Show the table for outcomes alone.",
+    "chartEmpty": "No run costs available. Switch to the table to see outcomes.",
     "title": "Harness, model, effort and profile",
-    "description": "{{measure}} against cost per run. The frontier joins agent configs no other matches for less. Minimum runs per agent config: {{minRuns}}.",
-    "descriptionWithReplays": "{{measure}} against cost per run. Replayed points show replay success on past tasks. The frontier joins agent configs no other matches for less. Minimum runs per agent config: {{minRuns}}."
+    "description": "{{measure}} vs. cost per run. The frontier connects configurations that no cheaper option matches or beats. Minimum runs per configuration: {{minRuns}}.",
+    "descriptionWithReplays": "{{measure}} vs. cost per run. Replay points show success on past tasks. The frontier connects configurations that no cheaper option matches or beats. Minimum runs per configuration: {{minRuns}}."
   },
   "agentConfigFilters": {
     "clear": "Clear",
@@ -20,7 +20,7 @@
   },
   "agentConfigScatter": {
     "otherAgentConfigs": "Other agent configs",
-    "title": "{{measure}} against cost per run",
+    "title": "{{measure}} vs. cost per run",
     "measureAndReplaySuccess": "{{measure}} and replay success",
     "costPerRun": "Cost per run",
     "runs": "Runs",
@@ -45,20 +45,20 @@
     "configTitle": "What changed",
     "configNotOnRecord": "Config not on record.",
     "runsTitle": "Runs before and after",
-    "loadErrorSubject": "The change",
+    "loadErrorSubject": "Couldn’t load the change.",
     "runsLabel": "Runs before and after the change",
     "before": "Before",
     "after": "After"
   },
   "beforeAfterPanel": {
     "resize": "Resize the change",
-    "label": "Impact of the change",
+    "label": "Change impact",
     "close": "Close the change",
     "title": "Impact at {{station}}",
     "firstRun": "first run {{day}}"
   },
   "beforeAfterSkeleton": {
-    "loading": "Loading the change"
+    "loading": "Loading change"
   },
   "cacheUse": {
     "empty": "No station reported tokens in this period.",
@@ -87,12 +87,12 @@
     "title": "Replayed candidates"
   },
   "candidatesSkeleton": {
-    "loading": "Loading the candidates",
+    "loading": "Loading candidates",
     "title": "Replayed candidates",
-    "tableLoading": "Loading the replayed candidates"
+    "tableLoading": "Loading replayed candidates"
   },
   "candidatesTab": {
-    "loadErrorSubject": "The candidates"
+    "loadErrorSubject": "Couldn’t load the candidates."
   },
   "candidatesTable": {
     "label": "Replayed candidates"
@@ -110,16 +110,16 @@
     "runsAfter": "Runs after"
   },
   "changesSkeleton": {
-    "loading": "Loading the changes",
+    "loading": "Loading changes",
     "changesTitle": "Changes this period",
-    "changesLoading": "Loading the config changes",
+    "changesLoading": "Loading config changes",
     "agentConfigsTitle": "Harness, model, effort and profile",
-    "agentConfigsDescription": "{{measure}} against cost per run."
+    "agentConfigsDescription": "{{measure}} vs. cost per run."
   },
   "changesTab": {
-    "empty": "Config changes and results by harness, model and effort show here once stations run tasks.",
-    "changesLoadErrorSubject": "The changes",
-    "configsLoadErrorSubject": "The agent configs"
+    "empty": "After the first runs, compare configuration changes and results by harness, model and effort.",
+    "changesLoadErrorSubject": "Couldn’t load the changes.",
+    "configsLoadErrorSubject": "Couldn’t load the agent configs."
   },
   "chartSeries": {
     "wait": {
@@ -132,8 +132,8 @@
     "share": {
       "authored": "Made by Spotlight",
       "reviewed": "Reviewed by Spotlight",
-      "people": "People alone",
-      "bots": "Bots alone"
+      "people": "Humans only",
+      "bots": "Bots only"
     }
   },
   "chartTableSwitch": {
@@ -146,19 +146,19 @@
   },
   "configChangeOutcomeSection": {
     "title": "Outcome",
-    "loadErrorSubject": "The outcome"
+    "loadErrorSubject": "Couldn’t load the outcome."
   },
   "configChangeOutcomeSkeleton": {
-    "loading": "Loading the outcome"
+    "loading": "Loading outcome"
   },
   "configChangeOutcomeView": {
-    "empty": "No outcome on record for this change.",
-    "label": "Outcome of the change",
+    "empty": "No outcome recorded for this change.",
+    "label": "Change outcome",
     "before": "Before",
     "after": "After",
     "verdict": "Verdict",
     "collectedRuns": "Collected <runs>{{runs}}</runs>",
-    "replacedAfter": "No verdict. A newer change replaced it after <runs>{{runs}}</runs>"
+    "replacedAfter": "No verdict. A newer change replaced this one after <runs>{{runs}}</runs>"
   },
   "configMarkers": {
     "changedOn": "Config changed on {{day}}",
@@ -184,10 +184,10 @@
     "spend": "Spend",
     "cacheShare": "Cache share",
     "cacheShareDetail": "Of tokens read",
-    "loading": "Loading the cost",
+    "loading": "Loading cost",
     "flowTitle": "Where the spend goes",
     "cacheTitle": "Cache share by station",
-    "cacheLoading": "Loading the cache share"
+    "cacheLoading": "Loading cache share"
   },
   "costSlices": {
     "empty": "Nothing priced.",
@@ -203,24 +203,24 @@
     }
   },
   "costSlicesSkeleton": {
-    "loading": "Loading the spend",
+    "loading": "Loading spend",
     "harness": "Harness"
   },
   "costTab": {
-    "empty": "Cost by harness, model, station and repository shows here once stations run tasks.",
+    "empty": "After the first runs, compare costs by harness, model, station and repository.",
     "spend": "Spend",
     "runSpend": "Task runs and chats",
     "runSpendDetail": "Without change stacks, judging, replays and upkeep",
     "toolModels": "Tool models",
-    "toolModelsDetail": "Models that tools called, part of spend",
+    "toolModelsDetail": "Spending on models called by tools",
     "cacheShare": "Cache share",
     "cacheShareDetail": "Of tokens read",
     "unpricedRuns": "Runs with no price",
-    "unpricedRunsDetail": "Their harness reports no cost",
-    "loadErrorSubject": "The cost"
+    "unpricedRunsDetail": "Cost unavailable from harness",
+    "loadErrorSubject": "Couldn’t load cost data."
   },
   "cutMemories": {
-    "empty": "No run read a memory that the cap cut from its brief in this period.",
+    "empty": "No runs read memories excluded by the brief limit during this period.",
     "openInMemory": "Open in Memory",
     "title": "Cut, then read",
     "listLabel": "Memories cut, then read",
@@ -253,16 +253,16 @@
     "prsOpened": "PRs opened",
     "firstHumanReviews": "First human reviews",
     "prsMerged": "PRs merged",
-    "loading": "Loading the flow",
+    "loading": "Loading flow",
     "waitsTitle": "Where tasks wait",
     "deliveryTitle": "Past the last station"
   },
   "flowTab": {
-    "empty": "Where tasks wait shows here once they move through the stations.",
-    "loadErrorSubject": "The flow"
+    "empty": "Wait times appear as tasks move through stations.",
+    "loadErrorSubject": "Couldn’t load task flow."
   },
   "forgottenMemories": {
-    "empty": "No memory forgotten in this period.",
+    "empty": "No memories removed during this period.",
     "forgotten": "Forgotten",
     "listLabel": "Memories forgotten",
     "reason": "Reason"
@@ -273,12 +273,12 @@
   "insights": {
     "overRuns_one": "Over {{runs}} run",
     "overRuns_other": "Over {{runs}} runs",
-    "actionsPerTaskTooltip_one": "{{actions}} action in all: what people did with the tasks",
-    "actionsPerTaskTooltip_other": "{{actions}} actions in all: what people did with the tasks",
+    "actionsPerTaskTooltip_one": "{{actions}} action taken on tasks",
+    "actionsPerTaskTooltip_other": "{{actions}} actions taken on tasks",
     "overTasks_one": "Over {{tasks}} task",
     "overTasks_other": "Over {{tasks}} tasks",
-    "timedOutRuns_one": "{{timedOut}} run timed out. A timed-out run counts as a run failure.",
-    "timedOutRuns_other": "{{timedOut}} runs timed out. A timed-out run counts as a run failure.",
+    "timedOutRuns_one": "{{timedOut}} run timed out. Timeouts count as failures.",
+    "timedOutRuns_other": "{{timedOut}} runs timed out. Timeouts count as failures.",
     "pageRange": "{{first}}–{{last}} of {{total}}",
     "failedRate": "{{failedRate}} of runs",
     "tab": {
@@ -293,7 +293,7 @@
     },
     "cost": "Cost",
     "noPricedRuns": "No priced runs",
-    "mixedCurrencies": "Prices in more than one currency",
+    "mixedCurrencies": "Multiple currencies",
     "upFromZero": "Up from 0",
     "noChange": "No change",
     "noRunsBefore": "No runs before",
@@ -308,18 +308,18 @@
       "agentChats": "Agent chats"
     },
     "agentChats": "Agent chats",
-    "purposeTitle": "What the spend paid for",
-    "purposeDescription": "Everything Spotlight ran for the team: task runs at stations, Agent chats, and the runs around them, such as the change stack on each pull request, judging runs and changes, replays and searches.",
-    "paidFor": "Paid for",
+    "purposeTitle": "Spending breakdown",
+    "purposeDescription": "All team activity, including task runs, agent chats, change stacks, judging runs and changes, replays and searches.",
+    "paidFor": "Activity",
     "share": "Share",
     "runs": "Runs",
     "spend": "Spend",
-    "spendByDescription": "Task runs and Agent chats only. What the team paid for around them, such as change stacks and judging, shows under what the spend paid for.",
-    "spendTooltip": "Everything Spotlight ran for the team: task runs, Agent chats, change stacks, judging, replays and searches",
+    "spendByDescription": "Only task runs and agent chats are included. See Spending breakdown for related costs such as change stacks and judging.",
+    "spendTooltip": "All team activity, including task runs, agent chats, change stacks, judging, replays and searches",
     "prsMerged": "PRs merged",
     "mergeRate": "Merge rate",
     "costPerMergedPr": "Cost per merged PR",
-    "mergedPrCostTooltip": "All spend, change stacks and judging included, over the pull requests merged",
+    "mergedPrCostTooltip": "Total spend divided by merged pull requests, including spending on change stacks and judging",
     "taskToMerge": "Task to merge",
     "actionsPerTask": "Actions per task",
     "activePeople": "Active people",
@@ -391,52 +391,52 @@
       "parked": "Parked",
       "answered": "Answered",
       "sentBack": "Sent back",
-      "heldAsWrong": "Held as wrong",
+      "heldAsWrong": "On hold for correction",
       "accepted": "Accepted"
     },
     "failed": "Failed",
     "yes": "Yes",
     "stationSuccess": "Station success",
-    "stationSuccessTooltip": "A run succeeds when it is accepted or hands its work on, and the work does not come back through its own fault.",
+    "stationSuccessTooltip": "A run succeeds if its work is accepted or passed on without being sent back for a problem the run caused.",
     "medianRun": "Median run",
     "signal": "Signal",
     "compared": "Compared",
-    "comparedTooltip": "The dot shows this period and the ring shows the previous period. The line shows all stations. The dashed line shows where a station gets flagged.",
+    "comparedTooltip": "The dot marks the current period and the ring marks the previous one. The solid line represents all stations. The dashed line marks the threshold for flagging a station.",
     "thisPeriod": "This period",
     "periodBefore": "Period before",
     "allStations": "All stations",
     "flaggedAbove": "Flagged above",
-    "worthImprovingDescription": "Stations that do worse than in the previous period, or worse than the rest of the team.",
+    "worthImprovingDescription": "Stations performing below their previous results or the team benchmark.",
     "outputDescription": "Spend and merged pull requests per day. A diamond marks a station’s new config.",
     "cacheShare": "Cache share",
     "cacheRead": "Cache read",
     "cacheWrite": "Cache write",
     "input": "Input",
-    "cacheDescription": "Cache reads as a share of all tokens read, which are input, cache reads and cache writes. If a harness doesn’t report input or cache reads, its runs don’t count.",
-    "costFlowDescription": "Task runs and Agent chats only: their spend from model to station, or to Agent chats, then to repository. A run on several repositories splits its cost evenly.",
+    "cacheDescription": "Cache reads as a percentage of input tokens, cache reads and cache writes combined. Excludes runs whose harness doesn’t report input or cache reads.",
+    "costFlowDescription": "Costs flow from model to station or agent chat, then to repository. Runs across multiple repositories split costs evenly. Includes only task runs and agent chats.",
     "actions": "Actions",
-    "actionsTooltip": "Moves, answers, approvals, dismissals, sends-back, and holds that end with the reason The line got it wrong",
+    "actionsTooltip": "Task moves, replies, approvals, dismissals, tasks sent back and holds resolved with “The line got it wrong”",
     "tasksOpened": "Tasks opened",
     "chats": "Chats",
     "lastActive": "Last active",
-    "adoptionTooltip": "People who acted in this period. The last 7 and 30 days count the same way, whatever the period.",
-    "tracesTruncated": "Only the newest runs show. Narrow the list or pick a shorter period to see the rest.",
-    "waitsDescription": "Median time that tasks spend queued, running and in the inbox at each station. Stations show in the order they first ran.",
+    "adoptionTooltip": "People who took action during this period. The 7-day and 30-day counts use fixed windows regardless of the selected period.",
+    "tracesTruncated": "Showing the most recent runs. Filter the list or select a shorter period to see more.",
+    "waitsDescription": "Median time tasks spend in the queue, in progress and in the inbox at each station. Stations are ordered by first run.",
     "deliveryScope": "Spotlight’s PRs",
-    "deliveryTooltip": "Spotlight’s pull requests: time from when a task opens to its pull request, first human review and merge. Each pull request of a task counts on its own. Times are medians; the slowest 10% shows on hover.",
-    "byStationDescription": "The counts are the same as on each station’s page. The columns show runs per day, with failed runs in red. The number beside them is the change in runs since the previous period. A run is accepted where its task finishes, so a station before the end of its line shows – for Accepted until a person accepts one of its runs. Merged counts its tasks whose pull requests merged later.",
+    "deliveryTooltip": "Median time from task creation to opening a pull request, first human review and merge. Each Spotlight pull request counts separately. Hover to see the slowest 10%.",
+    "byStationDescription": "Counts match each station’s page. Bars show daily runs, with failures in red. The number beside them shows the change from the previous period. Accepted credits the station where the task finishes. Earlier stations show – until someone accepts a run there. Merged counts tasks whose pull requests later merged.",
     "spendBy": "Spend by",
     "notCounted": {
-      "refused_one": "Not counted: {{runs}} run refused before it started.",
-      "refused_other": "Not counted: {{runs}} runs refused before they started.",
-      "setup_one": "Not counted: {{runs}} run failed in setup.",
-      "setup_other": "Not counted: {{runs}} runs failed in setup.",
-      "infrastructure_one": "Not counted: {{runs}} run lost to an infrastructure problem.",
-      "infrastructure_other": "Not counted: {{runs}} runs lost to an infrastructure problem.",
-      "cancelled_one": "Not counted: {{runs}} run cancelled.",
-      "cancelled_other": "Not counted: {{runs}} runs cancelled.",
-      "severalCauses_one": "Not counted: {{runs}} run that stopped for reasons outside their station ({{why}}).",
-      "severalCauses_other": "Not counted: {{runs}} runs that stopped for reasons outside their station ({{why}})."
+      "refused_one": "Excluded {{runs}} run rejected before starting.",
+      "refused_other": "Excluded {{runs}} runs rejected before starting.",
+      "setup_one": "Excluded {{runs}} run that failed during setup.",
+      "setup_other": "Excluded {{runs}} runs that failed during setup.",
+      "infrastructure_one": "Excluded {{runs}} run due to an infrastructure issue.",
+      "infrastructure_other": "Excluded {{runs}} runs due to infrastructure issues.",
+      "cancelled_one": "Excluded {{runs}} canceled run.",
+      "cancelled_other": "Excluded {{runs}} canceled runs.",
+      "severalCauses_one": "Excluded {{runs}} run that stopped for reasons outside the station ({{why}}).",
+      "severalCauses_other": "Excluded {{runs}} runs that stopped for reasons outside the station ({{why}})."
     },
     "leftOut": {
       "refused_one": "{{runs}} refused before it started",
@@ -445,8 +445,8 @@
       "setup_other": "{{runs}} failed in setup",
       "infrastructure_one": "{{runs}} lost to an infrastructure problem",
       "infrastructure_other": "{{runs}} lost to an infrastructure problem",
-      "cancelled_one": "{{runs}} cancelled",
-      "cancelled_other": "{{runs}} cancelled"
+      "cancelled_one": "{{runs}} canceled",
+      "cancelled_other": "{{runs}} canceled"
     },
     "runCount_one": "{{runs}} run",
     "runCount_other": "{{runs}} runs",
@@ -468,20 +468,20 @@
     "stationAttentionDescription": "Signals that have declined over the {{period}} or fall below team benchmarks."
   },
   "insightsCandidates": {
-    "gainOverLiveTooltip": "Success points over the live config on the same tasks, from −{{points}} to +{{points}}. The middle line is live. The dot is the gain, the line its likely range, and the dashed line the minimum real gain.",
+    "gainOverLiveTooltip": "Success rate difference on the same tasks, from −{{points}} to +{{points}} points. The center line marks the live configuration. The dot shows the estimated gain, the line shows its likely range and the dashed line marks the minimum meaningful gain.",
     "unpriced": "Unpriced",
-    "liveReplayed": "Live config, replayed",
+    "liveReplayed": "Live configuration replay",
     "live": "Live",
     "search": "Search",
     "noTasksReplayed": "No tasks replayed yet",
     "replaysTruncated": "Only the latest replays in this period are counted.",
     "replaying": "Replaying",
-    "costBasis": "Cost is over all its scored runs. The live config is priced in another currency.",
+    "costBasis": "Cost includes all scored runs. The live configuration uses a different currency.",
     "source": "Source",
-    "searchDescription": "A search agent proposed it and Spotlight replayed it",
-    "liveDescription": "The station’s current config, replayed to compare",
+    "searchDescription": "Proposed by a search agent and replayed by Spotlight",
+    "liveDescription": "Live station configuration replayed for comparison",
     "bestValue": "Best for the cost",
-    "bestValueDescription": "The indigo dot marks a config that no other from the same search, or the live config, matches for less. It can still do worse than live. Gain over live says how it compares.",
+    "bestValueDescription": "An indigo dot means no cheaper candidate in this search or live configuration matches this result. The candidate may still perform worse than the live configuration. See Gain over live for the difference.",
     "config": "Config",
     "whatChanged": "What changed",
     "candidate": "Candidate",
@@ -492,15 +492,15 @@
     "runs": "Runs",
     "runsScored": "Runs scored",
     "replaySuccess": "Replay success",
-    "description": "Each candidate config replayed on past tasks, compared with the live config on the same runs. The candidate’s own checks and judge decide success. Replays don’t change the station’s config.",
-    "liveInSearch": "Live config, replayed (the search’s tasks)",
-    "liveInSearchOn": "Live config, replayed (tasks of the search on {{startedAt}})",
+    "description": "Each candidate replays the same past tasks as the live configuration. Its own checks and judge determine success. Replays leave the station configuration unchanged.",
+    "liveInSearch": "Live configuration replay (search tasks)",
+    "liveInSearchOn": "Live configuration replay (search started {{startedAt}})",
     "tasksReplayed_one": "{{tasks}} task replayed",
     "tasksReplayed_other": "{{tasks}} tasks replayed",
     "tasksReplayedInRuns_one": "{{tasks}} task replayed, {{runs}}",
     "tasksReplayedInRuns_other": "{{tasks}} tasks replayed, {{runs}}",
-    "replayedPointsHint_one": "Replayed points show replay success on up to {{runs}} run of past tasks, not live outcomes. Each candidate’s own checks and judge decide whether it succeeded. The task-size filter doesn’t apply.",
-    "replayedPointsHint_other": "Replayed points show replay success on up to {{runs}} runs of past tasks, not live outcomes. Each candidate’s own checks and judge decide whether it succeeded. The task-size filter doesn’t apply."
+    "replayedPointsHint_one": "Replay points show results from up to {{runs}} past run. Each candidate’s checks and judge determine success. The task size filter doesn’t apply to replays.",
+    "replayedPointsHint_other": "Replay points show results from up to {{runs}} past runs. Each candidate’s checks and judge determine success. The task size filter doesn’t apply to replays."
   },
   "insightsChanges": {
     "outcome": {
@@ -525,7 +525,7 @@
     "whatChanged": "What changed",
     "runsBefore": "Runs before",
     "runsAfter": "Runs after",
-    "description": "Every station config change, latest first. Open one to compare runs before and after.",
+    "description": "Station configuration changes, newest first. Select a change to compare runs before and after it.",
     "judgeSide": {
       "accepted": "Accepted succeed",
       "sentBack": "Sent back the judge passes",
@@ -552,29 +552,29 @@
     "read": "Read",
     "recalled": "Recalled",
     "delivered": "Delivered",
-    "forgottenDescription": "Memories that a merged pull request deleted in this period. Changed memories don’t count.",
+    "forgottenDescription": "Memories deleted by pull requests merged during this period. Edits don’t count.",
     "runs": "Runs",
-    "comparisonTitle": "Runs that used memories and other runs",
-    "comparisonDescription": "Runs that got a memory in their brief, read one or were given one, against the other runs in this period. A difference shows a link, not a cause.",
+    "comparisonTitle": "Runs with and without memories",
+    "comparisonDescription": "Compare runs that received or read a memory with other runs in this period. Differences alone can’t establish causation.",
     "reason": "Reason",
     "forgotten": "Forgotten",
     "measure": "Measure",
     "without": "Without",
     "with": "With",
     "change": "Change",
-    "briefedDetail_one": "In the briefs of {{runs}} run",
-    "briefedDetail_other": "In the briefs of {{runs}} runs",
+    "briefedDetail_one": "Included in the brief for {{runs}} run",
+    "briefedDetail_other": "Included in the briefs for {{runs}} runs",
     "readDetail_one": "From the memory folder in {{runs}} run",
     "readDetail_other": "From the memory folder in {{runs}} runs",
     "recalledDetail_one": "With spotlight recall in {{runs}} run",
     "recalledDetail_other": "With spotlight recall in {{runs}} runs",
-    "deliveredDetail_one": "At a path they are about in {{runs}} run",
-    "deliveredDetail_other": "At a path they are about in {{runs}} runs",
-    "cutDescription_one": "Memories the cap left out of a brief that the run then read, recalled or was given. This happened in {{runs}} run. A memory here may need a better rank.",
-    "cutDescription_other": "Memories the cap left out of a brief that the run then read, recalled or was given. This happened in {{runs}} runs. A memory here may need a better rank."
+    "deliveredDetail_one": "Matched a relevant file path in {{runs}} run",
+    "deliveredDetail_other": "Matched a relevant file path in {{runs}} runs",
+    "cutDescription_one": "In {{runs}} run, agents accessed memories omitted from the brief due to the size limit. Consider ranking these memories higher.",
+    "cutDescription_other": "In {{runs}} runs, agents accessed memories omitted from the brief due to the size limit. Consider ranking these memories higher."
   },
   "insightsNotSaved": {
-    "description": "These numbers load when the connection is back.",
+    "description": "Metrics will load when you reconnect.",
     "title": "Not saved in this browser"
   },
   "insightsPager": {
@@ -582,15 +582,15 @@
     "nextPage": "Next page"
   },
   "insightsPullRequests": {
-    "timeToMergeDescription": "Time from when a pull request opens to its merge, at the chosen percentile. {{spotlightComparedWithPeople}}",
+    "timeToMergeDescription": "Time from opening a pull request to merge at the selected percentile. {{spotlightComparedWithPeople}}",
     "mergeByTypeDescription": "Time to merge for each pull request type. {{spotlightComparedWithPeople}} {{pullRequestTypeSource}}",
     "typesDescription": "Merged pull requests by type, with Spotlight’s run cost for each type. {{spotlightComparedWithPeople}} {{pullRequestTypeSource}}",
-    "reviewDepthDescription": "Review rounds per merged pull request. {{spotlightComparedWithPeople}} A person’s approval or change request is a round. Comments after the last round add one more round. Dismissed reviews don’t count.",
+    "reviewDepthDescription": "Review rounds per merged pull request. {{spotlightComparedWithPeople}} Each human approval or request for changes counts as a round. Later comments add one final round. Dismissed reviews don’t count.",
     "author": {
       "spotlight": "Spotlight",
       "reviewed": "Others, with a Spotlight review task",
-      "people": "People alone",
-      "bots": "Bots alone"
+      "people": "Humans only",
+      "bots": "Bots only"
     },
     "type": {
       "feature": "Feature",
@@ -623,12 +623,12 @@
     },
     "yes": "Yes",
     "whereSpotlightMerged": "Where Spotlight merged",
-    "comparisonBasis": "Compares Spotlight’s pull requests with pull requests by people alone, in repositories where Spotlight merged.",
-    "typeSource": "The type comes from the change stack. Without one, it comes from the title and branch.",
-    "weekByWeekDescription": "Merged pull requests each week, by who made them: Spotlight, others with a Spotlight review task, people alone, bots alone.",
+    "comparisonBasis": "Compares Spotlight and human-only pull requests in repositories where Spotlight merged a pull request.",
+    "typeSource": "The change stack determines the type. If unavailable, Spotlight uses the title and branch.",
+    "weekByWeekDescription": "Weekly merges by source. Categories include Spotlight, other authors with a Spotlight review task, humans only and bots only.",
     "byRepositoryDescription": "Share of each repository’s weekly merges that Spotlight made or reviewed.",
-    "listDescription": "Pull requests in the team’s repositories: opened or closed this period, or still open. Latest first.",
-    "againstPeopleDescription": "People’s exclude bots’ and any with a Spotlight review task. Times are medians, with the p90 under the info icon; rounds and comments per pull request.",
+    "listDescription": "Team pull requests opened or closed during this period or still open, newest first.",
+    "againstPeopleDescription": "Human-only pull requests exclude bots and Spotlight review tasks. Times are medians. Select the info icon for the 90th percentile. Rounds and comments are per pull request.",
     "repositoryCount_one": "{{count}} repository",
     "repositoryCount_other": "{{count}} repositories"
   },
@@ -655,13 +655,13 @@
       "inReview": "In review",
       "awaitingMerge": "Awaiting merge"
     },
-    "pipelineDescription": "Time that Spotlight’s merged pull requests spend in each stage, from task opened to merge, at the chosen percentile. Stages: each station the task ran at, awaiting review, in review, awaiting merge. Awaiting review ends at the first review by someone other than the author, or at any approval. Bots’ reviews count. Pick a type to see its own times.",
-    "spotlightAndPeople": "Spotlight’s and people’s PRs",
-    "reviewDepthDescription": "Merged pull requests per week by review rounds: Spotlight’s, and people’s alone in repositories where Spotlight merged. The line shows the total merged. If the lighter colours grow while the line rises, review is thinning.",
-    "firstReviewDescription": "Time from when a pull request in the team’s repositories opens to its first human review, at the chosen percentile. Bots’ pull requests don’t count.",
-    "reviewBotsDescription": "Bots that reviewed pull requests in the team’s repositories. Spotlight’s review tasks count. Resolved: share of their comments resolved before merge.",
-    "awaitingReviewDescription": "Open pull requests in the team’s repositories with no human review yet, at each day’s end. Bots’ pull requests don’t count.",
-    "humanReviewsDescription": "Human reviews on pull requests in the team’s repositories, per day. Bots’ pull requests don’t count.",
+    "pipelineDescription": "Time per stage for merged Spotlight pull requests at the selected percentile. Stages include each station, waiting for review, review and waiting for merge. The review wait ends at the first non-author review or any approval, including bot reviews. Filter by type to compare times.",
+    "spotlightAndPeople": "Spotlight and human-only PRs",
+    "reviewDepthDescription": "Weekly merges by review rounds for Spotlight and human-only pull requests in repositories where Spotlight merged work. The line shows total merges. If lighter segments grow as the line rises, reviews are getting shorter.",
+    "firstReviewDescription": "Time to first human review at the selected percentile for team pull requests. Excludes pull requests opened by bots.",
+    "reviewBotsDescription": "Bots that reviewed team pull requests, including Spotlight review tasks. Resolved shows the share of their comments resolved before merge.",
+    "awaitingReviewDescription": "Open team pull requests awaiting their first human review at the end of each day. Excludes pull requests opened by bots.",
+    "humanReviewsDescription": "Daily human reviews of team pull requests. Excludes pull requests opened by bots.",
     "sevenDayRolling": "7-day rolling",
     "part": {
       "queued": "queued",
@@ -704,32 +704,32 @@
     },
     "skill": "Skill",
     "runs": "Runs",
-    "runsTooltip": "Runs that ended in the period, the team’s or the station’s",
-    "runsGiven": "Runs given",
-    "runsGivenTooltip": "Runs whose station config gave the skill",
+    "runsTooltip": "Team or station runs that ended during this period",
+    "runsGiven": "Runs with skill enabled",
+    "runsGivenTooltip": "Runs where the station configuration included this skill",
     "runsRead": "Runs read",
-    "runsReadTooltip": "Runs that read the skill: a tool call touched its folder or named it",
+    "runsReadTooltip": "Runs where a tool accessed the skill’s folder or referenced the skill by name",
     "shareRead": "Share read",
-    "notGivenTooltip": "Runs read the skill though their station config didn’t give it.",
+    "notGivenTooltip": "Some runs read this skill even though it wasn’t in the station configuration.",
     "unusedTitle": "Not read in this period",
     "server": "Server",
     "callsPerRun": "Calls per run",
     "medianCall": "Median call",
-    "medianCallTooltip": "Half of the calls took less time",
+    "medianCallTooltip": "Median call duration",
     "slowestCalls": "Slowest 5%",
     "errorRate": "Error rate",
     "errorRateTooltip": "The share of calls that failed. Unfinished calls count as failed.",
     "failingRuns": "Failing runs",
-    "failingRunsTooltip": "Failed runs whose last call to the server failed, as a share of its runs",
+    "failingRunsTooltip": "Share of server runs that failed and ended with a failed call to this server",
     "dismissed": "Dismissed",
-    "dismissedTooltip": "Runs where a person dismissed one of its tool approvals, as a share of its runs. Open a server to see the tools.",
+    "dismissedTooltip": "Share of runs where someone dismissed a tool approval for this server. Select a server to see its tools.",
     "otherTools": "Other tools",
-    "skillsTooltip": "Each skill the team’s runs read, with the stations that gave or read it. Open a skill to see its stations.",
-    "unusedSkillsTooltip": "Team skills that no run read in this period.",
-    "serversTooltip": "Each MCP server the team’s runs called. Dismissed calls don’t count as calls.",
-    "trendRule_one": "Rising or falling: the share of runs that read the skill moved by {{shiftPoints}}+ points. Compares the last {{count}} week with the weeks before. Minimum runs on each side: {{minRuns}}",
-    "trendRule_other": "Rising or falling: the share of runs that read the skill moved by {{shiftPoints}}+ points. Compares the last {{count}} weeks with the weeks before. Minimum runs on each side: {{minRuns}}",
-    "shareReadTooltip": "The share of runs that read the skill. The figure covers the whole period. The bars show each week on one scale, from 0 to {{max}}%. A hollow bar is a week the period only partly covers.",
+    "skillsTooltip": "Skills used by the team’s runs. Select a skill to see which stations provided or accessed it.",
+    "unusedSkillsTooltip": "Team skills unused during this period.",
+    "serversTooltip": "MCP servers called during team runs. Dismissed calls are excluded.",
+    "trendRule_one": "A rising or falling trend means usage changed by at least {{shiftPoints}} percentage points over the last {{count}} week compared with earlier weeks. Each period needs at least {{minRuns}} runs.",
+    "trendRule_other": "A rising or falling trend means usage changed by at least {{shiftPoints}} percentage points over the last {{count}} weeks compared with earlier weeks. Each period needs at least {{minRuns}} runs.",
+    "shareReadTooltip": "Percentage of runs that read this skill during the selected period. Weekly bars use the same scale from 0 to {{max}}%. Hollow bars indicate partial weeks.",
     "slowestCallsTooltip": "95 of 100 calls were faster"
   },
   "judgeChangeRow": {
@@ -741,7 +741,7 @@
   },
   "mcpServersTable": {
     "dismissed": "Dismissed",
-    "label": "How each MCP server behaved",
+    "label": "MCP server performance",
     "runs": "Runs",
     "callsPerRun": "Calls per run",
     "medianCall": "Median call",
@@ -750,11 +750,11 @@
     "failingRuns": "Failing runs",
     "shareOfRuns_one": "{{part}} of {{runs}} run",
     "shareOfRuns_other": "{{part}} of {{runs}} runs",
-    "callsFailed_one": "{{failed}} of {{calls}} calls failed",
+    "callsFailed_one": "{{failed}} of {{calls}} call failed",
     "callsFailed_other": "{{failed}} of {{calls}} calls failed"
   },
   "memoryComparison": {
-    "label": "Runs without memories compared with runs with them",
+    "label": "Runs without memories vs. runs with memories",
     "without": "Without",
     "with": "With",
     "change": "Change"
@@ -764,33 +764,33 @@
     "briefed": "Briefed",
     "recalled": "Recalled",
     "solvedWithMemories": "Solved with memories",
-    "loading": "Loading the memory",
+    "loading": "Loading memory",
     "memoryUse": "Memory use",
-    "comparisonLoading": "Loading runs with memories and without",
+    "comparisonLoading": "Loading memory usage comparison",
     "forgotten": "Forgotten",
-    "forgottenLoading": "Loading the memories forgotten"
+    "forgottenLoading": "Loading forgotten memories"
   },
   "memoryTab": {
-    "loadErrorSubject": "The memory",
+    "loadErrorSubject": "Couldn’t load memory usage.",
     "memoryUse": "Memory use"
   },
   "noCandidates": {
-    "description": "Spotlight replays the candidates of each automatic search here.",
+    "description": "Replay results for candidates from automatic searches appear here.",
     "title": "No candidates replayed in this period",
     "openLine": "Open the line",
     "openTeamLines": "Open the team’s lines"
   },
   "noMcpServers": {
-    "description": "MCP server calls show here once a run uses one in this period.",
+    "description": "No MCP server calls in this period.",
     "title": "No MCP servers called"
   },
   "noMemories": {
-    "description": "Memory use and run outcomes show here once the team has memories.",
+    "description": "Add team memories to compare memory usage and run outcomes.",
     "openTeamMemory": "Open the team’s memory",
     "title": "No memories yet"
   },
   "noPullRequests": {
-    "description": "Pull requests by Spotlight, people and bots show here. Please install the GitHub App on the team’s repositories.",
+    "description": "Install the GitHub App on your team’s repositories to see pull requests by Spotlight, people and bots.",
     "connectRepository": "Connect a repository",
     "title": "No pull requests in this period"
   },
@@ -802,7 +802,7 @@
     "title": "No runs in this period"
   },
   "noToolsUsed": {
-    "description": "Skill reads and MCP server calls show here once a station enables skills or MCP servers for its runs.",
+    "description": "Enable skills or MCP servers at a station to track usage.",
     "openTeamSkills": "See the team’s skills",
     "title": "No skills or MCP servers used in this period"
   },
@@ -835,15 +835,15 @@
     "taskToMerge": "Task to merge",
     "actionsPerTask": "Actions per task",
     "activePeople": "Active people",
-    "loading": "Loading the overview",
+    "loading": "Loading overview",
     "headlineNumbers": "Headline numbers",
     "outputAgainstCost": "Output against cost",
     "stationsWorthImproving": "Stations worth improving",
-    "stationsLoading": "Loading the stations worth improving"
+    "stationsLoading": "Loading stations worth improving"
   },
   "overviewTab": {
-    "emptyDescription": "Cost and delivery show here once stations run tasks.",
-    "loadErrorSubject": "The overview",
+    "emptyDescription": "Cost and delivery metrics appear after the first task runs.",
+    "loadErrorSubject": "Couldn’t load the overview.",
     "headlineNumbers": "Headline numbers"
   },
   "peopleSkeleton": {
@@ -851,42 +851,42 @@
     "timeToAnswer": "Time to answer",
     "sentBackRate": "Sent-back rate",
     "dismissed": "Dismissed",
-    "loading": "Loading the people",
-    "loadTitle": "What the work asks of people",
-    "humanLoad": "Human load",
-    "adoptionTitle": "Who is using Spotlight",
-    "adoptionLoading": "Loading what each person did"
+    "loading": "Loading people",
+    "loadTitle": "Team workload",
+    "humanLoad": "Workload",
+    "adoptionTitle": "Active users",
+    "adoptionLoading": "Loading individual activity"
   },
   "peopleTab": {
-    "emptyDescription": "Load on people shows here once they open tasks, answer the inbox or chat with the agent.",
+    "emptyDescription": "Team workload appears when someone creates a task, replies in the inbox or chats with an agent.",
     "overTasks_one": "Over {{tasks}} task",
     "overTasks_other": "Over {{tasks}} tasks",
-    "conversationsTooltip_one": "{{asks}} conversation in all: each time a station put a task to a person",
-    "conversationsTooltip_other": "{{asks}} conversations in all: each time a station put a task to a person",
+    "conversationsTooltip_one": "{{asks}} conversation started by a station with a team member",
+    "conversationsTooltip_other": "{{asks}} conversations started by stations with team members",
     "changeFromPreviousPeriod": "Against the period before",
     "unknown": "Not known",
     "last7Days": "Last 7 days",
     "last30Days": "Last 30 days",
     "weeklyOfMonthly": "Weekly of monthly",
     "newThisPeriod": "New this period",
-    "loadErrorSubject": "The people",
-    "loadTitle": "What the work asks of people",
-    "humanLoad": "Human load",
+    "loadErrorSubject": "Couldn’t load team activity.",
+    "loadTitle": "Team workload",
+    "humanLoad": "Workload",
     "conversationsPerTask": "Conversations per task",
     "timeToAnswer": "Time to answer",
     "sentBackRate": "Sent-back rate",
     "dismissed": "Dismissed",
-    "dismissedTooltip": "Tool approvals and permissions that people dismissed",
-    "adoptionTitle": "Who is using Spotlight",
+    "dismissedTooltip": "Tool approvals and permission requests dismissed by users",
+    "adoptionTitle": "Active users",
     "slowestAnswers": "Slowest 10%: {{duration}}",
     "activeCount": "{{active}} active",
     "unanswered": "{{unanswered}} unanswered",
-    "sentBackRuns_one": "{{sentBack}} runs",
+    "sentBackRuns_one": "{{sentBack}} run",
     "sentBackRuns_other": "{{sentBack}} runs"
   },
   "peopleTable": {
     "new": "New",
-    "label": "What each person did",
+    "label": "Individual activity",
     "formerMember": "A former member",
     "actions": "Actions",
     "tasksOpened": "Tasks opened",
@@ -903,14 +903,14 @@
     "pause": "Pause",
     "play": "Play",
     "slowestStage": "The slowest stage is {{stage}}.",
-    "spotlightMerged_one": "{{merged}} Spotlight PRs merged",
+    "spotlightMerged_one": "{{merged}} Spotlight PR merged",
     "spotlightMerged_other": "{{merged}} Spotlight PRs merged",
-    "spotlightMergedOfType_one": "{{merged}} Spotlight {{type}} PRs merged",
+    "spotlightMergedOfType_one": "{{merged}} Spotlight {{type}} PR merged",
     "spotlightMergedOfType_other": "{{merged}} Spotlight {{type}} PRs merged",
-    "stageTimes_one": "{{merged}} merged pull requests by Spotlight at {{percentile}}: {{stages}}.",
-    "stageTimes_other": "{{merged}} merged pull requests by Spotlight at {{percentile}}: {{stages}}.",
-    "stageTimesOfType_one": "{{merged}} merged {{type}} pull requests by Spotlight at {{percentile}}: {{stages}}.",
-    "stageTimesOfType_other": "{{merged}} merged {{type}} pull requests by Spotlight at {{percentile}}: {{stages}}."
+    "stageTimes_one": "{{merged}} merged Spotlight pull request at {{percentile}}: {{stages}}.",
+    "stageTimes_other": "{{merged}} merged Spotlight pull requests at {{percentile}}: {{stages}}.",
+    "stageTimesOfType_one": "{{merged}} merged Spotlight {{type}} pull request at {{percentile}}: {{stages}}.",
+    "stageTimesOfType_other": "{{merged}} merged Spotlight {{type}} pull requests at {{percentile}}: {{stages}}."
   },
   "pipelineFlowChart": {
     "codingByStation": "Coding, by station",
@@ -919,7 +919,7 @@
   "pipelineFlowLegend": {
     "flowsFreely": "flows freely",
     "bottleneck": "bottleneck",
-    "bottleneckTooltip": "Colour: time in the stage compared with the slowest stage. Where pull requests wait, the dots crowd and the band narrows.",
+    "bottleneckTooltip": "Color shows time relative to the slowest stage. Clusters of dots and narrower bands indicate where pull requests wait.",
     "bottleneckHelp": "How the bottleneck is measured",
     "pullRequestType": "Pull request type"
   },
@@ -950,12 +950,12 @@
     "everyType": "Every type",
     "state": "State",
     "everyState": "Every state",
-    "removeFilter": "Stop narrowing by {{filter}}"
+    "removeFilter": "Remove {{filter}} filter"
   },
   "pullRequestList": {
-    "clearFilters": "Show every pull request",
+    "clearFilters": "Show all pull requests",
     "title": "All pull requests",
-    "loadErrorSubject": "The pull requests",
+    "loadErrorSubject": "Couldn’t load the pull requests.",
     "noMatches": "No pull requests match.",
     "empty": "No pull requests in this period.",
     "pagerLabel": "Pages of pull requests",
@@ -974,15 +974,15 @@
     "comments": "Comments",
     "size": "Size",
     "cost": "Cost",
-    "loading": "Loading the pull request list"
+    "loading": "Loading pull request list"
   },
   "pullRequestTypes": {
-    "title": "What Spotlight ships"
+    "title": "Spotlight delivery"
   },
   "pullRequestTypesChart": {
     "label": "Merged pull requests by type",
     "bySpotlight": "By Spotlight",
-    "byPeopleAlone": "By people alone",
+    "byPeopleAlone": "By humans only",
     "spotlightSpent": "Spotlight spent"
   },
   "pullRequestTypesTable": {
@@ -999,27 +999,27 @@
     "reviewedBySpotlight": "Reviewed by Spotlight",
     "reviewedDetail": "Others’ pull requests with a Spotlight review task",
     "spotlightShare": "Spotlight’s share",
-    "spotlightShareDetail": "Share of all merged pull requests that Spotlight made or reviewed. Bots’ pull requests count.",
+    "spotlightShareDetail": "Share of merged pull requests created or reviewed by Spotlight, including pull requests from bots.",
     "spotlight": "Spotlight",
     "people": "People",
-    "loading": "Loading the pull requests",
+    "loading": "Loading pull requests",
     "mergedPullRequests": "Merged pull requests",
     "weekByWeek": "Week by week",
     "byRepository": "By repository",
-    "byRepositoryLoading": "Loading the share by repository",
+    "byRepositoryLoading": "Loading share by repository",
     "repository": "Repository",
     "merged": "Merged",
     "share": "Share",
     "spotlightAgainstPeople": "Spotlight against people",
-    "againstPeopleLoading": "Loading Spotlight against people",
-    "typesTitle": "What Spotlight ships",
+    "againstPeopleLoading": "Loading Spotlight and human-only pull requests",
+    "typesTitle": "Spotlight delivery",
     "reviewDepth": "Review depth",
-    "reviewDepthLoading": "Loading the review depth",
+    "reviewDepthLoading": "Loading review depth",
     "reviewRounds": "Review rounds",
     "allPullRequests": "All pull requests"
   },
   "pullRequestsTab": {
-    "loadErrorSubject": "The pull requests"
+    "loadErrorSubject": "Couldn’t load the pull requests."
   },
   "pullRequestsTable": {
     "runs": "Runs",
@@ -1061,7 +1061,7 @@
     "spanOf90Days": "past 90 days"
   },
   "replayedAgentConfigRow": {
-    "liveReplayed": "Live config, replayed",
+    "liveReplayed": "Live configuration replay",
     "source": "Source",
     "runsScored": "Runs scored",
     "costPerRun": "Cost per run",
@@ -1075,8 +1075,8 @@
     "searched": "Searched"
   },
   "replayedOverlayNote": {
-    "notDrawn": "Replayed candidates aren’t drawn. No live agent config has a priced outcome. The table lists them.",
-    "loadErrorSubject": "The replayed candidates",
+    "notDrawn": "Replay candidates are hidden because no live configuration has an outcome with a known cost. Switch to the table to see them.",
+    "loadErrorSubject": "Couldn’t load the replayed candidates.",
     "hiddenForMeasure": "Replayed points show success only. They’re hidden while the chart shows {{measure}}."
   },
   "replayedPointTip": {
@@ -1091,13 +1091,13 @@
   },
   "replayedScatter": {
     "liveConfig": "Live config",
-    "title": "Replay success against cost per run",
+    "title": "Replay success vs. cost per run",
     "costPerRun": "Cost per run",
     "replaySuccess": "Replay success",
     "replayed": "Replayed"
   },
   "replayedSetChart": {
-    "empty": "Nothing on this set has a priced score yet. Show the table to see the replays."
+    "empty": "No scores with known costs yet. Switch to the table to see replays."
   },
   "repositorySpotlightShare": {
     "repository": "Repository",
@@ -1136,7 +1136,7 @@
     "everyStation": "Every station",
     "outcome": "Outcome",
     "everyOutcome": "Every outcome",
-    "removeFilter": "Stop narrowing by {{filter}}"
+    "removeFilter": "Remove {{filter}} filter"
   },
   "runsSizeLegend": {
     "runs": "Runs",
@@ -1152,31 +1152,31 @@
     "warningAndMore_other": "{{warning}}, and {{count}} more"
   },
   "shippingPanels": {
-    "shippedTitle": "What the agents ship",
+    "shippedTitle": "Agent delivery",
     "reviewTitle": "Review and approval",
     "awaitingReviewTitle": "PRs awaiting first review",
-    "awaitingReviewChartLabel": "Pull requests awaiting a first review, day by day",
+    "awaitingReviewChartLabel": "Pull requests awaiting first review by day",
     "awaiting": "Awaiting",
     "humanReviewsTitle": "Human reviews",
-    "humanReviewsChartLabel": "Reviews by people, day by day",
+    "humanReviewsChartLabel": "Human reviews by day",
     "reviews": "Reviews"
   },
   "shippingSkeleton": {
     "play": "Play",
     "smoothingLabel": "Smoothing",
-    "shippedTitle": "What the agents ship",
-    "shippedLoading": "Loading what the agents ship",
+    "shippedTitle": "Agent delivery",
+    "shippedLoading": "Loading agent delivery",
     "pipelineFlowTitle": "Flow through the pipeline",
     "codingViewLabel": "Show coding as",
     "timeToMerge": "Time to merge",
     "mergeTimeByType": "Time to merge by PR type",
     "reviewDepthTitle": "Review depth by week",
     "reviewTitle": "Review and approval",
-    "reviewLoading": "Loading the reviews",
+    "reviewLoading": "Loading reviews",
     "timeToFirstReview": "Time to first review",
     "awaitingReviewTitle": "PRs awaiting first review",
     "reviewBotsTitle": "AI review agents",
-    "reviewBotsLoading": "Loading the AI review agents",
+    "reviewBotsLoading": "Loading AI review agents",
     "agent": "Agent",
     "comments": "Comments",
     "reviews": "Reviews",
@@ -1184,8 +1184,8 @@
     "humanReviewsTitle": "Human reviews"
   },
   "shippingTab": {
-    "shippedTitle": "What the agents ship",
-    "loadErrorSubject": "What the agents ship"
+    "shippedTitle": "Agent delivery",
+    "loadErrorSubject": "Couldn’t load agent delivery."
   },
   "signalRow": {
     "thisPeriod": "This period",
@@ -1194,9 +1194,9 @@
     "flaggedAbove": "Flagged above"
   },
   "skillRows": {
-    "notGiven": "Not given",
+    "notGiven": "Not enabled",
     "runs": "Runs",
-    "runsGiven": "Runs given",
+    "runsGiven": "Runs with skill enabled",
     "runsRead": "Runs read",
     "shareRead": "Share read",
     "stationsUsingSkill": "Stations using {{skill}}"
@@ -1215,9 +1215,9 @@
     "emptyWeek": "No runs ended this week.",
     "shareRead": "Share read",
     "runsRead": "Runs read",
-    "runsGiven": "Runs given",
+    "runsGiven": "Runs with skill enabled",
     "week": "Week of {{week}}",
-    "weekOfPartial": "Week of {{week}}, partly in the period",
+    "weekOfPartial": "Week of {{week}} (partial week)",
     "runCount_one": "{{count}} run",
     "runCount_other": "{{count}} runs",
     "usedOfRuns_one": "{{used}} of {{count}} run",
@@ -1225,7 +1225,7 @@
   },
   "spendByPurpose": {
     "empty": "Nothing priced.",
-    "label": "Spend by what it paid for",
+    "label": "Spending by activity",
     "share": "Share",
     "runs": "Runs",
     "spend": "Spend"
@@ -1241,8 +1241,8 @@
     "spotlight": "Spotlight",
     "people": "People",
     "title": "Spotlight against people",
-    "emptyDescription": "Spotlight merged no pull requests in this period. There is nothing to compare people’s pull requests with.",
-    "tableLabel": "Spotlight’s pull requests compared with people’s",
+    "emptyDescription": "No Spotlight pull requests merged during this period. A comparison with human-only pull requests isn’t available.",
+    "tableLabel": "Spotlight vs. human-only pull requests",
     "comparedRepositories": "Repositories Spotlight merged into: {{repositories}}"
   },
   "spotlightShare": {
@@ -1253,11 +1253,11 @@
     "reviewedBySpotlight": "Reviewed by Spotlight",
     "reviewedTooltip": "Others’ pull requests with a Spotlight review task",
     "share": "Spotlight’s share",
-    "shareTooltip": "Share of all merged pull requests that Spotlight made or reviewed. Bots’ pull requests count.",
+    "shareTooltip": "Share of merged pull requests created or reviewed by Spotlight, including pull requests from bots.",
     "weeksTitle": "Week by week"
   },
   "spotlightShareChart": {
-    "label": "Pull requests merged each week, by who made them",
+    "label": "Weekly merges by author",
     "share": "Spotlight’s share",
     "mergedCount": "<number>{{merged}}</number> <unit>merged</unit>",
     "week": "Week of {{week}}"
@@ -1267,7 +1267,7 @@
     "merged": "Merged",
     "madeBySpotlight": "Made by Spotlight",
     "reviewedBySpotlight": "Reviewed by Spotlight",
-    "botsAlone": "Bots alone",
+    "botsAlone": "Bots only",
     "share": "Share",
     "label": "Merged pull requests by week"
   },
@@ -1300,19 +1300,19 @@
     "label": "Where tasks wait, by station"
   },
   "stationsSkeleton": {
-    "loading": "Loading the stations",
+    "loading": "Loading stations",
     "wholeTeam": "The whole team",
     "byStation": "By station",
     "byStationLoading": "Loading each station’s runs"
   },
   "stationsTab": {
-    "emptyDescription": "Each station’s runs show here once stations run tasks.",
-    "loadErrorSubject": "The stations",
+    "emptyDescription": "Run counts appear after stations start processing tasks.",
+    "loadErrorSubject": "Couldn’t load the stations.",
     "wholeTeam": "The whole team",
     "byStation": "By station"
   },
   "stationsTable": {
-    "label": "How each station’s runs went"
+    "label": "Run outcomes by station"
   },
   "tallyComparison": {
     "change": "Change",
@@ -1330,7 +1330,7 @@
     "title": "Time to merge",
     "smoothingLabel": "Smoothing",
     "deltaTooltip": "Against the previous period",
-    "chartLabelRolling": "Time to merge at {{percentile}}, over the 7 days before each day",
+    "chartLabelRolling": "Time to merge at {{percentile}} over the preceding 7 days",
     "chartLabelDaily": "Time to merge at {{percentile}}, day by day"
   },
   "timeToMergeByType": {
@@ -1345,16 +1345,16 @@
     "memory": "Memory"
   },
   "toolsSkeleton": {
-    "loading": "Loading the tools",
+    "loading": "Loading tools",
     "skills": "Skills",
-    "skillsLoading": "Loading the skills",
+    "skillsLoading": "Loading skills",
     "mcpServers": "MCP servers",
-    "mcpServersLoading": "Loading the MCP servers"
+    "mcpServersLoading": "Loading MCP servers"
   },
   "toolsTab": {
-    "emptyDescription": "Skills read and MCP servers called show here once stations run tasks.",
+    "emptyDescription": "Skill usage and MCP server calls appear after the first task runs.",
     "title": "Tools and skills",
-    "loadErrorSubject": "The tools",
+    "loadErrorSubject": "Couldn’t load the tools.",
     "skills": "Skills",
     "mcpServers": "MCP servers"
   },
@@ -1363,7 +1363,7 @@
   },
   "worthImprovingList": {
     "emptyDescription": "No issues in this period.",
-    "costNotCompared": "Cost isn’t compared. Prices are in more than one currency.",
+    "costNotCompared": "Can’t compare costs across currencies.",
     "signalsFor": "Signals for {{name}}",
     "title": "Stations worth improving",
     "emptyTitle": "All stations are healthy"
@@ -1415,7 +1415,7 @@
     "updatedAt": "Updated {{at}}"
   },
   "planHeredoc": {
-    "unchangedLinesHidden_one": "# ({{count}} line unchanged hidden)",
-    "unchangedLinesHidden_other": "# ({{count}} lines unchanged hidden)"
+    "unchangedLinesHidden_one": "# ({{count}} unchanged line hidden)",
+    "unchangedLinesHidden_other": "# ({{count}} unchanged lines hidden)"
   }
 }

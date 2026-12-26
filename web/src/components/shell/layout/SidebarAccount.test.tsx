@@ -99,7 +99,7 @@ describe('SidebarAccount', () => {
       'https://docs.usespotlight.ai',
     );
 
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
     expect(signOut).toHaveBeenCalledOnce();
   });

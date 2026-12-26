@@ -5,7 +5,7 @@ export class TooManyEmailsError extends DomainError {
 
   constructor(most: number) {
     super(
-      `You have ${most} additional emails, the most allowed. Please remove one first.`,
+      `You’ve reached the limit of ${most} additional email addresses. Remove one before adding another.`,
     );
     this.name = 'TooManyEmailsError';
   }

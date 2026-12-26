@@ -7,8 +7,8 @@ export class WorkspaceInUseError extends DomainError {
   constructor(slug: string, dependents: Dependents) {
     super(
       dependents.isEmpty
-        ? `Workspace ${slug} still has recent changes in progress. Please try again shortly.`
-        : `Workspace ${slug} is not empty. It still has: ${dependents.described.join(', ')}`,
+        ? `Changes to workspace ${slug} are still in progress. Try again shortly.`
+        : `Workspace ${slug} still has dependencies: ${dependents.described.join(', ')}`,
     );
     this.name = 'WorkspaceInUseError';
   }

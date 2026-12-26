@@ -113,7 +113,7 @@ describe('TeamSkills', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the skills' }),
+      screen.getByRole('status', { name: 'Loading skills' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Skills' })).toBeInTheDocument();
     expect(screen.queryByText(/defines no skills/)).not.toBeInTheDocument();
@@ -139,7 +139,7 @@ describe('TeamSkills', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Skills could not be loaded.',
+      'Couldn’t load skills.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByText(/defines no skills/)).not.toBeInTheDocument();

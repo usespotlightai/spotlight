@@ -14,14 +14,14 @@ const listed = (names: readonly string[]): string =>
     ? (names[0] ?? '')
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-const LASTS = `The link is yours alone and stops working in ${INVITE_LASTS_FOR_DAYS} days.`;
+const LASTS = `This link is just for you and expires in ${INVITE_LASTS_FOR_DAYS} days.`;
 
 const onTeams = (names: readonly string[]): string => {
   if (names.length === 0) {
     return '';
   }
 
-  return ` You will be on the ${listed(names)} ${names.length === 1 ? 'team' : 'teams'}.`;
+  return ` You’ll join the ${listed(names)} ${names.length === 1 ? 'team' : 'teams'}.`;
 };
 
 export class InviteByMail implements InviteMailPort {
@@ -44,11 +44,11 @@ export class InviteByMail implements InviteMailPort {
       text: [
         `${subject}.${onTeams(invite.teamNames)}`,
         '',
-        'Accept the invitation:',
+        'Accept invitation:',
         link,
         '',
         LASTS,
-        'If you were not expecting this, you can ignore this message.',
+        'If you weren’t expecting this invitation, you can ignore this email.',
       ].join('\n'),
       html: this.body(invite, link),
     });
@@ -59,10 +59,9 @@ export class InviteByMail implements InviteMailPort {
       appUrl: publicUrlOf(this.env),
       heading: `Join ${escaped(invite.workspaceName)} on Spotlight`,
       lead: `${escaped(invite.invitedBy)} invited you to join ${escaped(invite.workspaceName)} on Spotlight.${escaped(onTeams(invite.teamNames))}`,
-      detail:
-        'Spotlight is where this workspace runs its work with coding agents.',
-      action: { label: 'Accept the invitation', href: link },
-      footnote: `${LASTS} If you were not expecting this, you can ignore this message.`,
+      detail: 'Your team uses Spotlight to work with coding agents.',
+      action: { label: 'Accept invitation', href: link },
+      footnote: `${LASTS} If you weren’t expecting this invitation, you can ignore this email.`,
     });
   }
 }

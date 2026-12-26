@@ -166,7 +166,7 @@ describe('ConfiguredWebhookProviders', () => {
         }),
       ),
     ).rejects.toThrow(
-      'Secret LINEAR_WEBHOOK_SECRET not found. Please create it first.',
+      'Secret LINEAR_WEBHOOK_SECRET not found. Create it first.',
     );
   });
 

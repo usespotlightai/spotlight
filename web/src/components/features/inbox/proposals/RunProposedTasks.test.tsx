@@ -129,7 +129,7 @@ describe('RunProposedTasks', () => {
 
     expect(
       screen.getByRole('button', {
-        name: 'This run proposed 2 tasks, 1 to decide',
+        name: 'This run proposed 2 tasks, 1 pending',
       }),
     ).toHaveAttribute('aria-expanded', 'true');
   });
@@ -198,7 +198,7 @@ describe('RunProposedTasks', () => {
 
     expect(
       screen.getByRole('status', {
-        name: 'Loading the tasks this run proposed',
+        name: 'Loading proposed tasks',
       }),
     ).toBeInTheDocument();
   });

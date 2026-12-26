@@ -173,7 +173,7 @@ func TestNoTokenSaysHowToGetOne(t *testing.T) {
 	got, err := printed(t, map[string]string{credentials.DirVar: t.TempDir(), urlVar: "https://spotlight.example.com"})
 
 	if err == nil || got != "" || !strings.Contains(err.Error(), "spotlight login") {
-		t.Fatalf("printed %q, %v; want how to log in", got, err)
+		t.Fatalf("printed %q, %v; want how to sign in", got, err)
 	}
 }
 

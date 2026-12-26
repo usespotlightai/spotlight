@@ -4,9 +4,7 @@ export class QuestionAnswerVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Question answer ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Question answer ${id} has changed. Reload and try again.`);
     this.name = 'QuestionAnswerVersionConflictError';
   }
 }

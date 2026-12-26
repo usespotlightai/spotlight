@@ -444,10 +444,7 @@ const memberHandlers = [
         return notFound();
       }
       if (!person) {
-        return problem(
-          422,
-          'This person is not a member of this workspace. Please invite them first.',
-        );
+        return problem(422, 'Invite this person to the workspace first.');
       }
       if (team.some((each) => each.id === userId)) {
         return problem(

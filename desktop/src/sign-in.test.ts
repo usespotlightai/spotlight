@@ -41,7 +41,7 @@ describe('BrowserSignIn', () => {
     ).toBeNull();
   });
 
-  it('stops waiting once the app is logged in', () => {
+  it('stops waiting once the app is signed in', () => {
     const signIn = new BrowserSignIn();
     signIn.start(ORIGIN, '/');
 
@@ -50,7 +50,7 @@ describe('BrowserSignIn', () => {
     expect(signIn.waiting('spotlight://signed-in?code=abc')).toBeNull();
   });
 
-  it('keeps waiting after a link with a code that did not log in', () => {
+  it('keeps waiting after a link with a code that did not sign in', () => {
     const signIn = new BrowserSignIn();
     signIn.start(ORIGIN, '/');
 

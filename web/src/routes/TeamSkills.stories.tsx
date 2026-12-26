@@ -32,7 +32,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the skills' }),
+      await canvas.findByRole('status', { name: 'Loading skills' }),
     ).toBeVisible();
   },
 };
@@ -42,7 +42,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Skills could not be loaded.'),
+      await canvas.findByText('Couldn’t load skills.'),
     ).toBeVisible();
   },
 };

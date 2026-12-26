@@ -64,9 +64,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(
-        'Your notification settings could not be loaded.',
-      ),
+      await canvas.findByText('Couldn’t load your notification settings.'),
     ).toBeVisible();
     await expect(
       canvas.queryByRole('heading', { name: 'This browser' }),

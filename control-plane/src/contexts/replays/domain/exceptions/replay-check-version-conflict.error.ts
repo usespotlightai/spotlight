@@ -4,9 +4,7 @@ export class ReplayCheckVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(checkId: string) {
-    super(
-      `Replay check ${checkId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Replay check ${checkId} has changed. Reload and try again.`);
     this.name = 'ReplayCheckVersionConflictError';
   }
 }

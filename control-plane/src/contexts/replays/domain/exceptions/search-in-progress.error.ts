@@ -6,7 +6,7 @@ export class SearchInProgressError extends DomainError {
 
   constructor(stationId: StationId) {
     super(
-      `Station ${stationId.value} is already being searched. Please stop that search first.`,
+      `A search is already running at station ${stationId.value}. Stop it before starting another.`,
     );
     this.name = 'SearchInProgressError';
   }

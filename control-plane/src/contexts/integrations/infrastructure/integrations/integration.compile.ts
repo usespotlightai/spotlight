@@ -518,7 +518,7 @@ class Compiler {
           path: this.path,
           at: place.field,
           reason:
-            'reads a secret’s value. No expression may read a secret. Please name the secret in auth.secrets, and Spotlight injects it for the hosts it is bound to',
+            'reads a secret’s value. No expression may read a secret. Name the secret in auth.secrets, and Spotlight injects it for the hosts it is bound to',
         }),
       );
 

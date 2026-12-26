@@ -4,9 +4,7 @@ export class TeamVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(teamId: string) {
-    super(
-      `Team ${teamId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Team ${teamId} has changed. Reload and try again.`);
     this.name = 'TeamVersionConflictError';
   }
 }

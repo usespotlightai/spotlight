@@ -5,15 +5,14 @@ import {
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
 const REASONS: Record<DecisionRefusal, string> = {
-  'works-no-task':
-    'Only a run of a task records decisions, and this run works no task of its own.',
+  'works-no-task': 'Only runs linked to a task can record decisions.',
   'station-keeps-none':
-    'The station of this run keeps no decisions. Turn decisions on for the station to record them.',
+    'Enable decisions for this station before recording a decision.',
   'reviews-pull-request':
     'A task that reviews a pull request keeps no decisions.',
   'task-merged':
-    'The task merged, so its decisions are final. Record decisions before the pull request merges.',
-  'task-full': `The task keeps at most ${DECISION_LIMITS.perTask} decisions in all. Those of a pull request that closed unmerged count too, because they come back if it reopens. Record only the decisions that shaped the change.`,
+    'Decisions are final once the pull request merges. Record them before merging.',
+  'task-full': `A task can have up to ${DECISION_LIMITS.perTask} decisions. Closed, unmerged pull requests still count because reopening them restores their decisions. Keep only the decisions that shaped the change.`,
 };
 
 export class DecisionsRefusedError extends DomainError {

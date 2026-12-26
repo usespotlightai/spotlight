@@ -95,7 +95,7 @@ describe('proposedSummary', () => {
       ),
     ).toBe('Claude Code proposed 3 memories, 1 to review');
     expect(proposedSummary([memory({ state: 'merged' })])).toBe(
-      'The agent proposed 1 memory, all decided',
+      'The agent proposed 1 memory, all reviewed',
     );
   });
 });
@@ -180,7 +180,7 @@ describe('draftFailureOf', () => {
     ).toBeNull();
     expect(draftFailureOf(memory(), [FAILURE])).toBeNull();
     expect(draftFailureText(FAILURE)).toBe(
-      'Spotlight could not write to acme/handbook: Repository was archived so is read-only. It tries again each hour.',
+      'Couldn’t write to acme/handbook. Reason: Repository was archived so is read-only. Spotlight retries hourly.',
     );
   });
 });

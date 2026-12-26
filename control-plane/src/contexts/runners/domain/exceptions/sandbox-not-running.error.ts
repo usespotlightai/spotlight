@@ -5,7 +5,7 @@ export class SandboxNotRunningError extends DomainError {
 
   constructor(key: string) {
     super(
-      `The sandbox of ${key} did not answer, so its server could not start. Please try again.`,
+      `The sandbox for ${key} didn’t respond. Try starting the server again.`,
     );
     this.name = 'SandboxNotRunningError';
   }

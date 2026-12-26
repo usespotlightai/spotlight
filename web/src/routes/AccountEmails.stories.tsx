@@ -74,7 +74,7 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^No additional email addresses yet\./),
+      await canvas.findByText(/^Add any other email addresses you use/),
     ).toBeVisible();
   },
 };
@@ -93,7 +93,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Your emails could not be loaded.'),
+      await canvas.findByText('Couldn’t load your emails.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -104,11 +104,13 @@ export const ErrorState: Story = {
 export const AddingAnEmail: Story = {
   play: async ({ userEvent }) => {
     await openAdd(screen, userEvent);
-    const dialog = await screen.findByRole('dialog', { name: 'Add an email' });
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Add email address',
+    });
     await waitFor(() => expect(dialog).toBeVisible());
     await expect(
       within(dialog).getByText(
-        'Spotlight will send a verification link to this address. Once verified, Spotlight can recognize you by this email across connected services.',
+        'We’ll email you a verification link. Once verified, this address helps Spotlight identify you across connected services.',
       ),
     ).toBeVisible();
   },
@@ -153,7 +155,7 @@ export const AddingAnEmailFails: Story = {
     await add(screen, userEvent);
     await showsFailure();
     await expect(
-      screen.getByRole('dialog', { name: 'Add an email' }),
+      screen.getByRole('dialog', { name: 'Add email address' }),
     ).toBeVisible();
     await expect(canvas.queryByText('sam@slack-workspace.example')).toBeNull();
   },
@@ -167,7 +169,7 @@ export const ActionsOnAnExpiredLink: Story = {
     });
     await waitFor(() => expect(resend).toBeVisible());
     await expect(
-      screen.getByRole('menuitem', { name: 'Remove email' }),
+      screen.getByRole('menuitem', { name: 'Remove email address' }),
     ).toBeVisible();
   },
 };
@@ -195,7 +197,7 @@ export const EmailRemoved: Story = {
   play: async ({ canvas, userEvent }) => {
     await openActions(screen, userEvent);
     await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Remove email' }),
+      await screen.findByRole('menuitem', { name: 'Remove email address' }),
     );
     await waitFor(() =>
       expect(canvas.queryByText('sam@contractor.example')).toBeNull(),

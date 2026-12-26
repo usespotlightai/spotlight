@@ -94,9 +94,7 @@ export const ProposalList = {
       );
 
       if (!earlier) {
-        throw new InvalidTaskProposalError(
-          'This proposal waits for a proposal that is not there.',
-        );
+        throw new InvalidTaskProposalError('A required proposal is missing.');
       }
 
       if (earlier.proposal.taskId) {
@@ -105,7 +103,7 @@ export const ProposalList = {
 
       if (earlier.proposal.blocks) {
         throw new InvalidTaskProposalError(
-          `This proposal waits for proposal ${earlier.number}. Create that task first.`,
+          `Create the task for proposal ${earlier.number} first.`,
         );
       }
 

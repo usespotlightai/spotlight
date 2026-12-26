@@ -136,7 +136,7 @@ describe('AcceptInviteHandler', () => {
       handler.execute(accept('grace@example.com')),
     ).rejects.toMatchObject({
       kind: 'not-allowed',
-      message: expect.stringMatching(/sign in as ada@example.com/) as unknown,
+      message: expect.stringMatching(/Sign in as ada@example.com/) as unknown,
     });
     expect(save).not.toHaveBeenCalled();
   });
@@ -180,7 +180,7 @@ describe('AcceptInviteHandler', () => {
     await expect(handler.execute(accept())).rejects.toMatchObject({
       kind: 'conflict',
       message:
-        'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+        'This invitation is no longer valid. Ask a workspace admin for a new one.',
     });
     expect(save).not.toHaveBeenCalled();
   });

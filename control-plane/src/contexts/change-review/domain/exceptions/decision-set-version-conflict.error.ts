@@ -4,9 +4,7 @@ export class DecisionSetVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Decision set ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Decision set ${id} has changed. Reload and try again.`);
     this.name = 'DecisionSetVersionConflictError';
   }
 }

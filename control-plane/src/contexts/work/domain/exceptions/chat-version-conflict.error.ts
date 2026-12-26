@@ -4,9 +4,7 @@ export class ChatVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(chatId: string) {
-    super(
-      `Chat ${chatId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Chat ${chatId} has changed. Reload and try again.`);
     this.name = 'ChatVersionConflictError';
   }
 }

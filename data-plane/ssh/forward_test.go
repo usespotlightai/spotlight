@@ -237,8 +237,8 @@ func saysSoon(t *testing.T, run *proxyRun, text string) {
 }
 
 func TestForwardSaysOnceWhyItsConnectionsEnd(t *testing.T) {
-	const noAccess = "Sorry, you do not have access to this sandbox now\n"
-	const unchecked = "Sorry, Spotlight could not check your access. Please try again\n"
+	const noAccess = "You don’t have access to this sandbox\n"
+	const unchecked = "Couldn’t verify your access. Try again\n"
 	const signedOut = "ended. Sign in again, and then start the forward again. Run: "
 
 	for name, each := range map[string]struct {
@@ -257,8 +257,8 @@ func TestForwardSaysOnceWhyItsConnectionsEnd(t *testing.T) {
 			noAccess,
 		},
 		"unchecked": {
-			websocket.CloseError{Code: protocol.EditorAccessUnchecked, Reason: "Sorry, Spotlight could not check your access. Please try again."},
-			refusal{http.StatusServiceUnavailable, "Sorry, Spotlight could not check your access. Please try again."},
+			websocket.CloseError{Code: protocol.EditorAccessUnchecked, Reason: "Couldn’t verify your access. Try again."},
+			refusal{http.StatusServiceUnavailable, "Couldn’t verify your access. Try again."},
 			unchecked,
 		},
 	} {
@@ -293,7 +293,7 @@ func TestForwardSaysOnceWhyItsConnectionsEnd(t *testing.T) {
 }
 
 func TestForwardSaysOnceWhyConnectionsThatOpenedFail(t *testing.T) {
-	const offline = "Sorry, the host of the sandbox is not connected to Spotlight. Please try again\n"
+	const offline = "The sandbox host isn’t connected to Spotlight. Try again\n"
 
 	fake := newFakeForwards(t)
 	run, _, _ := forwarding(t, fake, "--local-port", freePort(t), "task_1", "5173")
@@ -328,7 +328,7 @@ func TestForwardNamesNoSandboxOrLeaseWhenTheSocketFails(t *testing.T) {
 	endedTrip(t, fake, local)
 
 	got := run.errs.String()
-	if !strings.Contains(got, "Spotlight at "+fake.server.URL+" cannot be reached: ") {
+	if !strings.Contains(got, "Can’t reach Spotlight at "+fake.server.URL+": ") {
 		t.Errorf("said %q", got)
 	}
 	for _, id := range []string{"sandbox_1", "holder_1", "?"} {
@@ -363,7 +363,7 @@ func TestForwardStopsWhenNoServerListensOnThePort(t *testing.T) {
 	if code := <-done; code != 1 {
 		t.Errorf("exit %d", code)
 	}
-	if !strings.Contains(run.errs.String(), "no server of its sandbox listens on port 8080") {
+	if !strings.Contains(run.errs.String(), "no server is listening on port 8080 in its sandbox") {
 		t.Errorf("said %q", run.errs.String())
 	}
 }

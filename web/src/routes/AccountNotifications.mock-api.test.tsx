@@ -83,7 +83,7 @@ describe('AccountNotifications on the mock API', () => {
 
     expect(
       await screen.findByText(
-        'On. This browser shows new items, also when Spotlight is closed.',
+        'On, even when Spotlight is closed.',
         undefined,
         WAIT,
       ),
@@ -127,7 +127,7 @@ describe('AccountNotifications on the mock API', () => {
 
     expect(
       await screen.findByText(
-        'On. This browser shows new items, also when Spotlight is closed.',
+        'On, even when Spotlight is closed.',
         undefined,
         WAIT,
       ),
@@ -203,7 +203,7 @@ describe('AccountNotifications on the mock API', () => {
 
     expect(
       await screen.findByText(
-        'The browser blocks notifications from Spotlight. To turn them on, allow notifications for this site in the browser settings.',
+        'Your browser blocks Spotlight notifications. Allow notifications for this site in your browser settings.',
         undefined,
         WAIT,
       ),

@@ -122,7 +122,7 @@ export const Loading: Story = {
       await canvas.findByRole('heading', { name: 'Workspace' }),
     ).toBeVisible();
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the page' }),
+      await canvas.findByRole('status', { name: 'Loading page' }),
     ).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Demo' })).toBeNull();
   },
@@ -133,7 +133,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('This page could not be loaded.'),
+      await canvas.findByText('Couldn’t load this page.'),
     ).toBeVisible();
   },
 };

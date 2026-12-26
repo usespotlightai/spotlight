@@ -88,7 +88,7 @@ describe('InviteByMail', () => {
     });
 
     expect(delivered[0]?.text).toContain(
-      'You will be on the Platform, Mobile and Data teams.',
+      'You’ll join the Platform, Mobile and Data teams.',
     );
     expect(delivered[0]?.html).toContain('Platform, Mobile and Data teams');
   });
@@ -98,7 +98,7 @@ describe('InviteByMail', () => {
 
     await mail.send(invite);
 
-    expect(delivered[0]?.text).toContain('You will be on the Platform team.');
+    expect(delivered[0]?.text).toContain('You’ll join the Platform team.');
   });
 
   it('names no team where they join none', async () => {
@@ -106,7 +106,7 @@ describe('InviteByMail', () => {
 
     await mail.send({ ...invite, teamNames: [] });
 
-    expect(delivered[0]?.text).not.toContain('You will be on');
+    expect(delivered[0]?.text).not.toContain('You’ll join');
     expect(delivered[0]?.text).toContain(
       'Leon Liang invited you to join Acme on Spotlight.',
     );

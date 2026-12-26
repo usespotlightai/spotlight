@@ -4,9 +4,7 @@ export class ChangeStackVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Change stack ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Change stack ${id} has changed. Reload and try again.`);
     this.name = 'ChangeStackVersionConflictError';
   }
 }

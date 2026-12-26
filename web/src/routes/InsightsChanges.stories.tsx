@@ -42,7 +42,7 @@ export const ImpactOpen: Story = {
     });
     await userEvent.click(first);
     const impact = await canvas.findByRole('complementary', {
-      name: 'Impact of the change',
+      name: 'Change impact',
     });
     await waitFor(() => expect(impact).toBeVisible());
     await expect(first).toHaveAttribute('aria-pressed', 'true');
@@ -63,7 +63,7 @@ export const ImpactOutsideThePeriod: Story = {
       await screen.findByRole('menuitemradio', { name: /Past 7 days/ }),
     );
     const impact = await canvas.findByRole('complementary', {
-      name: 'Impact of the change',
+      name: 'Change impact',
     });
     await expect(
       await within(impact).findByText('This change is outside the period.'),
@@ -75,7 +75,9 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^Config changes and results by harness/),
+      await canvas.findByText(
+        /^After the first runs, compare configuration changes and results by harness/,
+      ),
     ).toBeVisible();
   },
 };
@@ -84,7 +86,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the changes' }),
+      await canvas.findByRole('status', { name: 'Loading changes' }),
     ).toBeVisible();
   },
 };
@@ -94,7 +96,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The changes could not be loaded.'),
+      await canvas.findByText('Couldn’t load the changes.'),
     ).toBeVisible();
   },
 };

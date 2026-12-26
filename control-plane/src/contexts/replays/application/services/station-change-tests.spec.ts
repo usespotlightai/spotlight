@@ -625,7 +625,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'set-too-small',
       reason: expect.stringContaining(
-        'The replay set of the station has 4 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 1 more task at this station.',
+        'The station’s replay set has 4 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 1 more task at this station.',
       ) as unknown,
     });
 
@@ -896,7 +896,7 @@ describe('StationChangeTests', () => {
       outcome: 'refused',
       code: 'judge-unstable',
       reason:
-        'The judge of the station does not give the same verdict twice for the same run. Calibration judged 20 runs twice, and the two verdicts agreed for 15 of them (75%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “It keeps the order of the jobs.” in 5 runs; “It drains the queue without dropping a job.” in 1 run. Please make the claims of the judge more exact.',
+        'The station’s judge gave different verdicts for the same run. Calibration judged 20 runs twice, and the two verdicts agreed for 15 of them (75%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “It keeps the order of the jobs.” in 5 runs; “It drains the queue without dropping a job.” in 1 run. Make the judge’s claims more specific.',
     });
   });
 
@@ -912,7 +912,7 @@ describe('StationChangeTests', () => {
       outcome: 'refused',
       code: 'source-drifted',
       reason:
-        "The station's file in the line's declared source does not say what the live config says, so a change Spotlight picks could not be written onto it as tested. In teams/core/delivery.tf on the default branch of acme/platform, `prompt`, `judge.claims` differ from the live config. Please apply the line from its declared source, or point the line's source at the repository and file it is applied from.",
+        'The station’s source file doesn’t match its live configuration. Spotlight can’t apply the change as tested. In teams/core/delivery.tf on the default branch of acme/platform, `prompt`, `judge.claims` differ from the live config. Apply the line from its declared source or update the source to match the repository and file you use.',
     });
     expect(await memory.searchRepository.ofStation(STATION.stationId)).toEqual(
       [],

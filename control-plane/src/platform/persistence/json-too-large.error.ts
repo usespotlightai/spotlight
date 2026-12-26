@@ -5,7 +5,7 @@ export class JsonTooLargeError extends ApplicationError {
 
   constructor(what: string, mostBytes: number) {
     super(
-      `${what} takes more than ${Math.ceil(mostBytes / 1024 / 1024)} MB with each number written out in full, as in 1000000 for 1e6. Please send less at once.`,
+      `${what} takes more than ${Math.ceil(mostBytes / 1024 / 1024)} MB with each number written out in full, as in 1000000 for 1e6. Send less at once.`,
     );
     this.name = 'JsonTooLargeError';
   }

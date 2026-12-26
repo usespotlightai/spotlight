@@ -34,7 +34,7 @@ export class DefinedActions {
     if (action.uploads && !sendsFiles(caller)) {
       throw new InvalidIntegrationPartError(
         at,
-        `names the action ${name}, which uploads files. ${CALLER_ABOUT[caller]} has no files. Please name an action without uploads`,
+        `names the action ${name}, which uploads files. ${CALLER_ABOUT[caller]} has no files. Name an action without uploads`,
       );
     }
 

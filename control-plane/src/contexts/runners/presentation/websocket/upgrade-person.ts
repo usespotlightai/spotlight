@@ -19,11 +19,7 @@ export const upgradePerson = async (
     const person = await personOfRequest(request.headers, people);
 
     if (!person) {
-      refuseUpgrade(
-        socket,
-        401,
-        'Your session is missing or expired. Please sign in, or run spotlight login.',
-      );
+      refuseUpgrade(socket, 401, 'Sign in again or run spotlight login.');
     }
 
     return person;

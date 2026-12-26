@@ -68,7 +68,7 @@ describe('shownStep', () => {
 
   it('shows a turn the agent started by itself', () => {
     expect(shownStep(step({ kind: 'turn' })).label).toBe(
-      'Continued on its own',
+      'Continued automatically',
     );
   });
 

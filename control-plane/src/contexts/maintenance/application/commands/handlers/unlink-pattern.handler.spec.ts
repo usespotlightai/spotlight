@@ -56,7 +56,7 @@ describe('unlinking a pattern a person chose', () => {
 
     await expect(handler.execute(COMMAND)).rejects.toMatchObject({
       name: 'TranslatedDomainError',
-      message: 'No pattern pattern_1 on this team.',
+      message: 'Pattern pattern_1 not found on this team.',
     });
     expect(unlinked).toEqual([]);
   });

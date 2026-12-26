@@ -285,7 +285,7 @@ describe('a finished search whose gate reopened', () => {
 
     expect(noticed).toHaveLength(1);
     expect(noticed[0]?.headline).toBe(
-      'The search of the Build station stopped before a result',
+      'Search stopped before producing a result for the Build station',
     );
     expect(noticed[0]?.points[0]).toBe(
       'A person turned off search for the station.',

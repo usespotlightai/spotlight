@@ -94,7 +94,7 @@ describe('useCreateWorkspaceToken', () => {
 
     await waitFor(() =>
       expect(result.current.error?.message).toBe(
-        'Token terraform already exists. Please choose another name.',
+        'A token named terraform already exists. Choose another name.',
       ),
     );
   });
@@ -150,9 +150,7 @@ describe('useCreateWorkspaceToken', () => {
     act(() => result.current.mutate(SPEC));
 
     await waitFor(() =>
-      expect(result.current.error?.message).toBe(
-        'Sorry, the token couldn’t be created.',
-      ),
+      expect(result.current.error?.message).toBe('Couldn’t create token.'),
     );
   });
 });

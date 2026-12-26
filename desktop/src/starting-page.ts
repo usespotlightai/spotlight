@@ -67,8 +67,8 @@ const response = (html: string, starting: boolean): string => {
 export const startingResponse = (port: number): string =>
   response(
     page(
-      `Starting port ${port}`,
-      'The task’s sandbox opens and the server starts in it. This page shows the server when it is ready.',
+      `Starting server on port ${port}`,
+      'The server is starting in the task’s sandbox. This page will refresh automatically.',
       true,
     ),
     true,
@@ -77,8 +77,8 @@ export const startingResponse = (port: number): string =>
 export const notStartedResponse = (port: number): string =>
   response(
     page(
-      `Port ${port} did not start`,
-      `The server stopped, or listens on another port. Ask the agent to read /tmp/spotlight-server-${port}.log, or click the server on the task again.`,
+      `Couldn’t start the server on port ${port}`,
+      `The server stopped or is listening on another port. Ask the agent to check /tmp/spotlight-server-${port}.log or restart the server from the task.`,
       false,
     ),
     false,

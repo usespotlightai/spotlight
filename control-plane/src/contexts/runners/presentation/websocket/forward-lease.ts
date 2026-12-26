@@ -10,7 +10,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 const FORWARD_ENDED = 4410;
 
 const ENDED =
-  'The forward ended, or the sandbox stopped. Please forward the server again.';
+  'Port forwarding ended or the sandbox stopped. Forward the port again.';
 
 export class ForwardLease {
   private readonly streams = new Set<ForwardStream>();

@@ -20,7 +20,7 @@ describe('SetSummary', () => {
       screen.getByRole('img', { name: 'Replay set warnings' }),
     ).toBeInTheDocument();
     expect(document.body).toHaveTextContent(
-      /Noise: The live config replayed each run 3 times, unchanged\..* Judge agreeing with itself: The verdicts are partly chance\./,
+      /Noise: Each run was replayed 3 times with the same live configuration\..* Judge agreeing with itself: Verdicts vary across attempts\./,
     );
   });
 
@@ -56,7 +56,7 @@ describe('SetSummary', () => {
 
     expect(warning()).toBe('Noise: 13 pts');
     expect(document.body).toHaveTextContent(
-      /moved 13 pts between repeats\. If a search replays each run once, it can’t tell a \+5 pts gain from chance\..*Success per repeat: 50%, 58%, 63%/,
+      /varied by 13 pts\. One replay per run can’t distinguish a \+5 pts gain from chance\..*Success per repeat: 50%, 58%, 63%/,
     );
   });
 

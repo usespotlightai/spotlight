@@ -424,7 +424,7 @@ describe('SearchResultWording', () => {
         set: { lack: 'sides' },
       }),
     ).toBe(
-      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Let more tasks be decided at this station on their first run, accepted or sent back.',
+      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Review more first runs at this station and accept them or send them back.',
     );
     expect(
       uncalibrated({
@@ -432,7 +432,7 @@ describe('SearchResultWording', () => {
         misses: [{ figure: 'sent-back', count: 5, of: 8, bar: 0.3 }],
       }),
     ).toBe(
-      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(
       uncalibrated({
@@ -448,7 +448,7 @@ describe('SearchResultWording', () => {
         ],
       }),
     ).toBe(
-      'The judge passed every sent-back task it saw: 2 of 2 runs. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'The judge passed every sent-back task it saw: 2 of 2 runs. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(uncalibrated(null)).toMatch(
       /^Replays of the live config did not track/,
@@ -497,8 +497,7 @@ describe('SearchResultWording', () => {
       'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
     ]);
     expect(SearchResultWording.needsAPerson('Build', flagged)).toEqual({
-      headline:
-        'A candidate for the Build station needs a person before it becomes a config change',
+      headline: 'Review the proposed configuration for the Build station',
       points: [
         'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
         expect.stringContaining(

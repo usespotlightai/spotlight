@@ -4,9 +4,7 @@ export class NotInTheWorkspaceError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor() {
-    super(
-      'This person is not a member of this workspace. Please invite them first.',
-    );
+    super('Invite this person to the workspace first.');
     this.name = 'NotInTheWorkspaceError';
   }
 }

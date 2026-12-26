@@ -6,7 +6,7 @@ import { useHandlers } from '@/mocks/overrides';
 import { type PageArgs, pageStory } from '@/stories/application';
 
 const meta = {
-  title: 'Auth/Log in',
+  title: 'Auth/Sign in',
   ...pageStory<Record<never, never>>({
     states: ['data'],
     at: '/login',
@@ -19,10 +19,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const LogIn: Story = {
-  name: 'Log in',
+  name: 'Sign in',
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Welcome back. Log in to continue.'),
+      await canvas.findByText('Welcome back. Sign in to continue.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Continue with GitHub' }),
@@ -64,7 +64,7 @@ export const SignInFails: Story = {
       await canvas.findByRole('button', { name: 'Continue with GitHub' }),
     );
     await expect(
-      await screen.findByText('Sorry, sign-in failed. Please try again.'),
+      await screen.findByText('Sign-in failed. Try again.'),
     ).toBeVisible();
   },
 };

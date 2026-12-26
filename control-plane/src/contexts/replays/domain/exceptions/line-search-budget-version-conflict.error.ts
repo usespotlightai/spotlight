@@ -5,9 +5,7 @@ export class LineSearchBudgetVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(lineId: LineId) {
-    super(
-      `The search budget of line ${lineId.value} changed since it was loaded. Please try again.`,
-    );
+    super(`The search budget for line ${lineId.value} has changed. Try again.`);
     this.name = 'LineSearchBudgetVersionConflictError';
   }
 }

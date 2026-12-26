@@ -4,9 +4,7 @@ export class RunVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Run ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Run ${id} has changed. Reload and try again.`);
     this.name = 'RunVersionConflictError';
   }
 }

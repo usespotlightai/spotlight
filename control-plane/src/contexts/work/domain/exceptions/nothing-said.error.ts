@@ -4,7 +4,7 @@ export class NothingSaidError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(taskId: string) {
-    super(`Task ${taskId} cannot be reopened with nothing said.`);
+    super(`Enter a message to reopen task ${taskId}.`);
     this.name = 'NothingSaidError';
   }
 }

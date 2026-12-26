@@ -36,7 +36,9 @@ describe('a version constraint, written as Terraform writes one', () => {
   });
 
   it('is required', () => {
-    expect(() => VersionConstraint.of('  ')).toThrow(/is required/);
+    expect(() => VersionConstraint.of('  ')).toThrow(
+      /Set a catalog version constraint/,
+    );
   });
 
   it('rejects what is not a constraint, naming the part it could not read', () => {

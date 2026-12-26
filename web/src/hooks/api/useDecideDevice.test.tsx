@@ -66,7 +66,9 @@ describe('useDecideDevice', () => {
     act(() => result.current.mutate('approve'));
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error?.message).toMatch(/another account/);
+    expect(result.current.error?.message).toMatch(
+      /Another account opened this code/,
+    );
     expect(client.getQueryData(deviceKeys.byUserCode('WDJBMJHT'))).toBe(
       'pending',
     );

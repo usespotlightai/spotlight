@@ -5,7 +5,7 @@ export class TeamMembershipRequiredError extends DomainError {
 
   constructor() {
     super(
-      'You are not a member of this team. Only team members and workspace admins can review its changes.',
+      'Only team members and workspace admins can review this team’s changes.',
     );
     this.name = 'TeamMembershipRequiredError';
   }

@@ -52,7 +52,7 @@ document.addEventListener('keydown', (event) => {
 
 const save = async () => {
   if (!(await bridge.save(input.value))) {
-    said('The address must use https, such as https://spotlight.example.com.');
+    said('Enter an HTTPS address, such as https://spotlight.example.com.');
   }
 };
 

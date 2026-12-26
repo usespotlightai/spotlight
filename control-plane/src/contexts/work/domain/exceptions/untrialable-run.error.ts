@@ -9,7 +9,7 @@ export class UntrialableRunError extends DomainError {
     readonly untrialableReason: UntrialableReason,
     readonly description: string,
   ) {
-    super(`Run ${runId} cannot be tried again. ${description}`);
+    super(`Can’t retry run ${runId}. ${description}`);
     this.name = 'UntrialableRunError';
   }
 }

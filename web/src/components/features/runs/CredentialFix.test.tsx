@@ -50,9 +50,10 @@ describe('RunRunnerNotice of a run whose credential the model provider rejected 
     expect(screen.getByRole('status')).toHaveTextContent(
       'Paused: the model provider rejected the runner’s credential.',
     );
-    expect(
-      screen.getByRole('link', { name: 'Fix it in Secrets' }),
-    ).toHaveAttribute('href', '/w/acme/settings/secrets');
+    expect(screen.getByRole('link', { name: 'Open Secrets' })).toHaveAttribute(
+      'href',
+      '/w/acme/settings/secrets',
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
 

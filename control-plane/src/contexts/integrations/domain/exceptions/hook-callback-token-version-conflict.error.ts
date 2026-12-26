@@ -4,9 +4,7 @@ export class HookCallbackTokenVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'A hook callback token changed since it was loaded. Please try again.',
-    );
+    super('A hook callback token has changed. Try again.');
     this.name = 'HookCallbackTokenVersionConflictError';
   }
 }

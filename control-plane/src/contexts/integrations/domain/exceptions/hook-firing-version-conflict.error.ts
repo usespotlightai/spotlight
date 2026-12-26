@@ -4,7 +4,7 @@ export class HookFiringVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(`Hook firing ${id} changed since it was loaded. Please try again.`);
+    super(`Hook firing ${id} has changed. Try again.`);
     this.name = 'HookFiringVersionConflictError';
   }
 }

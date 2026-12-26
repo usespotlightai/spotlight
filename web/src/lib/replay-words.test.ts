@@ -20,11 +20,11 @@ describe('replay words', () => {
   it('names a reached ceiling as such, and says what it means', () => {
     expect(formatState('ceiling-reached')).toBe('Ceiling reached');
     expect(stateNote('ceiling-reached')).toBe(
-      'The replay reached its ceiling. No more runs start.',
+      'Replay spending limit reached. No more runs will start.',
     );
     expect(stateNote('finished')).toBeNull();
     expect(stateNote('stopped', 'judge-changed')).toBe(
-      "The team's judge changed. No more runs start.",
+      'The team’s judge changed. No more runs will start.',
     );
   });
 
@@ -44,7 +44,7 @@ describe('replay words', () => {
       ['Flaky checks', 'Not checked', 'unknown'],
     ]);
     expect(readings[2]?.advice).toMatch(
-      /^The first baseline of the live config judges each change twice/,
+      /^The first baseline scores each change twice/,
     );
   });
 
@@ -68,7 +68,7 @@ describe('replay words', () => {
 
     expect(noise.tone).toBe('good');
     expect(noise.advice).toBe(
-      'The live config replayed each run 3 times, unchanged. Its success moved 6 pts between repeats. If a search replays each run once, it can tell a +5 pts gain from chance.',
+      'Each run was replayed 3 times with the same live configuration. Success rates varied by 6 pts. One replay per run can distinguish a +5 pts gain from chance.',
     );
   });
 
@@ -145,7 +145,7 @@ describe('replay words', () => {
       ['1 of 12 changes flipped', 'bad'],
     ]);
     expect(readings[0]?.advice).toBe(
-      'The live config replayed each run 3 times, unchanged. Its success moved 20 pts between repeats. If a search replays each run once, it can’t tell a +5 pts gain from chance. Search with more repeats per run, or raise the line’s minimum real gain.',
+      'Each run was replayed 3 times with the same live configuration. Success rates varied by 20 pts. One replay per run can’t distinguish a +5 pts gain from chance. Increase the repeats per run or raise the line’s minimum real gain.',
     );
     expect(readings[0]?.rows).toEqual([
       ['Repeats', '3'],
@@ -154,11 +154,9 @@ describe('replay words', () => {
       ['Minimum real gain', '+5 pts'],
     ]);
     expect(readings[1]?.advice).toMatch(
-      /^Live config: 95% on 6 runs\. With the answer: 97%\. Even the answer barely helps\./,
+      /^Live config: 95% on 6 runs\. With the answer: 97%\. Providing the answer made little difference\./,
     );
-    expect(readings[2]?.advice).toMatch(
-      /2 second judgings are still to come\.$/,
-    );
+    expect(readings[2]?.advice).toMatch(/2 repeat evaluations pending\.$/);
   });
 
   it('reads the room a set leaves from the live config handed each run’s answer', () => {

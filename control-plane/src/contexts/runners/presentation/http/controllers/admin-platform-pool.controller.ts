@@ -24,10 +24,10 @@ import { SetWorkspacePlatformPoolRequestDto } from '@runners/presentation/http/d
 import { WorkspacePlatformPoolResponseDto } from '@runners/presentation/http/dto/platform-pool.response.dto';
 
 const UNSET =
-  'Sorry, this workspace has no platform pool, and this deployment adds none. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.';
+  'No platform pool is configured for this workspace. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.';
 
 const KEY_TAKEN =
-  'Sorry, this workspace has its own runner pool with the key spotlight, so it has no platform pool.';
+  'This workspace already has a runner pool named spotlight, so it can’t use the platform pool.';
 
 const FLAGS = ['enabled', 'allowsSecrets', 'allowsReviewWork'] as const;
 
@@ -37,7 +37,7 @@ type PlatformPoolChange = SetPlatformPoolCommand['change'];
 
 const unclearChange = (): BadRequestException =>
   new BadRequestException(
-    'Sorry, the body must set enabled, allowsSecrets or allowsReviewWork to true or false, or maxRuns to a number or null, as in {"enabled": false}.',
+    'Set enabled, allowsSecrets or allowsReviewWork to true or false, or set maxRuns to a number or null. Example: {"enabled": false}.',
   );
 
 const flagsOf = (body: object): Flags => {

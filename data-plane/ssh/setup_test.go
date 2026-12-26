@@ -99,7 +99,7 @@ func TestSetupWritesTheHostBlockAndCreatesTheConfig(t *testing.T) {
 			t.Errorf("%s mode %o, want 700", dir, got)
 		}
 	}
-	if !strings.Contains(setup.out.String(), "! There is no login for https://app.usespotlight.tech.\n      spotlight login\n") {
+	if !strings.Contains(setup.out.String(), "! You’re not signed in to https://app.usespotlight.tech.\n      spotlight login\n") {
 		t.Errorf("printed\n%s\nwant it to ask for a login", setup.out.String())
 	}
 }
@@ -262,7 +262,7 @@ func TestSetupReportsEachCheckAndTheNextStep(t *testing.T) {
 Checks
   ✓ Wrote ~/.ssh/spotlight/config.
   ✓ Added Include ~/.ssh/spotlight/config to the top of ~/.ssh/config.
-  ✓ Logged in to https://staging.example.com as me@example.com.
+  ✓ Signed in to https://staging.example.com as me@example.com.
   ✓ VS Code waits 600 seconds for a connection.
   ! Cursor uses its default connect timeout. A stopped sandbox can take minutes to start, so the first connection can fail.
       add "remote.SSH.connectTimeout": 600 to ~/.config/Cursor/User/settings.json, or run: spotlight ssh setup --editor-timeout
@@ -409,12 +409,12 @@ func TestSetupLogsInFirstWhenThereIsNoLogin(t *testing.T) {
 		setup.run(t, append(each.args, "--no-editor-timeout")...)
 
 		if len(given) != 1 || given[0] != each.wantGiven {
-			t.Errorf("args %v: logged in with %q", each.args, given)
+			t.Errorf("args %v: signed in with %q", each.args, given)
 		}
 		if managed := setup.read(t, "spotlight", "config"); !strings.Contains(managed, "--url https://staging.example.com %h") {
 			t.Errorf("args %v: managed config\n%s", each.args, managed)
 		}
-		for _, want := range []string{"The editor connects to sandboxes as you, so log in first.", "✓ Logged in to https://staging.example.com as me@example.com."} {
+		for _, want := range []string{"Sign in so your editor can connect to sandboxes using your account.", "✓ Signed in to https://staging.example.com as me@example.com."} {
 			if !strings.Contains(setup.out.String(), want) {
 				t.Errorf("args %v: printed\n%s", each.args, setup.out.String())
 			}
@@ -426,13 +426,13 @@ func TestSetupWritesNothingWhenTheLoginFails(t *testing.T) {
 	setup := newSetup(t, "/usr/local/bin/spotlight")
 	setup.cli.terminal = func() *console.Terminal { return console.New(strings.NewReader(""), io.Discard) }
 	setup.cli.login = func(context.Context, string) (string, error) {
-		return "", errors.New("the login was denied in the browser")
+		return "", errors.New("sign-in was denied in your browser")
 	}
 
 	if code := setup.cli.main(context.Background(), []string{"setup"}); code != 1 {
 		t.Fatalf("setup exited %d", code)
 	}
-	if got := setup.errs.String(); !strings.Contains(got, "nothing was written, because the login failed: the login was denied in the browser") {
+	if got := setup.errs.String(); !strings.Contains(got, "nothing was written, because the login failed: sign-in was denied in your browser") {
 		t.Errorf("stderr %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(setup.home, ".ssh")); !os.IsNotExist(err) {

@@ -28,7 +28,7 @@ describe('editorSetupSteps', () => {
   it('names the editor whose settings take the connect timeout', () => {
     expect(
       editorSetupSteps('https://app.usespotlight.tech', 'cursor').at(-1)?.title,
-    ).toBe('Add to the Cursor settings');
+    ).toBe('Add to Cursor settings');
   });
 
   it('uses the plain commands for the hosted Spotlight', () => {
