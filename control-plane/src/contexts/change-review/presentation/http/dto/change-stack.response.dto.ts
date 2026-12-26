@@ -499,6 +499,15 @@ export class ChangeStackResponseDto {
   })
   readonly waiting: string | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'date-time',
+    description:
+      'Since when the stack waits for the session that drafts it, or null. After a day it stops waiting',
+  })
+  readonly awaitingDraftSince: string | null;
+
   constructor(
     id: string,
     repository: string | null,
@@ -511,6 +520,7 @@ export class ChangeStackResponseDto {
     runId: string | null,
     push: PushOriginResponseDto | null,
     waiting: string | null,
+    awaitingDraftSince: string | null,
   ) {
     this.id = id;
     this.repository = repository;
@@ -523,6 +533,7 @@ export class ChangeStackResponseDto {
     this.runId = runId;
     this.push = push;
     this.waiting = waiting;
+    this.awaitingDraftSince = awaitingDraftSince;
   }
 }
 

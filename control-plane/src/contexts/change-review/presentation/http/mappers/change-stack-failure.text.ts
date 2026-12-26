@@ -5,6 +5,8 @@ const TEXT: Readonly<Record<StackFailure, string>> = {
   'too-large': 'The change is too large for one change stack.',
   'insufficient-credits':
     'The model provider had no credits left. Please add credits at your provider.',
+  'no-draft-in-time':
+    'The session that drafts this change stack gave no usable draft within a day, so Spotlight stopped waiting.',
   'broke-rules': 'The generated stack did not assign every hunk in order.',
 };
 

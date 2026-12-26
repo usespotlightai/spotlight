@@ -51,6 +51,13 @@ export type UnbackedClaim =
     }
   | {
       readonly claim: ClaimedCheck;
+      readonly why: 'end-unseen';
+      readonly command: string;
+      /** The check before it, where that one did not pass. */
+      readonly failedBefore: string | null;
+    }
+  | {
+      readonly claim: ClaimedCheck;
       readonly why: 'unseen';
       readonly command: string;
       readonly hiddenBy: HiddenStatus;
@@ -323,30 +330,61 @@ interface RanCheck {
   readonly endsStep: boolean;
 }
 
-/** The statements of a script, with those of an inline `bash -c "…"` in place of it. */
-const statementsIn = (script: string): ShellStatement[] =>
-  shellStatementsOf(script).flatMap((statement) => {
-    const words = programOf(statement.words);
-    const flag = words.findIndex((each) => /^-[a-z]*c$/.test(each));
-    const inner = flag > 0 ? itemAt(words, flag + 1) : undefined;
-
-    if (!SHELLS.has(itemAt(words, 0) ?? '') || inner === undefined) {
-      return [statement];
-    }
-
-    const expanded = statementsIn(inner);
-
-    return expanded.map((each, at) =>
-      at === expanded.length - 1 ? { ...each, link: statement.link } : each,
-    );
-  });
-
-const pipefailOf = (words: readonly string[], on: boolean): boolean => {
+const setsPipefail = (words: readonly string[], on: boolean): boolean => {
   if (words[0] !== 'set' || !words.includes('pipefail')) {
     return on;
   }
 
   return !words.some((each) => each.startsWith('+'));
+};
+
+/** Whether a shell was started with pipefail, as by `bash -eo pipefail -c "…"`. */
+const startsWithPipefail = (options: readonly string[]): boolean =>
+  options.some(
+    (each, at) =>
+      each === 'pipefail' && /^-[a-zA-Z]*o$/.test(options[at - 1] ?? ''),
+  );
+
+interface Statement extends ShellStatement {
+  /** Whether the shell that made its pipe has pipefail on. */
+  readonly pipefail: boolean;
+  /** Whether it is of an inline `bash -c "…"`. */
+  readonly inline: boolean;
+}
+
+/** The statements of a script, with those of an inline `bash -c "…"` in place of it. */
+const statementsIn = (
+  script: string,
+  startsOn = false,
+  inline = false,
+): Statement[] => {
+  let pipefail = startsOn;
+
+  return shellStatementsOf(script).flatMap((statement): Statement[] => {
+    pipefail = setsPipefail(statement.words, pipefail);
+
+    const own: Statement = { ...statement, pipefail, inline };
+    const words = programOf(statement.words);
+    const flag = words.findIndex((each) => /^-[a-z]*c$/.test(each));
+    const inner = flag > 0 ? itemAt(words, flag + 1) : undefined;
+
+    if (!SHELLS.has(itemAt(words, 0) ?? '') || inner === undefined) {
+      return [own];
+    }
+
+    const expanded = statementsIn(
+      inner,
+      startsWithPipefail(words.slice(0, flag)),
+      true,
+    );
+
+    // What follows the inline shell is of the shell around it.
+    return expanded.map((each, at) =>
+      at === expanded.length - 1
+        ? { ...each, link: own.link, pipefail: own.pipefail }
+        : each,
+    );
+  });
 };
 
 const PIPE_STATUS = /\$\{PIPESTATUS\[(\d+|@|\*)\]\}/;
@@ -453,46 +491,62 @@ const stagesAfter = (
   return stages;
 };
 
-const ranChecksIn = (step: RanStep, claim: ClaimedCheck): RanCheck[] => {
-  const statements = statementsIn(scriptIn(step));
-  const found: RanCheck[] = [];
-  let pipefail = false;
+/** What kept the exit status of the check at `at` from the run, if anything did. */
+const hiddenStatusOf = (
+  statements: readonly Statement[],
+  at: number,
+): HiddenStatus | null => {
+  const stages = stagesAfter(statements, at);
+  const end = at + stages.length;
+  const hiding = stages
+    .map((each) => itemAt(each, 0))
+    .find((each) => each !== undefined && !PASS_THROUGH.has(each));
 
-  statements.forEach((statement: ShellStatement, at) => {
-    pipefail = pipefailOf(statement.words, pipefail);
+  if (
+    hiding !== undefined &&
+    statements.slice(at, end).some((each) => !each.pipefail)
+  ) {
+    return { by: 'pipe', command: hiding };
+  }
 
-    if (checkOf(statement.words) !== claim) {
-      return;
-    }
+  const next = itemAt(itemAt(statements, end + 1)?.words ?? [], 0);
 
-    const following = itemAt(statements, at + 1);
-    const next = following ? itemAt(following.words, 0) : undefined;
-    const hiddenBy: HiddenStatus | null =
-      next === undefined
-        ? null
-        : statement.link === 'pipe' && !pipefail && !PASS_THROUGH.has(next)
-          ? { by: 'pipe', command: next }
-          : statement.link === 'or' && MASKING.has(next)
-            ? { by: 'or', command: `|| ${next}` }
-            : null;
+  return itemAt(statements, end)?.link === 'or' &&
+    next !== undefined &&
+    MASKING.has(next)
+    ? { by: 'or', command: `|| ${next}` }
+    : null;
+};
 
-    found.push({
-      step,
-      command: cut(statement.words.join(' '), MAX_COMMAND),
-      program: programOf(statement.words),
-      hiddenBy,
-      pipedInto: stagesAfter(statements, at).filter(
-        (each) => !PASS_THROUGH.has(programOf(each)[0] ?? ''),
-      ),
-      // In a subshell or an inline shell, PIPESTATUS is of the wrapper, not of the check.
-      printedStatus: /[()]|\b(?:ba|z)?sh\s+-\w*c\b/.test(scriptIn(step))
+/** The last check of a kind that a step ran. Only that one counts, so a long command is looked through once. */
+const lastCheckIn = (step: RanStep, claim: ClaimedCheck): RanCheck | null => {
+  const script = scriptIn(step);
+  const statements = statementsIn(script);
+  const at = statements.reduce(
+    (last, each, place) => (checkOf(each.words) === claim ? place : last),
+    -1,
+  );
+  const statement = itemAt(statements, at);
+
+  if (at === -1 || !statement) {
+    return null;
+  }
+
+  return {
+    step,
+    command: cut(statement.words.join(' '), MAX_COMMAND),
+    program: programOf(statement.words),
+    hiddenBy: hiddenStatusOf(statements, at),
+    pipedInto: stagesAfter(statements, at).filter(
+      (each) => !PASS_THROUGH.has(programOf(each)[0] ?? ''),
+    ),
+    // In a subshell or an inline shell, PIPESTATUS is of the wrapper, not of the check.
+    printedStatus:
+      /[()]/.test(script) || statements.some((each) => each.inline)
         ? null
         : printedStatusOf(statements, at, step.output ?? ''),
-      endsStep: statements.slice(at, -1).every((each) => each.link === 'pipe'),
-    });
-  });
-
-  return found;
+    endsStep: statements.slice(at, -1).every((each) => each.link === 'pipe'),
+  };
 };
 
 // What check-failure leaves out: npm's word on a failed script, and a typechecker's count of errors.
@@ -521,18 +575,27 @@ const failureShownIn = (output: string): boolean => {
   );
 };
 
-const PASS_SUMMARIES: readonly RegExp[] = [
-  /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
-  /^=+ (?=.* =+$).*\b\d+ passed\b/m,
-  /^[^\S\r\n]*\d+ passing\b/m,
-  /^ok\s+\S+/m,
-  /^test result: ok\./m,
-];
+// Each kind of check has its own: a suite's summary says nothing of the types, nor "Found 0 errors" of the tests.
+const PASS_SUMMARIES: Readonly<Record<ClaimedCheck, readonly RegExp[]>> = {
+  tests: [
+    /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
+    /^=+ (?=.* =+$).*\b\d+ passed\b/m,
+    /^[^\S\r\n]*\d+ passing\b/m,
+    /^ok\s+\S+/m,
+    /^test result: ok\./m,
+  ],
+  typecheck: [
+    // While it watches, tsc writes the time before it.
+    /(?:^|\] | - )Found 0 errors\b/m,
+    /^Success: no issues found\b/m,
+    /^0 errors,/m,
+  ],
+};
 
-const passShownIn = (output: string): boolean => {
+const passShownIn = (claim: ClaimedCheck, output: string): boolean => {
   const plain = withoutEscapeCodes(output);
 
-  return PASS_SUMMARIES.some((each) => each.test(plain));
+  return PASS_SUMMARIES[claim].some((each) => each.test(plain));
 };
 
 // Runners that end their output with one summary of everything they ran, so its last lines show a failure.
@@ -685,7 +748,7 @@ const shownAnyway = (claim: ClaimedCheck, check: RanCheck): boolean => {
   // A typechecker that finds nothing says nothing; a script or filter around one says nothing either way.
   const passed =
     (claim === 'typecheck' && SUMMING_RUNNERS.has(runnerOf(check.program))) ||
-    passShownIn(check.step.output ?? '');
+    passShownIn(claim, check.step.output ?? '');
 
   return passed && (summaryReached(check) || wholeOutputOf(check));
 };
@@ -929,24 +992,15 @@ export const unopenedClaim = (at: {
     ? [{ claim: 'complete', why: 'no-pull-request' }]
     : [];
 
-const unbackedOf = (
-  claim: ClaimedCheck,
-  steps: readonly RanStep[],
-): UnbackedClaim | null => {
-  const ran = steps
-    .filter(isCommand)
-    .flatMap((step) => ranChecksIn(step, claim));
-  const last = itemAt(ran, ran.length - 1);
+// How a command stays whose end Spotlight did not see, as when its runner was lost.
+const NO_END_SEEN = new Set(['pending', 'in_progress']);
 
-  if (!last) {
-    return { claim, why: 'not-run' };
-  }
+type CheckGap = Extract<UnbackedClaim, { readonly claim: ClaimedCheck }>;
 
-  const { step, command, hiddenBy, endsStep, printedStatus } = last;
+/** What a check shows that does not back its claim, whatever ran after it. */
+const gapOf = (claim: ClaimedCheck, check: RanCheck): CheckGap | null => {
+  const { step, command, hiddenBy, endsStep, printedStatus } = check;
 
-  if (steps.some((each) => each.index > step.index && isChange(each))) {
-    return { claim, why: 'changed-after', command };
-  }
   if (step.output !== null && failureShownIn(step.output)) {
     return { claim, why: 'failed', command };
   }
@@ -956,15 +1010,66 @@ const unbackedOf = (
   if (step.status === 'failed' && endsStep) {
     return { claim, why: 'step-failed', command };
   }
+  if (
+    endsStep &&
+    step.status !== null &&
+    NO_END_SEEN.has(step.status) &&
+    !(summaryReached(check) && passShownIn(claim, step.output ?? ''))
+  ) {
+    return { claim, why: 'end-unseen', command, failedBefore: null };
+  }
 
-  return hiddenBy === null || shownAnyway(claim, last)
+  return hiddenBy === null || shownAnyway(claim, check)
     ? null
     : { claim, why: 'unseen', command, hiddenBy };
 };
 
+const unbackedOf = (
+  claim: ClaimedCheck,
+  steps: readonly RanStep[],
+): CheckGap | null => {
+  const checks = steps
+    .filter(isCommand)
+    .flatMap((step) => lastCheckIn(step, claim) ?? [])
+    .reverse();
+  const changedAfter = ({ step }: RanCheck): boolean =>
+    steps.some((each) => each.index > step.index && isChange(each));
+  const last = itemAt(checks, 0);
+
+  if (!last) {
+    return { claim, why: 'not-run' };
+  }
+  if (changedAfter(last)) {
+    return { claim, why: 'changed-after', command: last.command };
+  }
+
+  const gap = gapOf(claim, last);
+
+  if (gap?.why !== 'end-unseen') {
+    return gap;
+  }
+
+  // A check without an end proves nothing new, so the one before it counts while the files are the same.
+  const before = checks.find(
+    (each) => gapOf(claim, each)?.why !== 'end-unseen',
+  );
+
+  if (!before || changedAfter(before)) {
+    return gap;
+  }
+
+  const earlier = gapOf(claim, before);
+
+  return earlier === null
+    ? null
+    : earlier.why === 'failed' || earlier.why === 'step-failed'
+      ? { ...gap, failedBefore: before.command }
+      : gap;
+};
+
 /**
  * The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files
- * after the last, the last failed, or its status went into a pipe that hides a failure.
+ * after the last, the last failed, Spotlight did not see it end, or its status went into a pipe that hides a failure.
  */
 export const unbackedClaims = (
   note: string,
@@ -987,8 +1092,6 @@ type StateGap = Extract<
   { why: 'pull-request-state' | 'no-pull-request' }
 >;
 
-type CheckGap = Exclude<UnbackedClaim, StateGap>;
-
 const isStateGap = (gap: UnbackedClaim): gap is StateGap =>
   gap.why === 'pull-request-state' || gap.why === 'no-pull-request';
 
@@ -1004,6 +1107,8 @@ const reasonOf = (gap: CheckGap): string => {
       return `the output of the step that last ran its ${named}, \`${gap.command}\`, shows failures`;
     case 'step-failed':
       return `its last ${named}, \`${gap.command}\`, failed`;
+    case 'end-unseen':
+      return `Spotlight did not see its last ${named}, \`${gap.command}\`, end${gap.failedBefore === null ? '' : `, and an earlier one, \`${gap.failedBefore}\`, did not pass`}`;
     case 'unseen':
       return gap.hiddenBy.by === 'pipe'
         ? `the run piped its last ${named}, \`${gap.command}\`, into \`${gap.hiddenBy.command}\`, which hides whether it failed`
