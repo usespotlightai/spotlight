@@ -147,8 +147,19 @@ describe('Team', () => {
       true,
     );
     expect(() => createdAtSignUp().addMember(SECOND, suspended)).toThrow(
-      NotInTheWorkspaceError,
+      'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
     );
+  });
+
+  it('asks to invite somebody who is not in the workspace before adding them', () => {
+    expect(() =>
+      createdAtSignUp().addMember(UserId.of('stranger'), acme()),
+    ).toThrow(
+      'This person is not a member of this workspace. Please invite them first.',
+    );
+    expect(() =>
+      createdAtSignUp().addMember(SECOND, acme(WorkspaceId.of('ws_2'))),
+    ).toThrow(TeamOutsideWorkspaceError);
   });
 
   it('does not add somebody already on it', () => {

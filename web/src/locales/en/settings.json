@@ -3,6 +3,7 @@
     "workspaceMembers": "In the workspace",
     "loadError": "Workspace members could not be loaded.",
     "empty": "Everyone in the workspace is on this team.",
+    "onlySuspended": "Everyone else in the workspace is suspended.",
     "invite": "Invite someone new",
     "pending": "Adding…",
     "add": "Add a member",
