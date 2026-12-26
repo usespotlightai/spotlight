@@ -2231,7 +2231,7 @@ describe('Replay', () => {
       JUDGE,
       'npm test',
     );
-    const checksOf = (state: 'passed' | 'failed') =>
+    const checksOf = (state: 'generating' | 'checking' | 'passed' | 'failed') =>
       ChangeChecks.of([
         {
           repository: 'api',
@@ -2374,6 +2374,22 @@ describe('Replay', () => {
         answered.recordRejudgment(run(0), verdictOf(false)).entries[0]
           ?.judgeAgreed,
       ).toBe(true);
+    });
+
+    it('keeps the first checks of a run whose recheck was asked for, whatever a late review says, so the replay still loads', () => {
+      const replay = calibrated();
+
+      for (const state of ['generating', 'checking', 'failed'] as const) {
+        const late = replay.recordReview(
+          run(0),
+          checksOf(state),
+          null,
+          later(90_000),
+        );
+
+        expect(late.entries[0]?.checks?.state).toBe('passed');
+        expect(late.entries[0]?.succeeded).toBe(true);
+      }
     });
 
     it('notes a second judging that failed, and a recheck still under way, without agreeing or flipping', () => {

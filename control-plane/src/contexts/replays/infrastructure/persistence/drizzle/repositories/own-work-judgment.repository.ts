@@ -4,10 +4,12 @@ import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.ag
 import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
 import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
-import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
+  checksOf,
   checksRow,
+} from '@replays/infrastructure/persistence/drizzle/mappers/entry-checks.mapper';
+import {
   judgingOf,
   judgingRow,
 } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
@@ -47,7 +49,7 @@ const toJudgment = (row: Row): OwnWorkJudgment => {
             run: RunId.of(row.referenceRunId),
             stacks: row.referenceStacks,
           }),
-    checks: row.checks ? ChangeChecks.rehydrate(row.checks) : null,
+    checks: checksOf(row.checks),
     judging,
     requestedAt: row.requestedAt,
     version: row.version,

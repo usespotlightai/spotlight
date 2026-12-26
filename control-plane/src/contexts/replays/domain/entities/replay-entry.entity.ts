@@ -55,7 +55,7 @@ const claimMet = (verdict: JudgeVerdict): boolean =>
   );
 
 const isConclusive = (checks: ChangeChecks | null): boolean =>
-  checks?.state === 'passed' || checks?.state === 'failed';
+  checks?.conclusive === true;
 
 // A run of the entry that ended for a reason outside the config, and what it spent; the entry ran its task again (R10-36).
 export interface RetriedRun {
@@ -575,9 +575,11 @@ export class ReplayEntry {
     );
   }
 
+  // Once its checks are run again to compare the two, the first ones stay as they were.
   reviewed(checks: ChangeChecks, generation: ModelSpent | null): ReplayEntry {
     if (
       this.state.run === null ||
+      this.state.recheck !== null ||
       (this.state.checks?.equals(checks) &&
         sameSpend(this.state.generationSpent, generation))
     ) {

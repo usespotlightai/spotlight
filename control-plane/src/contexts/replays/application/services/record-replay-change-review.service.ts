@@ -23,15 +23,19 @@ export class RecordReplayChangeReview {
 
   async reviewed(runId: string): Promise<void> {
     const run = RunId.of(runId);
-    const stacks = readOnce(() => this.changes.stacksOf(run));
 
     await reviseReplay(
       this.replays,
       this.transaction,
       this.clock,
       () => this.replays.ranAs(run),
+      // Read after the replay on each try, so checks that ended meanwhile are never put back to running.
       async (replay) =>
-        replay.recordReview(run, ...reviewOf(await stacks()), this.clock.now()),
+        replay.recordReview(
+          run,
+          ...reviewOf(await this.changes.stacksOf(run)),
+          this.clock.now(),
+        ),
     );
   }
 

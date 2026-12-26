@@ -12,7 +12,6 @@ import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-ve
 import { DISPATCHING_REPLAY_STATES } from '@replays/domain/lifecycles/replay.lifecycle';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
-import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
   unjudgedOf,
@@ -44,12 +43,16 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { isUnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
+import {
+  checksOf,
+  checksRow,
+  recheckOf,
+} from '@replays/infrastructure/persistence/drizzle/mappers/entry-checks.mapper';
 import { replayStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/replay-stage.mapper';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import {
   replay,
   replayEntry,
-  type StoredEntryChecks,
   type StoredEntryJudging,
   type StoredEntryPairing,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
@@ -229,15 +232,6 @@ export const judgingRow = (
     unjudged: judging.unjudged,
   };
 
-export const checksRow = (
-  checks: ChangeChecks | null,
-): StoredEntryChecks | null =>
-  checks && {
-    state: checks.state,
-    failedAt: [...checks.failedAt],
-    why: checks.why,
-  };
-
 const pairingOf = (stored: StoredEntryPairing | null): EntryPairing | null =>
   stored &&
   EntryPairing.rehydrate({
@@ -284,7 +278,7 @@ const toEntry = (row: EntryRow): ReplayEntry =>
     notRun: row.notRun,
     end: endOf(row),
     measures: measuresOf(row),
-    checks: row.checks ? ChangeChecks.rehydrate(row.checks) : null,
+    checks: checksOf(row.checks),
     judging: judgingOf(row.judging),
     generationSpent: optionalModelSpentOf(row.generationSpent),
     succeeded: row.succeeded,
@@ -295,7 +289,7 @@ const toEntry = (row: EntryRow): ReplayEntry =>
 
       return judging ? [judging] : [];
     }),
-    recheck: row.recheck ? ChangeChecks.rehydrate(row.recheck) : null,
+    recheck: recheckOf(row),
     pairing: pairingOf(row.pairing),
     skippedHooks: row.skippedHooks.map((each) =>
       SkippedHook.of(each.hook, each.because),
