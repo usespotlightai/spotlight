@@ -365,7 +365,7 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
     }
   }
 
-  // A force push can take the commit away between the reading of the head and the posting. GitHub took nothing then, so the review can go to the new head.
+  // A force push can take the commit away between the reading of the head and the posting. A refusal is always of the review itself, as nothing that fails once GitHub took it counts as one. So the review can go to the new head.
   private async headSinceRefusal(
     error: unknown,
     author: PostingTarget,

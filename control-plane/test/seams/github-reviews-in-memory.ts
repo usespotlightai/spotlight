@@ -33,6 +33,7 @@ export class GitHubReviewsInMemory {
   private commits: string[];
   private trouble: Trouble | null = null;
   private racing: string | null = null;
+  private listing: { status: number; pushes: string } | null = null;
 
   constructor(
     head: string,
@@ -62,6 +63,11 @@ export class GitHubReviewsInMemory {
     this.racing = commit;
   }
 
+  // Takes the next review, but refuses to list its comments, while somebody pushes.
+  refusesToListComments(status: number, pushes: string): void {
+    this.listing = { status, pushes };
+  }
+
   nothingRaces(): void {
     this.racing = null;
   }
@@ -79,6 +85,11 @@ export class GitHubReviewsInMemory {
       return answer(200, [
         { filename: 'src/a.ts', patch: '@@ -0,0 +1,3 @@\n+one\n+two\n+three' },
       ]);
+    }
+    if (path.startsWith(`${PULL}/reviews/`) && this.listing) {
+      this.push(this.listing.pushes);
+
+      return answer(this.listing.status, { message: 'Gone' });
     }
     if (path === `${PULL}/reviews` && init.method === 'POST') {
       return this.takes(SENT.parse(JSON.parse(z.string().parse(init.body))));

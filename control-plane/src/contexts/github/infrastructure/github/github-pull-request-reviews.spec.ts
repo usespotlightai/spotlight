@@ -223,6 +223,7 @@ describe('GitHubPullRequestReviews', () => {
 
     await reviews('personal').submit({
       ...ON,
+      ...ON_HEAD,
       event: 'approve',
       body: 'Good',
       comments: COMMENTS,
@@ -254,6 +255,7 @@ describe('GitHubPullRequestReviews', () => {
       });
       const submitted = await reviews('personal').submit({
         ...ON,
+        ...ON_HEAD,
         event: 'approve',
         body: 'Good',
         comments: COMMENTS,

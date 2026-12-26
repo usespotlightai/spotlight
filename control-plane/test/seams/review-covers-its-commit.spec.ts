@@ -1,3 +1,4 @@
+import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
 import {
   Review,
   type ReviewVerdict,
@@ -5,7 +6,9 @@ import {
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
 import { commitSha } from '@change-review/domain/value-objects/commit-sha.fake-spec';
 import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
+import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
+import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -20,22 +23,31 @@ import {
 const B = commitSha('b');
 const C = commitSha('c');
 
-const reviewOf = (
+const ADA = ReviewAuthor.person(UserId.of('user_ada'), AuthorName.of('Ada'));
+const NOW = new Date('2026-12-26T09:00:00.000Z');
+
+const submission = (
   verdict: ReviewVerdict,
-  reviewedCommit: CommitSha | null = B,
+  reviewedCommit: CommitSha | null,
+  drafts: readonly ReviewComment[] = [],
 ) =>
   Review.submit({
     id: ReviewId.of('review_1'),
     workspaceId: WORKSPACE,
     taskId: TASK,
     repository: null,
-    author: ReviewAuthor.person(UserId.of('user_ada'), AuthorName.of('Ada')),
+    author: ADA,
     verdict,
     body: 'Good.',
     reviewedCommit,
-    drafts: [],
-    now: new Date('2026-12-26T09:00:00.000Z'),
-  }).review;
+    drafts,
+    now: NOW,
+  });
+
+const reviewOf = (
+  verdict: ReviewVerdict,
+  reviewedCommit: CommitSha | null = B,
+) => submission(verdict, reviewedCommit).review;
 
 const APPROVES_B =
   '**Approves commit `bbbbbbb`.** The pull request is now at `ccccccc`, which this review doesn’t cover, so Spotlight posted it as a comment and not as an approval.\n\nGood.';
@@ -150,6 +162,41 @@ describe('A review covers its commit', () => {
     ]);
     expect(review?.state).toBe('posted');
   });
+
+  it.each([404, 410])(
+    'posts once where GitHub took the review, answers %i to its comments, and somebody pushed',
+    async (status) => {
+      const github = new GitHubReviewsInMemory(B.value);
+      const spotlight = new ReviewDeliveriesInMemory();
+      const drafted = ReviewComment.draft({
+        id: ReviewCommentId.of('comment_1'),
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor: ReviewAnchor.onLines({
+          path: 'src/a.ts',
+          side: 'new',
+          line: 2,
+        }),
+        body: 'Name this.',
+        author: ADA,
+        now: NOW,
+      });
+      const { review, claimed } = submission('approve', B, [drafted]);
+
+      for (const comment of claimed) {
+        await spotlight.commentRepository.save(comment);
+      }
+      spotlight.submitted(review);
+      github.refusesToListComments(status, C.value);
+      await spotlight.deliverDue();
+      await spotlight.deliverDue();
+
+      expect(github.reviews).toMatchObject([
+        { event: 'APPROVE', commit: B.value, onLines: 1 },
+      ]);
+      expect(spotlight.reviews.get('review_1')?.state).toBe('posted');
+    },
+  );
 
   it('comments on the head where nobody knows which commit the approval covers', async () => {
     const { posted } = await postedAfter(reviewOf('approve', null), () => {});
