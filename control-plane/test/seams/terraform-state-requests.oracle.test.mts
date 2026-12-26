@@ -132,6 +132,8 @@ interface History {
 interface Kept {
   readonly lock: { readonly id: LockId; readonly by: Who } | null;
   readonly texts: readonly Text[];
+  // Who wrote each of them.
+  readonly writers: readonly Who[];
   readonly told: readonly string[];
 }
 
@@ -140,7 +142,7 @@ interface Answered {
   readonly kept: Kept;
 }
 
-const NOTHING: Kept = { lock: null, texts: [], told: [] };
+const NOTHING: Kept = { lock: null, texts: [], writers: [], told: [] };
 
 // The rule, from Terraform's page on its http backend and the messages that Spotlight answers with.
 const refusedWrite = (
@@ -204,6 +206,7 @@ const answered = (kept: Kept, asked: Asked): Answered => {
     return no === null
       ? done({
           texts: [...kept.texts, text],
+          writers: [...kept.writers, by],
           told: [
             ...kept.told,
             `${kept.texts.length === 0 ? 'created' : 'updated'} by ${by}: ${text}`,
@@ -515,7 +518,7 @@ oracleProperty({
   id: 'terraform-state-requests',
   law: {
     statement:
-      "A free state takes a lock, and the same lock again. While it is locked, any other lock, and any write or unlock that does not name the lock's ID, is answered with the info of the lock that is held. A write that names a lock no longer held is refused, and so is one of another lineage, with a lower serial, or with other content at the same serial. A lock ends for who took it, or for who may configure, by its ID or by force. To unlock what is free is done. Who may only plan takes and ends their own lock, and writes nothing. Of two requests at once, each is answered, and the state is kept, as though one came wholly after the other. Force ends only the lock that it met: when another run took the state meanwhile, that run keeps its lock, and the answer says that the state changed. A request that breaks off is kept whole or not at all, and Terraform may send it again. The state that is read is the last one written. Each write, and each release of a lock by another or by force, is told once with who made it. A version that is kept has its text, and a text that no version has is left only by a save that broke off.",
+      "A free state takes a lock, and the same lock again. While it is locked, any other lock, and any write or unlock that does not name the lock's ID, is answered with the info of the lock that is held. A write that names a lock no longer held is refused, and so is one of another lineage, with a lower serial, or with other content at the same serial. A lock ends for who took it, or for who may configure, by its ID or by force. To unlock what is free is done. Who may only plan takes and ends their own lock, and writes nothing. Of two requests at once, each is answered, and the state is kept, as though one came wholly after the other. Force ends only the lock that it met: when another run took the state meanwhile, that run keeps its lock, and the answer says that the state changed. A request that breaks off is kept whole or not at all, and Terraform may send it again. The state that is read is the last one written. Each version that is kept names who wrote it. Each write, and each release of a lock by another or by force, is told once with who made it. A version that is kept has its text, and a text that no version has is left only by a save that broke off.",
     authority:
       "Terraform's page on the http backend: 'The endpoint should return a 423: Locked or 409: Conflict with the holding lock info when it's already taken', 'The ID of the holding lock info will be added as a query parameter to state updates requests', and 'retry_max: The number of HTTP request retries. Defaults to 2'. terraform-state.aggregate.spec.ts: 'keeps a lock the same holder takes again', 'refuses the same lock ID from another principal', 'lets only the principal that took the lock release it, unless it may force', 'treats releasing a free lock as done', 'refuses a write that names a lock no one holds any more', 'refuses a write from another lineage', 'refuses a write behind the latest serial, and takes the same serial again', 'refuses other content at the same serial, as another run wrote it', and 'records a forced unlock and a release of another principal’s lock, but not the holder’s own release'. write-terraform-state.handler.spec.ts: 'keeps the body when the save breaks off, as the version may be saved'. That two requests at once end as one after the other, and that force ends only the lock that it met, are rules of this oracle.",
     limits:
@@ -592,6 +595,10 @@ oracleProperty({
       ...versions.map((each) => each.number),
       ...versions.map((each) => each.snapshot.serial),
     ]);
+    observe(
+      'writers',
+      versions.map((each) => whoOf(each.writtenBy.value)),
+    );
     observe('told', states.told.map(toldOf));
     observe('texts', {
       missing: places.filter((each) => !bodies.places.includes(each)).length,
@@ -623,6 +630,12 @@ oracleProperty({
         ...kept.texts.map((_, at) => at + 1),
         ...kept.texts.map((each) => TEXTS[each].serial),
       ],
+    ) ??
+    differs(
+      'writers',
+      'keeps with each version who wrote it',
+      seen(observations, 'writers'),
+      kept.writers,
     ) ??
     differs(
       'told',
@@ -663,6 +676,12 @@ oracleProperty({
       law: 'keeps the text of each version, and no other but of a save that broke off',
       history: { enumerated: 1 },
       corrupt: saying('texts', { missing: 1, left: 0 }),
+    },
+    {
+      name: 'a version names somebody who did not write it',
+      law: 'keeps with each version who wrote it',
+      history: { enumerated: 0 },
+      corrupt: saying('writers', ['nobody']),
     },
   ],
 });
