@@ -459,21 +459,23 @@ export class ReplayCheck extends EventRecorder {
     const { supersededAt } = this.state;
     const endedAt = replay?.endedAt ?? null;
 
-    return supersededAt !== null && endedAt !== null && endedAt <= supersededAt;
+    return supersededAt !== null && endedAt !== null && endedAt < supersededAt;
   }
 
-  // The baselines it may measure against: once it ended early, only those that started before, so a later check's baseline never reopens it. One that was stopped before its own replay started is none of them.
+  // The baselines it may measure against: once a person stopped it, only those that started before, so a later check's baseline never reopens it. Replaced while it had none, it takes none. One that was stopped before its own replay started is none of them.
   baselinesAmong<T extends MeasuredBaseline>(
     replays: readonly T[],
     own: OwnReplay | null,
   ): readonly T[] {
-    const until =
-      this.state.stoppedAt ??
-      (this.wasReplacedAfter(own) ? this.state.supersededAt : null);
+    const { stoppedAt } = this.state;
+
+    if (stoppedAt === null && this.wasReplacedAfter(own)) {
+      return [];
+    }
 
     return replays.filter(
       (each) =>
-        (until === null || each.startedAt <= until) &&
+        (stoppedAt === null || each.startedAt <= stoppedAt) &&
         (each.current !== 'stopped' ||
           own === null ||
           each.startedAt >= own.startedAt ||
@@ -574,9 +576,13 @@ export class ReplayCheck extends EventRecorder {
       return { check: this, replay };
     }
 
-    const ended = replay?.endedAt ?? at;
+    // After its replay ended, also when the clock of the server that ended it is ahead.
+    const ended = replay?.endedAt ? replay.endedAt.getTime() + 1 : 0;
 
-    return { check: this.superseded(ended > at ? ended : at), replay: null };
+    return {
+      check: this.superseded(new Date(Math.max(ended, at.getTime()))),
+      replay: null,
+    };
   }
 
   givesWay({ result, replay, baseline }: CheckStanding): boolean {
