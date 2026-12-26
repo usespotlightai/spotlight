@@ -13,6 +13,7 @@ type ReviewProviderProps = {
   teamId: string;
   taskId: string | null | undefined;
   repository: string | null;
+  changeStack: string | null;
   alone: boolean;
   review: CodeReview | undefined;
   children: ReactNode;
@@ -29,6 +30,7 @@ export function ReviewProvider({
   teamId,
   taskId,
   repository,
+  changeStack,
   alone,
   review: ofRun,
   children,
@@ -53,6 +55,7 @@ export function ReviewProvider({
             teamId,
             taskId,
             repository,
+            changeStack,
             review,
             threads,
             composing: composer.spot,
@@ -60,7 +63,16 @@ export function ReviewProvider({
             compose,
           }
         : null,
-    [teamId, taskId, repository, review, threads, composer, compose],
+    [
+      teamId,
+      taskId,
+      repository,
+      changeStack,
+      review,
+      threads,
+      composer,
+      compose,
+    ],
   );
 
   return (

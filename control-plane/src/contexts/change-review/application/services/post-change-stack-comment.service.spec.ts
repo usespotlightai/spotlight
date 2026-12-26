@@ -144,6 +144,7 @@ const posting = (
           placement: RunnerPlacement.anywhere(),
         };
       },
+      commitsOfTurn: async () => null,
       teamOfRun: async () => null,
       repositoriesOfRun: async () => [],
       task: async () => {
