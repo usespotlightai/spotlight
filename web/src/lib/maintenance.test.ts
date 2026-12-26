@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { patternOf, viewOf } from '@/lib/insights';
 import {
   causeOf,
+  changeBlockOf,
   changeVerdictOf,
   configFixUnappliedOf,
   historyCheckOf,
@@ -326,5 +327,22 @@ describe('refusalOf (R7-5)', () => {
 
   it('keeps a message that is one sentence already', () => {
     expect(refusalOf('Not found')).toBe('Not found');
+  });
+});
+
+describe('why a person may not change what the team learned', () => {
+  it.each([
+    ['dismiss', 'dismiss its patterns'],
+    ['unlink', 'unlink its patterns'],
+    ['retract', 'retract or restore its corrections'],
+  ] as const)('says who can %s when they may not', (change, what) => {
+    expect(changeBlockOf({ mayChange: false }, change)).toBe(
+      `Only members of the team and workspace admins can ${what}.`,
+    );
+  });
+
+  it('is nothing when they may, or when an older server does not say', () => {
+    expect(changeBlockOf({ mayChange: true }, 'dismiss')).toBeNull();
+    expect(changeBlockOf({}, 'dismiss')).toBeNull();
   });
 });
