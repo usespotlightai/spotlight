@@ -375,6 +375,7 @@ const start = async (
   changed: PlannedChangesInput = {},
   key = 'key-1',
   commit: string | null = null,
+  pullRequest = 42,
 ): Promise<ReplayCheckStartedOutcome> => {
   for (const set of memory.sets.values()) {
     withAcceptedChanges(suppliers.insights, set);
@@ -428,7 +429,7 @@ const start = async (
         station,
         line,
         changed,
-        reference: { commit, pullRequest: 42 },
+        reference: { commit, pullRequest },
       },
       1,
       ACTOR,
@@ -1912,7 +1913,7 @@ describe('StopSupersededChecks', () => {
       keptAtStation();
     });
 
-    const job = (change: 'A' | 'B', key: string) => {
+    const job = (change: 'A' | 'B', key: string, pullRequest = 42) => {
       minutes += 1;
       const at = new Date(NOW.getTime() + minutes * 60_000);
 
@@ -1926,6 +1927,7 @@ describe('StopSupersededChecks', () => {
         {},
         key,
         COMMITS[change],
+        pullRequest,
       );
     };
 
@@ -1989,6 +1991,29 @@ describe('StopSupersededChecks', () => {
         replayed: true,
       });
       expect(checks.stored.size).toBe(3);
+    });
+
+    it('stops the check of the push in between when a check of another pull request passes while the newest push waits to start its own', async () => {
+      const elsewhere = idOf(await job('A', 'elsewhere', 7));
+      await startingBaselines();
+      const between = idOf(await push('B'));
+      const { locked } = memory.setRepository;
+      const waiting = vi
+        .spyOn(memory.setRepository, 'locked')
+        .mockImplementation(async (id) => {
+          waiting.mockRestore();
+          const { baselineReplayId } = await read(elsewhere);
+
+          await finished(ownReplayOf(elsewhere));
+          await finished(ReplayId.of(present(baselineReplayId)));
+
+          return locked(id);
+        });
+
+      expect(await push('A')).toMatchObject({ id: elsewhere });
+      expect((await read(elsewhere)).result).toBe('passed');
+      expect(replayOf(between).stoppedBecause).toBe('superseded');
+      expect(checks.stored.size).toBe(2);
     });
 
     const overtaken = (change: 'A' | 'B') => ({
