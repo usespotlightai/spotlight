@@ -349,7 +349,8 @@ export class DrizzleRunRepository implements RunRepository {
       .select({ id: run.id })
       .from(run)
       .where(eq(run.id, id.value))
-      .for('share');
+      // Not a shared lock: fetches that overlap would hold off everybody who changes the run.
+      .for('no key update');
 
     // A statement of its own, so that it sees what the transaction it waited for wrote.
     return this.findById(id);

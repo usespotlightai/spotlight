@@ -144,14 +144,32 @@ describe('a runner that gives a run back while its egress fetches the secrets (e
       )
       .then(({ secrets }) => secrets.map((each) => each.sealed));
 
-  const oneWaitsForALock = () =>
+  const waitingForALock = (many: number) =>
     eventually(async () => {
       const { rows } = await database.db.execute(
         sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
       );
 
-      return rows.length > 0;
+      return rows.length >= many;
     });
+
+  // The fetch of the first runner, which records and then keeps its transaction open.
+  const fetchingUntilTold = () => {
+    const recorded = signal();
+    const told = signal();
+    const first = fetching(FIRST, 'key_1', {
+      fetchSecrets: (request, whileHeld) =>
+        sealed.fetchSecrets(request, (record) =>
+          whileHeld(async () => {
+            await record();
+            recorded.give();
+            await told.given;
+          }),
+        ),
+    });
+
+    return { first, recorded: recorded.given, goOn: told.give };
+  };
 
   const theSecondRunnerAloneGetsThem = async () => {
     await runs.save(
@@ -169,26 +187,15 @@ describe('a runner that gives a run back while its egress fetches the secrets (e
   };
 
   it('waits to give the run back until the fetch is recorded, and then lets go of it', async () => {
-    const recorded = signal();
-    const goOn = signal();
-    const first = fetching(FIRST, 'key_1', {
-      fetchSecrets: (request, whileHeld) =>
-        sealed.fetchSecrets(request, (record) =>
-          whileHeld(async () => {
-            await record();
-            recorded.give();
-            await goOn.given;
-          }),
-        ),
-    });
+    const { first, recorded, goOn } = fetchingUntilTold();
 
-    await recorded.given;
+    await recorded;
 
     const back = taken.putBack(await stored(), FIRST, 'it may not use secrets');
 
-    await oneWaitsForALock();
+    await waitingForALock(1);
     expect((await stored()).isLeasedBy(FIRST)).toBe(true);
-    goOn.give();
+    goOn();
     await Promise.all([first, back]);
 
     expect((await stored()).state).toBe('queued');
@@ -204,7 +211,7 @@ describe('a runner that gives a run back while its egress fetches the secrets (e
     await context.inTransaction(async () => {
       await taken.putBack(await stored(), FIRST, 'it may not use secrets');
       givenBack.give();
-      await oneWaitsForALock();
+      await waitingForALock(1);
     });
 
     await expect(first).resolves.toEqual([]);
@@ -218,29 +225,39 @@ describe('a runner that gives a run back while its egress fetches the secrets (e
     );
   });
 
-  it('lets two egress requests of one runner record at the same time', async () => {
-    const both = signal();
-    let there = 0;
-    const meeting: RunSecretFetchesPort = {
-      fetchSecrets: (request, whileHeld) =>
-        sealed.fetchSecrets(request, (record) =>
-          whileHeld(async () => {
-            there += 1;
-            if (there === 2) {
-              both.give();
-            }
-            // Each holds its lock on the run until the other one has it too.
-            await both.given;
-            await record();
-          }),
-        ),
-    };
+  it('lets a second fetch of the runner wait, and records both', async () => {
+    const { first, recorded, goOn } = fetchingUntilTold();
 
-    await expect(
-      Promise.all([
-        fetching(FIRST, 'key_1', meeting),
-        fetching(FIRST, 'key_1', meeting),
-      ]),
-    ).resolves.toEqual([['sealed for key_1'], ['sealed for key_1']]);
+    await recorded;
+
+    const second = fetching(FIRST, 'key_1');
+
+    await waitingForALock(1);
+    goOn();
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      ['sealed for key_1'],
+      ['sealed for key_1'],
+    ]);
+  });
+
+  it('gives the run back before a fetch that comes later, so fetches that keep coming hold nobody off', async () => {
+    const { first, recorded, goOn } = fetchingUntilTold();
+
+    await recorded;
+
+    const back = taken.putBack(await stored(), FIRST, 'it may not use secrets');
+
+    await waitingForALock(1);
+
+    const later = fetching(FIRST, 'key_1');
+
+    // The later fetch waits too, and does not share the lock of the first one.
+    await waitingForALock(2);
+    goOn();
+    await Promise.all([first, back]);
+
+    await expect(later).resolves.toEqual([]);
+    await theSecondRunnerAloneGetsThem();
   });
 });
