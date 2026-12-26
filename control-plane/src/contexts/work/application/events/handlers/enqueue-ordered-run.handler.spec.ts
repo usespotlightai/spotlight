@@ -1,5 +1,8 @@
 import type { RunOrderContract } from '@runs/application/contracts/run-order.contract';
-import type { RunsPort } from '@runs/application/ports/runs.port';
+import type {
+  RunCancellation,
+  RunsPort,
+} from '@runs/application/ports/runs.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -87,6 +90,7 @@ let stored: Dispatch | null;
 let holds: boolean[];
 let calls: string[];
 let refuseOrder: boolean;
+let cancelled: RunCancellation;
 
 const dispatches: DispatchRepository = {
   find: async () => stored,
@@ -118,7 +122,8 @@ const runs = partial<RunsPort>({
   }),
   cancel: vi.fn(async () => {
     calls.push('cancel');
-    return { was: 'unknown' as const, started: false };
+
+    return cancelled;
   }),
 });
 
@@ -136,6 +141,7 @@ describe('EnqueueOrderedRun', () => {
     holds = [true, true];
     calls = [];
     refuseOrder = false;
+    cancelled = { was: 'unknown', started: false };
   });
 
   it('enqueues the order its task still holds and marks it enqueued', async () => {
@@ -161,6 +167,37 @@ describe('EnqueueOrderedRun', () => {
     await handler().on(event);
 
     expect(calls).toEqual(['cancel', 'save:withdrawn']);
+  });
+
+  it.each([
+    { was: 'queued', started: false },
+    { was: 'claimed', started: true },
+    { was: 'ended', started: true },
+  ] as const)(
+    'keeps the run of an earlier try on the trail once its task let go of it: $was',
+    async (found) => {
+      holds = [false];
+      cancelled = found;
+
+      await handler().on(event);
+
+      expect(calls).toEqual(['cancel', 'save:enqueued:detached']);
+    },
+  );
+
+  it('cancels the run it made after another server withdrew the order, and no other run', async () => {
+    vi.mocked(runs.enqueue).mockImplementationOnce(async () => {
+      calls.push('enqueue');
+      stored = ordered().refusedFor('withdrawn');
+
+      return { outcome: 'enqueued' };
+    });
+
+    await handler().on(event);
+
+    expect(calls).toEqual(['enqueue', 'cancel']);
+    expect(runs.cancel).toHaveBeenLastCalledWith(RUN, expect.any(String));
+    expect(stored?.refusedBecause).toBe('withdrawn');
   });
 
   it('cancels the run when the task let go of it while it was enqueued, and remembers the task let go', async () => {

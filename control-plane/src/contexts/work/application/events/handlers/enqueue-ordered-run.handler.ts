@@ -1,4 +1,7 @@
-import type { RunsPort } from '@runs/application/ports/runs.port';
+import type {
+  RunCancellation,
+  RunsPort,
+} from '@runs/application/ports/runs.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
@@ -30,11 +33,11 @@ export class EnqueueOrderedRun {
     }
 
     if (!(await this.stillHeld(dispatch))) {
-      await this.runs.cancel(
-        dispatch.id,
-        'Task moved on before a runner claimed the run.',
+      const { was } = await this.cancelled(dispatch.id);
+
+      await this.dispatches.save(
+        dispatch.letGo(was !== 'unknown', this.clock.now()),
       );
-      await this.dispatches.save(dispatch.refusedFor('withdrawn'));
       return;
     }
 
@@ -59,6 +62,12 @@ export class EnqueueOrderedRun {
   private async markEnqueued(runId: RunId): Promise<void> {
     const dispatch = await this.dispatches.find(runId);
 
+    // Another server took this delivery over and refused the order while this one made its run.
+    if (dispatch?.refusedBecause) {
+      await this.cancelled(runId);
+      return;
+    }
+
     if (!dispatch || dispatch.settled) {
       return;
     }
@@ -68,12 +77,14 @@ export class EnqueueOrderedRun {
       return;
     }
 
-    await this.runs.cancel(
+    await this.cancelled(runId);
+    await this.dispatches.save(dispatch.letGo(true, this.clock.now()));
+  }
+
+  private cancelled(runId: RunId): Promise<RunCancellation> {
+    return this.runs.cancel(
       runId,
       'Task moved on before a runner claimed the run.',
-    );
-    await this.dispatches.save(
-      dispatch.enqueuedAsRun().detached(this.clock.now()),
     );
   }
 

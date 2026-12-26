@@ -403,6 +403,13 @@ export class Dispatch extends EventRecorder {
     return refused;
   }
 
+  // Its task or chat let go of it before its enqueueing was marked. Only an order that never became a run is withdrawn: a run that exists stays on the trail, whatever it did.
+  letGo(runExists: boolean, at: Date): Dispatch {
+    return runExists
+      ? this.enqueuedAsRun().detached(at)
+      : this.refusedFor('withdrawn');
+  }
+
   private cannotBeRefused(): InvalidDispatchTransitionError {
     return new InvalidDispatchTransitionError(
       `Run ${this.id.value} is already ${this.state.ending ? 'ended' : 'enqueued'}. It cannot be refused.`,

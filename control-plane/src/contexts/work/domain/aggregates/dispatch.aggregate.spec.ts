@@ -337,6 +337,18 @@ describe('Dispatch', () => {
     );
   });
 
+  it('is withdrawn when its task let go of it before its run exists, and stays with its run otherwise', () => {
+    const withdrawn = ordered().letGo(false, LATER);
+    const left = ordered(TASK, MEMORIES).letGo(true, LATER);
+
+    expect(withdrawn.refusedBecause).toBe('withdrawn');
+    expect(kinds(withdrawn)).toEqual(['dispatch.ordered', 'dispatch.refused']);
+    expect(left.refusedBecause).toBeNull();
+    expect(left.enqueued).toBe(true);
+    expect(left.detachedAt).toEqual(LATER);
+    expect(kinds(left)).toContain('dispatch.briefed');
+  });
+
   it('ends once, whether or not its enqueueing was marked first', () => {
     const ended = ordered().ended(ending('completed'), true);
     ended.pullEvents();
