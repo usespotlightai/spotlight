@@ -1,5 +1,5 @@
 {
-  "id": "e8862571-b3a7-45d9-b789-4d5a8f150063",
+  "id": "f0fc3234-c9f3-4eab-bca5-16ffbbda55a8",
   "prevId": "e8b2c606-8a5c-4050-aa06-cf92c63affa1",
   "version": "7",
   "dialect": "postgresql",
@@ -2057,12 +2057,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "reviewed_commit": {
-          "name": "reviewed_commit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "state": {
           "name": "state",
@@ -11178,6 +11172,12 @@
         },
         "text": {
           "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reverted_pull_request": {
+          "name": "reverted_pull_request",
           "type": "text",
           "primaryKey": false,
           "notNull": false
