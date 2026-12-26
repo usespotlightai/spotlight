@@ -13,8 +13,11 @@ import { LiveCandidates } from '@replays/application/services/live-candidates.se
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
+import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
+import { ReplayCheckReplacedError } from '@replays/domain/exceptions/replay-check-replaced.error';
+import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
@@ -66,7 +69,11 @@ import {
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
-import { duringASave, whileSaved } from './support/held-saves';
+import {
+  duringASave,
+  whileACheckIsWritten,
+  whileSaved,
+} from './support/held-saves';
 import { keptSet } from './support/kept-sets';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -190,7 +197,6 @@ interface CheckRead {
   candidateId: string;
   scoringPinnedToLive: string[];
   reused?: boolean;
-  pushNote?: string;
   threshold: {
     maxRegressions: number;
     ceiling: { amount: number; currency: string };
@@ -1392,7 +1398,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
     ).toEqual([]);
   });
 
-  it('stops the check in between when a push that passed comes back, and checks a replaced one anew only once, however often it is asked, while an old CI job stops nothing', async () => {
+  it('stops the check in between when a push that passed comes back, and checks a replaced one anew only once, however often it is asked, while an older push starts and stops nothing', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);
     await db
@@ -1423,6 +1429,24 @@ describe('a replay check', { timeout: 180_000 }, () => {
           )
           .expect(status),
       );
+    const overtaken = async (prompt: string, key: string, known?: string) => {
+      const asking = bearing(planToken).post(
+        `${teamPath()}/replay-checks`,
+        {
+          ...checkBody(planned({ prompt })),
+          reference: { commit: commitOf(key), pullRequest: 65 },
+        },
+        key,
+      );
+
+      return bodyOf<Problem>(
+        await (
+          known === undefined
+            ? asking
+            : asking.set('Spotlight-Known-Problems', known)
+        ).expect(409),
+      );
+    };
     const pushed = (prompt: string, key: string, status = 201) => {
       head = commitOf(key);
 
@@ -1442,10 +1466,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
     await replayStarted(between.replayId);
 
     // An old CI job of the first push runs again.
-    expect(await asked(one, oneKey)).toMatchObject({
-      id: first.id,
-      pushNote: `This checks commit ${commitOf(oneKey).slice(0, 7)}, which is not the newest push of PR #65. The check of the newest push goes on.`,
-    });
+    expect(await asked(one, oneKey)).toMatchObject({ id: first.id });
     expect((await readCheck(between.id)).result).toBe('running');
 
     const back = await pushed(one, randomUUID(), 200);
@@ -1456,8 +1477,23 @@ describe('a replay check', { timeout: 180_000 }, () => {
       candidate: { stoppedBecause: 'superseded' },
     });
 
-    // An old CI job is answered the check that was replaced.
-    expect(await asked(other, otherKey)).toMatchObject({ id: between.id });
+    // An older push starts no check in place of the one that was replaced, and a CLI from before this answer gets one it knows.
+    const refused = {
+      status: 409,
+      detail: `Commit ${commitOf(otherKey).slice(0, 7)} is not the newest push of PR #65. There is a newer push, so Spotlight started no check for this commit.`,
+    };
+
+    expect(await overtaken(other, otherKey)).toMatchObject({
+      ...refused,
+      type: 'urn:spotlight:problem:no-runs-to-replay',
+    });
+    expect(
+      await overtaken(other, otherKey, 'one-more, not-newest-push'),
+    ).toMatchObject({
+      ...refused,
+      type: 'urn:spotlight:problem:not-newest-push',
+    });
+    expect((await readCheck(first.id)).result).toBe('passed');
 
     const again = await Promise.all([1, 2].map(() => pushed(other, otherKey)));
 
@@ -1474,6 +1510,63 @@ describe('a replay check', { timeout: 180_000 }, () => {
       .update(schema.line)
       .set({ source: null })
       .where(eq(schema.line.id, DELIVERY));
+  });
+
+  it('stops nothing for a push whose place is taken while its check answers again', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const checkedAs = async (prompt: string) =>
+      bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            {
+              ...checkBody(planned({ prompt })),
+              reference: { commit: COMMIT, pullRequest: 66 },
+            },
+            randomUUID(),
+          )
+          .expect(201),
+      );
+    const first = await checkedAs('Build it, first.');
+
+    await replayStarted(first.replayId);
+    const baseline = present(await baselineOf(first));
+    await endReplay(first.replayId, () => true);
+    await endReplay(baseline, () => true);
+
+    const running = await checkedAs('Build it, second.');
+    await replayStarted(running.replayId);
+
+    const checks = app.get(DrizzleReplayCheckRepository);
+    const push = AskedPush.of(
+      PlannedRef.of({ commit: COMMIT, pullRequest: 66 }),
+      'newest',
+      await checks.ofPullRequest(StationId.of(BUILD), 66),
+    );
+    const [row] = await db
+      .select()
+      .from(schema.replayCheck)
+      .where(eq(schema.replayCheck.id, running.id));
+
+    await expect(
+      whileACheckIsWritten(
+        app,
+        {
+          ...present(row),
+          id: randomUUID(),
+          replayId: null,
+          change: 'c'.repeat(64),
+          createdAt: new Date(present(row).createdAt.getTime() + 1000),
+        },
+        () =>
+          app
+            .get(StopSupersededChecks)
+            .answersAgain(ReplayCheckId.of(first.id), push),
+      ),
+    ).rejects.toThrow(ReplayCheckReplacedError);
+
+    expect((await readCheck(running.id)).result).toBe('running');
   });
 
   it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {

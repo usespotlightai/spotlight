@@ -130,6 +130,45 @@ export const whileSaved = <T>(
     return acting;
   });
 
+// Acts while another check of the same pull request is being written, as a request that holds the replay set writes it. It is kept once whoever acts waits for that set, or has ended.
+export const whileACheckIsWritten = <T>(
+  app: INestApplication,
+  written: typeof schema.replayCheck.$inferInsert,
+  act: () => Promise<T>,
+): Promise<T> =>
+  onOwnConnections(app, async (db) => {
+    const inserted = signal();
+    const ending = signal();
+    const writing = db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from ${schema.replaySet} where ${schema.replaySet.id} = ${written.setId} for update`,
+      );
+      await tx.insert(schema.replayCheck).values(written);
+      inserted.give();
+      await ending.given;
+    });
+
+    await Promise.race([inserted.given, writing]);
+
+    let ended = false;
+    const acting = act().finally(() => {
+      ended = true;
+    });
+    acting.catch(() => undefined);
+
+    try {
+      await eventually(
+        async () =>
+          ended || (await waitingForALock(db, '%"replay_set"%for update%')) > 0,
+      );
+    } finally {
+      ending.give();
+      await writing;
+    }
+
+    return acting;
+  });
+
 const STOP = '%from "replay"%for no key update%';
 const START = '%from "replay_check"%for update%';
 
