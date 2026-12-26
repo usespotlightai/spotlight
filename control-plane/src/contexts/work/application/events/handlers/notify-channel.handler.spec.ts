@@ -26,6 +26,7 @@ import {
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
+import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
 import { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
@@ -119,6 +120,9 @@ const completed = (chat: Chat, lastWords: string | null) => {
   });
 };
 
+const ended = (chat: Chat, keptSession: boolean) =>
+  new ChatRunEnded(chat.id, WORKSPACE, chat.startedBy, RUN, keptSession);
+
 describe('NotifyChannel', () => {
   it('posts the last words of a run back to the thread of the chat', async () => {
     const chat = started();
@@ -165,7 +169,7 @@ describe('NotifyChannel', () => {
   });
 
   it('says when a run is dispatched for the chat', async () => {
-    const chat = started();
+    const chat = started().assignRun(RUN, NOW);
     const { handler, notify } = notifying(chat);
 
     await handler.onChatRunAssigned(
@@ -178,6 +182,45 @@ describe('NotifyChannel', () => {
     );
   });
 
+  it('does not say that a run is dispatched once it is over', async () => {
+    const chat = started();
+    const { handler, notify } = notifying(chat);
+
+    await handler.onChatRunAssigned(
+      new ChatRunAssigned(chat.id, WORKSPACE, chat.startedBy, RUN, []),
+    );
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ended', (chat: Chat) => ended(chat, true)],
+    ['ended without a session', (chat: Chat) => ended(chat, false)],
+    [
+      'could not start',
+      (chat: Chat) =>
+        new ChatRunNotStarted(chat.id, WORKSPACE, chat.startedBy, RUN),
+    ],
+  ])('says that no run works the chat once its run %s', async (_, event) => {
+    const chat = started();
+    const { handler, notify } = notifying(chat);
+
+    await handler.onChatRunEnded(event(chat));
+
+    expect(notify.mock.calls.map((call) => [call[1], call[0].body])).toEqual([
+      ['chat.run-ended', ''],
+    ]);
+  });
+
+  it('does not say that a run ended when another one follows it', async () => {
+    const chat = started().assignRun(RunId.of('run_2'), NOW);
+    const { handler, notify } = notifying(chat);
+
+    await handler.onChatRunEnded(ended(chat, true));
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('posts nothing for a chat that did not come from a channel', async () => {
     const chat = started([]);
     const { handler, notify } = notifying(chat);
@@ -186,6 +229,7 @@ describe('NotifyChannel', () => {
     await handler.onChatStarted(
       new ChatStarted(chat.id, WORKSPACE, chat.teamId, chat.startedBy, NOW),
     );
+    await handler.onChatRunEnded(ended(chat, true));
 
     expect(notify).not.toHaveBeenCalled();
   });
