@@ -22,6 +22,12 @@ import {
   revertKeyOf,
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
+import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
+import {
+  TASK_ACTED_ON,
+  type TaskActedOnIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
+import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -114,6 +120,18 @@ const insertedAnywhere = (
     ...steps.slice(at),
   ]);
 
+// As Work tells that a person refused a tool call of the task's agent.
+const refused = (now: Date): TaskActedOnIntegrationEvent =>
+  partial<TaskActedOnIntegrationEvent>({
+    kind: TASK_ACTED_ON,
+    taskId: TASK.value,
+    workspaceId: WORKSPACE.value,
+    action: 'dismissed',
+    by: 'user_1',
+    at: now.toISOString(),
+    tool: 'git push',
+  });
+
 const HISTORIES: readonly History[] = TIMELINES.flatMap((facts) => {
   const all = facts.map((_, at) => at);
   const heard = orders(all).filter((each) => each.length === all.length);
@@ -202,7 +220,7 @@ oracleProperty({
     authority:
       "The owner's rule of 2026-12-26: a reverted fix that the same task lands again counts as fix merged, being checked. pattern.aggregate.spec.ts: 'counts as fix merged, being checked, once its task lands the reverted fix again with another pull request', 'stays with the team when nothing shows that the other pull request merged after the revert', 'moves no more once a person decided about it after the revert', 'stays with the team when nothing says when the fix was reverted, until something does' and 'goes back to the team at the revert of the fix that landed again, as at the first, and at one in the same moment as the merge'.",
     limits:
-      'One task, at most three pull requests and two reverts, each pull request reverted once, and at most one merge after the last revert: with more, a revert heard late counts the fix from the last merge, and one heard in time from the first. GitHub always says when a pull request of the task merged. A refused tool call heard while the pattern is still filed dismisses it today, which stands here. No correction is made after a fix: maintenance-filed-fixes is about those. A pattern that a correction had already sent back to the team stays there. The notices are those the pattern asks for, not the ones in the inbox.',
+      'One task, at most three pull requests and two reverts, each pull request reverted once, and at most one merge after the last revert: with more, a revert heard late counts the fix from the last merge, and one heard in time from the first. GitHub always says when a pull request of the task merged. No correction is made after a fix: maintenance-filed-fixes is about those. A pattern that a correction had already sent back to the team stays there. The notices are those the pattern asks for, not the ones in the inbox.',
   },
   owns: [
     'src/contexts/maintenance/domain/value-objects/correction-revert.ts#revertedAfter',
@@ -396,16 +414,24 @@ oracleProperty({
       }),
     );
 
+    // Everything of Maintenance that hears of what a person did on a task.
+    const actionHeardBy = maintenanceSubscribers(
+      partial<RecordCorrections>({ actedOn: async () => {} }),
+      partial({}),
+      following,
+      partial({}),
+      partial({}),
+      partial({}),
+      partial({}),
+      partial({}),
+      partial({}),
+      partial({}),
+    ).filter((each) => each.kinds.includes(TASK_ACTED_ON));
+
     const hear = async (fact: Fact, followed: boolean) => {
       if (fact.kind === 'refusal') {
-        const before = pattern.state;
-
-        if (followed) {
-          await following.taskDismissed(TASK);
-        }
-        // Still filed as far as Spotlight heard: the refusal dismisses it today.
-        if (followed && (before === 'filed' || before === 'dismissed')) {
-          decided ??= { state: pattern.state, task: null };
+        for (const each of followed ? actionHeardBy : []) {
+          await each.handle(refused(now), anOutboxRecord());
         }
         return;
       }

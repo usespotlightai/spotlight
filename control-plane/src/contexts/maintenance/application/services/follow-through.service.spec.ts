@@ -1575,7 +1575,7 @@ describe('following maintenance through', () => {
     const CONFIG_NOTE =
       'No code change. Cause is the Implementation station prompt: line 20 tells the agent to run `npm test` three times in a row.';
 
-    it('takes the pattern to a station search once the task waits for the person, and keeps it there when the person dismisses the task later', async () => {
+    it('takes the pattern to a station search once the task waits for the person, and only once', async () => {
       const saved: Pattern[] = [];
       const filed = aFiledPattern('pattern_awaited_elsewhere', FIXED_AT);
       const taskId = filed.fixedIn ?? TaskId.of('none');
@@ -1586,7 +1586,6 @@ describe('following maintenance through', () => {
 
       await following.turnAwaited(taskId);
       await following.turnAwaited(taskId);
-      await following.taskDismissed(taskId);
 
       expect(saved).toHaveLength(1);
       expect(saved[0]).toMatchObject({
@@ -1598,7 +1597,7 @@ describe('following maintenance through', () => {
       expect(saved[0]?.searchesAutomatically(LATER)).toBe(true);
     });
 
-    it('watches the pattern as fixed once the task waits for the person, and a person’s later dismissal of the task leaves it fixing', async () => {
+    it('watches the pattern as fixed once the task waits for the person, and only once', async () => {
       const saved: Pattern[] = [];
       const filed = aFiledPattern('pattern_awaited_done', FIXED_AT);
       const taskId = filed.fixedIn ?? TaskId.of('none');
@@ -1609,7 +1608,6 @@ describe('following maintenance through', () => {
 
       await following.turnAwaited(taskId);
       await following.turnAwaited(taskId);
-      await following.taskDismissed(taskId);
 
       expect(saved.map((each) => [each.state, each.holdsSlot])).toEqual([
         ['fixing', false],

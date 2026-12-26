@@ -241,15 +241,6 @@ export const maintenanceSubscribers = (
         notePosition: event.notePosition ?? null,
       }),
   ),
-  subscribing<TaskActedOnIntegrationEvent>(
-    'maintenance.dismiss-pattern-of-dismissed-task',
-    [TASK_ACTED_ON],
-    async (event) => {
-      if (event.action === 'dismissed') {
-        await following.taskDismissed(TaskId.of(event.taskId));
-      }
-    },
-  ),
   subscribing<RunEndedIntegrationEvent>(
     'maintenance.free-slot-of-handed-back-task',
     [RUN_ENDED],
