@@ -21,6 +21,7 @@ import {
   outsideCauseOfMessage,
   type RepositoriesAnswered,
 } from '@maintenance/domain/services/outside-cause';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -447,7 +448,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     const grouping = await this.groupings.ofTaskLocked(correction.taskId);
-    const again = grouping?.decidedAgain();
+    const again = grouping && afterOneMoreOpen(grouping);
 
     if (grouping && again && again !== grouping) {
       await this.groupings.save(again);

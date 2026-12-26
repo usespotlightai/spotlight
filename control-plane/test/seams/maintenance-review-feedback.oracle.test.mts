@@ -190,6 +190,7 @@ const keptOf = async (history: readonly Told[]): Promise<Expected> => {
         teamId: TEAM,
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [
           { url: ON_IT.pullRequest, merged: false, closed: false },
         ],

@@ -21,6 +21,8 @@ export interface CorrectedTask {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly title: string;
+  // Null while it is not finished.
+  readonly finishedAt: Date | null;
   readonly pullRequests: readonly {
     readonly url: string;
     readonly merged: boolean;

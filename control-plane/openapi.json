@@ -57277,6 +57277,11 @@
                 "$ref": "#/components/schemas/JudgeDraftResponseDto"
               }
             ]
+          },
+          "pendingJudgings": {
+            "type": "number",
+            "description": "On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason",
+            "example": 0
           }
         },
         "required": [
@@ -57286,7 +57291,8 @@
           "blocking",
           "severity",
           "retryCeiling",
-          "draft"
+          "draft",
+          "pendingJudgings"
         ]
       },
       "SentBackLackResponseDto": {

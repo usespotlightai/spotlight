@@ -21,6 +21,7 @@ const groupingOf = (row: Row): TaskGrouping =>
     teamId: TeamId.of(row.teamId),
     lineId: LineId.of(row.lineId),
     round: row.round,
+    decided: row.decided,
     pending: row.pending,
     job: PendingJob.rehydrate({
       attempts: row.jobAttempts,
@@ -35,6 +36,7 @@ const columnsOf = (grouping: TaskGrouping) => ({
   teamId: grouping.teamId.value,
   lineId: grouping.lineId.value,
   round: grouping.round,
+  decided: grouping.isDecided,
   pending: grouping.pending,
   jobAttempts: grouping.job.attempts,
   jobDueAt: grouping.job.nextAttemptAt,

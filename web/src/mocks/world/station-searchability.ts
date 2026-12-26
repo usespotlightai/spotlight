@@ -13,6 +13,7 @@ const OFF_LIVE: NotSearchableResponseDto = {
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
@@ -23,6 +24,7 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const TOO_FEW: NotSearchableResponseDto = {
@@ -33,6 +35,7 @@ const TOO_FEW: NotSearchableResponseDto = {
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
@@ -43,6 +46,7 @@ const NO_JUDGE: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_ACCEPTED_RUNS: NotSearchableResponseDto = {
@@ -53,6 +57,7 @@ const NO_ACCEPTED_RUNS: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_REPLAYABLE_RUNS: NotSearchableResponseDto = {
@@ -63,6 +68,7 @@ const NO_REPLAYABLE_RUNS: NotSearchableResponseDto = {
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const TOO_FEW_MERGED: NotSearchableResponseDto = {
@@ -73,6 +79,7 @@ const TOO_FEW_MERGED: NotSearchableResponseDto = {
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({

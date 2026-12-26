@@ -3,7 +3,10 @@ import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregat
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import {
   afterNothingToSort,
+  afterOneMoreOpen,
   afterSorting,
+  beforeItsSession,
+  sortedAtItsEnd,
   sortedByAnswer,
 } from '@maintenance/domain/services/sorting-rounds';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -51,12 +54,20 @@ describe('the rounds in which the corrections of a task are sorted', () => {
 
   it('look again at once when a correction came while nothing was to sort, and end otherwise', () => {
     const now = new Date('2026-12-10T12:00:00.000Z');
-    const again = afterNothingToSort(TaskGrouping.decided(PLACE), 1, now);
+    const again = afterNothingToSort(
+      TaskGrouping.decided(PLACE),
+      { left: 1, paid: false },
+      now,
+    );
 
     expect(again).toMatchObject({ pending: true, round: 1 });
-    expect(again.isDue(now)).toBe(true);
+    expect(again?.isDue(now)).toBe(true);
     expect(
-      afterNothingToSort(TaskGrouping.decided(PLACE), 0, now).pending,
+      afterNothingToSort(
+        TaskGrouping.decided(PLACE),
+        { left: 0, paid: false },
+        now,
+      )?.pending,
     ).toBe(false);
   });
 
@@ -69,5 +80,55 @@ describe('the rounds in which the corrections of a task are sorted', () => {
     expect(
       afterSorting(grouping, { sorted: 1, left: 0 }, CHARGE),
     ).toMatchObject({ pending: false, round: 1 });
+  });
+
+  it('begin when a task finishes without a pull request, for what was corrected before that', () => {
+    const at = (time: string) => ({
+      finishedAt: new Date(time),
+      pullRequests: [],
+    });
+    const later = at('2026-12-10T12:00:00.000Z');
+
+    expect(sortedAtItsEnd(later, OPEN)).toBe(true);
+    expect(sortedAtItsEnd(later, [])).toBe(false);
+    expect(sortedAtItsEnd(at('2026-12-10T11:59:59.999Z'), OPEN)).toBe(false);
+    expect(sortedAtItsEnd({ ...later, finishedAt: null }, OPEN)).toBe(false);
+    expect(sortedAtItsEnd({ ...later, pullRequests: ['#7'] }, OPEN)).toBe(
+      false,
+    );
+  });
+
+  it('are one at most for a task that only finished, until it is decided', () => {
+    const now = new Date('2026-12-10T12:00:00.000Z');
+    const finished = TaskGrouping.finished(PLACE);
+    const sorted = afterSorting(finished, { sorted: 1, left: 1 }, CHARGE);
+
+    expect(sorted).toMatchObject({ pending: false, round: 1 });
+    expect(afterOneMoreOpen(sorted)).toBe(sorted);
+    expect(afterOneMoreOpen(sorted.decidedAgain().grouped())).toMatchObject({
+      pending: true,
+      round: 3,
+    });
+    expect(
+      afterNothingToSort(finished, { left: 0, paid: false }, now),
+    ).toBeNull();
+    expect(
+      afterNothingToSort(finished, { left: 0, paid: true }, now)?.pending,
+    ).toBe(false);
+  });
+
+  it('of a task that only finished go on to a session while it is still finished without a pull request', () => {
+    const finished = TaskGrouping.finished(PLACE);
+    const decided = TaskGrouping.decided(PLACE);
+    const ended = { finishedAt: new Date(), pullRequests: [] };
+    const reopened = { finishedAt: null, pullRequests: [] };
+
+    expect(beforeItsSession(finished, ended, false)).toBe(finished);
+    expect(beforeItsSession(finished, reopened, false)).toBeNull();
+    expect(
+      beforeItsSession(finished, { ...ended, pullRequests: ['#7'] }, false),
+    ).toBeNull();
+    expect(beforeItsSession(finished, reopened, true)).toBe(finished);
+    expect(beforeItsSession(decided, reopened, false)).toBe(decided);
   });
 });

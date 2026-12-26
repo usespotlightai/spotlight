@@ -152,6 +152,7 @@ const scheduling = (
         teamId: TeamId.of('team_1'),
         lineId: LineId.of('line_1'),
         title: 'A task',
+        finishedAt: null,
         pullRequests: [],
       }),
     }),

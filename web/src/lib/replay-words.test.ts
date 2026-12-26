@@ -225,8 +225,8 @@ describe('replay words', () => {
     expect(readings[1]?.advice).toMatch(
       /^Live config: 95% on 6 runs\. With the answer: 97%\. Even the answer barely helps\./,
     );
-    expect(readings[2]?.advice).toMatch(
-      /2 second judgings are still to come\.$/,
+    expect(readings[2]?.advice).toBe(
+      'So far, the verdicts are partly chance. Please leave the claims as they are until all second judgings are in. 2 second judgings are still to come.',
     );
   });
 
