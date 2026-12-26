@@ -1,6 +1,6 @@
 {
-  "id": "8e02d96b-e1e1-4808-9136-746c48b93074",
-  "prevId": "bccfa6f1-1d9e-4dd0-8118-645a6654fcf1",
+  "id": "32cbb9b2-5cf4-4a0d-b1ad-5d04f84024d9",
+  "prevId": "e8fce981-649f-40d0-8e69-f1fbe880fbd8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1865,8 +1865,8 @@
         }
       },
       "indexes": {
-        "question_answer_person_idx": {
-          "name": "question_answer_person_idx",
+        "question_answer_person_question_idx": {
+          "name": "question_answer_person_question_idx",
           "columns": [
             {
               "expression": "stack_id",
@@ -1884,6 +1884,18 @@
               "expression": "question_id",
               "isExpression": false,
               "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "md5(\"asked\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "md5(\"expected\")",
+              "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],
