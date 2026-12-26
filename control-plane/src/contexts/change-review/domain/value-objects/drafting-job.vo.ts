@@ -1,8 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import {
-  MAX_JOB_ATTEMPTS,
-  PendingJob,
-} from '@shared-kernel/domain/value-objects/pending-job.vo';
+import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 
 /**
  * The job that drafts a stack, with the number of the session it works on. The number is kept from before the session
@@ -61,9 +58,20 @@ export class DraftingJob {
     );
   }
 
-  /** Leases the job to a server that asks for a session of its own, or takes over the one a lost server left. */
+  /**
+   * Leases the job to a server that asks for a session of its own, or takes over the one a lost server left. When no
+   * server was there for a day to ask anew, the session it asks for now is the last, with a day of its own. A job that
+   * is retried does not wait, and keeps its attempts.
+   */
   lease(now: Date): DraftingJob {
-    const leased = this.job.lease(now);
+    const isLast =
+      this.session === null &&
+      this.job.attempts > 0 &&
+      this.job.waitingSince !== null &&
+      this.job.isLeftAlone(now);
+    const leased = isLast
+      ? this.job.scheduleRetryAt(now).startLastAttempt(now).lease(now)
+      : this.job.lease(now);
 
     return new DraftingJob(leased, this.session ?? leased.attempts);
   }
@@ -81,12 +89,12 @@ export class DraftingJob {
    * left to wait. Its number was never used: it is higher than that of the session it found.
    */
   askAnew(now: Date): DraftingJob {
-    return this.askingAt(this.job.attempts, now);
+    return new DraftingJob(this.job.startOver(now), null);
   }
 
   /** As `askAnew`, but the session it asks for is the last. */
   askOnceMore(now: Date): DraftingJob {
-    return this.askingAt(MAX_JOB_ATTEMPTS, now);
+    return new DraftingJob(this.job.startLastAttempt(now), null);
   }
 
   scheduleRetry(now: Date): DraftingJob {
@@ -105,16 +113,5 @@ export class DraftingJob {
     const woken = this.job.wake(now);
 
     return woken === this.job ? this : new DraftingJob(woken, this.session);
-  }
-
-  private askingAt(attempt: number, now: Date): DraftingJob {
-    return new DraftingJob(
-      PendingJob.rehydrate({
-        attempts: attempt - 1,
-        nextAttemptAt: now,
-        waitingSince: this.job.waitingSince,
-      }),
-      null,
-    );
   }
 }

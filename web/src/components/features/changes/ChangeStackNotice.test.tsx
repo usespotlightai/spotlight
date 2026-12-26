@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ChangeStackNotice } from '@/components/features/changes/ChangeStackNotice';
 import type { ChangeStack } from '@/lib/change-stack';
+import { partial } from '@/test/partial';
 
 const drafting = (
   waiting: string | null,
@@ -55,6 +56,15 @@ describe('ChangeStackNotice', () => {
     rerender(<ChangeStackNotice stack={drafting(null, 31)} back={null} />);
     expect(screen.getByText(/takes longer than usual/)).toBeInTheDocument();
     expect(screen.queryByText(/into review order/)).not.toBeInTheDocument();
+  });
+
+  it('says nothing of the time when an old server does not send since when it waits', () => {
+    const { awaitingDraftSince: _, ...sent } = drafting(null);
+    render(
+      <ChangeStackNotice stack={partial<ChangeStack>(sent)} back={null} />,
+    );
+
+    expect(screen.getByText(/into review order/)).toBeInTheDocument();
   });
 
   it('says only what holds it, however long that takes', () => {

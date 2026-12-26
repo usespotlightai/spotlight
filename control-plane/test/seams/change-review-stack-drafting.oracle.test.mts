@@ -69,6 +69,9 @@ const DRAFTED_BETWEEN_TWO_LOOKS =
 
 const NO_SERVER_FOR_A_DAY = 'no server is there for a day';
 
+// It found that the session was of no use, and no server asks for the next one.
+const LEFT_ALONE = 'a server looks once, and then no server is there for a day';
+
 // The wake comes before the first look at the stack.
 const HEARD_FIRST = {
   'a server is back, and hears first that the session drafted it':
@@ -91,6 +94,7 @@ const STEPS = [
   'the slow server is done',
   'half an hour passes',
   NO_SERVER_FOR_A_DAY,
+  LEFT_ALONE,
   ...HEARINGS,
   IN_THE_LAST_MINUTE,
   DRAFTED_BETWEEN_TWO_LOOKS,
@@ -188,6 +192,8 @@ interface Stood {
   readonly old: boolean;
   // The day to wait for it is over: it is read once more, and no other is ordered.
   readonly lastLook: boolean;
+  // Nobody ordered the next session for a day.
+  readonly leftAlone: boolean;
   // Whether the wait for it had begun before a server was lost, or goes on from that for the session before it.
   readonly waited: boolean;
   // A server that is slow holds the stack, for half an hour at most. saw: what it found of the session when it started.
@@ -220,6 +226,7 @@ const HELD: Stood = {
   left: false,
   old: false,
   lastLook: false,
+  leftAlone: false,
   waited: false,
   slow: null,
   late: 0,
@@ -256,7 +263,10 @@ const ordering = (now: Stood): Stood => ({
   session: 'open',
   left: false,
   old: false,
-  tries: now.tries + 1,
+  // When nobody asked anew for a day, it is the last, with a day of its own.
+  tries: now.leftAlone && now.waited ? MOST_TRIES : now.tries + 1,
+  waited: now.waited && !now.leftAlone,
+  leftAlone: false,
   ordered: now.ordered + 1,
   briefed: [...now.briefed, now.broke],
 });
@@ -267,6 +277,7 @@ const leftBehind = (now: Stood, isLast = false): Stood => ({
   session: 'none',
   left: false,
   tries: (isLast ? MOST_TRIES : now.tries) - 1,
+  waited: true,
 });
 
 const taken = (before: Stood, found: 'open' | Settling): Stood => {
@@ -382,6 +393,15 @@ const worked = (now: Stood): Stood => {
     : readAndAsked(now);
 };
 
+// Without the next look, which orders another session.
+const lookedOnce = (now: Stood): Stood =>
+  now.slow?.holds === 'too long'
+    ? read(
+        followed({ ...now, slow: { ...now.slow, holds: 'no more' } }),
+        now.session === 'none' ? 'open' : now.session,
+      )
+    : read(now, now.session === 'none' ? 'open' : now.session);
+
 const after = (now: Stood, step: Step): Stood | null => {
   switch (step) {
     case 'someone looks at it':
@@ -438,6 +458,24 @@ const after = (now: Stood, step: Step): Stood | null => {
       return now.slow?.holds === 'yes'
         ? { ...now, old: true, slow: { ...now.slow, holds: 'too long' } }
         : null;
+    case LEFT_ALONE: {
+      if (
+        !isWorkedOn(now) ||
+        now.slow?.holds === 'yes' ||
+        now.lastLook ||
+        now.twin === 'waits' ||
+        now.session === 'none' ||
+        (now.slow?.holds === 'too long' && now.tries === MOST_TRIES)
+      ) {
+        return null;
+      }
+
+      const looked = lookedOnce(now);
+
+      return isWorkedOn(looked) && looked.session === 'none'
+        ? { ...looked, leftAlone: true }
+        : null;
+    }
     case 'a server is back, and hears first that the session drafted it':
     case 'a server is back, and hears first that the session failed':
       return now.old && now.slow?.holds === 'too long' && now.session === 'open'
@@ -513,6 +551,8 @@ interface Before {
   readonly waited: boolean;
   readonly old: boolean;
   readonly dropped: boolean;
+  // No server was there for a day while it waited.
+  readonly overdue: boolean;
   // lost: nobody holds it any more, and what the server that did brings is too late.
   readonly slow: {
     readonly holds: 'yes' | 'too long' | 'lost' | 'no more';
@@ -529,6 +569,7 @@ const BEFORE: Before = {
   waited: false,
   old: false,
   dropped: false,
+  overdue: false,
   slow: null,
   drafts: 0,
   mends: 0,
@@ -548,6 +589,7 @@ const orderedBefore = (now: Before): Before => ({
   session: 'open',
   tries: now.tries + 1,
   dropped: now.waited && now.old,
+  overdue: false,
   old: false,
   drafts: now.drafts + (now.phase === 'mending' ? 0 : 1),
   mends: now.mends + (now.phase === 'mending' ? 1 : 0),
@@ -556,14 +598,14 @@ const orderedBefore = (now: Before): Before => ({
 const readBefore = (now: Before, found: 'open' | Settling): Before => {
   switch (found) {
     case 'open':
-      return { ...now, waited: true };
+      return { ...now, waited: true, dropped: now.dropped || now.overdue };
     case 'the session drafts it':
       return endedBefore(now, 'ready');
     case 'no harness runs the session':
       return endedBefore(now, 'failed');
     case 'the session breaks the rules':
     case 'the session fails':
-      return now.tries < MOST_TRIES
+      return now.tries < MOST_TRIES && !now.overdue
         ? { ...now, session: 'none', waited: false }
         : endedBefore(now, 'failed');
   }
@@ -576,7 +618,7 @@ const workedBefore = (now: Before): Before => {
   if (!wasWorkedOn(now) || now.slow?.holds === 'yes') {
     return now;
   }
-  if (now.dropped) {
+  if (now.dropped || (now.overdue && isLeft(now))) {
     return endedBefore(now, 'failed');
   }
   if (now.slow && isLeft(now)) {
@@ -617,7 +659,10 @@ const before = (now: Before, step: Step): Before => {
       ) {
         return now;
       }
-      if (now.dropped || (follows && now.tries === MOST_TRIES)) {
+      if (
+        now.dropped ||
+        (follows && (now.overdue || now.tries === MOST_TRIES))
+      ) {
         return { ...endedBefore(now, 'failed'), slow: null };
       }
 
@@ -642,6 +687,14 @@ const before = (now: Before, step: Step): Before => {
       return now.slow?.holds === 'yes'
         ? { ...now, old: true, slow: { ...now.slow, holds: 'too long' } }
         : now;
+    case LEFT_ALONE: {
+      const looked = workedBefore(now);
+
+      return {
+        ...looked,
+        overdue: wasWorkedOn(looked) && looked.session === 'open',
+      };
+    }
     case 'a server is back, and hears first that the session drafted it':
     case 'a server is back, and hears first that the session failed':
       // Woken after the wait was over, it was given up at the next look.
@@ -679,7 +732,14 @@ const before = (now: Before, step: Step): Before => {
     }
     case 'a layer fails':
       return now.phase === 'ready'
-        ? { ...now, phase: 'mending', tries: 0, waited: false, old: false }
+        ? {
+            ...now,
+            phase: 'mending',
+            tries: 0,
+            waited: false,
+            old: false,
+            overdue: false,
+          }
         : now;
     case 'the same change is stacked again, and looked at':
       return now;
@@ -800,11 +860,11 @@ oracleProperty({
   id: 'change-review-stack-drafting',
   law: {
     statement:
-      'A change stack is drafted once someone looks at it, in at most four tries, each ordered once and told what the last draft broke, and never in more sessions than when each server ordered its own. The first draft that keeps the rules gives it its layers, and that is told once. Without one it fails, at once when no harness can run a session. A layer that fails gets the stack drafted again in the same way; when nothing mends it, the layers stay and that is told once. A server that does not come back within half an hour, or whose session is done in its last minute, is followed by another, at the cost of one try, that reads the same session: none is ordered twice, what a draft cost is counted once, and what the first server brings later changes nothing. When the session it left failed or broke the rules, that same try orders another one at once. One that no harness could run gets one more at the most. The stack waits a day for a session: then it is read a last time, a good draft is used, and without one the stack is given up. A server that nobody followed is never turned away. Another stack of the same change takes the layers and needs no session.',
+      'A change stack is drafted once someone looks at it, in at most four tries, each ordered once and told what the last draft broke, and never in more sessions than when each server ordered its own. The first draft that keeps the rules gives it its layers, and that is told once. Without one it fails, at once when no harness can run a session. A layer that fails gets the stack drafted again in the same way; when nothing mends it, the layers stay and that is told once. A server that does not come back within half an hour, or whose session is done in its last minute, is followed by another, at the cost of one try, that reads the same session: none is ordered twice, what a draft cost is counted once, and what the first server brings later changes nothing. When the session it left failed or broke the rules, that same try orders another one at once. One that no harness could run gets one more at the most, and so does one that no server was there to order for a day. The stack waits a day for a session, from the first time a server finds it running: then it is read a last time, a good draft is used, and without one the stack is given up. A server that nobody followed is never turned away. Another stack of the same change takes the layers and needs no session.',
     authority:
       "work-change-stacks.service.spec.ts and change-stack.aggregate.spec.ts: 'drafts again' in a new round, 'broke-rules' and 'not-generated' once the attempts run out, and the layers of a stack stay when its redraft fails. pending-job.vo.ts holds the four attempts and the half hour. That late servers change nothing is the promise of the version of a stack.",
     limits:
-      'One stack of two layers and a second one of the same change, with one slow server at a time, up to five steps from each of nine starts, mostly five minutes apart; every read builds the stack from its rows. A server that comes back after a day before any other is left out. How much of a day is left to wait when a server is lost is in drafting-job.vo.spec.ts. When a job is woken early or loses its database is in job-loop.spec.ts and pending-job.vo.spec.ts. What a check runs and when it asks for a redraft is in change-review-stack-checks. A stack whose fourth try or last look is cut off is given up without a look at its session, so what that one cost is not counted; nor is the cost of a session that gave no draft. The rule for the number of sessions before is written here, and was held against the code before.',
+      'One stack of two layers and a second one of the same change, with one slow server at a time, up to five steps from each of nine starts, mostly five minutes apart; every read builds the stack from its rows. A server that comes back after a day before any other is left out. How much of a day is left to wait when a server is lost is in drafting-job.vo.spec.ts. Rows that an old server left, without the number of the session, are not here: one that waited for a second or later session when no server was there for a day gets one session more. When a job is woken early or loses its database is in job-loop.spec.ts and pending-job.vo.spec.ts. What a check runs and when it asks for a redraft is in change-review-stack-checks. A stack whose fourth try or last look is cut off is given up without a look at its session, so what that one cost is not counted; nor is the cost of a session that gave no draft. The rule for the number of sessions before is written here, and was held against the code before.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.leaseJob',
@@ -1014,6 +1074,13 @@ oracleProperty({
           await looked();
           break;
         case NO_SERVER_FOR_A_DAY:
+          isAnyServerThere = false;
+          time += MAX_WAIT_MS + JOB_LEASE_MS;
+          break;
+        case LEFT_ALONE:
+          isAnyServerThere = true;
+          await server.processDue();
+          await server.idle();
           isAnyServerThere = false;
           time += MAX_WAIT_MS + JOB_LEASE_MS;
           break;

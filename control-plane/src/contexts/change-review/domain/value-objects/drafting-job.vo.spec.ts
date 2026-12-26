@@ -79,6 +79,33 @@ describe('DraftingJob', () => {
     expect(over.askOnceMore(LOST).lease(LOST).round).toBe(MAX_JOB_ATTEMPTS);
   });
 
+  it('asks for one more session at the most when no server was there for a day to ask anew', () => {
+    const found = asking.lease(LOST).askAnew(LOST);
+    const foundLater = waiting.lease(later(WAIT_MS)).lease(LOST).askAnew(LOST);
+    const back = new Date(LOST.getTime() + MAX_WAIT_MS);
+
+    for (const each of [found, foundLater]) {
+      const last = each.lease(back);
+
+      expect(last.round).toBe(MAX_JOB_ATTEMPTS);
+      expect(last.exhausted).toBe(true);
+      // It is read for a day of its own.
+      expect(last.waitedTooLong).toBe(false);
+      expect(last.wait(back).exhausted).toBe(false);
+    }
+    expect(found.lease(new Date(back.getTime() - JOB_LEASE_MS)).round).toBe(2);
+  });
+
+  it('keeps its attempts after a day without a server when it is retried, and its session when it waits', () => {
+    const back = later(3 * MAX_WAIT_MS);
+    const firstWait = PendingJob.fresh().lease(NOON).wait(NOON);
+
+    expect(asking.scheduleRetry(NOON).lease(back).round).toBe(2);
+    expect(waiting.lease(back).round).toBe(1);
+    // An old server left no number.
+    expect(DraftingJob.rehydrate(firstWait, null).lease(back).round).toBe(1);
+  });
+
   it('is woken only while it waits and nobody has it', () => {
     const last = PendingJob.rehydrate({
       attempts: MAX_JOB_ATTEMPTS,

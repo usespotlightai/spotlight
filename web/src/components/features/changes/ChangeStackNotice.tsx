@@ -20,11 +20,13 @@ type ChangeStackNoticeProps = {
 const LONGER_THAN_USUAL_MS = 30 * 60_000;
 
 function StackGenerating({ stack }: { stack: ChangeStack }) {
-  const { awaitingDraftSince: since } = stack;
-  const elapsed = useElapsed(
-    `${stack.id} ${since}`,
-    since === null ? null : Date.parse(since),
-  );
+  const { awaitingDraftSince } = stack;
+  // An old server does not send it.
+  const since =
+    typeof awaitingDraftSince === 'string'
+      ? Date.parse(awaitingDraftSince)
+      : null;
+  const elapsed = useElapsed(`${stack.id} ${since}`, since);
   const hunks = stack.files.reduce(
     (total, file) => total + file.hunks.length,
     0,
