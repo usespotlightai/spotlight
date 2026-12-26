@@ -3,13 +3,13 @@ import type { TeamWorkAccess } from '@change-review/application/services/team-wo
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { QuestionAnswer } from '@change-review/domain/aggregates/question-answer.aggregate';
 import { QuestionAnswerVersionConflictError } from '@change-review/domain/exceptions/question-answer-version-conflict.error';
+import { QuestionChangedError } from '@change-review/domain/exceptions/question-changed.error';
 import { UnknownChangeStackError } from '@change-review/domain/exceptions/unknown-change-stack.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { QuestionAnswerRepository } from '@change-review/domain/repositories/question-answer.repository';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
-import type { LayerQuestion } from '@change-review/domain/value-objects/stack-cohort.vo';
 import { QuestionId } from '@change-review/domain/value-objects/stack-ids';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -62,28 +62,32 @@ export class AnswerQuestionHandler implements CommandHandlerPort<
 
       const question = stack.question(questionIdOf(command.questionId));
       const personId = UserId.of(command.viewerId);
-      const earlier = await this.unanswered(stack, question, personId);
-      const { reply } = command;
+      const { reply, asked } = command;
+
+      if (asked !== null && asked !== question.question) {
+        throw new QuestionChangedError();
+      }
+
       const now = this.clock.now();
 
-      for (let attempt = 1, stored = earlier; ; attempt += 1) {
+      for (let attempt = 1; ; attempt += 1) {
+        QuestionAnswer.refuseIfAnsweredIn(
+          await this.givenBy(personId, stack),
+          question,
+          stack,
+        );
+
         try {
-          if (stored) {
-            await this.answers.save(
-              stored.answeredAgain({ question, reply, now }),
-            );
-          } else {
-            await this.answers.add(
-              QuestionAnswer.given({
-                id: QuestionAnswerId.of(this.ids.generate()),
-                stack,
-                question,
-                personId,
-                reply,
-                now,
-              }),
-            );
-          }
+          await this.answers.add(
+            QuestionAnswer.given({
+              id: QuestionAnswerId.of(this.ids.generate()),
+              stack,
+              question,
+              personId,
+              reply,
+              now,
+            }),
+          );
           return;
         } catch (error) {
           if (
@@ -93,31 +97,18 @@ export class AnswerQuestionHandler implements CommandHandlerPort<
             throw error;
           }
         }
-
-        stored = await this.unanswered(stack, question, personId);
       }
     } catch (error) {
       rethrowAsApplicationError(error);
     }
   }
 
-  private async unanswered(
-    stack: ChangeStack,
-    question: LayerQuestion,
+  private givenBy(
     personId: UserId,
-  ): Promise<QuestionAnswer | null> {
-    const earlier = await this.answers.of(stack.id, question.id, personId);
-
-    QuestionAnswer.refuseIfAnsweredIn(
-      stack.taskId
-        ? await this.answers.ofTaskBy(stack.taskId, personId)
-        : earlier
-          ? [earlier]
-          : [],
-      question,
-      stack,
-    );
-
-    return earlier;
+    stack: ChangeStack,
+  ): Promise<readonly QuestionAnswer[]> {
+    return stack.taskId
+      ? this.answers.ofTaskBy(stack.taskId, personId)
+      : this.answers.ofStackBy(stack.id, personId);
   }
 }

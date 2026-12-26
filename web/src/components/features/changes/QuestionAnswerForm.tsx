@@ -28,6 +28,7 @@ export function QuestionAnswerForm({
         teamId,
         stackId: stack.id,
         questionId: question.id,
+        asked: question.question,
         reply,
       });
     }
