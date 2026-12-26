@@ -17,6 +17,10 @@ import {
 import { PlatformPools } from '@runners/application/services/platform-pools.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import {
+  RUN_SECRET_FETCHES,
+  type RunSecretFetchesPort,
+} from '@secrets/application/ports/run-secret-fetches.port';
+import {
   TOKEN_ISSUER,
   type TokenIssuer,
 } from '@shared-kernel/application/ports/token-issuer.port';
@@ -517,6 +521,15 @@ describe('platform runner pool (e2e)', () => {
       .post('/api/runners/claim')
       .set('Authorization', `Bearer ${token}`)
       .expect(201);
+    // The egress of this runner fetched already, so the secrets are sealed to it.
+    await app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES).fetchSecrets({
+      workspaceId,
+      runId,
+      attempt: 1,
+      injectedSecrets: [],
+      recipient: recipient().written,
+      sharedEgress: null,
+    });
     await allowSecrets(false);
 
     const refused = await http()
@@ -547,6 +560,16 @@ describe('platform runner pool (e2e)', () => {
         .from(schema.run)
         .where(eq(schema.run.id, runId)),
     ).toEqual([{ state: 'queued', attempt: 1, reservedFor: null }]);
+    // The egress of the next runner can fetch on the same attempt.
+    expect(
+      await db
+        .select({
+          recipient: schema.runGrants.recipient,
+          leaseLost: schema.runGrants.leaseLost,
+        })
+        .from(schema.runGrants)
+        .where(eq(schema.runGrants.runId, runId)),
+    ).toEqual([{ recipient: null, leaseLost: false }]);
   });
 
   it('keeps the platform pool, with the permission that the operator took away, while the deployment sets no platform provisioner, gives its live runners no secret value then, and still lets the operator change the pool', async () => {
