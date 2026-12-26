@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -56,6 +57,7 @@ let database: TestDatabase;
 let tasks: DrizzleTaskRepository;
 let requests: DrizzleInboxRequestRepository;
 let transaction: DrizzleContext;
+const warned: unknown[] = [];
 let reader: DrizzleInboxReader;
 let line: LineMap;
 let teamId: string;
@@ -70,9 +72,11 @@ beforeAll(async () => {
   transaction = context;
 
   tasks = new DrizzleTaskRepository(context, { dispatch: async () => {} });
-  requests = new DrizzleInboxRequestRepository(context, {
-    dispatch: async () => {},
-  });
+  requests = new DrizzleInboxRequestRepository(
+    context,
+    { dispatch: async () => {} },
+    partial<LoggerPort>({ warn: (...line) => warned.push(line) }),
+  );
   reader = new DrizzleInboxReader(
     database.db,
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
@@ -680,6 +684,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
 
       return {
         task,
+        id,
         loaded: async () => present(await requests.find(id)),
         proposes: () =>
           new InboxRequests(
@@ -739,18 +744,42 @@ describe('a held task whose turn asks another person (e2e)', () => {
     });
 
     it.each([
-      { stored: 'a read before the opening', at: { read: -1 } },
-      { stored: 'an opening before the creation', at: { created: 1 } },
-      { stored: 'a close before the opening', at: { closed: -1 } },
-    ])('goes with its deleted task with $stored', async ({ at }) => {
-      const { task } = await storedWith(at);
+      {
+        stored: 'a read before the opening',
+        at: { read: -1 },
+        misordered: 'read before opened',
+      },
+      {
+        stored: 'an opening before the creation',
+        at: { created: 1 },
+        misordered: 'opened before created',
+      },
+      {
+        stored: 'a close before the opening',
+        at: { closed: -1 },
+        misordered: 'resolved before opened',
+      },
+    ])(
+      'goes with its deleted task with $stored, and leaves one warning',
+      async ({ at, misordered }) => {
+        const { task, id } = await storedWith(at);
 
-      await new DeleteTaskInboxRequests(requests).on(
-        partial<TaskDeleted>({ taskId: task.id }),
-      );
+        warned.length = 0;
+        await requests.ofTask(task.id);
 
-      expect(await requests.ofTask(task.id)).toEqual([]);
-    });
+        await new DeleteTaskInboxRequests(requests).on(
+          partial<TaskDeleted>({ taskId: task.id }),
+        );
+
+        expect(await requests.ofTask(task.id)).toEqual([]);
+        expect(warned).toEqual([
+          [
+            { inboxRequestId: id.value, misordered: [misordered] },
+            'Corrected the stored times of an inbox request as it loaded',
+          ],
+        ]);
+      },
+    );
   });
 
   it('lets only a person who acts on the team resolve or reopen an inbox request', async () => {
