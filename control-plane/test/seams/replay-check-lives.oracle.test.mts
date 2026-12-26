@@ -1,4 +1,4 @@
-// From its start to its end, a check pays for its replay and its baseline once, and for nothing once it is over.
+// From its start to its end, a check pays for its replay and its baseline once, and for nothing once it is over, save for the two histories that the limits name.
 //
 //   a person stops the check; its start is heard                     // → no replay starts
 //   its replay runs; a newer check replaces it; its baseline is due  // → no baseline starts for it
@@ -124,15 +124,12 @@ const baselineDue = (state: State, at: At): State => {
     return state;
   }
 
-  const wanted = !isOver(check) && state.baseline === 'none';
-
-  if (wanted && !state.judge) {
-    return state;
-  }
-
   const dealt = withCheck(state, at, { asks: false });
 
-  return wanted ? baselineStarts(dealt) : dealt;
+  // Without a judge none starts, and the job that looks for missing baselines starts one once there is a judge.
+  return !isOver(check) && state.baseline === 'none' && state.judge
+    ? baselineStarts(dealt)
+    : dealt;
 };
 
 const personStops = (state: State, at: At): State => {
@@ -315,6 +312,8 @@ interface Said {
 }
 
 class Lives extends CheckedStation {
+  private readonly dealtWith = new Set<ReplayBaselineRequested>();
+
   constructor() {
     super(false, 1);
   }
@@ -368,8 +367,10 @@ class Lives extends CheckedStation {
     for (const event of this.memory.events.slice()) {
       if (
         event instanceof ReplayBaselineRequested &&
-        event.replayId.value === replayId
+        event.replayId.value === replayId &&
+        !this.dealtWith.has(event)
       ) {
+        this.dealtWith.add(event);
         await this.baselineRequestHeard(event);
       }
     }
@@ -423,11 +424,11 @@ oracleProperty({
   id: 'replay-check-lives',
   law: {
     statement:
-      'The replay of a check starts once: when its start is heard, or once the team has a judge again. It asks for a baseline if none may be measured against, and one baseline serves both checks. For a check that a person stopped, or that a newer one replaced, neither starts any more, and its copy of the live config goes. A stop ends the replay of its check, and its baseline too unless the other check runs and measures against it; a check that passed, or has nothing left to stop, refuses it. A baseline that never came is started by the job that looks for it. A check passes once its replay and the baseline ended.',
+      'The replay of a check starts once: when its start is heard, or once the team has a judge again. It asks for a baseline if none may be measured against, and one baseline serves both checks. For a check that a person stopped, or that a newer one replaced, neither starts any more, with the first exception below, and its copy of the live config goes. A request for a baseline that starts none, also for want of a judge, leaves no copy behind. Two exceptions, as it is today: a check that is replaced after its replay ended, before it has a baseline, can still have one started and paid for; and a check that finds only a baseline that was stopped can take that one for its own, and ends undecided. A stop ends the replay of its check, and its baseline too unless the other check runs and measures against it; a check that passed, or has nothing left to stop, refuses it. A baseline that never came is started by the job that looks for it. A check passes once its replay and the baseline ended.',
     authority:
       "replay-check.handlers.spec.ts: 'starts nothing for a check stopped before its replay exists', 'starts no baseline for a check stopped before the baseline it asked for exists, and keeps no config for it', 'ends a check superseded before its replay exists, and starts neither a replay nor a baseline for it, also once the judge is set', 'stops a running check’s replay and the baseline it started, leaving it undecided because someone asked, and records who', 'keeps a baseline another running check still measures against', 'lets the baseline of a superseded check go on once it started, for a later check to measure against', 'starts the baseline a check waits for when the one it wanted never came, then notes it found one' and 'lets only those who may plan stop a check, and refuses one that has ended'. replay-checks.controller.ts: 'A stopped check stays undecided, and is never a reason to keep a baseline running.'",
     limits:
-      'Two checks of one pull request, each of another change, on one task that always passes, against a live config that never changes. Steps come one after another. A stop does not keep the baseline for a check whose own replay has not started, and a replaced check whose replay ended goes on with the baseline it has. The judge is removed only while something is yet to start, and no replay ends before it is set again. Two histories are open questions, and left out: a check that is replaced after its replay ended and before it has a baseline, for which one can still start; and a check that finds only a baseline stopped before it, when its replay ends or the job looks, as it takes that one for its own.',
+      'Two checks of one pull request, each of another change, on one task that always passes, against a live config that never changes. Steps come one after another. A stop does not keep the baseline for a check whose own replay has not started, and a replaced check whose replay ended goes on with the baseline it has. The judge is removed only while something is yet to start, and no replay ends before it is set again. Each state is reached by one way only, the shortest, and two states count as the same if the model tells them apart by nothing that it expects to matter later: not by how many baselines were started before, nor by how a check that is over got there. So a fault that needs a longer way to the same state is missed. The start of a check may be heard again; a request for a baseline is heard once. Two histories are open questions, and left out: a check that is replaced after its replay ended and before it has a baseline, for which one can still be started and paid for; and a check that finds only a baseline stopped before it, when its replay ends or the job looks, as it can take that one for its own and end undecided.',
   },
   owns: [
     'src/contexts/replays/application/services/start-check-replays.service.ts#StartCheckReplays.replayOf',

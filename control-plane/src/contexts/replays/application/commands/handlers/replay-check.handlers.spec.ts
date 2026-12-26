@@ -420,7 +420,7 @@ const wantedBaselines = () =>
       each instanceof ReplayBaselineRequested,
   );
 
-const startingBaselines = async () => {
+const startingBaselines = async (judges = judgesReading()) => {
   const starting = new StartWantedBaseline(
     checks,
     memory.setRepository,
@@ -428,7 +428,7 @@ const startingBaselines = async () => {
     memory.candidateRepository,
     CLOCK,
     TRANSACTION,
-    judgesReading(),
+    judges,
   );
 
   for (const each of wantedBaselines()) {
@@ -1402,6 +1402,17 @@ describe('StopReplayCheckHandler', () => {
     expect([...memory.replays.values()].some((each) => each.baseline)).toBe(
       false,
     );
+    expect(memory.candidates.has(wanted.candidateId.value)).toBe(false);
+  });
+
+  it('starts no baseline while the team has no judge, and keeps no config for it', async () => {
+    keptAtStation();
+    await start();
+    const wanted = present(wantedBaselines()[0]);
+
+    await startingBaselines(judgesReading(() => ({ status: 'unset' })));
+
+    expect(memory.replays.has(wanted.baselineId.value)).toBe(false);
     expect(memory.candidates.has(wanted.candidateId.value)).toBe(false);
   });
 
