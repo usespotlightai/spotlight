@@ -1,3 +1,4 @@
+import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
@@ -193,6 +194,13 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         (both) => both.map((one) => NoteMove.rehydrate(partsOf(one))),
       );
     },
+    PendingOwnEdits: (raw) =>
+      kept(
+        PendingOwnEdits.none().sending(raw).refused(),
+        ({ sent, lastRefused }) => ({ sent, lastRefused }),
+        ({ sent, lastRefused }) =>
+          PendingOwnEdits.rehydrate({ sent, lastRefused }),
+      ),
     PullRequestOpeningHold: (raw) =>
       kept(
         PullRequestOpeningHold.placed({

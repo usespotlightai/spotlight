@@ -51,10 +51,11 @@ export class StartWantedBaseline {
         return;
       }
 
-      // Held judging skips the start rather than failing the event; nothing asks for it again.
+      // Held judging skips the start rather than failing the event. Nothing asks for it again, so nothing would use its config either.
       const judge = judgeIfSet(await this.judges.of(set.station.teamId));
 
       if (!judge) {
+        await this.candidates.save(candidate.delete());
         return;
       }
 
