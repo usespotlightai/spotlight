@@ -95,6 +95,13 @@ export interface MemoryPullRequestsPort {
     branch: string,
   ): Promise<void>;
 
+  comment(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    number: number,
+    body: string,
+  ): Promise<void>;
+
   /** Closes the pull request; closing one already closed changes nothing. */
   close(
     workspaceId: WorkspaceId,

@@ -133,9 +133,7 @@ const askedFor = async (stored: MemorySet | null): Promise<unknown[]> => {
       },
     }),
     partial<MemorySetRepository>({ withId: async () => stored }),
-    partial<MemoryRetirementRepository>({
-      openedFor: async () => [],
-    }),
+    partial<MemoryRetirementRepository>({}),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => undefined },
   );
@@ -168,14 +166,6 @@ describe('an applied memory set', () => {
       }),
     },
   ]);
-  const retirement = MemoryRetirement.propose({
-    id: MemoryRetirementId.of('retirement_1'),
-    set: standing,
-    revisionId: MemoryRevisionId.of('revision_1'),
-    reason: 'It kept not helping.',
-    at: NOW,
-    latest: null,
-  }).opened({ number: 4, url: PULL_REQUEST });
   // What is saved once an apply that removed the file is heard, with the set as it is stored by then.
   const savedWith = async (stored: MemorySet | null): Promise<string[]> => {
     const saved: string[] = [];
@@ -190,13 +180,7 @@ describe('an applied memory set', () => {
         },
       }),
       partial<MemorySetRepository>({ withId: async () => stored }),
-      partial<MemoryRetirementRepository>({
-        openedFor: async () => [retirement],
-        withIdLocked: async () => retirement,
-        save: async (each) => {
-          saved.push(`retirement ${each.stage.kind}`);
-        },
-      }),
+      partial<MemoryRetirementRepository>({}),
       { inTransaction: (work) => work() },
       { now: () => NOW, sleep: async () => undefined },
     );
@@ -206,18 +190,68 @@ describe('an applied memory set', () => {
     return saved;
   };
 
-  it('settles what was to delete the file it removed, a retirement and an accepted wish', async () => {
-    expect(await savedWith(memorySet)).toEqual([
-      'wish merged',
-      'retirement merged',
-    ]);
+  it('settles what was to delete the file it removed, an accepted wish to forget it', async () => {
+    expect(await savedWith(memorySet)).toEqual(['wish merged']);
   });
 
   it('settles it too once the memory set was deleted', async () => {
-    expect(await savedWith(null)).toEqual(['wish merged', 'retirement merged']);
+    expect(await savedWith(null)).toEqual(['wish merged']);
   });
 
-  it('leaves both open when an apply that removed the file is heard after one that brought it back', async () => {
+  it('leaves it open when an apply that removed the file is heard after one that brought it back', async () => {
     expect(await savedWith(standing)).toEqual([]);
+  });
+});
+
+describe('a closed pull request that retires a memory', () => {
+  const file = {
+    name: MemoryName.of('queues'),
+    file: MemoryFile.of({
+      content: 'Queues drain.',
+      digest: createHash('sha256').update('Queues drain.').digest('hex'),
+      body: MemoryBody.of('Queues drain.'),
+      repository: null,
+      paths: [],
+    }),
+  };
+  const settledWith = async (stored: MemorySet): Promise<string[]> => {
+    const saved: string[] = [];
+    const retirement = MemoryRetirement.propose({
+      id: MemoryRetirementId.of('retirement_1'),
+      set: setHolding([file]),
+      revisionId: MemoryRevisionId.of('revision_1'),
+      reason: 'It kept not helping.',
+      at: NOW,
+      latest: null,
+    }).opened({ number: 4, url: PULL_REQUEST });
+    const reactions = new MemoryReactions(
+      partial<ReviewsPort>({}),
+      partial<MemoryProposalSetRepository>({ holding: async () => [] }),
+      partial<MemorySetRepository>({
+        withId: async (id) => (id.equals(SET) ? stored : null),
+      }),
+      partial<MemoryRetirementRepository>({
+        openedIn: async (url) => (url.equals(PULL_REQUEST) ? [retirement] : []),
+        withIdLocked: async () => retirement,
+        save: async (each) => {
+          saved.push(each.standing.kind);
+        },
+      }),
+      { inTransaction: (work) => work() },
+      { now: () => NOW, sleep: async () => undefined },
+    );
+
+    await reactions.onPullRequestClosed({
+      pullRequest: PULL_REQUEST.value,
+      merged: false,
+      closedAt: null,
+    });
+
+    return saved;
+  };
+
+  it('keeps the memory while it stands, and has it forgotten once the team removed it', async () => {
+    expect(await settledWith(setHolding([file]))).toEqual(['kept']);
+    expect(await settledWith(setHolding([]))).toEqual(['forgotten']);
   });
 });
