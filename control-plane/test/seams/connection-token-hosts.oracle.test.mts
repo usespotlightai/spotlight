@@ -70,7 +70,7 @@ const LOGIN = 'https://login.example.com';
 // The token address in a wrong answer.
 const ODD = 'https://odd.example.com/token';
 
-// What the integration names: which server its two tools call, and which address gives and refreshes the token. The last one writes no address out: its server at API names it.
+// What the integration names: which server its two tools call, and which address gives and refreshes the token. The last two write no address out: a server names it, the one at API for the first of them.
 const NAMED = {
   plain: { read: API, send: null, token: `${API}/token`, discovers: null },
   'with files': {
@@ -97,7 +97,7 @@ const NAMED = {
     token: `${LOGIN}/token`,
     discovers: API,
   },
-  // The same, but the server for files names it, and another address.
+  // Here the server for files names it, and names another address.
   'with an address that the files server names': {
     read: null,
     send: FILES,
