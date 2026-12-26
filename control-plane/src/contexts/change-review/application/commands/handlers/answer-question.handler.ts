@@ -3,7 +3,6 @@ import type { TeamWorkAccess } from '@change-review/application/services/team-wo
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { QuestionAnswer } from '@change-review/domain/aggregates/question-answer.aggregate';
 import { QuestionAnswerVersionConflictError } from '@change-review/domain/exceptions/question-answer-version-conflict.error';
-import { QuestionChangedError } from '@change-review/domain/exceptions/question-changed.error';
 import { UnknownChangeStackError } from '@change-review/domain/exceptions/unknown-change-stack.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
@@ -60,14 +59,12 @@ export class AnswerQuestionHandler implements CommandHandlerPort<
         unknownStack,
       );
 
-      const question = stack.question(questionIdOf(command.questionId));
+      const question = stack.question(
+        questionIdOf(command.questionId),
+        command.asked,
+      );
       const personId = UserId.of(command.viewerId);
-      const { reply, asked } = command;
-
-      if (asked !== null && asked !== question.question) {
-        throw new QuestionChangedError();
-      }
-
+      const { reply } = command;
       const now = this.clock.now();
 
       for (let attempt = 1; ; attempt += 1) {

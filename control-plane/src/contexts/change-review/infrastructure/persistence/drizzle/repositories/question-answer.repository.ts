@@ -5,14 +5,13 @@ import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-
 import { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { QuestionId } from '@change-review/domain/value-objects/stack-ids';
-import { answerStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/question-answer.mapper';
+import {
+  answerStageOf,
+  isAnswerTaken,
+} from '@change-review/infrastructure/persistence/drizzle/mappers/question-answer.mapper';
 import { questionAnswer } from '@change-review/infrastructure/persistence/drizzle/schemas/question-answer.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import {
-  UNIQUE_VIOLATION,
-  violates,
-} from '@platform/persistence/drizzle/violations';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -26,10 +25,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, isNull, lte, or } from 'drizzle-orm';
-
-const isAnswerTaken = (error: unknown): boolean =>
-  violates(error, UNIQUE_VIOLATION, 'question_answer_person_question_idx') ||
-  violates(error, UNIQUE_VIOLATION, 'question_answer_task_question_idx');
 
 type Row = typeof questionAnswer.$inferSelect;
 

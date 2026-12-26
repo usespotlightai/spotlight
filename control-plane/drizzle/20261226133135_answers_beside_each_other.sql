@@ -1,2 +1,2 @@
-DROP INDEX "question_answer_person_idx";--> statement-breakpoint
-CREATE UNIQUE INDEX "question_answer_person_question_idx" ON "question_answer" USING btree ("stack_id","person_id","question_id",md5("asked"),md5("expected"));
+CREATE UNIQUE INDEX "question_answer_person_question_idx" ON "question_answer" USING btree ("stack_id","person_id","question_id",md5("asked"),md5("expected"));--> statement-breakpoint
+DROP INDEX "question_answer_person_idx";
