@@ -431,6 +431,14 @@ describe('StartCanary', () => {
     expect(started.outcome === 'started' && started.canary).toBe(meanwhile);
   });
 
+  it('gives no canary of the same pull request that ended, once the month is spent', async () => {
+    expect(
+      await starting(12, POLICY, undefined, LIVE, [
+        partial<Canary>({ isRunning: false }),
+      ]).start(ConfigPullRequestId.of('pr_1'), { by: 'spotlight' }),
+    ).toMatchObject({ outcome: 'refused', reason: 'canary-month-spent' });
+  });
+
   it('names monthly_ceiling when Spotlight sizes the canary month, and says to set it when the line leaves that out too (R11 F19)', async () => {
     const detailOf = async (policy: SearchPolicy) => {
       const started = await starting(145, policy).start(
