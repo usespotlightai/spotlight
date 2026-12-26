@@ -15,17 +15,14 @@ export class People implements PeoplePort {
     teamId: TeamId,
     principal: Principal,
   ): Promise<Membership | null> {
-    const permissions = await this.access.permissionsAsTeamMember(
-      teamId,
-      principal,
-    );
+    const spender = await this.access.spenderOnTeam(teamId, principal);
 
-    return permissions
-      ? {
-          workspaceId: permissions.workspaceId,
-          mayPlan: this.access.mayPlan(principal),
-        }
-      : null;
+    return (
+      spender && {
+        workspaceId: spender.workspaceId,
+        mayPlan: spender.maySpend,
+      }
+    );
   }
 
   async teamKey(teamId: TeamId): Promise<string | null> {

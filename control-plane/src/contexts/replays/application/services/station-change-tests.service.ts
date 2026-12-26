@@ -96,6 +96,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -264,6 +265,9 @@ export class StationChangeTests {
     ) {
       return this.refused('station-gone');
     }
+    if (!(await this.mayStart(request))) {
+      return this.refused('may-not-spend');
+    }
 
     const live = await this.configs.live(lineId, stationId);
 
@@ -313,6 +317,20 @@ export class StationChangeTests {
       station,
       live.search,
     );
+  }
+
+  // Who may start a search is who may stop one, asked at each request: a chat outlives its person's place on the team.
+  private async mayStart(request: StationChangeTestRequest): Promise<boolean> {
+    if (!request.requester) {
+      return true;
+    }
+
+    const membership = await this.people.membershipOn(
+      request.teamId,
+      PersonPrincipal.of(request.requester),
+    );
+
+    return membership?.mayPlan ?? false;
   }
 
   // The last request of the day or room of the month may have gone to a search that starts at this moment: this request then joins it, or is the one that started it. It never starts one itself.

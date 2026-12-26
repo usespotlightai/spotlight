@@ -1570,6 +1570,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(FilePatternCommand, FilePatternHandler, [
     TeamPatterns,
     PatternFiling,
+    MaintenanceAccess,
   ]),
   ...bindCommandHandler(UnlinkPatternCommand, UnlinkPatternHandler, [
     TeamPatterns,
@@ -1624,6 +1625,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
     TeamPatterns,
     PatternViews,
+    MaintenanceAccess,
   ]),
   ...bindQueryHandler(ReadPatternTaskDraftQuery, ReadPatternTaskDraftHandler, [
     TeamPatterns,
