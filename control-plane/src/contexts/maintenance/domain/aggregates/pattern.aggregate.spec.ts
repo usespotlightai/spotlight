@@ -760,7 +760,7 @@ describe('a pattern from corrections', () => {
     expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert?.fix).toEqual(fix);
   });
 
-  it('is dismissed when its filed task is closed without a merge', () => {
+  it('is dismissed when its filed task is deleted', () => {
     const abandoned = surfaced().filed(TASK_ROUTE, NOW).abandoned(at(1));
 
     expect(abandoned.state).toBe('dismissed');
@@ -791,7 +791,7 @@ describe('a pattern from corrections', () => {
     );
   });
 
-  it('stays dismissed at a late merge when a person dismissed it, its task was dismissed or left, or the merge was reverted first', () => {
+  it('stays dismissed at a late merge when a person dismissed it, its task was deleted, or the merge was reverted first', () => {
     const merged = [{ merged: true, closed: true }];
     const filed = surfaced().filed(TASK_ROUTE, NOW);
     const closed = filed.followed([{ merged: false, closed: true }], at(1));
@@ -3272,7 +3272,7 @@ describe('the maintenance slot of a pattern', () => {
     return pattern;
   };
 
-  it('frees once its task is dismissed, completes, or every correction is forgotten', () => {
+  it('frees once its task is deleted, completes, or every correction is forgotten', () => {
     const forgot = ['task_1', 'task_2']
       .map(TaskId.of)
       .reduce((left, taskId) => left.forgot(taskId, NOW), filed());

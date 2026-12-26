@@ -239,10 +239,6 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  taskDismissed(taskId: TaskId): Promise<void> {
-    return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
-  }
-
   // A search of the workspace came to its result, or the config pull request of one merged, closed or was undone: each pattern that went to one follows it.
   // A pattern a person changed meanwhile is left to them; the others still follow.
   async searchSettled(workspaceId: WorkspaceId): Promise<void> {
