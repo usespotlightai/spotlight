@@ -138,7 +138,7 @@ describe('StartProposedCanaries (DOP-16)', () => {
 
     expect(starts).toEqual([[expect.anything(), { by: 'spotlight' }]]);
     expect(comments).toEqual([
-      'Spotlight did not start the canary this pull request describes: another canary already runs at this station. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.',
+      'Spotlight did not start the canary this pull request describes: this station already tries another config on a share of its tasks, and is free again when that ends. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.',
     ]);
   });
 
