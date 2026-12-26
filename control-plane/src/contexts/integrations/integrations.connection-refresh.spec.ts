@@ -270,6 +270,176 @@ describe('RefreshConnections', () => {
     expect((await storedNow(connections))?.accessToken.value).toBe('xoxb-new');
   });
 
+  it('leaves the renewal to the server that took it over from one that got no answer for longer than its turn', async () => {
+    const { it, connections, refresh, later } = refreshing([nearing()]);
+    const answers: ((error: Error) => void)[] = [];
+    refresh.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          answers.push(reject);
+        }),
+    );
+    const asked = (times: number) =>
+      vi.waitFor(() => {
+        expect(refresh).toHaveBeenCalledTimes(times);
+      });
+
+    const slow = it.refresh();
+    await asked(1);
+    later(0.5);
+    const other = it.refresh();
+    await asked(2);
+    answers.shift()?.(new Error('no answer'));
+    await slow;
+
+    expect((await storedNow(connections))?.refreshClaim).not.toBeNull();
+
+    answers.shift()?.(new Error('no answer'));
+    await other;
+    expect((await storedNow(connections))?.refreshClaim).toBeNull();
+  });
+
+  it('keeps the tokens of a connection that was removed and made again while the old one was refreshed', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    refresh.mockImplementation(async () => {
+      const old = present(await storedNow(connections));
+      const tokens = (number: number) =>
+        OAuthTokens.of({
+          accessToken: `xoxb-again-${number}`,
+          refreshToken: `xoxe-again-${number}`,
+        });
+      const again = {
+        client: old.client,
+        agreed: goingTo('https://slack.com'),
+      };
+
+      await connections.remove(old);
+      await connections.save(
+        IntegrationConnection.connectFrom({
+          workspaceId: old.workspaceId,
+          teamId: old.teamId,
+          integration: old.integration,
+          owner: old.owner,
+          tokens: tokens(1),
+          at: NOW,
+          ...again,
+        }),
+      );
+      // As many writes as the old one had, so both have the same version.
+      await connections.save(
+        present(await storedNow(connections)).reconnectedWith(
+          tokens(2),
+          again.client,
+          again.agreed,
+          NOW,
+        ),
+      );
+      expect((await storedNow(connections))?.version).toBe(old.version);
+
+      return OAuthTokens.of({ accessToken: 'xoxb-new' });
+    });
+
+    await it.refresh();
+
+    expect((await storedNow(connections))?.accessToken.value).toBe(
+      'xoxb-again-2',
+    );
+  });
+
+  it('claims nothing of a connection that was removed and made again since it was read', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    const save = connections.save.bind(connections);
+    vi.spyOn(connections, 'save').mockImplementationOnce(async (claimed) => {
+      await connections.remove(present(await storedNow(connections)));
+      await save(
+        IntegrationConnection.connectFrom({
+          workspaceId: claimed.workspaceId,
+          teamId: claimed.teamId,
+          integration: claimed.integration,
+          owner: claimed.owner,
+          client: claimed.client,
+          tokens: OAuthTokens.of({ accessToken: 'xoxb-again' }),
+          agreed: goingTo('https://slack.com'),
+          at: NOW,
+        }),
+      );
+      expect((await storedNow(connections))?.version).toBe(claimed.version);
+      await save(claimed);
+    });
+
+    await it.refresh();
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect((await storedNow(connections))?.accessToken.value).toBe(
+      'xoxb-again',
+    );
+  });
+
+  it('keeps a connection that another server renewed, when the service refuses the first one late', async () => {
+    const { it, connections, refresh, later } = refreshing([nearing()]);
+    const answers: ((tokens: OAuthTokens | null) => void)[] = [];
+    refresh.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const asked = (times: number) =>
+      vi.waitFor(() => {
+        expect(refresh).toHaveBeenCalledTimes(times);
+      });
+
+    const slow = it.refresh();
+    await asked(1);
+    later(0.5);
+    const other = it.refresh();
+    await asked(2);
+    // The service gives no new refresh token, so the first one stays.
+    answers.pop()?.(
+      OAuthTokens.of({
+        accessToken: 'xoxb-new',
+        expiresAt: new Date('2026-09-07T11:00:00.000Z'),
+      }),
+    );
+    await other;
+    connections.saved.length = 0;
+    answers.pop()?.(null);
+    await slow;
+
+    const stored = await storedNow(connections);
+    expect(stored?.accessToken.value).toBe('xoxb-new');
+    expect(stored?.usable).toBe(true);
+    expect(connections.saved).toEqual([]);
+  });
+
+  it('leaves the tokens alone of a connection that was made again just after it was claimed', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    const save = connections.save.bind(connections);
+    vi.spyOn(connections, 'save').mockImplementationOnce(async (claimed) => {
+      await save(claimed);
+      await save(
+        present(await storedNow(connections)).reconnectedWith(
+          OAuthTokens.of({
+            accessToken: 'xoxb-again',
+            refreshToken: 'xoxe-again',
+          }),
+          claimed.client,
+          goingTo('https://slack.com').refreshingAt(
+            'https://slack.com/api/oauth.v2.access',
+          ),
+          NOW,
+        ),
+      );
+    });
+
+    await it.refresh();
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect((await storedNow(connections))?.accessToken.value).toBe(
+      'xoxb-again',
+    );
+  });
+
   it('does not refresh a connection made through another OAuth client, and asks to connect again', async () => {
     const { it, connections, refresh, info } = refreshing([
       nearing({ client: 'c-old' }),
@@ -556,7 +726,7 @@ describe('a connection that is settled just before its refresh', () => {
     ],
     [
       'finds that it cannot be refreshed',
-      (stored: IntegrationConnection) => stored.refreshFailed(NOW),
+      (stored: IntegrationConnection) => stored.refreshFailedFor(stored, NOW),
     ],
   ])('is left to the other server that %s first', async (_what, other) => {
     const { result, refresh } = await settledAs(other);
