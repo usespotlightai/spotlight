@@ -14,6 +14,7 @@ import { useInboxNotice } from '@/hooks/api/useInbox';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useResolveNoticeOnLeaving } from '@/hooks/useResolveNoticeOnLeaving';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
@@ -48,12 +49,17 @@ export function InboxNotice() {
       <PageNotice
         title={
           <Breadcrumbs
-            segments={[{ label: 'Inbox', to: inboxPath(slug ?? '') }]}
+            segments={[
+              {
+                label: t('pages.inboxNotice.inbox'),
+                to: inboxPath(slug ?? ''),
+              },
+            ]}
           />
         }
       >
         <CouldNotLoad
-          what="The notice"
+          what={t('pages.inboxNotice.loadErrorSubject')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />

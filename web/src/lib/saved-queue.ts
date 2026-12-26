@@ -11,6 +11,11 @@ import type {
   WriteStorage,
 } from '@/lib/write-queue';
 
+const SAVED_WRITES = /^spotlight:[a-z]+-writes:/;
+
+export const isSavedWrites = (key: IDBValidKey): boolean =>
+  typeof key === 'string' && SAVED_WRITES.test(key);
+
 const STORED_WITHIN_MS = 3_000;
 const TURN_WITHIN_MS = 45_000;
 const FIRST_RETRY_MS = 2_000;
@@ -26,7 +31,10 @@ export const sentBy = (
 ): { headers?: Record<string, string> } =>
   owner === null ? {} : { headers: { 'Spotlight-User': owner } };
 
-const within = async <T>(work: Promise<T>): Promise<T> => {
+export const within = async <T>(
+  work: Promise<T>,
+  ms = STORED_WITHIN_MS,
+): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   try {
@@ -35,7 +43,7 @@ const within = async <T>(work: Promise<T>): Promise<T> => {
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error('The browser storage did not answer.')),
-          STORED_WITHIN_MS,
+          ms,
         );
       }),
     ]);
@@ -183,6 +191,10 @@ export const unreachable = (error: unknown): boolean => {
   );
 };
 
+// The upload address can have expired, or the upload stalled. A new try gets a new address.
+export const isStorageRefusal = (error: unknown): boolean =>
+  sentRequestOf(error)?.method === 'PUT' && !unreachable(error);
+
 export const whenReachable = (again: () => void): (() => void) => {
   const silence = watchLive(() => {
     if (isLive()) {
@@ -197,6 +209,18 @@ export const whenReachable = (again: () => void): (() => void) => {
     window.removeEventListener('online', again);
   };
 };
+
+export const whenAny =
+  (...sources: readonly ((again: () => void) => () => void)[]) =>
+  (again: () => void): (() => void) => {
+    const stops = sources.map((each) => each(again));
+
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  };
 
 export const perOwner = <Queue>(
   create: (queryClient: QueryClient, owner: string | null) => Queue,

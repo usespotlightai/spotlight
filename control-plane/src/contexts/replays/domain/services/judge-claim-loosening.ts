@@ -88,7 +88,7 @@ const mainVerbOf = (text: string): string | null => {
  * may be.
  */
 export const loosenedClaimOf = (claim: string): string | null => {
-  const text = claim.trim().replace(/[.\s]+$/, '');
+  const text = claim.trim().replace(/(?<![.\s])[.\s]+$/, '');
   const verb = mainVerbOf(text);
 
   if (

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/tooltip';
 import type { Approval } from '@/lib/approval';
 import { DockedContext } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 
 type ApprovalApproveButtonProps = {
   approval: Approval;
@@ -34,10 +35,12 @@ export function ApprovalApproveButton({
       <DecisionButton
         variant="default"
         onClick={onApprove}
-        aria-label={`Approve ${approval.name}`}
+        aria-label={t('inbox.approvalApproveButton.approveLabel', {
+          name: approval.name,
+        })}
         className="gap-1.5"
       >
-        Approve
+        {t('inbox.approvalApproveButton.approve')}
         {keyed && (
           <ShortcutKeys
             id="approval.approve"
@@ -57,14 +60,18 @@ export function ApprovalApproveButton({
             <DecisionButton
               variant="default"
               onClick={onApprove}
-              aria-label={`Approve ${approval.name}`}
+              aria-label={t('inbox.approvalApproveButton.approveLabel', {
+                name: approval.name,
+              })}
             />
           }
         >
-          Approve
+          {t('inbox.approvalApproveButton.approve')}
         </TooltipTrigger>
         <TooltipContent side="top">
-          <ShortcutHint id="approval.approve">Approve</ShortcutHint>
+          <ShortcutHint id="approval.approve">
+            {t('inbox.approvalApproveButton.approve')}
+          </ShortcutHint>
         </TooltipContent>
       </Tooltip>
     );
@@ -78,9 +85,11 @@ export function ApprovalApproveButton({
           disabled={disabled}
           aria-describedby={describedBy}
           onClick={onApprove}
-          aria-label={`Approve ${approval.name}`}
+          aria-label={t('inbox.approvalApproveButton.approveLabel', {
+            name: approval.name,
+          })}
         >
-          Approve
+          {t('inbox.approvalApproveButton.approve')}
         </DecisionButton>
       )}
     </DisabledReasonTooltip>

@@ -3,6 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { ScrollArea, VERTICAL_EDGE_FADE } from '@/components/ui/scroll-area';
 import { useOverflows } from '@/hooks/useOverflows';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const HEIGHTS = {
@@ -63,7 +64,9 @@ export function ExpandableText({
           aria-expanded={open}
           aria-controls={shown}
           aria-label={
-            open ? `Show less of the ${what}` : `Show the whole ${what}`
+            open
+              ? t('shared.expandableText.showLess', { what })
+              : t('shared.expandableText.showAll', { what })
           }
           className={cn(
             'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',

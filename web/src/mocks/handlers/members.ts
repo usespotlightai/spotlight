@@ -34,11 +34,14 @@ const ofWorkspace = (slug: unknown) => slug === world().workspace.slug;
 
 const isAdmin = () => scenario().account !== 'member';
 
-const NOT_PENDING_BECAUSE: Record<EndedInvite | 'expired', string> = {
-  accepted: 'This invite has already been accepted.',
-  revoked: 'This invite has been revoked.',
-  expired: 'This invite has expired. Please request a new one.',
-};
+const NOT_PENDING_BECAUSE: Record<EndedInvite | 'expired' | 'stopped', string> =
+  {
+    accepted: 'This invite has already been accepted.',
+    revoked: 'This invite has been revoked.',
+    expired: 'This invite has expired. Please request a new one.',
+    stopped:
+      'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+  };
 
 const endedInvite = (inviteId: unknown): EndedInvite | undefined =>
   entryOf(membersWorld().ended, String(inviteId));
@@ -164,12 +167,14 @@ const createdFor = (
   invitedBy: inviter(),
   invitedAt: daysAgo(0),
   expiresAt: daysAgo(-INVITE_DAYS),
+  status: 'pending',
 });
 
 const resend = (invite: WorkspaceInviteResponseDto) => {
   invite.invitedAt = daysAgo(0);
   invite.expiresAt = daysAgo(-INVITE_DAYS);
   invite.invitedBy = inviter();
+  invite.status = 'pending';
 };
 
 const bounces = (email: string): boolean =>
@@ -448,6 +453,12 @@ const memberHandlers = [
         return problem(
           409,
           `${teamNamed(teamId)} already includes this person.`,
+        );
+      }
+      if (person.suspendedAt !== null) {
+        return problem(
+          422,
+          'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
         );
       }
 

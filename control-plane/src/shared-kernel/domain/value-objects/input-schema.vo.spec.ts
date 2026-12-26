@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -58,6 +62,97 @@ describe('InputSchema', () => {
       type: 'object',
       required: ['id'],
       properties: { id: { type: 'string' }, name: { type: 'string' } },
+    });
+  });
+
+  const nested = (levels: number): Record<string, unknown> => {
+    let schema: Record<string, unknown> = { properties: { p0: {} } };
+
+    for (let level = 1; level <= levels; level += 1) {
+      schema = {
+        allOf: [schema],
+        properties: { [`p${level}`]: {} },
+        required: [`p${level}`],
+      };
+    }
+
+    return schema;
+  };
+
+  it('merges allOf nested up to 64 levels deep', () => {
+    const { properties, required } = InputSchema.of(nested(64)).written;
+
+    expect(Object.keys(properties ?? {})).toHaveLength(65);
+    expect(required).toHaveLength(64);
+  });
+
+  it('refuses allOf nested deeper, rather than leave out what is there', () => {
+    expect(() => InputSchema.of(nested(65))).toThrow(
+      /nests allOf more than 64 levels deep/,
+    );
+    expect(() => InputSchema.of({ properties: { inner: nested(65) } })).toThrow(
+      /nests allOf more than 64 levels deep/,
+    );
+  });
+
+  it('answers without holding everything else up, however deep allOf goes', () => {
+    const schema = nested(5_000);
+    const refused = () => {
+      expect(() => InputSchema.of(schema)).toThrow(/64 levels deep/);
+    };
+
+    expect(cpuMsOf(refused)).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
+  it('merges allOf with 200,000 required inputs', () => {
+    const required = Array.from({ length: 200_000 }, (_, at) => `p${at}`);
+
+    expect(
+      InputSchema.of({ allOf: [{ required }] }).written.required,
+    ).toHaveLength(200_000);
+  });
+
+  it('keeps the first of what allOf says twice', () => {
+    expect(
+      InputSchema.of({
+        type: 'object',
+        allOf: [
+          {
+            description: 'First',
+            allOf: [{ properties: { id: { type: 'string' } } }],
+          },
+          {
+            type: 'array',
+            description: 'Second',
+            properties: { id: { type: 'number' } },
+          },
+        ],
+      }).written,
+    ).toEqual({
+      type: 'object',
+      description: 'First',
+      properties: { id: { type: 'string' } },
+    });
+  });
+
+  it('keeps an input of allOf named like something every object has', () => {
+    const { properties } = InputSchema.of({
+      allOf: [{ properties: { constructor: { type: 'string' } } }],
+    }).written;
+
+    expect(Object.entries(properties ?? {})).toEqual([
+      ['constructor', { type: 'string' }],
+    ]);
+  });
+
+  it('stops at a cycle through allOf', () => {
+    const node: Record<string, unknown> = { type: 'object' };
+    node.allOf = [node, { required: ['id'], allOf: [node] }];
+
+    expect(InputSchema.of(node).written).toEqual({
+      type: 'object',
+      properties: {},
+      required: ['id'],
     });
   });
 
@@ -196,6 +291,14 @@ describe('InputSchema', () => {
     expect(problem(FILTER, { team: 'ENG', colour: 'red' })).toBe(
       'takes no colour',
     );
+  });
+
+  it.each([0, 1])('shows no half of an emoji, %i in', (before) => {
+    const long = InputSchema.of({
+      const: 'x'.repeat(before) + '🚀'.repeat(100),
+    });
+
+    expect(problem(long, 'a')).toMatch(/^is not "x?(?:🚀)+…$/u);
   });
 
   it('takes a value matching any one of its shapes', () => {

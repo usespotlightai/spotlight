@@ -53,6 +53,7 @@ import { OfferedTools } from '@integrations/domain/value-objects/offered-tools.v
 import { Opening } from '@integrations/domain/value-objects/opening.vo';
 import { OperationFilter } from '@integrations/domain/value-objects/operation-filter.vo';
 import { OutputShape } from '@integrations/domain/value-objects/output-shape.vo';
+import { PathPattern } from '@integrations/domain/value-objects/path-pattern.vo';
 import { PersonToolRule } from '@integrations/domain/value-objects/person-tool-rule.vo';
 import { Poll } from '@integrations/domain/value-objects/poll.vo';
 import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
@@ -64,6 +65,7 @@ import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo'
 import { SpecFetchResult } from '@integrations/domain/value-objects/spec-fetch-result.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { SpecRefreshDetail } from '@integrations/domain/value-objects/spec-refresh-detail.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolInputs } from '@integrations/domain/value-objects/tool-inputs.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
@@ -112,6 +114,7 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   OperationFilter,
   Opening,
   OutputShape,
+  PathPattern,
   PersonToolRule,
   Poll,
   RaisedHappening,
@@ -138,6 +141,7 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   HookUpdated,
   HookDeleted,
   IntegrationConnected,
+  TokenDestinations,
   IntegrationCreated,
   IntegrationUpdated,
   IntegrationSpecRefreshed,

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { CreateTaskLink } from '@/components/features/team/CreateTaskLink';
 import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { t } from '@/lib/i18n';
 
 type NoRunsInPeriodProps = {
   slug: string;
@@ -20,7 +21,7 @@ export function NoRunsInPeriod({
     <EmptyFrame>
       <EmptyState
         icon={ChartNoAxesColumn}
-        title="No runs in this period"
+        title={t('insights.noRunsInPeriod.title')}
         action={<CreateTaskLink slug={slug} teamId={teamId} />}
       >
         {children}

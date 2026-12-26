@@ -55,7 +55,7 @@ import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import { routedPickOf } from '@replays/domain/services/search-picks';
-import { rankedOf } from '@replays/domain/services/search-ranking';
+import { isCheaper, rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import {
   calibratingSeedOrderOf,
@@ -162,9 +162,6 @@ const repickFailureOf = (
 };
 
 const REFLECTION_AND_ONE_MORE = 2;
-
-const cheaperThan = (cost: number | null, seed: number | null): boolean =>
-  cost !== null && seed !== null && cost < seed;
 
 const microsOf = (money: Money): number => Math.round(money.amount * 1_000_000);
 
@@ -2137,8 +2134,7 @@ export class Search extends EventRecorder {
             frontierOf([scores.seed, ...scores.candidates], objective).filter(
               (each) =>
                 !each.seed &&
-                (objective === 'success' ||
-                  cheaperThan(each.costPerRun, scores.seed.costPerRun)) &&
+                (objective === 'success' || isCheaper(each.costAgainstSeed)) &&
                 finished(each.candidateId),
             ),
             objective,

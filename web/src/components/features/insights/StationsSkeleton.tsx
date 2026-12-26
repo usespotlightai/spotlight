@@ -2,6 +2,7 @@ import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCar
 import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTilesSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { t } from '@/lib/i18n';
 import { BY_STATION_NOTE } from '@/lib/insights';
 import { TALLY_TILES } from '@/lib/insights-tiles';
 import { stationTableHeadings, TYPICAL_COUNTED } from '@/lib/station-insights';
@@ -9,18 +10,21 @@ import { stationTableHeadings, TYPICAL_COUNTED } from '@/lib/station-insights';
 export function StationsSkeleton({ stations }: { stations: number }) {
   return (
     <LoadingStatus
-      label="Loading the stations"
+      label={t('insights.stationsSkeleton.loading')}
       className="flex flex-col gap-10"
     >
-      <InsightsTilesSkeleton label="The whole team" tiles={TALLY_TILES} />
+      <InsightsTilesSkeleton
+        label={t('insights.stationsSkeleton.wholeTeam')}
+        tiles={TALLY_TILES}
+      />
 
       <InsightsCardSkeleton
         flat
-        title="By station"
+        title={t('insights.stationsSkeleton.byStation')}
         description={BY_STATION_NOTE}
       >
         <NestedTableSkeleton
-          label="Loading each station’s runs"
+          label={t('insights.stationsSkeleton.byStationLoading')}
           headings={stationTableHeadings(TYPICAL_COUNTED)}
           rows={stations}
           rowClassName="py-2"

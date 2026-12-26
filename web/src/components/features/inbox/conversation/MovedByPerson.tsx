@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { Note } from '@/lib/inbox';
 import { movedBy } from '@/lib/task-move';
 
@@ -9,6 +10,8 @@ export function MovedByPerson({ note }: { note: Note }) {
   }
 
   return (
-    <p className="text-muted-foreground text-xs">{name} moved the task.</p>
+    <p className="text-muted-foreground text-xs">
+      {t('inbox.movedByPerson.movedBy', { name })}
+    </p>
   );
 }

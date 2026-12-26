@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type {
   RunFactOwner,
+  RunFactPlace,
   RunFactsPort,
   StoredSendBackCause,
 } from '@insights/application/ports/run-facts.port';
@@ -16,7 +17,7 @@ import {
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { inList } from '@platform/persistence/drizzle/in-list';
+import { inList, notInList } from '@platform/persistence/drizzle/in-list';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -130,15 +131,31 @@ export class DrizzleRunFacts implements RunFactsPort {
     ).map((each) => RunId.of(each.runId));
   }
 
-  async withoutStationOutcome(max: number): Promise<readonly RunId[]> {
+  async withoutStationOutcome(
+    max: number,
+    exceptTasks: readonly string[],
+  ): Promise<readonly RunFactPlace[]> {
     return (
       await this.context.db
-        .select({ runId: runFact.runId })
+        .select({
+          runId: runFact.runId,
+          taskId: runFact.taskId,
+          workspaceId: runFact.workspaceId,
+        })
         .from(runFact)
-        .where(isNull(runFact.stationOutcome))
+        .where(
+          and(
+            isNull(runFact.stationOutcome),
+            notInList(runFact.taskId, exceptTasks),
+          ),
+        )
         .orderBy(asc(runFact.runId))
         .limit(max)
-    ).map((each) => RunId.of(each.runId));
+    ).map((each) => ({
+      runId: RunId.of(each.runId),
+      taskId: TaskId.of(each.taskId),
+      workspaceId: WorkspaceId.of(each.workspaceId),
+    }));
   }
 
   async storedCausesAmong(

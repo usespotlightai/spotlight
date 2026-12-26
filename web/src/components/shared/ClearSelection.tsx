@@ -7,6 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 
 export function ClearSelection({ onClear }: { onClear: () => void }) {
   return (
@@ -18,14 +19,16 @@ export function ClearSelection({ onClear }: { onClear: () => void }) {
             variant="ghost"
             size="icon-md"
             onClick={onClear}
-            aria-label="Clear selection"
+            aria-label={t('shared.clearSelection.label')}
           />
         }
       >
         <X />
       </TooltipTrigger>
       <TooltipContent side="top">
-        <ShortcutHint id="list.clear">Clear the selection</ShortcutHint>
+        <ShortcutHint id="list.clear">
+          {t('shared.clearSelection.tooltip')}
+        </ShortcutHint>
       </TooltipContent>
     </Tooltip>
   );

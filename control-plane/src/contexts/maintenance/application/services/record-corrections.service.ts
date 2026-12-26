@@ -142,6 +142,7 @@ interface Recorded {
   readonly author: UserId | null;
   readonly at: Date;
   readonly outside?: OutsideCause | null;
+  readonly reverted?: PullRequestUrl | null;
 }
 
 // What a person writes on a task: a message, or an answer to what its agent asked.
@@ -374,6 +375,7 @@ export class RecordCorrections {
       source: 'revert',
       key: revertKeyOf(said.by),
       text: revertTextOf(said),
+      reverted: PullRequestUrl.of(revert.pullRequest),
       place: CorrectionPlace.of({
         repository: Repository.of(revert.repository),
       }),
@@ -541,7 +543,11 @@ export class RecordCorrections {
 
     await this.recorded(
       task,
-      this.fromNote(note, source),
+      // Spotlight may hear of the act before the message itself: a bare retry is no correction either way.
+      {
+        ...this.fromNote(note, source),
+        outside: outsideCauseOfMessage(note.text, null),
+      },
       source === 'sent-back' ? await this.sentBackRun(task, note) : null,
     );
   }

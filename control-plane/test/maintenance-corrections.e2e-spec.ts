@@ -85,9 +85,13 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import {
+  NOTICE_REPOSITORY,
+  type NoticeRepository,
+} from '@work/domain/repositories/notice.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq, inArray, isNotNull, isNull, like } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
@@ -648,6 +652,48 @@ describe('maintenance from corrections', () => {
     const [kept] = await corrections.ofTask(taskId);
     expect(kept).toMatchObject({ outside: 'retry', faultsItsRun: false });
     expect(kept.classification).toEqual({ verdict: 'none' });
+  });
+
+  it('keeps a send-back that only asks the run to try again out of patterns and the rate, whichever event Spotlight hears first (R11-P3-18)', async () => {
+    const heardFirst = async (first: 'message' | 'send-back') => {
+      const taskId = correctedTask();
+      const note = {
+        position: 1,
+        voice: 'person' as const,
+        author: team.owner,
+        text: 'The limit has reset; try again.',
+        at: AT,
+        movedTo: null,
+      };
+      const sendBack = () =>
+        recording.actedOn({
+          taskId,
+          action: 'sent-back',
+          by: team.owner,
+          at: AT,
+          notePosition: note.position,
+        });
+      work.said.set(`${taskId.value}:${note.position}`, note);
+
+      if (first === 'send-back') {
+        await sendBack();
+      }
+      await said(taskId, note.position, team.owner.value, note.text);
+      if (first === 'message') {
+        await sendBack();
+      }
+
+      return (await corrections.ofTask(taskId)).map((each) => [
+        each.source,
+        each.outside,
+        each.faultsItsRun,
+        each.classification,
+      ]);
+    };
+    const oneRetry = [['sent-back', 'retry', false, { verdict: 'none' }]];
+
+    expect(await heardFirst('message')).toEqual(oneRetry);
+    expect(await heardFirst('send-back')).toEqual(oneRetry);
   });
 
   it('pairs a review comment with the agent push after it, so a history check can check it', async () => {
@@ -1278,7 +1324,11 @@ describe('maintenance from corrections', () => {
     built(first);
     built(second);
     withdrawals.length = 0;
-    await app.get(AttributeCorrections).processDue();
+    // Two passes at once, as the worker's own tick may come between.
+    await Promise.allSettled([
+      app.get(AttributeCorrections).processDue(),
+      app.get(AttributeCorrections).processDue(),
+    ]);
 
     expect(
       (await corrections.ofTasks([first, second]))
@@ -1492,11 +1542,21 @@ describe('maintenance from corrections', () => {
       .values(ids.map((correctionId) => ({ correctionId })));
 
     try {
-      const first = await corrections.unattributed(1, {
-        at: new Date(later.getTime() - 1),
-        id: CorrectionId.of('0'),
-      });
-      const rest = await corrections.unattributed(2, itemAt(first, 0) ?? null);
+      const first = await corrections.unattributed(
+        1,
+        {
+          at: new Date(later.getTime() - 1),
+          id: CorrectionId.of('0'),
+        },
+        [],
+      );
+      const rest = await corrections.unattributed(
+        2,
+        itemAt(first, 0) ?? null,
+        [],
+      );
+
+      expect(await corrections.unattributed(100, null, [lineId])).toEqual([]);
       const [tied, last] = [
         recorded.filter((each) => each.at.getTime() === later.getTime()),
         recorded.filter((each) => each.at.getTime() !== later.getTime()),
@@ -1857,6 +1917,50 @@ describe('maintenance from corrections', () => {
       ).toEqual([]);
     });
 
+    it('leaves out a correction that rests, and those of a workspace whose GitHub cannot be asked unless their cause was found', async () => {
+      const taskId = withPullRequest();
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      const row = eq(
+        schema.causeUnreadCorrection.correctionId,
+        recorded.id.value,
+      );
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value })
+        .onConflictDoUpdate({
+          target: schema.causeUnreadCorrection.correctionId,
+          set: { dueAt: null, found: null },
+        });
+      const reads = async (resting: {
+        corrections?: string[];
+        workspaces?: string[];
+      }) =>
+        (
+          await corrections.causeUnread(100, null, new Date(), {
+            corrections: [],
+            workspaces: [],
+            ...resting,
+          })
+        ).some((each) => each.correction.id.equals(recorded.id));
+      const workspaces = [recorded.workspaceId.value];
+
+      try {
+        expect(await reads({})).toBe(true);
+        expect(await reads({ corrections: [recorded.id.value] })).toBe(false);
+        expect(await reads({ workspaces: ['ws_other'] })).toBe(true);
+        expect(await reads({ workspaces })).toBe(false);
+
+        await corrections.causeFound(recorded.id, 'base-moved');
+
+        expect(await reads({ workspaces })).toBe(true);
+      } finally {
+        await db.delete(schema.causeUnreadCorrection).where(row);
+      }
+    });
+
     it('stops asking after a week GitHub could not say, shows the cause as unknown, and never overwrites a retraction found meanwhile (R11-P3-30)', async () => {
       const taskId = withPullRequest();
 
@@ -1891,7 +1995,12 @@ describe('maintenance from corrections', () => {
       ]);
       expect(
         (
-          await corrections.causeUnread(100, null, new Date(Date.now() + 1e10))
+          await corrections.causeUnread(
+            100,
+            null,
+            new Date(Date.now() + 1e10),
+            { corrections: [], workspaces: [] },
+          )
         ).map((each) => each.correction.id.value),
       ).not.toContain(recorded.id.value);
       const [unknown] = await corrections.ofTask(taskId);
@@ -2186,68 +2295,133 @@ describe('maintenance from corrections', () => {
     }
   });
 
-  it('tells the team once a month when its spent cap holds grouping, and shows the held tasks (DOP-57)', async () => {
-    const spend = await spendOfTeam();
-    const ofMonth = and(
-      eq(schema.groupingSpend.teamId, team.teamId.value),
-      eq(schema.groupingSpend.month, spend.month),
-    );
-    const tasks = [correctedTask(), correctedTask()];
-    const path = `/api/teams/${team.teamId.value}/maintenance/grouping-spend`;
-    const until = nextMonthStart(new Date());
+  describe('when the cap is spent', () => {
+    const heldSubject = (month: string) => `correction grouping held ${month}`;
 
-    await db
-      .update(schema.groupingSpend)
-      .set({ spentUsd: GROUPING_CAP_PER_LINE_USD, reserved: [] })
-      .where(ofMonth);
-    try {
-      for (const each of tasks) {
-        await said(each, 1, team.owner.value, 'Null check the port');
-      }
-      await grouped(...tasks);
-
-      const notices = await db
+    const heldNotices = (month: string) =>
+      db
         .select()
         .from(schema.notice)
         .where(
           and(
             eq(schema.notice.teamId, team.teamId.value),
-            eq(
-              schema.notice.subject,
-              `correction grouping held ${spend.month}`,
-            ),
+            eq(schema.notice.subject, heldSubject(month)),
           ),
         );
-      expect(notices).toHaveLength(1);
-      expect(notices[0]?.headline).toContain(
-        `Corrections wait until ${until.toISOString().slice(0, 10)}`,
+
+    const groupingSpendShown = async () =>
+      bodyOf(
+        await served(app)
+          .get(`/api/teams/${team.teamId.value}/maintenance/grouping-spend`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
       );
-      expect(
-        bodyOf(
-          await served(app)
-            .get(path)
-            .set(TEST_USER_HEADER, team.owner.value)
-            .expect(200),
-        ),
-      ).toMatchObject({
-        heldTasks: tasks.length,
-        heldUntil: until.toISOString(),
-      });
-    } finally {
+
+    // Two corrected tasks of a team that spent its cap, until the test ends.
+    const whileSpent = async (
+      test: (tasks: readonly TaskId[], month: string) => Promise<void>,
+    ): Promise<void> => {
+      const spend = await spendOfTeam();
+      const ofMonth = and(
+        eq(schema.groupingSpend.teamId, team.teamId.value),
+        eq(schema.groupingSpend.month, spend.month),
+      );
+      const tasks = [correctedTask(), correctedTask()];
+
       await db
         .update(schema.groupingSpend)
-        .set({ spentUsd: spend.spentUsd, reserved: spend.reserved })
+        .set({ spentUsd: GROUPING_CAP_PER_LINE_USD, reserved: [] })
         .where(ofMonth);
-      await db
-        .update(schema.taskGrouping)
-        .set({ pending: false })
-        .where(
-          inArray(
-            schema.taskGrouping.taskId,
-            tasks.map((each) => each.value),
-          ),
+      try {
+        for (const each of tasks) {
+          await said(each, 1, team.owner.value, 'Null check the port');
+        }
+        await test(tasks, spend.month);
+      } finally {
+        await db
+          .update(schema.groupingSpend)
+          .set({ spentUsd: spend.spentUsd, reserved: spend.reserved })
+          .where(ofMonth);
+        await db
+          .update(schema.taskGrouping)
+          .set({ pending: false })
+          .where(
+            inArray(
+              schema.taskGrouping.taskId,
+              tasks.map((each) => each.value),
+            ),
+          );
+      }
+    };
+
+    it('tells the team once a month that grouping is held, and shows the held tasks (DOP-57)', async () => {
+      await whileSpent(async (tasks, month) => {
+        const until = nextMonthStart(new Date());
+
+        await grouped(...tasks);
+
+        const notices = await heldNotices(month);
+        expect(notices).toHaveLength(1);
+        expect(notices[0]?.headline).toContain(
+          `Corrections wait until ${until.toISOString().slice(0, 10)}`,
         );
-    }
+        expect(await groupingSpendShown()).toMatchObject({
+          heldTasks: tasks.length,
+          heldUntil: until.toISOString(),
+        });
+      });
+    });
+
+    it('holds both of two tasks it refuses at the same moment, with one notice', async () => {
+      await whileSpent(async (tasks, month) => {
+        const notices = app.get<NoticeRepository>(NOTICE_REPOSITORY);
+        const about = notices.about.bind(notices);
+        const processDue = grouping.processDue.bind(grouping);
+        let looked = 0;
+        let bothLooked = (): void => {};
+        const untilBothLooked = new Promise<void>((resolve) => {
+          bothLooked = resolve;
+        });
+
+        await db
+          .delete(schema.notice)
+          .where(
+            and(
+              eq(schema.notice.teamId, team.teamId.value),
+              eq(schema.notice.subject, heldSubject(month)),
+            ),
+          );
+        // The worker stands still, so that this test alone starts the two.
+        vi.spyOn(grouping, 'processDue').mockResolvedValue();
+        await grouping.idle();
+        for (const each of tasks) {
+          await recording.decided(each);
+        }
+        // Each looks for the notice before either stores it.
+        vi.spyOn(notices, 'about').mockImplementation(async (input) => {
+          const found = await about(input);
+
+          if (input.subject.value === heldSubject(month) && looked < 2) {
+            looked += 1;
+            if (looked === 2) {
+              bothLooked();
+            }
+            await untilBothLooked;
+          }
+
+          return found;
+        });
+
+        await Promise.all([processDue(), processDue()]);
+        await grouping.idle();
+
+        expect(looked).toBe(2);
+        expect(await heldNotices(month)).toHaveLength(1);
+        expect(await groupingSpendShown()).toMatchObject({
+          heldTasks: tasks.length,
+        });
+      });
+    });
   });
 
   it('counts a message or a review comment at a station only once it names a pattern, as a run it faults', async () => {

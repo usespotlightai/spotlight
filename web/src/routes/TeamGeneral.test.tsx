@@ -95,6 +95,7 @@ const workspaceMember = (
   id: string,
   name: string,
   teams: { id: string; name: string }[],
+  suspendedAt: string | null = null,
 ) => ({
   id,
   name,
@@ -103,6 +104,7 @@ const workspaceMember = (
   role: 'member',
   teams,
   joinedAt: '2026-09-01T09:00:00.000Z',
+  suspendedAt,
   assignableRoles: [],
 });
 
@@ -382,6 +384,25 @@ describe('TeamGeneral', () => {
 
     expect(
       screen.getByText('Everyone in the workspace is on this team.'),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves out suspended people, and says so when only they are left', async () => {
+    everyone.mockReturnValue([
+      workspaceMember('user_1', 'Leon Liang', [
+        { id: 'team_1', name: 'Platform' },
+      ]),
+      workspaceMember('user_4', 'Lena Park', [], '2026-09-12T09:00:00.000Z'),
+    ]);
+    showing();
+
+    await openAdd();
+
+    expect(
+      screen.queryByRole('menuitem', { name: /^Lena Park/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Everyone else in the workspace is suspended.'),
     ).toBeInTheDocument();
   });
 

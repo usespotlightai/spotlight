@@ -1,5 +1,9 @@
+import { t } from '@/lib/i18n';
+
 export function Modified() {
   return (
-    <span className="text-muted-foreground text-sm italic">(modified)</span>
+    <span className="text-muted-foreground text-sm italic">
+      {t('inbox.modified.label')}
+    </span>
   );
 }

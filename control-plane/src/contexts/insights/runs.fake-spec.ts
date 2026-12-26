@@ -311,6 +311,12 @@ export class RunRecordsInMemory implements RunRecordRepository {
       .slice(0, max);
   }
 
+  async endedAmong(runIds: readonly RunId[]): Promise<readonly RunId[]> {
+    return (await this.ofRuns(runIds))
+      .filter((each) => each.hasEnded)
+      .map((each) => each.runId);
+  }
+
   async endedSince(
     since: Date,
     after: RunId | null,

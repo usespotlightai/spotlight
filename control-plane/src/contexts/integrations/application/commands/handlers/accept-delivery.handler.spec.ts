@@ -1,13 +1,19 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
+import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type {
   Delivered,
+  UnverifiedDelivery,
   WebhookProviderPort,
 } from '@integrations/application/ports/webhook-provider.port';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import type { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooDeepError } from '@integrations/domain/exceptions/inbound-delivery-too-deep.error';
+import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -20,20 +26,20 @@ const NOW = new Date('2026-09-07T10:00:00.000Z');
 const RAW = new Uint8Array([1, 2, 3]);
 
 const provider = (
-  verifies: (delivered: Delivered) => boolean = () => true,
+  verifies: (delivery: UnverifiedDelivery) => boolean = () => true,
   over: Partial<WebhookProviderPort> = {},
 ) =>
   ({
     key: 'github',
     happenings: [],
-    verifies: vi.fn(async (delivered: Delivered) => verifies(delivered)),
+    verifies: vi.fn(async (delivery: UnverifiedDelivery) => verifies(delivery)),
     delivery: (delivered: Delivered) => {
       const named = delivered.headers['x-delivery'];
 
       return typeof named === 'string' ? named : 'unnamed';
     },
     routes: async () => null,
-    read: async () => ({ happenings: [], unread: 0 }),
+    read: async () => ({ happenings: [], unread: 0, unanswered: [] }),
     ...over,
   }) satisfies WebhookProviderPort;
 
@@ -97,16 +103,13 @@ const delivered = (
   id = 'd_1',
   body: unknown = { action: 'closed' },
   raw: Uint8Array | null = RAW,
-): Delivered => ({
-  headers: { 'x-delivery': id },
-  body,
-  raw,
-});
+): UnverifiedDelivery =>
+  unverified({ headers: { 'x-delivery': id }, body, raw });
 
 const accept = (
   integration = 'github',
   over: {
-    delivered?: Delivered;
+    delivered?: UnverifiedDelivery;
     to?: { slug: string; teamKey: string } | null;
     cause?: string | null;
   } = {},
@@ -178,11 +181,12 @@ describe('AcceptDeliveryHandler', () => {
 
     await handler.execute(accept());
 
-    expect(github.verifies).toHaveBeenCalledWith({
-      headers: { 'x-delivery': 'd_1' },
-      body: { action: 'closed' },
-      raw: RAW,
-    });
+    expect(github.verifies).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: { 'x-delivery': 'd_1' },
+        raw: RAW,
+      }),
+    );
   });
 
   it('stores a delivery for the team it was addressed to', async () => {
@@ -237,6 +241,60 @@ describe('AcceptDeliveryHandler', () => {
     expect(taken).toHaveLength(0);
   });
 
+  it('reads the body of a delivery only after its signature', async () => {
+    for (const [signed, order] of [
+      [false, ['verified']],
+      [true, ['verified', 'read']],
+    ] as const) {
+      const happened: string[] = [];
+      const { handler } = accepting([
+        provider(() => {
+          happened.push('verified');
+
+          return signed;
+        }),
+      ]);
+
+      await handler.execute(
+        accept('github', {
+          delivered: {
+            ...delivered(),
+            read: () => {
+              happened.push('read');
+
+              return {};
+            },
+          },
+        }),
+      );
+
+      expect(happened).toEqual(order);
+    }
+  });
+
+  it('tells the sender of a signed delivery alone that its body cannot be read', async () => {
+    for (const [signed, receipt] of [
+      [true, { kind: 'unreadable', reason: 'No JSON' }],
+      [false, { kind: 'refused' }],
+    ] as const) {
+      const { handler, taken } = accepting([provider(() => signed)]);
+
+      expect(
+        await handler.execute(
+          accept('github', {
+            delivered: {
+              ...delivered(),
+              read: () => {
+                throw new DeliveryUnreadableError('No JSON');
+              },
+            },
+          }),
+        ),
+      ).toEqual(receipt);
+      expect(taken).toHaveLength(0);
+    }
+  });
+
   it('refuses what the provider will not vouch for', async () => {
     const { handler, taken } = accepting([provider(() => false)]);
 
@@ -270,6 +328,64 @@ describe('AcceptDeliveryHandler', () => {
         error: 'Secret GITHUB_SECRET not found. Please create it first.',
       },
       'A webhook delivery could not be verified',
+    );
+  });
+
+  it('says in the log that a delivery was refused for its size, and not for its signature', async () => {
+    const { handler, logger } = accepting([
+      provider(() => {
+        throw new DeliveryTooLargeError('the list body.items: has 600 items');
+      }),
+    ]);
+
+    expect(await handler.execute(accept())).toEqual({ kind: 'refused' });
+    expect(JSON.stringify(logger.warn.mock.calls)).toContain('"too-large"');
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
+      'bad-signature',
+    );
+  });
+
+  it('tells the sender of a signed delivery that it is too large to store', async () => {
+    const { handler, deliveries, logger } = accepting();
+    deliveries.add.mockRejectedValueOnce(
+      new InboundDeliveryTooLargeError('d_1', 1024),
+    );
+
+    expect(await handler.execute(accept())).toEqual({
+      kind: 'too-large',
+      mostBytes: 1024,
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integration: 'github',
+        reason: 'too-large-to-store',
+      }),
+      'Refused a webhook delivery',
+    );
+  });
+
+  it('tells the sender of a signed delivery that it is too deep to store', async () => {
+    const { handler, deliveries, logger } = accepting();
+    deliveries.add.mockRejectedValueOnce(new InboundDeliveryTooDeepError(1000));
+
+    await expect(handler.execute(accept())).rejects.toThrow(
+      'more than 1000 levels',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integration: 'github',
+        reason: 'too-deep-to-store',
+      }),
+      'Refused a webhook delivery',
+    );
+  });
+
+  it('does not take a delivery that could not be stored', async () => {
+    const { handler, deliveries } = accepting();
+    deliveries.add.mockRejectedValueOnce(new Error('the row is refused'));
+
+    await expect(handler.execute(accept())).rejects.toThrow(
+      'the row is refused',
     );
   });
 

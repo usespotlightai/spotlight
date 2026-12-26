@@ -26,6 +26,7 @@ import {
 } from '@replays/domain/services/replay-check-result';
 import { unstartedTasksOf } from '@replays/domain/services/started-runs';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -40,6 +41,25 @@ export interface EvaluatedCheck {
   readonly reusedEvidence: ReusedEvidence | null;
 }
 
+interface RunToScore {
+  readonly run: RunId;
+  readonly taskId: TaskId;
+  readonly against?: readonly RunId[];
+}
+
+type Scoring = (
+  aim: PatternAim,
+  runs: readonly RunToScore[],
+) => Promise<readonly SignalledRun[]>;
+
+interface MeasuredCheck {
+  readonly replay: Replay | null;
+  readonly reused: readonly ReusedOutcome[] | 'gone' | null;
+  readonly seed: Replay | null;
+  readonly outcome: ReplayOutcome | null;
+  readonly baseline: Replay | null;
+}
+
 export class CheckEvaluations {
   constructor(
     private readonly replays: ReplayRepository,
@@ -48,17 +68,24 @@ export class CheckEvaluations {
     private readonly logger: LoggerPort,
   ) {}
 
-  async of(check: ReplayCheck): Promise<EvaluatedCheck> {
-    const replay = check.replayId
-      ? await this.replays.find(check.replayId)
-      : null;
-    const reused = await this.reusedOf(check);
+  of(check: ReplayCheck): Promise<EvaluatedCheck> {
+    return this.evaluated(check, (aim, runs) =>
+      this.signalled(check, aim, runs),
+    );
+  }
+
+  // As a stop reads it, while it holds the check and its replays: without scoring the runs of its pattern, which reads their journals on connections of its own. The scores decide only once both replays ended, and then there is nothing left to stop.
+  toStop(check: ReplayCheck): Promise<EvaluatedCheck> {
+    return this.evaluated(check, async () => []);
+  }
+
+  private async evaluated(
+    check: ReplayCheck,
+    scored: Scoring,
+  ): Promise<EvaluatedCheck> {
+    const { replay, reused, seed, outcome, baseline } =
+      await this.measuredOf(check);
     const set = await this.sets.find(check.setId);
-    const seed = check.seed ? await this.replays.find(check.seed) : null;
-    const outcome = this.outcomeOf(check, replay, reused);
-    const baseline = outcome
-      ? (seed ?? (await this.ownBaselineOf(check, outcome)))
-      : null;
     const awaiting =
       check.awaitsBaseline && set !== null && !set.isAtGoneStation;
 
@@ -70,7 +97,7 @@ export class CheckEvaluations {
         outcome,
         live,
         awaiting,
-        await this.patternOf(check, outcome, live),
+        await this.patternOf(check, outcome, live, scored),
       ),
       replay,
       outcome,
@@ -86,11 +113,34 @@ export class CheckEvaluations {
     };
   }
 
+  // The replays it is evaluated from that a stop of it may stop: its own and its baseline.
+  async stoppableOf(check: ReplayCheck): Promise<readonly ReplayId[]> {
+    const { replay, baseline } = await this.measuredOf(check);
+    return [replay, baseline].flatMap((each) =>
+      each?.isStoppable ? [each.id] : [],
+    );
+  }
+
+  private async measuredOf(check: ReplayCheck): Promise<MeasuredCheck> {
+    const replay = check.replayId
+      ? await this.replays.find(check.replayId)
+      : null;
+    const reused = await this.reusedOf(check);
+    const seed = check.seed ? await this.replays.find(check.seed) : null;
+    const outcome = this.outcomeOf(check, replay, reused);
+    const baseline = outcome
+      ? (seed ?? (await this.ownBaselineOf(check, outcome)))
+      : null;
+
+    return { replay, reused, seed, outcome, baseline };
+  }
+
   // The change's and the live config's runs of the pattern's tasks, each scored on the pattern's signal; the change's held to the live config's runs of the same task.
   private async patternOf(
     check: ReplayCheck,
     change: ReplayOutcome | null,
     live: ReplayOutcome | null,
+    scored: Scoring,
   ): Promise<CheckPatternReading | null> {
     const { aim } = check;
 
@@ -100,12 +150,8 @@ export class CheckEvaluations {
 
     return checkPatternReadingOf({
       aim,
-      change: await this.signalled(
-        check,
-        aim,
-        checkPatternComparisonsOf(aim, change, live),
-      ),
-      live: await this.signalled(check, aim, checkPatternRunsOf(aim, live)),
+      change: await scored(aim, checkPatternComparisonsOf(aim, change, live)),
+      live: await scored(aim, checkPatternRunsOf(aim, live)),
       ended: replayEnded(change) && replayEnded(live),
       liveUnstarted: unstartedTasksOf(live),
     });
@@ -114,11 +160,7 @@ export class CheckEvaluations {
   private async signalled(
     check: ReplayCheck,
     aim: PatternAim,
-    ran: readonly {
-      readonly run: RunId;
-      readonly taskId: TaskId;
-      readonly against?: readonly RunId[];
-    }[],
+    ran: readonly RunToScore[],
   ): Promise<readonly SignalledRun[]> {
     if (ran.length === 0) {
       return [];

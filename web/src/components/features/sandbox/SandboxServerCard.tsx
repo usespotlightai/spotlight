@@ -1,4 +1,5 @@
 import type { TaskServerResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { serverLabel } from '@/lib/server-label';
 
 export function SandboxServerCard({
@@ -14,8 +15,14 @@ export function SandboxServerCard({
         </p>
         <p className="text-muted-foreground text-xs">
           {server.state === 'running'
-            ? `Listens on ${server.address} port ${server.port}`
-            : `Listened on ${server.address} port ${server.port}`}
+            ? t('sandbox.sandboxServerCard.listensOn', {
+                address: server.address,
+                port: server.port,
+              })
+            : t('sandbox.sandboxServerCard.listenedOn', {
+                address: server.address,
+                port: server.port,
+              })}
         </p>
       </div>
 
@@ -27,7 +34,7 @@ export function SandboxServerCard({
 
       {server.cwd.length > 0 && (
         <p className="break-all text-muted-foreground text-xs">
-          In {server.cwd}
+          {t('sandbox.sandboxServerCard.workingDirectory', { cwd: server.cwd })}
         </p>
       )}
     </div>

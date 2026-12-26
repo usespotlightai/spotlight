@@ -1,5 +1,6 @@
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { useCopied } from '@/hooks/useCopied';
+import { t } from '@/lib/i18n';
 
 type MemoryCopyButtonProps = {
   text: string;
@@ -19,10 +20,10 @@ export function MemoryCopyButton({
   return (
     <DecisionButton
       variant={primary ? 'default' : 'outline'}
-      aria-label={copied ? 'Copied' : label}
+      aria-label={copied ? t('common.action.copied') : label}
       onClick={() => void copy(text)}
     >
-      {copied ? 'Copied' : children}
+      {copied ? t('common.action.copied') : children}
     </DecisionButton>
   );
 }

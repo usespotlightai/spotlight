@@ -1,7 +1,9 @@
 import { ChartTip } from '@/components/shared/chart/ChartTip';
 import type { TipPlacement } from '@/hooks/useCursorTooltip';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { formatCount, formatShare } from '@/lib/insights';
+import { BEST_VALUE } from '@/lib/insights-candidates';
 import type { ReplayedPoint } from '@/lib/insights-candidates';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -22,17 +24,33 @@ export function ReplayedPointTip({
       note={{
         title: point.label,
         rows: [
-          ['Source', 'Replayed'],
           [
-            'Replay success',
-            `${formatShare(point.value)} of ${formatCount(point.scored)} scored ${point.scored === 1 ? 'run' : 'runs'}`,
+            t('insights.replayedPointTip.source'),
+            t('insights.replayedPointTip.replayed'),
           ],
-          ['Cost per run', spentIn(point.cost, currency)],
+          [
+            t('insights.replayedPointTip.replaySuccess'),
+            t('insights.replayedPointTip.shareOfScoredRuns', {
+              count: point.scored,
+              share: formatShare(point.value),
+              scored: formatCount(point.scored),
+            }),
+          ],
+          [
+            t('insights.replayedPointTip.costPerRun'),
+            spentIn(point.cost, currency),
+          ],
           ...(nonEmpty(point.heldOut)
-            ? ([['Held out', point.heldOut]] as [string, string][])
+            ? ([[t('insights.replayedPointTip.heldOut'), point.heldOut]] as [
+                string,
+                string,
+              ][])
             : []),
           ...(point.frontier
-            ? ([['Best for the cost', 'Yes']] as [string, string][])
+            ? ([[BEST_VALUE, t('insights.replayedPointTip.yes')]] as [
+                string,
+                string,
+              ][])
             : []),
         ],
       }}

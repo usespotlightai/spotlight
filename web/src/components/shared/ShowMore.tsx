@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { Button } from '@/components/ui/button';
 import type { PagedList } from '@/hooks/api/usePagedList';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
@@ -40,7 +41,9 @@ export function ShowMore({ list, what, skeleton, className }: ShowMoreProps) {
       disabled={list.more.loading}
       onClick={list.more.load}
     >
-      {list.more.loading ? 'Loading…' : 'Show more'}
+      {list.more.loading
+        ? t('shared.showMore.loading')
+        : t('shared.showMore.showMore')}
     </Button>
   );
 }

@@ -23,13 +23,16 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
+import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -300,6 +303,55 @@ describe('ReplayCheck', () => {
         }),
       ).toThrow(InvalidReplayCheckError);
     }
+  });
+
+  it('is outgrown only by a higher written ceiling in its own currency, once its replay or its own baseline spent its ceiling', () => {
+    const line = (ceiling: number, currency = 'USD', ceilingSized = false) =>
+      ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling,
+        currency,
+        minGain: 0.05,
+        ceilingSized,
+      });
+    const spentReplay = { because: 'over-ceiling', baseline: null } as const;
+    const running = replayFor(SET, 'replay_live', 'candidate_live', null, true);
+    const spentBaseline = {
+      because: 'baseline-unfinished',
+      baseline: running.spentSoFarAt(
+        Money.of(1, 'USD'),
+        Money.of(1, 'USD'),
+        NOW,
+      ),
+    } as const;
+    const onSeed = started({
+      reused: ReusedReplays.of({
+        seed: ReplayId.of('replay_live'),
+        parts: [{ replayId: ReplayId.of('replay_searched'), runs: SET.runs }],
+      }),
+    });
+
+    expect(started().outgrownBy(line(11), spentReplay)).toBe(true);
+    expect(started().outgrownBy(line(11), spentBaseline)).toBe(true);
+
+    for (const same of [
+      line(10),
+      line(9),
+      line(11, 'EUR'),
+      line(11, 'USD', true),
+    ]) {
+      expect(started().outgrownBy(same, spentReplay)).toBe(false);
+    }
+    expect(onSeed.outgrownBy(line(11), spentBaseline)).toBe(false);
+    expect(
+      started().outgrownBy(line(11), {
+        because: 'baseline-unfinished',
+        baseline: running,
+      }),
+    ).toBe(false);
+    expect(
+      started().outgrownBy(line(11), { because: 'stopped', baseline: null }),
+    ).toBe(false);
   });
 
   it('charges a run without a price its share of the ceiling', () => {
@@ -578,5 +630,51 @@ describe('ReplayCheck, stopped', () => {
     expect(running.baselinesAmong([earlier, later])).toEqual([earlier, later]);
     expect(stopped.baselinesAmong([earlier, later])).toEqual([earlier]);
     expect(stopped.wantsBaselineFor(own())).toBe(false);
+  });
+
+  it('ends once a later check replaces it before its replay exists, without a person’s stop, and only once', () => {
+    const check = started();
+    check.pullEvents();
+    const superseded = check.superseded(NOW);
+
+    expect(superseded.endedEarly).toBe(true);
+    expect(superseded.supersededAt).toEqual(NOW);
+    expect(superseded.stoppedAt).toBeNull();
+    expect(superseded.baseline).toBe('unavailable');
+    expect(superseded.wantsBaselineFor(own())).toBe(false);
+    expect(superseded.mayKeepRunning(baseline())).toBe(false);
+    expect(superseded.superseded(NOW)).toBe(superseded);
+    expect(() =>
+      superseded.stop(
+        stopping({ result: 'undecided', replay: null, baseline: null }),
+        BY,
+        NOW,
+      ),
+    ).toThrow(/has already ended/);
+    expect(
+      instanceOf(ReplayCheckStopRequested, superseded.pullEvents()[0]).change,
+    ).toMatchObject({
+      resource: 'replay-check',
+      action: 'updated',
+      by: ChangeActor.spotlight(check.workspaceId),
+    });
+
+    const stopped = started().stop(stopping(), BY, NOW).check;
+
+    expect(stopped.superseded(NOW)).toBe(stopped);
+  });
+
+  it('is no reason to keep a baseline running that is scored otherwise', () => {
+    const shared = baseline();
+
+    expect(started().mayKeepRunning(shared)).toBe(true);
+    expect(
+      started({
+        liveHashes: StationHashes.of({
+          behaviour: '7'.repeat(64),
+          scoring: '9'.repeat(64),
+        }),
+      }).mayKeepRunning(shared),
+    ).toBe(false);
   });
 });

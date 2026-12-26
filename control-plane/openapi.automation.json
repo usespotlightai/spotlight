@@ -1408,7 +1408,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more",
+            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check",
             "required": true,
             "schema": {
               "type": "string",
@@ -10207,7 +10207,7 @@
               null
             ],
             "nullable": true,
-            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
+            "description": "Why this side’s replay stopped, or never started: superseded by a later check of the same pull request, which may also come before the replay started, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
           },
           "usage": {
             "nullable": true,
@@ -11181,7 +11181,7 @@
           "costPerRun": {
             "type": "number",
             "nullable": true,
-            "description": "What it spent per scored run; unknown while any of it went unpriced or was in another currency"
+            "description": "What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one"
           },
           "currency": {
             "type": "string",
@@ -11226,6 +11226,7 @@
               "no-candidate",
               "no-held-out-gain",
               "not-cheaper",
+              "cost-unmeasured",
               "over-regression-limit",
               "likely-overfit",
               "station-gone",
@@ -12002,7 +12003,7 @@
           "costPerRunOnCompared": {
             "type": "number",
             "nullable": true,
-            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
+            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline"
           },
           "usageOnCompared": {
             "nullable": true,
@@ -13795,6 +13796,7 @@
               "no-default-image",
               "harness-unavailable",
               "platform-pool-not-allowed",
+              "platform-pool-disabled",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
               "usage-limit",

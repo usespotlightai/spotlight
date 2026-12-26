@@ -10,6 +10,7 @@ import {
   type UserEmailResponseDto,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 export function useResendMyEmailVerification(): UseMutationResult<
   UserEmailResponseDto,
@@ -26,7 +27,7 @@ export function useResendMyEmailVerification(): UseMutationResult<
 
       if (!data) {
         throw new Error(
-          messageOf(error, 'Sorry, the verification link couldn’t be sent.'),
+          messageOf(error, t('common.useResendMyEmailVerification.error')),
         );
       }
       return data;

@@ -9,6 +9,7 @@ import type {
   SizeBoundResponseDto,
 } from '@/lib/api';
 import { formatHarness } from '@/lib/harness-name';
+import { t } from '@/lib/i18n';
 import { formatModel, formatShare } from '@/lib/insights';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
@@ -54,11 +55,31 @@ export const OUTCOME_MEASURES: readonly {
   readonly label: string;
   readonly lowerIsBetter: boolean;
 }[] = [
-  { id: 'accepted', label: 'Accepted', lowerIsBetter: false },
-  { id: 'sent_back', label: 'Sent back by a person', lowerIsBetter: true },
-  { id: 'passed', label: 'Passed on', lowerIsBetter: false },
-  { id: 'checks_passed', label: 'Checks passed', lowerIsBetter: false },
-  { id: 'merged', label: 'Merged', lowerIsBetter: false },
+  {
+    id: 'accepted',
+    label: t('insights.insightsChanges.outcome.accepted'),
+    lowerIsBetter: false,
+  },
+  {
+    id: 'sent_back',
+    label: t('insights.insightsChanges.outcome.sentBack'),
+    lowerIsBetter: true,
+  },
+  {
+    id: 'passed',
+    label: t('insights.insightsChanges.outcome.passed'),
+    lowerIsBetter: false,
+  },
+  {
+    id: 'checks_passed',
+    label: t('insights.insightsChanges.outcome.checksPassed'),
+    lowerIsBetter: false,
+  },
+  {
+    id: 'merged',
+    label: t('insights.insightsChanges.outcome.merged'),
+    lowerIsBetter: false,
+  },
 ];
 
 export const DEFAULT_OUTCOME: OutcomeMeasure = 'accepted';
@@ -73,9 +94,9 @@ export const asOutcome = (raw: string): OutcomeMeasure =>
   OUTCOME_MEASURES.find((each) => each.id === raw)?.id ?? DEFAULT_OUTCOME;
 
 const SIZES: Record<RunSize, string> = {
-  small: 'Small',
-  medium: 'Medium',
-  large: 'Large',
+  small: t('insights.insightsChanges.size.small'),
+  medium: t('insights.insightsChanges.size.medium'),
+  large: t('insights.insightsChanges.size.large'),
 };
 
 export const RUN_SIZES: readonly RunSize[] = ['small', 'medium', 'large'];
@@ -87,8 +108,13 @@ export const asSize = (raw: string): RunSize | null =>
 
 export const sizeHintOf = (bound: SizeBound): string =>
   bound.maxLines === null || bound.maxSteps === null
-    ? 'Anything bigger'
-    : `Up to ${bound.maxLines} changed lines or ${bound.maxSteps} steps`;
+    ? t('insights.insightsChanges.sizeHintLargest')
+    : t('insights.insightsChanges.sizeHint', {
+        lines: t('insights.insightsChanges.changedLines', {
+          count: bound.maxLines,
+        }),
+        steps: t('insights.insightsChanges.steps', { count: bound.maxSteps }),
+      });
 
 export const agentConfigKey = (agentConfig: AgentConfigOutcome): string =>
   JSON.stringify([
@@ -103,9 +129,15 @@ export const formatAgentConfigWithin = (
 ): string =>
   [
     formatModel(agentConfig.model),
-    nonEmpty(agentConfig.effort) ? `${agentConfig.effort} effort` : null,
+    nonEmpty(agentConfig.effort)
+      ? t('insights.insightsChanges.effort', {
+          effort: agentConfig.effort,
+        })
+      : null,
     nonEmpty(agentConfig.profileKey)
-      ? `${agentConfig.profileKey} profile`
+      ? t('insights.insightsChanges.profile', {
+          profile: agentConfig.profileKey,
+        })
       : null,
   ]
     .filter(Boolean)
@@ -141,9 +173,17 @@ export const harnessGroupsOf = (
 };
 
 export const AGENT_CONFIG_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Agent config', indent: 'outer', size: 'minmax(12rem,2fr)' },
-  { label: 'Runs', numeric: true, size: SPREAD },
-  { label: 'Cost per run', numeric: true, size: SPREAD },
+  {
+    label: t('insights.insightsChanges.agentConfig'),
+    indent: 'outer',
+    size: 'minmax(12rem,2fr)',
+  },
+  { label: t('insights.insightsChanges.runs'), numeric: true, size: SPREAD },
+  {
+    label: t('insights.insightsChanges.costPerRun'),
+    numeric: true,
+    size: SPREAD,
+  },
   ...OUTCOME_MEASURES.map((each) => ({
     label: each.label,
     numeric: true,
@@ -224,28 +264,52 @@ export const formatOutcome = (value: number | null): string =>
   formatShare(value);
 
 export const CHANGE_HEADINGS: readonly NestedHeading[] = [
-  { label: 'First run', indent: 'edge' },
-  { label: 'Line', size: 'minmax(6rem,10rem)' },
-  { label: 'Station', size: 'minmax(8rem,14rem)' },
-  { label: 'What changed', size: 'minmax(10rem,3fr)' },
-  { label: 'Runs before', numeric: true, size: SPREAD },
-  { label: 'Runs after', numeric: true, size: SPREAD },
+  { label: t('insights.insightsChanges.firstRun'), indent: 'edge' },
+  { label: t('insights.insightsChanges.line'), size: 'minmax(6rem,10rem)' },
+  { label: t('insights.insightsChanges.station'), size: 'minmax(8rem,14rem)' },
+  {
+    label: t('insights.insightsChanges.whatChanged'),
+    size: 'minmax(10rem,3fr)',
+  },
+  {
+    label: t('insights.insightsChanges.runsBefore'),
+    numeric: true,
+    size: SPREAD,
+  },
+  {
+    label: t('insights.insightsChanges.runsAfter'),
+    numeric: true,
+    size: SPREAD,
+  },
 ];
 
-export const CHANGES_NOTE =
-  'Every station config change, latest first. Open one to compare runs before and after.';
+export const CHANGES_NOTE = t('insights.insightsChanges.description');
 
 const JUDGE_SIDES: Readonly<Record<JudgeReading['side'], string>> = {
-  accepted: 'Accepted succeed',
-  'sent-back': 'Sent back the judge passes',
-  discordance: 'A/A discordance',
+  accepted: t('insights.insightsChanges.judgeSide.accepted'),
+  'sent-back': t('insights.insightsChanges.judgeSide.sentBack'),
+  discordance: t('insights.insightsChanges.judgeSide.discordance'),
 };
 
 /** One re-judging reading of a judge change, before and after, against its bar. */
-export const formatJudgeReading = (reading: JudgeReading): string =>
-  reading.before === null && reading.after === null
-    ? `${JUDGE_SIDES[reading.side]} not read`
-    : `${JUDGE_SIDES[reading.side]} ${formatShare(reading.before)} → ${formatShare(reading.after)} (${reading.atMost ? 'at most' : 'at least'} ${formatShare(reading.bar)})`;
+export const formatJudgeReading = (reading: JudgeReading): string => {
+  const side = JUDGE_SIDES[reading.side];
+
+  if (reading.before === null && reading.after === null) {
+    return t('insights.insightsChanges.judgeSideNotRead', { side });
+  }
+
+  const shown = {
+    side,
+    before: formatShare(reading.before),
+    after: formatShare(reading.after),
+    bar: formatShare(reading.bar),
+  };
+
+  return reading.atMost
+    ? t('insights.insightsChanges.judgeSideAtMost', shown)
+    : t('insights.insightsChanges.judgeSideAtLeast', shown);
+};
 
 export type ChangeRow =
   | {

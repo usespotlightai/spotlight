@@ -10,6 +10,7 @@ import type {
 import type {
   Delivered,
   HappeningDeclaration,
+  UnverifiedDelivery,
   WebhookProviderPort,
   WebhookReading,
 } from '@integrations/application/ports/webhook-provider.port';
@@ -23,7 +24,7 @@ import {
 } from '@integrations/domain/services/pull-request-happenings';
 import { HappeningName } from '@integrations/domain/value-objects/happening-name.vo';
 import { failedChecksMessage } from '@integrations/infrastructure/webhooks/failed-checks.message';
-import { githubMarkdown } from '@integrations/infrastructure/webhooks/github.markdown';
+import type { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -124,9 +125,7 @@ const messageOf = (
 ): Happened['message'] =>
   event.reviewComment
     ? {
-        body: [verdict, githubMarkdown(event.reviewComment.body)]
-          .filter(Boolean)
-          .join('\n\n'),
+        body: [verdict, event.reviewComment.body].filter(Boolean).join('\n\n'),
         path: event.reviewComment.path,
         from: event.reviewComment.from,
         to: event.reviewComment.to,
@@ -144,12 +143,8 @@ const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
   labelled: nonEmpty(event.label),
   openingLabel: event.labelledWithOpening ? event.label : null,
   described: event.details !== null,
-  body: nonEmpty(event.details?.body)
-    ? githubMarkdown(event.details.body)
-    : null,
-  comment: event.reviewComment
-    ? githubMarkdown(event.reviewComment.body)
-    : null,
+  body: nonEmpty(event.details?.body) ? event.details.body : null,
+  comment: event.reviewComment ? event.reviewComment.body : null,
   closedAt: event.closedAt,
   suite: event.checkSuite,
 });
@@ -163,6 +158,7 @@ interface Report {
   readonly ourOwn: boolean;
   readonly closedPullRequest: string | null;
   readonly closedByBot?: boolean;
+  readonly closedAt?: Date | null;
   readonly occurrence: string | null;
 }
 
@@ -246,6 +242,7 @@ const reported = (
     closedPullRequest: report.closedPullRequest,
     closedUnmerged: activity === 'closed-unmerged',
     ...(report.closedByBot === true ? { closedByBot: true } : {}),
+    ...(report.closedAt ? { closedAt: report.closedAt } : {}),
     ...(nonEmpty(report.occurrence) ? { occurrence: report.occurrence } : {}),
   };
 };
@@ -271,16 +268,50 @@ const happenedFrom = (
     ourOwn: event.ignoredAsBot,
     closedPullRequest: closes(activity) ? (event.pullRequest ?? null) : null,
     closedByBot: closes(activity) && event.sentByBot,
+    closedAt: closes(activity) ? event.closedAt : null,
     occurrence: happening.occurrence,
   });
 };
 
-const happenedIn = (event: PullRequestActivity): readonly Happened[] =>
-  PullRequestHappenings.of(factsOf(event)).flatMap((happening) => {
+const writtenIn = (
+  happened: Happened,
+  sent: Happened | null,
+): Pick<Happened, 'written'> => {
+  const written = {
+    message: sent?.message?.body ?? null,
+    description: sent?.opens?.description ?? null,
+  };
+
+  return written.message === (happened.message?.body ?? null) &&
+    written.description === (happened.opens?.description ?? null)
+    ? {}
+    : { written };
+};
+
+const happenedIn = (
+  event: PullRequestActivity,
+  sent: PullRequestActivity,
+): readonly Happened[] => {
+  const facts = factsOf(event);
+  // Whom the comment mentions decides what happened, so both are asked about the same comment.
+  const asSent = PullRequestHappenings.of({
+    ...factsOf(sent),
+    comment: facts.comment,
+  });
+
+  return PullRequestHappenings.of(facts).flatMap((happening, at) => {
     const happened = happenedFrom(event, happening);
 
-    return happened ? [happened] : [];
+    return happened
+      ? [
+          {
+            ...happened,
+            ...writtenIn(happened, happenedFrom(sent, asSent[at])),
+          },
+        ]
+      : [];
   });
+};
 
 export class GitHubWebhookProvider
   implements WebhookProviderPort, GitHubHappeningsPort
@@ -299,10 +330,13 @@ export class GitHubWebhookProvider
     REVIEW_REQUEST_RAISED.labelled,
   ];
 
-  constructor(private readonly github: GitHubWebhooksPort) {}
+  constructor(
+    private readonly github: GitHubWebhooksPort,
+    private readonly markdown: ThreadedGitHubMarkdown,
+  ) {}
 
-  async verifies(delivered: Delivered): Promise<boolean> {
-    return this.github.verifies(delivered);
+  async verifies(delivery: UnverifiedDelivery): Promise<boolean> {
+    return this.github.verifies(delivery);
   }
 
   delivery(delivered: Delivered): string {
@@ -318,10 +352,46 @@ export class GitHubWebhookProvider
   }
 
   async read(delivered: Delivered): Promise<WebhookReading> {
+    const sent = await this.github.activityIn(delivered);
+    const activity = await this.asMarkdown(sent);
+
     return {
-      happenings: (await this.github.activityIn(delivered)).flatMap(happenedIn),
+      happenings: activity.flatMap((each, at) => happenedIn(each, sent[at])),
       unread: 0,
+      unanswered: [],
     };
+  }
+
+  // One delivery repeats a text, as for each label a pull request opened with, so each is converted once.
+  private async asMarkdown(
+    activity: readonly PullRequestActivity[],
+  ): Promise<readonly PullRequestActivity[]> {
+    const written = new Set(
+      activity.flatMap((each) => [
+        each.details?.body ?? '',
+        each.reviewComment?.body ?? '',
+      ]),
+    );
+    const read = new Map(
+      await Promise.all(
+        [...written].map(
+          async (text) => [text, await this.markdown.read(text)] as const,
+        ),
+      ),
+    );
+    const readOf = (text: string): string => read.get(text) ?? text;
+
+    return activity.map((each) => ({
+      ...each,
+      details: each.details && {
+        ...each.details,
+        body: each.details.body === null ? null : readOf(each.details.body),
+      },
+      reviewComment: each.reviewComment && {
+        ...each.reviewComment,
+        body: readOf(each.reviewComment.body),
+      },
+    }));
   }
 
   conflicted(conflict: ConflictedPullRequest): readonly Happened[] {
@@ -413,6 +483,7 @@ export class GitHubWebhookProvider
               message: null,
               ourOwn: false,
               closedPullRequest: close.pullRequest,
+              closedAt: close.closedAt,
               occurrence: happening.occurrence,
             }),
           ]

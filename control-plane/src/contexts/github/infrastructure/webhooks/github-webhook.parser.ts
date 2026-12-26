@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
+import type {
+  GitHubDelivery,
+  UnverifiedGitHubDelivery,
+} from '@github/application/dto/github-delivery.dto';
 import type {
   CheckSuite,
   PullRequestActivity,
@@ -188,7 +191,10 @@ const writtenAt = (value: unknown): Date | null => {
   return written && !Number.isNaN(written.getTime()) ? written : null;
 };
 
-const headed = (delivery: GitHubDelivery, name: string): string | undefined => {
+const headed = (
+  delivery: UnverifiedGitHubDelivery,
+  name: string,
+): string | undefined => {
   const value = delivery.headers[name];
 
   return Array.isArray(value) ? value[0] : value;
@@ -898,7 +904,7 @@ export class GitHubWebhookParser implements WebhookParserPort {
     );
   }
 
-  signatureOf(delivery: GitHubDelivery): string | undefined {
+  signatureOf(delivery: UnverifiedGitHubDelivery): string | undefined {
     return headed(delivery, 'x-hub-signature-256');
   }
 

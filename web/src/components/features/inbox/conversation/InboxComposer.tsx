@@ -5,6 +5,7 @@ import { useAnswerInboxItem } from '@/hooks/api/useAnswerInboxItem';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { useSharedDraft } from '@/hooks/useSharedDraft';
+import { t } from '@/lib/i18n';
 import { answerPlaceholder } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { LINE_SETS_REPOSITORIES } from '@/lib/run';
@@ -38,7 +39,7 @@ export function InboxComposer({
   return (
     <ChatInput
       slug={slug}
-      label={`Answer ${station}`}
+      label={t('inbox.inboxComposer.label', { station })}
       placeholder={answerPlaceholder(station, line?.stations)}
       pending={answer.isPending}
       running={stoppable}
@@ -63,6 +64,7 @@ export function InboxComposer({
           {
             slug,
             itemId,
+            taskId,
             body,
             attachments,
             files,

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import type { PatternTaskDraft, PatternTaskEdit } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -72,8 +73,8 @@ export function PatternTaskForm({
     >
       <ChoiceSelect
         input
-        label="Station"
-        placeholder="Choose a station"
+        label={t('maintenance.patternTaskForm.stationLabel')}
+        placeholder={t('maintenance.patternTaskForm.stationPlaceholder')}
         clearable={false}
         choices={draft.stations.map((each) => ({
           value: each.id,
@@ -98,8 +99,8 @@ export function PatternTaskForm({
           setTitle(event.target.value);
           setRefusal(null);
         }}
-        placeholder="Task title"
-        aria-label="Task title"
+        placeholder={t('maintenance.patternTaskForm.titleLabel')}
+        aria-label={t('maintenance.patternTaskForm.titleLabel')}
         maxLength={MAX_TITLE}
         className="font-medium text-base text-foreground leading-6"
       />
@@ -113,8 +114,8 @@ export function PatternTaskForm({
           onChange={(written) => {
             description.current = written;
           }}
-          placeholder="Add description…"
-          ariaLabel="Task description"
+          placeholder={t('maintenance.patternTaskForm.descriptionPlaceholder')}
+          ariaLabel={t('maintenance.patternTaskForm.descriptionLabel')}
           className="min-h-24 border-none bg-transparent p-0"
           placeholderClassName="top-0 left-0"
         />
@@ -128,10 +129,10 @@ export function PatternTaskForm({
 
       <DialogFooter className="sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {t('common.action.cancel')}
         </Button>
         <Button type="submit" disabled={unfileable}>
-          File the task
+          {t('maintenance.patternTaskForm.confirm')}
         </Button>
       </DialogFooter>
     </form>

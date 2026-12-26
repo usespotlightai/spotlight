@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { useLines } from '@/hooks/api/useLines';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 
 type PatternsTabProps = {
@@ -20,7 +21,7 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
 
   if (loading(lines)) {
     return (
-      <LoadingStatus label="Loading the lines">
+      <LoadingStatus label={t('maintenance.patternsTab.loading')}>
         <SkeletonLine className="w-32 text-base leading-7" />
       </LoadingStatus>
     );
@@ -29,7 +30,7 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
   if (failed(lines) || !lines.data) {
     return (
       <CouldNotLoad
-        what="The team's lines"
+        what={t('maintenance.patternsTab.loadErrorSubject')}
         retrying={lines.isFetching}
         onRetry={() => void lines.refetch()}
       />
@@ -38,8 +39,12 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
 
   if (lines.data.length === 0) {
     return (
-      <EmptyState icon={Repeat} title="No lines yet" className="mx-auto mt-16">
-        Patterns show here when people correct agents on a line.
+      <EmptyState
+        icon={Repeat}
+        title={t('maintenance.patternsTab.emptyTitle')}
+        className="mx-auto mt-16"
+      >
+        {t('maintenance.patternsTab.emptyDescription')}
       </EmptyState>
     );
   }

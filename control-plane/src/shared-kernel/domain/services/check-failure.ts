@@ -20,17 +20,19 @@ export type CheckFailure =
   | { readonly kind: 'unshown'; readonly tail: readonly string[] };
 
 const TEST_HEADERS: readonly RegExp[] = [
-  /^\s*FAIL\s+(\S.*\s(?:>|›)\s.*)$/,
-  /^\s*●\s+(\S.*\s›\s.*)$/,
+  /^\s*FAIL\s+(\S.*\s(?:>|›)\s.*)$/s,
+  /^\s*●\s+(\S.*\s›\s.*)$/s,
   /^FAILED\s+(\S+::\S+)/,
   /^\s*--- FAIL:\s+(\S+)/,
 ];
 
-const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*?)(?:\s+\d+\s?ms)?$/;
+const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*)$/;
+
+const DURATION = /(?<!\s)\s+\d+\s?ms$/;
 
 const FAILURE_COUNTS: readonly RegExp[] = [
   /^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/,
-  /^=+ .*\b[1-9]\d* failed\b.* =+$/,
+  /^=+ (?=.* =+$).*\b[1-9]\d* failed\b/,
   /^FAIL\s+\S+\s+[\d.]+s$/,
   /^\s*Tests:\s+[1-9]\d* failed\b/,
 ];
@@ -55,7 +57,7 @@ const plainOf = (output: string): string[] =>
   withoutEscapeCodes(output)
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((each) => each.replace(/\s+$/, ''));
+    .map((each) => each.trimEnd());
 
 const testOf = (line: string): string | null => {
   for (const header of TEST_HEADERS) {
@@ -71,7 +73,8 @@ const testOf = (line: string): string | null => {
 
 const listedTestsOf = (lines: readonly string[]): string[] =>
   lines.flatMap((each) => {
-    const name = LISTED_TEST.exec(each)?.[1]?.trim() ?? '';
+    const name =
+      LISTED_TEST.exec(each)?.[1]?.replace(DURATION, '').trim() ?? '';
 
     return name.length > 0 ? [name] : [];
   });

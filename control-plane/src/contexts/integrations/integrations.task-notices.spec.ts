@@ -10,8 +10,8 @@ import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-c
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import { NotifyTask } from '@integrations/application/services/notify-task.service';
 import { PostsOnce } from '@integrations/application/services/posts-once.service';
-import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import { TaskNotices } from '@integrations/infrastructure/acl/task-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
 import type { RequestIR } from '@integrations/infrastructure/integrations/integration.compile';
@@ -37,7 +37,12 @@ import {
   callAuthFor,
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import {
   EveryScope,
@@ -425,7 +430,7 @@ const readied = (
 const uploading = (
   sendStatus = 200,
   file = UPLOADING,
-  images: 'shown' | 'refused' | 'lost' = 'shown',
+  images: 'shown' | 'refused' | 'lost' | 'undecided' = 'shown',
   callAuth: CallAuthResolver = callAuthFor(injecting().injection),
   readiness: (name: string, check: number) => Readiness = () => 'ready',
 ) => {
@@ -498,17 +503,19 @@ const uploading = (
         status: 200,
         response: { ok: false, error: 'invalid_blocks' },
         capture: {},
+        ...(images === 'undecided' ? { undecided: 'It is not known' } : {}),
       };
     },
   );
   const upload = vi.fn(
     async (
       _request: unknown,
-      against: Record<string, unknown>,
+      _against: Record<string, unknown>,
       _credentials: Credentials,
       _file: { bytes: Uint8Array; type: string },
+      token: ConnectionToken | null = null,
     ): Promise<OutboundResult> => {
-      const status = against.connection === 'at-old' ? 401 : sendStatus;
+      const status = token?.value === 'at-old' ? 401 : sendStatus;
 
       return {
         ok: status === 200,
@@ -639,6 +646,69 @@ describe('TaskNotices uploads', () => {
     );
   });
 
+  const SLOW = `"${LONG_LINE}".matches("${LINE_OF_WORDS}")`;
+
+  it('posts nowhere else where it could not read in time where to', async () => {
+    const { notifier, run, warn } = uploading(
+      200,
+      UPLOADING.replace(
+        'task.marks["slack.channel"]',
+        () => `${SLOW} ? "C1" : "C2"`,
+      ),
+    );
+
+    await notifier.notify(withFiles([]), 'task.asked');
+
+    expect(run).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: {
+          status: 0,
+          output:
+            'Nothing was posted, because the channel to post to took too long',
+        },
+      }),
+      'A service answered a task notice with an error',
+    );
+  });
+
+  it('says so where it could not read in time which files to send', async () => {
+    const { notifier, run, warn } = uploading(
+      200,
+      UPLOADING.replace('file.type.startsWith("image/")', () => SLOW),
+    );
+
+    await notifier.notify(withFiles([SHOT]), 'task.asked');
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: {
+          status: 0,
+          output:
+            'The files were not sent, because the expression that lists them took too long',
+        },
+      }),
+      'A service answered a task notice with an error',
+    );
+  });
+
+  it('does not post again where nobody knows whether the post was accepted', async () => {
+    const { notifier, run, warn } = uploading(200, UPLOADING, 'undecided');
+
+    await notifier.notify(withFiles([SHOT]), 'task.asked');
+
+    expect(
+      run.mock.calls.filter(([action]) => 'uploads' in action),
+    ).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: { status: 200, output: 'It is not known' },
+      }),
+      'A service answered a task notice with an error',
+    );
+  });
+
   it('uploads a file once, however often the expression lists it', async () => {
     const { notifier, upload } = uploading(
       200,
@@ -664,11 +734,11 @@ describe('TaskNotices uploads', () => {
   });
 
   it('sends a file with the connection, and refreshes the connection once where it is refused', async () => {
-    const unauthorized = vi.fn(async () => AccessToken.of('at-new'));
+    const unauthorized = vi.fn(async () => tokenFor('at-new'));
     const connected: CallAuth = {
       workspace: async () => WorkspaceId.of('ws_1'),
       connection: {
-        token: AccessToken.of('at-old'),
+        token: tokenFor('at-old'),
         owner: ConnectionOwner.person(UserId.of('ada')),
         linkedAccount: '@ada',
         unauthorized,
@@ -705,7 +775,7 @@ connection:
     await notifier.notify(withFiles([SHOT]), 'task.asked');
 
     expect(unauthorized).toHaveBeenCalledOnce();
-    expect(upload.mock.calls.map(([, against]) => against.connection)).toEqual([
+    expect(upload.mock.calls.map(([, , , , token]) => token?.value)).toEqual([
       'at-old',
       'at-new',
     ]);

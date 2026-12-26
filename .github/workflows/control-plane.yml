@@ -78,6 +78,8 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    # A test process that hangs would hold the job for six hours. The slowest good run took 23 minutes.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

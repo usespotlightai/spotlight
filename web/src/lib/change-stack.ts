@@ -9,6 +9,7 @@ import type {
   StackCohortResponseDto,
   StackLayerResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
 import { taskPath } from '@/lib/task';
@@ -209,9 +210,9 @@ export const tallyOf = (
 };
 
 export const VERDICT_LABELS: Record<AnswerVerdict, string> = {
-  right: 'Right',
-  'partly-right': 'Partly right',
-  missed: 'Missed',
+  right: t('changes.changeStack.verdict.right'),
+  'partly-right': t('changes.changeStack.verdict.partlyRight'),
+  missed: t('changes.changeStack.verdict.missed'),
 };
 
 export const citedBy = (
@@ -253,12 +254,12 @@ export const toReadAgain = (layer: StackLayer): boolean =>
 
 const REVISION_MARKS = {
   modified: {
-    label: 'Changed',
-    detail: 'This layer changed since the previous stack. Read it again.',
+    label: t('changes.changeStack.modifiedLabel'),
+    detail: t('changes.changeStack.modifiedDescription'),
   },
   added: {
-    label: 'New',
-    detail: 'This layer is new since the previous stack.',
+    label: t('changes.changeStack.addedLabel'),
+    detail: t('changes.changeStack.addedDescription'),
   },
 } as const;
 
@@ -301,5 +302,5 @@ export const STACK_NAV_PANE = {
   min: 224,
   max: 560,
   initial: 288,
-  label: 'Resize the change stack',
+  label: t('changes.changeStack.resize'),
 };

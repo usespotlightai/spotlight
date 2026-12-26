@@ -1,0 +1,169 @@
+{
+  "attachButton": {
+    "attachFiles": "Attach files"
+  },
+  "clearSelection": {
+    "tooltip": "Clear the selection",
+    "label": "Clear selection"
+  },
+  "columnResizer": {
+    "resize": "Resize {{label}}"
+  },
+  "command": {
+    "title": "Command palette",
+    "description": "Search for a command to run",
+    "suggestions": "Suggestions"
+  },
+  "connectDialog": {
+    "title": {
+      "yours": "Connect your {{name}} account?",
+      "yoursAgain": "Connect your {{name}} account again?",
+      "team": "Connect the team’s {{name}} account?",
+      "teamAgain": "Connect the team’s {{name}} account again?"
+    },
+    "descriptionForRequester": "Tools act as you on tasks you start. If a new address is added, we ask you again.",
+    "descriptionForTeam": "The whole team uses this account. If a new address is added, we ask an admin again.",
+    "loading": "Reading where the access goes…",
+    "pending": "Opening…",
+    "continue": "Continue to {{name}}"
+  },
+  "connectionOffer": {
+    "new": "New",
+    "tokenAddress": "Token address",
+    "yourAccess": "Your access goes to",
+    "teamAccess": "The team’s access goes to",
+    "signInPage": "Sign-in page",
+    "rights": "Rights",
+    "lastChanged": "Last changed",
+    "addressCount_one": "{{count}} address",
+    "addressCount_other": "{{count}} addresses",
+    "addressCountWithNew_one": "{{count}} address, {{added}} new",
+    "addressCountWithNew_other": "{{count}} addresses, {{added}} new",
+    "lastChangedBy": "{{who}}, {{day}}",
+    "someoneWhoLeft": "Someone who left"
+  },
+  "copyIconAction": {
+    "copy": "Copy"
+  },
+  "couldNotLoad": {
+    "loadError": "{{what}} could not be loaded.",
+    "clearAndReload": "Clear saved data and reload"
+  },
+  "decisionActions": {
+    "restore": "Restore",
+    "edit": "Edit"
+  },
+  "decisionPager": {
+    "previous": "Previous",
+    "next": "Next",
+    "position": "<place/> of {{total}}"
+  },
+  "decisionPill": {
+    "show": "Show {{label}}"
+  },
+  "decisionTray": {
+    "label": "Waiting for you"
+  },
+  "decisionTrayCard": {
+    "collapse": "Collapse"
+  },
+  "draftOffline": {
+    "offline": "Offline",
+    "tooltip": "Your changes stay here. They go to the others when the connection comes back."
+  },
+  "expandableText": {
+    "showLess": "Show less of the {{what}}",
+    "showAll": "Show the whole {{what}}",
+    "memory": "memory",
+    "message": "message",
+    "description": "description"
+  },
+  "fileDropZone": {
+    "dropFiles": "Drop files here"
+  },
+  "filterMenu": {
+    "clearFilters": "Clear filters",
+    "appliedLabel": "{{label}}, {{applied}} applied"
+  },
+  "foldToggle": {
+    "show": "Show {{what}}",
+    "hide": "Hide {{what}}"
+  },
+  "healthyLine": {
+    "title": "All signals are healthy"
+  },
+  "imageGallery": {
+    "previousImage": "Previous image",
+    "position": "{{place}} of {{total}}",
+    "nextImage": "Next image"
+  },
+  "imageThumbs": {
+    "remove": "Remove {{name}}",
+    "images": "Images"
+  },
+  "infoTooltip": {
+    "label": "More information"
+  },
+  "loadingStatus": {
+    "offline": "Not loaded yet. You are offline."
+  },
+  "nestedGroupRow": {
+    "collapse": "Collapse {{label}}",
+    "expand": "Expand {{label}}"
+  },
+  "notFound": {
+    "openTeam": "Open the team"
+  },
+  "pendingAttachmentChip": {
+    "remove": "Remove {{name}}",
+    "uploading": "Uploading",
+    "waiting": "Not uploaded yet"
+  },
+  "pendingAttachments": {
+    "attachments": "Attachments"
+  },
+  "progressState": {
+    "stopping": "Stopping",
+    "queued": "Queued",
+    "inProgress": "In progress"
+  },
+  "rangePicker": {
+    "label": "Time range"
+  },
+  "referenceToken": {
+    "uploading": "(uploading)",
+    "uploadError": "(upload failed: {{problem}})"
+  },
+  "seeLinks": {
+    "label": "See"
+  },
+  "sendOrStop": {
+    "stopTooltip": "Stop the agent",
+    "send": "Send",
+    "stop": "Stop"
+  },
+  "shortcutKeys": {
+    "separator": "then"
+  },
+  "showAllToggle": {
+    "showAll": "Show all {{total}}",
+    "showFewer": "Show fewer"
+  },
+  "showMore": {
+    "loading": "Loading…",
+    "showMore": "Show more"
+  },
+  "toast": {
+    "close": "Close toast"
+  },
+  "waitingForYouPill": {
+    "label": "Waiting for you"
+  },
+  "zoomableImage": {
+    "view": "View {{name}}"
+  },
+  "selection": {
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected"
+  }
+}

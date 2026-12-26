@@ -9,6 +9,7 @@ import { Dockable } from '@/components/shared/decision-tray/Dockable';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { type ProposalWaits, useProposalWaits } from '@/hooks/useProposalWaits';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 import {
   ofRun,
@@ -46,7 +47,7 @@ export function RunProposedTasks({
   if (failed(query)) {
     return (
       <CouldNotLoad
-        what="The tasks this run proposed"
+        what={t('inbox.runProposedTasks.loadErrorSubject')}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}
         className="items-start"

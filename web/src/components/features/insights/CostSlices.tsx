@@ -11,6 +11,7 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { Segmented } from '@/components/shared/Segmented';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import {
   COST_DIMENSIONS,
@@ -25,6 +26,13 @@ import {
   sliceHeadings,
 } from '@/lib/insights';
 import { cn } from '@/lib/utils';
+
+const SPEND_BY: Record<CostDimension, string> = {
+  harness: t('insights.costSlices.spendBy.harness'),
+  model: t('insights.costSlices.spendBy.model'),
+  station: t('insights.costSlices.spendBy.station'),
+  repository: t('insights.costSlices.spendBy.repository'),
+};
 
 type CostSlicesProps = {
   slicesOf: (dimension: CostDimension) => readonly CostSlice[];
@@ -45,7 +53,7 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
       description={RUN_SLICES_NOTE}
       actions={
         <Segmented
-          label="Split the spend by"
+          label={t('insights.costSlices.splitBy')}
           segments={COST_DIMENSIONS}
           value={dimension}
           onChange={setDimension}
@@ -53,10 +61,12 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
       }
     >
       {slices.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nothing priced.</p>
+        <p className="text-muted-foreground text-sm">
+          {t('insights.costSlices.empty')}
+        </p>
       ) : (
         <NestedTable
-          label={`Spend by ${heading.toLowerCase()}`}
+          label={SPEND_BY[dimension]}
           headings={sliceHeadings(heading)}
           compact
         >
@@ -84,7 +94,7 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
                     )}
                   </span>
                 </span>
-                <NestedCell heading="Share">
+                <NestedCell heading={t('insights.costSlices.share')}>
                   <span className="inline-flex items-center justify-end gap-2.5">
                     <span className="w-9 text-right">
                       {formatShare(slice.share)}
@@ -100,10 +110,10 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
                     </span>
                   </span>
                 </NestedCell>
-                <NestedCell heading="Runs">
+                <NestedCell heading={t('insights.costSlices.runs')}>
                   {formatCount(slice.runs)}
                 </NestedCell>
-                <NestedCell heading="Spend" strong>
+                <NestedCell heading={t('insights.costSlices.spend')} strong>
                   {spentIn(slice.amount, currency)}
                 </NestedCell>
               </li>

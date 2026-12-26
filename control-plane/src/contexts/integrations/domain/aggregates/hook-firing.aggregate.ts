@@ -124,11 +124,23 @@ const impossibleTrail = (steps: readonly HookStepOutcome[]): string | null => {
 const isLoop = (failure: HookFailure | null): failure is HookFailure =>
   failure?.code === 'loop';
 
+/** Why the condition of a hook had no answer. */
+export interface ConditionUnanswered {
+  readonly unanswered: string;
+  readonly code: 'timeout' | 'too-large' | 'errored';
+}
+
+export interface FiringVersion {
+  readonly id: HookFiringId;
+  readonly version: number;
+}
+
+export interface FinishedFiring extends FiringVersion {
+  readonly finishedAt: Date;
+}
+
 export class HookFiring extends EventRecorder {
-  private constructor(
-    private readonly state: State,
-    readonly isDiscarded = false,
-  ) {
+  private constructor(private readonly state: State) {
     super();
   }
 
@@ -198,6 +210,10 @@ export class HookFiring extends EventRecorder {
 
   static retentionCutoff(now: Date): Date {
     return new Date(now.getTime() - RETENTION_MS);
+  }
+
+  static isPastRetention({ finishedAt }: FinishedFiring, now: Date): boolean {
+    return finishedAt.getTime() + RETENTION_MS <= now.getTime();
   }
 
   get id(): HookFiringId {
@@ -371,28 +387,35 @@ export class HookFiring extends EventRecorder {
     });
   }
 
+  // A step that waits comes first, wherever a change of the hook put it: what it sent is on its way, and must not go out again.
   nextStepOf(hook: Hook): NextHookStep | null {
     const taken = new Map(
       this.state.steps.map((step) => [step.name.value, step]),
     );
-    const earlier: HookStepOutcome[] = [];
+    const waiting = hook.steps.find(
+      ({ name }) => taken.get(name.value)?.status === 'waiting',
+    );
+    const next =
+      waiting ??
+      hook.steps.find(({ name }) => taken.get(name.value)?.status !== 'done');
 
-    for (const { name } of hook.steps) {
-      const before = taken.get(name.value);
-
-      if (before?.status === 'done') {
-        earlier.push(before);
-        continue;
-      }
-
-      return {
-        name,
-        earlier,
-        resuming: before?.status === 'waiting' ? before : null,
-      };
+    if (!next) {
+      return null;
     }
 
-    return null;
+    const before = taken.get(next.name.value);
+
+    return {
+      name: next.name,
+      earlier: hook.steps
+        .slice(0, hook.steps.indexOf(next))
+        .flatMap(({ name }) => {
+          const step = taken.get(name.value);
+
+          return step?.status === 'done' ? [step] : [];
+        }),
+      resuming: before?.status === 'waiting' ? before : null,
+    };
   }
 
   stepTaken(hook: Hook, outcome: HookStepOutcome, now: Date): HookFiring {
@@ -416,11 +439,12 @@ export class HookFiring extends EventRecorder {
       );
     }
 
-    const steps = [
-      ...next.earlier,
-      { ...outcome },
-      ...(outcome.status === 'done' ? this.doneAfter(hook, outcome.name) : []),
-    ];
+    const after = this.doneAfter(hook, outcome.name);
+    // One that is not done ends the trail, also where the hook now has steps after it that are done.
+    const steps =
+      outcome.status === 'done'
+        ? [...next.earlier, { ...outcome }, ...after]
+        : [...next.earlier, ...after, { ...outcome }];
 
     return outcome.status === 'waiting'
       ? this.with({
@@ -453,6 +477,21 @@ export class HookFiring extends EventRecorder {
   hookBroken(hook: string, reason: string, now: Date): HookFiring {
     return this.failedWith(
       HookFailure.of('broken', `Hook ${hook} is broken. Reason: ${reason}`),
+      now,
+      false,
+    );
+  }
+
+  conditionUnanswered(
+    hook: string,
+    { unanswered, code }: ConditionUnanswered,
+    now: Date,
+  ): HookFiring {
+    return this.failedWith(
+      HookFailure.of(
+        code,
+        `The condition of hook ${hook} ${unanswered}, so the hook did not run.`,
+      ),
       now,
       false,
     );
@@ -577,25 +616,6 @@ export class HookFiring extends EventRecorder {
     });
   }
 
-  isPastRetention(now: Date): boolean {
-    const at = this.finishedAt;
-
-    return at !== null && at.getTime() + RETENTION_MS <= now.getTime();
-  }
-
-  purge(now: Date): HookFiring {
-    if (!this.isPastRetention(now)) {
-      throw new InvalidHookFiringTransitionError(
-        'is stored for 30 days after it finishes',
-      );
-    }
-
-    const purged = new HookFiring(this.state, true);
-    purged.inheritEvents(this);
-
-    return purged;
-  }
-
   private doneAfter(hook: Hook, step: HookStepName): HookStepOutcome[] {
     const names = hook.steps.map((each) => each.name.value);
     const taken = new Map(
@@ -654,7 +674,7 @@ export class HookFiring extends EventRecorder {
   }
 
   private with(part: Partial<State>): HookFiring {
-    const next = new HookFiring({ ...this.state, ...part }, this.isDiscarded);
+    const next = new HookFiring({ ...this.state, ...part });
 
     next.inheritEvents(this);
 

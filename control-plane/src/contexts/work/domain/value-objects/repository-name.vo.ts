@@ -1,6 +1,7 @@
 import { InvalidRepositoryError } from '@shared-kernel/domain/exceptions/invalid-repository.error';
 import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { withoutEnding } from '@shared-kernel/domain/without-end';
 
 const MAX_LENGTH = 100;
 
@@ -22,7 +23,7 @@ export class RepositoryName {
   }
 
   static parsed(raw: string): RepositoryName | null {
-    const name = raw.trim().replace(/\.git$/, '');
+    const name = withoutEnding(raw.trim(), '.git');
 
     return name.length > 0 &&
       name.length <= MAX_LENGTH &&

@@ -6,6 +6,7 @@ import { EgressBlockedError } from '@integrations/application/errors/egress-bloc
 import type {
   HookRequest,
   HookRequestsPort,
+  RequestOnItsWay,
 } from '@integrations/application/ports/hook-requests.port';
 import type { StepResult } from '@integrations/application/ports/hook-runtime.port';
 import type { HookSigningSecretsPort } from '@integrations/application/ports/hook-signing-secrets.port';
@@ -25,7 +26,9 @@ import type {
   NetworkResponse,
 } from '@runs/application/ports/network-calls.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type Fetch = typeof globalThis.fetch;
@@ -34,8 +37,8 @@ const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
 
 const MAX_STORED_BYTES = 16 * 1024;
 
-const noHostAnswered = (request: HookRequest): string =>
-  `${sendingHosts(request.placement)} answered in time`;
+const noHostAnswered = ({ placement }: RequestOnItsWay): string =>
+  `${sendingHosts(placement ?? RunnerPlacement.anywhere())} answered in time`;
 
 interface Answered {
   readonly reply: HookReply;
@@ -90,7 +93,7 @@ const described = (error: unknown): string => {
 };
 
 const storedBody = (text: string): unknown => {
-  const trimmed = text.slice(0, MAX_STORED_BYTES);
+  const trimmed = startOf(text, MAX_STORED_BYTES);
 
   try {
     return JSON.parse(trimmed);
@@ -366,7 +369,7 @@ export class HookRequests implements HookRequestsPort {
   }
 
   async resumed(
-    request: HookRequest,
+    request: RequestOnItsWay,
     waiting: WaitingHookStep,
     now: Date,
   ): Promise<StepResult | null> {
@@ -389,7 +392,7 @@ export class HookRequests implements HookRequestsPort {
     );
   }
 
-  unanswered(request: HookRequest, now: Date): StepResult {
+  unanswered(request: RequestOnItsWay, now: Date): StepResult {
     return this.resultOf(
       request,
       {},
@@ -400,7 +403,7 @@ export class HookRequests implements HookRequestsPort {
   }
 
   private resultOf(
-    request: HookRequest,
+    request: RequestOnItsWay,
     headers: Record<string, string>,
     answered: Answered,
     started: Date,
@@ -408,8 +411,8 @@ export class HookRequests implements HookRequestsPort {
   ): StepResult {
     const { reply } = answered;
     const reason = nonEmpty(answered.error)
-      ? `could not reach ${request.url}: ${answered.error}`
-      : `was answered ${reply.status} by ${request.url}`;
+      ? `could not reach ${request.url ?? 'its address'}: ${answered.error}`
+      : `was answered ${reply.status} by ${request.url ?? 'its address'}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
       Object.entries(headers).filter(
@@ -436,8 +439,11 @@ export class HookRequests implements HookRequestsPort {
         hook: request.hook.key.value,
         step: request.step.value,
         kind: 'request',
-        target: request.url,
-        request: { headers: shown, body: storedBody(request.body) },
+        target: request.url ?? 'unknown address',
+        request: {
+          headers: shown,
+          body: request.body === null ? null : storedBody(request.body),
+        },
         response: answered.error ?? reply.body,
         status: reply.status,
         failed: failure !== null,

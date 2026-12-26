@@ -1,8 +1,9 @@
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const LEGEND = [
-  { name: 'Traces', swatch: 'bg-chart-bar-mini' },
-  { name: 'Errors', swatch: 'bg-destructive' },
+  { name: t('trace.traceLegend.traces'), swatch: 'bg-chart-bar-mini' },
+  { name: t('trace.traceLegend.errors'), swatch: 'bg-destructive' },
 ] as const;
 
 export function TraceLegend() {

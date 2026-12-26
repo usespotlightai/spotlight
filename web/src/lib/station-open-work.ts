@@ -7,6 +7,7 @@ import type {
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
 import type { NamedHarness } from '@/lib/harness-name';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import { waitWordsOf } from '@/lib/run';
@@ -27,7 +28,7 @@ export type RunningCalibration = RunningCalibrationResponseDto;
 
 export type EndedCalibration = EndedCalibrationResponseDto;
 
-export const OPEN_WORK_LABEL = 'Open at this station';
+export const OPEN_WORK_LABEL = t('stations.stationOpenWork.label');
 
 const OPEN_STATES: readonly Pattern['state'][] = [
   'surfaced',
@@ -103,12 +104,12 @@ const startedOf = (at: string): string =>
   });
 
 const SEARCH_STEPS: Record<RunningSearch['state'], string> = {
-  seeding: 'replaying the live config',
-  searching: 'replaying candidates',
-  'holding-out': 'checking the best candidate on held-out tasks',
-  waiting: 'waiting for new failing runs to prove its candidate on',
-  finished: 'finished',
-  stopped: 'stopped',
+  seeding: t('stations.stationOpenWork.step.seeding'),
+  searching: t('stations.stationOpenWork.step.searching'),
+  'holding-out': t('stations.stationOpenWork.step.holdingOut'),
+  waiting: t('stations.stationOpenWork.step.waiting'),
+  finished: t('stations.stationOpenWork.step.finished'),
+  stopped: t('stations.stationOpenWork.step.stopped'),
 };
 
 export const searchTitleOf = (search: RunningSearch): string => {
@@ -119,13 +120,18 @@ export const searchTitleOf = (search: RunningSearch): string => {
 
   if (search.askedFor.length === 0) {
     return testing === null
-      ? 'Searching for a better config'
-      : `Testing ${testing}`;
+      ? t('stations.stationOpenWork.betterConfigSearch')
+      : t('stations.stationOpenWork.testing', { testing });
   }
 
-  const fixing = `Searching for a fix: ${search.askedFor.join('; ')}`;
+  const wanted = search.askedFor.join('; ');
 
-  return testing === null ? fixing : `${fixing}, and testing ${testing}`;
+  return testing === null
+    ? t('stations.stationOpenWork.fixSearch', { wanted })
+    : t('stations.stationOpenWork.fixSearchAndTesting', {
+        wanted,
+        testing,
+      });
 };
 
 const moneyOf = (money: { amount: number; currency: string }): string =>
@@ -134,46 +140,71 @@ const moneyOf = (money: { amount: number; currency: string }): string =>
 const spentOf = (running: {
   spent: { amount: number; currency: string };
   ceiling: { amount: number; currency: string };
-}): string => `${moneyOf(running.spent)} of ${moneyOf(running.ceiling)} spent`;
+}): string =>
+  t('stations.stationOpenWork.spentOfCeiling', {
+    spent: moneyOf(running.spent),
+    ceiling: moneyOf(running.ceiling),
+  });
 
 const stepOf = (search: RunningSearch): string =>
-  search.calibrating ? 'calibrating the station' : SEARCH_STEPS[search.state];
+  search.calibrating
+    ? t('stations.stationOpenWork.step.calibrating')
+    : SEARCH_STEPS[search.state];
 
 // Where a running search is and what it spent so far, judging included.
 export const searchDetailOf = (search: RunningSearch): string =>
-  `Started ${startedOf(search.startedAt)}, ${stepOf(search)}, ${spentOf(search)}`;
+  t('stations.stationOpenWork.searchDetail', {
+    startedAt: startedOf(search.startedAt),
+    step: stepOf(search),
+    spent: spentOf(search),
+  });
 
 // What a running search is doing and what it spent so far, for the pattern it searches for.
 export const searchProgressOf = (search: RunningSearch): string => {
   const step = stepOf(search);
 
-  return `${step.charAt(0).toUpperCase()}${step.slice(1)}, ${spentOf(search)}`;
+  return t('stations.stationOpenWork.searchProgress', {
+    step: `${step.charAt(0).toUpperCase()}${step.slice(1)}`,
+    spent: spentOf(search),
+  });
 };
 
-const RUNG_TEXT: Record<RunningSearch['ladder'][number]['state'], string> = {
-  passed: 'passed',
-  failed: "didn't pass",
-  skipped: 'not needed',
-  replaying: 'replaying',
-  unproposed: 'not tried yet',
+const rungOf = ({ model, state }: RunningSearch['ladder'][number]): string => {
+  switch (state) {
+    case 'passed':
+      return t('stations.stationOpenWork.model.passed', { model });
+    case 'failed':
+      return t('stations.stationOpenWork.model.failed', { model });
+    case 'skipped':
+      return t('stations.stationOpenWork.model.skipped', { model });
+    case 'replaying':
+      return t('stations.stationOpenWork.model.replaying', { model });
+    case 'unproposed':
+      return t('stations.stationOpenWork.model.unproposed', { model });
+  }
 };
 
 // The cheaper models a cost search tries one at a time, and how each went, in one sentence; null for any other search.
 export const searchLadderOf = (search: RunningSearch): string | null =>
   search.ladder.length === 0
     ? null
-    : `Trying cheaper models, cheapest first: ${search.ladder.map((each) => `${each.model} ${RUNG_TEXT[each.state]}`).join(', ')}.`;
+    : t('stations.stationOpenWork.cheaperModels', {
+        models: search.ladder.map(rungOf).join(', '),
+      });
 
-const CALIBRATION_TITLE = 'Calibrating the station';
+const CALIBRATION_TITLE = t('stations.stationOpenWork.calibrating');
 
 // A calibration paused at its ceiling keeps its runs until its budget allows the rest.
 export const calibrationTitleOf = (calibration: RunningCalibration): string =>
   calibration.pausedAt === null
     ? CALIBRATION_TITLE
-    : 'Calibration paused at its ceiling';
+    : t('stations.stationOpenWork.calibrationPaused');
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
-  `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;
+  t('stations.stationOpenWork.startedAndSpent', {
+    startedAt: startedOf(calibration.startedAt),
+    spent: spentOf(calibration),
+  });
 
 const WAITING_WORK: Record<
   NonNullable<RunningCalibration['waiting']>['work'],
@@ -202,17 +233,24 @@ export const calibrationWaitOf = (
   const paused = pausedWordsOf(waiting);
 
   if (paused !== null) {
-    return `${paused} No ${what} starts while it is paused.`;
+    return waiting.work === 'judging'
+      ? t('stations.stationOpenWork.judgingPaused', { paused })
+      : t('stations.stationOpenWork.replayPaused', { paused });
   }
 
   const words = waitWordsOf(waiting, what, harnesses);
 
   return words === null
     ? null
-    : `Waiting since ${startedOf(waiting.since)}. ${words}`;
+    : t('stations.stationOpenWork.waitingSince', {
+        since: startedOf(waiting.since),
+        words,
+      });
 };
 
-const LAST_CALIBRATION_TITLE = 'Calibrated the station';
+const LAST_CALIBRATION_TITLE = t(
+  'stations.stationOpenWork.calibrationEnding.read',
+);
 
 // How the station's last calibration ended, in one sentence: with a reading, or short of one and why (R11-P3-16).
 export const endedCalibrationTitleOf = (
@@ -224,53 +262,81 @@ export const endedCalibrationTitleOf = (
     case 'read':
       return LAST_CALIBRATION_TITLE;
     case 'ceiling':
-      return `Calibration stopped at its ${moneyOf(calibration.ceiling)} limit with no reading`;
+      return t('stations.stationOpenWork.calibrationEnding.ceiling', {
+        ceiling: moneyOf(calibration.ceiling),
+      });
     case 'mispriced':
       return rates === null
-        ? 'Calibration stopped with no reading: runs cost more than planned'
-        : `Calibration stopped with no reading: runs cost ${moneyOf(rates.measured)}, not ${moneyOf(rates.planned)}`;
+        ? t('stations.stationOpenWork.calibrationEnding.mispriced')
+        : t('stations.stationOpenWork.calibrationEnding.mispricedWithRates', {
+            measured: moneyOf(rates.measured),
+            planned: moneyOf(rates.planned),
+          });
     case 'judge-changed':
-      return "Calibration stopped: the team's judge changed";
+      return t('stations.stationOpenWork.calibrationEnding.judgeChanged');
     case 'unread':
-      return 'Calibration ended with no reading';
+      return t('stations.stationOpenWork.calibrationEnding.unread');
   }
 };
 
 // What the station's last calibration cost, judging included, once it ended.
 export const endedCalibrationDetailOf = (
   calibration: EndedCalibration,
-): string => `Ended ${startedOf(calibration.endedAt)}, ${spentOf(calibration)}`;
+): string =>
+  t('stations.stationOpenWork.endedAndSpent', {
+    endedAt: startedOf(calibration.endedAt),
+    spent: spentOf(calibration),
+  });
 
 export const checkTitleOf = (check: RunningCheck): string => {
   if (check.pullRequest !== null) {
-    return `Replay check of pull request #${check.pullRequest}`;
+    return t('stations.stationOpenWork.checkOfPullRequest', {
+      pullRequest: check.pullRequest,
+    });
   }
 
   return check.commit === null
-    ? 'Replay check of a planned change'
-    : `Replay check of commit ${check.commit.slice(0, 7)}`;
+    ? t('stations.stationOpenWork.checkOfPlannedChange')
+    : t('stations.stationOpenWork.checkOfCommit', {
+        commit: check.commit.slice(0, 7),
+      });
 };
 
 export const checkDetailOf = (check: RunningCheck): string =>
-  `Started ${startedOf(check.startedAt)}, replaying`;
+  t('stations.stationOpenWork.checkDetail', {
+    startedAt: startedOf(check.startedAt),
+  });
 
-const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
+const plannedTasks = (patternTasks: number, others: number): string =>
+  patternTasks > 0
+    ? t('stations.stationOpenWork.patternTasksAndOthers', {
+        count: patternTasks,
+        others,
+      })
+    : t('stations.stationOpenWork.taskCount', { count: others });
+
+const plannedRepeats = (count: number): string =>
+  t('stations.stationOpenWork.repeatCount', { count });
 
 // What a search set out to replay and is expected to cost, judging included, so a person sees what repeats and candidates multiply.
 export const searchPlanOf = (search: RunningSearch): string => {
   const { plan } = search;
-  const tasks =
-    plan.patternTasks > 0
-      ? `${counted(plan.patternTasks, 'pattern task', 'pattern tasks')} and ${plan.otherTasks} others`
-      : counted(plan.otherTasks, 'task', 'tasks');
+  const planned = {
+    tasks: plannedTasks(plan.patternTasks, plan.otherTasks),
+    repeats: plannedRepeats(plan.repeats),
+    candidates: t('stations.stationOpenWork.candidateCount', {
+      count: plan.candidates,
+    }),
+    count: plan.runs,
+    expected: moneyOf(plan.expected),
+  };
 
-  const judging =
-    plan.judging === null
-      ? ', judging not priced yet'
-      : `, plus ${moneyOf(plan.judging)} to judge`;
-
-  return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}, up to ${counted(plan.candidates, 'candidate', 'candidates')}: ${plan.runs} runs, about ${moneyOf(plan.expected)}${judging}`;
+  return plan.judging === null
+    ? t('stations.stationOpenWork.searchPlanWithoutJudging', planned)
+    : t('stations.stationOpenWork.searchPlan', {
+        ...planned,
+        judging: moneyOf(plan.judging),
+      });
 };
 
 // Whether a pattern search's seed shows the pattern on the pattern's own tasks, which it must before any candidate runs.
@@ -285,16 +351,19 @@ export const searchPatternOf = (search: RunningSearch): string | null => {
 
   if (found === null) {
     return pattern.proof === 'canary'
-      ? 'A replay can’t show this pattern, so one change goes to a canary.'
-      : 'Checking that the live config shows the pattern on its tasks.';
+      ? t('stations.stationOpenWork.patternNeedsCanary')
+      : t('stations.stationOpenWork.patternBeingChecked');
   }
 
-  const others =
-    found.otherScored > 0
-      ? `, and ${found.otherShown} of ${found.otherScored} on the others`
-      : '';
+  const shown = { shown: found.shown, count: found.scored };
 
-  return `The live config showed the pattern in ${found.shown} of ${found.scored} replays of its tasks${others}.`;
+  return found.otherScored > 0
+    ? t('stations.stationOpenWork.patternShownWithOthers', {
+        ...shown,
+        otherShown: found.otherShown,
+        otherScored: found.otherScored,
+      })
+    : t('stations.stationOpenWork.patternShown', shown);
 };
 
 // What a replay check replays and the most it may spend, its own baseline included.
@@ -305,17 +374,18 @@ export const checkPlanOf = (check: RunningCheck): string | null => {
     return null;
   }
 
-  const baseline =
-    plan.baselineRepeats === null
-      ? ''
-      : `, live config ${counted(plan.baselineRepeats, 'time', 'times')}`;
+  const planned = {
+    tasks: plannedTasks(plan.patternTasks, plan.tasks - plan.patternTasks),
+    repeats: plannedRepeats(plan.repeats),
+    ceiling: moneyOf(plan.ceiling),
+  };
 
-  const tasks =
-    plan.patternTasks > 0
-      ? `${counted(plan.patternTasks, 'pattern task', 'pattern tasks')} and ${plan.tasks - plan.patternTasks} others`
-      : counted(plan.tasks, 'task', 'tasks');
-
-  return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}${baseline}, up to ${moneyOf(plan.ceiling)}`;
+  return plan.baselineRepeats === null
+    ? t('stations.stationOpenWork.checkPlan', planned)
+    : t('stations.stationOpenWork.checkPlanWithBaseline', {
+        ...planned,
+        count: plan.baselineRepeats,
+      });
 };
 
 export const notKnownHealthy = (

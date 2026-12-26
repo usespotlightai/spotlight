@@ -6,6 +6,7 @@ import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout'
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { t } from '@/lib/i18n';
 import {
   OUTPUT_NOTE,
   STATIONS_WORTH_IMPROVING_HEADINGS,
@@ -14,24 +15,53 @@ import {
 import type { TileBones } from '@/lib/insights-tiles';
 
 const TILES: readonly TileBones[] = [
-  { label: 'Spend', wide: true, delta: true, detail: true, trend: true },
-  { label: 'PRs merged', delta: true, detail: true, trend: true },
-  { label: 'Merge rate', delta: true },
-  { label: 'Cost per merged PR', wide: true, delta: true },
-  { label: 'Task to merge', delta: true, detail: true },
-  { label: 'Actions per task', delta: true, detail: true },
-  { label: 'Active people', delta: true },
+  {
+    label: t('insights.overviewSkeleton.spend'),
+    wide: true,
+    delta: true,
+    detail: true,
+    trend: true,
+  },
+  {
+    label: t('insights.overviewSkeleton.prsMerged'),
+    delta: true,
+    detail: true,
+    trend: true,
+  },
+  { label: t('insights.overviewSkeleton.mergeRate'), delta: true },
+  {
+    label: t('insights.overviewSkeleton.costPerMergedPr'),
+    wide: true,
+    delta: true,
+  },
+  {
+    label: t('insights.overviewSkeleton.taskToMerge'),
+    delta: true,
+    detail: true,
+  },
+  {
+    label: t('insights.overviewSkeleton.actionsPerTask'),
+    delta: true,
+    detail: true,
+  },
+  { label: t('insights.overviewSkeleton.activePeople'), delta: true },
 ];
 
 export function OverviewSkeleton() {
   return (
-    <LoadingStatus label="Loading the overview" className={OVERVIEW_LAYOUT}>
-      <InsightsTilesSkeleton label="Headline numbers" tiles={TILES} />
+    <LoadingStatus
+      label={t('insights.overviewSkeleton.loading')}
+      className={OVERVIEW_LAYOUT}
+    >
+      <InsightsTilesSkeleton
+        label={t('insights.overviewSkeleton.headlineNumbers')}
+        tiles={TILES}
+      />
 
       <InsightsCardSkeleton
         switchable
         flat
-        title="Output against cost"
+        title={t('insights.overviewSkeleton.outputAgainstCost')}
         description={OUTPUT_NOTE}
       >
         <figure className="flex flex-col gap-1">
@@ -43,11 +73,11 @@ export function OverviewSkeleton() {
 
       <InsightsCardSkeleton
         flat
-        title="Stations worth improving"
+        title={t('insights.overviewSkeleton.stationsWorthImproving')}
         description={STATIONS_WORTH_IMPROVING_NOTE}
       >
         <NestedTableSkeleton
-          label="Loading the stations worth improving"
+          label={t('insights.overviewSkeleton.stationsLoading')}
           headings={STATIONS_WORTH_IMPROVING_HEADINGS}
           rows={3}
           trailing

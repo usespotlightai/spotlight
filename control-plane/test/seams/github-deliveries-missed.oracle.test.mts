@@ -121,7 +121,9 @@ oracleProperty({
     'src/contexts/github/application/services/hook-redeliveries.service.ts#HookRedeliveries.missed',
     'src/contexts/github/application/services/hook-redeliveries.service.ts#HookRedeliveries.answered',
     'src/contexts/integrations/application/services/recover-missed-deliveries.service.ts#RecoverMissedDeliveries.recover',
-    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries',
+    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries.missed',
+    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries.answered',
+    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries.read',
   ],
   histories: [
     ...ATTEMPTS.flatMap((first) =>
@@ -191,10 +193,12 @@ oracleProperty({
           page: () =>
             Promise.resolve({ attempts: [...log].reverse(), next: null }),
           redeliver: () => Promise.resolve(),
-          requestOf: () => {
+          // GitHub gives the request of an attempt in its log, and of no other.
+          requestOf: (attemptId) => {
+            const logged = log.some((each) => each.id === attemptId);
             const { headers, body, raw } = deliveredAs(GUID, COMMENT);
 
-            return readable && raw
+            return readable && logged && raw
               ? Promise.resolve({
                   headers: Object.fromEntries(
                     Object.entries(headers).map(([name, value]) => [

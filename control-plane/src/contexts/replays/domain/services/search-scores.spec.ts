@@ -19,9 +19,13 @@ import {
 import { frontierOf } from '@replays/domain/services/frontier';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { canaryPickOf } from '@replays/domain/services/pattern-picks';
-import { NO_CONSTRAINTS } from '@replays/domain/services/search-picks';
+import {
+  autoPickOf,
+  NO_CONSTRAINTS,
+} from '@replays/domain/services/search-picks';
 import {
   changesAmong,
+  costsPerRunOf,
   type ScoredSearch,
   scoresOf,
 } from '@replays/domain/services/search-scores';
@@ -32,6 +36,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -41,10 +46,13 @@ const SET = aSet(10);
 
 const RUN_ONE = RunId.of('search_run_1');
 
-const searchWith = (): Search => {
+const searchWith = (
+  objective: SearchObjective = 'success',
+  set = SET,
+): Search => {
   const ids = searchRunIds();
 
-  return aSearch({ set: SET })
+  return aSearch({ set, objective })
     .recordReplayEndState(
       ReplayId.of('replay_seed'),
       'finished',
@@ -319,6 +327,111 @@ describe('scoresOf', () => {
     expect(terse.searchScore).toBe(1);
     expect(terse.searchScored).toBe(search.split.searched.length);
     expect(terse.spent.amount).toBe(search.split.searched.length);
+  });
+});
+
+describe('a search for less cost whose seed has runs without a price', () => {
+  const COSTED = aSet(20);
+
+  // Both candidates finished and no iteration is left, so it holds out.
+  const holdingOut = (): Search => {
+    const ids = searchRunIds();
+    let search = searchWith('cost', COSTED)
+      .recordRunEnd(RUN_ONE, { failed: false, started: true }, later(1), ids)
+      .recordAgentSpend(RUN_ONE, ModelSpent.of([], 0), later(1), ids);
+
+    for (const id of ['replay_terse', 'replay_wordy']) {
+      search = search.recordReplayEndState(
+        ReplayId.of(id),
+        'finished',
+        { spent: Money.of(1, 'USD'), unpriced: 0 },
+        later(2),
+        ids,
+        true,
+      );
+    }
+    for (let more = 2; more <= search.budget.iterations; more += 1) {
+      const active = present(search.activeRun);
+
+      search = search
+        .recordRunEnd(active, { failed: false, started: true }, later(3), ids)
+        .recordAgentSpend(active, ModelSpent.of([], 0), later(3), ids);
+    }
+
+    expect(search.current).toBe('holding-out');
+
+    return search;
+  };
+
+  const scoresWith = (search: Search, unpricedTasks: number) => {
+    const { searchedRuns } = search.split;
+    const unpriced = searchedRuns
+      .slice(0, unpricedTasks)
+      .map((each) => each.value);
+    const candidate = (name: string, cost: number) =>
+      replayedAs(
+        replayFor(COSTED, `replay_${name}`, `candidate_${name}`, searchedRuns),
+        () => 'completed',
+        cost,
+      ).outcome();
+    const seed = replayedAs(
+      replayFor(COSTED, 'replay_seed', 'candidate_live', null, true),
+      () => 'completed',
+      (original) => (unpriced.includes(original) ? null : 2),
+    ).outcome();
+
+    return scoresOf(
+      search,
+      [seed, candidate('terse', 1), candidate('wordy', 3)],
+      0.05,
+    );
+  };
+
+  const heldOutOf = (search: Search, unpricedTasks: number) => {
+    let count = 0;
+
+    return search
+      .heldOutFrom(
+        scoresWith(search, unpricedTasks),
+        () => ReplayId.of(`held_out_${++count}`),
+        later(4),
+      )
+      .heldOut.map((each) => each.candidateId.value);
+  };
+
+  it('holds out only the cheaper candidate though one run of the seed has no price', () => {
+    const search = holdingOut();
+    const scores = scoresWith(search, 1);
+
+    expect(scores.seed.costPerRun).toBeNull();
+    expect(costsPerRunOf(scores, CandidateId.of('candidate_terse'))).toEqual({
+      candidate: 1,
+      live: 2,
+    });
+    expect(heldOutOf(search, 1)).toEqual(['candidate_terse']);
+    expect(heldOutOf(search, 0)).toEqual(['candidate_terse']);
+  });
+
+  it('holds out none, and says the cost is not known, when no run of the seed has a price', () => {
+    const search = holdingOut();
+    const all = search.split.searchedRuns.length;
+
+    expect(heldOutOf(search, all)).toEqual([]);
+    expect(
+      autoPickOf(scoresWith(search, all), 'cost', null, NO_CONSTRAINTS),
+    ).toEqual({ outcome: 'declined', reason: 'cost-unmeasured' });
+  });
+
+  it('ranks candidates by their cost over the seed on the same tasks, or by their own cost when none compares with it', () => {
+    const search = holdingOut();
+    const costs = (unpricedTasks: number) => {
+      const { seed, candidates } = scoresWith(search, unpricedTasks);
+
+      return [seed, ...candidates].map((each) => each.comparableCost);
+    };
+
+    expect(costs(1)).toEqual([0, -1, 1]);
+    expect(costs(search.split.searchedRuns.length)).toEqual([null, 1, 3]);
   });
 });
 

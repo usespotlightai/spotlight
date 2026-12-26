@@ -8,6 +8,7 @@ import { SandboxServers } from '@runners/application/services/sandbox-servers.se
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
+import { theSandbox } from '@runners/domain/aggregates/sandbox.fake-spec';
 import type { KeptServersRepository } from '@runners/domain/repositories/kept-servers.repository';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
@@ -24,6 +25,7 @@ import { DrizzleSandboxPortsRepository } from '@runners/infrastructure/persisten
 import { DrizzleSandboxRepository } from '@runners/infrastructure/persistence/drizzle/repositories/sandbox.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -96,7 +98,8 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
+    entriesApart(() => clock.now()).apart,
   );
   kept = new DrizzleKeptServersRepository(context, events);
   servers = serversWith(kept);
@@ -159,6 +162,7 @@ const startedOverTask = async () => {
     lineFingerprint: null,
     hostId: host.id.value,
     runId: `run_fresh_${tag}`,
+    attempt: 1,
   };
   const projected = async () => {
     const event = new TaskStartedOver(taskId, workspaceId);
@@ -266,7 +270,7 @@ describe('the sandbox of a task started over', () => {
     await writes.opened;
     const anew = (async () => {
       await context.inTransaction(() => task.projected());
-      const fresh = await service.holdForRun(task.freshRun, AT);
+      const fresh = theSandbox(await service.holdForRun(task.freshRun, AT));
       await servers.keep(fresh.id, fresh.token, [serverOn(6006)]);
     })();
     await Promise.race([anew, aLockIsAwaited()]);

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
+import { EventDelivery } from '@platform/events/event-delivery';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import {
   TRIALABLE_RUNS as REPLAYS_TRIALABLE_RUNS,
@@ -75,9 +76,12 @@ const keptSetOf = async (
     throw new Error(`Station ${at.stationId} has no kept replay set.`);
   }
 
-  await eventually(() =>
-    app.get(DrizzleStationSearchScheduleRepository).ofSet(set.id),
-  );
+  // The set's event adds its schedule. The app delivers events one after another, so a slow one before it would hold it up: this delivers them too.
+  await eventually(async () => {
+    await app.get(EventDelivery).processDue('contexts');
+
+    return app.get(DrizzleStationSearchScheduleRepository).ofSet(set.id);
+  });
 
   return set.id.value;
 };

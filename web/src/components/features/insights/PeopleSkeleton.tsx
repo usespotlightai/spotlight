@@ -6,30 +6,46 @@ import {
 } from '@/components/features/insights/overview-layout';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { t } from '@/lib/i18n';
 import { PEOPLE_HEADINGS } from '@/lib/insights';
 import type { TileBones } from '@/lib/insights-tiles';
 
 const LOAD: readonly TileBones[] = [
-  { label: 'Conversations per task', delta: true, detail: true },
-  { label: 'Time to answer', delta: true, detail: true },
-  { label: 'Sent-back rate', delta: true, detail: true },
-  { label: 'Dismissed', delta: true },
+  {
+    label: t('insights.peopleSkeleton.conversationsPerTask'),
+    delta: true,
+    detail: true,
+  },
+  {
+    label: t('insights.peopleSkeleton.timeToAnswer'),
+    delta: true,
+    detail: true,
+  },
+  {
+    label: t('insights.peopleSkeleton.sentBackRate'),
+    delta: true,
+    detail: true,
+  },
+  { label: t('insights.peopleSkeleton.dismissed'), delta: true },
 ];
 
 export function PeopleSkeleton() {
   return (
-    <LoadingStatus label="Loading the people" className={OVERVIEW_LAYOUT}>
-      <InsightsSection title="What the work asks of people">
+    <LoadingStatus
+      label={t('insights.peopleSkeleton.loading')}
+      className={OVERVIEW_LAYOUT}
+    >
+      <InsightsSection title={t('insights.peopleSkeleton.loadTitle')}>
         <InsightsTilesSkeleton
-          label="Human load"
+          label={t('insights.peopleSkeleton.humanLoad')}
           tiles={LOAD}
           className={TILE_ROW}
         />
       </InsightsSection>
 
-      <InsightsSection title="Who is using Spotlight">
+      <InsightsSection title={t('insights.peopleSkeleton.adoptionTitle')}>
         <NestedTableSkeleton
-          label="Loading what each person did"
+          label={t('insights.peopleSkeleton.adoptionLoading')}
           headings={PEOPLE_HEADINGS}
           compact
         />

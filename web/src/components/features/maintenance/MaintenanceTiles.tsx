@@ -1,5 +1,6 @@
 import { InsightsTile } from '@/components/features/insights/InsightsTile';
 import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
+import { t } from '@/lib/i18n';
 import {
   closedOf,
   type LineMaintenance,
@@ -12,23 +13,29 @@ export function MaintenanceTiles({ line }: { line: LineMaintenance }) {
   const { measures } = line;
 
   return (
-    <InsightsTiles label="Maintenance measures">
+    <InsightsTiles label={t('maintenance.maintenanceTiles.label')}>
       <InsightsTile
-        label="Corrections per run"
+        label={t('maintenance.maintenanceTiles.correctionsPerRun')}
         value={rate.value}
         detail={withoutRunOf(line) ?? rate.detail}
-        tooltip="Corrections on the line's stations in the last 30 days, per run, compared with the 30 days before."
+        tooltip={t('maintenance.maintenanceTiles.correctionsPerRunTooltip')}
       />
       <InsightsTile
-        label="Maintenance pull requests"
-        value={`${measures.merged} merged`}
+        label={t('maintenance.maintenanceTiles.pullRequests')}
+        value={t('maintenance.maintenanceTiles.merged', {
+          merged: measures.merged,
+        })}
         detail={closedOf(line)}
       />
       <InsightsTile
-        label="History checks"
-        value={`${measures.caught} caught`}
-        detail={`of ${measures.checked} corrections checked`}
-        tooltip="A new check runs against past corrections. It catches a correction if it fails before the fix and passes after it."
+        label={t('maintenance.maintenanceTiles.historyChecks')}
+        value={t('maintenance.maintenanceTiles.caught', {
+          caught: measures.caught,
+        })}
+        detail={t('maintenance.maintenanceTiles.correctionsChecked', {
+          count: measures.checked,
+        })}
+        tooltip={t('maintenance.maintenanceTiles.historyChecksTooltip')}
       />
     </InsightsTiles>
   );

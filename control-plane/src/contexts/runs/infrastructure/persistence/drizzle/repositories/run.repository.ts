@@ -8,7 +8,10 @@ import { activeTraceparent } from '@platform/telemetry/trace-context';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunAlreadyExistsError } from '@runs/domain/exceptions/run-already-exists.error';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
-import type { RunRepository } from '@runs/domain/repositories/run.repository';
+import type {
+  RunPlace,
+  RunRepository,
+} from '@runs/domain/repositories/run.repository';
 import type {
   ClaimCursor,
   QueuedRuns,
@@ -138,6 +141,7 @@ export class DrizzleRunRepository implements RunRepository {
           orderFingerprint: added.orderFingerprint,
           ...stageRowOf(added.stage),
           spec: RunSpecPersistence.toRow(added.spec),
+          usesSecrets: added.usesSecrets,
           injectsSecrets: added.injectsSecrets,
           placement: added.placement.labelGroups,
           placementImage: added.placement.image?.value ?? null,
@@ -336,6 +340,22 @@ export class DrizzleRunRepository implements RunRepository {
     return row ? toRun(row) : null;
   }
 
+  async findLocked(id: RunId): Promise<Run | null> {
+    if (!this.context.transacting) {
+      throw new Error('A lock on a run needs a transaction');
+    }
+
+    await this.context.db
+      .select({ id: run.id })
+      .from(run)
+      .where(eq(run.id, id.value))
+      // Not a shared lock: fetches that overlap would hold off everybody who changes the run.
+      .for('no key update');
+
+    // A statement of its own, so that it sees what the transaction it waited for wrote.
+    return this.findById(id);
+  }
+
   async save(saved: Run): Promise<void> {
     if (!saved.hasEvents) {
       await this.stored(saved);
@@ -356,6 +376,7 @@ export class DrizzleRunRepository implements RunRepository {
         ...stageRowOf(saved.stage),
         attempt: saved.attempt.number,
         spec: RunSpecPersistence.toRow(saved.spec),
+        usesSecrets: saved.usesSecrets,
         injectsSecrets: saved.injectsSecrets,
         ...workingCopiesOf(saved.placement),
         lineFingerprint: saved.lineFingerprint?.value ?? null,
@@ -378,15 +399,13 @@ export class DrizzleRunRepository implements RunRepository {
     }
   }
 
-  async expiredLeases(now: Date): Promise<readonly Run[]> {
-    const rows = await this.selected().where(
+  async expiredLeases(now: Date): Promise<readonly RunPlace[]> {
+    return this.placesWhere(
       and(
         inArray(run.state, [...LEASED_RUN_STATES]),
         lte(run.leaseExpiresAt, now),
       ),
     );
-
-    return rows.map(toRun);
   }
 
   async reservedFor(runner: RunnerId): Promise<Run | null> {
@@ -399,12 +418,22 @@ export class DrizzleRunRepository implements RunRepository {
     return found ? toRun(found) : null;
   }
 
-  async withExpiredReservations(now: Date): Promise<readonly Run[]> {
-    const rows = await this.selected().where(
+  async withExpiredReservations(now: Date): Promise<readonly RunPlace[]> {
+    return this.placesWhere(
       and(eq(run.state, 'queued'), lte(run.reservedUntil, now)),
     );
+  }
 
-    return rows.map(toRun);
+  private async placesWhere(where: SQL | undefined): Promise<RunPlace[]> {
+    const rows = await this.context.db
+      .select({ id: run.id, workspaceId: run.workspaceId })
+      .from(run)
+      .where(where);
+
+    return rows.map((row) => ({
+      id: RunId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
   }
 
   async claimedBy(runner: RunnerId): Promise<readonly Run[]> {

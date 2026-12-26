@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { DrizzleConfigurationAudit } from '@identity/infrastructure/persistence/drizzle/configuration-audit';
 import { DrizzleOidcTrustUsage } from '@identity/infrastructure/persistence/drizzle/oidc-trust-usage';
@@ -7,6 +9,7 @@ import { DrizzleSignupSurveys } from '@identity/infrastructure/persistence/drizz
 import { identityProjections } from '@identity/presentation/events/identity.projections';
 import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
+import { UnknownEventTypeError } from '@platform/events/event-codec';
 import {
   EventDelivery,
   LEASE_MS,
@@ -178,6 +181,7 @@ const outboxWith = (
           held.map((notice) => ({ ...notice, sequence: null })),
         appendLeft: async () => [],
         changes: async () => ({ head: 0, complete: false, notices: [] }),
+        lastNumbered: async () => ({ notices: [], upTo: new Date(0) }),
         logs: async () => new Map(),
         prune: async () => 0,
       },
@@ -362,6 +366,72 @@ describe('the event outbox', () => {
     );
     failing = 0;
   });
+
+  it('goes on past an event whose payload the migration to json emptied, and dead-letters its deliveries', async () => {
+    received.length = 0;
+    failing = 0;
+    const { outbox, delivery, reports } = outboxWith();
+    const migration = await readFile(
+      join(__dirname, '..', 'drizzle', '20261225182553_json_from_outside.sql'),
+      'utf8',
+    );
+    await outbox.record([new Rang(Marker.of('emptied'))]);
+    await database.db.execute(sql`
+      alter table effect alter column result set data type jsonb;
+      alter table event_outbox alter column payload set data type jsonb;
+      alter table hook_firing alter column event set data type jsonb;
+      alter table inbound_delivery alter column body set data type jsonb;
+      alter table tool_use alter column inputs set data type jsonb;
+    `);
+    // Its text takes 547 MB.
+    const [{ id }] = await database.db
+      .update(eventOutbox)
+      .set({
+        payload: sql`jsonb_build_object('numbers', (select jsonb_agg(1e308) from generate_series(1, 1760000)))`,
+      })
+      .where(
+        and(
+          eq(eventOutbox.kind, 'bell.rang'),
+          sql`${eventOutbox.payload}::text like '%"emptied"%'`,
+        ),
+      )
+      .returning({ id: eventOutbox.id });
+    await database.db.execute(sql.raw(migration));
+    // Due after the emptied one.
+    now = new Date(now.getTime() + 1);
+    await outbox.record([new Rang(Marker.of('behind'))]);
+
+    await delivery.processDue('contexts');
+
+    expect(received).toEqual(
+      expect.arrayContaining(['rang behind', 'flaky behind']),
+    );
+    expect(received).not.toContain('rang emptied');
+
+    for (let attempt = 1; attempt < DEFAULT_RETRY.maxAttempts; attempt += 1) {
+      now = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+      await delivery.processDue('contexts');
+    }
+
+    const deliveries = await database.db
+      .select()
+      .from(eventDelivery)
+      .where(eq(eventDelivery.eventId, id));
+
+    expect(deliveries.map((each) => each.subscriber).sort()).toEqual([
+      'test.answer',
+      'test.flaky',
+    ]);
+    for (const each of deliveries) {
+      expect(each).toMatchObject({
+        attempts: DEFAULT_RETRY.maxAttempts,
+        deliveredAt: null,
+        lastError: 'An encoded event decodes to no event',
+      });
+      expect(each.deadLetteredAt).not.toBeNull();
+    }
+    expect(reports.report).toHaveBeenCalledTimes(2);
+  }, 60_000);
 
   describe('a subscriber that calls out', () => {
     const deliveryOf = async (eventId: string) => {
@@ -1167,9 +1237,11 @@ describe('the lanes of event delivery', () => {
       partial<Leadership>({ held: () => true }),
       here,
     );
-    const due = async () =>
+    const read = async (
+      gauge: 'spotlight.outbox.due' | 'spotlight.outbox.awaiting_newer',
+    ) =>
       Object.fromEntries(
-        (await gauges.read())['spotlight.outbox.due'].map((each) => [
+        (await gauges.read())[gauge].map((each) => [
           Object.entries(each.attributes ?? {})
             .map(([key, value]) => `${key}=${value}`)
             .join(),
@@ -1177,6 +1249,8 @@ describe('the lanes of event delivery', () => {
         ]),
       );
 
+    const due = () => read('spotlight.outbox.due');
+    const awaitingNewer = () => read('spotlight.outbox.awaiting_newer');
     const before = await due();
 
     expect(before['spotlight.delivery.lane=contexts']).toBe(0);
@@ -1186,6 +1260,14 @@ describe('the lanes of event delivery', () => {
     const heard = await pendingRow('bell.gauge', 'test.gauge');
 
     expect((await due())['spotlight.delivery.lane=contexts']).toBe(1);
+    expect((await awaitingNewer())['spotlight.delivery.lane=contexts']).toBe(0);
+
+    await database.db
+      .update(eventDelivery)
+      .set({ lastError: new UnknownEventTypeError('bell.Tone').message })
+      .where(eq(eventDelivery.eventId, heard));
+
+    expect((await awaitingNewer())['spotlight.delivery.lane=contexts']).toBe(1);
 
     await database.db
       .delete(eventOutbox)

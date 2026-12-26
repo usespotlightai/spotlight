@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { DetailProperty } from '@/components/features/trace/view/detail/DetailProperty';
 import { DetailSpend } from '@/components/features/trace/view/detail/DetailSpend';
 import { contentsOf, reported } from '@/lib/detail';
+import { t } from '@/lib/i18n';
 import { counted, formatShortDuration, shortTimeOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { ERROR_LABELS, REASON_LABELS } from '@/lib/run-network';
@@ -50,53 +51,68 @@ export function DetailHeader({
 
       <dl className="flex flex-col">
         {raw !== null && (
-          <DetailProperty name="Reported as">{raw}</DetailProperty>
+          <DetailProperty name={t('trace.detailHeader.reportedAs')}>
+            {raw}
+          </DetailProperty>
         )}
-        <DetailProperty name="Started">
+        <DetailProperty name={t('trace.detailHeader.started')}>
           {shortTimeOf(node.startedAt)}
         </DetailProperty>
-        <DetailProperty name="Duration">
+        <DetailProperty name={t('trace.detailHeader.duration')}>
           {formatShortDuration(node.ms)}
         </DetailProperty>
 
         {nonEmpty(node.step?.status) && (
-          <DetailProperty name="Status" failed={node.step.status === 'failed'}>
+          <DetailProperty
+            name={t('trace.detailHeader.status')}
+            failed={node.step.status === 'failed'}
+          >
             {node.step.status}
           </DetailProperty>
         )}
         {nonEmpty(node.step?.tool) && (
-          <DetailProperty name="Tool">{node.step.tool}</DetailProperty>
+          <DetailProperty name={t('trace.detailHeader.tool')}>
+            {node.step.tool}
+          </DetailProperty>
         )}
         {node.connection?.error && (
-          <DetailProperty name="Error" failed>
+          <DetailProperty name={t('trace.detailHeader.error')} failed>
             {ERROR_LABELS[node.connection.error]}
           </DetailProperty>
         )}
         {typeof node.connection?.status === 'number' && (
-          <DetailProperty name="Status" failed>
+          <DetailProperty name={t('trace.detailHeader.status')} failed>
             {node.connection.status}
           </DetailProperty>
         )}
         {node.connection?.reason && (
-          <DetailProperty name="Reason">
+          <DetailProperty name={t('trace.detailHeader.reason')}>
             {REASON_LABELS[node.connection.reason]}
           </DetailProperty>
         )}
         {node.connection && node.connection.count > 1 && (
-          <DetailProperty name="Count">{node.connection.count}</DetailProperty>
+          <DetailProperty name={t('trace.detailHeader.count')}>
+            {node.connection.count}
+          </DetailProperty>
         )}
         {nonEmpty(model) && (
-          <DetailProperty name="Model">{model}</DetailProperty>
+          <DetailProperty name={t('trace.detailHeader.model')}>
+            {model}
+          </DetailProperty>
         )}
         {nonEmpty(tokens) && (
-          <DetailProperty name="Tokens">{tokens}</DetailProperty>
+          <DetailProperty name={t('trace.detailHeader.tokens')}>
+            {tokens}
+          </DetailProperty>
         )}
         <DetailSpend spend={node.spend} />
         {contents.rows > 0 && (
-          <DetailProperty name="Rows">{contents.rows}</DetailProperty>
+          <DetailProperty name={t('trace.detailHeader.rows')}>
+            {contents.rows}
+          </DetailProperty>
         )}
         {contents.errors > 0 && (
-          <DetailProperty name="Errors" failed>
+          <DetailProperty name={t('trace.detailHeader.errors')} failed>
             {contents.errors}
           </DetailProperty>
         )}

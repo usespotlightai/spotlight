@@ -19,6 +19,7 @@ import {
   targetStationHandedOver,
   tracesHandedOver,
 } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 import { useForwardTrail } from '@/lib/trail';
 import { cn } from '@/lib/utils';
@@ -47,7 +48,7 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
       <ScrollArea className="min-h-16 flex-1" contentClassName="min-h-full">
         <div className={cn(THREAD_COLUMN, 'flex flex-col')}>
           {loading(chats) && (
-            <LoadingStatus label="Loading the chats">
+            <LoadingStatus label={t('agent.agentChats.loading')}>
               <ol className={LIST}>
                 <ChatRowSkeleton />
               </ol>
@@ -56,7 +57,7 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
 
           {failed(chats) && (
             <CouldNotLoad
-              what="Chats"
+              what={t('agent.agentChats.loadErrorSubject')}
               retrying={chats.isFetching}
               onRetry={() => void chats.refetch()}
               className="py-16 [@media(max-height:520px)]:py-4"
@@ -66,10 +67,10 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
           {chats.data?.length === 0 && (
             <EmptyState
               icon={MousePointer2}
-              title="No chats yet"
+              title={t('agent.agentChats.emptyTitle')}
               className="self-center py-16 [@media(max-height:520px)]:py-4"
             >
-              Say what you want to work on. The agent helps shape it into tasks.
+              {t('agent.agentChats.emptyDescription')}
             </EmptyState>
           )}
 
@@ -87,7 +88,11 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
           )}
 
           {planned.length > 0 && (
-            <ShowMore list={chats} what="Older chats" className="mt-2" />
+            <ShowMore
+              list={chats}
+              what={t('agent.agentChats.olderChats')}
+              className="mt-2"
+            />
           )}
         </div>
       </ScrollArea>

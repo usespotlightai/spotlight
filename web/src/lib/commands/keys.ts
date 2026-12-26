@@ -1,4 +1,6 @@
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
+
 export type Chord = string;
 
 export type Keys = readonly Chord[];
@@ -65,23 +67,23 @@ const MAC_CAPS: Partial<Record<string, string>> = {
 };
 
 const OTHER_CAPS: Partial<Record<string, string>> = {
-  mod: 'Ctrl',
-  alt: 'Alt',
-  shift: 'Shift',
-  backspace: 'Backspace',
+  mod: t('shell.keys.ctrl'),
+  alt: t('shell.keys.alt'),
+  shift: t('shell.keys.shift'),
+  backspace: t('shell.keys.backspace'),
 };
 
 const SHARED_CAPS: Partial<Record<string, string>> = {
-  ctrl: 'Ctrl',
-  enter: 'Enter',
-  escape: 'Esc',
-  delete: 'Del',
-  tab: 'Tab',
+  ctrl: t('shell.keys.ctrl'),
+  enter: t('shell.keys.enter'),
+  escape: t('shell.keys.esc'),
+  delete: t('shell.keys.del'),
+  tab: t('shell.keys.tab'),
   up: '↑',
   down: '↓',
   left: '←',
   right: '→',
-  space: 'Space',
+  space: t('shell.keys.space'),
 };
 
 const capOf = (part: string, mac: boolean): string =>
@@ -93,33 +95,33 @@ export const capsOf = (chord: Chord, mac: boolean): string[] =>
   chord.split('+').map((part) => capOf(part, mac));
 
 const MAC_NAMES: Partial<Record<string, string>> = {
-  mod: 'Command',
-  alt: 'Option',
+  mod: t('shell.keys.command'),
+  alt: t('shell.keys.option'),
 };
 
 const OTHER_NAMES: Partial<Record<string, string>> = {
-  mod: 'Control',
-  alt: 'Alt',
+  mod: t('shell.keys.control'),
+  alt: t('shell.keys.alt'),
 };
 
 const SHARED_NAMES: Partial<Record<string, string>> = {
-  ctrl: 'Control',
-  shift: 'Shift',
-  enter: 'Enter',
-  escape: 'Escape',
-  backspace: 'Backspace',
-  delete: 'Delete',
-  tab: 'Tab',
-  up: 'Up arrow',
-  down: 'Down arrow',
-  left: 'Left arrow',
-  right: 'Right arrow',
-  space: 'Space',
-  '/': 'Slash',
-  '?': 'Question mark',
-  '[': 'Left bracket',
-  ']': 'Right bracket',
-  ',': 'Comma',
+  ctrl: t('shell.keys.control'),
+  shift: t('shell.keys.shift'),
+  enter: t('shell.keys.enter'),
+  escape: t('shell.keys.escape'),
+  backspace: t('shell.keys.backspace'),
+  delete: t('shell.keys.delete'),
+  tab: t('shell.keys.tab'),
+  up: t('shell.keys.upArrow'),
+  down: t('shell.keys.downArrow'),
+  left: t('shell.keys.leftArrow'),
+  right: t('shell.keys.rightArrow'),
+  space: t('shell.keys.space'),
+  '/': t('shell.keys.slash'),
+  '?': t('shell.keys.questionMark'),
+  '[': t('shell.keys.leftBracket'),
+  ']': t('shell.keys.rightBracket'),
+  ',': t('shell.keys.comma'),
 };
 
 const nameOf = (part: string, mac: boolean): string =>
@@ -135,4 +137,4 @@ export const spokenOf = (keys: Keys, mac: boolean): string =>
         .map((part) => nameOf(part, mac))
         .join(' '),
     )
-    .join(', then ');
+    .reduce((first, next) => t('shell.keys.chordSequence', { first, next }));

@@ -1,3 +1,4 @@
+import type { RunnerClaimantsPort } from '@runners/application/ports/runner-claimants.port';
 import type {
   EgressAuthentication,
   RunnerEgressPort,
@@ -78,10 +79,15 @@ const fetching = (
   run: Run | null = leasedRun(),
   after: Run | null = run,
   shared: SharedEgressAuthentication | null = null,
+  mayUseSecrets = true,
+  { recording = run, mayStillUseSecrets = mayUseSecrets } = {},
 ) => {
   const fetchesMade: RunSecretFetch[] = [];
   const lost: string[] = [];
+  const handedBack: string[] = [];
   const found = [run, after];
+  const allowed = [mayUseSecrets, mayStillUseSecrets];
+  let recorded = 0;
   const egress: RunnerEgressPort = {
     authenticate: async (token) =>
       token === 'egress-token' ? egressFor : null,
@@ -98,26 +104,70 @@ const fetching = (
     partial<RunRepository>({
       findById: async () =>
         (found.length > 1 ? found.shift() : found[0]) ?? null,
+      // The run as it is when the fetch is recorded.
+      findLocked: async () => recording,
     }),
     {
-      fetchSecrets: async (wanted) => {
+      fetchSecrets: async (wanted, whileHeld) => {
         fetchesMade.push(wanted);
-        return FETCHED;
+
+        return (await whileHeld(async () => {
+          recorded += 1;
+        }))
+          ? FETCHED
+          : null;
       },
     },
     {
       leaseLost: async (lease) => {
         lost.push(`${lease.workspaceId}/${lease.runId}#${lease.attempt}`);
       },
+      handedBack: async (lease) => {
+        handedBack.push(`${lease.workspaceId}/${lease.runId}#${lease.attempt}`);
+      },
       endedFor: async () => {},
     },
     { hosts: () => ['storage.example.com'] },
+    partial<RunnerClaimantsPort>({
+      mayUseSecrets: async () =>
+        (allowed.length > 1 ? allowed.shift() : allowed[0]) ?? false,
+    }),
+    {
+      boundIn: async (_workspace, names) =>
+        [
+          {
+            name: 'LINEAR_API_KEY',
+            hosts: ['mcp.linear.app', 'api.linear.app'],
+          },
+          { name: 'NOT_USED', hosts: ['api.example.com'] },
+        ]
+          .filter(({ name }) => names.includes(name))
+          .map(({ name, hosts }) => ({
+            name,
+            bindings: hosts.map((host) => ({
+              host,
+              location: 'header',
+              name: 'authorization',
+              sent: `Bearer spotlight-egress:${name}`,
+            })),
+            awaitingValue: false,
+            allowsSandbox: false,
+          })),
+    },
+    { inTransaction: (work) => work() },
   );
   const clock = partial<ClockPort>({ now: () => NOW });
   const handler = new FetchRunSecretsHandler(egress, fetches, clock);
   const through = new FetchSharedRunSecretsHandler(egress, fetches, clock);
 
-  return { handler, through, fetches: fetchesMade, lost };
+  return {
+    handler,
+    through,
+    fetches: fetchesMade,
+    lost,
+    handedBack,
+    recorded: () => recorded,
+  };
 };
 
 const LEASED_RUN: EgressAuthentication = {
@@ -226,24 +276,89 @@ describe('FetchRunSecretsHandler', () => {
     );
 
     for (const after of [ended, expired, reclaimed]) {
-      const { handler, fetches, lost } = fetching(
-        LEASED_RUN,
-        leasedRun(),
-        after,
-      );
+      for (const recording of [leasedRun(), after]) {
+        const { handler, fetches, lost, recorded } = fetching(
+          LEASED_RUN,
+          leasedRun(),
+          after,
+          null,
+          true,
+          { recording },
+        );
 
-      await expect(
-        handler.execute(
-          new FetchRunSecretsCommand('egress-token', 'recipient-key'),
-        ),
-      ).resolves.toMatchObject({
-        outcome: 'fetched',
-        runId: null,
-        secrets: [],
-      });
-      expect(fetches).toHaveLength(1);
-      expect(lost).toEqual(['ws_1/run_1#1']);
+        await expect(
+          handler.execute(
+            new FetchRunSecretsCommand('egress-token', 'recipient-key'),
+          ),
+        ).resolves.toMatchObject({
+          outcome: 'fetched',
+          runId: null,
+          secrets: [],
+        });
+        expect(fetches).toHaveLength(1);
+        expect(recorded()).toBe(recording === after ? 0 : 1);
+        expect(lost).toEqual(['ws_1/run_1#1']);
+      }
     }
+  });
+});
+
+describe('FetchRunSecretsHandler, for a runner that gives the run back while it fetches', () => {
+  it('hands out nothing, and leaves what the next runner fetched as it is', async () => {
+    const waiting = leasedRun().unclaimedBy(RunnerId.of(RUNNER), NOW);
+    const taken = waiting.claim(claimer(RunnerId.of('runner_2')), NOW);
+
+    for (const after of [waiting, taken]) {
+      for (const recording of [leasedRun(), after]) {
+        const { handler, lost, handedBack, recorded } = fetching(
+          LEASED_RUN,
+          leasedRun(),
+          after,
+          null,
+          true,
+          { recording },
+        );
+
+        await expect(
+          handler.execute(
+            new FetchRunSecretsCommand('egress-token', 'recipient-key'),
+          ),
+        ).resolves.toMatchObject({ runId: null, secrets: [] });
+        expect(recorded()).toBe(recording === after ? 0 : 1);
+        expect(handedBack).toEqual([]);
+        expect(lost).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('FetchRunSecretsHandler, while the operator takes the permission away', () => {
+  it('hands out no value that it read before, and says why', async () => {
+    const { handler, fetches } = fetching(
+      LEASED_RUN,
+      leasedRun(),
+      leasedRun(),
+      null,
+      true,
+      { mayStillUseSecrets: false },
+    );
+    const reason =
+      'The operator of this deployment does not let the platform pool use secrets now.';
+
+    await expect(
+      handler.execute(
+        new FetchRunSecretsCommand('egress-token', 'recipient-key'),
+      ),
+    ).resolves.toMatchObject({
+      runId: 'run_1',
+      bound: ['api.linear.app', 'mcp.linear.app'],
+      secrets: [],
+      denied: [
+        { secret: 'LINEAR_API_KEY', reason },
+        { secret: 'GONE', reason },
+      ],
+    });
+    expect(fetches).toHaveLength(1);
   });
 });
 
@@ -277,6 +392,39 @@ describe('FetchSharedRunSecretsHandler', () => {
     expect(fetches).toMatchObject([
       { recipient: 'node-key', sharedEgress: 'egress_1' },
     ]);
+  });
+
+  it('hands out no secret once the operator does not allow them for the runner any more, and says why, while the run keeps its hosts', async () => {
+    const { through, fetches } = fetching(
+      null,
+      leasedRun(),
+      leasedRun(),
+      SHARED,
+      false,
+    );
+    const reason =
+      'The operator of this deployment does not let the platform pool use secrets now.';
+
+    await expect(
+      through.execute(
+        new FetchSharedRunSecretsCommand(
+          'shared-token',
+          'proxy-credential',
+          'node-key',
+        ),
+      ),
+    ).resolves.toEqual({
+      outcome: 'fetched',
+      runId: 'run_1',
+      extraAllowedHosts: ['storage.example.com'],
+      bound: ['api.linear.app', 'mcp.linear.app'],
+      secrets: [],
+      denied: [
+        { secret: 'LINEAR_API_KEY', reason },
+        { secret: 'GONE', reason },
+      ],
+    });
+    expect(fetches).toEqual([]);
   });
 
   it('rejects an unknown egress token, or a proxy credential that matches no runner', async () => {
@@ -322,21 +470,25 @@ describe('FetchSharedRunSecretsHandler', () => {
 
   it('answers a leased run that injects no secrets, so egress stops requesting', async () => {
     const plain = leasedRun('ws_1', RUNNER, { injectedSecrets: [] });
-    const { through } = fetching(null, plain, plain, SHARED);
 
-    await expect(
-      through.execute(
-        new FetchSharedRunSecretsCommand(
-          'shared-token',
-          'proxy-credential',
-          'node-key',
+    for (const mayUseSecrets of [true, false]) {
+      const { through } = fetching(null, plain, plain, SHARED, mayUseSecrets);
+
+      await expect(
+        through.execute(
+          new FetchSharedRunSecretsCommand(
+            'shared-token',
+            'proxy-credential',
+            'node-key',
+          ),
         ),
-      ),
-    ).resolves.toMatchObject({
-      outcome: 'fetched',
-      runId: 'run_1',
-      bound: [],
-    });
+      ).resolves.toMatchObject({
+        outcome: 'fetched',
+        runId: 'run_1',
+        bound: [],
+        denied: [],
+      });
+    }
   });
 
   it('never takes the egress token of an egress sidecar', async () => {

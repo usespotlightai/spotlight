@@ -55,7 +55,7 @@ class InMemoryOutages implements HostOutageRepository {
 const watching = (...known: RunnerHost[]) => {
   const hosts = storedHosts(...known);
   const outages = new InMemoryOutages();
-  const errors: unknown[] = [];
+  const errors: LogFields[] = [];
   const asked: (readonly string[])[] = [];
   let reads = 0;
   const state: {
@@ -104,7 +104,7 @@ const watching = (...known: RunnerHost[]) => {
       { now: () => at, sleep: async () => {} },
       partial<LoggerPort>({
         error: vi.fn((fields: LogFields) => {
-          errors.push(fields.err);
+          errors.push(fields);
         }),
       }),
     ).sweep();
@@ -250,11 +250,14 @@ describe('WatchHostOutages', () => {
     expect(await watch.sweepAt(30)).toEqual([]);
   });
 
-  it('logs a workspace that fails and goes on', async () => {
-    const watch = watching(aNamedHost('dev-host'));
+  it('logs which workspace fails and goes on', async () => {
+    const devHost = aNamedHost('dev-host');
+    const watch = watching(devHost);
     watch.hosts.hosts.inWorkspace.mockRejectedValueOnce(new Error('down'));
 
     await expect(watch.sweepAt(30)).resolves.toEqual([]);
-    expect(watch.errors).toEqual([new Error('down')]);
+    expect(watch.errors).toEqual([
+      { workspaceId: devHost.workspaceId.value, err: new Error('down') },
+    ]);
   });
 });

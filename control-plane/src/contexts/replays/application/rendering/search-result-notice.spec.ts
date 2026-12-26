@@ -224,6 +224,22 @@ describe('SearchResultWording', () => {
     ]);
   });
 
+  it('says the cost is not known, not that no candidate did better, when too few tasks had a price', () => {
+    const { points } = SearchResultWording.declined(
+      'Build',
+      'cost-unmeasured',
+      [{ ...REQUESTED, objective: 'cost' }],
+      SUMMARY,
+    );
+
+    expect(points).toEqual([
+      'Too few searched tasks had a known price for both a candidate and the live config, so it is not known whether a candidate costs less.',
+      'Live config: 25% success on 6 searched tasks.',
+      'Candidate asked: 50% success on 6 searched tasks. Too few searched tasks had a known price for both it and the live config to compare their cost. Searched gain: +25 points',
+      'Checks ran in 10 replayed runs.',
+    ]);
+  });
+
   it("says when the line's search month sized the search down from the plan its policy asks for (R11-P3-31)", () => {
     expect(
       SearchResultWording.declined('Build', 'no-candidate', [], {

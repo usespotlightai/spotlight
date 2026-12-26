@@ -19,6 +19,7 @@ import { useTeamRun } from '@/hooks/api/useTeamRuns';
 import { useRunDeciding } from '@/hooks/useRunDeciding';
 import { useRunThread } from '@/hooks/useRunThread';
 import type { DockedDecision } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import { showsInThread } from '@/lib/inbox';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { failed, loading } from '@/lib/query';
@@ -76,7 +77,7 @@ export function RunThread({
       {failed(conversationQuery) || !conversation ? (
         <div className={THREAD_COLUMN}>
           <CouldNotLoad
-            what="The run’s conversation"
+            what={t('inbox.runThread.loadErrorSubject')}
             retrying={conversationQuery.isFetching}
             onRetry={() => void conversationQuery.refetch()}
             className="items-start"

@@ -6,8 +6,20 @@ import {
 } from '@/lib/api';
 import { required } from '@/lib/required';
 
-const oidcTrustKeys = {
+export const oidcTrustKeys = {
   forWorkspace: (slug?: string) => ['oidc-trusts', slug ?? null] as const,
+};
+
+export const readOidcTrusts = async (
+  slug: string | undefined,
+  signal?: AbortSignal,
+): Promise<OidcTrustSummaryResponseDto[]> => {
+  const { data } = await listWorkspaceOidcTrusts({
+    path: { slug: required(slug) },
+    signal,
+    throwOnError: true,
+  });
+  return data;
 };
 
 export function useOidcTrusts(
@@ -16,12 +28,6 @@ export function useOidcTrusts(
   return useQuery({
     queryKey: oidcTrustKeys.forWorkspace(slug),
     enabled: Boolean(slug),
-    queryFn: async () => {
-      const { data } = await listWorkspaceOidcTrusts({
-        path: { slug: required(slug) },
-        throwOnError: true,
-      });
-      return data;
-    },
+    queryFn: () => readOidcTrusts(slug),
   });
 }

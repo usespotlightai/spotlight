@@ -1,4 +1,5 @@
 import { ExpandChevron } from '@/components/shared/ExpandChevron';
+import { t } from '@/lib/i18n';
 
 type FoldToggleProps = {
   folded: boolean;
@@ -11,7 +12,11 @@ export function FoldToggle({ folded, what, onToggle }: FoldToggleProps) {
     <button
       type="button"
       aria-expanded={!folded}
-      aria-label={folded ? `Show ${what}` : `Hide ${what}`}
+      aria-label={
+        folded
+          ? t('shared.foldToggle.show', { what })
+          : t('shared.foldToggle.hide', { what })
+      }
       onClick={onToggle}
       className="flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >

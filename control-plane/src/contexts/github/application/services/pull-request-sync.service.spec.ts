@@ -107,10 +107,8 @@ class PullRequestsInMemory implements PullRequestRepository {
       .slice(0, max);
   }
 
-  async withInfrastructureRerunsDueBy(now: Date, max: number) {
-    return [...this.rows.values()]
-      .filter((each) => each.dueReruns(now).length > 0)
-      .slice(0, max);
+  async withInfrastructureRerunsDueBy() {
+    return [];
   }
 
   async ofWorkspace(

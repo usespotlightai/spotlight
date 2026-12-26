@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useRunNetwork } from '@/hooks/api/useRunNetwork';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 import {
   connectionGroups,
@@ -19,7 +20,7 @@ import {
 } from '@/lib/run-network';
 import { cn } from '@/lib/utils';
 
-const ENFORCEMENT = 'Enforcement';
+const ENFORCEMENT = t('runs.runNetwork.enforcement');
 
 export function RunNetwork({
   teamId,
@@ -32,8 +33,8 @@ export function RunNetwork({
 
   if (loading(query)) {
     return (
-      <DetailSection title="Egress">
-        <LoadingStatus label="Loading the egress">
+      <DetailSection title={t('runs.runNetwork.egress')}>
+        <LoadingStatus label={t('runs.runNetwork.loading')}>
           <dl>
             <DetailProperty name={ENFORCEMENT}>
               <SkeletonLine className="w-20" />
@@ -51,7 +52,7 @@ export function RunNetwork({
   if (failed(query)) {
     return (
       <CouldNotLoad
-        what="The egress of the run"
+        what={t('runs.runNetwork.loadErrorSubject')}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}
         className="items-start"
@@ -72,7 +73,7 @@ export function RunNetwork({
 
   return (
     <>
-      <DetailSection title="Egress">
+      <DetailSection title={t('runs.runNetwork.egress')}>
         <dl data-slot="run-network">
           <DetailProperty name={ENFORCEMENT}>
             {network.egressEnforcement ? (
@@ -101,18 +102,23 @@ export function RunNetwork({
                 </TooltipContent>
               </Tooltip>
             ) : (
-              <span className="text-muted-foreground">Not checked</span>
+              <span className="text-muted-foreground">
+                {t('runs.runNetwork.notChecked')}
+              </span>
             )}
           </DetailProperty>
-          <DetailProperty name="Connections">
+          <DetailProperty name={t('runs.runNetwork.connections')}>
             {network.connections.length}
           </DetailProperty>
         </dl>
       </DetailSection>
 
       {groups.length > 0 && (
-        <DetailSection title="Destinations">
-          <ul aria-label="Destinations" className="flex flex-col">
+        <DetailSection title={t('runs.runNetwork.destinations')}>
+          <ul
+            aria-label={t('runs.runNetwork.destinations')}
+            className="flex flex-col"
+          >
             {groups.map((group) => (
               <ConnectionRow key={group.key} group={group} />
             ))}

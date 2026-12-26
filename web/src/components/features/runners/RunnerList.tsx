@@ -5,6 +5,7 @@ import { HostSelectionBar } from '@/components/features/runners/HostSelectionBar
 import { HostTable } from '@/components/features/runners/HostTable';
 import { PoolRow } from '@/components/features/runners/PoolRow';
 import { useDeleteHosts } from '@/hooks/api/useDeleteHosts';
+import { t } from '@/lib/i18n';
 import {
   type Host,
   type NamedHarness,
@@ -46,7 +47,7 @@ export function RunnerList({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <HostTable label="Hosts and push pools">
+      <HostTable label={t('runners.runnerList.label')}>
         <ul className="flex flex-col">
           {hosts.map((host) => (
             <HostRow

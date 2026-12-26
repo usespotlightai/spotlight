@@ -9,6 +9,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
+import { t } from '@/lib/i18n';
 import { type MemberChange, rolesOffered } from '@/lib/members';
 import { isOneOf } from '@/lib/one-of';
 import { nameOfRole, type Role } from '@/lib/role';
@@ -23,6 +24,7 @@ type MemberActionsProps = {
   disabled: boolean;
   onChangeRole: (role: Role) => void;
   onAsk: (change: MemberChange) => void;
+  onSuspend: () => void;
 };
 
 export function MemberActions({
@@ -35,6 +37,7 @@ export function MemberActions({
   disabled,
   onChangeRole,
   onAsk,
+  onSuspend,
 }: MemberActionsProps) {
   const offered = rolesOffered(role, assignableRoles);
   const changesRole = offered.length >= 2;
@@ -45,12 +48,17 @@ export function MemberActions({
 
   return (
     <DropdownMenu>
-      <RowActionsTrigger label={`Actions for ${name}`} disabled={disabled} />
+      <RowActionsTrigger
+        label={t('members.memberActions.label', { name })}
+        disabled={disabled}
+      />
 
       <DropdownMenuContent align="end" sideOffset={6} className="min-w-40">
         {changesRole && (
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Change role</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>
+              {t('members.memberActions.changeRole')}
+            </DropdownMenuSubTrigger>
 
             <DropdownMenuSubContent className="min-w-36">
               <DropdownMenuRadioGroup
@@ -72,20 +80,20 @@ export function MemberActions({
         )}
 
         {mayBeSuspended && (
-          <DropdownMenuItem onClick={() => onAsk('suspend')}>
-            Suspend
+          <DropdownMenuItem onClick={onSuspend}>
+            {t('members.memberActions.suspend')}
           </DropdownMenuItem>
         )}
 
         {mayBeUnsuspended && (
           <DropdownMenuItem onClick={() => onAsk('unsuspend')}>
-            Unsuspend
+            {t('members.memberActions.unsuspend')}
           </DropdownMenuItem>
         )}
 
         {mayLeave && (
           <DropdownMenuItem onClick={() => onAsk('leave')}>
-            Leave workspace
+            {t('members.memberActions.leaveWorkspace')}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

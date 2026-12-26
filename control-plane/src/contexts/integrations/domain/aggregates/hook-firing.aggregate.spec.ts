@@ -128,20 +128,23 @@ const WAITING_B = {
   until: later(60_000),
 };
 
-const HOOK = Hook.of({
-  key: HookKey.of('audit'),
-  event: HookEvent.of('task.moved'),
-  match: HookMatch.anything(HookEvent.of('task.moved')),
-  steps: ['a', 'b', 'c'].map((name) => ({
-    name: HookStepName.of(name),
-    kind: 'call' as const,
-    tool: ToolName.of('linear.comment'),
-  })),
-  signing: null,
-  failure: 'continue',
-  timeoutSeconds: 10,
-  briefs: false,
-});
+const hookWith = (...steps: string[]): Hook =>
+  Hook.of({
+    key: HookKey.of('audit'),
+    event: HookEvent.of('task.moved'),
+    match: HookMatch.anything(HookEvent.of('task.moved')),
+    steps: steps.map((name) => ({
+      name: HookStepName.of(name),
+      kind: 'call' as const,
+      tool: ToolName.of('linear.comment'),
+    })),
+    signing: null,
+    failure: 'continue',
+    timeoutSeconds: 10,
+    briefs: false,
+  });
+
+const HOOK = hookWith('a', 'b', 'c');
 
 describe('HookFiring', () => {
   it('waits to be worked from the moment it fired', () => {
@@ -297,6 +300,40 @@ describe('HookFiring', () => {
       expect(resumed.stepTaken(HOOK, DONE_B, NOW).steps).toEqual([
         DONE_A,
         DONE_B,
+      ]);
+    });
+
+    it('resumes the call it waits on first when the hook has a new step before it', () => {
+      const changed = hookWith('added', 'a', 'b');
+      const resumed = stored(
+        working().stepTaken(HOOK, DONE_A, NOW).stepTaken(HOOK, WAITING_B, NOW),
+      ).claimed(later(2_000));
+
+      expect(resumed.nextStepOf(changed)).toEqual({
+        name: HookStepName.of('b'),
+        earlier: [DONE_A],
+        resuming: WAITING_B,
+      });
+      expect(
+        resumed.stepTaken(changed, DONE_B, NOW).nextStepOf(changed),
+      ).toEqual({
+        name: HookStepName.of('added'),
+        earlier: [],
+        resuming: null,
+      });
+    });
+
+    it('keeps a step that is done when the hook has it after one that waits or failed', () => {
+      const turned = hookWith('b', 'a');
+      const halfway = working().stepTaken(HOOK, DONE_A, NOW);
+
+      expect(halfway.stepTaken(turned, WAITING_B, NOW).steps).toEqual([
+        DONE_A,
+        WAITING_B,
+      ]);
+      expect(halfway.stepTaken(turned, FAILED_B, NOW).steps).toEqual([
+        DONE_A,
+        FAILED_B,
       ]);
     });
 
@@ -572,21 +609,18 @@ describe('HookFiring', () => {
 
   describe('being purged', () => {
     it('is purged thirty days after it finishes', () => {
-      const done = stored(working().worked(NOW));
+      const finished = {
+        id: HookFiringId.of('firing_1'),
+        version: 1,
+        finishedAt: NOW,
+      };
       const month = later(30 * 24 * 60 * 60_000);
 
-      expect(done.isPastRetention(later(1))).toBe(false);
-      expect(() => done.purge(later(1))).toThrow(
-        InvalidHookFiringTransitionError,
-      );
-      expect(done.purge(month).isDiscarded).toBe(true);
-      expect(HookFiring.retentionCutoff(month)).toEqual(NOW);
-    });
-
-    it('is never purged while it is pending', () => {
       expect(
-        stored(fired()).isPastRetention(later(365 * 24 * 60 * 60_000)),
+        HookFiring.isPastRetention(finished, new Date(month.getTime() - 1)),
       ).toBe(false);
+      expect(HookFiring.isPastRetention(finished, month)).toBe(true);
+      expect(HookFiring.retentionCutoff(month)).toEqual(NOW);
     });
   });
 

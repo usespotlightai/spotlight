@@ -1,5 +1,6 @@
 import { useId } from 'react';
 
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type InviteEmailsFieldProps = {
@@ -23,7 +24,7 @@ export function InviteEmailsField({
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={fieldId} className="font-medium text-foreground text-xs">
-        Email addresses
+        {t('members.inviteEmailsField.label')}
       </label>
 
       <textarea
@@ -32,7 +33,7 @@ export function InviteEmailsField({
         rows={3}
         spellCheck={false}
         autoComplete="off"
-        placeholder="ada@example.com, grace@example.com"
+        placeholder={'ada@example.com, grace@example.com'}
         aria-describedby={hintId}
         aria-invalid={invalid.length > 0 || undefined}
         disabled={disabled}
@@ -51,8 +52,10 @@ export function InviteEmailsField({
         )}
       >
         {invalid.length > 0
-          ? `Not an email address: ${invalid.join(', ')}`
-          : 'Separate addresses with commas or new lines.'}
+          ? t('members.inviteEmailsField.invalidAddresses', {
+              addresses: invalid.join(', '),
+            })
+          : t('members.inviteEmailsField.hint')}
       </p>
     </div>
   );

@@ -329,6 +329,24 @@ describe('ConfigPullRequest', () => {
       ).toBe(pullRequest);
     });
 
+    it.each([
+      { live: liveAt(BASED_ON), standing: 'pending' },
+      { live: liveAt(PROPOSED), standing: 'live' },
+      { live: liveAt(ELSEWHERE, PENDING), standing: 'pending' },
+      { live: liveAt(ELSEWHERE, { kind: 'live' }), standing: 'live' },
+      {
+        live: liveAt(ELSEWHERE, { kind: 'drift', fields: ['prompt'] }),
+        standing: 'stale',
+      },
+      // Spotlight cannot tell which fields it writes.
+      { live: liveAt(ELSEWHERE), standing: 'stale' },
+      // Its station is gone.
+      { live: null, standing: 'stale' },
+    ])('is $standing against the live config $live', ({ live, standing }) => {
+      expect(opened().standingAgainst(live)).toBe(standing);
+      expect(closing().standingAgainst(live)).toBeNull();
+    });
+
     it('is due to close as stale, naming them, once the live config moved on from fields it writes', () => {
       const stale = opened().closeIfStale(
         liveAt(ELSEWHERE, { kind: 'drift', fields: ['prompt', 'tools'] }),

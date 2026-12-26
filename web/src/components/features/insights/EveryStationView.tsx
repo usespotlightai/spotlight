@@ -8,6 +8,7 @@ import { useInsightsAgentConfigs } from '@/hooks/api/useInsightsAgentConfigs';
 import { useInsightsCandidates } from '@/hooks/api/useInsightsCandidates';
 import { useInsightsChanges } from '@/hooks/api/useInsightsChanges';
 import { useInsightsStations } from '@/hooks/api/useInsightsStations';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import { EVERY_AGENT_CONFIG } from '@/lib/insights-changes';
 import { loading } from '@/lib/query';
@@ -34,15 +35,15 @@ export function EveryStationView(shared: EveryStationViewProps) {
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsSection title="Runs">
+      <InsightsSection title={t('insights.everyStationView.runs')}>
         <StationsTab {...shared} />
       </InsightsSection>
 
-      <InsightsSection title="Config changes">
+      <InsightsSection title={t('insights.everyStationView.configChanges')}>
         <ChangesTab {...shared} />
       </InsightsSection>
 
-      <InsightsSection title="Candidates">
+      <InsightsSection title={t('insights.everyStationView.candidates')}>
         <CandidatesTab {...shared} />
       </InsightsSection>
     </div>

@@ -35,7 +35,10 @@ import {
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { RUNNER_AUTHENTICATOR } from '@runners/application/ports/runner-authenticator.port';
-import { RUNNER_CLAIMANTS } from '@runners/application/ports/runner-claimants.port';
+import {
+  RUNNER_CLAIMANTS,
+  type RunnerClaimantsPort,
+} from '@runners/application/ports/runner-claimants.port';
 import { RUNNER_EGRESS } from '@runners/application/ports/runner-egress.port';
 import {
   RUNNER_POOLS,
@@ -425,6 +428,10 @@ import { RunConnectionsWorker } from '@runs/presentation/workers/run-connections
 import { RunLeasesWorker } from '@runs/presentation/workers/run-leases.worker';
 import { WarmSandboxesWorker } from '@runs/presentation/workers/warm-sandboxes.worker';
 import { WorkingCopyArchivesWorker } from '@runs/presentation/workers/working-copy-archives.worker';
+import {
+  BOUND_SECRETS,
+  type BoundSecretsPort,
+} from '@secrets/application/ports/bound-secrets.port';
 import { CALL_SECRET_FETCHES } from '@secrets/application/ports/call-secret-fetches.port';
 import {
   DEFINED_SECRETS,
@@ -469,6 +476,10 @@ import {
   WORK_SIGNALS,
   type WorkSignalsPort,
 } from '@shared-kernel/application/ports/work-signals.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const RUNS_HARNESS_KEYS = Symbol('RUNS_HARNESS_KEYS');
@@ -677,12 +688,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: NetworkCalls,
-    inject: [NETWORK_CALL_REPOSITORY, ID_GENERATOR, CLOCK],
+    inject: [NETWORK_CALL_REPOSITORY, ID_GENERATOR, CLOCK, ENTRIES_APART],
     useFactory: (
       calls: NetworkCallRepository,
       ids: IdGeneratorPort,
       clock: ClockPort,
-    ) => new NetworkCalls(calls, ids, clock),
+      apart: EntriesApartOf,
+    ) => new NetworkCalls(calls, ids, clock, apart),
   },
 
   { provide: NETWORK_CALLS, useExisting: NetworkCalls },
@@ -722,14 +734,33 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ClaimsTaken,
-    inject: [RUN_REPOSITORY, REVIEW_WORK, RUNNERS, CLOCK, LOGGER],
+    inject: [
+      RUN_REPOSITORY,
+      REVIEW_WORK,
+      RUNNERS,
+      CLOCK,
+      LOGGER,
+      RUN_GRANTS,
+      TRANSACTION,
+    ],
     useFactory: (
       runs: RunRepository,
       reviewWork: ReviewWorkPort,
       runners: RunnersPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new ClaimsTaken(runs, reviewWork, runners, clock, logger),
+      grants: RunGrantsPort,
+      transaction: TransactionPort,
+    ) =>
+      new ClaimsTaken(
+        runs,
+        reviewWork,
+        runners,
+        clock,
+        logger,
+        grants,
+        transaction,
+      ),
   },
 
   { provide: ARCHIVE_REFERENCES, useClass: DrizzleArchiveReferences },
@@ -925,8 +956,9 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunLeases,
-    inject: [RUN_REPOSITORY],
-    useFactory: (runs: RunRepository) => new RunLeases(runs),
+    inject: [RUN_REPOSITORY, ENTRIES_APART],
+    useFactory: (runs: RunRepository, apart: EntriesApartOf) =>
+      new RunLeases(runs, apart),
   },
 
   DrizzleRunTraceLinks,
@@ -1006,9 +1038,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HarnessHolds,
-    inject: [HARNESS_HOLD_REPOSITORY, HARNESS_LAUNCH],
-    useFactory: (holds: HarnessHoldRepository, launch: HarnessLaunchPort) =>
-      new HarnessHolds(holds, launch),
+    inject: [HARNESS_HOLD_REPOSITORY, HARNESS_LAUNCH, CLOCK],
+    useFactory: (
+      holds: HarnessHoldRepository,
+      launch: HarnessLaunchPort,
+      clock: ClockPort,
+    ) => new HarnessHolds(holds, launch, clock),
   },
 
   DrizzleStartingPointHoldRepository,
@@ -1060,6 +1095,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     RUN_REPOSITORY,
     RUNNER_CLAIMANTS,
     SANDBOX_ENV_REVEALS,
+    ClaimsTaken,
     CLOCK,
   ]),
 
@@ -1319,6 +1355,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       RUN_WAITS,
       HeldHarnessKeys,
+      ENTRIES_APART,
     ],
     useFactory: (
       runs: RunRepository,
@@ -1333,6 +1370,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       waits: RunWaitsPort,
       harnessKeys: HeldHarnessKeys,
+      apart: EntriesApartOf,
     ) =>
       new ProvisionWork(
         runs,
@@ -1347,6 +1385,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
         logger,
         waits,
         harnessKeys,
+        apart,
       ),
   },
 
@@ -1442,13 +1481,33 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EgressSecretFetches,
-    inject: [RUN_REPOSITORY, RUN_SECRET_FETCHES, RUN_GRANTS, SANDBOX_HOSTS],
+    inject: [
+      RUN_REPOSITORY,
+      RUN_SECRET_FETCHES,
+      RUN_GRANTS,
+      SANDBOX_HOSTS,
+      RUNNER_CLAIMANTS,
+      BOUND_SECRETS,
+      TRANSACTION,
+    ],
     useFactory: (
       runs: RunRepository,
       runSecretFetches: RunSecretFetchesPort,
       grants: RunGrantsPort,
       sandboxHosts: SandboxHostsPort,
-    ) => new EgressSecretFetches(runs, runSecretFetches, grants, sandboxHosts),
+      claimants: RunnerClaimantsPort,
+      boundSecrets: BoundSecretsPort,
+      transaction: TransactionPort,
+    ) =>
+      new EgressSecretFetches(
+        runs,
+        runSecretFetches,
+        grants,
+        sandboxHosts,
+        claimants,
+        boundSecrets,
+        transaction,
+      ),
   },
 
   DrizzleRunConnections,
@@ -1548,6 +1607,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     PREPARE_FAILURES,
     HarnessHolds,
     HeldHarnessKeys,
+    EgressSecretFetches,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

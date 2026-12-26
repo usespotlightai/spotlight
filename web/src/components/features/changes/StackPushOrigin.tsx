@@ -1,4 +1,5 @@
 import { type ChangeStack, shortCommit } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type StackPushOriginProps = {
@@ -12,12 +13,16 @@ export function StackPushOrigin({ stack }: StackPushOriginProps) {
 
   return (
     <span
-      title={`Commit ${shortCommit(stack.push.head)}`}
+      title={t('changes.stackPushOrigin.commit', {
+        head: shortCommit(stack.push.head),
+      })}
       className="hidden shrink-0 text-muted-foreground text-xs @md/pane:inline"
     >
       {nonEmpty(stack.push.pushedBy)
-        ? `Pushed by ${stack.push.pushedBy}`
-        : 'Pushed to the pull request'}
+        ? t('changes.stackPushOrigin.pushedBy', {
+            pushedBy: stack.push.pushedBy,
+          })
+        : t('changes.stackPushOrigin.pushedByUnknown')}
     </span>
   );
 }

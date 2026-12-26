@@ -3,6 +3,7 @@ import { IntegrationFacts } from '@/components/features/integrations/Integration
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import { WarningTooltip } from '@/components/shared/WarningTooltip';
 import { inaccessibleOf } from '@/lib/github';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type GitHubDetailsProps = {
@@ -25,7 +26,7 @@ export function GitHubDetails({
   return (
     <IntegrationFacts>
       <FactRow>
-        <dt className={FACT_LABEL}>App</dt>
+        <dt className={FACT_LABEL}>{t('integrations.gitHubDetails.app')}</dt>
         <dd className={FACT_VALUE}>
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
             <div className="flex min-w-0 flex-1 basis-40 flex-col">
@@ -34,10 +35,12 @@ export function GitHubDetails({
                   installed ? 'text-foreground' : 'text-muted-foreground'
                 }
               >
-                {installed ? 'Installed' : 'Not installed'}
+                {installed
+                  ? t('integrations.gitHubDetails.installed')
+                  : t('integrations.gitHubDetails.notInstalled')}
               </span>
               <span className="text-muted-foreground text-xs leading-5">
-                Agents read code and open pull requests through it.
+                {t('integrations.gitHubDetails.appPurpose')}
               </span>
             </div>
             {nonEmpty(href) && (
@@ -49,16 +52,22 @@ export function GitHubDetails({
 
       {installed && (
         <FactRow>
-          <dt className={FACT_LABEL}>Can access</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.gitHubDetails.canAccess')}
+          </dt>
           <dd className={FACT_VALUE}>
-            {accessible.length > 0 ? accessible.join(', ') : 'No repositories'}
+            {accessible.length > 0
+              ? accessible.join(', ')
+              : t('integrations.gitHubDetails.noRepositories')}
           </dd>
         </FactRow>
       )}
 
       {used.length > 0 && (
         <FactRow>
-          <dt className={FACT_LABEL}>Lines use</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.gitHubDetails.linesUse')}
+          </dt>
           <dd className={FACT_VALUE}>
             <ul className="flex flex-wrap gap-x-3 gap-y-1">
               {used.map((repository) => (
@@ -67,8 +76,11 @@ export function GitHubDetails({
                   {inaccessible.has(repository) && (
                     <WarningTooltip
                       tone="destructive"
-                      label="Not accessible"
-                      tooltip={`The App can’t access ${repository}. Agents can’t work in it. Please grant the App access on GitHub.`}
+                      label={t('integrations.gitHubDetails.notAccessible')}
+                      tooltip={t(
+                        'integrations.gitHubDetails.notAccessibleTooltip',
+                        { repository },
+                      )}
                     />
                   )}
                 </li>

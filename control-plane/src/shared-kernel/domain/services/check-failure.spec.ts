@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 import { describe, expect, it } from 'vitest';
 
@@ -202,6 +206,40 @@ describe('the failure a check output shows', () => {
     });
   });
 
+  it.each([
+    ['a listed test', '   × writes it 12ms', []],
+    [
+      'a count of failures',
+      ' Tests  1 failed | 2 passed',
+      ['Tests 1 failed | 2 passed'],
+    ],
+    [
+      'an error of the compiler',
+      'src/a.ts(1,7): error TS2322: no',
+      ['src/a.ts(1,7): error TS2322: no'],
+    ],
+  ])(
+    'quotes an error of the run once %s shows that it failed',
+    (_what, line, quoted) => {
+      expect(
+        checkFailureOf(['Error: connection refused', line].join('\n')),
+      ).toMatchObject({
+        kind: 'shown',
+        lines: ['Error: connection refused', ...quoted],
+      });
+    },
+  );
+
+  it('quotes a count once, though the runner prints it again indented', () => {
+    const count = '==== 1 failed, 20 passed in 0.31s ====';
+
+    expect(
+      checkFailureOf(
+        ['FAILED tests/test_a.py::test_b', `  ${count}`, count].join('\n'),
+      ),
+    ).toMatchObject({ lines: ['FAILED tests/test_a.py::test_b', count] });
+  });
+
   it('keeps the text of a terminal link, and drops its address and every other escape code', () => {
     const bell = String.fromCharCode(7);
     const link = (text: string, end: string) =>
@@ -234,5 +272,23 @@ describe('the failure a check output shows', () => {
       kind: 'unshown',
       tail: ['8;;https://ci.example.com/1 cut'],
     });
+  });
+
+  it.each([
+    ['× reads it 12ms', 'reads it'],
+    ['  ✗ reads 5 ms  3 ms', 'reads 5 ms'],
+    ['✕ 7ms', '7ms'],
+    ['× waits for 20ms or more', 'waits for 20ms or more'],
+  ])('names the test in %j without how long it took', (line, name) => {
+    expect(checkFailureOf(line)).toMatchObject({ tests: [name] });
+  });
+
+  it.each([
+    ['spaces', `a${' '.repeat(65_000)}b`],
+    ['spaces in the name of a test', `× a${' '.repeat(65_000)}b`],
+    ['arrows before a line separator', `FAIL a${' > b'.repeat(40_000)}\u2028b`],
+    ['counts of failed tests', `== ${'1 failed '.repeat(20_000)}`],
+  ])('reads a long line of %s quickly', (_, line) => {
+    expect(cpuMsOf(() => checkFailureOf(line))).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

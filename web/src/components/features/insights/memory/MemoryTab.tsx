@@ -9,6 +9,7 @@ import { MemorySkeleton } from '@/components/features/insights/memory/MemorySkel
 import { NoMemories } from '@/components/features/insights/memory/NoMemories';
 import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
 import { useInsightsMemory } from '@/hooks/api/useInsightsMemory';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod } from '@/lib/insights';
 import {
   MEMORY_COMPARISON_NOTE,
@@ -32,7 +33,12 @@ export function MemoryTab({ slug, teamId, period }: MemoryTabProps) {
   }
 
   if (failed(memory) || !memory.data) {
-    return <InsightsFailed what="The memory" query={memory} />;
+    return (
+      <InsightsFailed
+        what={t('insights.memoryTab.loadErrorSubject')}
+        query={memory}
+      />
+    );
   }
 
   const read = memory.data;
@@ -43,7 +49,7 @@ export function MemoryTab({ slug, teamId, period }: MemoryTabProps) {
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsTiles label="Memory use">
+      <InsightsTiles label={t('insights.memoryTab.memoryUse')}>
         {memoryTiles(read).map((tile) => (
           <InsightsTile
             key={tile.id}

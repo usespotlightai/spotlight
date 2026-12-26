@@ -1,15 +1,16 @@
 import { MousePointer2 } from 'lucide-react';
 
 import { EmptyState } from '@/components/shared/EmptyState';
+import { t } from '@/lib/i18n';
 
 export function ChatEmpty() {
   return (
     <EmptyState
       icon={MousePointer2}
-      title="No messages yet"
+      title={t('agent.chatEmpty.title')}
       className="flex-1 justify-center self-center py-16 [@media(max-height:520px)]:py-4"
     >
-      Say what you want to plan below. The agent helps shape it into tasks.
+      {t('agent.chatEmpty.description')}
     </EmptyState>
   );
 }

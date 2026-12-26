@@ -19,6 +19,7 @@ import {
   WHOLE_STEP,
 } from '@change-review/domain/value-objects/stack-check.vo';
 import { LayerId } from '@change-review/domain/value-objects/stack-ids';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -40,6 +41,7 @@ import {
   renewedAt,
   reservableAt,
   reservedFor,
+  type Runner,
   type Start,
   STARTS,
   takenBy,
@@ -77,6 +79,13 @@ type Step = (typeof STEPS)[number];
 const CHECKED = {
   redrafting: ['a claims', 'a layer fails'],
   'redrafted once': ['a claims', 'a layer fails', 'redrafted'],
+  'redrafted after more than an hour': [
+    'a claims',
+    'a layer fails',
+    'an hour',
+    '5 seconds',
+    'redrafted',
+  ],
   passed: ['a claims', 'passes'],
   'checked again': ['a claims', 'passes', 'checked again', 'a claims'],
 } as const satisfies Record<string, readonly Step[]>;
@@ -171,7 +180,7 @@ const applied = (check: StackCheck, step: Step, now: Date): StackCheck => {
     case 'checked again':
       return check.rechecking(now);
     case 'deleted':
-      return check.delete(now);
+      return check.delete();
     case '5 seconds':
     case '5 minutes':
     case 'an hour':
@@ -183,6 +192,14 @@ const REFUSALS = ['InvalidStackCheckError', 'StackCheckNotLeasedError'];
 
 const viewed = (check: StackCheck, now: Date) => ({
   status: check.status,
+  shows: check.statusAt(now),
+  ended: check.outcome && {
+    as: check.outcome.status,
+    skippedFor: check.outcome.skip === null ? null : check.outcome.skip.code,
+    at: (check.outcome.checkedAt.getTime() - START) / 1000,
+    foundOfWhole: check.outcome.whole !== null,
+    foundOfLayers: check.outcome.layers.length,
+  },
   whole: check.outcome?.whole?.passed ?? null,
   failedLayers: check.failedLayers().length,
   second: check.recheck,
@@ -241,6 +258,13 @@ const readBack = (check: StackCheck): StackCheck => {
 
 const owed = ({ start, trial, steps }: History) => {
   let status: 'waiting' | 'redrafting' | 'checked' | 'skipped' = 'waiting';
+  let ended: {
+    as: 'checked' | 'skipped';
+    skippedFor: string | null;
+    at: number;
+    foundOfWhole: boolean;
+    foundOfLayers: number;
+  } | null = null;
   let whole: boolean | null = null;
   let failedLayers = 0;
   let second = false;
@@ -256,11 +280,20 @@ const owed = ({ start, trial, steps }: History) => {
       work = { ...work, reserved: null };
     }
   };
-  const skip = () => {
+  // Names whoever had it last, also when that lease ran out before.
+  const skip = (skippedFor: string) => {
+    const by: Runner | null = work.held?.by ?? null;
     drop();
     status = 'skipped';
+    ended = {
+      as: 'skipped',
+      skippedFor,
+      at: now,
+      foundOfWhole: false,
+      foundOfLayers: 0,
+    };
     work = letGo(work);
-    told.push('ended null');
+    told.push(by ? `ended null ${by}` : 'ended null');
   };
 
   for (const step of [...ALL_STARTS[start], ...steps]) {
@@ -284,6 +317,9 @@ const owed = ({ start, trial, steps }: History) => {
         if (taken) {
           if (work.reserved?.by !== by) {
             drop();
+          }
+          if (work.held && work.held.by !== by) {
+            told.push(`lapsed ${work.held.by}`);
           }
           work = takenBy(work, by, now);
         }
@@ -312,7 +348,7 @@ const owed = ({ start, trial, steps }: History) => {
         taken = byA;
 
         if (taken) {
-          skip();
+          skip('checkout-failed');
         }
         break;
       case 'passes':
@@ -322,16 +358,23 @@ const owed = ({ start, trial, steps }: History) => {
 
         if (taken) {
           whole = step !== 'the whole fails';
+          ended = {
+            as: 'checked',
+            skippedFor: null,
+            at: now,
+            foundOfWhole: true,
+            foundOfLayers: whole ? 2 : 0,
+          };
           failedLayers = step === 'a layer fails' ? 1 : 0;
           work = letGo(work);
 
           // The agent redraws the layers once. A trial shows what the agent did by itself.
           if (failedLayers > 0 && !trial && redrafts === 0) {
             status = 'redrafting';
-            told.push('layers failed');
+            told.push('layers failed a');
           } else {
             status = 'checked';
-            told.push(`ended ${whole}`);
+            told.push(`ended ${whole} a`);
           }
         }
         break;
@@ -352,7 +395,7 @@ const owed = ({ start, trial, steps }: History) => {
             drop();
             work = next;
           } else {
-            skip();
+            skip('provision-failed');
           }
         }
         break;
@@ -360,7 +403,7 @@ const owed = ({ start, trial, steps }: History) => {
         taken = waiting && waitedOutAt(work, now);
 
         if (taken) {
-          skip();
+          skip('queue-timeout');
         }
         break;
       case 'redrafted':
@@ -368,6 +411,7 @@ const owed = ({ start, trial, steps }: History) => {
 
         if (taken) {
           status = 'waiting';
+          ended = null;
           whole = null;
           failedLayers = 0;
           redrafts += 1;
@@ -388,6 +432,7 @@ const owed = ({ start, trial, steps }: History) => {
 
         if (taken) {
           status = 'waiting';
+          ended = null;
           whole = null;
           failedLayers = 0;
           second = true;
@@ -397,12 +442,12 @@ const owed = ({ start, trial, steps }: History) => {
         break;
       case 'deleted':
         if (waiting) {
-          const held = holderAt(work, now) !== null;
+          const { held } = work;
           drop();
 
           if (held) {
             work = letGo(work);
-            told.push('let go');
+            told.push(`let go ${held.by}`);
           }
         }
         break;
@@ -416,6 +461,13 @@ const owed = ({ start, trial, steps }: History) => {
     told,
     view: {
       status,
+      shows:
+        status === 'redrafting'
+          ? 'waiting'
+          : waiting && waitedOutAt(work, now)
+            ? 'skipped'
+            : status,
+      ended,
       whole,
       failedLayers,
       second,
@@ -436,24 +488,56 @@ const owed = ({ start, trial, steps }: History) => {
 
 const TOLD: Readonly<Record<string, string>> = {
   LeasedStackCheckDeleted: 'let go',
+  StackCheckLeaseReleased: 'lapsed',
   StackCheckUnclaimed: 'unclaimed',
   StackCheckQueued: 'queued',
   StackCheckRedrafted: 'queued after a redraft',
   StackCheckLayersFailed: 'layers failed',
+  StackCheckReservationDropped: 'reservation dropped',
 };
+
+const toldAs = (event: DomainEvent): string =>
+  event instanceof StackChecked
+    ? `ended ${event.passed}`
+    : (TOLD[event.constructor.name] ?? event.constructor.name);
 
 oracleProperty({
   id: 'change-review-stack-checks',
   law: {
     statement:
-      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Outside a trial, it is redrafted at most once, when only a layer fails. A trial is checked once more, from the start, when asked. It tells that it ended once.',
+      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Past that hour, a runner that cannot be had only drops its reservation. It shows what the check found: of the whole, and of every layer only where the whole passed. Outside a trial, it is redrafted at most once, when only a layer fails, and then has a new hour and new attempts. A trial is checked once more, from the start, when asked. It tells that it ended once, and shows when, and why where it was skipped. It tells which runner it lets go, where one held it: the one that is done, or the one whose lease ran out once the check goes to another runner, ends or is deleted. It shows as skipped as soon as it has waited too long, and as waiting while its layers are redrawn.',
     authority:
-      "stack-check.aggregate.spec.ts; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
+      "stack-check.aggregate.spec.ts: 'records what each layer’s check found', 'judges no layer where the finished change itself fails', 'takes the redrafted layers and waits to be checked afresh', 'starts provisioning afresh once its layers are redrafted', 'waits for a runner once the stack completes, and gives up after a while', 'redrafts at most once', 'names the runner that had it last, and none where nobody did', 'lets go of the runner whose lease ran out once another claims it' and 'only drops the reservation when the pool fails it past the hour'; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
     limits:
-      'Two or three steps from each start, with two layers and runners that fit. What a check may report is in stack-check.aggregate.spec.ts.',
+      'Two or three steps from each start, with two layers and runners that fit. Which reports are refused, and what is kept of the output and time of a step, are in stack-check.aggregate.spec.ts.',
   },
   owns: [
-    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#*',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.claimedFor',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.renewedFor',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.unclaimedBy',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.recordResult',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.checked',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.skip',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.skipped',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.redrafted',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.retainCheckedLayers',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.rechecking',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.expireWait',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.delete',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.reservedFor',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.unreservedFor',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.provisionFailed',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.claimableAt',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.beingCheckedBy',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.provisionableAt',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.waitExpiredAt',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.recheckable',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.hasWholeResult',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.statusAt',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.failedLayers',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.rehydrate',
+    'src/contexts/change-review/domain/value-objects/stack-check.vo.ts#checkStatusAt',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.restarted',
   ],
   histories: [
     ...(['waiting', 'redrafting', 'claimed'] as const).flatMap((start) =>
@@ -466,10 +550,12 @@ oracleProperty({
     ...(
       [
         'reserved',
+        'reserved for more than an hour',
         'on its last attempt',
         'held for an hour',
         'waiting for its fifth runner',
         'redrafted once',
+        'redrafted after more than an hour',
       ] as const
     ).flatMap((start) =>
       sequences(STEPS, 2).map((steps) => ({ start, trial: false, steps })),
@@ -521,11 +607,9 @@ oracleProperty({
         : check
             .pullEvents()
             .map((event) =>
-              event instanceof StackChecked
-                ? `ended ${event.passed}`
-                : 'runner' in event && event.runner instanceof RunnerId
-                  ? `reservation dropped ${event.runner.value.slice(-1)}`
-                  : (TOLD[event.constructor.name] ?? event.constructor.name),
+              'runner' in event && event.runner instanceof RunnerId
+                ? `${toldAs(event)} ${event.runner.value.slice(-1)}`
+                : toldAs(event),
             )
             .sort(),
     );

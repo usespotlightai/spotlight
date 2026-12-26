@@ -3,6 +3,7 @@ import { AttachmentTiles } from '@/components/shared/attachment/AttachmentTiles'
 import { AvatarStack } from '@/components/shared/avatar/AvatarStack';
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import { namesOf } from '@/lib/people-list';
 import type { Person } from '@/lib/person';
 import { cn } from '@/lib/utils';
@@ -27,7 +28,7 @@ export function PersonMessage({
       {body && (
         <div className="self-stretch">
           <MessageCard className={cn(signed && 'pr-10')}>
-            <ExpandableText what="message">
+            <ExpandableText what={t('shared.expandableText.message')}>
               <p className="whitespace-pre-wrap text-foreground text-sm leading-6">
                 {body}
               </p>
@@ -38,7 +39,9 @@ export function PersonMessage({
 
       <AvatarStack
         people={authors}
-        label={`${namesOf(authors)} wrote this`}
+        label={t('inbox.personMessage.writtenBy', {
+          authors: namesOf(authors),
+        })}
         className="absolute -top-2 -right-2"
       />
     </div>

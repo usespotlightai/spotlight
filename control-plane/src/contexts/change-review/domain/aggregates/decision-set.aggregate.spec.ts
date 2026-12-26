@@ -641,6 +641,27 @@ describe('a decision set, closed without a merge', () => {
     expect(merged.decisions).toHaveLength(1);
   });
 
+  it('keeps what was recorded before a merge was heard, however late, when the next pull request of its repository closes', () => {
+    const merged = recording(
+      decided(),
+      SECOND,
+      [proposed({ title: 'Queues uploads', paths: ['api/src/queue.ts'] })],
+      LATER,
+    ).merge(pullOf(API), MERGE);
+    const LAST = new Date(LATER.getTime() + 60_000);
+
+    expect(merged.mergedIn(API)).toHaveLength(2);
+    expect(
+      merged
+        .closedUnmerged(
+          pullOf(API, 8),
+          closing(LAST),
+          knowing([pullOf(API), pullOf(API, 8)], []),
+        )
+        .mergedIn(API),
+    ).toHaveLength(2);
+  });
+
   it('brings back the same decisions, with their disputes, when it reopens', () => {
     const decision = itemOf(decided().decisions);
     const disputed = DecisionSet.rehydrate({

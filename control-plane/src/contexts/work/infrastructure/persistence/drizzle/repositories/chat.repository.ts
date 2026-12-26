@@ -169,7 +169,9 @@ const toChat = (
     harness: HarnessId.of(row.harness),
     model: nonEmpty(row.model) ? HarnessModel.of(row.model) : null,
     effort: nonEmpty(row.effort) ? Effort.of(row.effort) : null,
-    repositories: row.repositories.map((each) => Repository.of(each)),
+    repositories: row.repositories.flatMap(
+      (each) => Repository.parsed(each) ?? [],
+    ),
     targetStation: row.targetStation
       ? TargetStation.rehydrate({
           teamId: TeamId.of(row.teamId),

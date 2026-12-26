@@ -40,6 +40,17 @@ describe('LiveWrites', () => {
     vi.useRealTimers();
   });
 
+  it('does not say that sequences are late once they came', async () => {
+    vi.useFakeTimers();
+    const late = vi.fn();
+
+    await LiveWrites.headerOf([Promise.resolve([])], late);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(late).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('gives nothing when a write published no numbered change', async () => {
     expect(await LiveWrites.headerOf([])).toBeNull();
   });
@@ -51,10 +62,15 @@ describe('LiveWrites', () => {
   it('keeps work started outside a write out of its sequences', () => {
     const published: Promise<readonly SequencedNotice[]>[] = [];
 
-    LiveWrites.within(published, () =>
-      LiveWrites.outside(() => LiveWrites.track(Promise.resolve([]))),
+    const started = LiveWrites.within(published, () =>
+      LiveWrites.outside(() => {
+        LiveWrites.track(Promise.resolve([]));
+
+        return 'started';
+      }),
     );
 
+    expect(started).toBe('started');
     expect(published).toHaveLength(0);
   });
 });

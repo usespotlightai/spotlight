@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { useStartTaskOver } from '@/hooks/api/useStartTaskOver';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 type StartOverDialogProps = {
   teamId: string;
@@ -40,23 +41,23 @@ export function StartOverDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Start over at {station}?</DialogTitle>
+          <DialogTitle>
+            {t('runs.startOverDialog.title', { station })}
+          </DialogTitle>
           <DialogDescription>
-            A new run starts at {station} with the line’s current configuration.
-            It keeps the files, but not the conversation, installed tools or
-            running processes.
+            {t('runs.startOverDialog.description', { station })}
           </DialogDescription>
         </DialogHeader>
 
         {start.isError && (
           <p role="alert" className="text-destructive text-sm">
-            {messageOf(start.error, 'Sorry, Spotlight could not start over.')}
+            {messageOf(start.error, t('runs.startOverDialog.error'))}
           </p>
         )}
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            Keep the run
+            {t('runs.startOverDialog.cancel')}
           </DialogClose>
           <Button
             disabled={start.isPending}
@@ -67,7 +68,9 @@ export function StartOverDialog({
               )
             }
           >
-            {start.isPending ? 'Starting over…' : 'Start over'}
+            {start.isPending
+              ? t('runs.startOverDialog.pending')
+              : t('runs.startOverDialog.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

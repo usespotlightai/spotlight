@@ -16,9 +16,16 @@ export class WarmSandboxKeeping {
 
   async keep(): Promise<void> {
     const now = this.clock.now();
+    const lines = await this.lines.keepingWarmSandboxes();
+    const kept = await this.sandboxes.kept();
     const demand = WarmSandboxDemands.of({
-      lines: await this.lines.keepingWarmSandboxes(),
-      kept: await this.sandboxes.kept(),
+      lines,
+      unread: await this.lines.askingForWarmSandboxes(
+        kept
+          .map((each) => each.lineId)
+          .filter((lineId) => !lines.some((line) => line.id.equals(lineId))),
+      ),
+      kept,
       lostRecently: await this.sandboxes.lostSince(
         WarmSandboxDemands.lostAfter(now),
       ),

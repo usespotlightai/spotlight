@@ -1,5 +1,6 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { DisconnectIntegrationCommand } from '@integrations/application/commands/disconnect-integration.command';
+import { rereadingOnConflict } from '@integrations/application/services/rereading-on-conflict';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
@@ -32,17 +33,19 @@ export class DisconnectIntegrationHandler implements CommandHandlerPort<
         return false;
       }
 
-      const connection = await this.connections.of(
-        TeamId.of(command.teamId),
-        IntegrationKey.of(command.integration),
-        ConnectionOwner.person(viewer),
-      );
-
-      if (connection) {
-        await this.transaction.inTransaction(() =>
-          this.connections.remove(connection),
+      await rereadingOnConflict(async () => {
+        const connection = await this.connections.of(
+          TeamId.of(command.teamId),
+          IntegrationKey.of(command.integration),
+          ConnectionOwner.person(viewer),
         );
-      }
+
+        if (connection) {
+          await this.transaction.inTransaction(() =>
+            this.connections.remove(connection),
+          );
+        }
+      });
 
       return true;
     } catch (error) {

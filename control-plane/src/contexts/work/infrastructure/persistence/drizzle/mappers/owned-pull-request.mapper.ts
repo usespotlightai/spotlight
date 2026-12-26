@@ -11,6 +11,8 @@ export type OwnedPullRequestRow = Pick<
   | 'closeRouted'
   | 'merged'
   | 'stateAt'
+  | 'routedMerged'
+  | 'routedAt'
 >;
 
 export const OWNED_PULL_REQUEST_COLUMNS = {
@@ -21,6 +23,8 @@ export const OWNED_PULL_REQUEST_COLUMNS = {
   closeRouted: taskPullRequest.closeRouted,
   merged: taskPullRequest.merged,
   stateAt: taskPullRequest.stateAt,
+  routedMerged: taskPullRequest.routedMerged,
+  routedAt: taskPullRequest.routedAt,
 };
 
 export const toOwnedPullRequest = (
@@ -33,4 +37,6 @@ export const toOwnedPullRequest = (
     row.closeRouted,
     row.merged,
     row.stateAt ?? row.closedAt,
+    row.routedMerged,
+    row.routedAt,
   );

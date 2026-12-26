@@ -1,5 +1,18 @@
 import { ACTS_AS } from '@integrations/domain/value-objects/acts-as.vo';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class AgreedOfferRequestDto {
+  @ApiProperty({
+    description: 'Each server that gets the token of the connection',
+    type: String,
+    isArray: true,
+    example: ['https://api.linear.app'],
+  })
+  readonly servers: readonly string[] = [];
+
+  @ApiProperty({ example: 'https://api.linear.app/oauth/token' })
+  readonly tokenUrl: string = '';
+}
 
 export class ConnectIntegrationRequestDto {
   @ApiPropertyOptional({
@@ -16,4 +29,11 @@ export class ConnectIntegrationRequestDto {
     example: '/w/acme/inbox/task_1',
   })
   readonly returnTo?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'What the page showed and the person agreed to, as the connection offer has it. The connection is not begun without it, nor when the integration uses other servers now',
+    type: AgreedOfferRequestDto,
+  })
+  readonly agreed?: AgreedOfferRequestDto;
 }

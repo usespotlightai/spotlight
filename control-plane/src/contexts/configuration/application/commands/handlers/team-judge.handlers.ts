@@ -8,6 +8,7 @@ import {
   judgeProblem,
   TeamJudgeMapper,
 } from '@configuration/application/mappers/team-judge.mapper';
+import type { StationReferences } from '@configuration/application/services/station-references.service';
 import type { JudgeProfileOption } from '@configuration/domain/aggregates/team-judge.aggregate';
 import { TeamJudge } from '@configuration/domain/aggregates/team-judge.aggregate';
 import { InvalidTeamJudgeError } from '@configuration/domain/exceptions/invalid-team-judge.error';
@@ -58,6 +59,7 @@ export class CreateTeamJudgeHandler implements CommandHandlerPort<
     private readonly access: WorkspaceAccessPort,
     private readonly teams: TeamDirectoryPort,
     private readonly profiles: HarnessProfileRepository,
+    private readonly stationReferences: StationReferences,
     private readonly harnesses: JudgeHarnessCheck,
     private readonly judges: TeamJudgeRepository,
     private readonly creates: IdempotentCreatesPort,
@@ -107,6 +109,8 @@ export class CreateTeamJudgeHandler implements CommandHandlerPort<
       try {
         return await this.transaction.inTransaction(() =>
           createIdempotently(this.creates, create, async () => {
+            await this.stationReferences.lock(team.id);
+
             const created = TeamJudge.set({
               id: TeamJudgeId.of(this.ids.generate()),
               teamId: team.id,
@@ -145,6 +149,7 @@ export class UpdateTeamJudgeHandler implements CommandHandlerPort<
   constructor(
     private readonly access: WorkspaceAccessPort,
     private readonly profiles: HarnessProfileRepository,
+    private readonly stationReferences: StationReferences,
     private readonly harnesses: JudgeHarnessCheck,
     private readonly judges: TeamJudgeRepository,
     private readonly transaction: TransactionPort,
@@ -180,8 +185,10 @@ export class UpdateTeamJudgeHandler implements CommandHandlerPort<
         return { outcome: 'invalid', problems: parsed.problems };
       }
 
-      await this.transaction.inTransaction(async () =>
-        this.judges.save(
+      await this.transaction.inTransaction(async () => {
+        await this.stationReferences.lock(existing.teamId);
+
+        await this.judges.save(
           existing.update(
             {
               choice: parsed.choice,
@@ -190,8 +197,8 @@ export class UpdateTeamJudgeHandler implements CommandHandlerPort<
             },
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'updated', id: id.value };
     } catch (error) {

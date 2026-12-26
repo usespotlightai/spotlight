@@ -129,10 +129,10 @@ oracleProperty({
       'Requests of up to two publications, two at a time, and once all of them together. Numbers that take longer than a second are in live-writes.spec.ts. The order of the channels is not said.',
   },
   owns: [
-    'src/platform/live/live-writes.ts#LiveWrites.within',
-    'src/platform/live/live-writes.ts#LiveWrites.outside',
-    'src/platform/live/live-writes.ts#LiveWrites.track',
-    'src/platform/live/live-writes.ts#LiveWrites.headerOf',
+    'src/platform/live/live-writes.ts#within',
+    'src/platform/live/live-writes.ts#outside',
+    'src/platform/live/live-writes.ts#track',
+    'src/platform/live/live-writes.ts#headerOf',
   ],
   histories: [
     ...REQUESTS.flatMap((one) => REQUESTS.map((other) => [one, other])),

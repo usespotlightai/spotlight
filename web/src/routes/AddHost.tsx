@@ -8,6 +8,7 @@ import {
 } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { isAdmin } from '@/lib/role';
 import { runnersPath } from '@/lib/runner';
@@ -17,8 +18,10 @@ export function AddHost() {
   const { slug } = useParams();
   const { data: workspace } = useWorkspace(slug);
   const base: BreadcrumbSegment[] = [
-    ...(nonEmpty(slug) ? [{ label: 'Runners', to: runnersPath(slug) }] : []),
-    { label: 'Add a host' },
+    ...(nonEmpty(slug)
+      ? [{ label: t('pages.addHost.runners'), to: runnersPath(slug) }]
+      : []),
+    { label: t('pages.addHost.title') },
   ];
   const { trail } = useTrail(base);
 
@@ -35,8 +38,8 @@ export function AddHost() {
       <PageHeader title={<Breadcrumbs segments={trail} />} />
 
       <SettingsPage
-        title="Add a host"
-        description="Host: a machine that runs agents for this workspace. The host appears here when it connects."
+        title={t('pages.addHost.title')}
+        description={t('pages.addHost.description')}
       >
         {workspace && <AddHostSteps slug={slug} workspaceId={workspace.id} />}
       </SettingsPage>

@@ -23,6 +23,7 @@ import { DrizzleRunnerRepository } from '@runners/infrastructure/persistence/dri
 import { DrizzleSandboxRepository } from '@runners/infrastructure/persistence/drizzle/repositories/sandbox.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
@@ -103,7 +104,8 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
+    entriesApart(() => clock.now()).apart,
   );
   warm = new WarmSandboxes(sandboxes, ids, silent);
   slots = new HostWarmSlots(
@@ -263,6 +265,7 @@ const performed = (
           lineFingerprint: RUNS[each.run].fingerprint,
           hostId: place.host.id.value,
           runId: runIds[each.run],
+          attempt: 1,
         },
         AT,
       );

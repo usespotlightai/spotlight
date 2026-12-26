@@ -2,6 +2,7 @@ import { ReviewerAvatar } from '@/components/features/review/ReviewerAvatar';
 import { Collapsible } from '@/components/shared/Collapsible';
 import { Composer } from '@/components/shared/form/Composer';
 import { useDraftReviewComment } from '@/hooks/api/useDraftReviewComment';
+import { t } from '@/lib/i18n';
 import { linesOf, type ReviewSpot } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
 
@@ -25,9 +26,11 @@ export function NewReviewComment({ spot, open }: NewReviewCommentProps) {
       className="px-3 py-2 font-sans"
     >
       <Composer
-        label={`Comment on ${linesOf(spot)}`}
-        submitLabel="Add to review"
-        placeholder="Leave a comment"
+        label={t('review.newReviewComment.label', {
+          lines: linesOf(spot),
+        })}
+        submitLabel={t('review.newReviewComment.submit')}
+        placeholder={t('review.newReviewComment.placeholder')}
         avatar={<ReviewerAvatar />}
         pending={draft.isPending}
         onCancel={() => reviewing.compose(null)}

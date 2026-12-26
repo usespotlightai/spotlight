@@ -46,9 +46,10 @@ export class ListIntegrationConnectionsHandler implements QueryHandlerPort<
         this.rules.ofPerson(teamId, viewer),
       ]);
       const offered = this.runtime.offered(defined);
+      const integrations = this.runtime.integrations(defined);
       const mine = connected
         .filter((each) => each.personId.equals(viewer))
-        .map(({ integration, linkedAccount, connectedAt }) => {
+        .map(({ integration, linkedAccount, connectedAt, agreed }) => {
           const tools = offered.find((each) =>
             each.integration.key.equals(integration),
           );
@@ -57,6 +58,11 @@ export class ListIntegrationConnectionsHandler implements QueryHandlerPort<
             integration: integration.value,
             linkedAccount,
             connectedAt,
+            newHosts: agreed
+              ? (integrations
+                  .find((each) => each.key.equals(integration))
+                  ?.tokenGoesTo.beyond(agreed) ?? [])
+              : [],
             tools: (tools?.all ?? [])
               .filter((tool) => tools?.takesPersonRuleFor(tool) === true)
               .map((tool) => ({

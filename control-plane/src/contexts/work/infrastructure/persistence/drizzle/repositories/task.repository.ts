@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
@@ -30,7 +31,11 @@ import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-alr
 import { TaskAlreadyAddedError } from '@work/domain/exceptions/task-already-added.error';
 import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
-import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type {
+  TaskPlace,
+  TaskRepository,
+  TaskShare,
+} from '@work/domain/repositories/task.repository';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
@@ -107,6 +112,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   not,
   notExists,
   notInArray,
@@ -210,6 +216,7 @@ const toConnectionAsk = (row: ConnectionAskRow): ConnectionAsk =>
     providedBy: row.integrationName,
     personId: UserId.of(row.personId),
     met: row.met,
+    newHost: row.newHost,
   });
 
 const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
@@ -218,6 +225,7 @@ const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
   integrationName: ask.providedBy,
   personId: ask.personId.value,
   met: ask.met,
+  newHost: ask.newHost,
 });
 
 const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
@@ -603,6 +611,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           closeRouted: each.closeRouted,
           merged: each.merged,
           stateAt: each.stateAt,
+          routedMerged: each.routedMerged,
+          routedAt: each.routedAt,
         })),
       )
       .onConflictDoUpdate({
@@ -612,6 +622,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           closeRouted: sql`excluded.close_routed`,
           merged: sql`excluded.merged`,
           stateAt: sql`excluded.state_at`,
+          routedMerged: sql`excluded.routed_merged`,
+          routedAt: sql`excluded.routed_at`,
         },
       });
   }
@@ -1048,9 +1060,9 @@ export class DrizzleTaskRepository implements TaskRepository {
   async withTurnAnsweredBetween(
     after: Date,
     before: Date,
-  ): Promise<readonly Task[]> {
+  ): Promise<readonly TaskPlace[]> {
     const found = await this.context.db
-      .select()
+      .select({ id: task.id, workspaceId: task.workspaceId })
       .from(task)
       .where(
         and(
@@ -1060,80 +1072,113 @@ export class DrizzleTaskRepository implements TaskRepository {
         ),
       );
 
-    return this.whole(found);
+    return found.map((each) => ({
+      id: TaskId.of(each.id),
+      workspaceId: WorkspaceId.of(each.workspaceId),
+    }));
   }
 
   async waitingOnPullRequestsOpenedBefore(
     before: Date,
-    max: number,
-  ): Promise<readonly Task[]> {
-    const found = await this.context.db
-      .select()
-      .from(task)
-      .where(
-        and(
-          isNull(task.currentRunId),
-          // A task finished at the end of its line still waits on its pull request.
-          notInArray(task.stationId, this.completedStations()),
-          inArray(
-            task.id,
-            this.context.db
-              .select({ id: taskPullRequest.taskId })
-              .from(taskPullRequest)
-              .where(
-                and(
-                  isNull(taskPullRequest.closedAt),
-                  lt(taskPullRequest.openedAt, before),
-                ),
+    share: TaskShare,
+  ): Promise<readonly TaskPlace[]> {
+    return this.shared(
+      share,
+      and(
+        isNull(task.currentRunId),
+        // A task finished at the end of its line still waits on its pull request.
+        notInArray(task.stationId, this.completedStations()),
+        inArray(
+          task.id,
+          this.context.db
+            .select({ id: taskPullRequest.taskId })
+            .from(taskPullRequest)
+            .where(
+              and(
+                isNull(taskPullRequest.closedAt),
+                lt(taskPullRequest.openedAt, before),
               ),
-          ),
+            ),
         ),
-      )
-      // At random, so that past max, each tick checks others.
-      .orderBy(sql`random()`)
-      .limit(max);
-
-    return this.whole(found);
+      ),
+    );
   }
 
   async pushedWithoutPullRequestBetween(
     since: Date,
     before: Date,
-    max: number,
-  ): Promise<readonly Task[]> {
-    const found = await this.context.db
-      .select()
+    share: TaskShare,
+  ): Promise<readonly TaskPlace[]> {
+    return this.shared(
+      share,
+      and(
+        isNull(task.currentRunId),
+        isNull(task.reviewedPullRequest),
+        notInArray(task.stationId, this.completedStations()),
+        inArray(
+          task.id,
+          this.context.db
+            .select({ id: taskPushedHead.taskId })
+            .from(taskPushedHead)
+            .where(
+              and(
+                gte(taskPushedHead.pushedAt, since),
+                lt(taskPushedHead.pushedAt, before),
+                askedAboutNow(taskPushedHead.pushedAt, before),
+              ),
+            ),
+        ),
+        notExists(
+          this.context.db
+            .select({ one: sql`1` })
+            .from(taskPullRequest)
+            .where(eq(taskPullRequest.taskId, task.id)),
+        ),
+      ),
+    );
+  }
+
+  // At random, so that past the most it takes, each tick has others.
+  private async shared(
+    share: TaskShare,
+    which: SQL | undefined,
+  ): Promise<readonly TaskPlace[]> {
+    const placed = this.context.db
+      .select({
+        id: task.id,
+        workspaceId: task.workspaceId,
+        place:
+          sql<number>`row_number() over (partition by ${task.workspaceId} order by random())`.as(
+            'place',
+          ),
+      })
       .from(task)
       .where(
         and(
-          isNull(task.currentRunId),
-          isNull(task.reviewedPullRequest),
-          notInArray(task.stationId, this.completedStations()),
-          inArray(
-            task.id,
-            this.context.db
-              .select({ id: taskPushedHead.taskId })
-              .from(taskPushedHead)
-              .where(
-                and(
-                  gte(taskPushedHead.pushedAt, since),
-                  lt(taskPushedHead.pushedAt, before),
-                  askedAboutNow(taskPushedHead.pushedAt, before),
-                ),
-              ),
+          which,
+          notInList(
+            task.workspaceId,
+            share.exceptWorkspaces.map((each) => each.value),
           ),
-          notExists(
-            this.context.db
-              .select({ one: sql`1` })
-              .from(taskPullRequest)
-              .where(eq(taskPullRequest.taskId, task.id)),
+          notInList(
+            task.id,
+            share.exceptTasks.map((each) => each.value),
           ),
         ),
       )
-      .orderBy(sql`random()`)
-      .limit(max);
+      .as('placed');
 
-    return this.whole(found);
+    const rows = await this.context.db
+      .select({ id: placed.id, workspaceId: placed.workspaceId })
+      .from(placed)
+      .where(lte(placed.place, share.ofEachWorkspace))
+      .orderBy(placed.place, sql`random()`)
+      .limit(share.max);
+
+    return rows.map((row) => ({
+      id: TaskId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
   }
 
   private completedStations() {

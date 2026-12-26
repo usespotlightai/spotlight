@@ -32,6 +32,12 @@ interface MessagePayload {
   readonly pullRequest?: string | null;
 }
 
+/** The texts as their sender wrote them, where they are passed on converted. */
+interface WrittenTexts {
+  readonly message: string | null;
+  readonly description: string | null;
+}
+
 interface CorrelationKeysPayload {
   readonly branch: string | null;
   readonly marks: readonly TaskMark[];
@@ -80,6 +86,8 @@ export interface Happened {
   readonly happening: string;
   readonly summary: string;
   readonly answers: boolean;
+  // Names the happening at each try, since a text can come out converted at one and as it was written at another.
+  readonly written?: WrittenTexts;
   // Whether the message also continues the chat that has one of its marks, when the person who started that chat wrote it.
   readonly continuesChat?: boolean;
   readonly state: HappeningState;
@@ -94,6 +102,8 @@ export interface Happened {
   readonly closedUnmerged?: boolean;
   // Whether a bot closed the pull request. Missing means that it is not known to be one.
   readonly closedByBot?: boolean;
+  // When GitHub closed it. Missing means that it is not known.
+  readonly closedAt?: Date | null;
   // Names what happened apart from the delivery that brought it, such as one close of a pull request, so that work reacts to it once, however many deliveries bring it.
   readonly occurrence?: string | null;
 }

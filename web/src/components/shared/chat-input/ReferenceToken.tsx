@@ -1,5 +1,6 @@
 import { ReferenceIcon } from '@/components/shared/chat-input/ReferenceIcon';
 import { type Reference, useReferenceState } from '@/lib/chat-input';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function ReferenceToken({ reference }: { reference: Reference }) {
@@ -25,9 +26,15 @@ export function ReferenceToken({ reference }: { reference: Reference }) {
       >
         {reference.name}
       </span>
-      {uploading && <span className="sr-only">(uploading)</span>}
+      {uploading && (
+        <span className="sr-only">{t('shared.referenceToken.uploading')}</span>
+      )}
       {state?.state === 'failed' && (
-        <span className="sr-only">(upload failed: {state.problem})</span>
+        <span className="sr-only">
+          {t('shared.referenceToken.uploadError', {
+            problem: state.problem,
+          })}
+        </span>
       )}
     </span>
   );

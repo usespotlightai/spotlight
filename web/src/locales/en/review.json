@@ -1,0 +1,50 @@
+{
+  "newReviewComment": {
+    "label": "Comment on {{lines}}",
+    "submit": "Add to review",
+    "placeholder": "Leave a comment"
+  },
+  "replyBox": {
+    "placeholder": "Reply…",
+    "submit": "Reply"
+  },
+  "reviewCommentItem": {
+    "edit": "Edit",
+    "delete": "Delete",
+    "editLabel": "Edit the comment",
+    "save": "Save",
+    "placeholder": "Leave a comment",
+    "createdEdited": "{{createdAt}} · edited"
+  },
+  "reviewCommentState": {
+    "state": {
+      "draft": "Draft",
+      "sending": "Sending to GitHub",
+      "posted": "On GitHub",
+      "failed": "Not posted to GitHub"
+    },
+    "waitingForPullRequest": "Posts when the pull request opens",
+    "noRepository": "Names no repository",
+    "noRepositoryHint": "The task has more than one pull request. The comment names no repository."
+  },
+  "reviewThreadCard": {
+    "lines": "On {{lines}}",
+    "label": "Comments on {{lines}}",
+    "replyLabel": "Reply"
+  },
+  "submitReviewButton": {
+    "title": "Finish your review",
+    "verdict": "Verdict",
+    "submit": "Submit review",
+    "destination": {
+      "ambiguous": "The task has more than one pull request. The review names no repository.",
+      "routed_one": "Spotlight posts {{count}} comment to the pull request.",
+      "routed_other": "Spotlight posts {{count}} comments to the pull request.",
+      "waiting_one": "When the task opens its pull request, Spotlight posts {{count}} comment.",
+      "waiting_other": "When the task opens its pull request, Spotlight posts {{count}} comments."
+    },
+    "summaryLabel": "Review summary",
+    "summaryPlaceholder": "Leave a summary (optional)",
+    "open": "Finish <review>review</review>"
+  }
+}

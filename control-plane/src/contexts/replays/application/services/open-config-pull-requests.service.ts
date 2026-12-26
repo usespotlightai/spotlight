@@ -56,6 +56,7 @@ import {
 import {
   heldOutPendingFor,
   changesAmong,
+  costsPerRunOf,
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
@@ -73,6 +74,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -103,9 +105,6 @@ type Opened =
       readonly reason: ConfigPullRequestReason;
       readonly gone: boolean;
     };
-
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const goneAs = (
   code: ConfigPullRequestReason['code'],
@@ -201,7 +200,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           { err: error, pullRequestId: pullRequest.id.value },
           'Opening a config pull request failed; Spotlight retries it later',
         );
-        await this.saved(pullRequest.tried(because(error), this.clock.now()));
+        await this.saved(
+          pullRequest.tried(textOfError(error), this.clock.now()),
+        );
         return;
       }
 
@@ -261,7 +262,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!named || !path) {
+    if (!named || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -457,7 +458,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!repository || !path) {
+    if (!repository || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -571,7 +572,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       ),
     ]);
 
-    if (!repository || !path) {
+    if (!repository || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -678,7 +679,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!repository || !path) {
+    if (!repository || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -837,6 +838,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidate.id),
     );
+    const costs = costsPerRunOf(scores, candidate.id);
     const replayOf = (id: ReplayId | null | undefined): Replay | null =>
       (id && replays.find((each) => each.id.equals(id))) || null;
     const regressions = picked?.regressions ?? NO_REGRESSIONS;
@@ -867,14 +869,14 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         searchInterval: picked?.searchInterval ?? null,
         heldOutScore: picked?.heldOutScore ?? null,
         heldOutInterval: picked?.heldOutInterval ?? null,
-        costPerRun: picked?.costPerRun ?? null,
+        costPerRun: costs.candidate,
       },
       seed: {
         searchScore: scores.seed.searchScore,
         searchInterval: scores.seed.searchInterval,
         heldOutScore: scores.seed.heldOutScore,
         heldOutInterval: scores.seed.heldOutInterval,
-        costPerRun: scores.seed.costPerRun,
+        costPerRun: costs.live,
       },
       gains: {
         searched: picked?.searchedGain ?? null,

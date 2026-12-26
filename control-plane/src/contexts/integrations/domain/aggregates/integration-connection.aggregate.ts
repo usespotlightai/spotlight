@@ -9,6 +9,7 @@ import type { OAuthTokens } from '@integrations/domain/value-objects/oauth-token
 import type { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { RefreshClaim } from '@integrations/domain/value-objects/refresh-claim.vo';
 import type { RefreshToken } from '@integrations/domain/value-objects/refresh-token.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -31,12 +32,18 @@ interface State {
   readonly linkedAccount: string | null;
   readonly refreshFailedAt: Date | null;
   readonly refreshClaim: RefreshClaim | null;
+  // Null until Spotlight has decided it, for a connection from before it was stored. It allows nothing.
+  readonly agreed: TokenDestinations | null;
   readonly connectedAt: Date;
   readonly version: number;
 }
 
 export class IntegrationConnection extends EventRecorder {
-  private constructor(private readonly state: State) {
+  private constructor(
+    private readonly state: State,
+    // When the stored connection was made, whatever was changed since it was read.
+    private readonly storedSince: Date | null = null,
+  ) {
     super();
   }
 
@@ -47,6 +54,7 @@ export class IntegrationConnection extends EventRecorder {
     owner: ConnectionOwner;
     client: OAuth2ClientId;
     tokens: OAuthTokens;
+    agreed: TokenDestinations;
     at: Date;
   }): IntegrationConnection {
     const connection = new IntegrationConnection({
@@ -62,6 +70,7 @@ export class IntegrationConnection extends EventRecorder {
       linkedAccount: input.tokens.linkedAccount,
       refreshFailedAt: null,
       refreshClaim: null,
+      agreed: input.agreed,
       connectedAt: input.at,
       version: 0,
     });
@@ -93,7 +102,7 @@ export class IntegrationConnection extends EventRecorder {
       );
     }
 
-    return new IntegrationConnection(input);
+    return new IntegrationConnection(input, input.connectedAt);
   }
 
   static refreshHorizon(now: Date): Date {
@@ -152,8 +161,17 @@ export class IntegrationConnection extends EventRecorder {
     return this.state.refreshClaim;
   }
 
+  get agreed(): TokenDestinations | null {
+    return this.state.agreed;
+  }
+
   get connectedAt(): Date {
     return this.state.connectedAt;
+  }
+
+  // Tells it from another one that was made in its place, as each counts its versions from the start.
+  get connectedAtAsRead(): Date {
+    return this.storedSince ?? this.state.connectedAt;
   }
 
   get usable(): boolean {
@@ -188,6 +206,10 @@ export class IntegrationConnection extends EventRecorder {
     );
   }
 
+  isOverAt(at: Date): boolean {
+    return this.state.expiresAt !== null && this.state.expiresAt <= at;
+  }
+
   isClaimedAt(now: Date): boolean {
     return this.state.refreshClaim?.isActiveAt(now) ?? false;
   }
@@ -207,6 +229,7 @@ export class IntegrationConnection extends EventRecorder {
   reconnectedWith(
     tokens: OAuthTokens,
     client: OAuth2ClientId,
+    agreed: TokenDestinations,
     at: Date,
   ): IntegrationConnection {
     const reconnected = this.with({
@@ -218,6 +241,7 @@ export class IntegrationConnection extends EventRecorder {
       linkedAccount: tokens.linkedAccount,
       refreshFailedAt: null,
       refreshClaim: null,
+      agreed,
       connectedAt: at,
     });
 
@@ -243,14 +267,33 @@ export class IntegrationConnection extends EventRecorder {
     });
   }
 
-  refreshReleased(): IntegrationConnection {
-    return this.state.refreshClaim === null
-      ? this
-      : this.with({ refreshClaim: null });
+  // Whoever took longer than its lease has lost it, and gives back nothing of the one that refreshes now.
+  refreshReleasedBy(claimed: IntegrationConnection): IntegrationConnection {
+    return this.isHeldBy(claimed) ? this.with({ refreshClaim: null }) : this;
   }
 
-  refreshedWith(tokens: OAuthTokens): IntegrationConnection {
+  // The host that stops a call to this server, as the owner did not agree to it. A token that is over also needs the address that refreshes it.
+  hostNotAgreed(
+    named: TokenDestinations,
+    server: string | null,
+    at: Date,
+  ): string | null {
+    const agreed = this.state.agreed ?? TokenDestinations.nowhere();
+    const refused = server === null ? null : agreed.hostRefusedAt(server);
+
+    if (refused !== null) {
+      return refused;
+    }
+
+    return this.isOverAt(at) && named.tokenUrl !== null
+      ? agreed.hostRefusedForRefresh(named.tokenUrl)
+      : null;
+  }
+
+  refreshedWith(tokens: OAuthTokens, tokenUrl: string): IntegrationConnection {
     return this.with({
+      // The first refresh at a server that is discovered settles the address.
+      agreed: this.state.agreed?.refreshingAt(tokenUrl) ?? null,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken ?? this.state.refreshToken,
       expiresAt: tokens.expiresAt,
@@ -261,12 +304,23 @@ export class IntegrationConnection extends EventRecorder {
     });
   }
 
-  refreshFailed(at: Date): IntegrationConnection {
-    if (this.state.refreshFailedAt !== null) {
-      return this.refreshReleased();
+  // A refusal of the service counts for the one that holds the refresh. That of an earlier one counts only if nobody else refreshes now, and nobody did since.
+  refreshFailedFor(
+    claimed: IntegrationConnection,
+    at: Date,
+  ): IntegrationConnection {
+    const counts =
+      this.isHeldBy(claimed) ||
+      (this.hasToken(claimed.accessToken) && !this.isClaimedAt(at));
+
+    if (!counts) {
+      return this;
     }
 
-    return this.with({ refreshFailedAt: at, refreshClaim: null });
+    return this.with({
+      refreshFailedAt: this.state.refreshFailedAt ?? at,
+      refreshClaim: null,
+    });
   }
 
   equals(other: IntegrationConnection): boolean {
@@ -274,6 +328,17 @@ export class IntegrationConnection extends EventRecorder {
       this.teamId.equals(other.teamId) &&
       this.integration.equals(other.integration) &&
       this.owner.equals(other.owner)
+    );
+  }
+
+  // A claim is known by its time, so one of the same moment is told apart by the token it is for.
+  private isHeldBy(claimed: IntegrationConnection): boolean {
+    const { refreshClaim } = this.state;
+
+    return (
+      refreshClaim !== null &&
+      claimed.refreshClaim?.equals(refreshClaim) === true &&
+      this.hasToken(claimed.accessToken)
     );
   }
 
@@ -288,7 +353,10 @@ export class IntegrationConnection extends EventRecorder {
   }
 
   private with(changes: Partial<State>): IntegrationConnection {
-    const next = new IntegrationConnection({ ...this.state, ...changes });
+    const next = new IntegrationConnection(
+      { ...this.state, ...changes },
+      this.storedSince,
+    );
 
     next.inheritEvents(this);
 

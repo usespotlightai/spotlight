@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 
 import type { StackLayer } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type StackNavToggleProps = {
@@ -32,7 +33,7 @@ export function StackNavToggle({
         {layer.title}
       </span>
       <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-        {at} of {count}
+        {t('changes.stackNavToggle.position', { at, total: count })}
       </span>
       <ChevronDown
         aria-hidden

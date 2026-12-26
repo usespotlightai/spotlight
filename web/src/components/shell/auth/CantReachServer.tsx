@@ -1,6 +1,7 @@
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
 import { AuthTitle } from '@/components/shell/auth/AuthTitle';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 
 type CantReachServerProps = {
   onRetry: () => void;
@@ -10,13 +11,12 @@ export function CantReachServer({ onRetry }: CantReachServerProps) {
   return (
     <AuthScreen className="w-full max-w-sm">
       <div role="alert" className="flex flex-col items-center gap-4">
-        <AuthTitle title="Spotlight can’t reach its server">
-          Retrying automatically. You won’t need to sign in again once it’s
-          back.
+        <AuthTitle title={t('shell.cantReachServer.title')}>
+          {t('shell.cantReachServer.description')}
         </AuthTitle>
 
         <Button type="button" variant="outline" onClick={onRetry}>
-          Try now
+          {t('shell.cantReachServer.retry')}
         </Button>
       </div>
     </AuthScreen>

@@ -4,8 +4,10 @@ import {
   type StackedRow,
   StackedRows,
 } from '@/components/features/insights/StackedRows';
+import { Translated } from '@/components/shared/Translated';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatShare } from '@/lib/insights';
 import {
   DEPTH_OVER_TIME_NOTE,
@@ -26,15 +28,21 @@ const rowOf = (week: DepthWeek): StackedRow => ({
   })),
   length: week.merged > 0 ? 1 : 0,
   figure: (
-    <>
-      <span className="text-foreground">{week.merged}</span>{' '}
-      <span className="text-muted-foreground">merged</span>
-    </>
+    <Translated
+      message="insights.reviewDepthOverTime.mergedCount"
+      parts={{
+        number: <span className="text-foreground" />,
+        unit: <span className="text-muted-foreground" />,
+      }}
+      values={{ merged: week.merged }}
+    />
   ),
   tooltip: {
-    title: `Week of ${formatDay(week.week)}`,
+    title: t('insights.reviewDepthOverTime.week', {
+      week: formatDay(week.week),
+    }),
     rows: [
-      ['Merged', `${week.merged}`],
+      [t('insights.reviewDepthOverTime.merged'), `${week.merged}`],
       ...ROUNDS.map((rounds): [string, string] => [
         formatRounds(rounds),
         formatShare(week[rounds]),
@@ -53,7 +61,7 @@ export function ReviewDepthOverTime({
   return (
     <InsightsCard
       flat
-      title="Review depth by week"
+      title={t('insights.reviewDepthOverTime.title')}
       description={DEPTH_OVER_TIME_NOTE}
       actions={
         <span className="text-muted-foreground text-xs">
@@ -62,7 +70,7 @@ export function ReviewDepthOverTime({
       }
     >
       <figure
-        aria-label="Review depth week by week"
+        aria-label={t('insights.reviewDepthOverTime.figureLabel')}
         className="flex flex-col gap-2"
       >
         <figcaption>
@@ -70,7 +78,9 @@ export function ReviewDepthOverTime({
             {totals.map((total) => (
               <WithTooltip
                 key={total.rounds}
-                tooltip={`${total.merged} merged in the period`}
+                tooltip={t('insights.reviewDepthOverTime.mergedInPeriod', {
+                  merged: total.merged,
+                })}
               >
                 <div className="flex cursor-default items-center gap-1.5">
                   <span
@@ -90,7 +100,7 @@ export function ReviewDepthOverTime({
           </dl>
         </figcaption>
         <StackedRows
-          label="Merged pull requests by review rounds"
+          label={t('insights.reviewDepthOverTime.chartLabel')}
           rows={weeks.map(rowOf)}
         />
       </figure>

@@ -18,6 +18,7 @@ import { useBoardTasks } from '@/hooks/useBoardTasks';
 import { useBoardView } from '@/hooks/useBoardView';
 import { useCreateTaskKey } from '@/hooks/useCreateTaskKey';
 import { BOARD_VIEWS, type BoardView } from '@/lib/board';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, type Loadable, loading } from '@/lib/query';
 import { teamPath } from '@/lib/team';
@@ -56,7 +57,7 @@ export function LineBoard() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what="The line"
+          what={t('pages.lineBoard.lineLoadErrorSubject')}
           retrying={lines.isFetching}
           onRetry={() => void lines.refetch()}
         />
@@ -68,7 +69,7 @@ export function LineBoard() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what="The tasks"
+          what={t('pages.lineBoard.tasksLoadErrorSubject')}
           retrying={tasks.isFetching}
           onRetry={() => void tasks.refetch()}
         />
@@ -78,8 +79,11 @@ export function LineBoard() {
 
   if (!loading(lines) && !line) {
     return (
-      <NotFound title="Line not found" to={teamPath(slug, teamId)}>
-        This team has no line at that address.
+      <NotFound
+        title={t('pages.lineBoard.notFoundTitle')}
+        to={teamPath(slug, teamId)}
+      >
+        {t('pages.lineBoard.notFoundDescription')}
       </NotFound>
     );
   }

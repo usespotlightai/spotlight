@@ -2,6 +2,7 @@ import { type SubmitEvent, useId, useState } from 'react';
 
 import { FieldInput } from '@/components/shared/form/FieldInput';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { LONGEST_SLUG, sanitizeSlug, slugify } from '@/lib/slug';
 
@@ -35,7 +36,7 @@ export function CreatePoolForm({
   return (
     <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-1.5">
       <label htmlFor={nameId} className="font-medium text-foreground text-xs">
-        Pool name
+        {t('runners.createPoolForm.nameLabel')}
       </label>
 
       <div className="flex gap-2">
@@ -57,7 +58,7 @@ export function CreatePoolForm({
         />
 
         <Button type="submit" disabled={creating}>
-          Create pool
+          {t('runners.createPoolForm.create')}
         </Button>
       </div>
 
@@ -68,7 +69,7 @@ export function CreatePoolForm({
       )}
 
       <p id={hintId} className="text-muted-foreground text-xs">
-        Leave it empty to use {suggestedName}.
+        {t('runners.createPoolForm.nameHint', { suggestedName })}
       </p>
     </form>
   );

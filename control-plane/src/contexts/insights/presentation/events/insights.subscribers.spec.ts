@@ -248,6 +248,7 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
       {
         facts: new StationFactsInMemory(records, { pullRequests }),
         alertStates,
+        locks: { hold: async () => {} },
       },
       new FactRecorder(deletions),
       inTransaction,

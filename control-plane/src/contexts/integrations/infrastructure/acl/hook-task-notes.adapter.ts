@@ -17,7 +17,7 @@ const failureOf = (error: unknown): HookFailure => {
     );
   }
 
-  return error.kind === 'conflict'
+  return error.kind === 'conflict' || error.kind === 'unavailable'
     ? HookFailure.unavailable(error.message)
     : HookFailure.errored(error.message);
 };

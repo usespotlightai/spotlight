@@ -25,6 +25,12 @@ export interface AttachmentStorePort {
     file: Attachment,
   ): Promise<UploadGrant>;
 
+  uploadedByAnother(
+    workspaceId: WorkspaceId,
+    id: AttachmentId,
+    uploader: UserId,
+  ): Promise<boolean>;
+
   received(
     workspaceId: WorkspaceId,
     ids: readonly AttachmentId[],

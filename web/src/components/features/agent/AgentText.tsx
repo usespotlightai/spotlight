@@ -1,5 +1,6 @@
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { useRevealedText } from '@/hooks/useRevealedText';
+import { t } from '@/lib/i18n';
 
 export function AgentText({ text }: { text: string }) {
   const shown = useRevealedText(text);
@@ -8,8 +9,8 @@ export function AgentText({ text }: { text: string }) {
     <MarkdownEditor
       readOnly
       initialValue={shown}
-      placeholder=""
-      ariaLabel="Agent message"
+      placeholder={''}
+      ariaLabel={t('agent.agentText.label')}
       className="border-none bg-transparent p-0"
     />
   );

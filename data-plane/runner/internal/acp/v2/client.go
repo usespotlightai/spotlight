@@ -295,7 +295,9 @@ func (c *Client) stateChanged(update state) {
 	busy := update.State == "running" || update.State == "requires_action"
 	change := acp.WorkChange{Reported: true, Busy: &busy}
 
-	var events []protocol.Event
+	c.translating.Lock()
+	events := c.translator.spentOn(update.models())
+	c.translating.Unlock()
 
 	if update.Background != nil {
 		c.translating.Lock()

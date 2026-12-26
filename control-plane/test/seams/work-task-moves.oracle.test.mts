@@ -42,7 +42,7 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.placeAt',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.reactTo',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.assertRevision',
-    'src/contexts/work/domain/services/reaction-for.ts#ReactionFor.happened',
+    'src/contexts/work/domain/services/reaction-for.ts#happened',
     'src/contexts/work/application/services/run-routing.service.ts#RunRouting.routed',
   ],
   ...judgedBy({

@@ -2,19 +2,18 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { SECTION_LINK } from '@/components/shared/section-link';
+import { Translated } from '@/components/shared/Translated';
 import { Button } from '@/components/ui/button';
 import { useProposeJudgeDraft } from '@/hooks/api/useCalibration';
 import type { DraftRunResponseDto, JudgeDraftResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import {
-  ACCEPTED_FAILED,
   DRAFT_NOT_REPLAYED,
   DRAFT_OPENING,
-  DRAFT_PATTERN,
   DRAFT_PROPOSE,
   type DraftPullRequestNote,
   draftPullRequestNote,
-  SENT_BACK_PASSED,
   shownRuns,
 } from '@/lib/judge-draft';
 import { patternPath } from '@/lib/maintenance';
@@ -22,17 +21,16 @@ import { runPath } from '@/lib/run';
 
 type Place = { slug: string; teamId: string };
 
+const LINES = 'text-muted-foreground break-words';
+
 function RunLinks({
-  label,
   runs,
   slug,
   teamId,
-}: Place & { label: string; runs: readonly DraftRunResponseDto[] }) {
+}: Place & { runs: readonly DraftRunResponseDto[] }) {
   const { shown, more } = shownRuns(runs);
-
-  return shown.length === 0 ? null : (
-    <span className="text-muted-foreground break-words">
-      {label}{' '}
+  const links = (
+    <>
       {shown.map((run, at) => (
         <span key={run.runId}>
           {at > 0 && ', '}
@@ -44,8 +42,17 @@ function RunLinks({
           </Link>
         </span>
       ))}
-      {more > 0 && ` and ${more} more`}
-    </span>
+    </>
+  );
+
+  return more > 0 ? (
+    <Translated
+      message="stations.judgeDraft.runsAndMore"
+      parts={{ runs: links }}
+      values={{ count: more }}
+    />
+  ) : (
+    links
   );
 }
 
@@ -55,33 +62,49 @@ export function JudgeDraftLinks({
   slug,
   teamId,
 }: Place & { draft: JudgeDraftResponseDto }) {
+  const sentBack = draft.sentBack?.runs ?? [];
+  const accepted = draft.accepted?.runs ?? [];
   const pattern = draft.sentBack?.pattern ?? null;
 
   return (
     <>
-      <RunLinks
-        label={SENT_BACK_PASSED}
-        runs={draft.sentBack?.runs ?? []}
-        slug={slug}
-        teamId={teamId}
-      />
-      {pattern !== null && (
-        <span className="text-muted-foreground break-words">
-          {DRAFT_PATTERN}{' '}
-          <Link
-            to={patternPath(slug, teamId, pattern.id)}
-            className="text-foreground hover:underline"
-          >
-            {pattern.summary}
-          </Link>
+      {sentBack.length > 0 && (
+        <span className={LINES}>
+          <Translated
+            message="stations.judgeDraft.sentBackJudgePassed"
+            parts={{
+              runs: <RunLinks runs={sentBack} slug={slug} teamId={teamId} />,
+            }}
+          />
         </span>
       )}
-      <RunLinks
-        label={ACCEPTED_FAILED}
-        runs={draft.accepted?.runs ?? []}
-        slug={slug}
-        teamId={teamId}
-      />
+      {pattern !== null && (
+        <span className={LINES}>
+          <Translated
+            message="stations.judgeDraft.pattern"
+            parts={{
+              pattern: (
+                <Link
+                  to={patternPath(slug, teamId, pattern.id)}
+                  className="text-foreground hover:underline"
+                >
+                  {pattern.summary}
+                </Link>
+              ),
+            }}
+          />
+        </span>
+      )}
+      {accepted.length > 0 && (
+        <span className={LINES}>
+          <Translated
+            message="stations.judgeDraft.acceptedJudgeFailed"
+            parts={{
+              runs: <RunLinks runs={accepted} slug={slug} teamId={teamId} />,
+            }}
+          />
+        </span>
+      )}
     </>
   );
 }
@@ -132,7 +155,7 @@ export function ProposeJudgeDraft({
         disabled={proposing.isPending || proposing.isSuccess}
         onClick={() => proposing.mutate({ teamId, stationId })}
       >
-        {proposing.isPending ? 'Proposing…' : DRAFT_PROPOSE}
+        {proposing.isPending ? t('stations.judgeDraft.pending') : DRAFT_PROPOSE}
       </Button>
       <span className="text-muted-foreground text-xs">
         {DRAFT_NOT_REPLAYED}
@@ -148,7 +171,7 @@ export function ProposeJudgeDraft({
           role="alert"
           className="max-w-xs text-right text-destructive text-xs"
         >
-          {messageOf(proposing.error, 'Could not propose the claims.')}
+          {messageOf(proposing.error, t('stations.judgeDraft.proposeError'))}
         </span>
       )}
     </span>

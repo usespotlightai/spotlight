@@ -35,6 +35,7 @@ const watching = (watchable: boolean, backlog = [entry(1)]) => {
   const stream = new InMemoryRunStream();
 
   return {
+    runs,
     entries,
     stream,
     answerBacklog: () => answer(backlog),
@@ -59,6 +60,15 @@ describe('WatchRunStream', () => {
 
     stream.publish('run_1', [entry(3)]);
     expect(seen).toEqual([1, 2, 3]);
+  });
+
+  it('asks again whether the viewer may still watch the run', async () => {
+    const { service, runs } = watching(true);
+    const watch = await service.open('run_1', 'user_1');
+
+    expect(await watch?.mayStillWatch()).toBe(true);
+    vi.mocked(runs.watchedBy).mockResolvedValue(null);
+    expect(await watch?.mayStillWatch()).toBe(false);
   });
 
   it('opens no watch on a run the viewer may not watch', async () => {

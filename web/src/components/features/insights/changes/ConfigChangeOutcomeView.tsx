@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react';
+
 import { OutcomeVerdict } from '@/components/features/insights/changes/OutcomeVerdict';
 import { ComparisonTable } from '@/components/features/insights/ComparisonTable';
+import { Translated } from '@/components/shared/Translated';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import {
   comparedWithNote,
@@ -10,33 +13,21 @@ import {
   SUPERSEDED_NOTE,
   windowLabel,
 } from '@/lib/config-change-outcomes';
+import { t } from '@/lib/i18n';
 
 type ConfigChangeOutcomeViewProps = {
   outcome: ConfigChangeOutcome | null;
 };
 
-function WindowLine({
-  label,
-  outcome,
-  note,
-}: {
-  label: string;
-  outcome: ConfigChangeOutcome;
-  note?: string;
-}) {
-  const runs = (
-    <span className="text-foreground tabular-nums">{windowLabel(outcome)}</span>
-  );
+const LINE = 'text-muted-foreground text-xs leading-5';
 
+const COUNTED = 'text-foreground tabular-nums';
+
+function SupersededRuns({ children }: { children?: ReactNode }) {
   return (
-    <p className="text-muted-foreground text-xs leading-5">
-      {`${label} `}
-      {note === undefined ? (
-        runs
-      ) : (
-        <WithTooltip tooltip={note}>{runs}</WithTooltip>
-      )}
-    </p>
+    <WithTooltip tooltip={SUPERSEDED_NOTE}>
+      <span className={COUNTED}>{children}</span>
+    </WithTooltip>
   );
 }
 
@@ -46,21 +37,31 @@ export function ConfigChangeOutcomeView({
   if (outcome === null) {
     return (
       <p className="text-muted-foreground text-xs leading-5">
-        No outcome on record for this change.
+        {t('insights.configChangeOutcomeView.empty')}
       </p>
     );
   }
 
   switch (outcome.window) {
     case 'collecting':
-      return <WindowLine label="Collected" outcome={outcome} />;
+      return (
+        <p className={LINE}>
+          <Translated
+            message="insights.configChangeOutcomeView.collectedRuns"
+            parts={{ runs: <span className={COUNTED} /> }}
+            values={{ runs: windowLabel(outcome) }}
+          />
+        </p>
+      );
     case 'superseded':
       return (
-        <WindowLine
-          label="No verdict. A newer change replaced it after"
-          outcome={outcome}
-          note={SUPERSEDED_NOTE}
-        />
+        <p className={LINE}>
+          <Translated
+            message="insights.configChangeOutcomeView.replacedAfter"
+            parts={{ runs: <SupersededRuns /> }}
+            values={{ runs: windowLabel(outcome) }}
+          />
+        </p>
       );
     case 'closed':
       return <ClosedOutcome outcome={outcome} />;
@@ -71,11 +72,11 @@ function ClosedOutcome({ outcome }: { outcome: ConfigChangeOutcome }) {
   return (
     <div className="flex flex-col gap-1">
       <ComparisonTable
-        label="Outcome of the change"
+        label={t('insights.configChangeOutcomeView.label')}
         slot="config-change-outcome"
-        oneLabel="Before"
-        otherLabel="After"
-        lastLabel="Verdict"
+        oneLabel={t('insights.configChangeOutcomeView.before')}
+        otherLabel={t('insights.configChangeOutcomeView.after')}
+        lastLabel={t('insights.configChangeOutcomeView.verdict')}
         rows={outcome.measures.map((measure) => ({
           id: measure.measure,
           label: measureLabel(measure),

@@ -131,6 +131,7 @@ const recording = (
     handoverNote?: string | null;
     note?: PersonNote | null;
     said?: PersonNote | null;
+    saidWhenHeld?: PersonNote | null;
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
@@ -158,7 +159,7 @@ const recording = (
       pushedHead: async () => (over.pushedHead ?? (() => null))(),
       message: async () => over.note ?? null,
       saidWith: async () => over.said ?? null,
-      personNoteAt: async () => null,
+      personNoteAt: async () => over.saidWhenHeld ?? null,
       producingRuns: async () => [...(over.runs ?? [])],
       stopAnswered: async () => over.stopAnswered ?? null,
       agentRunBefore: async () =>
@@ -301,6 +302,7 @@ describe('recording review feedback as corrections', () => {
     expect(added[0]?.revert).toEqual({
       by: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
       reason: 'It hides slow tests instead of fixing them.',
+      fix: PullRequestUrl.of(PULL_REQUEST),
     });
   });
 
@@ -832,6 +834,60 @@ describe('recording a person’s send-back as a correction (DOP-31)', () => {
       ['note:3', 'sent-back'],
     ]);
   });
+
+  it.each(['the message', 'the send-back'])(
+    'keeps a message that only asks to try again out of what corrects the station when it sends the work back, also when Spotlight hears of %s first (R11-P3-18)',
+    async (first) => {
+      const said = {
+        ...REASON,
+        position: 3,
+        text: 'The limit has reset; try again.',
+      };
+      const { service, added, saved } = recording({ note: said, said });
+
+      if (first === 'the message') {
+        await service.noted(TASK, 3, 'message');
+        await service.actedOn(sentBack(3));
+      } else {
+        await service.actedOn(sentBack(3));
+        await service.noted(TASK, 3, 'message');
+      }
+
+      expect(
+        [...added, ...saved]
+          .slice(-1)
+          .map((each) => [each.source, each.outside, each.faultsItsRun]),
+      ).toEqual([['sent-back', 'retry', false]]);
+    },
+  );
+
+  it.each([
+    ['Try again', 'retry', false],
+    ['The limit has reset; try again.', 'retry', false],
+    ['Try again, and add a CHANGELOG line.', null, true],
+  ] as const)(
+    'counts the reason given with a move back or a hold against the run unless it only asks to try again: “%s” (R11-P3-18)',
+    async (text, outside, faults) => {
+      const moved = recording({
+        said: { ...REASON, text, movedTo: IMPLEMENTATION },
+      });
+      const held = recording({ saidWhenHeld: { ...REASON, text } });
+
+      await moved.service.actedOn(sentBack(6));
+      await held.service.held(TASK, PERSON, AT);
+
+      expect(
+        [...moved.added, ...held.added].map((each) => [
+          each.source,
+          each.outside,
+          each.faultsItsRun,
+        ]),
+      ).toEqual([
+        ['sent-back', outside, faults],
+        ['held', outside, faults],
+      ]);
+    },
+  );
 
   it('records nothing for a send-back without a reason', async () => {
     const { service, added } = recording({ said: null });

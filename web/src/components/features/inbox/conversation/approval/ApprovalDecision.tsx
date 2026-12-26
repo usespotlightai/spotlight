@@ -2,6 +2,7 @@ import { ApprovalApproveButton } from '@/components/features/inbox/conversation/
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import type { Approval } from '@/lib/approval';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ApprovalDecisionProps = {
@@ -26,15 +27,19 @@ export function ApprovalDecision({
       <DecisionButton
         disabled={pending || !onDismiss}
         onClick={onDismiss}
-        aria-label={`Dismiss ${approval.name}`}
+        aria-label={t('inbox.approvalDecision.dismissLabel', {
+          name: approval.name,
+        })}
       >
-        Dismiss
+        {t('inbox.approvalDecision.dismiss')}
       </DecisionButton>
       <ApprovalApproveButton
         approval={approval}
         disabled={pending || !onApprove}
         disabledBecause={
-          nonEmpty(onlyFor) ? `Only ${onlyFor} can approve this` : null
+          nonEmpty(onlyFor)
+            ? t('inbox.approvalDecision.approverOnly', { onlyFor })
+            : null
         }
         keyed={keyed}
         onApprove={onApprove}

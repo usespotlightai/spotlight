@@ -4,6 +4,7 @@ import type {
 } from '@maintenance/application/ports/run-trails.port';
 import {
   isCurrentDigest,
+  type RunAttempt,
   type RunDigest,
   runDigestKeyOf,
   type StoredRunDigest,
@@ -22,6 +23,8 @@ import type {
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { OutagesPort } from '@shared-kernel/application/ports/outages.port';
+import { StopsAtOne } from '@shared-kernel/application/services/stops-at-one';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 type Digested = 'digested' | 'unreadable' | 'undigestible' | 'none';
@@ -31,6 +34,8 @@ export interface DigestedPage {
   readonly digested: number;
   readonly unreadable: number;
   readonly undigestible: number;
+  // The attempts passed over: their digest could not be made or saved.
+  readonly failed: readonly RunAttempt[];
   readonly next: string | null;
 }
 
@@ -48,6 +53,8 @@ const endedBy = (
 };
 
 export class DigestRuns {
+  readonly #stops = new StopsAtOne();
+
   constructor(
     private readonly trails: RunTrailsPort,
     private readonly digests: RunDigestRepository,
@@ -55,6 +62,7 @@ export class DigestRuns {
     private readonly logger: LoggerPort,
     private readonly reports: ErrorReportsPort,
     private readonly shape: number,
+    private readonly outages: OutagesPort,
   ) {}
 
   async usageRecorded(runId: RunId, attempt: number): Promise<void> {
@@ -73,10 +81,28 @@ export class DigestRuns {
     }
   }
 
+  // Whether the attempt no longer waits for its digest. A failure of its own is logged; an outage is thrown.
+  async triedAgain({ runId, attempt }: RunAttempt): Promise<boolean> {
+    try {
+      await this.usageRecorded(runId, attempt);
+      return true;
+    } catch (error) {
+      if (this.outages.isOutage(error)) {
+        throw error;
+      }
+
+      this.failedAlone(error, { runId, attempt });
+      return false;
+    }
+  }
+
+  // An attempt that fails is passed over, so that it holds up no other run of any workspace. An outage stops the page, which is read again; one that stopped at the same attempt each time passes over it too.
   async page(input: {
     readonly after: string | null;
     readonly limit: number;
     readonly until?: Date;
+    // Attempts left out, as they wait to be tried again.
+    readonly except?: readonly RunAttempt[];
   }): Promise<DigestedPage> {
     const since = new Date(
       this.clock.now().getTime() - RUN_DIGEST_RETENTION_MS,
@@ -94,14 +120,37 @@ export class DigestRuns {
       undigestible: 0,
       none: 0,
     };
+    const failed: RunAttempt[] = [];
+    const except = new Set(
+      (input.except ?? []).map((each) =>
+        runDigestKeyOf(each.runId, each.attempt),
+      ),
+    );
 
     for (const attempt of page.attempts) {
-      const known = stored.get(runDigestKeyOf(attempt.runId, attempt.attempt));
-      const outcome =
-        known && isCurrentDigest(known, this.shape)
-          ? 'none'
-          : await this.digested(attempt, known);
-      counts[outcome] += 1;
+      const key = runDigestKeyOf(attempt.runId, attempt.attempt);
+
+      if (except.has(key)) {
+        continue;
+      }
+
+      const known = stored.get(key);
+
+      if (known && isCurrentDigest(known, this.shape)) {
+        continue;
+      }
+
+      try {
+        counts[await this.digested(attempt, known)] += 1;
+        this.#stops.passed(key);
+      } catch (error) {
+        if (this.outages.isOutage(error) && !this.#stops.tooOftenAt(key)) {
+          throw error;
+        }
+
+        this.failedAlone(error, attempt);
+        failed.push({ runId: attempt.runId, attempt: attempt.attempt });
+      }
     }
 
     return {
@@ -109,8 +158,17 @@ export class DigestRuns {
       digested: counts.digested,
       unreadable: counts.unreadable,
       undigestible: counts.undigestible,
+      failed,
       next: page.next,
     };
+  }
+
+  private failedAlone(error: unknown, { runId, attempt }: RunAttempt): void {
+    this.logger.error(
+      { err: error, runId: runId.value, attempt },
+      'Spotlight could not keep the digest of this run attempt, and goes on with the others',
+    );
+    this.reports.report(error, { source: 'Run digests', runId: runId.value });
   }
 
   private async digested(

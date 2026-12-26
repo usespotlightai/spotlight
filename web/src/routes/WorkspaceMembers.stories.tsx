@@ -4,11 +4,17 @@ import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { acceptInvite } from '@/lib/api';
 import { MEMBER_SHOWS, membersPath, SHOW_PARAM } from '@/lib/members';
-import { api, noContent, notFound } from '@/mocks/http';
+import { api, noContent, notFound, problem } from '@/mocks/http';
 import { useHandlers } from '@/mocks/overrides';
 import { SLUG } from '@/mocks/world';
 import { membersWorld } from '@/mocks/world/members';
-import { SIGNED_IN } from '@/mocks/world/settings';
+import { TOM } from '@/mocks/world/people';
+import {
+  oidcTrust,
+  settingsWorld,
+  SIGNED_IN,
+  workspaceToken,
+} from '@/mocks/world/settings';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 import type { Interaction } from '@/stories/interaction';
 
@@ -55,20 +61,32 @@ const makeMayaAdmin: Interaction = async (screen, user) => {
   await user.keyboard('{Enter}');
 };
 
+/**
+ * A menu that has faded out gives the focus back. A play is quick enough to end
+ * the dialog's work before that. A person is not.
+ */
+const menuIsGone = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByRole('menu', { hidden: true }),
+    ).not.toBeInTheDocument(),
+  );
+
 const askToSuspend: Interaction = async (screen, user) => {
   await user.click(
     await screen.findByRole('button', { name: 'Actions for Tom Becker' }),
   );
   await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }));
+  await menuIsGone();
 };
 
 const suspend: Interaction = async (screen, user) => {
   await askToSuspend(screen, user);
-  await user.click(
-    within(
-      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
-    ).getByRole('button', { name: 'Suspend' }),
-  );
+  const confirm = within(
+    await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+  ).getByRole('button', { name: 'Suspend' });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await user.click(confirm);
 };
 
 const actOnInvite =
@@ -254,9 +272,17 @@ export const ChangingTheRoleOfSomeoneAboveYouFails: Story = {
     member.focus();
     await userEvent.keyboard('{Enter}');
 
-    await expect(
-      await screen.findByText('You can only set roles for people below you.'),
-    ).toBeVisible();
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Make Priya Nair a member?' }),
+    );
+    const confirm = dialog.getByRole('button', { name: 'Change role' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    await waitFor(() =>
+      expect(dialog.getByRole('alert')).toHaveTextContent(
+        'You can only set roles for people below you.',
+      ),
+    );
     await waitFor(() =>
       expect(
         within(rowOf(canvas.getByText('Priya Nair'))).getByText('Admin'),
@@ -285,6 +311,169 @@ export const ConfirmingASuspension: Story = {
       name: 'Suspend Tom Becker?',
     });
     await waitFor(() => expect(dialog).toBeVisible());
+  },
+};
+
+const giveTomAccess = () => {
+  settingsWorld().tokens.push(
+    workspaceToken('nightly', {
+      description: 'Applies acme/infra every night',
+      scopes: ['configure', 'secrets'],
+      issuedBy: TOM.id,
+    }),
+    workspaceToken('reports', { issuedBy: TOM.id, expiresAt: null }),
+  );
+};
+
+export const ConfirmingASuspensionWithTokens: Story = {
+  play: async ({ userEvent }) => {
+    giveTomAccess();
+    settingsWorld().oidcTrusts.push(
+      oidcTrust('infra-nightly', {
+        createdBy: { id: TOM.id, name: TOM.name },
+      }),
+    );
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await waitFor(() =>
+      expect(dialog.getByText('infra-nightly')).toBeVisible(),
+    );
+  },
+};
+
+export const ATokenThatCannotBeRevoked: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.delete('/v1/resources/tokens/:id', ({ params }) => {
+        if (params.id === 'token_nightly') {
+          return problem(409, 'Token nightly has changed.');
+        }
+
+        const store = settingsWorld();
+        store.tokens = store.tokens.filter((each) => each.id !== params.id);
+        return noContent();
+      }),
+    );
+  },
+  play: async ({ userEvent }) => {
+    giveTomAccess();
+    await askToSuspend(screen, userEvent);
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Suspend and revoke 2 tokens',
+      }),
+    );
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Tom Becker is suspended' }),
+    );
+    const message = dialog.getByRole('alert');
+    await expect(message).toHaveTextContent(
+      'Tom Becker is suspended, but nightly still works. Try again.',
+    );
+    await expect(message).toHaveFocus();
+    await expect(
+      dialog.getByRole('button', { name: 'Revoke 1 token' }),
+    ).toBeEnabled();
+  },
+};
+
+export const WhileSuspending: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.delete('/v1/resources/tokens/:id', async () => {
+        await delay('infinite');
+        return noContent();
+      }),
+    );
+  },
+  play: async ({ userEvent }) => {
+    giveTomAccess();
+    await askToSuspend(screen, userEvent);
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Suspend and revoke 2 tokens',
+      }),
+    );
+    await expect(
+      await screen.findByRole('button', { name: 'Suspending…' }),
+    ).toBeDisabled();
+    await expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  },
+};
+
+const pickRole = async (
+  user: Parameters<Interaction>[1],
+  name: string,
+  role: string,
+) => {
+  await user.click(
+    await screen.findByRole('button', { name: `Actions for ${name}` }),
+  );
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Change role' }),
+  );
+  (await screen.findByRole('menuitemradio', { name: role })).focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+};
+
+export const LoweringYourOwnRole: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await pickRole(userEvent, 'Priya Nair', 'Owner');
+    await waitFor(() =>
+      expect(
+        within(rowOf(canvas.getByText('Priya Nair'))).getByText('Owner'),
+      ).toBeVisible(),
+    );
+    await pickRole(userEvent, 'Sam Rivera', 'Member');
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Make yourself a member?',
+    });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(dialog).toHaveTextContent('only another owner can');
+  },
+};
+
+export const TokensThatCannotBeChecked: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.get('/v1/resources/workspaces/:workspaceId/tokens', () => notFound()),
+    );
+  },
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await waitFor(
+      () =>
+        expect(
+          dialog.getByText('Sorry, the tokens couldn’t be checked.'),
+        ).toBeVisible(),
+      { timeout: 10_000 },
+    );
+    await expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
+  },
+};
+
+export const SuspendingSomebodyWithTokens: Story = {
+  play: async ({ canvas, userEvent }) => {
+    giveTomAccess();
+    await askToSuspend(screen, userEvent);
+    await userEvent.click(
+      await within(
+        await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+      ).findByRole('button', { name: 'Suspend and revoke 2 tokens' }),
+    );
+    await expect(
+      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+    ).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(
+      settingsWorld().tokens.some((each) => each.issuedBy === TOM.id),
+    ).toBe(false);
   },
 };
 

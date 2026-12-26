@@ -11,6 +11,10 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
+import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
 import { S3Readiness } from '@work/infrastructure/storage/s3-readiness';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { Client } from 'pg';
@@ -44,9 +48,17 @@ const terminateConnectionsOf = async (app: INestApplication): Promise<void> => {
       );
       return sleeping.rowCount !== null && sleeping.rowCount > 0;
     });
-    await admin.query(
-      'select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()',
+    const terminated = await admin.query<{ pid: number }>(
+      'select pid, pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()',
     );
+    // Each process ends a moment after its signal. Until then a query can still reach it, also through an idle connection that the pooler keeps and the app does not see.
+    await eventually(async () => {
+      const left = await admin.query(
+        'select 1 from pg_stat_activity where pid = any($1)',
+        [terminated.rows.map(({ pid }) => pid)],
+      );
+      return left.rowCount === 0;
+    });
   } finally {
     await admin.end();
   }
@@ -56,6 +68,12 @@ const outcomeOf = (work: Promise<unknown>): Promise<string> =>
   work.then(
     () => 'committed',
     (error: unknown) => `failed: ${String(error)}`,
+  );
+
+const failureOf = (work: Promise<unknown>): Promise<unknown> =>
+  work.then(
+    () => null,
+    (error: unknown) => error,
   );
 
 describe('a dropped database connection', () => {
@@ -75,6 +93,7 @@ describe('a dropped database connection', () => {
   });
   let idleOutcome: Promise<string>;
   let busyOutcome: Promise<string>;
+  let failures: Promise<unknown[]>;
 
   beforeAll(async () => {
     process.on('uncaughtException', crash);
@@ -108,6 +127,7 @@ describe('a dropped database connection', () => {
     );
     idleOutcome = outcomeOf(idle);
     busyOutcome = outcomeOf(busy);
+    failures = Promise.all([idle, busy].map(failureOf));
     await open;
 
     await terminateConnectionsOf(app);
@@ -145,6 +165,15 @@ describe('a dropped database connection', () => {
     await app.close();
   });
 
+  it('tells such a failure from one of the work itself, also once the rollback failed as well', async () => {
+    const outages = app.get<OutagesPort>(OUTAGES);
+
+    expect((await failures).map((each) => outages.isOutage(each))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   it('fails the transactions that held a connection, and does not end the process', async () => {
     expect(await idleOutcome).toMatch(/^failed/);
     expect(await busyOutcome).toMatch(/^failed/);
@@ -165,6 +194,18 @@ describe('a dropped database connection', () => {
   it('serves the next request on a new connection, and is ready again', async () => {
     expect(await workspaceCreated()).toEqual(expect.any(String));
     await served(app).get('/api/health/ready').expect(200);
+  });
+
+  it('keeps no dropped connection: as many queries at once as the pool holds all succeed', async () => {
+    const { DATABASE_POOL_MAX } = app.get<Env>(ENV);
+
+    await expect(
+      Promise.all(
+        Array.from({ length: DATABASE_POOL_MAX }, () =>
+          db.execute(sql`select pg_sleep(0.05)`),
+        ),
+      ),
+    ).resolves.toHaveLength(DATABASE_POOL_MAX);
   });
 
   it('delivers the events recorded after the drop: the outbox worker resumes', async () => {

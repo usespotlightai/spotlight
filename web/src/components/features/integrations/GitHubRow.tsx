@@ -7,7 +7,8 @@ import GithubLogo from '@/components/shared/icons/GithubLogo';
 import { WarningTooltip } from '@/components/shared/WarningTooltip';
 import { useLines } from '@/hooks/api/useLines';
 import { useRepositories } from '@/hooks/api/useRepositories';
-import { formatRepos, inaccessibleOf, installUrlFor } from '@/lib/github';
+import { inaccessibleOf, installUrlFor } from '@/lib/github';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type GitHubRowProps = {
@@ -57,17 +58,21 @@ export function GitHubRow({
         inaccessible.size > 0 && (
           <WarningTooltip
             tone="destructive"
-            label="Repositories not accessible"
-            tooltip={`The App can’t access ${[...inaccessible].join(', ')}.`}
+            label={t('integrations.gitHubRow.notAccessible')}
+            tooltip={t('integrations.gitHubRow.notAccessibleTooltip', {
+              repositories: [...inaccessible].join(', '),
+            })}
           />
         )
       }
       summary={
         !connected
-          ? 'Not installed on this team’s repositories'
+          ? t('integrations.gitHubRow.notInstalled')
           : repositories.data
-            ? `Can access ${formatRepos(accessible.length)}`
-            : 'Works in this team’s repositories'
+            ? t('integrations.gitHubRow.canAccess', {
+                count: accessible.length,
+              })
+            : t('integrations.gitHubRow.installed')
       }
       need={
         !connected &&

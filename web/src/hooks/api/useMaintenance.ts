@@ -27,6 +27,7 @@ import {
   unlinkPattern,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import type {
   GroupingSpend,
   PatternDetail,
@@ -40,7 +41,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 
 const refused = (error: unknown): Error =>
-  new Error(messageOf(error, 'Sorry, that could not be saved.'));
+  new Error(messageOf(error, t('common.useMaintenance.saveError')));
 
 const maintenanceKeys = {
   all: (teamId: string) => ['maintenance', teamId] as const,

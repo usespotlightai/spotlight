@@ -13,9 +13,10 @@ import {
 } from '@/components/ui/dialog';
 import { useSetSecretValue } from '@/hooks/api/useSetSecretValue';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 import {
   allowsSandbox,
-  setValueLabel,
+  setValueOfLabel,
   type WorkspaceSecret,
 } from '@/lib/secret';
 
@@ -66,14 +67,11 @@ export function SetSecretValueDialog({
     >
       <DialogContent className="flex flex-col sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {shown && `${setValueLabel(shown)} of ${shown.name}`}
-          </DialogTitle>
+          <DialogTitle>{shown && setValueOfLabel(shown)}</DialogTitle>
           <DialogDescription>
-            Spotlight encrypts the value and never shows it again.{' '}
             {shown && allowsSandbox(shown)
-              ? 'Egress sends it to the secret’s hosts, and runs whose harness profile names it in env get it in their sandbox.'
-              : 'Egress sends it only to the secret’s hosts.'}
+              ? t('secrets.setSecretValueDialog.descriptionWithSandbox')
+              : t('secrets.setSecretValueDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -83,7 +81,7 @@ export function SetSecretValueDialog({
               htmlFor={valueId}
               className="font-medium text-foreground text-xs"
             >
-              Value
+              {t('secrets.setSecretValueDialog.valueLabel')}
             </label>
             <FieldInput
               id={valueId}
@@ -101,10 +99,12 @@ export function SetSecretValueDialog({
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              Cancel
+              {t('common.action.cancel')}
             </DialogClose>
             <Button type="submit" disabled={!sendable}>
-              {busy ? 'Saving…' : 'Save value'}
+              {busy
+                ? t('secrets.setSecretValueDialog.pending')
+                : t('secrets.setSecretValueDialog.confirm')}
             </Button>
           </DialogFooter>
         </form>

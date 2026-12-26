@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type ModelEffortSummaryProps = {
@@ -16,7 +17,11 @@ export function ModelEffortSummary({
   const allDefault = !model && !(offersEffort && effort);
 
   if (allDefault) {
-    return <span className="truncate text-muted-foreground">Default</span>;
+    return (
+      <span className="truncate text-muted-foreground">
+        {t('stations.modelEffortSummary.default')}
+      </span>
+    );
   }
 
   return (
@@ -40,7 +45,7 @@ export function ModelEffortSummary({
               effort ? 'text-foreground capitalize' : 'text-muted-foreground',
             )}
           >
-            {effort || 'Default'}
+            {effort || t('stations.modelEffortSummary.default')}
           </span>
         </>
       )}

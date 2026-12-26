@@ -3,6 +3,7 @@ import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const MINUTE = 60_000;
@@ -38,6 +39,8 @@ export const isProbeTrigger = (raw: string): raw is ProbeTrigger =>
 /** The run let through, why, and when it ended without meeting the hold again, if it did. */
 export interface Probe {
   readonly runId: RunId;
+  // The runner that claimed it; null when a server from before it was kept let the run through.
+  readonly runner: RunnerId | null;
   readonly at: Date;
   readonly passedAt: Date | null;
   readonly trigger: ProbeTrigger;
@@ -270,7 +273,7 @@ export class HarnessHold {
   }
 
   /** Lets this run through to see whether the limit reset, or whether a retry works; null when the hold lets none through now. */
-  letThrough(runId: RunId, now: Date): HarnessHold | null {
+  letThrough(runId: RunId, now: Date, by: RunnerId | null): HarnessHold | null {
     if (!this.letsAProbeAt(now)) {
       return null;
     }
@@ -281,14 +284,14 @@ export class HarnessHold {
         : 'expiry';
 
     return this.with({
-      probe: { runId, at: now, passedAt: null, trigger },
+      probe: { runId, runner: by, at: now, passedAt: null, trigger },
       retryRequestedAt: null,
     });
   }
 
   /** A claim of this run: the hold with the run let through as its probe, this hold when it no longer holds, or null while it keeps the run waiting. */
-  admit(runId: RunId, now: Date): HarnessHold | null {
-    const probing = this.letThrough(runId, now);
+  admit(runId: RunId, now: Date, by: RunnerId | null): HarnessHold | null {
+    const probing = this.letThrough(runId, now, by);
 
     if (probing) {
       return probing;
@@ -308,9 +311,14 @@ export class HarnessHold {
       : this;
   }
 
-  /** The run let through was never claimed after all, so the next run may be let through, for the retry it was let through for too. */
-  unprobedBy(runId: RunId): HarnessHold {
-    if (!this.probe || !this.probedBy(runId)) {
+  /** The run let through was never claimed after all, or left that runner, so the next run may be let through, for the retry it was let through for too. Another runner may have claimed it since as the one let through, and that claim keeps the try. Once the others may start, because the run got past the hold or did not report in time, they may whatever becomes of it. */
+  unprobedBy(runId: RunId, by: RunnerId | null, now: Date): HarnessHold {
+    if (
+      !this.probe ||
+      !this.probedBy(runId) ||
+      this.liftedAt(now) ||
+      (by !== null && this.probe.runner?.equals(by) === false)
+    ) {
       return this;
     }
 

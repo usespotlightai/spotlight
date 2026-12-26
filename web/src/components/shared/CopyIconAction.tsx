@@ -1,6 +1,7 @@
 import { CopyIcon } from '@/components/shared/CopyIcon';
 import { IconAction } from '@/components/shared/IconAction';
 import { useCopied } from '@/hooks/useCopied';
+import { t } from '@/lib/i18n';
 
 type CopyIconActionProps = {
   text: string;
@@ -12,8 +13,8 @@ export function CopyIconAction({ text, label }: CopyIconActionProps) {
 
   return (
     <IconAction
-      label={copied ? 'Copied' : label}
-      tip={copied ? 'Copied' : 'Copy'}
+      label={copied ? t('common.action.copied') : label}
+      tip={copied ? t('common.action.copied') : t('shared.copyIconAction.copy')}
       onClick={() => void copy(text)}
     >
       <CopyIcon copied={copied} />

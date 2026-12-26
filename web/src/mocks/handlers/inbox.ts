@@ -11,6 +11,7 @@ import type {
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
+import { attachmentsOf } from '@/mocks/handlers/work';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf, wholeList } from '@/mocks/paging';
 import { taskOfRun, teamOfTask, world } from '@/mocks/world';
@@ -139,7 +140,7 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     stationPosition: item.stationPosition,
     runId: null,
     body: reply.body,
-    attachments: [],
+    attachments: attachmentsOf(reply.attachments),
     at: now(),
     author: SAM,
     coAuthors: [],
@@ -193,7 +194,7 @@ const answeredWithNothingToDecide = (chatId: string): boolean => {
   }
 
   const found = Object.values(teamChats())
-    .flat()
+    .flatMap((chats) => chats ?? [])
     .find((each) => each.chat.id === chatId)?.chat;
 
   return (
@@ -383,7 +384,7 @@ const conversationHandlers = [
     const chatId = param(params, 'chatId');
     const chat = chatOf(chatId);
     const known = Object.values(teamChats()).some((chats) =>
-      chats.some((each) => each.chat.id === chatId),
+      chats?.some((each) => each.chat.id === chatId),
     );
 
     if (!isOurs(params) || (!chat && !known)) {

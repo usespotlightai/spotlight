@@ -69,22 +69,26 @@ const toDecision = (
     title: row.title,
     why: row.why,
     alternatives: row.alternatives,
-    paths: row.paths.map(FilePath.of),
+    paths: row.paths.flatMap((each) => FilePath.parsed(each) ?? []),
     recordedIn: RunId.of(row.runId),
     journalSteps: row.journalSteps,
     recordedAt: row.recordedAt,
     withdrawnWith: row.withdrawnWith.map(PullRequestUrl.of),
     disputes: disputes
       .filter((each) => each.decisionId === row.id)
-      .map((each) =>
-        DecisionDispute.rehydrate({
-          id: DecisionDisputeId.of(each.id),
-          path: FilePath.of(each.path),
-          by: UserId.of(each.disputedById),
-          reason: each.reason,
-          at: each.at,
-        }),
-      ),
+      .flatMap((each) => {
+        const path = FilePath.parsed(each.path);
+
+        return path
+          ? DecisionDispute.rehydrate({
+              id: DecisionDisputeId.of(each.id),
+              path,
+              by: UserId.of(each.disputedById),
+              reason: each.reason,
+              at: each.at,
+            })
+          : [];
+      }),
   });
 
 const toDecisionSet = (

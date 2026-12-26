@@ -13,6 +13,13 @@ import {
   type TaskResponseDto,
 } from '@/lib/api';
 import { readBoard } from '@/lib/board-sync';
+import {
+  filesArrived,
+  forgetOnDevice,
+  uploadFromDevice,
+  watchDeviceFiles,
+} from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import { failureMessage } from '@/lib/request-failure';
 import {
   ANSWER_WITHIN_MS,
@@ -24,6 +31,7 @@ import {
   sentBy,
   statusOf,
   unreachable,
+  whenAny,
   whenReachable,
 } from '@/lib/saved-queue';
 import {
@@ -34,6 +42,7 @@ import {
   type NewTaskWrite,
   type TaskWrite,
   withWrites,
+  waitsFor,
 } from '@/lib/task-writes';
 import { toast } from '@/lib/toast';
 import {
@@ -73,6 +82,7 @@ const request = async (
           onlyWithoutAgent,
         },
       });
+      void forgetOnDevice(attachments);
       return data;
     }
     case 'move': {
@@ -176,13 +186,14 @@ const sendingFor =
     }
   };
 
-const NOT_DONE: Readonly<Record<TaskWrite['kind'], string>> = {
-  add: 'was not added',
-  move: 'was not moved',
-  assign: 'keeps its assignee',
-  block: 'keeps its blocking tasks',
-  delete: 'was not deleted',
-};
+const NOT_DONE: Readonly<Record<TaskWrite['kind'], (task: string) => string>> =
+  {
+    add: (task) => t('board.savedTaskWrites.notDone.add', { task }),
+    move: (task) => t('board.savedTaskWrites.notDone.move', { task }),
+    assign: (task) => t('board.savedTaskWrites.notDone.assign', { task }),
+    block: (task) => t('board.savedTaskWrites.notDone.block', { task }),
+    delete: (task) => t('board.savedTaskWrites.notDone.delete', { task }),
+  };
 
 const refusedLateIn =
   (queryClient: QueryClient) =>
@@ -198,10 +209,16 @@ const refusedLateIn =
       type: 'error',
       // The write is from an earlier moment, so the person can be looking elsewhere.
       timeout: 0,
-      title: `${task ? `“${task.title}”` : 'The task'} ${NOT_DONE[write.kind]}`,
+      title: NOT_DONE[write.kind](
+        task
+          ? t('board.savedTaskWrites.namedTask', { title: task.title })
+          : t('board.savedTaskWrites.unnamedTask'),
+      ),
       description:
         statusOf(error) === 409
-          ? `Someone else ${write.kind === 'move' ? 'moved' : 'changed'} it first.`
+          ? write.kind === 'move'
+            ? t('board.savedTaskWrites.moveConflict')
+            : t('board.savedTaskWrites.changeConflict')
           : failureMessage(error),
     });
   };
@@ -253,6 +270,9 @@ const createSavedTaskWrites = (
     channel: betweenTabs(name),
     alone: inOneTab(name),
     send: sendingFor(owner),
+    ready: async (write) =>
+      write.kind !== 'add' || filesArrived(write.attachments),
+    waitsFor,
     unreachable,
     refresh: refreshedIn(queryClient),
     answered: (write, task) => {
@@ -268,12 +288,12 @@ const createSavedTaskWrites = (
     fallsWith,
     refusedLate: refusedLateIn(queryClient),
     retryAfterMs,
-    onReachable: whenReachable,
+    onReachable: whenAny(whenReachable, watchDeviceFiles),
   });
 
   return {
     ...queue,
-    write: (write) => {
+    write: async (write) => {
       const { teamId } = write;
       const tasks = withWrites(
         queryClient.getQueryData<TaskResponseDto[]>(taskKeys.forTeam(teamId)) ??
@@ -281,17 +301,18 @@ const createSavedTaskWrites = (
         queue.unconfirmed().filter((each) => each.teamId === teamId),
       );
 
-      return put(
-        { ...write, id: crypto.randomUUID() },
-        {
-          mayWait: mayWait(write, {
-            lines: queryClient.getQueryData<LineResponseDto[]>(
-              lineKeys.forTeam(teamId),
-            ),
-            tasks,
-          }),
-        },
-      );
+      const waits = mayWait(write, {
+        lines: queryClient.getQueryData<LineResponseDto[]>(
+          lineKeys.forTeam(teamId),
+        ),
+        tasks,
+      });
+
+      if (!waits && write.kind === 'add') {
+        await uploadFromDevice(write.attachments);
+      }
+
+      return put({ ...write, id: crypto.randomUUID() }, { mayWait: waits });
     },
   };
 };

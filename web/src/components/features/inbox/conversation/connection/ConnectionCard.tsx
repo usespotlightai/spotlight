@@ -1,14 +1,16 @@
+import { useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { ConnectionSentence } from '@/components/features/inbox/conversation/connection/ConnectionSentence';
+import { ConnectDialog } from '@/components/shared/ConnectDialog';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
 import type { InboxConnectionResponseDto } from '@/lib/api';
 import { type ApprovalStatus, NO_LONGER_APPLIES } from '@/lib/approval-status';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ConnectionCardProps = {
@@ -36,10 +38,16 @@ const titleOf = (
   const name = connection.integrationName;
 
   if (connection.met) {
-    return `Connected ${name}`;
+    return t('inbox.connectionCard.connectedTitle', { name });
   }
 
-  return outdated ? NO_LONGER_APPLIES : `Connect ${name}?`;
+  if (outdated) {
+    return NO_LONGER_APPLIES;
+  }
+
+  return nonEmpty(connection.newHost)
+    ? t('inbox.connectionCard.reconnectTitle', { name })
+    : t('inbox.connectionCard.connectTitle', { name });
 };
 
 export function ConnectionCard({
@@ -49,13 +57,16 @@ export function ConnectionCard({
   outdated = false,
 }: ConnectionCardProps) {
   const { pathname } = useLocation();
-  const connect = useConnectIntegration(teamId);
+  const [open, setOpen] = useState(false);
   const theirs = viewer === connection.personId;
   const status = statusOf(connection, outdated);
+  const again = nonEmpty(connection.newHost);
 
   return (
     <DecisionCard
-      aria-label={`Connect ${connection.integrationName}`}
+      aria-label={t('inbox.connectionCard.label', {
+        integrationName: connection.integrationName,
+      })}
       className={status === 'dismissed' ? 'opacity-70' : undefined}
     >
       <DecisionHeader
@@ -74,19 +85,21 @@ export function ConnectionCard({
 
       {status === 'pending' && theirs && nonEmpty(teamId) && (
         <DecisionControls>
-          <DecisionButton
-            variant="default"
-            disabled={connect.isPending}
-            onClick={() =>
-              connect.mutate({
-                integration: connection.integration,
-                actsAs: 'requester',
-                returnTo: pathname,
-              })
-            }
-          >
-            {connect.isPending ? 'Opening…' : 'Connect'}
+          <DecisionButton variant="default" onClick={() => setOpen(true)}>
+            {again
+              ? t('inbox.connectionCard.reconnect')
+              : t('inbox.connectionCard.connect')}
           </DecisionButton>
+          <ConnectDialog
+            teamId={teamId}
+            integration={connection.integration}
+            name={connection.integrationName}
+            actsAs="requester"
+            again={again}
+            returnTo={pathname}
+            open={open}
+            onOpenChange={setOpen}
+          />
         </DecisionControls>
       )}
     </DecisionCard>

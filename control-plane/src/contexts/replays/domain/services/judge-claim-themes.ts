@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 // What people send a station's work back for, as a judge claim: a missing claim
@@ -233,14 +234,14 @@ const clauseOf = (text: string): readonly string[] => {
 const CUT = 200;
 
 const sentenceOf = (text: string): string => {
-  const trimmed = text.trim().replace(/[.\s]+$/, '');
+  const trimmed = text.trim().replace(/(?<![.\s])[.\s]+$/, '');
 
   return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}.`;
 };
 
 const namedMistakeOf = (summary: string): string =>
   sentenceOf(
-    `The run avoids what this station's work was sent back for: ${summary.slice(0, CUT)}`,
+    `The run avoids what this station's work was sent back for: ${startOf(summary, CUT)}`,
   );
 
 // What a summary says was left out: "without adding …".

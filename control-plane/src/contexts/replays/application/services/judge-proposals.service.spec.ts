@@ -1,6 +1,10 @@
 import type { StationTheme } from '@replays/application/ports/station-themes.port';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
-import { InMemoryChangeJudgings } from '@replays/application/services/judgings.fake-spec';
+import {
+  changeJudgingRequestsFor,
+  InMemoryChangeJudgings,
+  judgedOnce,
+} from '@replays/application/services/judgings.fake-spec';
 import {
   calibrationsFor,
   CLOCK,
@@ -13,14 +17,19 @@ import {
   TRANSACTION,
   withAcceptedChanges,
 } from '@replays/application/services/replays.fake-spec';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type { SetHealths } from '@replays/application/services/set-healths.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
+import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
+import { aLooserJudge, held } from '@replays/domain/judge-proposals.fake-spec';
 import {
   aSet,
   BY,
@@ -32,16 +41,21 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import type { JudgeBudgetWait } from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -99,6 +113,7 @@ const liveReplay = () => {
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
+let judgings: InMemoryChangeJudgings;
 let themes: readonly StationTheme[];
 
 const verdictOf = (met: boolean, reason = 'The note names no signal.') =>
@@ -112,7 +127,20 @@ const verdictOf = (met: boolean, reason = 'The note names no signal.') =>
     guidance: null,
   });
 
-const proposals = () =>
+const proposals = (
+  months: Pick<SearchMonths, 'ceilingsOf' | 'locked'> = {
+    ceilingsOf: async () => {
+      throw new Error('A draft reads no month');
+    },
+    locked: async () => {
+      throw new Error('A draft reads no month');
+    },
+  },
+  judgeOf: SetHealths['judgeOf'] = async () => null,
+  waits: JudgeBudgetWait[] = [],
+  transaction: TransactionPort = TRANSACTION,
+  endAdvice: () => Promise<void> = async () => {},
+) =>
   new JudgeProposals(
     memory.proposalRepository,
     memory.setRepository,
@@ -121,37 +149,36 @@ const proposals = () =>
     new UncorrectedRuns(suppliers.insights, suppliers.corrections),
     suppliers.configs,
     { at: async () => themes },
-    {
-      of: async () => {
-        throw new Error('A draft reads no month');
-      },
-    },
+    months,
     pullRequests,
     memory.searchRepository,
-    new InMemoryChangeJudgings(),
+    judgings,
     suppliers.lines,
     {
       notify: async () => {},
       advise: async () => {},
       adviseUntilEnded: async () => {},
-      endAdvice: async () => {},
+      endAdvice,
     },
     { sha256: (text: string) => text },
     IDS,
     CLOCK,
-    TRANSACTION,
+    transaction,
     QUIET,
-    { judgeOf: async () => null },
+    { judgeOf },
     true,
     memory.ownWorkRepository,
     {
       atStation: async () => null,
       atLine: async () => [],
-      record: async () => {},
+      record: async (wait) => {
+        waits.push(wait);
+      },
       clearAtStation: async () => {},
       clearAtLine: async () => {},
       clearOfTeam: async () => {},
     },
+    changeJudgingRequestsFor(judgings),
   );
 
 // The judge's verdict on the own work of first runs people sent back: it passes those named.
@@ -180,6 +207,8 @@ const ownWorkJudged = async (
 beforeEach(async () => {
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
+  judgings = new InMemoryChangeJudgings(memory.replayRepository);
+  memory.judgings = judgings;
   pullRequests = new InMemoryConfigPullRequests();
   themes = [];
   withAcceptedChanges(suppliers.insights, SET);
@@ -524,5 +553,348 @@ describe('JudgeProposals names a judge claim it already tried and declined at th
     await offLiveOnSentBack();
 
     expect(await proposals().declinedClaim(SET)).toBeNull();
+  });
+});
+
+describe('JudgeProposals checks the month with nothing else committing to it', () => {
+  const POLICY = SearchPolicy.of({
+    enabled: true,
+    monthlyCeiling: 50,
+    currency: 'USD',
+    ceiling: 10,
+    periodMilliseconds: 1_000,
+    onAlert: true,
+    cooldownMilliseconds: 1_000,
+    agent: null,
+    iterations: 1,
+    repeats: null,
+    objective: null,
+    requestsPerDay: 3,
+  });
+
+  // The judge disagreed with itself on an older replay, so the 24 runs of the newest are to be judged twice.
+  const unstable: SetHealths['judgeOf'] = async () => ({
+    replayId: ReplayId.of('replay_older'),
+    compared: 24,
+    agreed: 12,
+    pending: 0,
+    agreement: 0.5,
+    unstable: true,
+    readAt: NOW,
+    newer: { replayId: ReplayId.of('replay_live'), at: NOW },
+    earlierConfig: false,
+    measuring: false,
+  });
+
+  const searchAdmitted = async (amount: number) => {
+    const months = memory.months();
+
+    await memory.budgetRepository.opened(
+      LineSearchBudget.open({ ...STATION, at: NOW }).admit(
+        {
+          searchId: SearchId.of('search_meanwhile'),
+          ceiling: Money.of(amount, 'USD'),
+          pool: 'search',
+          admittedAt: NOW,
+        },
+        STATION.stationId,
+        monthCeilingsOf(POLICY, Money.none('USD')),
+        await months.spendingOf(STATION.lineId, NOW, 'USD'),
+      ),
+    );
+  };
+
+  const judgedTwice = async () =>
+    (
+      await memory.replayRepository.find(ReplayId.of('replay_live'))
+    )?.entries.filter((each) => each.secondJudging !== null).length;
+
+  beforeEach(async () => {
+    suppliers.lines.search = POLICY;
+    const replay = replayedAs(liveReplay(), () => 'completed');
+
+    await memory.replayRepository.add(replay);
+    for (const { run } of replay.entries) {
+      await judgedOnce(judgings, {
+        run: present(run),
+        workspaceId: STATION.workspaceId,
+        teamId: STATION.teamId,
+        criteria: LIVE.scoring.judge,
+      });
+    }
+  });
+
+  it('holds what judging the newest reading twice is expected to cost from the moment it is asked for', async () => {
+    const committed = async () =>
+      (await memory.months().of(STATION.lineId, POLICY, NOW)).tally.search;
+
+    expect(await committed()).toEqual(Money.none('USD'));
+
+    await proposals(memory.months(), unstable).processDue();
+
+    expect(await committed()).toEqual(Money.of(3.6, 'USD'));
+  });
+
+  it('judges the newest reading twice when the month holds it', async () => {
+    memory.beforeMonthLock = () => searchAdmitted(46);
+
+    const waits: JudgeBudgetWait[] = [];
+
+    await proposals(memory.months(), unstable, waits).processDue();
+
+    expect(await judgedTwice()).toBe(24);
+    expect(waits).toEqual([]);
+  });
+
+  it('waits with judging the newest reading twice when a search took the room of the month meanwhile', async () => {
+    memory.beforeMonthLock = () => searchAdmitted(47);
+
+    const waits: JudgeBudgetWait[] = [];
+
+    await proposals(memory.months(), unstable, waits).processDue();
+
+    expect(await judgedTwice()).toBe(0);
+    expect(waits.map((each) => each.kind)).toEqual(['judged-twice']);
+  });
+});
+
+describe('JudgeProposals holds one looser judge at a station', () => {
+  const HOUR = 3_600_000;
+  const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * HOUR);
+  const stages = () =>
+    Object.fromEntries(
+      [...memory.proposals.values()].map((each) => [each.id.value, each.stage]),
+    );
+  let adviceEnded: number;
+  const inTransactions = () =>
+    proposals(
+      undefined,
+      undefined,
+      undefined,
+      memory.proposalTransactions(),
+      async () => {
+        adviceEnded += 1;
+      },
+    );
+  const looked = () => inTransactions().lookedAgain(SET);
+  const threeHeld = async () => {
+    for (const [id, hours] of [
+      ['oldest', 3],
+      ['older', 2],
+      ['newest', 1],
+    ] as const) {
+      await memory.proposalRepository.add(
+        held(aLooserJudge(id, hoursAgo(hours), 'replay_before'), NOW),
+      );
+    }
+  };
+  const readsSentBackWork = async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await ownWorkJudged(sentBack, []);
+  };
+
+  // The judge fails every accepted run on the claim the proposals remove.
+  beforeEach(async () => {
+    adviceEnded = 0;
+    await memory.replayRepository.add(
+      replayedAs(
+        liveReplay(),
+        () => 'completed',
+        1,
+        'USD',
+        () => verdictOf(false),
+      ),
+    );
+  });
+
+  it('ends the earlier hold when a newer one is held', async () => {
+    await memory.proposalRepository.add(
+      held(aLooserJudge('older', hoursAgo(1)), NOW),
+    );
+    await memory.proposalRepository.add(aLooserJudge('newer', NOW));
+
+    await looked();
+
+    expect(stages()).toEqual({ older: 'released', newer: 'held' });
+  });
+
+  it('holds the newer one and ends the earlier one together, or neither: the next look does both', async () => {
+    await memory.proposalRepository.add(
+      held(aLooserJudge('older', hoursAgo(1)), NOW),
+    );
+    await memory.proposalRepository.add(aLooserJudge('newer', NOW));
+
+    const { save } = memory.proposalRepository;
+
+    Object.assign(memory.proposalRepository, {
+      save: async (each: JudgeProposal) => {
+        if (each.id.value === 'older') {
+          throw new Error('The process ended');
+        }
+        await save(each);
+      },
+    });
+    await looked();
+
+    expect(stages()).toEqual({ older: 'held', newer: 'proving' });
+
+    Object.assign(memory.proposalRepository, { save });
+    await looked();
+
+    expect(stages()).toEqual({ older: 'released', newer: 'held' });
+  });
+
+  it('ends every earlier hold, where a station has more than one from before', async () => {
+    await memory.proposalRepository.add(
+      held(aLooserJudge('oldest', hoursAgo(2)), NOW),
+    );
+    await memory.proposalRepository.add(
+      held(aLooserJudge('older', hoursAgo(1)), NOW),
+    );
+    await memory.proposalRepository.add(aLooserJudge('newer', NOW));
+
+    await looked();
+
+    expect(stages()).toEqual({
+      oldest: 'released',
+      older: 'released',
+      newer: 'held',
+    });
+  });
+
+  it('releases every hold once a later reading reads work people sent back, and then tells the team none is held', async () => {
+    await readsSentBackWork();
+    await threeHeld();
+
+    await looked();
+
+    expect(stages()).toMatchObject({
+      oldest: 'released',
+      older: 'released',
+      newest: 'released',
+    });
+    expect(adviceEnded).toBe(1);
+  });
+
+  it('keeps telling the team while a hold is left that it could not release, and releases it on the next look', async () => {
+    await readsSentBackWork();
+    await threeHeld();
+
+    const { save } = memory.proposalRepository;
+
+    Object.assign(memory.proposalRepository, {
+      save: async (each: JudgeProposal) => {
+        if (each.id.value === 'older') {
+          throw new Error('The process ended');
+        }
+        await save(each);
+      },
+    });
+    await looked();
+
+    expect(stages()).toMatchObject({ newest: 'released', older: 'held' });
+    expect(adviceEnded).toBe(0);
+
+    Object.assign(memory.proposalRepository, { save });
+    await looked();
+
+    expect(stages()).toMatchObject({ older: 'released', oldest: 'released' });
+    expect(adviceEnded).toBe(1);
+  });
+
+  it('ends every other hold when a person sends the newest: that one first, then the rest from new to old, then the pull request', async () => {
+    await threeHeld();
+
+    const order: string[] = [];
+    const { save } = memory.proposalRepository;
+    const add = pullRequests.add.bind(pullRequests);
+
+    Object.assign(memory.proposalRepository, {
+      save: async (each: JudgeProposal) => {
+        order.push(each.id.value);
+        await save(each);
+      },
+    });
+    Object.assign(pullRequests, {
+      add: async (each: ConfigPullRequest) => {
+        order.push('pull request');
+        await add(each);
+      },
+    });
+    await inTransactions().sentByAPerson(STATION.stationId, BY);
+
+    expect(stages()).toEqual({
+      oldest: 'released',
+      older: 'released',
+      newest: 'proposed',
+    });
+    expect(order).toEqual(['newest', 'older', 'oldest', 'pull request']);
+    expect(adviceEnded).toBe(1);
+  });
+
+  it('keeps every hold when the pull request of the one a person sends cannot be stored', async () => {
+    await threeHeld();
+    Object.assign(pullRequests, {
+      add: async () => {
+        throw new PullRequestOpenAtStationError(STATION.stationId);
+      },
+    });
+
+    await expect(
+      inTransactions().sentByAPerson(STATION.stationId, BY),
+    ).rejects.toThrow(PullRequestOpenAtStationError);
+
+    expect(stages()).toEqual({ oldest: 'held', older: 'held', newest: 'held' });
+    expect(adviceEnded).toBe(0);
+  });
+
+  it('keeps telling the team when a newer one is held while a person sends', async () => {
+    await threeHeld();
+
+    const add = pullRequests.add.bind(pullRequests);
+
+    Object.assign(pullRequests, {
+      add: async (each: ConfigPullRequest) => {
+        await add(each);
+        await memory.proposalRepository.add(
+          held(aLooserJudge('meanwhile', NOW), NOW),
+        );
+      },
+    });
+    await inTransactions().sentByAPerson(STATION.stationId, BY);
+
+    expect(stages()).toMatchObject({ newest: 'proposed', meanwhile: 'held' });
+    expect(adviceEnded).toBe(0);
+  });
+
+  it('still holds the newer one when a person sends the earlier one meanwhile', async () => {
+    await memory.proposalRepository.add(
+      held(aLooserJudge('older', hoursAgo(1)), NOW),
+    );
+    await memory.proposalRepository.add(aLooserJudge('newer', NOW));
+
+    const { save } = memory.proposalRepository;
+
+    Object.assign(memory.proposalRepository, {
+      save: async (each: JudgeProposal) => {
+        if (each.id.value === 'older') {
+          await save(
+            present(memory.proposals.get('older')).sentByAPerson(
+              ConfigPullRequestId.of('pr_1'),
+              NOW,
+            ),
+          );
+          throw new JudgeProposalVersionConflictError(each.id);
+        }
+        await save(each);
+      },
+    });
+    await looked();
+
+    expect(stages()).toEqual({ older: 'proposed', newer: 'held' });
   });
 });

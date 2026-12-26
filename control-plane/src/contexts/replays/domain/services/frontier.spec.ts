@@ -11,7 +11,7 @@ interface Named extends FrontierPoint {
 const point = (
   id: string,
   searchScore: number | null,
-  costPerRun: number | null,
+  comparableCost: number | null,
   more: Partial<Named> = {},
 ): Named => ({
   id,
@@ -19,7 +19,7 @@ const point = (
   finished: true,
   searchScore,
   searchedSignificance: 'within-noise',
-  costPerRun,
+  comparableCost,
   ...more,
 });
 

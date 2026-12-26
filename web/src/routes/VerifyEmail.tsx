@@ -8,6 +8,7 @@ import { useSession } from '@/hooks/api/useSession';
 import { useVerifyOnSignIn } from '@/hooks/useVerifyOnSignIn';
 import { verifyEmailPath } from '@/lib/emails';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 const WIDTH = 'w-80';
@@ -15,7 +16,7 @@ const WIDTH = 'w-80';
 function OpenSpotlight() {
   return (
     <ButtonLink to="/" size="lg" className="self-center">
-      Open Spotlight
+      {t('pages.verifyEmail.openSpotlight')}
     </ButtonLink>
   );
 }
@@ -33,8 +34,8 @@ export function VerifyEmail() {
   if (!signedIn) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Verify your email">
-          Please sign in to Spotlight to verify this email.
+        <AuthTitle title={t('pages.verifyEmail.signInTitle')}>
+          {t('pages.verifyEmail.signInDescription')}
         </AuthTitle>
         <SignInToContinue callbackURL={verifyEmailPath(token)} />
       </AuthScreen>
@@ -44,9 +45,9 @@ export function VerifyEmail() {
   if (verify.isError) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Email not verified">
+        <AuthTitle title={t('pages.verifyEmail.errorTitle')}>
           <span role="alert">
-            {messageOf(verify.error, 'Sorry, the email couldn’t be verified.')}
+            {messageOf(verify.error, t('pages.verifyEmail.errorDescription'))}
           </span>
         </AuthTitle>
         <OpenSpotlight />
@@ -57,8 +58,8 @@ export function VerifyEmail() {
   if (!verify.data) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Verifying your email…">
-          <span role="status">This takes a moment.</span>
+        <AuthTitle title={t('pages.verifyEmail.pendingTitle')}>
+          <span role="status">{t('pages.verifyEmail.pendingDescription')}</span>
         </AuthTitle>
       </AuthScreen>
     );
@@ -66,8 +67,10 @@ export function VerifyEmail() {
 
   return (
     <AuthScreen className={WIDTH}>
-      <AuthTitle title="Email verified">
-        Spotlight can now recognize you by {verify.data.email}.
+      <AuthTitle title={t('pages.verifyEmail.successTitle')}>
+        {t('pages.verifyEmail.successDescription', {
+          email: verify.data.email,
+        })}
       </AuthTitle>
       <OpenSpotlight />
     </AuthScreen>

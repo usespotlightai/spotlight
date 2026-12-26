@@ -58,10 +58,14 @@ const POLICY = SearchPolicy.of({
   requestsPerDay: 3,
 });
 
-const startedAt = (searchId: SearchId, at: Date) =>
+const startedAt = (
+  searchId: SearchId,
+  at: Date,
+  request: CandidateId | null = null,
+) =>
   schedule().started({
     searchId,
-    request: null,
+    request,
     candidates: [CandidateId.of(`live_of_${searchId.value}`)],
     searched: [TaskId.of('task_a')],
     inSet: [TaskId.of('task_a')],
@@ -88,7 +92,7 @@ describe('PendingSearchSteps', () => {
       candidateOf('live', `live_of_${ABANDONED.value}`),
     );
     await memory.scheduleRepository.save(startedAt(ABANDONED, NOW));
-    await memory.budgetRepository.add(
+    await memory.budgetRepository.opened(
       LineSearchBudget.open({
         lineId: STATION.lineId,
         workspaceId: STATION.workspaceId,
@@ -109,6 +113,7 @@ describe('PendingSearchSteps', () => {
           canaryExtra: Money.none('USD'),
           judgeProposals: Money.none('USD'),
           calibrationJudging: Money.none('USD'),
+          secondJudgings: Money.none('USD'),
         },
       ),
     );
@@ -140,6 +145,44 @@ describe('PendingSearchSteps', () => {
 
     expect(schedule().pendingSteps).toEqual([]);
     expect(schedule().lastStartedAt).toEqual(NOW);
+  });
+
+  it('leaves a start whose lease still runs alone, its money and candidate with it, while it settles an older one', async () => {
+    const fresh = new Date(NOW.getTime() + 1);
+    const starting = SearchId.of('search_starting');
+    const candidate = `live_of_${starting.value}`;
+
+    await memory.candidateRepository.add(candidateOf('live', candidate));
+    await memory.scheduleRepository.save(startedAt(ABANDONED, NOW));
+    await memory.scheduleRepository.save(
+      startedAt(starting, fresh, CandidateId.of('candidate_asked')),
+    );
+
+    now = new Date(NOW.getTime() + PENDING_STEP_LEASE_MS);
+    await stepsFor(memory, new FakeSuppliers(), clock).processDue();
+
+    expect(schedule().pendingSteps.map((each) => each.searchId.value)).toEqual([
+      starting.value,
+    ]);
+    expect(memory.candidates.has(candidate)).toBe(true);
+  });
+
+  it('withdraws the request that joined a search deleted meanwhile, so it takes none of the day’s', async () => {
+    await memory.scheduleRepository.save(
+      schedule().requested({
+        searchId: SEARCH_ID,
+        request: CandidateId.of('candidate_asked'),
+        at: NOW,
+        requestsPerDay: 3,
+        ofSearch: () => false,
+      }),
+    );
+
+    now = new Date(NOW.getTime() + PENDING_STEP_LEASE_MS);
+    await stepsFor(memory, new FakeSuppliers(), clock).processDue();
+
+    expect(schedule().pendingSteps).toEqual([]);
+    expect(schedule().requests?.counted ?? []).toEqual([]);
   });
 
   it('confirms a join the search holds, and withdraws the request of one it does not', async () => {

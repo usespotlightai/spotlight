@@ -294,6 +294,17 @@ describe('ReceiveReviewComment', () => {
         now: NOW,
       });
 
+    it('where someone else writes on the line of a comment that Spotlight is posting', async () => {
+      const posting = mine(
+        ReviewAnchor.onLines({ path: 'src/a.ts', side: 'new', line: 12 }),
+      ).submittedIn(ReviewId.of('review_1'));
+      const { service, comments } = receiving([posting]);
+
+      await service.receive(noticed({ body: 'Nice' }));
+
+      expect(comments.get('comment_new_1')?.body).toBe('Nice');
+    });
+
     it('where a draft that was never sent was deleted', async () => {
       const deleted = mine(
         ReviewAnchor.onLines({ path: 'src/a.ts', side: 'new', line: 12 }),

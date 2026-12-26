@@ -10,6 +10,7 @@ import { useTaskReview } from '@/hooks/api/useTaskReview';
 import { useTeamRun } from '@/hooks/api/useTeamRuns';
 import { useChangeStackTrail } from '@/hooks/useChangeStackTrail';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { runPath } from '@/lib/run';
@@ -41,7 +42,7 @@ export function RunChangeStack() {
     return (
       <PageNotice title={<Breadcrumbs segments={trail} />}>
         <CouldNotLoad
-          what="The change stack"
+          what={t('pages.runChangeStack.loadErrorSubject')}
           retrying={stacks.isFetching}
           onRetry={() => void stacks.refetch()}
         />
@@ -58,7 +59,10 @@ export function RunChangeStack() {
         stacks={stacks.data?.stacks ?? []}
         review={review.data}
         trail={trail}
-        back={{ to: runPath(slug, teamId, runId), label: 'Back to the run' }}
+        back={{
+          to: runPath(slug, teamId, runId),
+          label: t('pages.runChangeStack.backToRun'),
+        }}
       />
     </TrailContext>
   );

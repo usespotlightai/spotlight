@@ -9,11 +9,15 @@ const SOURCE = readFileSync(
 );
 const ORIGIN = 'https://spotlight.test';
 
-type Build = { readonly name: string; readonly pages: readonly string[] };
+type Build = {
+  readonly name: string;
+  readonly pages: readonly string[];
+  readonly shape?: string;
+};
 
 type Heard = {
   readonly request?: object;
-  readonly data?: string;
+  readonly data?: unknown;
   readonly ports?: readonly { postMessage: (message: string) => void }[];
   readonly waitUntil: (work: Promise<unknown>) => void;
   readonly respondWith: (answer: Promise<Response>) => void;
@@ -37,7 +41,7 @@ const browser = () => {
 
   const served = async (request: string | { readonly url: string }) => {
     const asked = pathIn(request);
-    const { name, pages } = server.build;
+    const { name, pages, shape = name } = server.build;
     server.asked.push(asked);
 
     if (server.failing.has(asked)) {
@@ -64,6 +68,7 @@ const browser = () => {
 
     if (asked === '/app-files.json') {
       return Response.json({
+        shape,
         pages: [`/assets/${name}.js`, ...pages],
         others: [`/assets/${name}-grammar.js`],
       });
@@ -131,6 +136,16 @@ const browser = () => {
     return response?.text();
   };
 
+  const answersTo = async (data: unknown) => {
+    const answers: string[] = [];
+    await told('message', {
+      data,
+      ports: [{ postMessage: (message) => answers.push(message) }],
+    });
+
+    return answers;
+  };
+
   return {
     server,
     install: () => told('install'),
@@ -142,15 +157,9 @@ const browser = () => {
       told('fetch', {
         request: { url: ORIGIN + at, method: 'GET', mode: 'cors' },
       }),
-    update: async () => {
-      const answers: string[] = [];
-      await told('message', {
-        data: 'refresh-shell',
-        ports: [{ postMessage: (message) => answers.push(message) }],
-      });
-
-      return answers;
-    },
+    update: async () => answersTo('refresh-shell'),
+    returnTo: async (shape: string) =>
+      answersTo({ type: 'return-to-shape', shape }),
   };
 };
 
@@ -237,6 +246,53 @@ describe('the service worker', () => {
 
     expect(await world.update()).toContain('refreshed');
     expect(await world.visit('/')).toContain('/assets/two.js');
+  });
+
+  describe('returning to the data of the version before', () => {
+    const two = { name: 'two', pages: ['/assets/two-page.js'] };
+
+    it('opens the version that saved the data, with all its files', async () => {
+      world.server.build = two;
+      await world.visit('/');
+      world.server.online = false;
+      expect(await world.visit('/')).toContain('/assets/two.js');
+
+      expect(await world.returnTo('one')).toEqual(['returned']);
+      expect(await world.visit('/')).toContain('/assets/one.js');
+      expect(await world.load('/assets/one-page.js')).toContain('one');
+    });
+
+    it('moves to the new version again once there is a connection', async () => {
+      world.server.build = two;
+      await world.visit('/');
+      await world.returnTo('one');
+      await world.visit('/');
+      world.server.online = false;
+
+      expect(await world.visit('/')).toContain('/assets/two.js');
+      expect(await world.returnTo('one')).toEqual(['returned']);
+    });
+
+    it('keeps the running version when the one before saved other data', async () => {
+      world.server.build = two;
+      await world.visit('/');
+
+      expect(await world.returnTo('zero')).toEqual(['kept']);
+      expect(await world.visit('/')).toContain('/assets/two.js');
+    });
+
+    it('still knows the version before after an update that stopped halfway', async () => {
+      world.server.build = two;
+      world.server.missing.add('/assets/two-page.js');
+      await world.update();
+      world.server.missing.clear();
+      await world.visit('/');
+      world.server.online = false;
+
+      expect(await world.returnTo('one')).toEqual(['returned']);
+      expect(await world.visit('/')).toContain('/assets/one.js');
+      expect(await world.load('/assets/one-page.js')).toContain('one');
+    });
   });
 
   it('stores another file of the app once it is used', async () => {

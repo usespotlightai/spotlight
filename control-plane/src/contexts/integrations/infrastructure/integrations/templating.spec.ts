@@ -1,5 +1,7 @@
 import {
   asJson,
+  piecesIn,
+  requiredBodyOf,
   requiredTextOf,
   requiredValueOf,
   type Structured,
@@ -8,6 +10,10 @@ import {
 } from '@integrations/infrastructure/integrations/templating';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { ExpressionFailedError } from '@platform/expressions/expression.errors';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const expressions = new CelExpressionEngine();
@@ -18,6 +24,35 @@ const templated = (...parts: (string | ReturnType<typeof compile>)[]) =>
   ({ parts }) satisfies Templated;
 
 const against = { ask: { body: 'The queue is stuck.' }, task: { count: 3n } };
+
+describe('the expressions written into a text', () => {
+  it.each([
+    ['plain', []],
+    [`\${{a}}`, [[0, `\${{a}}`]]],
+    [
+      `x \${{ a }}y\${{b}}`,
+      [
+        [2, `\${{ a }}`],
+        [11, `\${{b}}`],
+      ],
+    ],
+    [`\${{ {"a": {}} }}`, [[0, `\${{ {"a": {}}`]]],
+    [`\${{ a \${{ b }} }}`, [[0, `\${{ a \${{ b }}`]]],
+    [`\${{}}}`, [[0, `\${{}}`]]],
+    [`\${{}`, []],
+    [`}} \${{ a\nb }} \${{ c`, [[3, `\${{ a\nb }}`]]],
+  ])('are found in %s', (raw, pieces) => {
+    expect(piecesIn(raw).map((each) => [each.at, each.written])).toEqual(
+      pieces,
+    );
+  });
+
+  it('are looked for without holding everything else up when none is closed', () => {
+    const opened = `\${{`.repeat(300_000);
+
+    expect(cpuMsOf(() => piecesIn(opened))).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+});
 
 describe('a templated string', () => {
   it('reads plain text as it is written', () => {
@@ -132,5 +167,29 @@ describe('a structured value', () => {
 
   it('writes an integer too large for a JSON number as its exact digits', () => {
     expect(asJson({ id: 2n ** 63n - 1n })).toBe('{"id":"9223372036854775807"}');
+  });
+});
+
+describe('what is written with several expressions', () => {
+  const text = new CelExpressionEngine().compile('text', { location: 'body' });
+  const against = { text: 'a'.repeat(30_000_000) };
+  const field = { kind: 'templated', templated: { parts: [text] } } as const;
+
+  it('counts a request as a whole', () => {
+    const body = (fields: number) => ({
+      kind: 'list' as const,
+      items: Array.from({ length: fields }, () => field),
+    });
+
+    expect(() => requiredBodyOf(body(3), against)).toThrow(
+      'body: answers with more than 70,000,000 characters',
+    );
+    expect(requiredBodyOf(body(1), against)?.json).toBe(true);
+  });
+
+  it('counts a text as a whole', () => {
+    expect(() =>
+      requiredTextOf({ parts: [text, ' ', text, ' ', text] }, against),
+    ).toThrow('body: puts together a text of 90,000,002 characters');
   });
 });

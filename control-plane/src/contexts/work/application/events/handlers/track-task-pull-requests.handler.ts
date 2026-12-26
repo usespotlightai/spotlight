@@ -60,9 +60,7 @@ export class TrackTaskPullRequests {
         return;
       }
 
-      const line = task.moveHeldTo
-        ? await this.lines.findByStation(task.stationId)
-        : null;
+      const line = await this.lines.findByStation(task.stationId);
       const closedAt = at ?? this.clock.now();
       const closed = task.pullRequestClosed(
         pullRequest,

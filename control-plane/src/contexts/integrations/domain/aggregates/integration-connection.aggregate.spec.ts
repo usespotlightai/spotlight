@@ -9,6 +9,8 @@ import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo'
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { RefreshClaim } from '@integrations/domain/value-objects/refresh-claim.vo';
 import { RefreshToken } from '@integrations/domain/value-objects/refresh-token.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -34,6 +36,7 @@ const rehydrated = (
   over: {
     expiresAt?: Date | null;
     refreshToken?: string | null;
+    agreed?: TokenDestinations;
     refreshFailedAt?: Date | null;
   } = {},
 ) =>
@@ -52,11 +55,59 @@ const rehydrated = (
     linkedAccount: 'Acme',
     refreshFailedAt: over.refreshFailedAt ?? null,
     refreshClaim: null,
+    agreed: over.agreed ?? null,
     version: 3,
     connectedAt: new Date('2026-09-01T00:00:00.000Z'),
   });
 
+const TOKEN_URL = 'https://slack.com/api/oauth.v2.access';
+
 describe('IntegrationConnection', () => {
+  it('keeps what its owner agreed to through a refresh, and settles the address that was not known before', () => {
+    const agreed = goingTo('https://slack.com');
+    const refreshed = rehydrated({ agreed }).refreshedWith(tokens(), TOKEN_URL);
+
+    expect(refreshed.agreed?.origins).toEqual(['https://slack.com']);
+    expect(refreshed.agreed?.allowRefreshAt(TOKEN_URL, null)).toBe(true);
+    expect(
+      refreshed.agreed?.allowRefreshAt('https://other.example/token', null),
+    ).toBe(false);
+  });
+
+  it('names a token address that was written out where none was known, once the token is over', () => {
+    const connection = rehydrated({
+      agreed: goingTo('https://slack.com'),
+      expiresAt: NOW,
+    });
+    const named = goingTo('https://slack.com').refreshingAt(
+      'https://other.example/token',
+    );
+
+    expect(
+      connection.hostNotAgreed(
+        named,
+        'https://slack.com/api',
+        new Date(NOW.getTime() - 1),
+      ),
+    ).toBeNull();
+    expect(connection.hostNotAgreed(named, 'https://slack.com/api', NOW)).toBe(
+      'other.example',
+    );
+  });
+
+  it('takes what its owner agrees to now when connected again', () => {
+    const again = rehydrated({
+      agreed: goingTo('https://slack.com'),
+    }).reconnectedWith(
+      tokens(),
+      OAuth2ClientId.of('client_1'),
+      goingTo('https://files.slack.com'),
+      NOW,
+    );
+
+    expect(again.agreed?.origins).toEqual(['https://files.slack.com']);
+  });
+
   it('announces the integration was connected when first connected', () => {
     const connection = IntegrationConnection.connectFrom({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -65,6 +116,7 @@ describe('IntegrationConnection', () => {
       owner: ConnectionOwner.team(),
       client: OAuth2ClientId.of('client_1'),
       tokens: tokens(),
+      agreed: goingTo('https://api.linear.app'),
       at: new Date('2026-09-01T00:00:00.000Z'),
     });
 
@@ -122,6 +174,7 @@ describe('IntegrationConnection', () => {
         refreshToken: 'xoxe-2',
         linkedAccount: 'Acme 2',
       }),
+      TOKEN_URL,
     );
 
     expect(refreshed.accessToken.value).toBe('xoxb-2');
@@ -137,6 +190,7 @@ describe('IntegrationConnection', () => {
         refreshToken: null,
         linkedAccount: null,
       }),
+      TOKEN_URL,
     );
 
     expect(refreshed.refreshToken?.value).toBe('xoxe-old');
@@ -144,18 +198,23 @@ describe('IntegrationConnection', () => {
   });
 
   it('a refresh keeps the same connection alive and announces nothing', () => {
-    expect(rehydrated().refreshedWith(tokens()).pullEvents()).toEqual([]);
+    expect(
+      rehydrated().refreshedWith(tokens(), TOKEN_URL).pullEvents(),
+    ).toEqual([]);
   });
 
   it('remembers a failed refresh, and stops trying', () => {
     const expiring = rehydrated({
       expiresAt: new Date('2026-09-07T10:01:00.000Z'),
     });
-    const failed = expiring.refreshFailed(NOW);
+    const failed = expiring.refreshFailedFor(expiring, NOW);
 
     expect(failed.refreshFailedAt).toEqual(NOW);
     expect(failed.needsRefresh(NOW)).toBe(false);
-    expect(failed.refreshFailed(NOW).refreshFailedAt).toEqual(NOW);
+    expect(
+      failed.refreshFailedFor(failed, new Date(NOW.getTime() + 1_000))
+        .refreshFailedAt,
+    ).toEqual(NOW);
   });
 
   it('cannot be read back without a version', () => {
@@ -173,6 +232,7 @@ describe('IntegrationConnection', () => {
         linkedAccount: null,
         refreshFailedAt: null,
         refreshClaim: null,
+        agreed: null,
         version: 0,
         connectedAt: new Date('2026-09-01T00:00:00.000Z'),
       }),
@@ -188,6 +248,7 @@ describe('IntegrationConnection', () => {
         owner: ConnectionOwner.person(UserId.of('user_1')),
         client: OAuth2ClientId.of('client_1'),
         tokens: tokens(),
+        agreed: goingTo('https://api.linear.app'),
         at: new Date('2026-09-01T00:00:00.000Z'),
       })
         .pullEvents()
@@ -207,6 +268,7 @@ describe('IntegrationConnection', () => {
       owner: ConnectionOwner.person(UserId.of('user_1')),
       client: OAuth2ClientId.of('client_1'),
       tokens: tokens(),
+      agreed: goingTo('https://api.linear.app'),
       at: new Date('2026-09-01T00:00:00.000Z'),
     });
 
@@ -243,9 +305,51 @@ describe('IntegrationConnection', () => {
   it('drops the claim once refreshed, failed or released', () => {
     const claimed = rehydrated().claimRefresh(NOW);
 
-    expect(claimed.refreshedWith(tokens()).isClaimedAt(NOW)).toBe(false);
-    expect(claimed.refreshFailed(NOW).isClaimedAt(NOW)).toBe(false);
-    expect(claimed.refreshReleased().isClaimedAt(NOW)).toBe(false);
+    expect(claimed.refreshedWith(tokens(), TOKEN_URL).isClaimedAt(NOW)).toBe(
+      false,
+    );
+    expect(claimed.refreshFailedFor(claimed, NOW).isClaimedAt(NOW)).toBe(false);
+    expect(claimed.refreshReleasedBy(claimed).isClaimedAt(NOW)).toBe(false);
+  });
+
+  it('keeps the claim of a later caller when an earlier one gives back its own', () => {
+    const later = new Date(NOW.getTime() + 30_000);
+    const first = rehydrated().claimRefresh(NOW);
+    const second = first.claimRefresh(later);
+
+    expect(second.refreshReleasedBy(first).isClaimedAt(later)).toBe(true);
+    expect(second.refreshReleasedBy(second).isClaimedAt(later)).toBe(false);
+  });
+
+  it('counts a refusal that comes late only if nobody else refreshes, and nobody did since', () => {
+    const later = new Date(NOW.getTime() + 30_000);
+    const first = rehydrated().claimRefresh(NOW);
+    const second = first.claimRefresh(later);
+    const renewed = second.refreshedWith(
+      tokens({ accessToken: 'xoxb-2', refreshToken: null }),
+      TOKEN_URL,
+    );
+
+    expect(second.refreshFailedFor(first, later)).toBe(second);
+    expect(renewed.refreshFailedFor(first, later)).toBe(renewed);
+    expect(second.refreshFailedFor(second, later).usable).toBe(false);
+    expect(first.refreshFailedFor(first, later).usable).toBe(false);
+    expect(
+      second.refreshReleasedBy(second).refreshFailedFor(first, later).usable,
+    ).toBe(false);
+  });
+
+  it('knows when the stored connection was made, also once it is connected again', () => {
+    const connection = rehydrated();
+    const again = connection.reconnectedWith(
+      tokens(),
+      OAuth2ClientId.of('client_1'),
+      goingTo('https://slack.com'),
+      NOW,
+    );
+
+    expect(again.connectedAt).toEqual(NOW);
+    expect(again.connectedAtAsRead).toEqual(connection.connectedAt);
   });
 
   it('knows whether the token the service did not accept is still the one it has', () => {
@@ -254,14 +358,14 @@ describe('IntegrationConnection', () => {
     expect(connection.hasToken(AccessToken.of('xoxb-old'))).toBe(true);
     expect(
       connection
-        .refreshedWith(tokens({ accessToken: 'xoxb-2' }))
+        .refreshedWith(tokens({ accessToken: 'xoxb-2' }), TOKEN_URL)
         .hasToken(AccessToken.of('xoxb-old')),
     ).toBe(false);
   });
 
   it('is unusable once its refresh failed', () => {
     expect(rehydrated().usable).toBe(true);
-    expect(rehydrated().refreshFailed(NOW).usable).toBe(false);
+    expect(rehydrated().refreshFailedFor(rehydrated(), NOW).usable).toBe(false);
   });
 
   it('remembers the OAuth client it was made through, and takes the new one when connected again', () => {
@@ -269,6 +373,7 @@ describe('IntegrationConnection', () => {
     const again = connection.reconnectedWith(
       tokens(),
       OAuth2ClientId.of('client_2'),
+      goingTo(),
       NOW,
     );
 
@@ -282,6 +387,7 @@ describe('IntegrationConnection', () => {
     const reconnected = rehydrated({ refreshFailedAt: NOW }).reconnectedWith(
       tokens({ accessToken: 'xoxb-new' }),
       OAuth2ClientId.of('client_2'),
+      goingTo('https://slack.com'),
       at,
     );
 
@@ -296,7 +402,7 @@ describe('IntegrationConnection', () => {
     expect(
       rehydrated()
         .claimRefresh(NOW)
-        .reconnectedWith(tokens(), OAuth2ClientId.of('client_1'), at)
+        .reconnectedWith(tokens(), OAuth2ClientId.of('client_1'), goingTo(), at)
         .refreshClaim,
     ).toBeNull();
   });
@@ -323,6 +429,7 @@ describe('IntegrationConnection', () => {
         linkedAccount: null,
         refreshFailedAt: null,
         refreshClaim: RefreshClaim.until(NOW),
+        agreed: null,
         version: 1,
         connectedAt: new Date('2026-09-01T00:00:00.000Z'),
       }),

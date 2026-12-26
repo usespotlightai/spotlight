@@ -1,5 +1,6 @@
 import { ConnectGitHub } from '@/components/features/integrations/ConnectGitHub';
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 
 type GitHubAppLinkProps = {
   slug: string;
@@ -14,7 +15,7 @@ export function GitHubAppLink({ slug, href, installed }: GitHubAppLinkProps) {
 
   return (
     <ButtonLink href={href} target="_self" variant="outline">
-      Manage on GitHub
+      {t('integrations.gitHubAppLink.manage')}
     </ButtonLink>
   );
 }

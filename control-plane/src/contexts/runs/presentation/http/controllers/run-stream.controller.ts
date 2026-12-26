@@ -1,6 +1,11 @@
 import {
+  SESSION_READER,
+  type SessionReaderPort,
+} from '@identity/application/ports/session-reader.port';
+import {
   Controller,
   Headers,
+  Inject,
   type MessageEvent,
   NotFoundException,
   Param,
@@ -16,8 +21,12 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { AccessRechecks } from '@platform/access/access-rechecks';
+import { whileAllowed } from '@platform/access/while-allowed';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+import { stillSignedIn } from '@platform/http/person-of-request';
+import type { RequestHeaders } from '@platform/http/request-headers';
 import { WatchRunStream } from '@runs/application/services/watch-run-stream.service';
 import {
   cursorOf,
@@ -32,7 +41,11 @@ const KEEPALIVE_MS = 20_000;
 @ApiTags('runs')
 @Controller('runs')
 export class RunStreamController {
-  constructor(private readonly watching: WatchRunStream) {}
+  constructor(
+    private readonly watching: WatchRunStream,
+    @Inject(SESSION_READER) private readonly sessions: SessionReaderPort,
+    private readonly rechecks: AccessRechecks,
+  ) {}
 
   @Sse(':runId/stream')
   @ApiOperation({
@@ -47,6 +60,7 @@ export class RunStreamController {
   async watch(
     @Param('runId') runId: string,
     @CurrentUser() user: AuthenticatedUser,
+    @Headers() headers: RequestHeaders,
     @Headers('last-event-id') lastEventId?: string,
     @Query('from') from?: string,
   ): Promise<Observable<MessageEvent>> {
@@ -79,6 +93,15 @@ export class RunStreamController {
       map((): MessageEvent => ({ type: 'keepalive', data: '' })),
     );
 
-    return merge(journal, keepalive);
+    const access = this.rechecks.whileOpen([
+      stillSignedIn(headers, user.id, this.sessions),
+      {
+        key: `run ${user.id} ${runId}`,
+        otherwise: 'refused',
+        ask: () => watch.mayStillWatch(),
+      },
+    ]);
+
+    return merge(journal, keepalive).pipe(whileAllowed(access, KEEPALIVE_MS));
   }
 }

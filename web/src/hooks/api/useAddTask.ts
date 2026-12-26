@@ -38,7 +38,7 @@ export function useAddTask(): UseMutationResult<
           by: me,
           now: new Date(),
         }),
-        attachments: task.attachments,
+        attachments: task.attachments.map((each) => each.id),
       };
     },
     { meta: { quiet: true } },

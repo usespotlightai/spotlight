@@ -337,7 +337,7 @@
             "description": "No such run"
           },
           "409": {
-            "description": "The run is not leased by this runner on that attempt"
+            "description": "The run is not leased by this runner on that attempt. Or the operator does not let the platform pool use secrets now: Spotlight then puts the run back in the queue, on the same attempt."
           },
           "422": {
             "description": "An attempt that is not a whole number from 1"
@@ -2044,7 +2044,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantAttachmentUploadRequestDto"
+                "$ref": "#/components/schemas/GrantRunAttachmentUploadRequestDto"
               }
             }
           }
@@ -5324,7 +5324,7 @@
           "stopping": {
             "type": "boolean",
             "example": false,
-            "description": "True when the host stopped claiming to update or restart. Spotlight then drains each of its sandboxes when no run holds it"
+            "description": "True when the host claims no more work because it stops or restarts. Spotlight then drains each of its sandboxes when no run holds it. An update does not count: the host keeps its sandboxes through it"
           }
         },
         "required": [
@@ -5635,7 +5635,7 @@
           "attachments"
         ]
       },
-      "GrantAttachmentUploadRequestDto": {
+      "GrantRunAttachmentUploadRequestDto": {
         "type": "object",
         "properties": {
           "name": {

@@ -60,7 +60,10 @@ const sentInvite = (over: { sentAt?: Date; revoked?: boolean } = {}) => {
   return invite;
 };
 
-const accepting = (invite: WorkspaceInvite | null = sentInvite()) => {
+const accepting = (
+  invite: WorkspaceInvite | null = sentInvite(),
+  into: Workspace = workspace,
+) => {
   const dispatched: DomainEvent[] = [];
   const save = vi.fn(async (saved: WorkspaceInvite) => {
     dispatched.push(...saved.pullEvents());
@@ -71,9 +74,10 @@ const accepting = (invite: WorkspaceInvite | null = sentInvite()) => {
       withToken: async () => invite,
       save,
     }),
-    partial<WorkspaceRepository>({ find: async () => workspace }),
+    partial<WorkspaceRepository>({ findLocked: async () => into }),
     partial<TokenIssuer>({ hash: () => 'a'.repeat(64) }),
     partial<ClockPort>({ now: () => NOW }),
+    { inTransaction: (work) => work() },
   );
 
   return { handler, save, dispatched };
@@ -150,6 +154,34 @@ describe('AcceptInviteHandler', () => {
     );
 
     await expect(handler.execute(accept())).rejects.toThrow(/has expired/);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invite whose sender is no longer an admin, without saying why', async () => {
+    const { handler, save } = accepting(
+      sentInvite(),
+      Workspace.rehydrate({
+        ...workspace,
+        members: [
+          {
+            userId: UserId.of('user_leon'),
+            role: WorkspaceRole.owner,
+            suspendedAt: NOW,
+          },
+          {
+            userId: UserId.of('user_grace'),
+            role: WorkspaceRole.owner,
+            suspendedAt: null,
+          },
+        ],
+      }),
+    );
+
+    await expect(handler.execute(accept())).rejects.toMatchObject({
+      kind: 'conflict',
+      message:
+        'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+    });
     expect(save).not.toHaveBeenCalled();
   });
 

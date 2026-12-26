@@ -2,6 +2,8 @@ import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
+  aHostReport,
+  aSandboxReport,
   storedHosts,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
@@ -12,8 +14,10 @@ import {
   SANDBOX_POOL,
   sandboxTokens,
   storedSandboxes,
+  theSandbox,
   tokenHashOf,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
+import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
@@ -26,6 +30,10 @@ import {
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -60,6 +68,21 @@ const placed = (
     at: STARTED_AT,
   });
 
+const refuseSaving = (
+  sandboxes: ReturnType<typeof storedSandboxes>['sandboxes'],
+  id: string,
+  error: Error,
+): void => {
+  const save = sandboxes.save.getMockImplementation();
+
+  sandboxes.save.mockImplementation(async (sandbox) => {
+    if (sandbox.id.value === id) {
+      throw error;
+    }
+    await save?.(sandbox);
+  });
+};
+
 const serving = (
   input: {
     known?: Sandbox[];
@@ -92,6 +115,9 @@ const serving = (
     }),
   );
   let next = 0;
+  const { apart, reported: failures } = entriesApart(
+    () => input.now ?? STARTED_AT,
+  );
   const service = new Sandboxes(
     sandboxes,
     hosts,
@@ -101,19 +127,32 @@ const serving = (
     sandboxTokens(),
     { now: () => input.now ?? STARTED_AT, sleep: async () => {} },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-    { of: async () => input.workingCopies ?? null },
+    { of: async () => input.workingCopies ?? null, exists: async () => true },
+    apart,
   );
 
-  return { stored, sandboxes, placements, hosts: hostsStored, service };
+  return {
+    stored,
+    sandboxes,
+    placements,
+    hosts: hostsStored,
+    service,
+    reported: failures,
+  };
 };
 
-const forRun = (runId: string, key: string | null = 'task-task_1') => ({
+const forRun = (
+  runId: string,
+  key: string | null = 'task-task_1',
+  attempt = 1,
+) => ({
   workspaceId: WORKSPACE.value,
   key,
   line: 'line_1',
   lineFingerprint: 'fingerprint_1',
   hostId: HOST,
   runId,
+  attempt,
 });
 
 const KEPT = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v1' });
@@ -122,7 +161,9 @@ describe('Sandboxes', () => {
   it('starts a sandbox for a run on the host that claimed it, held by the run', async () => {
     const { stored, service } = serving();
 
-    const { id, token } = await service.holdForRun(forRun('run_1'), STARTED_AT);
+    const { id, token } = theSandbox(
+      await service.holdForRun(forRun('run_1'), STARTED_AT),
+    );
     const sandbox = stored.get(id);
 
     expect(sandbox?.current).toBe('open');
@@ -137,7 +178,9 @@ describe('Sandboxes', () => {
       workingCopies: KEPT,
     });
 
-    const started = await service.holdForRun(forRun('run_1'), STARTED_AT);
+    const started = theSandbox(
+      await service.holdForRun(forRun('run_1'), STARTED_AT),
+    );
 
     expect(started.workingCopies).toEqual({
       store: 's3://team-a',
@@ -149,7 +192,9 @@ describe('Sandboxes', () => {
   it('keeps the pool or trust of the host it starts on, and starts none on a host it does not know', async () => {
     const { stored, service } = serving();
 
-    const { id } = await service.holdForRun(forRun('run_1'), STARTED_AT);
+    const { id } = theSandbox(
+      await service.holdForRun(forRun('run_1'), STARTED_AT),
+    );
 
     expect(stored.get(id)?.source?.equals(SANDBOX_POOL)).toBe(true);
     await expect(
@@ -165,7 +210,9 @@ describe('Sandboxes', () => {
       known: [placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT)],
     });
 
-    const { id } = await service.holdForRun(forRun('run_2'), later(1_000));
+    const { id } = theSandbox(
+      await service.holdForRun(forRun('run_2'), later(1_000)),
+    );
 
     expect(stored.get('sandbox_1')?.current).toBe('draining');
     expect(stored.get(id)?.current).toBe('open');
@@ -174,6 +221,27 @@ describe('Sandboxes', () => {
         (each) => each.isOpen && each.key?.value === 'task-task_1',
       ),
     ).toHaveLength(1);
+  });
+
+  it('leaves the sandbox of a key to the run that works in it, until its host is offline', async () => {
+    const working = serving({ known: [placed('sandbox_1')] });
+
+    await expect(
+      working.service.holdForRun(forRun('run_2'), later(1_000)),
+    ).resolves.toBeNull();
+    expect(working.stored.get('sandbox_1')?.current).toBe('open');
+    expect(working.stored.size).toBe(1);
+
+    const silent = serving({
+      known: [placed('sandbox_1', { host: OTHER_HOST })],
+      silentHosts: [OTHER_HOST],
+    });
+    const { id } = theSandbox(
+      await silent.service.holdForRun(forRun('run_2'), later(1_000)),
+    );
+
+    expect(silent.stored.get('sandbox_1')?.current).toBe('draining');
+    expect(silent.stored.get(id)?.holdsRun(RunId.of('run_2'))).toBe(true);
   });
 
   it('never shares a sandbox without a key', async () => {
@@ -201,6 +269,25 @@ describe('Sandboxes', () => {
     expect(stored.get('sandbox_1')?.holdsRun(RunId.of('run_1'))).toBe(false);
     expect(stored.get('sandbox_1')?.idleSince).toEqual(later(5_000));
     expect(stored.get('sandbox_2')?.holdsRun(RunId.of('run_2'))).toBe(true);
+  });
+
+  it('keeps the new sandbox of a run that is back when it hears late, or twice, that the attempt before left', async () => {
+    const { stored, service } = serving({ known: [placed('sandbox_1')] });
+    const { id } = theSandbox(
+      await service.holdForRun(forRun('run_1', undefined, 2), later(60_100)),
+    );
+
+    await service.releaseRun('run_1', later(60_200), 1);
+    await service.releaseRun('run_1', later(60_300), 1);
+
+    expect(stored.get('sandbox_1')?.isIdle).toBe(true);
+    expect(stored.get(id)?.holdsRun(RunId.of('run_1'))).toBe(true);
+    expect(stored.get(id)?.isIdle).toBe(false);
+
+    // The clock of the server that hears it plays no part.
+    await service.releaseRun('run_1', later(-60_000), 2);
+
+    expect(stored.get(id)?.isIdle).toBe(true);
   });
 
   it('drains the sandbox of a run that retires it, and leaves other sandboxes alone', async () => {
@@ -424,6 +511,85 @@ describe('Sandboxes', () => {
     expect(stored.has('sandbox_1')).toBe(false);
   });
 
+  it('drains the sandboxes behind one that cannot be saved, and reports that one', async () => {
+    const { stored, sandboxes, service, reported } = serving({
+      known: [
+        placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT),
+        placed('sandbox_2', { key: 'chat-chat_1', runId: 'run_2' }).releaseRun(
+          RunId.of('run_2'),
+          STARTED_AT,
+        ),
+      ],
+    });
+    refuseSaving(sandboxes, 'sandbox_1', new Error('the row is refused'));
+
+    await service.drainIdle(later(GRACE_MS));
+
+    expect(stored.get('sandbox_1')?.current).toBe('open');
+    expect(stored.get('sandbox_2')?.current).toBe('draining');
+    expect(reported).toMatchObject([
+      { about: { source: 'Upkeep of idle sandboxes' } },
+    ]);
+  });
+
+  it('drains the sandboxes behind one that cannot be read', async () => {
+    const { stored, sandboxes, service, reported } = serving({
+      known: [
+        placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT),
+        placed('sandbox_2', { key: 'chat-chat_1', runId: 'run_2' }).releaseRun(
+          RunId.of('run_2'),
+          STARTED_AT,
+        ),
+      ],
+    });
+    const find = sandboxes.find.getMockImplementation();
+    sandboxes.find.mockImplementation(async (id) => {
+      if (id.value === 'sandbox_1') {
+        throw new Error('the row cannot be read');
+      }
+      return (await find?.(id)) ?? null;
+    });
+
+    await service.drainIdle(later(GRACE_MS));
+
+    expect(stored.get('sandbox_2')?.current).toBe('draining');
+    // Once for each step of the upkeep that came to it.
+    expect(new Set(reported.map((each) => each.about.source))).toEqual(
+      new Set(['Upkeep of idle sandboxes']),
+    );
+  });
+
+  it('loses the sandboxes of silent hosts behind one that cannot be saved', async () => {
+    const { stored, sandboxes, service } = serving({
+      known: ['sandbox_1', 'sandbox_2'].map((id) =>
+        placed(id, { key: `chat-${id}`, host: OTHER_HOST }),
+      ),
+      silentHosts: [OTHER_HOST],
+    });
+    refuseSaving(sandboxes, 'sandbox_1', new Error('the row is refused'));
+
+    await service.drainIdle(later(1_000));
+
+    expect(stored.get('sandbox_1')?.current).toBe('open');
+    expect(stored.get('sandbox_2')?.current).toBe('gone');
+  });
+
+  it('stops the upkeep at an outage', async () => {
+    const { sandboxes, service, reported } = serving({
+      known: [placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT)],
+    });
+    refuseSaving(
+      sandboxes,
+      'sandbox_1',
+      new FakeOutage('the database is down'),
+    );
+
+    await expect(service.drainIdle(later(GRACE_MS))).rejects.toThrow(
+      'the database is down',
+    );
+    expect(reported).toEqual([]);
+  });
+
   it('removes gone sandboxes in batches until none is left', async () => {
     const gone = Array.from({ length: 501 }, (_, each) =>
       placed(`sandbox_${each}`).lost(STARTED_AT),
@@ -600,6 +766,86 @@ describe('Sandboxes', () => {
       await expect(
         silent.service.liveKeysIn(WORKSPACE.value, later(2_000)),
       ).resolves.toEqual([]);
+    });
+  });
+  describe('the sweep of a sandbox whose host it does not know', () => {
+    const missing = (known: Sandbox) => {
+      const served = serving({ known: [known], silentHosts: [HOST] });
+      served.hosts.delete(HOST);
+
+      return served;
+    };
+    // Something else changes the sandbox after the sweep loaded it.
+    const meanwhile = (
+      { stored, sandboxes }: ReturnType<typeof missing>,
+      change: () => void,
+    ) => {
+      const save = sandboxes.save.getMockImplementation();
+      sandboxes.save.mockImplementationOnce(async (saved) => {
+        change();
+        const { version } = saved;
+        const now = stored.get('sandbox_1');
+        if (now?.version === version) {
+          await save?.(now);
+        }
+        throw new SandboxVersionConflictError('sandbox_1');
+      });
+    };
+
+    it('does not know a host of another workspace either, though it has the same id', async () => {
+      const served = missing(placed('sandbox_1'));
+      const now = later(2_000);
+      const elsewhere = RunnerHost.fromHeartbeat({
+        id: HostId.of(HOST),
+        workspaceId: WorkspaceId.of('ws_elsewhere'),
+        source: aHost().source,
+        bootId: aHost().bootId,
+        report: aHostReport(),
+        sandboxes: aSandboxReport(['sandbox_1']),
+        at: now,
+      });
+      served.hosts.set(HOST, elsewhere);
+
+      await served.service.drainIdle(now);
+      await served.service.foundOn(elsewhere);
+
+      expect(served.stored.get('sandbox_1')).toMatchObject({
+        current: 'open',
+        hostMissedSince: now,
+      });
+      await expect(served.service.readyOn('sandbox_1')).resolves.toBeNull();
+    });
+
+    it('decides again when a run let go of it meanwhile', async () => {
+      const served = missing(placed('sandbox_1'));
+      meanwhile(served, () => {
+        const held = served.stored.get('sandbox_1');
+        if (held) {
+          served.stored.set(
+            'sandbox_1',
+            held.releaseRun(RunId.of('run_1'), later(1_000)),
+          );
+        }
+      });
+
+      await served.service.drainIdle(later(2_000));
+
+      expect(served.stored.get('sandbox_1')?.current).toBe('gone');
+    });
+
+    it('decides again when its host came back meanwhile', async () => {
+      const served = missing(placed('sandbox_1'));
+      const now = later(2_000);
+      meanwhile(served, () => {
+        served.hosts.set(HOST, aHost({ id: HostId.of(HOST), at: now }));
+      });
+
+      await served.service.drainIdle(now);
+
+      expect(served.stored.get('sandbox_1')).toMatchObject({
+        current: 'open',
+        hostMissedSince: null,
+      });
     });
   });
   describe('the archive of a run after it reported its turn', () => {
@@ -800,7 +1046,9 @@ describe('Sandboxes', () => {
     it('is taken by the next run of its key, on the host that claims the run', async () => {
       const { stored, service } = serving({ known: [requested()] });
 
-      const started = await service.holdForRun(forRun('run_2'), later(5_000));
+      const started = theSandbox(
+        await service.holdForRun(forRun('run_2'), later(5_000)),
+      );
 
       expect(started.id).toBe('sandbox_r');
       expect(stored.get('sandbox_r')?.holdsRun(RunId.of('run_2'))).toBe(true);
@@ -964,9 +1212,8 @@ describe('Sandboxes', () => {
   describe('a sandbox token', () => {
     it('authenticates its live sandbox only', async () => {
       const { service } = serving();
-      const { id, token } = await service.holdForRun(
-        forRun('run_1'),
-        STARTED_AT,
+      const { id, token } = theSandbox(
+        await service.holdForRun(forRun('run_1'), STARTED_AT),
       );
 
       await expect(service.authenticate(token)).resolves.toEqual({
@@ -981,9 +1228,8 @@ describe('Sandboxes', () => {
 
     it('stops working once its sandbox is gone', async () => {
       const { stored, service } = serving();
-      const { id, token } = await service.holdForRun(
-        forRun('run_1'),
-        STARTED_AT,
+      const { id, token } = theSandbox(
+        await service.holdForRun(forRun('run_1'), STARTED_AT),
       );
       const sandbox = stored.get(id);
       if (sandbox) {
@@ -1116,6 +1362,42 @@ describe('Sandboxes', () => {
       expect(stored.get('sandbox_e')?.current).toBe('open');
       await service.drainIdle(later(GRACE_MS * 3));
       expect(stored.get('sandbox_e')?.current).toBe('draining');
+    });
+
+    it('lets go of a holder that left, and of no other, while others keep changing the sandbox', async () => {
+      const { stored, sandboxes, service } = serving({ known: [idleReady()] });
+      await service.holdAttached('sandbox_e', editor('left'), later(1_000));
+      await service.holdAttached('sandbox_e', editor('stays'), later(1_000));
+      const saves = sandboxes.save.mock.calls.length;
+      const save = sandboxes.save.getMockImplementation();
+      sandboxes.save.mockImplementation(async (sandbox) => {
+        if (sandboxes.save.mock.calls.length <= saves + 10) {
+          throw new SandboxVersionConflictError('sandbox_e');
+        }
+        await save?.(sandbox);
+      });
+
+      await service.releaseAttached('sandbox_e', editor('left'), later(2_000));
+
+      expect(
+        stored.get('sandbox_e')?.leases.map((each) => each.holder.id),
+      ).toEqual(['stays']);
+    });
+
+    it('does not try for ever to let go of a holder that left', async () => {
+      const { sandboxes, service } = serving({ known: [idleReady()] });
+      await service.holdAttached('sandbox_e', editor('left'), later(1_000));
+      const saves = sandboxes.save.mock.calls.length;
+      sandboxes.save.mockImplementation(async () => {
+        if (sandboxes.save.mock.calls.length > saves + 100) {
+          throw new Error('it tried more than 100 times');
+        }
+        throw new SandboxVersionConflictError('sandbox_e');
+      });
+
+      await expect(
+        service.releaseAttached('sandbox_e', editor('left'), later(2_000)),
+      ).rejects.toThrow(SandboxVersionConflictError);
     });
 
     it('names the host of a ready sandbox only, so an editor joins its stream there', async () => {

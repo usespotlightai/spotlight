@@ -496,6 +496,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
   CHAT_TOOL_EXTENSIONS,
@@ -735,6 +739,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalSpends,
       DrizzleReplayJudgeSpends,
       DrizzleLineSearchBudgetRepository,
+      DrizzleChangeJudgingRepository,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -745,6 +750,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposalSpends: DrizzleJudgeProposalSpends,
       replaySpends: DrizzleReplayJudgeSpends,
       budgets: DrizzleLineSearchBudgetRepository,
+      judgings: DrizzleChangeJudgingRepository,
     ) =>
       new SearchMonths(
         searches,
@@ -755,6 +761,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposalSpends,
         replaySpends,
         budgets,
+        judgings,
       ),
   },
   {
@@ -1695,6 +1702,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ENV,
       DrizzleOwnWorkJudgmentRepository,
       DrizzleJudgeBudgetWaits,
+      RequestChangeJudging,
     ],
     useFactory: (
       proposals: DrizzleJudgeProposalRepository,
@@ -1719,6 +1727,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       env: Env,
       ownWork: DrizzleOwnWorkJudgmentRepository,
       waits: DrizzleJudgeBudgetWaits,
+      requests: RequestChangeJudging,
     ) =>
       new JudgeProposals(
         proposals,
@@ -1743,6 +1752,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         env.SPOTLIGHT_JUDGE_PROPOSALS === 'on',
         ownWork,
         waits,
+        requests,
       ),
   },
   {
@@ -1927,6 +1937,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       StartProposedCanaries,
       FollowConfigPullRequests,
+      ENTRIES_APART,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1936,6 +1947,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       proposed: StartProposedCanaries,
       follow: FollowConfigPullRequests,
+      apart: EntriesApartOf,
     ) =>
       new ReconcileConfigPullRequests(
         pullRequests,
@@ -1945,6 +1957,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         logger,
         proposed,
         follow,
+        apart,
       ),
   },
   {
@@ -3110,6 +3123,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: StartWantedBaseline,
     inject: [
+      DrizzleReplayCheckRepository,
       DrizzleReplaySetRepository,
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
@@ -3118,6 +3132,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       JUDGES,
     ],
     useFactory: (
+      checks: DrizzleReplayCheckRepository,
       sets: DrizzleReplaySetRepository,
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
@@ -3126,6 +3141,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judges: JudgesPort,
     ) =>
       new StartWantedBaseline(
+        checks,
         sets,
         replays,
         candidates,

@@ -30,7 +30,6 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
-import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { eq } from 'drizzle-orm';
 
@@ -113,72 +112,83 @@ const hasStation = (row: Row): row is Row & StationRow =>
 export class DrizzleLineReader implements LineReaderPort {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
 
-  async ofTeam(teamId: TeamId): Promise<LineDetail[]> {
-    const rows = await this.db
-      .select({
-        lineId: line.id,
-        lineKey: line.key,
-        lineName: line.name,
-        lineSource: line.source,
-        lineReplayCheck: line.replayCheck,
-        lineSearch: line.search,
-        ...STATION_COLUMNS,
-      })
-      .from(line)
-      .leftJoin(station, eq(station.lineId, line.id))
-      .where(eq(line.teamId, teamId.value))
-      .orderBy(line.createdAt, station.position);
-
-    const reactions = await this.db
-      .select({
-        lineId: lineReaction.lineId,
-        happening: lineReaction.happening,
-        from: lineReaction.fromStationId,
-        to: lineReaction.toStationId,
-      })
-      .from(lineReaction)
-      .innerJoin(line, eq(line.id, lineReaction.lineId))
-      .where(eq(line.teamId, teamId.value))
-      .orderBy(lineReaction.happening);
-
-    const repositories = await this.db
-      .select({
-        lineId: lineRepository.lineId,
-        repository: lineRepository.repository,
-      })
-      .from(lineRepository)
-      .innerJoin(line, eq(line.id, lineRepository.lineId))
-      .where(eq(line.teamId, teamId.value))
-      .orderBy(lineRepository.repository);
-
-    const skills = await this.db
-      .select({ stationId: stationSkill.stationId, skill: stationSkill.skill })
-      .from(stationSkill)
-      .innerJoin(station, eq(station.id, stationSkill.stationId))
-      .innerJoin(line, eq(line.id, station.lineId))
-      .where(eq(line.teamId, teamId.value))
-      .orderBy(stationSkill.position);
-
-    const tools = await this.db
-      .select({ stationId: stationTool.stationId, tool: stationTool.tool })
-      .from(stationTool)
-      .innerJoin(station, eq(station.id, stationTool.stationId))
-      .innerJoin(line, eq(line.id, station.lineId))
-      .where(eq(line.teamId, teamId.value))
-      .orderBy(stationTool.position);
-    const routes = await this.db
-      .select({
-        stationId: stationRoute.stationId,
-        to: stationRoute.toStationId,
-      })
-      .from(stationRoute)
-      .innerJoin(station, eq(station.id, stationRoute.stationId))
-      .innerJoin(line, eq(line.id, station.lineId))
-      .where(eq(line.teamId, teamId.value));
-
-    return group(rows, reactions, repositories, skills, tools, routes);
+  // All in one snapshot, so that a line saved meanwhile does not come with the parts of two versions. It stays on the root database: inside a transaction Drizzle drops the isolation level without a word.
+  ofTeam(teamId: TeamId): Promise<LineDetail[]> {
+    return this.db.transaction((tx) => linesOf(tx, teamId), {
+      isolationLevel: 'repeatable read',
+      accessMode: 'read only',
+    });
   }
 }
+
+const linesOf = async (
+  db: DrizzleDatabase,
+  teamId: TeamId,
+): Promise<LineDetail[]> => {
+  const rows = await db
+    .select({
+      lineId: line.id,
+      lineKey: line.key,
+      lineName: line.name,
+      lineSource: line.source,
+      lineReplayCheck: line.replayCheck,
+      lineSearch: line.search,
+      ...STATION_COLUMNS,
+    })
+    .from(line)
+    .leftJoin(station, eq(station.lineId, line.id))
+    .where(eq(line.teamId, teamId.value))
+    .orderBy(line.createdAt, station.position);
+
+  const reactions = await db
+    .select({
+      lineId: lineReaction.lineId,
+      happening: lineReaction.happening,
+      from: lineReaction.fromStationId,
+      to: lineReaction.toStationId,
+    })
+    .from(lineReaction)
+    .innerJoin(line, eq(line.id, lineReaction.lineId))
+    .where(eq(line.teamId, teamId.value))
+    .orderBy(lineReaction.happening);
+
+  const repositories = await db
+    .select({
+      lineId: lineRepository.lineId,
+      repository: lineRepository.repository,
+    })
+    .from(lineRepository)
+    .innerJoin(line, eq(line.id, lineRepository.lineId))
+    .where(eq(line.teamId, teamId.value))
+    .orderBy(lineRepository.repository);
+
+  const skills = await db
+    .select({ stationId: stationSkill.stationId, skill: stationSkill.skill })
+    .from(stationSkill)
+    .innerJoin(station, eq(station.id, stationSkill.stationId))
+    .innerJoin(line, eq(line.id, station.lineId))
+    .where(eq(line.teamId, teamId.value))
+    .orderBy(stationSkill.position);
+
+  const tools = await db
+    .select({ stationId: stationTool.stationId, tool: stationTool.tool })
+    .from(stationTool)
+    .innerJoin(station, eq(station.id, stationTool.stationId))
+    .innerJoin(line, eq(line.id, station.lineId))
+    .where(eq(line.teamId, teamId.value))
+    .orderBy(stationTool.position);
+  const routes = await db
+    .select({
+      stationId: stationRoute.stationId,
+      to: stationRoute.toStationId,
+    })
+    .from(stationRoute)
+    .innerJoin(station, eq(station.id, stationRoute.stationId))
+    .innerJoin(line, eq(line.id, station.lineId))
+    .where(eq(line.teamId, teamId.value));
+
+  return group(rows, reactions, repositories, skills, tools, routes);
+};
 
 const summaryOf = (
   row: StationRow,
@@ -277,9 +287,7 @@ const group = (
       .map(({ happening, from, to }) => ({ happening, from, to })),
     repositories: working
       .filter((each) => each.lineId === id)
-      .map((each) =>
-        LineMapper.repositoryToSummary(Repository.of(each.repository)),
-      ),
+      .map((each) => LineMapper.storedRepositoryToSummary(each.repository)),
     source: line.source,
     replayCheck: line.replayCheck,
     search: LineMapper.lineSearchToSummary(line.search),

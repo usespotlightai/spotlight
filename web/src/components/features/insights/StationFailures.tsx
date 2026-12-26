@@ -1,6 +1,7 @@
 import { FailureSlices } from '@/components/features/insights/FailureSlices';
 import { InsightsLink } from '@/components/features/insights/InsightsLink';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import {
   type FailureReasons,
   formatRunFailure,
@@ -30,11 +31,15 @@ export function StationFailures({
       {report.runFailures.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
           {both && (
-            <p className="text-xs text-muted-foreground">Run failures</p>
+            <p className="text-xs text-muted-foreground">
+              {t('insights.stationFailures.runFailures')}
+            </p>
           )}
           <FailureSlices
-            label="Run failures"
-            of="the failed runs"
+            label={t('insights.stationFailures.runFailures')}
+            tooltipOf={(share) =>
+              t('insights.stationFailures.shareOfFailedRuns', { share })
+            }
             slices={report.runFailures.map((failure) => {
               const [only] = failure.runIds;
               const shown = formatRunFailure(failure);
@@ -71,11 +76,15 @@ export function StationFailures({
       {report.taskFailures.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
           {both && (
-            <p className="text-xs text-muted-foreground">Task failures</p>
+            <p className="text-xs text-muted-foreground">
+              {t('insights.stationFailures.taskFailures')}
+            </p>
           )}
           <FailureSlices
-            label="Task failures"
-            of="the task failures"
+            label={t('insights.stationFailures.taskFailures')}
+            tooltipOf={(share) =>
+              t('insights.stationFailures.shareOfTaskFailures', { share })
+            }
             slices={report.taskFailures.map((failure) => {
               const [only] = failure.taskIds;
               const shown = formatTaskFailure(failure);
@@ -85,7 +94,10 @@ export function StationFailures({
                 count: failure.occurrences,
                 title:
                   failure.maxInARow > 1
-                    ? `${shown}, ${failure.maxInARow} in a row`
+                    ? t('insights.stationFailures.failureInARow', {
+                        failure: shown,
+                        count: failure.maxInARow,
+                      })
                     : shown,
                 label: (
                   <>
@@ -98,7 +110,9 @@ export function StationFailures({
                     )}
                     {failure.maxInARow > 1 && (
                       <span className="text-muted-foreground">
-                        , {failure.maxInARow} in a row
+                        {t('insights.stationFailures.inARow', {
+                          count: failure.maxInARow,
+                        })}
                       </span>
                     )}
                   </>

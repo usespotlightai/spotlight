@@ -13,6 +13,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useFocusWithin } from '@/hooks/useFocusWithin';
 import { useMenuActions } from '@/hooks/useMenuActions';
+import { t } from '@/lib/i18n';
 import type { TaskPullRequest } from '@/lib/pull-request-state';
 import { createdOn, type Task } from '@/lib/task';
 import { cn } from '@/lib/utils';
@@ -58,7 +59,7 @@ export function TaskRow({
   const [hovered, setHovered] = useState(false);
   const menu = useMenuActions([
     {
-      label: selected ? 'Deselect' : 'Select',
+      label: selected ? t('board.taskRow.deselect') : t('board.taskRow.select'),
       icon: SquareCheck,
       onSelect: () => onSelectedChange(!selected),
     },
@@ -90,7 +91,7 @@ export function TaskRow({
         <Checkbox
           checked={selected}
           onCheckedChange={onSelectedChange}
-          aria-label={`Select ${task.title}`}
+          aria-label={t('board.taskRow.selectLabel', { title: task.title })}
           className={cn(
             'pointer-events-auto relative opacity-0 transition-opacity',
             'pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3',

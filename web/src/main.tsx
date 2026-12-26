@@ -10,7 +10,9 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { storedTheme } from '@/hooks/useTheme';
 import { checkAnswers } from '@/lib/api-client';
 import { client } from '@/lib/api/client.gen';
+import { keepCacheLimited } from '@/lib/cache-limit';
 import { desktopApp, frameWindow } from '@/lib/desktop';
+import { forgetUnusedDeviceFiles } from '@/lib/device-files';
 import {
   startErrorReporting,
   withGatewayErrorReported,
@@ -19,13 +21,10 @@ import { failuresToasted } from '@/lib/failure-toasts';
 import { refuseStrayFileDrops } from '@/lib/file-drops';
 import { setFresh, STALE_MS } from '@/lib/live';
 import { LIVE_SEQUENCES_KEY } from '@/lib/live-sequences';
-import {
-  CACHE_MAX_AGE_MS,
-  persistOptions,
-  storedJournals,
-} from '@/lib/query-cache';
+import { persistOptions, storedJournals } from '@/lib/query-cache';
 import { retryQuery } from '@/lib/query-retry';
 import { withSentRequest } from '@/lib/request-failure';
+import { returnToSavedVersion } from '@/lib/saved-version';
 import { keepAppShell } from '@/lib/service-worker';
 import { reloadOnStaleBuild } from '@/lib/stale-build';
 
@@ -54,7 +53,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: STALE_MS,
-      gcTime: CACHE_MAX_AGE_MS,
+      gcTime: Number.POSITIVE_INFINITY,
       retry: retryQuery,
     },
     // Without a network an action fails at once. A paused one would be sent much later, or lost with the tab.
@@ -62,6 +61,7 @@ const queryClient = new QueryClient({
   },
 });
 keepRecentJournals(queryClient);
+keepCacheLimited(queryClient);
 
 const render = () =>
   createRoot(root, {
@@ -103,7 +103,9 @@ void Promise.all([
   render();
   preloadEveryPage();
   void storedJournals.prune();
+  void forgetUnusedDeviceFiles();
   if (import.meta.env.PROD) {
     keepAppShell();
+    void returnToSavedVersion();
   }
 });

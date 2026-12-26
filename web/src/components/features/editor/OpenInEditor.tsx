@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useEditorLaunch } from '@/hooks/useEditorLaunch';
 import { EDITOR_NAMES, type SandboxTarget } from '@/lib/editor';
+import { t } from '@/lib/i18n';
 
 export const EDITOR_MENU =
   'pointer-coarse:[&_[data-slot=dropdown-menu-item]]:min-h-10';
@@ -29,7 +30,9 @@ export function OpenInEditor({ slug, target }: OpenInEditorProps) {
   const editor = useEditorLaunch(slug, target);
   const group = useRef<HTMLDivElement>(null);
   const app = editor.preferred;
-  const label = `Open in ${EDITOR_NAMES[app]}`;
+  const label = t('editor.openInEditor.open', {
+    editor: EDITOR_NAMES[app],
+  });
   const named = useRef<HTMLSpanElement>(null);
   const [tip, setTip] = useState(false);
 
@@ -67,7 +70,7 @@ export function OpenInEditor({ slug, target }: OpenInEditorProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Choose the editor"
+          aria-label={t('editor.openInEditor.chooseEditor')}
           className="flex h-full items-center rounded-r-lg pr-2 pl-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:text-foreground"
         >
           <ChevronDown aria-hidden className="size-3.5" />

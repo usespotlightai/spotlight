@@ -8,6 +8,7 @@ import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
 import { useInvite } from '@/hooks/api/useInvite';
 import { useSession } from '@/hooks/api/useSession';
 import type { InvitePreviewResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { inviterNamed, joiningAs } from '@/lib/members';
 import { failed, loading } from '@/lib/query';
 
@@ -16,9 +17,10 @@ const WIDTH = 'w-80';
 type EndedStatus = Exclude<InvitePreviewResponseDto['status'], 'pending'>;
 
 const STATUS_TEXT: Record<EndedStatus, string> = {
-  accepted: 'This invitation is already accepted.',
-  revoked: 'This invitation is revoked.',
-  expired: 'This invitation has expired. Please request a new one.',
+  accepted: t('pages.acceptInvite.status.accepted'),
+  revoked: t('pages.acceptInvite.status.revoked'),
+  expired: t('pages.acceptInvite.status.expired'),
+  stopped: t('pages.acceptInvite.status.stopped'),
 };
 
 export function AcceptInvite() {
@@ -34,7 +36,7 @@ export function AcceptInvite() {
     return (
       <AuthScreen className={WIDTH}>
         <CouldNotLoad
-          what="The invitation"
+          what={t('pages.acceptInvite.loadErrorSubject')}
           retrying={preview.isFetching}
           onRetry={() => void preview.refetch()}
         />
@@ -47,9 +49,8 @@ export function AcceptInvite() {
   if (!invite) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Invitation link doesn’t work">
-          The invitation may be revoked, or the link may be incomplete. Please
-          request a new one.
+        <AuthTitle title={t('pages.acceptInvite.invalidTitle')}>
+          {t('pages.acceptInvite.invalidDescription')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -58,7 +59,10 @@ export function AcceptInvite() {
   return (
     <AuthScreen className={WIDTH}>
       <AuthTitle
-        title={`${inviterNamed(invite.invitedBy)} invited you to ${invite.workspaceName}`}
+        title={t('pages.acceptInvite.title', {
+          invitedBy: inviterNamed(invite.invitedBy),
+          workspaceName: invite.workspaceName,
+        })}
       >
         {joiningAs(invite.role, invite.teamNames)}
       </AuthTitle>

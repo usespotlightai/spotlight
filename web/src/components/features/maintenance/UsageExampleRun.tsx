@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { CodeBlock } from '@/components/shared/CodeBlock';
+import { t } from '@/lib/i18n';
 import { exampleRunAt, type UsageExample } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 import { plainPreview } from '@/lib/plain-preview';
@@ -29,7 +30,10 @@ export function UsageExampleRun({
           to={runPath(slug, teamId, example.runId)}
           className="text-foreground underline-offset-2 hover:underline"
         >
-          {example.taskTitle ?? `Run on ${exampleRunAt(example.beganAt)}`}
+          {example.taskTitle ??
+            t('maintenance.usageExampleRun.runOn', {
+              beganAt: exampleRunAt(example.beganAt),
+            })}
         </Link>
         <span className="text-muted-foreground">
           {plainPreview(example.note)}
@@ -38,7 +42,7 @@ export function UsageExampleRun({
       {example.failedTests.length > 0 && (
         <div className="flex flex-col gap-0.5">
           <h3 id={testsId} className="text-muted-foreground text-xs">
-            Failed tests
+            {t('maintenance.usageExampleRun.failedTests')}
           </h3>
           <ul
             aria-labelledby={testsId}

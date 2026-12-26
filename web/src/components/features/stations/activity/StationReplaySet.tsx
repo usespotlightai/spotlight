@@ -17,22 +17,25 @@ import { useDropReplaySetEntry, useReplaySet } from '@/hooks/api/useReplaySet';
 import type { ReplaySetEntryResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
 import { messageOf, notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { failed, loading } from '@/lib/query';
 import { runPath } from '@/lib/run';
 import { cn } from '@/lib/utils';
 
-const REPLAY_SET_TITLE = 'Replay set';
+const REPLAY_SET_TITLE = t('stations.stationReplaySet.title');
 
-const REPLAY_SET_NOTE =
-  'The accepted runs that searches and calibrations of this station replay.';
+const REPLAY_SET_NOTE = t('stations.stationReplaySet.description');
 
-const REFRESH_FAILING =
-  "Spotlight couldn't refresh the replay set; it tries again later.";
+const REFRESH_FAILING = t('stations.stationReplaySet.refreshError');
 
 const HEADINGS: readonly NestedHeading[] = [
-  { label: 'Run', indent: 'edge', size: 'minmax(12rem,2fr)' },
-  { label: 'Ended', numeric: false, size: SPREAD },
+  {
+    label: t('stations.stationReplaySet.run'),
+    indent: 'edge',
+    size: 'minmax(12rem,2fr)',
+  },
+  { label: t('stations.stationReplaySet.ended'), numeric: false, size: SPREAD },
 ];
 
 const endedOn = (at: string): string =>
@@ -59,7 +62,7 @@ export function StationReplaySet({
     <TabSection title={REPLAY_SET_TITLE} description={REPLAY_SET_NOTE}>
       {loading(set) ? (
         <LoadingStatus
-          label="Loading the station’s replay set"
+          label={t('stations.stationReplaySet.loading')}
           className="flex flex-col gap-2 text-sm"
         >
           <SkeletonLine className="w-2/5" />
@@ -68,8 +71,8 @@ export function StationReplaySet({
       ) : failed(set) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly="Only team members can see this station’s replay set"
-            what="The station’s replay set"
+            membersOnly={t('stations.stationReplaySet.membersOnlyTitle')}
+            what={t('stations.stationReplaySet.loadErrorSubject')}
             query={set}
           />
         </div>
@@ -102,7 +105,7 @@ function ReplaySetRuns({
 }) {
   return entries.length === 0 ? (
     <p className="text-muted-foreground text-sm">
-      The replay set has no runs yet.
+      {t('stations.stationReplaySet.empty')}
     </p>
   ) : (
     <div className="-mx-2">
@@ -122,7 +125,10 @@ function ReplaySetRuns({
                 {entry.title ?? entry.runId}
               </Link>
             </span>
-            <NestedCell heading="Ended" numeric={false}>
+            <NestedCell
+              heading={t('stations.stationReplaySet.ended')}
+              numeric={false}
+            >
               {endedOn(entry.endedAt)}
             </NestedCell>
             <span className="col-span-full flex justify-end @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
@@ -148,20 +154,24 @@ function DropEntry({
 
   return (
     <ConfirmPopover
-      label="Drop"
-      pendingLabel="Dropping…"
+      label={t('stations.stationReplaySet.drop')}
+      pendingLabel={t('stations.stationReplaySet.dropPending')}
       pending={dropping.isPending}
       triggerVariant="ghost"
-      triggerAriaLabel={`Drop ${entry.title ?? entry.runId} from the replay set`}
-      title="Drop this run from the replay set?"
-      body="The set never takes it back and takes in the next eligible run."
-      confirmLabel="Drop run"
+      triggerAriaLabel={t('stations.stationReplaySet.dropLabel', {
+        run: entry.title ?? entry.runId,
+      })}
+      title={t('stations.stationReplaySet.dropTitle')}
+      body={t('stations.stationReplaySet.dropDescription')}
+      confirmLabel={t('stations.stationReplaySet.dropConfirm')}
       onConfirm={() =>
         dropping.mutate({ teamId, stationId, runId: entry.runId })
       }
       failure={
         dropping.isError
-          ? `Could not drop the run. ${messageOf(dropping.error)}`
+          ? t('stations.stationReplaySet.dropError', {
+              error: messageOf(dropping.error),
+            })
           : null
       }
     />

@@ -365,13 +365,20 @@ const endReplay = async (replayId: string, failing: ReadonlySet<string>) => {
       anOutboxRecord(),
     );
 
-  // A verdict delivered in the background may record the reading at the same moment; delivery tries again, as here.
-  await recording().catch(async (error: unknown) => {
-    if (!(error instanceof StationCalibrationVersionConflictError)) {
-      throw error;
+  // Verdicts delivered in the background may record the reading at the same moment; delivery tries again, as here.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await recording();
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof StationCalibrationVersionConflictError) ||
+        attempt === 5
+      ) {
+        throw error;
+      }
     }
-    await recording();
-  });
+  }
 };
 
 beforeAll(async () => {
@@ -1198,6 +1205,10 @@ describe('a replay set of runs dispatched before briefed memories were named by 
   }, 120_000);
 
   it('refreshes once its runs are named by key, and forgets its failures', async () => {
+    // The migration ran when the payload was still a jsonb.
+    await db.execute(
+      sql`alter table ${schema.eventOutbox} alter column payload set data type jsonb`,
+    );
     await db.execute(sql.raw(MIGRATION));
     const sets = app.get(DrizzleReplaySetRepository);
     const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));

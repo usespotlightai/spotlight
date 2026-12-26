@@ -13,14 +13,15 @@ import {
 } from '@/lib/api';
 import { avatarUploadOf } from '@/lib/avatar-image';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export type AvatarChange = File | null;
 
 const failure = (change: AvatarChange) =>
   change
-    ? 'Sorry, the avatar couldn’t be uploaded.'
-    : 'Sorry, the avatar couldn’t be removed.';
+    ? t('common.useAvatar.uploadError')
+    : t('common.useAvatar.removeError');
 
 function useAvatarChange(
   slug: string | undefined,

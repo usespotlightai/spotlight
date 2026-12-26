@@ -5,6 +5,7 @@ import {
   type EditorSetupReason,
   editorSetupSteps,
 } from '@/lib/editor';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type EditorSetupProps = {
@@ -21,21 +22,19 @@ export function EditorSetup({ app, reason, origin }: EditorSetupProps) {
       {reason === 'not-connected' ? (
         <div className="flex flex-col gap-1">
           <p className="font-medium text-foreground text-sm">
-            {name} did not connect to Spotlight
+            {t('editor.editorSetup.notConnectedTitle', { name })}
           </p>
           <p className="text-muted-foreground text-xs leading-5">
-            If a Spotlight login page opened in your browser, please approve it.
-            If not, make sure that each step below is done.
+            {t('editor.editorSetup.notConnectedDescription')}
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-1">
           <p className="font-medium text-foreground text-sm">
-            Set up this computer once
+            {t('editor.editorSetup.title')}
           </p>
           <p className="text-muted-foreground text-xs leading-5">
-            If {name} did not open, this computer needs the Spotlight CLI, an
-            SSH configuration and a longer connect timeout.
+            {t('editor.editorSetup.description', { name })}
           </p>
         </div>
       )}
@@ -59,13 +58,16 @@ export function EditorSetup({ app, reason, origin }: EditorSetupProps) {
                 </span>
               )}
             </div>
-            <CopyIconAction text={step.command} label={`Copy: ${step.title}`} />
+            <CopyIconAction
+              text={step.command}
+              label={t('editor.editorSetup.copyStep', { step: step.title })}
+            />
           </li>
         ))}
       </ol>
 
       <p className="text-muted-foreground text-xs leading-5">
-        {name} also needs the Remote - SSH extension.
+        {t('editor.editorSetup.extensionHint', { name })}
       </p>
     </div>
   );

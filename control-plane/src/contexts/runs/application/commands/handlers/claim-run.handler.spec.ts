@@ -28,6 +28,7 @@ import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -147,6 +148,7 @@ const claiming = (
     runs,
     partial<RunClaims>({ next: claimNext }),
     {
+      mayUseSecrets: async () => true,
       claimantOf: async () => null,
       registeredClaimantOf: vi.fn(async () =>
         over.seen === undefined ? seenAs() : over.seen,
@@ -154,12 +156,20 @@ const claiming = (
     },
     clock,
     checks,
-    new ClaimsTaken(runs, checks, partial<RunnersPort>(pooled), clock, {
-      debug: () => {},
-      info: () => {},
-      warn: () => {},
-      error: () => {},
-    }),
+    new ClaimsTaken(
+      runs,
+      checks,
+      partial<RunnersPort>(pooled),
+      clock,
+      {
+        debug: () => {},
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+      },
+      partial<RunGrantsPort>({ handedBack: async () => {} }),
+      { inTransaction: (work) => work() },
+    ),
     partial<ProvisionFailures>({ failed }),
     partial<ClaimGate>({ mayStart }),
     new LongPoll(clock, telemetryInMemory(), signals),

@@ -295,6 +295,53 @@ describe('CI exchanging its OIDC token for a short-lived workspace token (e2e)',
     ]);
   });
 
+  it('reads an older trust whose subject names no owner, issues nothing through it, and lets an admin mend or delete it', async () => {
+    const subject = 'https://*';
+    const trust = await create(trusting());
+    const item = `/api/v1/resources/oidc-trusts/${trust.id}`;
+    const working = await exchange(trust.id, await workload(MAIN));
+    await db
+      .update(schema.oidcTrust)
+      .set({ subject })
+      .where(eq(schema.oidcTrust.id, trust.id));
+
+    const listed = await http()
+      .get(`/api/workspaces/${seat.workspaceId}/oidc-trusts`)
+      .set(TEST_USER_HEADER, seat.owner)
+      .expect(200);
+    const read = await http().get(item).set(TEST_USER_HEADER, seat.owner);
+    const put = (body: object) =>
+      http()
+        .put(item)
+        .set(TEST_USER_HEADER, seat.owner)
+        .set('If-Match', read.headers.etag)
+        .send(body);
+
+    expect(working.status).toBe(200);
+    expect(listed.body).toEqual([expect.objectContaining({ subject })]);
+    expect(read.status).toBe(200);
+    expect(
+      (await exchange(trust.id, await workload('https://acme.example/ci')))
+        .status,
+    ).not.toBe(200);
+    expect((await put(trusting({ subject }))).status).toBe(422);
+
+    expect((await put(trusting())).status).toBe(200);
+    expect((await exchange(trust.id, await workload(MAIN))).status).toBe(200);
+
+    await db
+      .update(schema.oidcTrust)
+      .set({ subject })
+      .where(eq(schema.oidcTrust.id, trust.id));
+    const again = await http().get(item).set(TEST_USER_HEADER, seat.owner);
+    const deleted = await http()
+      .delete(item)
+      .set(TEST_USER_HEADER, seat.owner)
+      .set('If-Match', again.headers.etag);
+
+    expect(deleted.status).toBe(204);
+  });
+
   it('does not list the trusts to a member', async () => {
     await create(trusting());
 
