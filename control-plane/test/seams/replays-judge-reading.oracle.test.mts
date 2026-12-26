@@ -94,11 +94,12 @@ const REPLAYED: readonly Replayed[] = (['live', 'before'] as const).flatMap(
 // Which replay, by its place in the order they ended.
 interface Reading {
   readonly on: number;
+  readonly endedAt: number;
   readonly compared: number;
   readonly agreed: number;
   readonly pending: number;
   readonly unstable: boolean;
-  readonly newer: number | null;
+  readonly newer: { readonly on: number; readonly endedAt: number } | null;
   readonly earlierConfig: boolean;
   readonly measuring: boolean;
 }
@@ -114,12 +115,15 @@ const verdictOf = (passes: boolean): JudgeVerdict =>
     guidance: null,
   });
 
+// How long after the start of the first replay the one at that place ended.
+const endOfPlace = (place: number): number => 1_000_000 * (place + 1);
+
 const replayedAt = (
   { config, calibrates, seconds }: Replayed,
   place: number,
 ): ReplayOutcome => {
   const candidate: Candidate = config === 'live' ? LIVE : EARLIER;
-  const ended = 1_000_000 * (place + 1);
+  const ended = endOfPlace(place);
   const started = aReplay({
     id: `replay_${place}`,
     candidate,
@@ -197,6 +201,11 @@ const readAmong = (newestFirst: readonly Placed[]): Placed | null =>
   newestFirst.find((each) => SECONDS[each.seconds] !== null) ??
   null;
 
+const newerOf = ({ place }: Placed): NonNullable<Reading['newer']> => ({
+  on: place,
+  endedAt: endOfPlace(place),
+});
+
 const expectedOf = (history: readonly Replayed[]): Reading | null => {
   const newestFirst = history
     .map((each, place): Placed => ({ ...each, place }))
@@ -208,6 +217,7 @@ const expectedOf = (history: readonly Replayed[]): Reading | null => {
 
     return {
       on: read.place,
+      endedAt: endOfPlace(read.place),
       compared: second.in,
       agreed: second.agreed,
       pending: pendingOf(read),
@@ -235,7 +245,7 @@ const expectedOf = (history: readonly Replayed[]): Reading | null => {
         ...held,
         earlierConfig: true,
         measuring,
-        newer: measuring ? null : (waiting?.place ?? null),
+        newer: measuring || !waiting ? null : newerOf(waiting),
       };
     }
   }
@@ -245,11 +255,13 @@ const expectedOf = (history: readonly Replayed[]): Reading | null => {
       ...readingOf(current),
       newer:
         newest && newest.place > current.place && canStillRead(newest)
-          ? newest.place
+          ? newerOf(newest)
           : null,
     }
   );
 };
+
+const sinceNow = (at: Date): number => at.getTime() - NOW.getTime();
 
 const readOn = (replays: readonly ReplayOutcome[]): Reading | null => {
   const { judge } = setHealthOf(
@@ -262,11 +274,15 @@ const readOn = (replays: readonly ReplayOutcome[]): Reading | null => {
   return (
     judge && {
       on: placeOf(judge.replayId.value),
+      endedAt: sinceNow(judge.readAt),
       compared: judge.compared,
       agreed: judge.agreed,
       pending: judge.pending,
       unstable: judge.unstable,
-      newer: judge.newer && placeOf(judge.newer.replayId.value),
+      newer: judge.newer && {
+        on: placeOf(judge.newer.replayId.value),
+        endedAt: sinceNow(judge.newer.at),
+      },
       earlierConfig: judge.earlierConfig,
       measuring: judge.measuring,
     }
@@ -277,7 +293,7 @@ oracleProperty({
   id: 'replays-judge-reading',
   law: {
     statement:
-      'How often a station’s judge agrees with itself is read on the newest replay of the live config whose runs were all judged twice, with at least one verdict to compare; while there is none, on the newest whose second judgings were asked for, as far as they are in. The judge is unstable when fewer than 80% of the pairs agree: 8 of 10 is enough. The reading names a newer replay of the live config, one that ran each task twice, that can still read the judge, and never one that has nothing left to judge. After the config changed, an unstable reading of the config before holds until the live one is read in full, and says so; a stable one does not hold. The order in which the replays are read from the store changes nothing.',
+      'How often a station’s judge agrees with itself is read on the newest replay of the live config whose runs were all judged twice, with at least one verdict to compare; while there is none, on the newest whose second judgings were asked for, as far as they are in; it says when that replay ended. The judge is unstable when fewer than 80% of the pairs agree: 8 of 10 is enough. The reading names, with its end, a newer replay of the live config, one that ran each task twice, that can still read the judge, and never one that has nothing left to judge. After the config changed, an unstable reading of the config before holds until the live one is read in full, and says so; a stable one does not hold. The order in which the replays are read from the store changes nothing.',
     authority:
       "set-health.ts, at judgeOf: 'The judge is read on the newest replay of the live config whose runs were judged twice, all of them back, else still coming', and at judgeUnderOf: 'an unstable reading under a config live before it still holds, so a changed judge is never taken as stable on silence; a stable one does not hold.' set-health.spec.ts: 'marks it unstable below 80%' and 'says nothing of a newer reading that has no run left to judge twice'.",
     limits:
