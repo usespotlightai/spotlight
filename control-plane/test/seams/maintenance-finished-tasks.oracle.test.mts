@@ -132,6 +132,8 @@ const HISTORIES: readonly History[] = [
 interface Expected {
   // How many sessions were paid for.
   readonly paid: number;
+  // How many of them have not answered yet, so that their money is put aside and not spent.
+  readonly putAside: number;
   // The corrections that no session named, by their place on the task.
   readonly open: readonly number[];
   readonly sorting: 'not started' | 'to be sorted' | 'over';
@@ -274,6 +276,7 @@ const expectedOf = (history: History): Expected => {
 
   return {
     paid,
+    putAside: typeof sorting?.at === 'object' ? 1 : 0,
     open,
     sorting:
       sorting === null
@@ -635,11 +638,12 @@ const walked = async ({
 
   return {
     paid: sessions.size,
+    putAside: spend.reserved.length,
     open: [...corrections.values()]
       .filter((each) => !each.classified)
       .map((each) => each.notePosition ?? -1),
     sorting: sortingOf(grouping),
-    spentUsd: spend.spentUsd + spend.reservedUsd - before,
+    spentUsd: spend.spentUsd - before,
   };
 };
 
@@ -681,13 +685,16 @@ oracleProperty({
     `${happenings.join('; ') || 'nothing happens'}; a session ${answer}${capSpent ? '; the money of the month is spent' : ''}`,
   model: expectedOf,
   driver: noting(async (history, observe) => {
-    const { spentUsd, paid, ...task } = await walked(history);
+    const { spentUsd, putAside, paid, ...task } = await walked(history);
 
     observe('paid sessions', paid);
-    observe('money', spentUsd);
+    observe('money', {
+      spentSessions: Math.round(spentUsd / ESTIMATED_SESSION_USD),
+      putAside,
+    });
     observe('task', task);
   }),
-  check: (history, observations, { paid, ...task }): Verdict =>
+  check: (history, observations, { paid, putAside, ...task }): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(
       'more than one paid session',
@@ -703,9 +710,9 @@ oracleProperty({
     ) ??
     differs(
       'money',
-      'each session is counted once in the money of the month',
-      Math.round(Number(seen(observations, 'money')) / ESTIMATED_SESSION_USD),
-      paid,
+      'each session is counted once in the money of the month, as put aside until it answers and as spent then',
+      seen(observations, 'money'),
+      { spentSessions: paid - putAside, putAside },
     ) ??
     differs(
       'task',
@@ -735,9 +742,9 @@ oracleProperty({
     },
     {
       name: 'money is counted for no session',
-      law: 'each session is counted once in the money of the month',
+      law: 'each session is counted once in the money of the month, as put aside until it answers and as spent then',
       history: { enumerated: 0 },
-      corrupt: saying('money', ESTIMATED_SESSION_USD),
+      corrupt: saying('money', { spentSessions: 1, putAside: 0 }),
     },
     {
       name: 'a correction nobody made is left open',
