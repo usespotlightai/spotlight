@@ -111,6 +111,7 @@ const factsOf = (
       checkouts: startedFrom.checkouts.map((each) => each.parts),
     },
     endHeads: run.endHeads.map((each) => each.parts),
+    endHeadsAttempt: run.endHeadsAttempt,
   };
 };
 

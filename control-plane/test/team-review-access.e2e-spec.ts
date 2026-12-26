@@ -325,6 +325,25 @@ describe('a member of the team', () => {
     ).toBe(COMMIT);
   });
 
+  it('submits a review that covers no known commit when a later turn of the run told none', async () => {
+    const coveredAfter = async (toldOn: number) => {
+      await db
+        .update(schema.run)
+        .set({
+          attempt: 2,
+          endHeads: [{ path: 'queue', commit: COMMIT, attempt: toldOn }],
+        })
+        .where(eq(schema.run.id, RUN));
+      const { id } = bodyOf<{ id: string }>(await submitting(TEAMMATE, STACK));
+
+      return (await app.get(DrizzleReviewRepository).find(ReviewId.of(id)))
+        ?.reviewedCommit?.value;
+    };
+
+    expect(await coveredAfter(1)).toBeUndefined();
+    expect(await coveredAfter(2)).toBe(COMMIT);
+  });
+
   it('may not submit a review of a change of another task', async () => {
     const other = randomUUID();
 

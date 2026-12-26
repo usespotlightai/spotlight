@@ -143,7 +143,10 @@ export class WorkRunLookup implements WorkRunLookupPort {
             run.startedFrom?.attempt === run.attempt
               ? run.startedFrom.checkouts
               : [],
-          ended: run.working || run.failed ? [] : run.endHeads,
+          ended:
+            run.working || run.failed || run.endHeadsAttempt !== run.attempt
+              ? []
+              : run.endHeads,
         };
   }
 

@@ -444,6 +444,7 @@ describe('WorkRunLookup, reading how a run reasoned', () => {
             checkouts: [BEGAN],
           },
           endHeads: [ENDED],
+          endHeadsAttempt: 2,
           ...over,
         }),
       }).latestTurnOf(RUN);
@@ -463,6 +464,16 @@ describe('WorkRunLookup, reading how a run reasoned', () => {
     it('do not take the end of an earlier turn for that of one that still works or that failed', async () => {
       expect(await turnOf({ working: true })).toMatchObject({ ended: [] });
       expect(await turnOf({ failed: true })).toMatchObject({ ended: [] });
+    });
+
+    it('do not take the end of an earlier turn for that of a later one that told none', async () => {
+      expect(await turnOf({ attempt: 3 })).toMatchObject({ ended: [] });
+      expect(await turnOf({ attempt: 3, endHeadsAttempt: 3 })).toMatchObject({
+        ended: [ENDED],
+      });
+      expect(await turnOf({ endHeadsAttempt: null })).toMatchObject({
+        ended: [],
+      });
     });
 
     it('are unknown for a run that is gone', async () => {

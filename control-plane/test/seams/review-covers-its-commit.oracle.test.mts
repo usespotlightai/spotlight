@@ -60,6 +60,7 @@ const REVIEWERS = {
   'a person, on a pushed change': { knows: true },
   'a person, on the change of a run': { knows: true },
   'a person, on the change of an earlier turn': { knows: false },
+  'a person, on the change of a turn that told no commits': { knows: false },
   'a person, on a page that does not say': { knows: false },
   'an agent': { knows: true },
   'an agent, in a later turn': { knows: false },
@@ -71,6 +72,7 @@ const REVIEWER_NAMES = [
   'a person, on a pushed change',
   'a person, on the change of a run',
   'a person, on the change of an earlier turn',
+  'a person, on the change of a turn that told no commits',
   'a person, on a page that does not say',
   'an agent',
   'an agent, in a later turn',
@@ -87,7 +89,9 @@ const HAPPENS = [
   'posting is cut off',
 ] as const;
 
-type Step = (typeof HAPPENS)[number] | 'opens the pull request';
+const RACE = 'posting as a force push comes';
+
+type Step = (typeof HAPPENS)[number] | typeof RACE | 'opens the pull request';
 
 interface History {
   readonly verdict: ReviewVerdict;
@@ -108,10 +112,13 @@ const reviewed = (
     ),
   );
 
-const LIVES: readonly (readonly Step[])[] = sequences<Step>(HAPPENS, 3);
+const LIVES: readonly (readonly Step[])[] = sequences<Step>(
+  [...HAPPENS, RACE],
+  3,
+);
 
 // Up to three steps, with the pull request opened before, between or after them.
-const OPENED_LATE = LIVES.flatMap((steps) =>
+const OPENED_LATE = sequences<Step>(HAPPENS, 3).flatMap((steps) =>
   [...steps, null].map((_, at): readonly Step[] => [
     ...steps.slice(0, at),
     'opens the pull request',
@@ -200,6 +207,10 @@ const outcomeOf = (history: History) => {
     } else if (step === 'opens the pull request') {
       opened = true;
     } else if (opened && !arrived && step !== 'posting fails') {
+      if (step === RACE) {
+        commits = [next];
+        pushes += 1;
+      }
       arrived = arrivesAs(history, commits[commits.length - 1] ?? '', commits);
       // Nobody knows whether GitHub took it, so it is not sent again.
       state = step === 'posting is cut off' ? 'failed' : 'posted';
@@ -231,6 +242,14 @@ const stacks: Partial<Record<Reviewer, ChangeStack>> = {
     repository: RepositoryName.of('web'),
     startedAt: DURING_IT,
   }),
+  'a person, on the change of a turn that told no commits':
+    partial<ChangeStack>({
+      origin: StackOrigin.run(RUN),
+      runId: RUN,
+      taskId: TASK,
+      repository: RepositoryName.of('web'),
+      startedAt: DURING_IT,
+    }),
   'a person, on the change of an earlier turn': partial<ChangeStack>({
     origin: StackOrigin.run(RUN),
     runId: RUN,
@@ -241,10 +260,15 @@ const stacks: Partial<Record<Reviewer, ChangeStack>> = {
 };
 
 // The run of the page ended at b, or, after another turn, at c. An agent's run began at b, or, in a later turn, somewhere it did not say.
+const LATER_TURN: readonly Reviewer[] = [
+  'an agent, in a later turn',
+  'a person, on the change of a turn that told no commits',
+];
+
 const factsFor = (reviewer: Reviewer): RunFacts =>
   partial<RunFacts>({
     runId: RUN,
-    attempt: reviewer === 'an agent, in a later turn' ? 2 : 1,
+    attempt: LATER_TURN.includes(reviewer) ? 2 : 1,
     startedAt: TURN_STARTED,
     working: isAgent(reviewer),
     failed: false,
@@ -258,6 +282,7 @@ const factsFor = (reviewer: Reviewer): RunFacts =>
         { path: 'web', commit: (isAgent(reviewer) ? 'b' : 'a').repeat(40) },
       ],
     },
+    endHeadsAttempt: 1,
     endHeads: [
       { path: 'docs', commit: 'e'.repeat(40) },
       {
@@ -377,7 +402,7 @@ oracleProperty({
     authority:
       "review-coverage.spec.ts: 'approves the commit the review covers while the pull request is at it', 'comments that it approves the earlier commit where the pull request has moved on', 'comments that it approves where nobody knows which commit it covers'. review-covers-its-commit.spec.ts: 'covers its own commit however long the review waits for the pull request', 'looks at the head again when it tries again after a push', 'comments on the head, naming the commit it covers, where a force push removed that commit'. reviewed-commit.spec.ts: 'is unknown for the stack of an earlier turn, as the run went on to another commit'.",
     limits:
-      'One review with one comment on a line. GitHub is a copy in memory that refuses a commit the pull request does not have; whether GitHub itself does was not tried. Not a push between the reading of the head and the posting, which no caller can rule out: the approval then still names the commit that was seen. Not a run whose change held work it never committed.',
+      'One review with one comment on a line. GitHub is a copy in memory that refuses a commit the pull request does not have; whether GitHub itself does was not tried. Not a push that leaves the reviewed commit in the pull request between the reading of the head and the posting, which no caller can rule out: the approval then still names the commit that was seen. Not a run whose change held work it never committed. Not the page: which change it names, and what it does when a newer one arrives, has tests of its own there. The facts of a run come ready made: that it notes which turn told its last commits, and that a change of another task or repository is refused, have specs only.',
   },
   owns: [
     'src/contexts/change-review/domain/services/review-coverage.ts#reviewOn',
@@ -426,8 +451,15 @@ oracleProperty({
       } else if (step === 'back to b') {
         github.forcePush('b'.repeat(40));
       } else if (isPosting(step)) {
+        const racing = (PUSHED[pushes] ?? '').repeat(40);
+
+        if (step === RACE) {
+          github.forcePushBeforeTheNextReview(racing);
+        }
         github.answersWith(TROUBLES[step] ?? null);
         await spotlight.deliverDue();
+        github.nothingRaces();
+        pushes += github.head === racing ? 1 : 0;
       } else {
         spotlight.opensPullRequest();
       }
