@@ -546,7 +546,7 @@ export const listMembers = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Add a team member
  *
- * The person must already be a member of the workspace.
+ * The person must already be a member of the workspace, and not suspended.
  */
 export const addTeamMember = <ThrowOnError extends boolean = false>(options: Options<AddTeamMemberData, ThrowOnError>): RequestResult<AddTeamMemberResponses, AddTeamMemberErrors, ThrowOnError> => (options.client ?? client).post<AddTeamMemberResponses, AddTeamMemberErrors, ThrowOnError>({
   url: '/teams/{teamId}/members',

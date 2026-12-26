@@ -455,6 +455,12 @@ const memberHandlers = [
           `${teamNamed(teamId)} already includes this person.`,
         );
       }
+      if (person.suspendedAt !== null) {
+        return problem(
+          422,
+          'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
+        );
+      }
 
       team.push({
         id: person.id,

@@ -716,6 +716,7 @@ const handlers: Provider[] = [
       TOKEN_ISSUER,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
   ),
   ...bindQueryHandler(
