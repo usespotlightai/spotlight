@@ -226,11 +226,13 @@ const WITH_ANOTHER_CORRECTION = UNSORTED.filter(
     (each.facts.length <= 2 ||
       each.steps.every((step) => typeof step === 'number')),
 ).flatMap((each) => {
-  // Three facts already have many orders, so there the correction of the revert, and a revert on another task, stay out.
+  // Three facts already have many orders, so there the correction of the revert stays out. Only there a fix can stand, which a revert on another task then brings back.
   const isShort = each.facts.length <= 2;
 
   return CORRECTED.filter(
-    (corrected) => isShort || corrected !== 'another revert',
+    (corrected) =>
+      corrected !== 'another revert' ||
+      (!isShort && !each.late && each.lost === null),
   ).flatMap((corrected) =>
     (isShort ? [null, 'before' as const] : [null]).flatMap((sorted) =>
       insertedAnywhere(each.steps, 'a correction').map((steps): History => ({
