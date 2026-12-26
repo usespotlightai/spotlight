@@ -1,4 +1,4 @@
-import type { PullRequestHead } from '@replays/domain/services/asked-push';
+import type { PullRequestHead } from '@replays/domain/value-objects/asked-push.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 

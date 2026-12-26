@@ -123,7 +123,6 @@ describe('ReplayCheck', () => {
         result,
         OWN,
         null,
-        null,
       );
 
     expect(reusable('running')).toBe(true);
@@ -140,7 +139,6 @@ describe('ReplayCheck', () => {
         'passed',
         OWN,
         null,
-        null,
       ),
     ).toBe(false);
     expect(
@@ -152,7 +150,6 @@ describe('ReplayCheck', () => {
         1,
         'passed',
         OWN,
-        null,
         null,
       ),
     ).toBe(false);
@@ -175,7 +172,6 @@ describe('ReplayCheck', () => {
         'passed',
         OWN,
         null,
-        null,
       ),
     ).toBe(false);
     expect(
@@ -187,7 +183,6 @@ describe('ReplayCheck', () => {
         1,
         'passed',
         OWN,
-        null,
         null,
       ),
     ).toBe(false);
@@ -212,7 +207,6 @@ describe('ReplayCheck', () => {
         result,
         reference,
         null,
-        null,
       );
     const ofCommit = started({
       setId: SET.id,
@@ -232,7 +226,6 @@ describe('ReplayCheck', () => {
         1,
         'running',
         other,
-        null,
         null,
       ),
     ).toBe(true);
@@ -261,7 +254,6 @@ describe('ReplayCheck', () => {
         'passed',
         OWN,
         null,
-        null,
       ),
     ).toBe(true);
     expect(
@@ -273,7 +265,6 @@ describe('ReplayCheck', () => {
         1,
         'passed',
         OWN,
-        null,
         null,
       ),
     ).toBe(false);
@@ -299,7 +290,6 @@ describe('ReplayCheck', () => {
         1,
         'passed',
         OWN,
-        null,
         null,
       ),
     ).toBe(true);
@@ -473,7 +463,6 @@ describe('ReplayCheck, reusing a search’s replays', () => {
         'passed',
         OWN,
         reused,
-        null,
       );
 
     expect(reusableWith(reusing(FIRST))).toBe(true);
@@ -489,7 +478,6 @@ describe('ReplayCheck, reusing a search’s replays', () => {
         'passed',
         OWN,
         reusing(FIRST),
-        null,
       ),
     ).toBe(false);
   });

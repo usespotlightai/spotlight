@@ -26,8 +26,8 @@ export interface ChangedDependency {
 }
 
 export type ReplayCheckStartedOutcome =
-  | (ResourceCreated & CheckedPush)
-  | ({ readonly outcome: 'reused'; readonly id: string } & CheckedPush)
+  | ResourceCreated
+  | { readonly outcome: 'reused'; readonly id: string }
   | {
       readonly outcome: 'unchanged';
       readonly scoringPinnedToLive: readonly string[];
@@ -37,11 +37,14 @@ export type ReplayCheckStartedOutcome =
       readonly changed: readonly ChangedDependency[];
     }
   | NoRunsToReplay
-  | CheckCeilingTooLow;
+  | CheckCeilingTooLow
+  | NotNewestPush;
 
-// Why the check that answers an older push, or one whose place is unknown, stands beside that of the newest push.
-interface CheckedPush {
-  readonly pushNote?: string;
+// The commit has no check that runs or passed, and a later push of its pull request is there: no check starts for it.
+export interface NotNewestPush {
+  readonly outcome: 'not-newest-push';
+  readonly commit: string | null;
+  readonly pullRequest: number | null;
 }
 
 // Its ceiling cannot pay for the paired tasks the gain test needs.

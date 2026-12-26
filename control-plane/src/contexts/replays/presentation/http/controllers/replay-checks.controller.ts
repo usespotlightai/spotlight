@@ -1,6 +1,7 @@
 import {
   Body,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -40,6 +41,7 @@ import type {
   ChangedDependency,
   CheckCeilingTooLow,
   NoRunsToReplay,
+  NotNewestPush,
   ReplayCheckStartedOutcome,
 } from '@replays/application/dto/replay-outcomes.dto';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
@@ -56,7 +58,6 @@ import {
   problemRaiseOf,
 } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 import {
-  type AnsweredCheck,
   ReplayCheckResponseDto,
   StartReplayCheckRequestDto,
 } from '@replays/presentation/http/dto/replay-checks.response.dto';
@@ -111,6 +112,27 @@ const noRunsToReplay = ({ stationKey, set }: NoRunsToReplay): never => {
   });
 };
 
+// Names the problems a client knows beyond those of the first CLI.
+const KNOWN_PROBLEMS_HEADER = 'Spotlight-Known-Problems';
+const NOT_NEWEST_PUSH = 'not-newest-push';
+
+// A CLI from before this problem fails on a type it does not know. It ends undecided on no-runs-to-replay and prints the detail, so it gets that type.
+const notNewestPush = (
+  { commit, pullRequest }: NotNewestPush,
+  known: string | undefined,
+): never => {
+  const isKnown = (known ?? '')
+    .split(',')
+    .some((each) => each.trim() === NOT_NEWEST_PUSH);
+
+  throw ProblemException.of({
+    slug: isKnown ? NOT_NEWEST_PUSH : 'no-runs-to-replay',
+    title: 'Commit is not the newest push of its pull request',
+    status: HttpStatus.CONFLICT,
+    detail: `Commit ${commit?.slice(0, 7)} is not the newest push of PR #${pullRequest}. There is a newer push, so Spotlight started no check for this commit.`,
+  });
+};
+
 const moneyText = ({ amount, currency }: Money): string =>
   `${amount.toFixed(2)} ${currency}`;
 
@@ -158,8 +180,15 @@ export class ReplayChecksController {
     name: IDEMPOTENCY_KEY_HEADER,
     required: true,
     description:
-      'Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest again, or Spotlight cannot tell: it then starts one new check',
+      'Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest push again: it then starts one new check',
     schema: { type: 'string', maxLength: 255 },
+  })
+  @ApiHeader({
+    name: KNOWN_PROBLEMS_HEADER,
+    required: false,
+    description:
+      'The newer problem types the client knows, separated by commas. Without not-newest-push here, that problem comes as no-runs-to-replay with the same detail',
+    schema: { type: 'string', example: NOT_NEWEST_PUSH },
   })
   @ApiBody({ type: StartReplayCheckRequestDto })
   @ApiResponse({
@@ -185,7 +214,7 @@ export class ReplayChecksController {
   )
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead',
+    'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), the commit is not the newest push of its pull request and has no check that runs or passed, so none starts (not-newest-push, which GitHub’s delay after a force push can cause: ask once more after about 30 seconds), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead',
     CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(
@@ -196,6 +225,8 @@ export class ReplayChecksController {
     @Param('teamId') teamId: string,
     @IdempotencyKeyHeader() key: string,
     @Body() body: unknown,
+    @Headers(KNOWN_PROBLEMS_HEADER.toLowerCase())
+    knownProblems: string | undefined,
     @CurrentActor() actor: Actor,
     @Res({ passthrough: true }) response: Answerable,
   ): Promise<ReplayCheckResponseDto> {
@@ -243,19 +274,18 @@ export class ReplayChecksController {
       return ceilingTooLow(started);
     }
 
+    if (started.outcome === 'not-newest-push') {
+      return notNewestPush(started, knownProblems);
+    }
+
     if (started.outcome === 'reused') {
       response.status(HttpStatus.OK);
 
-      return this.toResponse(teamId, started.id, actor.principal, {
-        reused: true,
-        pushNote: started.pushNote,
-      });
+      return this.toResponse(teamId, started.id, actor.principal, true);
     }
 
     return respondCreated(KIND, started, (id) =>
-      this.toResponse(teamId, id, actor.principal, {
-        pushNote: started.pushNote,
-      }),
+      this.toResponse(teamId, id, actor.principal),
     );
   }
 
@@ -315,13 +345,13 @@ export class ReplayChecksController {
     teamId: string,
     checkId: string,
     principal: Principal,
-    answered: AnsweredCheck = {},
+    reused = false,
   ): Promise<ReplayCheckResponseDto> {
     return new ReplayCheckResponseDto(
       await this.queryBus.execute<ReadReplayCheckQuery, ReplayCheckDto>(
         new ReadReplayCheckQuery(teamId, checkId, principal),
       ),
-      answered,
+      reused,
     );
   }
 }

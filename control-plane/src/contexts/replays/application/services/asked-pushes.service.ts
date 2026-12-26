@@ -4,7 +4,7 @@ import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-
 import {
   AskedPush,
   type PushStanding,
-} from '@replays/domain/services/asked-push';
+} from '@replays/domain/value-objects/asked-push.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
@@ -18,14 +18,15 @@ export class AskedPushes {
   // The checks are read before the head: one that is not among them started after, and may be of a later push.
   async of(station: StationView, ref: PlannedRef): Promise<AskedPush> {
     const { commit, pullRequest } = ref;
-    const known =
-      pullRequest === null
-        ? []
-        : await this.checks.ofPullRequest(station.stationId, pullRequest);
 
-    if (pullRequest === null || known.length === 0) {
-      return AskedPush.first(ref);
+    if (pullRequest === null) {
+      return AskedPush.alone(ref);
     }
+
+    const known = await this.checks.ofPullRequest(
+      station.stationId,
+      pullRequest,
+    );
 
     return AskedPush.of(
       ref,
@@ -54,9 +55,10 @@ export class AskedPushes {
         return 'unknown';
       }
 
-      return AskedPush.isAtHead(commit, head)
+      return AskedPush.isHead(commit, head)
         ? 'newest'
         : AskedPush.besideHead(
+            commit,
             head,
             await this.heads.lastSharedBy(
               workspaceId,
@@ -68,7 +70,7 @@ export class AskedPushes {
     } catch (error) {
       this.logger.warn(
         { err: error, repository: repository.value, pullRequest: number },
-        'GitHub did not say which push of a pull request is the newest; a check asked for again stops no other',
+        'GitHub did not say which push of a pull request is the newest; it is checked as if that were not asked',
       );
 
       return 'unknown';

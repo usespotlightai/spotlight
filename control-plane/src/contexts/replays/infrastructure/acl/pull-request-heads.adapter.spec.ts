@@ -4,7 +4,7 @@ import { PullRequestHeads } from '@replays/infrastructure/acl/pull-request-heads
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const CONFIG = Repository.of('acme/config');
@@ -43,5 +43,29 @@ describe('PullRequestHeads', () => {
     expect(
       await reading('abc').lastSharedBy(WORKSPACE, CONFIG, 'abc', 'def'),
     ).toBe('ws_1 acme/config abc def');
+  });
+
+  it('waits a few seconds for GitHub at most', async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = new PullRequestHeads(
+        partial<PullRequestPort>({ statusOf: () => new Promise(() => {}) }),
+        partial<BranchActivityPort>({ compared: () => new Promise(() => {}) }),
+      );
+      const waiting = Promise.allSettled([
+        silent.headOf(WORKSPACE, { repository: CONFIG, number: 42 }),
+        silent.lastSharedBy(WORKSPACE, CONFIG, 'abc', 'def'),
+      ]);
+
+      await vi.advanceTimersByTimeAsync(5000);
+      for (const each of await waiting) {
+        expect(each).toMatchObject({
+          status: 'rejected',
+          reason: { message: 'GitHub took too long to answer' },
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

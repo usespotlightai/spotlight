@@ -154,6 +154,7 @@ type checkServer struct {
 	mu        sync.Mutex
 	posted    []map[string]any
 	keys      []string
+	known     []string
 	tokens    []string
 	result    []string
 	post      func(w http.ResponseWriter) bool
@@ -185,6 +186,7 @@ func (s *checkServer) serve() *httptest.Server {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			s.posted = append(s.posted, body)
 			s.keys = append(s.keys, r.Header.Get(idempotencyHeader))
+			s.known = append(s.known, r.Header.Get("Spotlight-Known-Problems"))
 			if s.post != nil && s.post(w) {
 				return
 			}
@@ -208,10 +210,6 @@ func checkAnswer(result string) string {
 	drained := `"candidate":{"result":"succeeded","successRate":1,"reason":"Judge passed it: The queue is empty"}`
 	if result == "failed" {
 		drained = `"candidate":{"result":"failed","successRate":0,"reason":"Checks failed: npm test"}`
-	}
-	older := result == "older"
-	if older {
-		result = "running"
 	}
 	undecided := `null`
 	stopped := ``
@@ -241,12 +239,7 @@ func checkAnswer(result string) string {
 		stopped = `"stoppedBecause":"insufficient-credits",`
 	}
 
-	pushNote := ``
-	if older {
-		pushNote = `"pushNote":"This checks commit 4f7c2a9, which is not the newest push of PR #42. The check of the newest push goes on.",`
-	}
-
-	return `{"id":"check_1",` + pushNote + replays + `,"scoringPinnedToLive":["check","judge"],
+	return `{"id":"check_1",` + replays + `,"scoringPinnedToLive":["check","judge"],
   "result":"` + result + `","undecidedBecause":` + undecided + `,"taskCount":3,"compared":3,
   "threshold":{"maxRegressions":0,"minGain":0.05,"ceiling":{"amount":10,"currency":"USD"}},
   "repeats":3,` + pattern + `"gain":{"gain":-0.3333,"low":-1,"high":0,"significance":"within-noise","minGain":0.05,"tasks":3},
@@ -288,6 +281,7 @@ type ran struct {
 	code   int
 	out    string
 	errOut string
+	waited time.Duration
 }
 
 type fakeClock struct{ at time.Time }
@@ -300,9 +294,10 @@ func runCheck(t *testing.T, env map[string]string, plan []byte, args ...string) 
 
 	var out, errOut bytes.Buffer
 	clock := &fakeClock{at: time.Date(2026, 10, 2, 9, 0, 0, 0, time.UTC)}
+	began := clock.at
 	code := check(append(args, "-"), bytes.NewReader(plan), &out, &errOut, func(name string) string { return env[name] }, "1.2.3", clock.sleep, clock.now)
 
-	return ran{code: code, out: out.String(), errOut: errOut.String()}
+	return ran{code: code, out: out.String(), errOut: errOut.String(), waited: clock.at.Sub(began)}
 }
 
 func TestCheckPassesOnceTheCheckPassesAndSendsNoThreshold(t *testing.T) {
@@ -441,31 +436,53 @@ func TestCheckSaysWhenItReusesASearchsReplays(t *testing.T) {
 	}
 }
 
-func TestCheckSaysWhenItIsOfAnOlderPush(t *testing.T) {
-	s := &checkServer{t: t, result: []string{"passed"}, post: func(w http.ResponseWriter) bool {
-		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, checkAnswer("older"))
+func TestCheckLooksASecondTimeBeforeItEndsWithoutACheckOfAnOlderPush(t *testing.T) {
+	overtaken := func(w http.ResponseWriter) bool {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"type":"urn:spotlight:problem:not-newest-push","status":409,"detail":"Commit 4f7c2a9 is not the newest push of PR #42. There is a newer push, so Spotlight started no check for this commit."}`)
 
 		return true
-	}}
-	server := s.serve()
-	defer server.Close()
-
-	summary := filepath.Join(t.TempDir(), "summary.md")
-	env := map[string]string{urlVar: server.URL, tokenVar: token, "GITHUB_STEP_SUMMARY": summary}
-	got := runCheck(t, env, withoutUnknowns(t, planFixture(t)))
-
-	if got.code != 0 {
-		t.Fatalf("code = %d, out:\n%s%s", got.code, got.out, got.errOut)
 	}
-	written, err := os.ReadFile(summary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for where, text := range map[string]string{"output": got.out, "summary": string(written)} {
-		if want := "This checks commit 4f7c2a9, which is not the newest push of PR"; strings.Count(text, want) != 1 {
-			t.Fatalf("%s lacks %q once:\n%s", where, want, text)
-		}
+
+	for name, each := range map[string]struct {
+		answers []func(w http.ResponseWriter) bool
+		code    int
+		says    string
+	}{
+		"is still older":        {[]func(w http.ResponseWriter) bool{overtaken, overtaken}, 3, "is not the newest push of PR #42"},
+		"is the newest by then": {[]func(w http.ResponseWriter) bool{overtaken}, 0, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := 0
+			s := &checkServer{t: t, result: []string{"passed"}, post: func(w http.ResponseWriter) bool {
+				asked++
+
+				return asked <= len(each.answers) && each.answers[asked-1](w)
+			}}
+			server := s.serve()
+			defer server.Close()
+
+			env := map[string]string{urlVar: server.URL, tokenVar: token}
+			got := runCheck(t, env, withoutUnknowns(t, planFixture(t)))
+
+			if got.code != each.code {
+				t.Fatalf("code = %d, want %d, out:\n%s%s", got.code, each.code, got.out, got.errOut)
+			}
+			if len(s.keys) != 2 || s.keys[0] != s.keys[1] {
+				t.Fatalf("asked with keys %q, want the same one twice", s.keys)
+			}
+			if strings.Contains(got.out, "newest push") != (each.says != "") || !strings.Contains(got.out, each.says) {
+				t.Fatalf("out = %q, want it to say %q", got.out, each.says)
+			}
+			for _, known := range s.known {
+				if known != "not-newest-push" {
+					t.Fatalf("known problems = %q", known)
+				}
+			}
+			if waited := got.waited; waited < 30*time.Second {
+				t.Fatalf("waited %s, want 30s before the second look", waited)
+			}
+		})
 	}
 }
 

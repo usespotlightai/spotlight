@@ -8,7 +8,7 @@ import { ReplayCheckReplacedError } from '@replays/domain/exceptions/replay-chec
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
-import type { AskedPush } from '@replays/domain/services/asked-push';
+import type { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
@@ -100,10 +100,8 @@ export class StopSupersededChecks {
   ): Promise<boolean> {
     for (const other of await this.ofPullRequest(at, ref)) {
       if (
-        other.givesWayTo(
-          change,
-          standingOf(await this.evaluations.toStop(other)),
-        )
+        !other.checks(change) &&
+        other.givesWay(standingOf(await this.evaluations.toStop(other)))
       ) {
         return true;
       }

@@ -1,0 +1,40 @@
+import { aCheck } from '@replays/domain/replays.fake-spec';
+import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
+import { describe, expect, it } from 'vitest';
+
+const HEAD = { commit: 'a'.repeat(40), merged: 'c'.repeat(40) };
+const REF = PlannedRef.of({ commit: 'b'.repeat(40), pullRequest: 42 });
+const OTHER = 'b'.repeat(40);
+
+describe('AskedPush', () => {
+  it('takes the head, by its full or short name, as the newest push', () => {
+    expect(AskedPush.isHead(HEAD.commit, HEAD)).toBe(true);
+    expect(AskedPush.isHead('aaaaaaa', HEAD)).toBe(true);
+    expect(AskedPush.isHead(HEAD.merged, HEAD)).toBe(false);
+  });
+
+  it('takes a commit that does not hold the head as an older push, and cannot tell one that does', () => {
+    expect(AskedPush.besideHead(OTHER, HEAD, OTHER)).toBe('older');
+    expect(AskedPush.besideHead(OTHER, HEAD, HEAD.commit)).toBe('unknown');
+    expect(AskedPush.besideHead(OTHER, HEAD, null)).toBe('unknown');
+  });
+
+  it('takes the try merge as the newest push only if it merges the head, not one from before it', () => {
+    expect(AskedPush.besideHead(HEAD.merged, HEAD, HEAD.commit)).toBe('newest');
+    expect(AskedPush.besideHead(HEAD.merged, HEAD, OTHER)).toBe('unknown');
+    expect(AskedPush.besideHead(HEAD.merged, HEAD, null)).toBe('unknown');
+  });
+
+  it('may be the newest no more once a check started that it did not know', () => {
+    const check = aCheck();
+
+    expect(AskedPush.of(REF, 'newest', [check]).isOutdatedBy([check])).toBe(
+      false,
+    );
+    expect(AskedPush.of(REF, 'newest', []).isFollowedBy([check])).toBe(true);
+    expect(AskedPush.of(REF, 'newest', []).isOutdatedBy([check])).toBe(true);
+    expect(AskedPush.of(REF, 'older', []).isOutdatedBy([check])).toBe(false);
+    expect(AskedPush.of(REF, 'unknown', []).isOutdatedBy([check])).toBe(false);
+  });
+});

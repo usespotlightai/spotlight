@@ -1,3 +1,4 @@
+import type { StationView } from '@replays/application/ports/lines.port';
 import type { PullRequestHeadsPort } from '@replays/application/ports/pull-request-heads.port';
 import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import {
@@ -43,6 +44,11 @@ const standingOf = async (
     station = STATION_VIEW,
     pullRequest = 42,
     checked = true,
+  }: {
+    readonly heads?: PullRequestHeadsPort;
+    readonly station?: StationView;
+    readonly pullRequest?: number | null;
+    readonly checked?: boolean;
   } = {},
 ) => {
   const checks = new InMemoryChecks([]);
@@ -83,7 +89,7 @@ describe('AskedPushes', () => {
     expect(await standingOf(OLDER, { heads: failing })).toBe('unknown');
   });
 
-  it('asks nobody about the first push of a pull request that is checked', async () => {
+  it('asks about the first push of a pull request that is checked too, and about no check without one', async () => {
     const unasked: PullRequestHeadsPort = {
       ...HEADS,
       headOf: async () => {
@@ -91,10 +97,11 @@ describe('AskedPushes', () => {
       },
     };
 
+    expect(await standingOf(OLDER, { checked: false })).toBe('older');
     expect(await standingOf(OLDER, { heads: unasked, checked: false })).toBe(
-      'newest',
+      'unknown',
     );
-    expect(await standingOf(OLDER, { heads: unasked, pullRequest: 7 })).toBe(
+    expect(await standingOf(OLDER, { heads: unasked, pullRequest: null })).toBe(
       'newest',
     );
   });

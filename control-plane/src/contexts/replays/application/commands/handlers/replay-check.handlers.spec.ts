@@ -71,9 +71,9 @@ import {
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
-import type { PullRequestHead } from '@replays/domain/services/asked-push';
 import { noiseRegressionsOf } from '@replays/domain/services/regression-noise';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import type { PullRequestHead } from '@replays/domain/value-objects/asked-push.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { DependencyFacts } from '@replays/domain/value-objects/dependency-facts';
@@ -1991,93 +1991,81 @@ describe('StopSupersededChecks', () => {
       expect(checks.stored.size).toBe(3);
     });
 
-    describe('or an old CI job runs again', () => {
+    const overtaken = (change: 'A' | 'B') => ({
+      outcome: 'not-newest-push',
+      commit: COMMITS[change],
+      pullRequest: 42,
+    });
+
+    describe('or an older push asks', () => {
       it.each([
-        [
-          'is known',
-          () => {},
-          {
-            pushNote:
-              'This checks commit aaaaaaa, which is not the newest push of PR #42. The check of the newest push goes on.',
-          },
-        ],
+        ['is known', () => {}],
         [
           'cannot be read',
           () => {
             head = null;
           },
-          {},
         ],
       ])(
         'answers a check that passed, and leaves the check of the newest push alone, when the head %s',
-        async (_, headIs, told) => {
+        async (_, headIs) => {
           const first = idOf(await push('A'));
           await passed(first);
           const newest = idOf(await push('B'));
           headIs();
 
           for (const key of ['push-1', 'job-again']) {
-            expect(await job('A', key)).toMatchObject({ id: first, ...told });
+            expect(await job('A', key)).toMatchObject({ id: first });
           }
           expect(replayOf(newest).current).not.toBe('stopped');
           expect(checks.stored.size).toBe(2);
         },
       );
 
-      it('answers the check that the newest push replaced, and starts nothing under its key', async () => {
-        const first = idOf(await push('A'));
+      it('starts no check and stops none when its commit has none, and says that a newer push is there', async () => {
         const newest = idOf(await push('B'));
-        await stoppingSuperseded();
+        const kept = memory.candidates.size;
 
-        expect(await job('A', 'push-1')).toMatchObject({ id: first });
-        expect((await read(first)).result).toBe('undecided');
+        expect(await job('A', 'job-again')).toEqual(overtaken('A'));
         expect(replayOf(newest).current).not.toBe('stopped');
-        expect(checks.stored.size).toBe(2);
+        expect(checks.stored.size).toBe(1);
+        expect(memory.candidates.size).toBe(kept);
       });
 
-      it('checks a change of an older push that has no check by its commit only, and aims at the pattern all the same', async () => {
-        aimed = {
-          code: '{"mode":"failing-tool-call","failure":"f"}',
-          shows: 'It fails.',
-          gate: 'yes',
-          tasks: ['task_1'],
-          runs: [],
-        };
-        const newest = idOf(await push('B'));
-        const beside = idOf(await job('A', 'job-again'));
-        await stoppingSuperseded();
+      it('starts no check for the first of two quick pushes, when the second is there before it asks', async () => {
+        head = { commit: COMMITS.B, merged: null };
 
-        expect(checkOf(beside).ref).toMatchObject({
-          commit: COMMITS.A,
-          pullRequest: null,
-        });
-        expect(checkOf(beside).aim?.code).toBe(aimed.code);
-        expect(replayOf(newest).current).not.toBe('stopped');
-        expect(replayOf(beside).current).not.toBe('stopped');
-
-        aimed = null;
-        expect(idOf(await push('A', 'push-3'))).not.toBe(beside);
+        expect(await job('A', 'push-1')).toEqual(overtaken('A'));
+        expect(checks.stored.size).toBe(0);
       });
 
-      it('checks a replaced change anew beside the newest push’s check when the head cannot be read, and says so', async () => {
+      it.each(['push-1', 'job-again'])(
+        'starts no check in place of the one that the newest push replaced, or is about to, asked with %s',
+        async (key) => {
+          await push('A');
+          const newest = idOf(await push('B'));
+
+          expect(await job('A', key)).toEqual(overtaken('A'));
+          await stoppingSuperseded();
+          expect(await job('A', key)).toEqual(overtaken('A'));
+          expect(replayOf(newest).current).not.toBe('stopped');
+          expect(checks.stored.size).toBe(2);
+        },
+      );
+
+      it('is checked under the same key once GitHub shows that it was the newest push after all', async () => {
         await push('A');
-        const newest = idOf(await push('B'));
-        await stoppingSuperseded();
-        head = null;
-
-        const beside = await job('A', 'push-1');
+        await push('B');
         await stoppingSuperseded();
 
-        expect(beside).toMatchObject({
-          pushNote:
-            'Spotlight could not tell if commit aaaaaaa is the newest push of PR #42, so this check runs on its own. It does not stop other checks.',
-        });
-        expect(checkOf(idOf(beside)).ref.pullRequest).toBeNull();
-        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(await job('A', 'push-3')).toEqual(overtaken('A'));
+        const second = idOf(await push('A', 'push-3'));
+
+        expect((await read(second)).result).toBe('running');
         expect(checks.stored.size).toBe(3);
       });
 
-      it('leaves alone the check of a push that came after it read the head', async () => {
+      it('stops nothing for a push that came after it read the head', async () => {
         const first = idOf(await push('A'));
         await passed(first);
         head = { commit: COMMITS.A, merged: null };
@@ -2087,12 +2075,61 @@ describe('StopSupersededChecks', () => {
           pushed.push(await push('B', 'push-2'));
         };
 
-        expect(await job('A', 'push-1')).toMatchObject({
-          id: first,
-          pushNote:
-            'This checks commit aaaaaaa, which is not the newest push of PR #42. The check of the newest push goes on.',
-        });
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
         expect(replayOf(idOf(present(pushed[0]))).current).not.toBe('stopped');
+      });
+    });
+
+    describe('or GitHub does not say which push is the newest', () => {
+      it('answers the check that a later push replaced to its key, and starts nothing', async () => {
+        const first = idOf(await push('A'));
+        const newest = idOf(await push('B'));
+        head = null;
+
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
+        await stoppingSuperseded();
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
+        expect((await read(first)).result).toBe('undecided');
+        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it('answers the check that took the place of a replaced one under its key', async () => {
+        await push('A');
+        await push('B');
+        await stoppingSuperseded();
+        const again = idOf(await push('A', 'push-1'));
+        await stoppingSuperseded();
+        head = null;
+
+        expect(await job('A', 'push-1')).toMatchObject({ id: again });
+        expect(checks.stored.size).toBe(3);
+      });
+
+      it('shares a check that runs, also when a later push is about to stop it', async () => {
+        const first = idOf(await push('A'));
+        await push('B');
+        head = null;
+
+        expect(await job('A', 'job-again')).toMatchObject({ id: first });
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it('starts one check for a replaced change however many keys ask, and stops those before it', async () => {
+        await push('A');
+        const between = idOf(await push('B'));
+        await stoppingSuperseded();
+        head = null;
+
+        const again = idOf(await job('A', 'job-1'));
+        await stoppingSuperseded();
+        for (const key of ['job-2', 'job-3', 'job-4']) {
+          expect(await job('A', key)).toMatchObject({ id: again });
+        }
+
+        expect(checkOf(again).ref.pullRequest).toBe(42);
+        expect(replayOf(between).stoppedBecause).toBe('superseded');
+        expect(checks.stored.size).toBe(3);
       });
     });
 
@@ -2104,10 +2141,9 @@ describe('StopSupersededChecks', () => {
         plannedAs(changedOnce);
       };
 
-      const between = idOf(await push('B', 'push-2'));
+      expect(await push('B', 'push-2')).toEqual(overtaken('B'));
       await stoppingSuperseded();
 
-      expect(checkOf(between).ref.pullRequest).toBeNull();
       expect((await read(running)).result).toBe('running');
     });
 

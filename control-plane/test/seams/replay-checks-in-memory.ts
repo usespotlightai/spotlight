@@ -48,6 +48,7 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
@@ -62,7 +63,7 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
-export type Change = 'A' | 'B';
+export type Change = 'A' | 'B' | 'C';
 
 export interface CheckRequest {
   readonly change: Change;
@@ -86,6 +87,7 @@ const SCORING = CandidateScoring.of({
 const PROMPTS: Record<Change, string> = {
   A: 'Build it carefully.',
   B: 'Build it twice.',
+  C: 'Build it at last.',
 };
 
 const blockOf = (prompt: string) => ({
@@ -159,9 +161,14 @@ export class CheckedStation {
       agent: null,
     });
     this.suppliers.configs.validate = async (_line, _station, block) => {
-      const change: Change = JSON.stringify(block).includes(PROMPTS.A)
-        ? 'A'
-        : 'B';
+      const written = JSON.stringify(block);
+      const change = (['A', 'B', 'C'] as const).find((each) =>
+        written.includes(PROMPTS[each]),
+      );
+
+      if (change === undefined) {
+        throw new Error(`no change writes ${written}`);
+      }
 
       return {
         ok: true,
@@ -273,6 +280,10 @@ export class CheckedStation {
       ChangeActor.spotlight(replay.workspaceId),
       'requested',
     );
+  }
+
+  isCheckOf(check: ReplayCheck, change: Change): boolean {
+    return check.checks(CheckedChange.of(hashesOf(change), LIVE_HASHES));
   }
 
   async resultOf(check: ReplayCheck): Promise<string> {
