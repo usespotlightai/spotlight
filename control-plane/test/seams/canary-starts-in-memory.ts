@@ -381,7 +381,7 @@ export class CanaryStations {
       });
     }
     // What follows from a canary it stopped is heard at once.
-    if (hearing.done && !this.database.writer) {
+    if (this.hearing?.done === true && !this.database.writer) {
       await this.delivers();
     }
   }
