@@ -94,12 +94,31 @@ describe('claimedChecksIn', () => {
       'The tests should pass now.',
       'Make sure the typecheck passes.',
       'Do the tests pass?',
+      '**Do the tests pass?**',
+      'Merge it once lint and the tests pass.',
+      'The typecheck and the tests should pass.',
+      'Make sure the typecheck passes and the tests pass.',
     ]) {
-      expect(claimedChecksIn(note)).toEqual([]);
+      expect(claimedChecksIn(note), note).toEqual([]);
     }
     expect(claimedChecksIn('Tests pass if `CI_URL` is unset.')).toEqual([
       'tests',
     ]);
+  });
+
+  it('reads a claim beside a hope for something else', () => {
+    for (const note of [
+      'It returns 404 if the user is missing, and all tests pass.',
+      'It returns 404 if the user is missing and all tests pass.',
+      'Fixed the bug where a retry would crash, and the tests pass.',
+      'Once I fixed the import, all tests passed.',
+      'I ran them to make sure: all tests pass.',
+      'I will hand over now: tests pass.',
+      'All tests pass, and the typecheck and lint should pass too.',
+      'The tests pass, see https://acme.dev/runs?id=7 for the log.',
+    ]) {
+      expect(claimedChecksIn(note), note).toEqual(['tests']);
+    }
   });
 });
 
@@ -196,6 +215,31 @@ describe('unbackedClaims', () => {
         ),
       ]),
     ).toEqual([]);
+  });
+
+  it('sees a failure in an output in colour, whatever its pipe hides', () => {
+    const escape = String.fromCharCode(27);
+    const red = (text: string) => `${escape}[31m${text}${escape}[39m`;
+
+    for (const [command, output] of [
+      ['npx mocha', `  5 passing (9ms)\n${red('  1 failing')}`],
+      [
+        'npx jest',
+        `${red('Test Suites: ')}${red('1 failed')}, 1 total\nTests:       3 passed, 3 total`,
+      ],
+      [
+        'npx vitest run',
+        `      Tests  3 passed (3)\n${red('     Errors ')} ${red('1 error')}`,
+      ],
+      [
+        'pytest',
+        `${red('=== ')}3 passed, ${red('1 error')} in 0.1s ${red('===')}`,
+      ],
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(`${command} | tail -5`, output)]),
+      ).toEqual([{ claim: 'tests', why: 'failed', command }]);
+    }
   });
 
   it('blames a failed step only on the command whose status it is', () => {

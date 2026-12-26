@@ -73,11 +73,18 @@ const PASSED =
 
 // A clause about failing, skipping or another place's checks (CI) claims no pass of the run's own.
 const DOUBTED =
-  /n't\b|\b(?:not|never|cannot|fail\w*|skip\w*|except|flaky|red|ci|github|pipeline)\b|\?/;
+  /n't\b|\b(?:not|never|cannot|fail\w*|skip\w*|except|flaky|red|ci|github|pipeline)\b|\?["')*_\]]*$/;
 
 // "Merge it once the tests pass" or "make sure the tests pass" hopes for a pass or asks for one.
 const HOPED =
   /\b(?:once|until|unless|if|whether|should|will|would|could|ensure|make sure)\b/;
+
+// "Merge it once lint and the tests pass": right before an "and", the hope is for what follows it too.
+const HOPE_GOES_ON =
+  /\b(?:once|until|unless|if|whether|ensure|make sure)(?:\s+\S+){0,2}\s*$/;
+
+// "It returns 404 if the user is missing, and all tests pass" hopes in one part and claims in the other.
+const PARTS = /[,:]\s+/;
 
 const CLAIMED: Readonly<Record<ClaimedCheck, RegExp>> = {
   tests:
@@ -497,9 +504,14 @@ const FAILURE_LINES = [
   /FATAL ERROR|heap out of memory|Segmentation fault|Traceback \(most recent call last\)/,
 ];
 
-const failureShownIn = (output: string): boolean =>
-  checkFailureOf(output).kind === 'shown' ||
-  FAILURE_LINES.some((each) => each.test(output));
+const failureShownIn = (output: string): boolean => {
+  const plain = withoutEscapeCodes(output);
+
+  return (
+    checkFailureOf(plain).kind === 'shown' ||
+    FAILURE_LINES.some((each) => each.test(plain))
+  );
+};
 
 const PASS_SUMMARIES: readonly RegExp[] = [
   /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
@@ -679,11 +691,26 @@ const isChange = (step: RanStep): boolean =>
   step.status !== 'failed' &&
   (step.changed || (step.tool !== null && CHANGE_KINDS.has(step.tool)));
 
-// "The tests pass if CI is set" still says that they pass.
-const hopesForAPass = (clause: string): boolean => {
-  const from = clause.search(HOPED);
+// What a part of a clause says without the passes it hopes for. "The tests pass if CI is set" still says that they pass.
+const withoutHopesIn = (part: string): readonly string[] => {
+  const kept: string[] = [];
+  let hoping = false;
+  let hoped = false;
 
-  return from !== -1 && PASSED.test(clause.slice(from));
+  for (const each of part.split(/\band\b/)) {
+    const from = hoping ? 0 : each.search(HOPED);
+
+    if (from !== -1 && PASSED.test(each.slice(from))) {
+      hoping = true;
+      hoped = true;
+    } else {
+      hoping ||= HOPE_GOES_ON.test(each);
+      kept.push(each);
+    }
+  }
+
+  // In "the typecheck and the tests should pass" the hope is for both.
+  return hoped ? kept.filter((each) => PASSED.test(each)) : kept;
 };
 
 /** The checks a hand-over note says pass. A clause that also speaks of failing or skipping claims nothing. */
@@ -691,12 +718,14 @@ export const claimedChecksIn = (note: string): readonly ClaimedCheck[] => {
   const claimed = new Set<ClaimedCheck>();
 
   for (const clause of note.toLowerCase().split(CLAUSES)) {
-    if (!PASSED.test(clause) || DOUBTED.test(clause) || hopesForAPass(clause)) {
+    const says = clause.split(PARTS).flatMap(withoutHopesIn).join(', ');
+
+    if (!PASSED.test(says) || DOUBTED.test(clause.trim())) {
       continue;
     }
 
     for (const check of ['tests', 'typecheck'] as const) {
-      if (CLAIMED[check].test(clause)) {
+      if (CLAIMED[check].test(says)) {
         claimed.add(check);
       }
     }

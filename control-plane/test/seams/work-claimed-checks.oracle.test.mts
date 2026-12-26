@@ -51,6 +51,7 @@ interface Tool {
 const ESCAPE = String.fromCharCode(27);
 
 const green = (text: string): string => `${ESCAPE}[32m${text}${ESCAPE}[39m`;
+const red = (text: string): string => `${ESCAPE}[31m${text}${ESCAPE}[39m`;
 
 const TOOLS = {
   'npm test passes': {
@@ -104,6 +105,38 @@ const TOOLS = {
     ends: 'completed',
     shows: { tests: 'passing' },
   },
+  'mocha fails in colour, into tail': {
+    does: 'execute',
+    command: 'npx mocha | tail -5',
+    prints: `  5 passing (9ms)\n${red('  1 failing')}`,
+    check: { tests: 'npx mocha' },
+    ends: 'completed',
+    shows: { tests: { why: 'failed', command: 'npx mocha' } },
+  },
+  'jest loses a suite in colour, into tail': {
+    does: 'execute',
+    command: 'npx jest | tail -5',
+    prints: `Test Suites: ${red('1 failed')}, 1 total\nTests:       3 passed, 3 total`,
+    check: { tests: 'npx jest' },
+    ends: 'completed',
+    shows: { tests: { why: 'failed', command: 'npx jest' } },
+  },
+  'vitest has an error in colour, into tail': {
+    does: 'execute',
+    command: 'npx vitest run | tail -5',
+    prints: `      Tests  3 passed (3)\n${red('     Errors ')} ${red('1 error')}`,
+    check: { tests: 'npx vitest run' },
+    ends: 'completed',
+    shows: { tests: { why: 'failed', command: 'npx vitest run' } },
+  },
+  'pytest has an error in colour, into tail': {
+    does: 'execute',
+    command: 'pytest | tail -5',
+    prints: `${red('=== ')}3 passed, ${red('1 error')} in 0.1s ${red('===')}`,
+    check: { tests: 'pytest' },
+    ends: 'completed',
+    shows: { tests: { why: 'failed', command: 'pytest' } },
+  },
   'tsc finds nothing': {
     does: 'execute',
     command: 'npx tsc --noEmit',
@@ -154,6 +187,10 @@ const NAMES: readonly Name[] = [
   'npm test goes into tail',
   'npm test goes into tee',
   'vitest in colour goes into tail',
+  'mocha fails in colour, into tail',
+  'jest loses a suite in colour, into tail',
+  'vitest has an error in colour, into tail',
+  'pytest has an error in colour, into tail',
   'tsc finds nothing',
   'tsc finds an error',
   'the typecheck and npm test pass',
@@ -176,6 +213,38 @@ const NOTES = {
     says: 'Merge it once the tests pass. The typecheck should pass. Do the tests pass?',
     claims: [],
   },
+  'a hope before a claim': {
+    says: 'It returns 404 if the user is missing, and all tests pass.',
+    claims: ['tests'],
+  },
+  'a crash before a claim': {
+    says: 'Fixed the bug where a retry would crash, and the tests pass.',
+    claims: ['tests'],
+  },
+  'a fix before a claim': {
+    says: 'Once I fixed the import, all tests passed.',
+    claims: ['tests'],
+  },
+  'why it ran them': {
+    says: 'I ran them to make sure: all tests pass.',
+    claims: ['tests'],
+  },
+  'what it does next': {
+    says: 'I will hand over now: tests pass.',
+    claims: ['tests'],
+  },
+  'a claim before a hope': {
+    says: 'All tests pass, and the typecheck and lint should pass too.',
+    claims: ['tests'],
+  },
+  'a link with a question mark': {
+    says: 'The tests and the typecheck pass, see https://acme.dev/runs?id=7 for more.',
+    claims: ['tests', 'typecheck'],
+  },
+  'a hope for two': {
+    says: 'Merge it once lint and the tests pass. The typecheck and the tests should pass.',
+    claims: [],
+  },
 } as const satisfies Record<
   string,
   { readonly says: string; readonly claims: readonly Check[] }
@@ -185,6 +254,18 @@ const NOTE_NAMES = [
   'tests and typecheck',
   'only that tests pass',
   'nothing yet',
+] as const;
+
+// A hope beside a claim, for this or for something else.
+const HOPING_NOTES = [
+  'a hope before a claim',
+  'a crash before a claim',
+  'a fix before a claim',
+  'why it ran them',
+  'what it does next',
+  'a claim before a hope',
+  'a link with a question mark',
+  'a hope for two',
 ] as const;
 
 // How the harness and the runner tell the same steps.
@@ -304,11 +385,11 @@ oracleProperty({
   id: 'work-claimed-checks',
   law: {
     statement:
-      'Under a hand-over note that says its tests or its typecheck pass, Spotlight says what the run’s own commands do not show: that it ran no such command, changed files after the last one, that the last one failed, or that a pipe hid its status while the output cannot show the result either. An edit that failed changed no file. The same steps give the same answer whichever harness told them, however often, and from however many runners. A note that only hopes for a pass or asks for one says none.',
+      'Under a hand-over note that says its tests or its typecheck pass, Spotlight says what the run’s own commands do not show: that it ran no such command, changed files after the last one, that the last one failed, or that a pipe hid its status while the output cannot show the result either. An edit that failed changed no file. The same steps give the same answer whichever harness told them, however often, and from however many runners. A note that only hopes for a pass or asks for one says none, and one that hopes for something else beside its claim still says it.',
     authority:
-      "claimed-checks.ts, at unbackedClaims: 'The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files after the last, the last failed, or its status went into a pipe that hides a failure', and at shownAnyway: 'either everything that names a failure reached it, or a runner that ends with one summary showed that summary'. claimed-checks.spec.ts: 'finds a pass the run’s commands back', 'takes only the last run, so a later pass backs the claim', 'does not take a command quoted in the hand-over itself', 'says where a pipe or `|| true` hid whether the last run failed', 'trusts a pipe into a command that passes the whole output on', 'recognises tests run through package runners, wrappers and an inline shell' and 'claims nothing from words that only look like a pass, or from checks run elsewhere'. journal-builder.ts keeps the change of an edit only once it completed.",
+      "claimed-checks.ts, at unbackedClaims: 'The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files after the last, the last failed, or its status went into a pipe that hides a failure', and at shownAnyway: 'either everything that names a failure reached it, or a runner that ends with one summary showed that summary'. claimed-checks.spec.ts: 'finds a pass the run’s commands back', 'takes only the last run, so a later pass backs the claim', 'does not take a command quoted in the hand-over itself', 'says where a pipe or `|| true` hid whether the last run failed', 'trusts a pipe into a command that passes the whole output on', 'recognises tests run through package runners, wrappers and an inline shell' 'claims nothing from words that only look like a pass, or from checks run elsewhere' and 'reads a claim beside a hope for something else'. journal-builder.ts keeps the change of an edit only once it completed.",
     limits:
-      'At most two steps with every note and every way they are told, or three with a note that claims both, as ACP 2 tells them. Which commands are checks, which lines name a failure and which status a run printed are in claimed-checks.spec.ts. Not judged, because Spotlight says nothing there today though the result was not shown: a check that never ended or went on in the background, one whose output went through `tee` into another command or into a file, `|| true` behind a pipe under pipefail, an output the journal cut, and a failure in an output that the harness gave as an object or coloured. Not judged either: an edit that never ended, what a shell command or a subagent did, and steps that ran side by side.',
+      'At most two steps with three notes and every way they are told, or with the notes that hope as ACP 2 tells them, or three with a note that claims both. A hope at a list with commas, as in “once lint, the typecheck and the tests pass”, is read as a claim. Which commands are checks, which lines name a failure and which status a run printed are in claimed-checks.spec.ts. Not judged, because Spotlight says nothing there today though the result was not shown: a check that never ended or went on in the background, one whose output went through `tee` into another command or into a file, `|| true` behind a pipe under pipefail, an output the journal cut, and a failure in an output that the harness gave as an object. Not judged either: an edit that never ended, what a shell command or a subagent did, and steps that ran side by side.',
   },
   owns: [
     'src/contexts/work/domain/services/claimed-checks.ts#unbackedClaims',
@@ -321,6 +402,9 @@ oracleProperty({
   histories: [
     ...sequences(NAMES, 2).flatMap((names) =>
       NOTE_NAMES.flatMap((note) => WAYS.map((told) => ({ names, note, told }))),
+    ),
+    ...sequences(NAMES, 2).flatMap((names) =>
+      HOPING_NOTES.map((note) => ({ names, note, told: 'by ACP 2' as const })),
     ),
     ...sequences(NAMES, 3)
       .filter((names) => names.length === 3)
