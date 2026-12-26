@@ -2,7 +2,12 @@ import type {
   WorkspaceAccessPort,
   WorkspacePermissions,
 } from '@identity/application/ports/workspace-access.port';
+import type {
+  FetchedSecrets,
+  RunSecretFetch,
+} from '@secrets/application/contracts/run-secret-fetch.contract';
 import { UnreadableSecretError } from '@secrets/application/errors/unreadable-secret.error';
+import type { RunSecretFetchesPort } from '@secrets/application/ports/run-secret-fetches.port';
 import type {
   SecretStorePort,
   StoredSecret,
@@ -100,6 +105,23 @@ export const reachesFor = ({
   );
 
 export const transaction: TransactionPort = { inTransaction: (work) => work() };
+
+// A fetch of a runner that holds its run all along.
+export const fetchedFor = async (
+  fetches: RunSecretFetchesPort,
+  request: RunSecretFetch,
+): Promise<FetchedSecrets> => {
+  const fetched = await fetches.fetchSecrets(request, async (record) => {
+    await record();
+    return true;
+  });
+
+  if (!fetched) {
+    throw new Error('the fetch says that the runner lost its run');
+  }
+
+  return fetched;
+};
 
 export class InMemoryCreates implements IdempotentCreatesPort {
   readonly #made = new Map<string, { request: string; id: string | null }>();

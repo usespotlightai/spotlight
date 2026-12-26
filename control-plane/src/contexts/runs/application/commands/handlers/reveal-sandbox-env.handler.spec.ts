@@ -8,6 +8,7 @@ import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { Credential } from '@secrets/application/contracts/credential.contract';
 import type { SandboxEnvReveal } from '@secrets/application/contracts/sandbox-env.contract';
+import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -80,6 +81,8 @@ const setUp = (
         }),
         clock,
         partial<LoggerPort>({ info: () => {} }),
+        partial<RunGrantsPort>({ handedBack: async () => {} }),
+        { inTransaction: (work) => work() },
       ),
       clock,
     ),

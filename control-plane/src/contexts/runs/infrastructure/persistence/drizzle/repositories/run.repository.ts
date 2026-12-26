@@ -340,6 +340,22 @@ export class DrizzleRunRepository implements RunRepository {
     return row ? toRun(row) : null;
   }
 
+  async findLocked(id: RunId): Promise<Run | null> {
+    if (!this.context.transacting) {
+      throw new Error('A lock on a run needs a transaction');
+    }
+
+    await this.context.db
+      .select({ id: run.id })
+      .from(run)
+      .where(eq(run.id, id.value))
+      // Not a shared lock: fetches that overlap would hold off everybody who changes the run.
+      .for('no key update');
+
+    // A statement of its own, so that it sees what the transaction it waited for wrote.
+    return this.findById(id);
+  }
+
   async save(saved: Run): Promise<void> {
     if (!saved.hasEvents) {
       await this.stored(saved);
