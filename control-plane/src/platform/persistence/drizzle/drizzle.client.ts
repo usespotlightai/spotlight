@@ -1,5 +1,4 @@
 import type { DatabaseEnv, Env } from '@platform/config/env.schema';
-import { unavailabilityReason } from '@platform/persistence/drizzle/violations';
 import {
   guardConnections,
   type PoolErrorHandler,
@@ -8,7 +7,7 @@ import { StorableClient } from '@platform/persistence/storable-client';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool, type PoolConfig } from 'pg';
+import { Pool, type PoolClient, type PoolConfig } from 'pg';
 
 export type DrizzleDatabase = NodePgDatabase;
 
@@ -56,24 +55,41 @@ export const createReadPool = (
 // Drizzle takes a client from the pool and sends `begin` before its own `try`, so a `begin` that fails
 // never gives the client back, and the pool has one client fewer until the process ends.
 const inOwnClient =
-  (pool: Pool): DrizzleDatabase['transaction'] =>
+  <Schema extends Record<string, unknown>>(
+    pool: Pool,
+    databaseOn: (client: PoolClient) => NodePgDatabase<Schema>,
+  ): NodePgDatabase<Schema>['transaction'] =>
   async (work, config) => {
     const client = await pool.connect();
-    let isLost = false;
+    const failuresOfWork: unknown[] = [];
+    let isUsable = false;
 
     try {
-      return await drizzle({ client }).transaction(work, config);
+      const result = await databaseOn(client).transaction(async (tx) => {
+        try {
+          return await work(tx);
+        } catch (error) {
+          failuresOfWork.push(error);
+          throw error;
+        }
+      }, config);
+      isUsable = true;
+
+      return result;
     } catch (error) {
-      isLost = unavailabilityReason(error) !== null;
+      // Drizzle throws the error of the work only once it has rolled back. Any other error is of `begin`,
+      // `commit` or `rollback`, and then nobody knows what state the connection is in.
+      isUsable = failuresOfWork.includes(error);
       throw error;
     } finally {
-      // The socket of a lost client can close later, and until then the pool would hand it out again.
-      client.release(isLost);
+      client.release(!isUsable);
     }
   };
 
 export const createDatabase = (pool: Pool): DrizzleDatabase =>
-  Object.assign(drizzle({ client: pool }), { transaction: inOwnClient(pool) });
+  Object.assign(drizzle({ client: pool }), {
+    transaction: inOwnClient(pool, (client) => drizzle({ client })),
+  });
 
 export const createRelationalDatabase = <
   Schema extends Record<string, unknown>,
@@ -81,4 +97,6 @@ export const createRelationalDatabase = <
   pool: Pool,
   schema: Schema,
 ): NodePgDatabase<Schema> & { $client: Pool } =>
-  drizzle({ client: pool, schema });
+  Object.assign(drizzle({ client: pool, schema }), {
+    transaction: inOwnClient(pool, (client) => drizzle({ client, schema })),
+  });
