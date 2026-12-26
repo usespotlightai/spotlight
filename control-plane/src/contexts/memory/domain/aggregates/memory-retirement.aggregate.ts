@@ -1,5 +1,6 @@
 import type { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { forgetReasonOf } from '@memory/domain/entities/memory-proposal.entity';
+import type { Memory } from '@memory/domain/entities/memory.entity';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyForgottenError } from '@memory/domain/exceptions/memory-already-forgotten.error';
 import { MemoryFolderNotWritableError } from '@memory/domain/exceptions/memory-folder-not-writable.error';
@@ -243,19 +244,20 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
   }
 
   /**
-   * Its memory still stands as it was found, in the same file of a folder Spotlight may write to. One the team changed
-   * since has a new revision, which nothing was found about.
+   * Its memory, while it still stands as it was found, in the same file of a folder Spotlight may write to. One the
+   * team changed since has a new revision, which nothing was found about.
    */
-  standsIn(set: MemorySet | null): boolean {
+  foundIn(set: MemorySet | null): Memory | null {
     const { source, writable } = set ?? { source: null, writable: false };
+    const memory = set?.standing(this.name) ?? null;
 
-    return (
-      writable &&
+    return writable &&
       source !== null &&
       source.repository.equals(this.repository) &&
       source.fileOf(this.name.value) === this.path &&
-      (set?.standing(this.name)?.revisionId.equals(this.revisionId) ?? false)
-    );
+      memory?.revisionId.equals(this.revisionId) === true
+      ? memory
+      : null;
   }
 
   opened(pullRequest: RetirementPullRequest): MemoryRetirement {

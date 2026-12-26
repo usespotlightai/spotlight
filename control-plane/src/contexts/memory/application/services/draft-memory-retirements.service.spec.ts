@@ -86,6 +86,7 @@ const drafting = (
   },
 ) => {
   const drafted: string[] = [];
+  const asked: unknown[] = [];
   const closed: string[] = [];
   let now = new Date('2026-12-10T09:00:00Z');
   let stored = retirementOf();
@@ -99,8 +100,9 @@ const drafting = (
     }),
     partial<MemorySetRepository>({ withId: async () => sets.now }),
     partial<MemoryPullRequestsPort>({
-      draft: async ({ branch }) => {
+      draft: async ({ branch, files }) => {
         drafted.push(branch);
+        asked.push(...files);
         sets.now = sets.afterDrafting ?? sets.now;
 
         return outcome;
@@ -119,6 +121,7 @@ const drafting = (
 
   return {
     drafted,
+    asked,
     closed,
     get stored() {
       return stored;
@@ -191,6 +194,18 @@ describe('drafting memory retirement pull requests', () => {
 
     expect(run.drafted).toEqual([]);
     expect(run.closed).toEqual(['spotlight/forget-retireme']);
+    expect(run.stored.stage.kind).toBe('closed');
+    expect(run.stored.pullRequest).toBeNull();
+  });
+
+  it('ends with no pull request when the team merged a change of the file that no apply brought in yet', async () => {
+    const run = drafting({ kind: 'changed', paths: ['memory/queues.md'] });
+
+    await run.settle();
+
+    expect(run.asked).toEqual([
+      { path: 'memory/queues.md', content: null, holding: 'Queues drain.\n' },
+    ]);
     expect(run.stored.stage.kind).toBe('closed');
     expect(run.stored.pullRequest).toBeNull();
   });

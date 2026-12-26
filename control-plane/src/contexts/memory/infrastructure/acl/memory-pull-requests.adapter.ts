@@ -11,6 +11,10 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+/** The same text, whichever way its lines end: a checkout may have changed that before the apply that sent it. */
+const sameText = (one: string, other: string): boolean =>
+  one.replaceAll('\r\n', '\n') === other.replaceAll('\r\n', '\n');
+
 export class MemoryPullRequests implements MemoryPullRequestsPort {
   constructor(
     private readonly contents: RepositoryContentsPort,
@@ -46,6 +50,18 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
       ? { number: newest.number, url: newest.url.value }
       : null;
     const head = await this.contents.headOf(workspaceId, repository);
+    const changed = await this.changed(draft, head.commit);
+
+    if (changed.length > 0) {
+      return (await this.heldByAPerson(
+        workspaceId,
+        repository,
+        branch,
+        draft.mark,
+      ))
+        ? { kind: 'held', pullRequest: open }
+        : { kind: 'changed', paths: changed };
+    }
 
     try {
       await this.contents.committed(workspaceId, repository, {
@@ -107,6 +123,33 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
         mark,
       )) === false
     );
+  }
+
+  /** The files the draft deletes that the commit it is written on no longer holds with the text decided on. */
+  private async changed(
+    { workspaceId, repository, files }: MemoryPullRequestDraft,
+    commit: string,
+  ): Promise<string[]> {
+    const changed: string[] = [];
+
+    for (const file of files) {
+      if (file.content !== null) {
+        continue;
+      }
+
+      const found = await this.contents.fileAt(
+        workspaceId,
+        repository,
+        file.path,
+        commit,
+      );
+
+      if (!found || !sameText(found.content, file.holding)) {
+        changed.push(file.path);
+      }
+    }
+
+    return changed;
   }
 
   /** The files of the draft the pull request's last commit held as the draft writes them. */

@@ -3,11 +3,14 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const MEMORY_PULL_REQUESTS = Symbol('MEMORY_PULL_REQUESTS');
 
-interface MemoryFileWrite {
-  readonly path: string;
-  /** The file's new text, or null to delete it. */
-  readonly content: string | null;
-}
+type MemoryFileWrite =
+  | { readonly path: string; readonly content: string }
+  /** Deletes the file, only while it still holds the text it was decided on. */
+  | {
+      readonly path: string;
+      readonly content: null;
+      readonly holding: string;
+    };
 
 export interface MemoryPullRequestDraft {
   readonly workspaceId: WorkspaceId;
@@ -38,6 +41,8 @@ export type DraftedPullRequest =
   | ({ readonly kind: 'drafted' } & HostedPullRequest)
   /** A person pushed to the branch: Spotlight leaves it, and the pull request open from it, as they are. */
   | { readonly kind: 'held'; readonly pullRequest: HostedPullRequest | null }
+  /** The default branch no longer holds the text to delete at these paths, so nothing was written. */
+  | { readonly kind: 'changed'; readonly paths: readonly string[] }
   /** The pull request from the branch merged or closed before Spotlight wrote to it, so nothing was written. */
   | ({
       readonly kind: 'settled';
@@ -51,7 +56,7 @@ export interface MemoryPullRequestsPort {
    * Writes the files on the branch, one commit off the head of the default branch that replaces Spotlight's own
    * commit there, and opens a pull request from it, or retitles the one open from the branch. Safe to repeat after
    * a drafting whose outcome was lost: it takes up what Spotlight already wrote. Never opens a second pull request
-   * from a branch whose pull request merged or closed.
+   * from a branch whose pull request merged or closed, and never deletes another text than the one decided on.
    */
   draft(draft: MemoryPullRequestDraft): Promise<DraftedPullRequest>;
 

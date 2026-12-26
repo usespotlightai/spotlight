@@ -333,6 +333,20 @@ export class MemoryProposalSet
   }
 
   /**
+   * Closes accepted proposals to forget a memory the team changed or removed first, taking them out of their pull
+   * request before: nobody decided to forget the new text.
+   */
+  outdated(ids: readonly MemoryProposalId[], at: Date): MemoryProposalSet {
+    return this.with({
+      proposals: this.proposals.map((each) =>
+        ids.some((id) => id.equals(each.id))
+          ? (each.state === 'opened' ? each.withdrawn() : each).closed(at, null)
+          : each,
+      ),
+    });
+  }
+
+  /**
    * Takes in what a drafting did. A proposal it wrote opens in its repository's pull request; one a redrafted pull
    * request no longer holds, since its memory set stopped taking memories, goes back to wait, so neither a merge nor
    * a close settles it. A repository left with nothing gets its pull request marked closing, closed by the next

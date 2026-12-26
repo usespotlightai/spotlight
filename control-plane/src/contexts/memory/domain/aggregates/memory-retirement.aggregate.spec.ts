@@ -26,13 +26,18 @@ const REVISION = MemoryRevisionId.of('revision_1');
 const URL = PullRequestUrl.of('https://github.com/acme/handbook/pull/4');
 const PULL_REQUEST = { number: 4, url: URL };
 
-const setOf = (writable: boolean, path = 'memory', revision = REVISION) =>
+const setOf = (
+  writable: boolean,
+  path = 'memory',
+  revision = REVISION,
+  repository = 'acme/handbook',
+) =>
   MemorySet.create({
     id: MemorySetId.of('set_1'),
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     keys: { line: null, station: null },
-    source: MemorySetSource.of({ repository: 'acme/handbook', path }),
+    source: MemorySetSource.of({ repository, path }),
     writable,
     files: [
       {
@@ -185,14 +190,19 @@ describe('retiring a memory', () => {
   });
 
   it('finds its memory only as it was found, in the same folder, while Spotlight may write there', () => {
-    expect(proposed().standsIn(setOf(true))).toBe(true);
-    expect(proposed().standsIn(setOf(false))).toBe(false);
-    expect(proposed().standsIn(setOf(true, 'moved'))).toBe(false);
+    expect(proposed().foundIn(setOf(true))?.file.content).toBe(
+      'Queues drain.\n',
+    );
+    expect(proposed().foundIn(setOf(false))).toBeNull();
+    expect(proposed().foundIn(setOf(true, 'moved'))).toBeNull();
     expect(
-      proposed().standsIn(
+      proposed().foundIn(
         setOf(true, 'memory', MemoryRevisionId.of('revision_2')),
       ),
-    ).toBe(false);
-    expect(proposed().standsIn(null)).toBe(false);
+    ).toBeNull();
+    expect(
+      proposed().foundIn(setOf(true, 'memory', REVISION, 'acme/runbooks')),
+    ).toBeNull();
+    expect(proposed().foundIn(null)).toBeNull();
   });
 });

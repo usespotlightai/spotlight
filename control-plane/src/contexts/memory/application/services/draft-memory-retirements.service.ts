@@ -81,7 +81,9 @@ export class DraftMemoryRetirements implements PendingJobsPort {
   private async drafted(
     retirement: MemoryRetirement,
   ): Promise<MemoryRetirement> {
-    if (!retirement.standsIn(await this.sets.withId(retirement.setId))) {
+    const memory = retirement.foundIn(await this.sets.withId(retirement.setId));
+
+    if (!memory) {
       return this.leftAlone(retirement);
     }
 
@@ -91,10 +93,22 @@ export class DraftMemoryRetirements implements PendingJobsPort {
       branch: branchOf(retirement),
       title: `Forget: ${retirement.key.value}`,
       body: bodyOf(retirement),
-      files: [{ path: retirement.path, content: null }],
+      files: [
+        {
+          path: retirement.path,
+          content: null,
+          holding: memory.file.content,
+        },
+      ],
       expected: null,
       mark: memoryRetirementMark(retirement.id),
     });
+
+    // The team merged a change that no apply brought in yet.
+    if (pullRequest.kind === 'changed') {
+      return this.leftAlone(retirement);
+    }
+
     const hosted =
       pullRequest.kind === 'held' ? pullRequest.pullRequest : pullRequest;
 

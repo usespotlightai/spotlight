@@ -5,11 +5,12 @@ import {
   type MemoryProposalState,
 } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
-import type { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
+import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -187,6 +188,22 @@ export class MemoryProposal {
   /** Waiting for a person to accept or dismiss it. */
   get undecided(): boolean {
     return this.stage.kind === 'proposed';
+  }
+
+  /** Its text, repository and paths are those of the file: for one that forgets, what the person saw still stands. */
+  says(file: MemoryFile): boolean {
+    const { teamId, lineId, stationId } = this.scope;
+
+    return (
+      file.body.equals(this.body) &&
+      MemoryScope.of({
+        teamId,
+        lineId,
+        stationId,
+        repository: file.repository,
+        paths: file.paths,
+      }).equals(this.scope)
+    );
   }
 
   /** Accepted, but no memory set of its team takes it: it waits to be copied by hand, or for a writable folder. */

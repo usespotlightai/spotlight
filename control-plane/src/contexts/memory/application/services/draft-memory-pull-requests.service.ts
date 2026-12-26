@@ -19,9 +19,11 @@ import type { MemoryProposalSetRepository } from '@memory/domain/repositories/me
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import {
   draftsOf,
+  isOutdated,
   type RepositoryDraft,
 } from '@memory/domain/services/memory-drafting';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
+import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -147,7 +149,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
 
   private async drafted(set: MemoryProposalSet): Promise<MemoryProposalSet> {
     const failed: Failed[] = [];
-    const settled = await this.closedOut(
+    let settled = await this.closedOut(
       await this.settledOnHost(set, failed),
       failed,
     );
@@ -157,6 +159,9 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     }
 
     const memorySets = await this.memorySetsOf(settled, settled.toWrite);
+
+    settled = await this.withoutOutdated(settled, memorySets, failed);
+
     const placements = await placementsIn(
       { proposals: this.proposals, sets: this.sets },
       settled,
@@ -168,7 +173,10 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     for (const draft of drafts) {
       if (!failed.some((each) => each.repository.equals(draft.repository))) {
         await this.attempted(settled, draft.repository, failed, async () => {
-          outcomes.push(await this.wrote(settled, draft));
+          const { outcome, changed } = await this.wrote(settled, draft);
+
+          settled = settled.outdated(changed, this.clock.now());
+          outcomes.push(...(outcome ? [outcome] : []));
         });
       }
     }
@@ -177,7 +185,13 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     const left = settled.pullRequests.open.filter(
       (each) =>
         !each.held &&
-        !drafts.some((draft) => draft.repository.equals(each.repository)),
+        !drafts.some(
+          (draft) =>
+            draft.repository.equals(each.repository) &&
+            draft.files.some(({ proposal }) =>
+              settled.toWrite.some((one) => one.id.equals(proposal.id)),
+            ),
+        ),
     );
 
     for (const each of left) {
@@ -207,6 +221,40 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
       failed,
       at: this.clock.now(),
     });
+  }
+
+  /**
+   * Closes the proposals to forget a memory the team changed or removed first. One in a pull request a person pushed
+   * to, or that the code host does not answer about, stays as it is.
+   */
+  private async withoutOutdated(
+    set: MemoryProposalSet,
+    memorySets: readonly MemorySet[],
+    failed: Failed[],
+  ): Promise<MemoryProposalSet> {
+    const outdated: MemoryProposalId[] = [];
+
+    for (const each of set.toWrite.filter((one) =>
+      isOutdated(one, memorySets),
+    )) {
+      const pullRequest = set.pullRequests.current.find((one) =>
+        each.inPullRequest(one.url),
+      );
+
+      if (!pullRequest) {
+        outdated.push(each.id);
+      } else if (
+        !failed.some((one) => one.repository.equals(pullRequest.repository))
+      ) {
+        await this.attempted(set, pullRequest.repository, failed, async () => {
+          if (!(await this.pushedTo(set, pullRequest))) {
+            outdated.push(each.id);
+          }
+        });
+      }
+    }
+
+    return set.outdated(outdated, this.clock.now());
   }
 
   /** Runs one repository's part of a drafting; a failure there is logged and drafted again later, not the others. */
@@ -360,11 +408,47 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     );
   }
 
-  /** Writes one repository's draft and notes what came of it. */
+  /**
+   * Writes one repository's draft and notes what came of it, and which proposals to forget a memory it left out, since
+   * the team merged a change of it that no apply brought in yet.
+   */
   private async wrote(
     set: MemoryProposalSet,
     draft: RepositoryDraft,
-  ): Promise<Outcome> {
+  ): Promise<{
+    readonly outcome: Outcome | null;
+    readonly changed: readonly MemoryProposalId[];
+  }> {
+    const outcome = await this.written(set, draft);
+
+    if (outcome.kind !== 'changed') {
+      return { outcome, changed: [] };
+    }
+
+    const { paths } = outcome;
+    const isChanged = ({ path }: RepositoryDraft['files'][number]) =>
+      paths.includes(path);
+    const files = draft.files.filter((each) => !isChanged(each));
+    const rest =
+      files.length === 0
+        ? { outcome: null, changed: [] }
+        : await this.wrote(set, { ...draft, files });
+
+    return {
+      outcome: rest.outcome,
+      changed: [
+        ...draft.files.filter(isChanged).map((each) => each.proposal.id),
+        ...rest.changed,
+      ],
+    };
+  }
+
+  private async written(
+    set: MemoryProposalSet,
+    draft: RepositoryDraft,
+  ): Promise<
+    Outcome | { readonly kind: 'changed'; readonly paths: readonly string[] }
+  > {
     const branch = set.pullRequests.branchFor(
       draft.repository,
       memoryBranchOf(set),
@@ -382,15 +466,21 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
       branch,
       title: memoryPullRequestTitle(draft.files),
       body: memoryPullRequestBody(drafted),
-      files: draft.files.map((each) => ({
-        path: each.path,
-        content: each.deletes
-          ? null
-          : MemoryFile.render({
-              body: each.proposal.body,
-              scope: each.proposal.scope,
-            }),
-      })),
+      files: draft.files.map(({ path, deletes, proposal, set, name }) =>
+        deletes
+          ? {
+              path,
+              content: null,
+              holding: set.standing(name)?.file.content ?? '',
+            }
+          : {
+              path,
+              content: MemoryFile.render({
+                body: proposal.body,
+                scope: proposal.scope,
+              }),
+            },
+      ),
       expected: set.pullRequests.in(draft.repository)?.number ?? null,
       mark: memoryProposalsMark(set.id),
     });
@@ -410,6 +500,8 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     const written = writtenOf(draft.files);
 
     switch (outcome.kind) {
+      case 'changed':
+        return outcome;
       case 'drafted':
         return {
           kind: 'opened',

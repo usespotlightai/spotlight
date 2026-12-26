@@ -92,6 +92,17 @@ export const holderOf = (
   return set ? { set, name: key.name } : null;
 };
 
+/** Whether a proposal forgets a memory that no longer stands as the person who accepted it saw it. */
+export const isOutdated = (
+  proposal: MemoryProposal,
+  sets: readonly MemorySet[],
+): boolean => {
+  const holder = holderOf(proposal, sets);
+  const memory = holder?.set.standing(holder.name);
+
+  return proposal.forgets !== null && !(memory && proposal.says(memory.file));
+};
+
 export const draftedName = (
   body: string,
   taken: ReadonlySet<string>,
