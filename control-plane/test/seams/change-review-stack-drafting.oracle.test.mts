@@ -146,6 +146,12 @@ const STARTS = {
     'half an hour passes',
     'a server works',
   ],
+  'left with a failed session': [
+    'someone looks at it',
+    'a server starts, and is slow',
+    'half an hour passes',
+    'the session fails',
+  ],
   ready: [
     'someone looks at it',
     'a server works',
@@ -172,6 +178,7 @@ const ALL_STARTS = [
   'on its last session',
   'left by a server',
   'left by two servers',
+  'left with a failed session',
   'ready',
   'being mended',
 ] as const satisfies readonly Start[];
@@ -346,7 +353,8 @@ const taken = (before: Stood, found: 'open' | Settling): Stood => {
 const read = (now: Stood, found: 'open' | Settling): Stood => {
   const settled = taken(now, found);
 
-  return settled.session === 'open' ? { ...settled, waited: true } : settled;
+  // A slow server waits for what it saw running, also when it is done by now.
+  return found === 'open' ? { ...settled, waited: true } : settled;
 };
 
 // A server that is not slow asks for the next one at once, where another try waits a little.
@@ -864,7 +872,7 @@ oracleProperty({
     authority:
       "work-change-stacks.service.spec.ts and change-stack.aggregate.spec.ts: 'drafts again' in a new round, 'broke-rules' and 'not-generated' once the attempts run out, and the layers of a stack stay when its redraft fails. pending-job.vo.ts holds the four attempts and the half hour. That late servers change nothing is the promise of the version of a stack.",
     limits:
-      'One stack of two layers and a second one of the same change, with one slow server at a time, up to five steps from each of nine starts, mostly five minutes apart; every read builds the stack from its rows. A server that comes back after a day before any other is left out. How much of a day is left to wait when a server is lost is in drafting-job.vo.spec.ts. Rows that an old server left, without the number of the session, are not here: one that waited for a second or later session when no server was there for a day gets one session more. When a job is woken early or loses its database is in job-loop.spec.ts and pending-job.vo.spec.ts. What a check runs and when it asks for a redraft is in change-review-stack-checks. A stack whose fourth try or last look is cut off is given up without a look at its session, so what that one cost is not counted; nor is the cost of a session that gave no draft. The rule for the number of sessions before is written here, and was held against the code before.',
+      'One stack of two layers and a second one of the same change, with one slow server at a time, up to five steps from each of ten starts, mostly five minutes apart; every read builds the stack from its rows. A server that comes back after a day before any other is left out. How much of a day is left to wait when a server is lost is in drafting-job.vo.spec.ts. Rows that an old server left, without the number of the session, are not here: one that waited for a second or later session when no server was there for a day gets one session more. When a job is woken early or loses its database is in job-loop.spec.ts and pending-job.vo.spec.ts. What a check runs and when it asks for a redraft is in change-review-stack-checks. A stack whose fourth try or last look is cut off is given up without a look at its session, so what that one cost is not counted; nor is the cost of a session that gave no draft. The rule for the number of sessions before is written here, and was held against the code before.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.leaseJob',
