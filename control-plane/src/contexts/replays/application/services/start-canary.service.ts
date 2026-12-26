@@ -282,7 +282,7 @@ export class StartCanary {
       : kept;
   }
 
-  // The station's variant and the canary are saved together or not at all: a variant without its canary would take tasks that nothing reads, and hold the station until its window ends. The month is locked after the variant opened, so that the lock is not held while the config is compiled; nothing that holds a month opens or closes a variant.
+  // The station's variant and the canary are saved together or not at all: a variant without its canary would take tasks that nothing reads, and hold the station until its window ends. The month is locked after the variant opened, so that the lock is not held while the config is compiled; nothing else that holds a month's lock opens or closes a variant.
   private async keptWithVariant(
     canary: Canary,
     block: StationBlock,
@@ -302,13 +302,16 @@ export class StartCanary {
           endsAt: plan.endsAt,
         });
 
-        if (opened.outcome === 'refused') {
+        if (opened.outcome !== 'opened') {
           this.logger.info(
-            { stationId: station.stationId.value, reason: opened.reason },
+            { stationId: station.stationId.value, opened },
             'A station refused the variant of a canary',
           );
 
-          return refused('variant-refused', opened.reason);
+          // Another canary's that started meanwhile, one's that ended a moment ago, or one that an old crash left behind.
+          return opened.outcome === 'taken'
+            ? refused('station-has-canary')
+            : refused('variant-refused', opened.reason);
         }
 
         const spentMeanwhile =
@@ -329,6 +332,7 @@ export class StartCanary {
         return { outcome: 'started', canary };
       });
     } catch (error) {
+      // Nobody may call start inside another transaction: this one would join it, and the error caught here would leave it aborted.
       if (error instanceof CanaryRunningError) {
         return refused('station-has-canary');
       }

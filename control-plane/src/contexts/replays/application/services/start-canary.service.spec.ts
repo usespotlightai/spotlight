@@ -1,6 +1,7 @@
 import type {
   CanarySettings,
   CanaryStationsPort,
+  CanaryVariantOpened,
 } from '@replays/application/ports/canary-stations.port';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
@@ -124,9 +125,11 @@ const approved = (
   failing: {
     readonly adding?: Error;
     readonly locking?: Error;
-    readonly opening?: string;
+    readonly opening?: Exclude<CanaryVariantOpened, { outcome: 'opened' }>;
     // A server that died closes nothing.
     readonly closing?: Error;
+    // What the pull request already has once the start asks again.
+    readonly meanwhile?: Canary;
   } = {},
 ) => {
   const opened: string[] = [];
@@ -164,7 +167,8 @@ const approved = (
   const start = new StartCanary(
     partial<CanaryRepository>({
       runningAt: async () => null,
-      ofPullRequest: async () => [],
+      ofPullRequest: async () =>
+        steps.includes('end') && failing.meanwhile ? [failing.meanwhile] : [],
       add: async (canary) => {
         if (failing.adding) {
           throw failing.adding;
@@ -212,7 +216,7 @@ const approved = (
       }),
       open: async ({ canaryId }) => {
         if (failing.opening !== undefined) {
-          return { outcome: 'refused', reason: failing.opening };
+          return failing.opening;
         }
         steps.push('open');
         opened.push(canaryId.value);
@@ -362,7 +366,7 @@ describe('StartCanary', () => {
 
   it('keeps no canary, and asks for no month, when the station refuses its variant', async () => {
     const { start, kept, steps } = approved(10, {
-      opening: 'station-has-variant',
+      opening: { outcome: 'refused', reason: 'no-station' },
     });
 
     expect(
@@ -370,11 +374,49 @@ describe('StartCanary', () => {
     ).toEqual({
       outcome: 'refused',
       reason: 'variant-refused',
-      detail: 'station-has-variant',
+      detail: 'no-station',
     });
     expect(kept).toEqual([]);
     expect(steps).toEqual(['begin', 'end']);
   });
+
+  it('says that the station has a canary when it already runs a variant', async () => {
+    const { start, kept } = approved(10, { opening: { outcome: 'taken' } });
+
+    expect(
+      await start.start(ConfigPullRequestId.of('pr_1'), { by: 'spotlight' }),
+    ).toEqual({
+      outcome: 'refused',
+      reason: 'station-has-canary',
+      detail: null,
+    });
+    expect(kept).toEqual([]);
+  });
+
+  it.each([
+    [
+      'the station already runs its variant',
+      10,
+      { opening: { outcome: 'taken' } },
+    ],
+    ['it was saved first', 10, { adding: new CanaryRunningError('station_1') }],
+    ['it took the last room of the month', 12, {}],
+  ] as const)(
+    'gives the canary that the same pull request started meanwhile, when %s',
+    async (_case, lockedCommitted, failing) => {
+      const meanwhile = partial<Canary>({ isRunning: true, end: null });
+      const { start, kept } = approved(lockedCommitted, {
+        ...failing,
+        meanwhile,
+      });
+      const started = await start.start(ConfigPullRequestId.of('pr_1'), {
+        by: 'spotlight',
+      });
+
+      expect(started.outcome === 'started' && started.canary).toBe(meanwhile);
+      expect(kept).toEqual([]);
+    },
+  );
 
   it('names monthly_ceiling when Spotlight sizes the canary month, and says to set it when the line leaves that out too (R11 F19)', async () => {
     const detailOf = async (policy: SearchPolicy) => {
