@@ -416,6 +416,9 @@ const LINE_SETTINGS = {
   'its canary off': onLine({
     maintenance: { ...KEEPING, canary: { ...CANARY, enabled: false } },
   }),
+  'a canary window in hours': onLine({
+    maintenance: { ...KEEPING, canary: { ...CANARY, window: '336h' } },
+  }),
   'another canary': onLine({
     maintenance: {
       ...KEEPING,
