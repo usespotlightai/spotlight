@@ -1,7 +1,7 @@
 // Where a task goes by what its run hands over: on to a station, to a person, or to its end.
 //
 //   at triage, hands over to Spec            // → passes on to Spec
-//   at triage, hands over as done            // → a person, as the line does not end there
+//   at triage, hands over as done            // → a person, as the line does not end there; its note stands under that
 //   at triage, stopped, had said spec        // → a person
 //   at spec, done, claims tests it never ran // → done, with what Spotlight found under the note
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -213,9 +213,9 @@ oracleProperty({
   id: 'work-handover-routes',
   law: {
     statement:
-      'A task goes on to the station that its run names by its key, in any case, if the line passes work there, and it is done if the run says so where the line ends. In every other case it goes to a person: the run asked for one or named nothing, named what the line does not offer, was stopped, failed or handed nothing over. Only a person that the run asked for itself counts as asked, which a hand-over with an empty `next` does too, and only then does its suggestion to close the task count. The note gives the words of the run where its hand-over is followed, and Spotlight’s own where it is not; the words that a run said last stand under these. The files that the run attached come along. What Spotlight could not confirm stands under the note of each run that ended well, and a next station reads it too. A run that failed keeps its failure.',
+      'A task goes on to the station that its run names by its key, in any case, if the line passes work there, and it is done if the run says so where the line ends. In every other case it goes to a person: the run asked for one or named nothing, named what the line does not offer, was stopped, failed or handed nothing over. Only a person that the run asked for itself counts as asked, which a hand-over with an empty `next` does too, and only then does its suggestion to close the task count. The note gives the words of the run where its hand-over is followed, and Spotlight’s own with those of the run under them where it is not; the words that a run said last stand under Spotlight’s own too. The files that the run attached come along. What Spotlight could not confirm stands under the note of each run that ended well, and a next station reads it too. A run that failed keeps its failure.',
     authority:
-      "handover-for.spec.ts: 'passes the task to the station the run named by its key', 'does not take a station’s display name for its key', 'will not pass a task where work does not pass to from where it is', 'does not count a handover it could not follow as the run asking', 'hands a stopped run back to a person, whatever it handed over', 'keeps the files where the run named a station it cannot pass to' and 'adds what the run’s commands do not back under its note, for a person and the next station alike (R8-23)'. The way out that a run is offered is LineMap.optionsFrom.",
+      "handover-for.spec.ts: 'passes the task to the station the run named by its key', 'does not take a station’s display name for its key', 'will not pass a task where work does not pass to from where it is', 'does not count a handover it could not follow as the run asking', 'hands a stopped run back to a person, whatever it handed over', 'keeps the files where the run named a station it cannot pass to', 'shows the run’s note behind the reason where it cannot go where the run said' and 'adds what the run’s commands do not back under its note, for a person and the next station alike (R8-23)'. The way out that a run is offered is LineMap.optionsFrom.",
     limits:
       'One line of five stations. The sentences that Spotlight writes are checked by the unit tests, not here. Which claims are not backed is given. What happens to a done hand-over before the task finishes is work-handover-ends.',
   },
@@ -276,7 +276,7 @@ oracleProperty({
       suggestsClosing: asked && handed.suggest === 'done',
       failure: null,
       files: 1,
-      words: followed && handed.note !== '' ? 'the run' : 'Spotlight',
+      words: handed.note === '' ? 'Spotlight' : followed ? 'the run' : 'both',
       notice: unbacked,
       account:
         handed.note === ''
