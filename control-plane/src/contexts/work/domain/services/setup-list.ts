@@ -11,21 +11,37 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 export interface SetupState {
   readonly connectedToGitHub: boolean;
   readonly hasHarness: boolean;
+  // Agents run where the workspace has to give the model key of the default harness.
+  readonly needsModelKey: boolean;
+  // The workspace has a key that the default harness reads.
+  readonly hasModelKey: boolean;
   readonly configured: boolean;
 }
 
-export const SETUP_STEPS = ['github', 'harness', 'configuration'] as const;
+export const SETUP_STEPS = [
+  'github',
+  'harness',
+  'model-key',
+  'configuration',
+] as const;
 
 export type SetupStepKey = (typeof SETUP_STEPS)[number];
 
 export const TAKEN: Record<SetupStepKey, (state: SetupState) => boolean> = {
   github: (state) => state.connectedToGitHub,
   harness: (state) => state.hasHarness,
+  'model-key': (state) => state.hasModelKey,
   configuration: (state) => state.configured,
 };
 
+// The steps that this workspace has to take, in order.
+export const stepsFor = (
+  state: Pick<SetupState, 'needsModelKey'>,
+): readonly SetupStepKey[] =>
+  SETUP_STEPS.filter((step) => step !== 'model-key' || state.needsModelKey);
+
 const setUp = (state: SetupState): boolean =>
-  SETUP_STEPS.every((step) => TAKEN[step](state));
+  stepsFor(state).every((step) => TAKEN[step](state));
 
 const ALL_DONE = 'Everything on this list is done.';
 

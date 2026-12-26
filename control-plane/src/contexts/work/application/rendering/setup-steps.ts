@@ -1,8 +1,8 @@
 import type { SetupStepDto } from '@work/application/dto/onboarding.dto';
 import {
-  SETUP_STEPS,
   type SetupState,
   type SetupStepKey,
+  stepsFor,
   TAKEN,
 } from '@work/domain/services/setup-list';
 
@@ -11,14 +11,25 @@ interface Wording {
   readonly description: string;
 }
 
-export interface SetupRunners {
+interface SetupRunners {
   // The deployment gives the workspace platform runners, so the team has nothing to connect.
   readonly platform: boolean;
   // The workspace turns the platform runners on itself, so the team chooses between them and its own hosts.
   readonly selfService: boolean;
 }
 
-const WORDING: Record<SetupStepKey, Wording> = {
+// The default harness and the providers whose keys it reads, by name.
+export interface SetupModelKey {
+  readonly harness: string;
+  readonly providers: readonly string[];
+}
+
+export interface SetupFacts {
+  readonly runners: SetupRunners;
+  readonly modelKey: SetupModelKey;
+}
+
+const WORDING: Record<Exclude<SetupStepKey, 'model-key'>, Wording> = {
   github: {
     title: 'Install the GitHub App',
     description:
@@ -49,7 +60,17 @@ const SELF_SERVICE_RUNNERS: Wording = {
   description: 'In the cloud, on your own hosts, or both.',
 };
 
-const wordingOf = (key: SetupStepKey, runners: SetupRunners): Wording => {
+const modelKeyNeed = ({ harness, providers }: SetupModelKey): string =>
+  `${harness}, the default, needs a key from ${providers.join(' or ')}.`;
+
+const wordingOf = (
+  key: SetupStepKey,
+  { runners, modelKey }: SetupFacts,
+): Wording => {
+  if (key === 'model-key') {
+    return { title: 'Add a model key', description: modelKeyNeed(modelKey) };
+  }
+
   if (key !== 'harness') {
     return WORDING[key];
   }
@@ -61,19 +82,36 @@ const wordingOf = (key: SetupStepKey, runners: SetupRunners): Wording => {
   return runners.platform ? PLATFORM_RUNNERS : WORDING[key];
 };
 
-export const listed = (runners: SetupRunners): string =>
-  SETUP_STEPS.map((key, index) => {
-    const { title, description } = wordingOf(key, runners);
+// The list as the setup task keeps it, so it says nothing of how far the team is.
+export const listed = (
+  needs: Pick<SetupState, 'needsModelKey'>,
+  facts: SetupFacts,
+): string =>
+  stepsFor(needs)
+    .map((key, index) => {
+      const { title, description } = wordingOf(key, facts);
 
-    return `${index + 1}. ${title}. ${description}`;
-  }).join('\n');
+      return `${index + 1}. ${title}. ${description}`;
+    })
+    .join('\n');
 
+// The list as it stands now. The other provider is one that the workspace has a key of, but whose keys the default harness does not read.
 export const shownFor = (
   state: SetupState,
-  runners: SetupRunners,
+  facts: SetupFacts,
+  otherProvider: string | null,
 ): readonly SetupStepDto[] =>
-  SETUP_STEPS.map((key) => ({
-    key,
-    ...wordingOf(key, runners),
-    done: TAKEN[key](state),
-  }));
+  stepsFor(state).map((key) => {
+    const step = {
+      key,
+      ...wordingOf(key, facts),
+      done: TAKEN[key](state),
+    };
+
+    return key === 'model-key' && !step.done && otherProvider !== null
+      ? {
+          ...step,
+          description: `Your ${otherProvider} key is saved, but ${step.description}`,
+        }
+      : step;
+  });

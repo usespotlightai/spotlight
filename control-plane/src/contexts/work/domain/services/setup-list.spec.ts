@@ -12,6 +12,7 @@ import {
   SETUP_STEPS,
   type SetupState,
   setupDoneNote,
+  stepsFor,
   TAKEN,
 } from '@work/domain/services/setup-list';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
@@ -23,16 +24,21 @@ import { describe, expect, it } from 'vitest';
 const done: SetupState = {
   connectedToGitHub: true,
   hasHarness: true,
+  needsModelKey: true,
+  hasModelKey: true,
   configured: true,
 };
 
 const nothing: SetupState = {
   connectedToGitHub: false,
   hasHarness: false,
+  needsModelKey: false,
+  hasModelKey: false,
   configured: false,
 };
 
-const isFact = (key: string): key is keyof SetupState => key in done;
+const isFact = (key: string): key is keyof SetupState =>
+  key in done && key !== 'needsModelKey';
 
 const NOW = new Date('2026-01-02T03:04:05.000Z');
 
@@ -79,6 +85,16 @@ describe('the setup list', () => {
   it('is done when every step has been taken', () => {
     expect(
       setupDoneNote([note('asked', 'setup')], done, NOW, null),
+    ).not.toBeNull();
+  });
+
+  it('has no model key step, and waits for no key, where the workspace needs none', () => {
+    const without = { ...done, needsModelKey: false, hasModelKey: false };
+
+    expect(stepsFor(without)).toEqual(['github', 'harness', 'configuration']);
+    expect(stepsFor(done)).toEqual([...SETUP_STEPS]);
+    expect(
+      setupDoneNote([note('asked', 'setup')], without, NOW, null),
     ).not.toBeNull();
   });
 

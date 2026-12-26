@@ -9,6 +9,7 @@ import type {
   CreateWorkspaceTokenData,
   IntegrationViewResponseDto,
   OnboardingResponseDto,
+  SetModelKeyRequestDto,
   SetToolRuleRequestDto,
 } from '@/lib/api';
 import { daysAgo } from '@/mocks/clock';
@@ -77,6 +78,14 @@ const offerOf = (
   scopes: ['read', 'write'],
 });
 
+const MODEL_KEY_SECRETS = {
+  'api.anthropic.com': 'ANTHROPIC_API_KEY',
+  'api.openai.com': 'OPENAI_API_KEY',
+};
+
+const holdsKeyFor = (host: keyof typeof MODEL_KEY_SECRETS): boolean =>
+  settingsWorld().secrets.some(({ name }) => name === MODEL_KEY_SECRETS[host]);
+
 const onboarding = (teamId: string): OnboardingResponseDto => ({
   provisioning: settingsWorld().settingUp.includes(teamId) ? 'pending' : 'done',
   steps: [
@@ -105,6 +114,19 @@ const onboarding = (teamId: string): OnboardingResponseDto => ({
           (runner) => runner.harnesses.length > 0,
         ),
     },
+    ...(settingsWorld().platformPoolOn
+      ? [
+          {
+            key: 'model-key' as const,
+            title: 'Add a model key',
+            description:
+              !holdsKeyFor('api.anthropic.com') && holdsKeyFor('api.openai.com')
+                ? 'Your OpenAI key is saved, but Claude Code, the default, needs a key from Anthropic.'
+                : 'Claude Code, the default, needs a key from Anthropic.',
+            done: holdsKeyFor('api.anthropic.com'),
+          },
+        ]
+      : []),
     {
       key: 'configuration',
       title: 'Set up configuration as code',
@@ -223,6 +245,36 @@ const resourceHandlers = [
     secret.valueSetAt = daysAgo(0);
     return noContent();
   }),
+
+  api.put<SetModelKeyRequestDto>(
+    '/workspaces/:slug/model-key',
+    async ({ params, request }) => {
+      if (!ofWorkspace(params.slug)) {
+        return notFound();
+      }
+
+      const { key } = await request.json();
+
+      if (key.includes('refused')) {
+        return problem(422, 'Anthropic does not accept this key.');
+      }
+
+      const host = key.startsWith('sk-ant-')
+        ? 'api.anthropic.com'
+        : 'api.openai.com';
+
+      settingsWorld().secrets.push({
+        name: MODEL_KEY_SECRETS[host],
+        hosts: [host],
+        sandbox: 'stand-in',
+        valueOrigin: 'spotlight',
+        valueSetAt: daysAgo(0),
+        settable: true,
+        reach: { usedByRuns: true, deliverable: true },
+      });
+      return noContent();
+    },
+  ),
 
   api.post<CreateWorkspaceTokenData['body']>(
     '/v1/resources/workspaces/:workspaceId/tokens',

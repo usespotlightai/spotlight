@@ -478,6 +478,79 @@ export const SandboxesTurnedOn: Story = {
   },
 };
 
+const KEY_STEP = /Add a model key/;
+
+const giveKey = async (
+  {
+    canvas,
+    userEvent,
+  }: Pick<Parameters<NonNullable<Story['play']>>[0], 'canvas' | 'userEvent'>,
+  key: string,
+): Promise<void> => {
+  const field = await canvas.findByLabelText('API key');
+  await expect(field).toHaveAttribute('type', 'password');
+  await userEvent.type(field, key);
+  await userEvent.click(canvas.getByRole('button', { name: 'Save key' }));
+};
+
+export const AddingAModelKey: Story = {
+  args: { ...choosing, sandboxes: 'on' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByLabelText('API key')).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Save key' }),
+    ).toBeDisabled();
+  },
+};
+
+export const ModelKeyRefused: Story = {
+  args: { ...choosing, sandboxes: 'on' },
+  play: async ({ canvas, userEvent }) => {
+    await giveKey({ canvas, userEvent }, 'sk-ant-api03-refused');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'Anthropic does not accept this key.',
+    );
+    await expect(canvas.getByLabelText('API key')).toBeInvalid();
+  },
+};
+
+export const ModelKeyAdded: Story = {
+  args: { ...choosing, sandboxes: 'on' },
+  play: async ({ canvas, userEvent }) => {
+    await giveKey({ canvas, userEvent }, 'sk-ant-api03-not-a-real-key');
+    await expect(
+      await canvas.findByRole('button', { name: KEY_STEP, expanded: false }),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByDisplayValue('sk-ant-api03-not-a-real-key'),
+    ).toBeNull();
+  },
+};
+
+export const ModelKeyDoesNotFit: Story = {
+  args: { ...choosing, sandboxes: 'on' },
+  play: async ({ canvas, userEvent }) => {
+    await giveKey({ canvas, userEvent }, 'sk-proj-not-a-real-key');
+    await expect(
+      await canvas.findByText(
+        'Your OpenAI key is saved, but Claude Code, the default, needs a key from Anthropic.',
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByLabelText('API key')).toHaveValue('');
+    await expect(canvas.queryByRole('button', { name: KEY_STEP })).toBeNull();
+  },
+};
+
+export const ModelKeyAsAMember: Story = {
+  args: { ...choosing, sandboxes: 'on', account: 'member' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Ask an owner or admin to add the key.'),
+    ).toBeVisible();
+    await expect(canvas.queryByLabelText('API key')).toBeNull();
+  },
+};
+
 export const GitHubJustInstalled: Story = {
   args: { opened: GITHUB_INSTALLED },
   play: async ({ canvas, userEvent }) => {

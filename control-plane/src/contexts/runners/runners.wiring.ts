@@ -1126,6 +1126,9 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         platformEgressSet: platformEgress !== null,
         platformPoolSet: platformPool !== null,
         platformPoolStartsDisabled: platformPool?.startsDisabled ?? false,
+        platformPoolStartsAllowingSecrets:
+          platformPool?.allows.allowsSecrets ?? false,
+        platformPoolEgressSet: (platformPool?.egress ?? null) !== null,
         platformPoolSelfService: env.SPOTLIGHT_CUSTOM_SETTINGS_PAGES.some(
           (each) => each.platformPool !== undefined,
         ),

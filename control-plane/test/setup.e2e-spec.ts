@@ -52,6 +52,8 @@ const NOW = new Date('2026-01-02T03:04:05.000Z');
 const DONE = {
   connectedToGitHub: true,
   hasHarness: true,
+  needsModelKey: true,
+  hasModelKey: true,
   configured: true,
 };
 
@@ -258,6 +260,8 @@ describe('whether a workspace is ready to run', () => {
         platformEgressSet: true,
         platformPoolSet: platformPool,
         platformPoolStartsDisabled: false,
+        platformPoolStartsAllowingSecrets: false,
+        platformPoolEgressSet: false,
         platformPoolSelfService: false,
       },
     );

@@ -39,6 +39,14 @@ import {
   type RunnerAccessCreatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/runner-access-created.integration-event';
 import {
+  RUNNER_POOL_CHANGED,
+  type RunnerPoolChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/runner-pool-changed.integration-event';
+import {
+  SECRET_CHANGED,
+  type SecretChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/secret-changed.integration-event';
+import {
   TEAM_CREATED,
   type TeamCreatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-created.integration-event';
@@ -501,9 +509,21 @@ export const workSubscribers = (reactions: {
     (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
     { callsOut: true },
   ),
+  subscribing<RunnerPoolChangedIntegrationEvent>(
+    'work.reconcile-setup-on-runner-pool-change',
+    [RUNNER_POOL_CHANGED],
+    (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
+    { callsOut: true },
+  ),
   subscribing<HostBecameReadyIntegrationEvent>(
     'work.reconcile-setup-on-host-ready',
     [HOST_BECAME_READY],
+    (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
+    { callsOut: true },
+  ),
+  subscribing<SecretChangedIntegrationEvent>(
+    'work.reconcile-setup-on-secret-change',
+    [SECRET_CHANGED],
     (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
     { callsOut: true },
   ),

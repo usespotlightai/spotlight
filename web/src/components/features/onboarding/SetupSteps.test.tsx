@@ -65,6 +65,22 @@ vi.mock('@/hooks/api/useConnectGitHubInstallation', () => ({
   }),
 }));
 
+const role = vi.fn<() => string>(() => 'owner');
+
+vi.mock('@/hooks/api/useWorkspace', () => ({
+  useWorkspace: () => ({ data: { role: role() } }),
+}));
+
+vi.mock('@/hooks/api/useSetModelKey', () => ({
+  useSetModelKey: () => ({ isPending: false, isError: false }),
+}));
+
+const KEY_STEP = {
+  key: 'model-key',
+  title: 'Add a model key',
+  description: 'Claude Code needs an Anthropic key.',
+};
+
 const STEPS = [
   {
     key: 'github',
@@ -326,6 +342,30 @@ describe('SetupSteps', () => {
         `spotlight skills add setup --url ${window.location.origin}`,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('takes a model key also after the item is resolved, until there is one', () => {
+    const { steps } = onboarding(['github', 'harness', 'configuration']);
+    onboardingState.data = { steps: [...steps, { ...KEY_STEP, done: false }] };
+    const { unmount } = showing(true);
+
+    expect(screen.getByLabelText('API key').closest('[inert]')).toBeNull();
+    unmount();
+
+    onboardingState.data = { steps: [...steps, { ...KEY_STEP, done: true }] };
+    showing(true);
+
+    expect(screen.getByLabelText('API key').closest('[inert]')).not.toBeNull();
+  });
+
+  it('asks nothing of a member once there is a model key', () => {
+    role.mockReturnValueOnce('member');
+    onboardingState.data = { steps: [{ ...KEY_STEP, done: true }] };
+    showing();
+
+    expect(screen.getByText(KEY_STEP.title)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /model key/ })).toBeNull();
+    expect(screen.queryByText(/Ask an owner/)).toBeNull();
   });
 
   it('collapses the configuration step once Terraform writes the state', () => {

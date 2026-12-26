@@ -180,6 +180,10 @@ import {
   type BoundSecretsPort,
 } from '@secrets/application/ports/bound-secrets.port';
 import {
+  MODEL_KEYS,
+  type ModelKeysPort,
+} from '@secrets/application/ports/model-keys.port';
+import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
@@ -1610,12 +1614,27 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: SetupStatus,
-    inject: [WORKSPACE_CONNECTIONS, RUNNER_READINESS, CONFIGURATION_AS_CODE],
+    inject: [
+      WORKSPACE_CONNECTIONS,
+      RUNNER_READINESS,
+      HARNESS_LAUNCH,
+      MODEL_KEYS,
+      CONFIGURATION_AS_CODE,
+    ],
     useFactory: (
       connections: WorkspaceConnectionsPort,
       runners: RunnerReadinessPort,
+      harnesses: HarnessLaunchPort,
+      modelKeys: ModelKeysPort,
       configuration: ConfigurationAsCodePort,
-    ) => new SetupStatus(connections, runners, configuration),
+    ) =>
+      new SetupStatus(
+        connections,
+        runners,
+        harnesses,
+        modelKeys,
+        configuration,
+      ),
   },
 
   {
@@ -2453,7 +2472,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ResumeTaskRun,
       SANDBOX_RETIREMENT,
       PULL_REQUESTS,
-      RUNNER_READINESS,
+      SetupStatus,
       INBOX_REQUESTS,
       TASK_PROPOSAL_SETS,
       HOST_OUTAGES,
@@ -2497,7 +2516,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       resuming: ResumeTaskRun,
       retirement: SandboxRetirementPort,
       pullRequests: PullRequestPort,
-      runnerReadiness: RunnerReadinessPort,
+      setupStatus: SetupStatus,
       askedInInbox: InboxRequestsPort,
       proposalSets: TaskProposalSetRepository,
       hostOutages: HostOutagesPort,
@@ -2548,7 +2567,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             lines,
             tasks,
             welcomes,
-            runnerReadiness,
+            setupStatus,
             ids,
             clock,
           ),

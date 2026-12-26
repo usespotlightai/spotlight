@@ -2338,6 +2338,13 @@ export type SetSecretValueRequestDto = {
   value: string;
 };
 
+export type SetModelKeyRequestDto = {
+  /**
+   * An Anthropic or OpenAI API key. Spotlight checks it with its provider, encrypts it and never returns it
+   */
+  key: string;
+};
+
 export type HostSandboxRequestDto = {
   /**
    * The sandbox Spotlight named when it assigned the run
@@ -5563,7 +5570,7 @@ export type SetupStepResponseDto = {
   /**
    * Which step this is
    */
-  key: 'github' | 'harness' | 'configuration';
+  key: 'github' | 'harness' | 'model-key' | 'configuration';
   title: string;
   description: string;
   done: boolean;
@@ -18511,6 +18518,51 @@ export type SetWorkspaceSecretValueResponses = {
 };
 
 export type SetWorkspaceSecretValueResponse = SetWorkspaceSecretValueResponses[keyof SetWorkspaceSecretValueResponses];
+
+export type SetWorkspaceModelKeyData = {
+  body: SetModelKeyRequestDto;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/model-key';
+};
+
+export type SetWorkspaceModelKeyErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * You do not manage secrets, or the secret is not bound to the provider
+   */
+  403: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+  /**
+   * Terraform sets this secret, or it changed meanwhile
+   */
+  409: unknown;
+  /**
+   * This is no key of either provider, or its provider refuses it
+   */
+  422: unknown;
+  /**
+   * The provider did not answer. Nothing is stored
+   */
+  502: unknown;
+};
+
+export type SetWorkspaceModelKeyResponses = {
+  /**
+   * Spotlight stores the key
+   */
+  204: void;
+};
+
+export type SetWorkspaceModelKeyResponse = SetWorkspaceModelKeyResponses[keyof SetWorkspaceModelKeyResponses];
 
 export type DeregisterHostData = {
   body?: never;

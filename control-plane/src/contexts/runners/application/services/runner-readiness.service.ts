@@ -23,6 +23,8 @@ export class RunnerReadiness implements RunnerReadinessPort {
       PlatformSetup,
       | 'platformPoolSet'
       | 'platformPoolStartsDisabled'
+      | 'platformPoolStartsAllowingSecrets'
+      | 'platformPoolEgressSet'
       | 'platformPoolSelfService'
       | 'platformEgressSet'
     >,
@@ -30,6 +32,8 @@ export class RunnerReadiness implements RunnerReadinessPort {
     this.platform = {
       poolSet: setup.platformPoolSet,
       poolStartsDisabled: setup.platformPoolStartsDisabled,
+      poolStartsAllowingSecrets: setup.platformPoolStartsAllowingSecrets,
+      poolEgressSet: setup.platformPoolEgressSet,
       egressSet: setup.platformEgressSet,
     };
   }
@@ -40,6 +44,13 @@ export class RunnerReadiness implements RunnerReadinessPort {
 
   async hasPlatformRunners(workspaceId: WorkspaceId): Promise<boolean> {
     return WorkspaceReadiness.hasPlatformRunners({
+      pools: await this.pools.inWorkspace(workspaceId),
+      platform: this.platform,
+    });
+  }
+
+  async platformPoolInjectsSecrets(workspaceId: WorkspaceId): Promise<boolean> {
+    return WorkspaceReadiness.platformPoolInjectsSecrets({
       pools: await this.pools.inWorkspace(workspaceId),
       platform: this.platform,
     });
