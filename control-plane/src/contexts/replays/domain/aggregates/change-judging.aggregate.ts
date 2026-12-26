@@ -367,14 +367,15 @@ export class ChangeJudging
     return this.ended(JudgingFailure.of('stopped-before-judging', now));
   }
 
+  get endedUnasked(): boolean {
+    return this.failure?.code === 'stopped-before-judging';
+  }
+
   // Its replay resumed past the ceiling that stopped it before a session was asked for: it is judged after all.
   reopened(judgedBy: string, now: Date): ChangeJudging {
     const { progress } = this.state;
 
-    if (
-      progress.kind !== 'failed' ||
-      progress.failure.code !== 'stopped-before-judging'
-    ) {
+    if (!this.endedUnasked) {
       return this;
     }
 
