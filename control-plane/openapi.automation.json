@@ -13035,8 +13035,8 @@
           },
           "pendingJudgings": {
             "type": "number",
-            "example": 0,
-            "description": "On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason"
+            "description": "On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason",
+            "example": 0
           }
         },
         "required": [
