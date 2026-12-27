@@ -14,6 +14,4 @@ export const WAKE_UP_RESULTS = ['quiet', 'spoke', 'failed'] as const;
 
 export type WakeUpResult = (typeof WAKE_UP_RESULTS)[number];
 
-export const WAKE_UP_REFUSALS = ['paused', 'at-ceiling'] as const;
-
-export type WakeUpRefusal = (typeof WAKE_UP_REFUSALS)[number];
+export type WakeUpRefusal = 'paused' | 'at-ceiling';

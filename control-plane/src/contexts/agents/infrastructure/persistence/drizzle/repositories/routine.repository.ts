@@ -96,6 +96,10 @@ export class DrizzleRoutines implements RoutineRepository {
     );
   }
 
+  allOf(agentId: AgentId): Promise<readonly Routine[]> {
+    return this.where(eq(routine.agentId, agentId.value));
+  }
+
   async waitingFor(
     event: string,
     teamIds: readonly TeamId[],
@@ -139,12 +143,6 @@ export class DrizzleRoutines implements RoutineRepository {
     });
   }
 
-  async removeOf(agentId: AgentId): Promise<void> {
-    await this.context.db
-      .delete(routine)
-      .where(eq(routine.agentId, agentId.value));
-  }
-
   private async stored(saved: Routine): Promise<void> {
     if (saved.isNew) {
       await this.context.db
@@ -158,7 +156,7 @@ export class DrizzleRoutines implements RoutineRepository {
       eq(routine.id, saved.id.value),
       eq(routine.version, saved.version),
     );
-    const touched = saved.isCancelled
+    const touched = saved.isDeleted
       ? await this.context.db
           .delete(routine)
           .where(inPlace)

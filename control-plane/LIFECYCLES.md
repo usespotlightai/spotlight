@@ -2,6 +2,46 @@
 
 Generated from every `src/contexts/*/domain/lifecycles/*.lifecycle.ts`. Do not edit by hand. To write it again: `SPOTLIGHT_WRITE_LIFECYCLES=1 npx vitest run --project unit test/architecture/lifecycles.spec.ts`
 
+## agents: routine
+
+`ROUTINE_LIFECYCLE` in `src/contexts/agents/domain/lifecycles/routine.lifecycle.ts`. Terminal: none.
+
+```mermaid
+stateDiagram-v2
+  [*] --> active
+  active --> finished: finish
+  finished --> active: retry
+  active --> paused: pause
+  paused --> active: resume
+  active --> active: redefine
+  paused --> active: redefine
+  finished --> active: redefine
+```
+
+## agents: wake-up
+
+`WAKE_UP_LIFECYCLE` in `src/contexts/agents/domain/lifecycles/wake-up.lifecycle.ts`. Terminal: `ended`, `refused`, `cancelled`, `lapsed`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting
+  waiting --> admitted: admit
+  waiting --> refused: refuse
+  admitted --> started: start
+  started --> started: start
+  admitted --> ended: end
+  started --> ended: end
+  admitted --> lapsed: lapse
+  started --> lapsed: lapse
+  waiting --> cancelled: cancel
+  admitted --> cancelled: cancel
+  started --> cancelled: cancel
+  ended --> [*]
+  refused --> [*]
+  cancelled --> [*]
+  lapsed --> [*]
+```
+
 ## assist: assist session
 
 `ASSIST_SESSION_LIFECYCLE` in `src/contexts/assist/domain/lifecycles/assist-session.lifecycle.ts`. Terminal: `submitted`, `failed`.

@@ -1,3 +1,7 @@
+import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
+import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
@@ -29,6 +33,7 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
@@ -75,6 +80,11 @@ const kept = <T>(
 
 const attachment = (raw: string): Attachment =>
   Attachment.of({ id: 'file_1', name: raw, contentType: raw, size: 1 });
+
+const outsideEvent = (raw: string) => ({
+  event: 'github.checks.failed',
+  match: { [raw]: raw },
+});
 
 const fileParts = (one: Attachment) => ({
   id: one.id.value,
@@ -372,6 +382,39 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         ToolCall.of(Tool.of(TOOL), ToolInputs.of({ body: raw, [raw]: 1 })),
         (one) => one.parts,
         (one) => ToolCall.rehydrate(one.parts),
+      ),
+    RoutineSchedule: (raw) =>
+      kept(
+        RoutineSchedule.declared(RoutineTrigger.event(outsideEvent(raw))),
+        (one) => one.value,
+        (one) => RoutineSchedule.rehydrate(one.value),
+      ),
+    RoutineTrigger: (raw) =>
+      kept(
+        RoutineTrigger.event(outsideEvent(raw)),
+        (one) => one.value,
+        (one) => RoutineTrigger.rehydrate(one.value),
+      ),
+    SpendingMonth: () =>
+      kept(
+        SpendingMonth.at(AT),
+        (one) => one.value,
+        (one) => SpendingMonth.rehydrate(one.value),
+      ),
+    WakeUpPlace: (raw) =>
+      kept(
+        WakeUpPlace.privateChat(raw, UserId.of(ID)),
+        ({ kind, reference, person }) => ({
+          kind,
+          reference,
+          personId: person?.value ?? null,
+        }),
+        ({ kind, reference, person }) =>
+          WakeUpPlace.rehydrate({
+            kind,
+            reference,
+            personId: person?.value ?? null,
+          }),
       ),
     SpecOperation: (raw) =>
       kept(

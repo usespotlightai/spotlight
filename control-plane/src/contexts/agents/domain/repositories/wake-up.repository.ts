@@ -27,6 +27,8 @@ export interface WakeUpRepository {
   // Admitted or started last before this moment.
   inFlightSince(before: Date, max: number): Promise<readonly WakeUp[]>;
 
+  someOf(agentId: AgentId, max: number): Promise<readonly WakeUp[]>;
+
   // Newest first: those that this person may see.
   recentOf(
     agentId: AgentId,
@@ -35,6 +37,4 @@ export interface WakeUpRepository {
   ): Promise<readonly WakeUp[]>;
 
   save(wakeUp: WakeUp): Promise<void>;
-
-  removeOf(agentId: AgentId): Promise<void>;
 }

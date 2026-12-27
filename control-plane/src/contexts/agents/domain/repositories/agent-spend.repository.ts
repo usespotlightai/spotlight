@@ -8,6 +8,9 @@ export interface AgentSpendRepository {
   // Null before the first charge of the month.
   of(agentId: AgentId, month: SpendingMonth): Promise<AgentSpend | null>;
 
+  // Of every month.
+  allOf(agentId: AgentId): Promise<readonly AgentSpend[]>;
+
   // The month that holds this charge, reserved or settled.
   holding(key: string): Promise<AgentSpend | null>;
 
@@ -27,6 +30,4 @@ export interface AgentSpendRepository {
   reservedBefore(moment: Date, max: number): Promise<readonly string[]>;
 
   save(spend: AgentSpend): Promise<void>;
-
-  removeOf(agentId: AgentId): Promise<void>;
 }

@@ -35,6 +35,7 @@ import { AgentRoutines } from '@agents/application/services/agent-routines.servi
 import { AgentWakeUps } from '@agents/application/services/agent-wake-ups.service';
 import { AgentsUpkeep } from '@agents/application/services/agents-upkeep.service';
 import { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
+import { ForgetAgents } from '@agents/application/services/forget-agents.service';
 import { OutsideHappenings } from '@agents/application/services/outside-happenings.service';
 import { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import { RoutineTurns } from '@agents/application/services/routine-turns.service';
@@ -293,6 +294,22 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: ForgetAgents,
+    inject: [
+      NOTEBOOK_REPOSITORY,
+      ROUTINE_REPOSITORY,
+      AGENT_SPEND_REPOSITORY,
+      WAKE_UP_REPOSITORY,
+    ],
+    useFactory: (
+      notebooks: NotebookRepository,
+      routines: RoutineRepository,
+      spends: AgentSpendRepository,
+      wakeUps: WakeUpRepository,
+    ) => new ForgetAgents(notebooks, routines, spends, wakeUps),
+  },
+
+  {
     provide: AGENTS_WORK_EVENTS,
     inject: [
       EventSubscribers,
@@ -301,10 +318,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       RunCharges,
       DeclaredRoutines,
       RoutineTurns,
-      NOTEBOOK_REPOSITORY,
-      ROUTINE_REPOSITORY,
-      AGENT_SPEND_REPOSITORY,
-      WAKE_UP_REPOSITORY,
+      ForgetAgents,
     ],
     useFactory: (
       subscribers: EventSubscribers,
@@ -313,19 +327,19 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       charges: RunCharges,
       declared: DeclaredRoutines,
       turns: RoutineTurns,
-      notebooks: NotebookRepository,
-      routines: RoutineRepository,
-      spends: AgentSpendRepository,
-      wakeUps: WakeUpRepository,
+      forget: ForgetAgents,
     ) => {
       subscribers.register(
-        agentsWorkSubscribers(admitting, ceiling, charges, declared, turns, {
-          notebooks,
-          routines,
-          spends,
-          wakeUps,
-        }),
+        agentsWorkSubscribers(
+          admitting,
+          ceiling,
+          charges,
+          declared,
+          turns,
+          forget,
+        ),
       );
+
       return true;
     },
   },
