@@ -63,7 +63,7 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
-export type Change = 'A' | 'B' | 'C';
+export type Change = 'A' | 'B' | 'C' | 'D';
 
 export interface CheckRequest {
   readonly change: Change;
@@ -95,6 +95,7 @@ const PROMPTS: Record<Change, string> = {
   A: 'Build it carefully.',
   B: 'Build it twice.',
   C: 'Build it at last.',
+  D: 'Build it once more.',
 };
 
 const blockOf = (prompt: string) => ({
@@ -169,7 +170,7 @@ export class CheckedStation {
     });
     this.suppliers.configs.validate = async (_line, _station, block) => {
       const written = JSON.stringify(block);
-      const change = (['A', 'B', 'C'] as const).find((each) =>
+      const change = (['A', 'B', 'C', 'D'] as const).find((each) =>
         written.includes(PROMPTS[each]),
       );
 
