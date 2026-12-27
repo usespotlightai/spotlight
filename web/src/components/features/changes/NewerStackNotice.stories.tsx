@@ -26,12 +26,30 @@ export const Ready: Story = {
 };
 
 export const Generating: Story = {
-  args: { newer: { state: 'generating', waiting: null } },
+  args: { newer: { state: 'generating', waiting: null, failure: null } },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent(
       'A newer change is here. Its change stack is being generated.',
     );
     await expect(canvas.queryByRole('button')).toBeNull();
+  },
+};
+
+export const TooLarge: Story = {
+  args: {
+    newer: {
+      state: 'failed',
+      waiting: null,
+      failure: 'The change is too large for one change stack.',
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'A newer change is here. The change is too large for one change stack.',
+    );
+    await expect(
+      canvas.getByRole('button', { name: 'Show it' }),
+    ).toBeInTheDocument();
   },
 };
 

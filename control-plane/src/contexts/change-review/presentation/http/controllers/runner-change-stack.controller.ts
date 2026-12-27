@@ -85,7 +85,7 @@ export class RunnerChangeStackController {
         typeof body.repository === 'string' ? body.repository : null,
         typeof body.base === 'string' ? body.base : null,
         (Array.isArray(body.redacted) ? body.redacted : []).filter(
-          (each) => typeof each === 'string' && each !== '',
+          (each) => typeof each === 'string',
         ),
       ),
     );

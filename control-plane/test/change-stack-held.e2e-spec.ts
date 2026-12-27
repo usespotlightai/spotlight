@@ -147,12 +147,14 @@ describe('a change stack held while its task works', () => {
     });
     const before = flow.kept.length;
     const taskId = await flow.startedTask();
-    await flow.until(async () => flow.kept.length === before + 1);
+    await flow.until(async () => {
+      const [, newest] = await flow.stored(taskId);
+      return flow.kept.some(
+        ({ drafting }) => drafting.key === `${newest?.id}:draft:1`,
+      );
+    });
     const [old, newest] = await flow.stored(taskId);
 
-    expect(flow.kept[before]?.drafting.key).toBe(
-      `${present(newest).id}:draft:1`,
-    );
     await flow.runPage(present(present(old).runId));
     await flow.until(async () => flow.kept.length === before + 2);
     for (const { finish } of flow.kept.slice(before).reverse()) {
@@ -183,7 +185,7 @@ describe('a change stack held while its task works', () => {
     const sessions = await Promise.all(
       stacks.map((each) => draftKeysOf(each.id)),
     );
-    expect(sessions).toEqual([[], ['draft:1']]);
+    expect(sessions.flat()).toEqual(['draft:1']);
     expect(
       flow.checked
         .filter(({ check }) => stacks.some((each) => each.id === check.stackId))

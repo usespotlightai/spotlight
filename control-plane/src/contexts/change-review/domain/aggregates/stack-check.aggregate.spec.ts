@@ -269,7 +269,7 @@ describe('StackCheck', () => {
       detail: null,
     });
     expect(begun?.claimableAt(LATER)).toBe(false);
-    expect(begun && kinds(begun)).toContain('stack-check.checked');
+    expect(begun && kinds(begun)).toEqual(['stack-check.checked']);
   });
 
   it('plans its steps from its own stack only', () => {

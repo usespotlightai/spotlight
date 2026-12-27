@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { PostChangeStackComment } from '@change-review/application/services/post-change-stack-comment.service';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
@@ -164,7 +164,7 @@ const quiet = async (taskId: string): Promise<boolean> => {
 
   return (
     (await awaitsPerson(taskId)) &&
-    stacks[stacks.length - 1]?.held === false &&
+    itemAt(stacks, stacks.length - 1)?.held === false &&
     stacks.every(
       (each) => (each.state !== 'generating' || each.held) && !each.redrafting,
     ) &&
@@ -378,7 +378,7 @@ describe('change stacks of many tasks on two control planes, one of which stops 
         await learnStacks();
         await flow.delivered();
         const calm = await Promise.all(taskIds.map(quiet));
-        return taskIds.filter((_, at) => calm[at] !== true);
+        return taskIds.filter((_, at) => !calm[at]);
       };
       await flow
         .until(async () => (await restless()).length === 0, 60_000)

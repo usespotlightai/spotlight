@@ -592,6 +592,13 @@ export const workHandlers: RequestHandler[] = [
       : notFound();
   }),
 
+  api.get('/teams/:teamId/change-stacks/:stackId', ({ params }) => {
+    const stack = teamRunsOf(String(params.teamId))
+      .flatMap((run) => changeStacksOf(run.id))
+      .find((each) => each.id === String(params.stackId));
+    return stack ? json(stack) : notFound();
+  }),
+
   api.get('/teams/:teamId/tasks/:taskId/change-stacks', ({ params }) =>
     findTask(String(params.teamId), String(params.taskId))
       ? json({ stacks: taskChangeStacksOf(String(params.taskId)) })

@@ -7,6 +7,7 @@ import {
   type CheckingPlan,
   CheckRequest,
 } from '@change-review/domain/value-objects/check-request.vo';
+import { RunAttempt } from '@change-review/domain/value-objects/run-attempt.vo';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -101,8 +102,7 @@ describe('GenerateRunChangeStackHandler', () => {
 
     expect(begin).toHaveBeenCalledWith(
       {
-        runId: RunId.of(RUN),
-        attempt: 1,
+        attempt: RunAttempt.of({ id: RunId.of(RUN), attempt: 1 }, 1),
         taskId: TaskId.of('task_1'),
         teamOfRun: null,
         trial: false,
@@ -230,8 +230,7 @@ describe('GenerateRunChangeStackHandler', () => {
 
     expect(begin).toHaveBeenCalledWith(
       {
-        runId: RunId.of(RUN),
-        attempt: 1,
+        attempt: RunAttempt.of({ id: RunId.of(RUN), attempt: 1 }, 1),
         taskId: null,
         teamOfRun: TeamId.of('team_1'),
         trial: true,

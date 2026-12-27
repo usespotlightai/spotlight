@@ -4,6 +4,7 @@ import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-
 import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
+import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { TrialStackSettled } from '@change-review/domain/events/trial-stack-settled.event';
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
@@ -124,7 +125,7 @@ const assertUnreadOnlyTooLarge = (
   diff: Diff,
 ): void => {
   if (
-    diff.files.length === 0 &&
+    diff.isUnread &&
     !(stage.kind === 'failed' && stage.failure === 'too-large')
   ) {
     throw new InconsistentStateError(
@@ -248,6 +249,14 @@ export class ChangeStack
   }
 
   static startGeneration(input: StartedStack): ChangeStack {
+    if (input.diff.isUnread) {
+      throw InvalidChangeStackError.because('needs a diff to be drafted from');
+    }
+
+    return ChangeStack.started(input);
+  }
+
+  private static started(input: StartedStack): ChangeStack {
     if (input.checkouts === 0) {
       throw new NoStackWithoutCheckoutsError();
     }
@@ -313,11 +322,22 @@ export class ChangeStack
   static tooLarge(
     input: Omit<StartedStack, 'diff' | 'facts' | 'taskStacks'>,
   ): ChangeStack {
-    return ChangeStack.startGeneration({
+    const failed = ChangeStack.started({
       ...input,
       diff: Diff.unread(),
       facts: StackFacts.none(),
     }).fail('too-large', input.now);
+
+    failed.record(
+      new ChangeStackTooLarge(
+        failed.id,
+        failed.runId,
+        failed.taskId,
+        failed.trial,
+      ),
+    );
+
+    return failed;
   }
 
   static rehydrate(input: {

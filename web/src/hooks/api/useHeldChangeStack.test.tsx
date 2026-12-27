@@ -7,7 +7,7 @@ import { useAnswerStackQuestion } from '@/hooks/api/useAnswerStackQuestion';
 import { useHeldChangeStack } from '@/hooks/api/useHeldChangeStack';
 import {
   answerStackQuestion,
-  listRunChangeStacks,
+  readChangeStack,
   type QuestionAnswerResponseDto,
 } from '@/lib/api';
 import { answeredIn, type ChangeStack } from '@/lib/change-stack';
@@ -17,7 +17,7 @@ import { partial } from '@/test/partial';
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   answerStackQuestion: vi.fn(),
-  listRunChangeStacks: vi.fn(),
+  readChangeStack: vi.fn(),
 }));
 
 const ANSWER: QuestionAnswerResponseDto = {
@@ -60,9 +60,9 @@ beforeEach(() => {
   vi.mocked(answerStackQuestion).mockResolvedValue(
     partial<Awaited<ReturnType<typeof answerStackQuestion>>>({ data: ANSWER }),
   );
-  vi.mocked(listRunChangeStacks).mockResolvedValue(
-    partial<Awaited<ReturnType<typeof listRunChangeStacks>>>({
-      data: answeredIn({ stacks: [CHECKOUT] }, CHECKOUT.id, GRADED),
+  vi.mocked(readChangeStack).mockResolvedValue(
+    partial<Awaited<ReturnType<typeof readChangeStack>>>({
+      data: answeredIn({ stacks: [CHECKOUT] }, CHECKOUT.id, GRADED).stacks[0],
     }),
   );
 });
@@ -74,7 +74,7 @@ describe('useHeldChangeStack', () => {
     const { result } = renderHeld(CHECKOUT);
 
     expect(result.current.stack).toBe(CHECKOUT);
-    expect(listRunChangeStacks).not.toHaveBeenCalled();
+    expect(readChangeStack).not.toHaveBeenCalled();
   });
 
   it('shows an answer given on the stack, and its grade once the run has it', async () => {
@@ -85,6 +85,7 @@ describe('useHeldChangeStack', () => {
         teamId: 'team_1',
         stackId: CHECKOUT.id,
         questionId: ANSWER.questionId,
+        asked: 'Who calls this now?',
         reply: ANSWER.reply,
       }),
     );

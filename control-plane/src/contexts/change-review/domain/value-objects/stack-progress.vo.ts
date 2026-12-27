@@ -25,3 +25,17 @@ export const isShownForTask = (stack: {
   readonly state: ChangeStackState;
   readonly failure: StackFailure | null;
 }): boolean => stack.state !== 'failed' || stack.failure === 'too-large';
+
+/** What the newest shown stack means for the comment on its pull request, which an older stack may have written. */
+export const commentAfter = (
+  state: ChangeStackState,
+): 'keep' | 'write' | 'remove' => {
+  switch (state) {
+    case 'generating':
+      return 'keep';
+    case 'ready':
+      return 'write';
+    case 'failed':
+      return 'remove';
+  }
+};

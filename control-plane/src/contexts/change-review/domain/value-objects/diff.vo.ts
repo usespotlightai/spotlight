@@ -42,8 +42,10 @@ export interface DiffFile {
 }
 
 /** Whether a check has all of the file: the runner leaves out binary content that it cannot send. */
-export const contentKept = (binary: boolean, hasBinaryPatch: boolean): boolean =>
-  !binary || hasBinaryPatch;
+export const contentKept = (
+  binary: boolean,
+  hasBinaryPatch: boolean,
+): boolean => !binary || hasBinaryPatch;
 
 export const hasContent = (
   file: Pick<DiffFile, 'binary' | 'binaryPatch'>,
@@ -308,7 +310,13 @@ export class Diff {
     return new Diff(files);
   }
 
-  redactedWith(standIns: readonly string[]): Diff {
+  get isUnread(): boolean {
+    return this.files.length === 0;
+  }
+
+  redactedWith(names: readonly string[]): Diff {
+    const standIns = names.filter((name) => name !== '');
+
     return standIns.length === 0
       ? this
       : new Diff(

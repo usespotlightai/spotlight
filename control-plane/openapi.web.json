@@ -6787,6 +6787,51 @@
         ]
       }
     },
+    "/teams/{teamId}/change-stacks/{stackId}": {
+      "get": {
+        "operationId": "readChangeStack",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          }
+        },
+        "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
     "/teams/{teamId}/change-stacks/{stackId}/questions/{questionId}/answers": {
       "post": {
         "operationId": "answerStackQuestion",

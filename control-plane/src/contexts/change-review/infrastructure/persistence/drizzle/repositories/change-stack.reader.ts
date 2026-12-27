@@ -348,9 +348,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
   ): Promise<ChangeStackSummary | null> {
     const latest = firstOf(
       await this.summariesOf(
-        (await this.shownStacksOf(taskId))
-          .filter(isShownForTask)
-          .slice(0, 1),
+        (await this.shownStacksOf(taskId)).filter(isShownForTask).slice(0, 1),
         now,
       ),
     );
@@ -430,6 +428,19 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         };
       }),
     );
+  }
+
+  async ofId(
+    stackId: ChangeStackId,
+    viewerId: UserId,
+    now: Date,
+  ): Promise<ChangeStackDto | null> {
+    const rows = await this.context.db
+      .select(SHOWN)
+      .from(changeStack)
+      .where(eq(changeStack.id, stackId.value));
+
+    return firstOf(await this.shown(rows, viewerId, now)) ?? null;
   }
 
   async ofRun(

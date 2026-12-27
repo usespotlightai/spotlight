@@ -90,6 +90,7 @@ describe('Diff', () => {
         diff.redactedWith([STAND_IN]).hunks.map((hunk) => hunk.redacted),
       ).toEqual([undefined, true]);
       expect(diff.redactedWith([]).redacted).toBe(false);
+      expect(diff.redactedWith(['']).redacted).toBe(false);
     });
   });
 

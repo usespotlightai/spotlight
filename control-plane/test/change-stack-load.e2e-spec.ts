@@ -344,6 +344,14 @@ describe('change stacks under load', () => {
         ),
       );
       loop.disable();
+      const sessionsIn = async (workspaceId: string) => {
+        const [found] = await flow.db
+          .select({ sessions: count() })
+          .from(schema.assistSession)
+          .where(eq(schema.assistSession.workspaceId, workspaceId));
+        return present(found).sessions;
+      };
+      const before = await sessionsIn(flow.team.workspaceId.value);
       await eachOf(runs, 8, async (run) => {
         await ended(run);
       });
@@ -373,14 +381,6 @@ describe('change stacks under load', () => {
       await ended(present(their), neighbour);
       letGo.forEach((each) => each());
       const work = flow.app.get(WorkChangeStacks);
-      const sessionsIn = async (workspaceId: string) => {
-        const [found] = await flow.db
-          .select({ sessions: count() })
-          .from(schema.assistSession)
-          .where(eq(schema.assistSession.workspaceId, workspaceId));
-        return present(found).sessions;
-      };
-      const before = await sessionsIn(flow.team.workspaceId.value);
       const start = performance.now();
       let neighbourMs = 0;
 

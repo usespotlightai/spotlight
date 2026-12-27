@@ -6,8 +6,8 @@ import type { ReviewLinksPort } from '@change-review/application/ports/review-li
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import type { WorkspacesPort } from '@change-review/application/ports/workspaces.port';
 import {
+  type CommentShare,
   postedUntilCurrent,
-  type PullRequestShare,
 } from '@change-review/application/services/posted-until-current';
 import { keepsDecisions } from '@change-review/domain/services/decision-policy';
 import { sharedByPaths } from '@change-review/domain/services/pull-request-routing';
@@ -19,7 +19,7 @@ import type { WorkspaceConnectionsPort } from '@github/application/ports/workspa
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
-type DecisionsShare = StickyCommentPlace & PullRequestShare;
+type DecisionsShare = StickyCommentPlace & CommentShare;
 
 export class PostDecisionsComment {
   constructor(

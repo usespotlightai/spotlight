@@ -16,6 +16,8 @@ import { readyTwinOf } from '@change-review/domain/services/held-stacks';
 import { sessionRunFor } from '@change-review/domain/services/session-run';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
+import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import type { RunAttempt } from '@change-review/domain/value-objects/run-attempt.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import {
@@ -25,7 +27,6 @@ import {
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -40,8 +41,7 @@ export interface StackSource {
 }
 
 export interface HandOver extends Omit<StackSource, 'origin'> {
-  readonly runId: RunId;
-  readonly attempt: number;
+  readonly attempt: RunAttempt;
 }
 
 export interface PreparedStack {
@@ -85,17 +85,18 @@ export class GenerateChangeStack {
     handOver: HandOver,
     input: StackInput & { readonly repository: string },
   ): Promise<ChangeStack> {
-    const id = ChangeStackId.ofHandOver({
-      ...handOver,
-      repository: input.repository,
-    });
+    const id = ChangeStackId.ofHandOver(
+      handOver.attempt,
+      RepositoryName.of(input.repository),
+    );
     const made = await this.stacks.find(id);
 
     if (made) {
       return made;
     }
 
-    const { runId, taskId } = handOver;
+    const { taskId } = handOver;
+    const { runId } = handOver.attempt;
     const prepared = await this.prepare(
       { ...handOver, origin: StackOrigin.run(runId) },
       input,

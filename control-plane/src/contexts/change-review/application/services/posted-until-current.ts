@@ -2,7 +2,7 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 
 const MAX_LOOKS = 5;
 
-export interface PullRequestShare {
+export interface CommentShare {
   readonly pullRequest: PullRequestUrl;
   /** What the comment on the pull request says, null for no comment. */
   readonly body: string | null;
@@ -12,7 +12,7 @@ export interface PullRequestShare {
  * Posts each share, then looks again until it says what was posted. Of several writers at once, the last one to write
  * therefore leaves the newest text, whatever it read before.
  */
-export const postedUntilCurrent = async <Share extends PullRequestShare>(
+export const postedUntilCurrent = async <Share extends CommentShare>(
   current: () => Promise<readonly Share[]>,
   post: (share: Share) => Promise<void>,
 ): Promise<void> => {

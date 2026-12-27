@@ -1,3 +1,4 @@
+import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import {
@@ -15,6 +16,14 @@ export interface ShownStack extends StackStart {
   readonly state: ChangeStackState;
   readonly failure: StackFailure | null;
 }
+
+export const shownStackOf = (stack: ChangeStack): ShownStack => ({
+  id: stack.id.value,
+  startedAt: stack.startedAt,
+  repository: stack.repository,
+  state: stack.state,
+  failure: stack.failure,
+});
 
 export const newestFirst = <T>(
   stacks: readonly T[],

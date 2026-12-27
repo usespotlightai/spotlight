@@ -204,6 +204,8 @@ const HOLD_WAITS: Readonly<Record<HarnessHoldContract, string>> = {
 export const ChangeStackHttpMapper = {
   toAnswer: answerOf,
 
+  toStack,
+
   toPublicResponse(
     found: PublicChangeStacksDto,
   ): PublicChangeStacksResponseDto {

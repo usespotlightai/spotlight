@@ -1,19 +1,11 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import {
   latestShownPerRepository,
-  type ShownStack,
+  shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-
-const shownOf = (stack: ChangeStack): ShownStack => ({
-  id: stack.id.value,
-  startedAt: stack.startedAt,
-  repository: stack.repository,
-  state: stack.state,
-  failure: stack.failure,
-});
 
 // When the first later run of the task that changed work of its own handed in its change: a push after it fixes that
 // run's work, not this one's. A run that only read the branch, as a review, leaves the window open.
@@ -100,12 +92,12 @@ export const acceptedReferenceOf = (
         each.startedAt.getTime() > ranAt &&
         each.startedAt.getTime() < nextAt,
     ),
-    shownOf,
+    shownStackOf,
   );
 
   return [
     ...pushed,
-    ...latestShownPerRepository(ran, shownOf).filter(
+    ...latestShownPerRepository(ran, shownStackOf).filter(
       (each) =>
         !pushed.some((push) =>
           RepositoryName.same(push.repository, each.repository),

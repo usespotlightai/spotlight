@@ -4,12 +4,19 @@ import { t } from '@/lib/i18n';
 import { useReviewing } from '@/lib/review-context';
 
 type NewerStackNoticeProps = {
-  newer: Pick<ChangeStack, 'state' | 'waiting'>;
+  newer: Pick<ChangeStack, 'state' | 'waiting' | 'failure'>;
   onShow: () => void;
 };
 
-const stateOf = ({ state, waiting }: NewerStackNoticeProps['newer']) => {
-  if (state !== 'generating') {
+const stateOf = ({
+  state,
+  waiting,
+  failure,
+}: NewerStackNoticeProps['newer']) => {
+  if (state === 'failed') {
+    return failure ?? t('changes.changeStackNotice.errorDescription');
+  }
+  if (state === 'ready') {
     return t('changes.newerStackNotice.ready');
   }
 

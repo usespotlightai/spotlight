@@ -28,6 +28,7 @@ import {
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
+import { RunAttempt } from '@change-review/domain/value-objects/run-attempt.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import { WHOLE_STEP } from '@change-review/domain/value-objects/stack-check.vo';
 import type { ProposedCohort } from '@change-review/domain/value-objects/stack-cohort.vo';
@@ -117,9 +118,13 @@ const DIFF = written(
   changed('api.ts', ['before'], ['POST /invitations']),
 );
 
+const RUN_ID = RunId.of('run-1');
+
+const attempted = (number: number, id = RUN_ID): RunAttempt =>
+  RunAttempt.of({ id, attempt: 3 }, number);
+
 const RUN = {
-  runId: RunId.of('run-1'),
-  attempt: 1,
+  attempt: attempted(1),
   taskId: null,
   teamOfRun: TeamId.of('team_1'),
   trial: false,
@@ -516,8 +521,11 @@ describe('GenerateChangeStack', () => {
 
       await service.begin(RUN, input);
       await service.begin(RUN, { ...input, repository: 'api' });
-      await service.begin({ ...RUN, attempt: 2 }, input);
-      await service.begin({ ...RUN, runId: RunId.of('run-2') }, input);
+      await service.begin({ ...RUN, attempt: attempted(2) }, input);
+      await service.begin(
+        { ...RUN, attempt: attempted(1, RunId.of('run-2')) },
+        input,
+      );
 
       expect(new Set(saved.map((each) => each.id.value)).size).toBe(4);
     });
@@ -954,8 +962,8 @@ describe('for a task that had a stack before', () => {
       return `stack-${made}`;
     };
   };
-  const PREPARED = { ...TASK_RUN, origin: StackOrigin.run(TASK_RUN.runId) };
-  const LATER_RUN = { ...TASK_RUN, attempt: 2 };
+  const PREPARED = { ...TASK_RUN, origin: StackOrigin.run(RUN_ID) };
+  const LATER_RUN = { ...TASK_RUN, attempt: attempted(2) };
   const FIRST = 'run-1-1-web';
   const twice = async (second: string, answers: Answer[]) => {
     const generation = generating({ ids: counted(), answers });
@@ -1124,7 +1132,10 @@ describe('for a task that had a stack before', () => {
       request: null,
     };
     const begun = (attempt: number, diff: string) =>
-      generation.service.begin({ ...TASK_RUN, attempt }, { ...input, diff });
+      generation.service.begin(
+        { ...TASK_RUN, attempt: attempted(attempt) },
+        { ...input, diff },
+      );
 
     await generation.stacks.save(
       await generation.service.generated(await begun(1, DIFF)),
@@ -1157,7 +1168,10 @@ describe('for a task that had a stack before', () => {
     await team.stacks.save(
       await team.service.generated(await team.service.begin(RUN, input)),
     );
-    const stack = await team.service.begin({ ...RUN, attempt: 2 }, input);
+    const stack = await team.service.begin(
+      { ...RUN, attempt: attempted(2) },
+      input,
+    );
 
     expect(stack.previous).toBeNull();
   });

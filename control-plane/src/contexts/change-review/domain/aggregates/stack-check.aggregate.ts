@@ -84,6 +84,17 @@ const runlessOutsideTask = (owner: {
   readonly taskId: TaskId | null;
 }): boolean => owner.runId === null && owner.taskId === null;
 
+interface BegunCheck {
+  readonly runId: RunId | null;
+  readonly taskId: TaskId | null;
+  readonly teamId: TeamId | null;
+  readonly trial: boolean;
+  readonly workspaceId: WorkspaceId;
+  readonly request: CheckRequest;
+  readonly stack: RepositoryStack;
+  readonly entries: readonly CheckEntry[];
+}
+
 export class StackCheck extends EventRecorder {
   private constructor(
     readonly id: StackCheckId,
@@ -103,29 +114,17 @@ export class StackCheck extends EventRecorder {
     super();
   }
 
-  static begin(input: {
-    stackId: ChangeStackId;
-    runId: RunId | null;
-    taskId: TaskId | null;
-    teamId: TeamId | null;
-    trial: boolean;
-    workspaceId: WorkspaceId;
-    request: CheckRequest;
-    stack: RepositoryStack;
-    entries: readonly CheckEntry[];
-    now: Date;
-  }): StackCheck {
-    assertOneOwner('change stack check', input);
-
-    if (runlessOutsideTask(input)) {
-      throw new InvalidStackCheckError(RUNLESS_OUTSIDE_TASK);
-    }
-
-    return StackCheck.waitingFor(
+  static begin(
+    input: BegunCheck & {
+      readonly stackId: ChangeStackId;
+      readonly now: Date;
+    },
+  ): StackCheck {
+    return StackCheck.unqueued(
       StackCheckId.first(input.stackId),
       input,
       input.now,
-    );
+    ).queued();
   }
 
   static beginFor(stack: ChangeStack, now: Date): StackCheck | null {
@@ -133,20 +132,22 @@ export class StackCheck extends EventRecorder {
       return null;
     }
 
-    const begun = StackCheck.begin({
-      stackId: stack.id,
-      runId: stack.runId,
-      taskId: stack.taskId,
-      teamId: stack.teamId,
-      trial: stack.trial,
-      workspaceId: stack.workspaceId,
-      request: stack.request,
-      stack: RepositoryStack.of(stack),
-      entries: stack.entries(),
+    const begun = StackCheck.unqueued(
+      StackCheckId.first(stack.id),
+      {
+        runId: stack.runId,
+        taskId: stack.taskId,
+        teamId: stack.teamId,
+        trial: stack.trial,
+        workspaceId: stack.workspaceId,
+        request: stack.request,
+        stack: RepositoryStack.of(stack),
+        entries: stack.entries(),
+      },
       now,
-    });
+    );
 
-    return stack.diff.redacted ? begun.skippedAsRedacted(now) : begun;
+    return stack.diff.redacted ? begun.skippedAsRedacted(now) : begun.queued();
   }
 
   static rehydrate(input: {
@@ -202,21 +203,18 @@ export class StackCheck extends EventRecorder {
     );
   }
 
-  private static waitingFor(
+  private static unqueued(
     id: StackCheckId,
-    of: {
-      readonly runId: RunId | null;
-      readonly taskId: TaskId | null;
-      readonly teamId: TeamId | null;
-      readonly trial: boolean;
-      readonly workspaceId: WorkspaceId;
-      readonly request: CheckRequest;
-      readonly stack: RepositoryStack;
-      readonly entries: readonly CheckEntry[];
-    },
+    of: BegunCheck,
     now: Date,
   ): StackCheck {
-    const waiting = new StackCheck(
+    assertOneOwner('change stack check', of);
+
+    if (runlessOutsideTask(of)) {
+      throw new InvalidStackCheckError(RUNLESS_OUTSIDE_TASK);
+    }
+
+    return new StackCheck(
       id,
       of.runId,
       of.taskId,
@@ -231,9 +229,12 @@ export class StackCheck extends EventRecorder {
       now,
       0,
     );
-    waiting.record(new StackCheckQueued(id, of.workspaceId));
+  }
 
-    return waiting;
+  private queued(): StackCheck {
+    this.record(new StackCheckQueued(this.id, this.workspaceId));
+
+    return this;
   }
 
   static latestOf(checks: readonly StackCheck[]): StackCheck | null {
@@ -289,11 +290,11 @@ export class StackCheck extends EventRecorder {
       );
     }
 
-    return StackCheck.waitingFor(
+    return StackCheck.unqueued(
       StackCheckId.recheckOf(this.stackId),
       this,
       now,
-    );
+    ).queued();
   }
 
   get hasWholeResult(): boolean {

@@ -290,6 +290,35 @@ describe('handing over what a run changed', () => {
     }
   });
 
+  it('still shows a person the stack they read after a later attempt made a newer one', async () => {
+    const run = await claimed();
+
+    await handOver(run).expect(204);
+    const [read] = await shownAt(`runs/${run.runId}`);
+    await againFrom(run.runId);
+    await handOver(run, { attempt: 2, diff: changing('retry(2)') }).expect(204);
+
+    const at = `/api/teams/${team.teamId.value}/change-stacks`;
+    const found = bodyOf<ShownStack>(
+      await http()
+        .get(`${at}/${read.id}`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+
+    expect(found.id).toBe(read.id);
+    expect(found.files).toEqual(read.files);
+
+    await http()
+      .get(`${at}/${read.id}`)
+      .set(TEST_USER_HEADER, randomUUID())
+      .expect(404);
+    await http()
+      .get(`${at}/unknown`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(404);
+  });
+
   it('refuses a hand-over of an attempt the run never made', async () => {
     const run = await claimed();
 

@@ -6,7 +6,10 @@ import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { MarkdownCommentBodies } from '@change-review/infrastructure/rendering/markdown-comment-bodies';
-import type { StickyComment } from '@github/application/ports/pull-request-comments.port';
+import type {
+  StickyComment,
+  StickyCommentPlace,
+} from '@github/application/ports/pull-request-comments.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -80,7 +83,11 @@ const posting = (
   over: {
     pullRequest?: string | null;
     pullRequests?: readonly string[];
-    stacks?: readonly { repository: string | null; run: string }[];
+    stacks?: readonly {
+      repository: string | null;
+      run: string;
+      tooLarge?: boolean;
+    }[];
     /** Runs while the comment is being written. */
     writing?: () => void;
     failing?: 'run' | 'task' | 'connection' | 'upsert';
@@ -88,6 +95,7 @@ const posting = (
   } = {},
 ) => {
   const upserted: StickyComment[] = [];
+  const deleted: StickyCommentPlace[] = [];
   const pullRequest =
     over.pullRequest === undefined
       ? 'https://github.com/acme/widgets/pull/66'
@@ -107,13 +115,14 @@ const posting = (
           return {
             id: stack.id.value,
             repository: stack.repository?.value ?? null,
-            state: stack.state,
+            state: each.tooLarge === true ? 'failed' : stack.state,
             cohorts: stack.cohorts,
             check: null,
             added: 0,
             removed: 0,
           };
         }),
+      ofId: async () => null,
       ofRun: async () => [],
       ofTask: async () => [],
       visibilityOf: async () => null,
@@ -179,7 +188,7 @@ const posting = (
         over.writing?.();
         upserted.push(comment);
       },
-      delete: async () => {},
+      delete: async (place) => void deleted.push(place),
     },
     { now: () => NOW, sleep: async () => {} },
     {
@@ -191,7 +200,7 @@ const posting = (
     new MarkdownCommentBodies(),
   );
 
-  return { poster, upserted };
+  return { poster, upserted, deleted };
 };
 
 describe('PostChangeStackComment', () => {
@@ -259,6 +268,19 @@ describe('PostChangeStackComment', () => {
     expect(upserted[0]?.body).toContain(
       'https://app.example/tasks/task-1/changes?repository=widgets',
     );
+  });
+
+  it('takes its comment away once the newest change is too large, so it never shows an older one', async () => {
+    const { poster, upserted, deleted } = posting({
+      stacks: [{ repository: 'widgets', run: 'run-2', tooLarge: true }],
+    });
+
+    await poster.ofTask(TaskId.of('task-1'));
+
+    expect(upserted).toEqual([]);
+    expect(deleted.map((each) => each.pullRequest.value)).toEqual([
+      'https://github.com/acme/widgets/pull/66',
+    ]);
   });
 
   it('never comments for a trial, whatever its run says of a task', async () => {

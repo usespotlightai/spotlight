@@ -155,12 +155,12 @@ describe('the change stack of a run, from its diff to its checked layers', () =>
   }, 60_000);
 
   it('checks a binary file it has the content of, and names one it does not', async () => {
-    const logo = { ...API, 'logo.png': 'PNG\0\u0001' };
+    const logo = { ...DRAINED, 'logo.png': 'PNG\0\u0001' };
     const whole = await changed(logo);
     const withoutContent = {
       ...whole,
       diff: whole.diff.replace(
-        /GIT binary patch\n[\s\S]*$/,
+        /GIT binary patch\n[\s\S]*?(?=diff --git|$)/,
         'Binary files /dev/null and b/logo.png differ\n',
       ),
     };

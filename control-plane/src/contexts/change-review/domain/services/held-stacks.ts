@@ -2,17 +2,9 @@ import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.
 import {
   latestShownPerRepository,
   newestFirst,
-  type ShownStack,
+  shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-
-const shownOf = (stack: ChangeStack): ShownStack => ({
-  id: stack.id.value,
-  startedAt: stack.startedAt,
-  repository: stack.repository,
-  state: stack.state,
-  failure: stack.failure,
-});
 
 /**
  * The held stacks people look at once a task's work settles: the newest of each repository. An older one was
@@ -21,7 +13,9 @@ const shownOf = (stack: ChangeStack): ShownStack => ({
 export const settledStacks = (
   taskStacks: readonly ChangeStack[],
 ): ChangeStack[] =>
-  latestShownPerRepository(taskStacks, shownOf).filter((each) => each.held);
+  latestShownPerRepository(taskStacks, shownStackOf).filter(
+    (each) => each.held,
+  );
 
 /** The held stacks that show the same change as `ready`, so they take its layers without a session. */
 export const heldTwinsOf = (
@@ -42,7 +36,7 @@ export const readyTwinOf = (
       (each) =>
         each.state === 'ready' && !each.redrafting && stack.sameChangeAs(each),
     ),
-    shownOf,
+    shownStackOf,
   )[0] ?? null;
 
 /** Whether a newer stack of its task and repository came after it, so nobody looks at its layers by default. */
@@ -50,7 +44,7 @@ export const supersededIn = (
   stack: ChangeStack,
   taskStacks: readonly ChangeStack[],
 ): boolean =>
-  latestShownPerRepository(taskStacks, shownOf).some(
+  latestShownPerRepository(taskStacks, shownStackOf).some(
     (latest) =>
       RepositoryName.same(latest.repository, stack.repository) &&
       !latest.id.equals(stack.id),

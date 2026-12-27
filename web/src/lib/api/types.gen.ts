@@ -27686,6 +27686,33 @@ export type ListTaskChangeStacksResponses = {
 
 export type ListTaskChangeStacksResponse = ListTaskChangeStacksResponses[keyof ListTaskChangeStacksResponses];
 
+export type ReadChangeStackData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}';
+};
+
+export type ReadChangeStackErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+};
+
+export type ReadChangeStackResponses = {
+  200: ChangeStackResponseDto;
+};
+
+export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;
   path: {

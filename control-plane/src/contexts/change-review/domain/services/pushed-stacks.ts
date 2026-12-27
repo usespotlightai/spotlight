@@ -11,7 +11,7 @@ import {
 import {
   latestShownPerRepository,
   newestFirst,
-  type ShownStack,
+  shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
@@ -22,14 +22,6 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const shownOf = (stack: ChangeStack): ShownStack => ({
-  id: stack.id.value,
-  startedAt: stack.startedAt,
-  repository: stack.repository,
-  state: stack.state,
-  failure: stack.failure,
-});
-
 export const latestStackOf = (
   task: TaskPullRequests,
   stacks: readonly ChangeStack[],
@@ -37,7 +29,7 @@ export const latestStackOf = (
 ): ChangeStack | null =>
   latestPerPullRequest(
     task,
-    latestShownPerRepository(stacks, shownOf),
+    latestShownPerRepository(stacks, shownStackOf),
     (stack) => stack.repository,
   ).find((share) => share.pullRequest.equals(pullRequest))?.items[0] ?? null;
 
@@ -45,7 +37,7 @@ export const latestRunStackLike = (
   stacks: readonly ChangeStack[],
   like: ChangeStack,
 ): ChangeStack | null =>
-  newestFirst(stacks, shownOf).find(
+  newestFirst(stacks, shownStackOf).find(
     (each) =>
       each.runId !== null &&
       RepositoryName.same(each.repository, like.repository),
