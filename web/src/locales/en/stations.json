@@ -636,6 +636,10 @@
       "unread": "Calibration ended with no reading"
     },
     "endedAndSpent": "Ended {{endedAt}}, {{spent}}",
+    "roomToImprove": "Room to improve: {{room}}",
+    "answerNotCompared": "No run with the answer could be compared with its live replay.",
+    "answerReplayLabel": "Replay with the answer",
+    "answerReplayLoadErrorSubject": "The replay with the answer",
     "checkOfPullRequest": "Replay check of pull request #{{pullRequest}}",
     "checkOfCommit": "Replay check of commit {{commit}}",
     "checkDetail": "Started {{startedAt}}, replaying",

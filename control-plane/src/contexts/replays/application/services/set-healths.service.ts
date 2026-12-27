@@ -12,6 +12,7 @@ import {
   healthReplaysOf,
   healthSamplesOf,
   type JudgeConsistency,
+  type OracleReading,
   measuredUnderway,
   missingReferencesOf,
   type SetHealth,
@@ -127,6 +128,11 @@ export class SetHealths {
   // How often the judge agreed with itself on the live config's newest calibration, as the search gate reads it.
   async judgeOf(set: ReplaySet): Promise<JudgeConsistency | null> {
     return (await this.ofSet(set, await this.standardAt(set.station))).judge;
+  }
+
+  // What the newest replay of the live config handed each run's answer read, or will read, searched or not.
+  async oracleOf(set: ReplaySet): Promise<OracleReading | null> {
+    return (await this.ofSet(set, await this.standardAt(set.station))).oracle;
   }
 
   async claimFlipsIn(replayId: ReplayId): Promise<readonly ClaimFlips[]> {

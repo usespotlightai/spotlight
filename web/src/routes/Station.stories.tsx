@@ -5,6 +5,10 @@ import type { CanaryResponseDto } from '@/lib/api';
 import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { keepNewestRunsAt } from '@/mocks/world/insights-history';
 import {
+  ANSWER_REPLAYS,
+  answerReplayAt,
+} from '@/mocks/world/station-calibration';
+import {
   calibrateAt,
   CALIBRATION_WAITING,
 } from '@/mocks/world/station-running-replays';
@@ -24,6 +28,7 @@ type StationArgs = {
   readonly runs: 'seeded' | 'few' | 'none';
   readonly replays: 'seeded' | 'none';
   readonly calibration: 'seeded' | 'waiting';
+  readonly answer: 'seeded' | keyof typeof ANSWER_REPLAYS;
 };
 
 const KEPT_RUNS = { few: 3, none: 0 } as const;
@@ -45,6 +50,7 @@ const meta = {
       runs: 'seeded',
       replays: 'seeded',
       calibration: 'seeded',
+      answer: 'seeded',
     },
     argTypes: {
       tab: choice('Tab', {
@@ -75,8 +81,13 @@ const meta = {
         seeded: 'As seeded',
         waiting: 'Running, and its judging can’t start',
       }),
+      answer: choice('Replay with the answer', {
+        seeded: 'As seeded',
+        running: 'Running',
+        finished: 'Finished',
+      }),
     },
-    world: ({ canary, runs, replays, calibration, station }) => {
+    world: ({ canary, runs, replays, calibration, answer, station }) => {
       if (replays === 'none') {
         holdReplaysAt(station);
       }
@@ -88,6 +99,9 @@ const meta = {
       }
       if (calibration === 'waiting') {
         calibrateAt(station, CALIBRATION_WAITING);
+      }
+      if (answer !== 'seeded') {
+        answerReplayAt(station, ANSWER_REPLAYS[answer]);
       }
       const shown = canaryOf(canary);
       if (shown) {
@@ -170,6 +184,29 @@ export const ActivityNotSearchable: Story = {
 export const ActivitySearchesOff: Story = {
   args: { tab: 'activity', station: 'station_spec' },
   play: shows(/Searches are off for this station/),
+};
+
+export const ActivityAnswerRunning: Story = {
+  args: { tab: 'activity', station: 'station_spec', answer: 'running' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Measuring with the answer'),
+    ).toBeVisible();
+    await expect(canvas.getByText(/\$1\.84 of \$21\.00 spent$/)).toBeVisible();
+  },
+};
+
+export const ActivityAnswerFinished: Story = {
+  args: { tab: 'activity', station: 'station_spec', answer: 'finished' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Room to improve: Up to +25 pts with the answer'),
+    ).toBeVisible();
+    await expect(canvas.getByText(/\$7\.42 of \$21\.00 spent$/)).toBeVisible();
+    await expect(
+      canvas.getByText(/Searches are off for this station/),
+    ).toBeVisible();
+  },
 };
 
 export const ActivityNoJudge: Story = {

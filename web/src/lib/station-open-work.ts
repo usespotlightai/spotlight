@@ -2,6 +2,7 @@ import type {
   EndedCalibrationResponseDto,
   RunningCalibrationResponseDto,
   RunningReplayCheckResponseDto,
+  StationOracleResponseDto,
   StationRunningSearchResponseDto,
   StationRunningReplaysResponseDto,
 } from '@/lib/api';
@@ -10,6 +11,7 @@ import type { NamedHarness } from '@/lib/harness-name';
 import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
+import { answerReadingOf } from '@/lib/replay-words';
 import { waitWordsOf } from '@/lib/run';
 import {
   offlineWordsOf,
@@ -287,6 +289,39 @@ export const endedCalibrationDetailOf = (
     endedAt: startedOf(calibration.endedAt),
     spent: spentOf(calibration),
   });
+
+// The replay after a calibration that hands the live config each run's answer: what it found, or that it still runs.
+export const answerReplayTitleOf = (
+  oracle: StationOracleResponseDto,
+): string => {
+  const reading = answerReadingOf(oracle);
+
+  if (reading === null) {
+    return t('stations.replayWords.answerMeasureError');
+  }
+
+  return oracle.withAnswer === null
+    ? reading.text
+    : t('stations.stationOpenWork.roomToImprove', { room: reading.text });
+};
+
+// What it spent, judging included, beside what the calibration did.
+export const answerReplayDetailOf = (
+  oracle: StationOracleResponseDto,
+): string =>
+  oracle.endedAt === null
+    ? t('stations.stationOpenWork.startedAndSpent', {
+        startedAt: startedOf(oracle.startedAt),
+        spent: spentOf(oracle),
+      })
+    : t('stations.stationOpenWork.endedAndSpent', {
+        endedAt: startedOf(oracle.endedAt),
+        spent: spentOf(oracle),
+      });
+
+export const answerReplayNoteOf = (oracle: StationOracleResponseDto): string =>
+  answerReadingOf(oracle)?.advice ??
+  t('stations.stationOpenWork.answerNotCompared');
 
 export const checkTitleOf = (check: RunningCheck): string => {
   if (check.pullRequest !== null) {

@@ -18,6 +18,7 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SystemClock } from '@platform/time/system-clock';
 import type { SetHealthDto } from '@replays/application/dto/replays.dto';
+import type { StationOracleDto } from '@replays/application/dto/station-calibration.dto';
 import {
   CHANGE_JUDGE_SESSIONS,
   type ChangeJudgeRequest,
@@ -884,6 +885,17 @@ describe('checking a replay set’s health', () => {
       withAnswer: 1,
       roomToImprove: false,
     });
+
+    const read = bodyOf<{ readonly oracle: StationOracleDto | null }>(
+      await http()
+        .get(`/api/teams/${team.teamId.value}/stations/${BUILD}/calibration`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    ).oracle;
+
+    expect(read).toMatchObject(oracle);
+    expect(read?.endedAt).not.toBeNull();
+    expect(read?.spent.currency).toBe('USD');
 
     const replay = firstOf(
       await db

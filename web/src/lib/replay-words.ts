@@ -262,21 +262,12 @@ const liveRoomReading = (
       };
 };
 
-const roomReading = (
-  saturation: SetHealth['saturation'],
-  oracle: SetHealth['oracle'],
-): HealthReading => {
-  const base = {
-    key: 'saturation',
-    label: t('stations.replayWords.roomToImprove'),
-  } as const;
-
-  if (!oracle) {
-    return { ...base, ...liveRoomReading(saturation) };
-  }
+// What the replay with the answer says; null when it finished with nothing to compare.
+export const answerReadingOf = (
+  oracle: OracleReading,
+): Omit<HealthReading, 'key' | 'label'> | null => {
   if (oracle.state === 'queued' || oracle.state === 'running') {
     return {
-      ...base,
       text: t('stations.replayWords.measuringWithAnswer'),
       tone: 'pending',
       advice: t('stations.replayWords.measuringWithAnswerHint', {
@@ -286,7 +277,6 @@ const roomReading = (
   }
   if (oracleLost(oracle)) {
     return {
-      ...base,
       text: t('stations.replayWords.answerMeasureError'),
       tone: 'unknown',
       advice: t('stations.replayWords.answerMeasureErrorHint', {
@@ -295,12 +285,11 @@ const roomReading = (
     };
   }
   if (!oracle.gain || oracle.live === null || oracle.withAnswer === null) {
-    return { ...base, ...liveRoomReading(saturation) };
+    return null;
   }
 
   if (oracle.roomToImprove === null) {
     return {
-      ...base,
       text: t('stations.replayWords.tooFewAnswers', {
         count: oracle.answered,
         runs: oracle.answered.toLocaleString(),
@@ -321,7 +310,6 @@ const roomReading = (
 
   return oracle.roomToImprove
     ? {
-        ...base,
         text: t('stations.replayWords.roomLarge', {
           gain: formatGain(oracle.gain),
         }),
@@ -332,7 +320,6 @@ const roomReading = (
         }),
       }
     : {
-        ...base,
         text: t('stations.replayWords.roomSmall', {
           gain: formatGain(oracle.gain),
         }),
@@ -343,6 +330,15 @@ const roomReading = (
         }),
       };
 };
+
+const roomReading = (
+  saturation: SetHealth['saturation'],
+  oracle: SetHealth['oracle'],
+): HealthReading => ({
+  key: 'saturation',
+  label: t('stations.replayWords.roomToImprove'),
+  ...((oracle && answerReadingOf(oracle)) ?? liveRoomReading(saturation)),
+});
 
 const judgeReading = (judge: SetHealth['judge']): HealthReading => {
   const base = {
