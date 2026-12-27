@@ -125,14 +125,17 @@ const servicing = ({
   },
   leased = true,
   refusesToCancel = null,
+  unstarted = true,
 }: {
   enqueueing?: AssistRunEnqueueing;
   leased?: boolean;
   refusesToCancel?: string | null;
+  unstarted?: boolean;
 } = {}) => {
   const sessions = new InMemorySessions();
   const enqueued: AssistRunOrder[] = [];
   const cancelled: string[] = [];
+  const cancelledUnstarted: string[] = [];
   const runs: RunsPort = {
     enqueue: async (order) => {
       enqueued.push(order);
@@ -147,6 +150,10 @@ const servicing = ({
       }
 
       cancelled.push(run.value);
+    },
+    cancelUnstarted: async (run) => {
+      cancelledUnstarted.push(run.value);
+      return unstarted;
     },
   };
   let next = 0;
@@ -179,7 +186,14 @@ const servicing = ({
     return state;
   };
 
-  return { service, sessions, enqueued, cancelled, ordered };
+  return {
+    service,
+    sessions,
+    enqueued,
+    cancelled,
+    cancelledUnstarted,
+    ordered,
+  };
 };
 
 const submitted = (result: unknown, runId = 'id_2') => ({
@@ -527,6 +541,50 @@ describe('AssistSessions', () => {
 
       expect(failures.map((each) => each.run.value)).toEqual(['id_2']);
       expect(cancelled).toEqual(['id_4']);
+    });
+  });
+
+  describe('withdrawing a session', () => {
+    it.each([true, false])(
+      'cancels its run while no runner took it, and says whether it will never start: %s',
+      async (unstarted) => {
+        for (const queued of [true, false]) {
+          const { service, sessions, cancelledUnstarted, ordered } = servicing({
+            unstarted,
+          });
+          await (queued ? ordered() : service.request(ORDER));
+          const before = [...sessions.stored.values()];
+
+          await expect(service.withdraw(ORDER)).resolves.toBe(unstarted);
+          expect(cancelledUnstarted).toEqual(['id_2']);
+          // The end of its run fails it, as any other.
+          expect([...sessions.stored.values()]).toEqual(before);
+        }
+      },
+    );
+
+    it('has nothing to cancel for a session never ordered or one that failed', async () => {
+      const { service, cancelledUnstarted, ordered } = servicing();
+
+      await expect(service.withdraw(ORDER)).resolves.toBe(true);
+
+      await ordered();
+      await service.runEnded({ runId: 'id_2', failed: true, endedAt: NOW });
+
+      await expect(service.withdraw(ORDER)).resolves.toBe(true);
+      await expect(
+        service.withdraw({ ...ORDER, workspaceId: 'ws_2' }),
+      ).resolves.toBe(true);
+      expect(cancelledUnstarted).toEqual([]);
+    });
+
+    it('leaves a session whose result came as it is', async () => {
+      const { service, cancelledUnstarted, ordered } = servicing();
+      await ordered();
+      await service.submit(submitted({ score: 0.5 }));
+
+      await expect(service.withdraw(ORDER)).resolves.toBe(false);
+      expect(cancelledUnstarted).toEqual([]);
     });
   });
 

@@ -1,3 +1,4 @@
+import type { AskedRound } from '@replays/application/ports/change-judge-sessions.port';
 import type {
   ChangeJudgeOrder,
   ChangeJudgePort,
@@ -57,6 +58,15 @@ export class FakeChangeJudge implements ChangeJudgePort {
   };
 
   refusing = false;
+
+  /** Whether a runner took the session, so that it is not taken back. */
+  underWay = false;
+  readonly withdrawn: AskedRound[] = [];
+
+  async withdraw(asked: AskedRound): Promise<boolean> {
+    this.withdrawn.push(asked);
+    return !this.underWay;
+  }
 
   async judge(
     order: ChangeJudgeOrder,
