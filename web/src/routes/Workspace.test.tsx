@@ -26,6 +26,9 @@ const fixtures = vi.hoisted(() => ({
   sections: [] as unknown[],
 }));
 
+vi.mock('@/hooks/api/useAgents', () => ({
+  useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
+}));
 vi.mock('@/hooks/api/useLines', () => ({
   useLines: () => ({ data: fixtures.lines, isPending: false }),
 }));

@@ -121,6 +121,11 @@ const TaskTrace = lazyPage(
   (module) => module.TaskTrace,
 );
 
+const TeamAgent = lazyPage(
+  () => import('./routes/TeamAgent.tsx'),
+  (module) => module.TeamAgent,
+);
+
 const TeamGeneral = lazyPage(
   () => import('./routes/TeamGeneral.tsx'),
   (module) => module.TeamGeneral,
@@ -171,6 +176,9 @@ export const workspacePages = (
       <Route path={TASK_CHANGES_ROUTE} element={<TaskChangeStack />} />
       <Route path="agent" element={<Agent />} />
       <Route path="agent/:chatId" element={<AgentChat />} />
+      <Route path="agents/:agentId" element={<TeamAgent />} />
+      <Route path="agents/:agentId/chats/:chatId" element={<TeamAgent />} />
+      <Route path="agents/:agentId/settings" element={<TeamAgent />} />
       <Route path="runs" element={<Runs />} />
       <Route path="runs/:runId" element={<Run />} />
       <Route path={RUN_CHANGES_ROUTE} element={<RunChangeStack />} />

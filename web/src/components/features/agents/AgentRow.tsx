@@ -1,13 +1,8 @@
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
+import { AgentDot } from '@/components/features/agents/AgentDot';
 import { AGENT_COLUMNS, WIDE_CELL } from '@/components/features/agents/columns';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
-import {
-  agentPath,
-  doingOf,
-  needsSomeone,
-  stateOf,
-  type TeamAgent,
-} from '@/lib/team-agent';
+import { agentPath, doingOf, stateOf, type TeamAgent } from '@/lib/team-agent';
 import { cn } from '@/lib/utils';
 
 type AgentRowProps = {
@@ -57,15 +52,7 @@ export function AgentRow({ slug, teamId, teamName, agent }: AgentRowProps) {
         title={doingOf(agent)}
         className="flex min-w-0 items-center gap-2 text-muted-foreground max-@2xl/pane:justify-end max-@2xl/pane:text-xs"
       >
-        {needsSomeone(agent.mood) && (
-          <span
-            aria-hidden
-            className={cn(
-              'size-1.5 shrink-0 rounded-full',
-              agent.mood === 'stuck' ? 'bg-destructive' : 'bg-primary',
-            )}
-          />
-        )}
+        <AgentDot agent={agent} />
         <span className="truncate @2xl/pane:hidden">{stateOf(agent)}</span>
         <span className={cn('truncate', WIDE_CELL)}>{doingOf(agent)}</span>
       </span>

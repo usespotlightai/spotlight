@@ -1,59 +1,35 @@
-import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
-import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
+import { MessageSquare } from 'lucide-react';
+
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { panelSearch } from '@/lib/agent-view';
+import type { ChatSummaryResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { since } from '@/lib/since';
-import type { AgentEntry, AgentThread } from '@/lib/team-agent';
 
-const ROW =
-  'group/replies flex w-fit items-center gap-2 rounded-md py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-const authorOf = (entry: AgentEntry): string => {
-  if (entry.kind === 'person') {
-    return entry.person.id;
-  }
-
-  return entry.kind === 'agent' ? entry.agent.id : entry.kind;
-};
-
-type ThreadRepliesProps = {
-  thread: AgentThread;
-};
-
-export function ThreadReplies({ thread }: ThreadRepliesProps) {
-  const last = thread.replies[thread.replies.length - 1];
-  const speakers = thread.replies.filter(
-    (reply, at) =>
-      thread.replies.findIndex(
-        (other) => authorOf(other) === authorOf(reply),
-      ) === at,
-  );
-
+/** Leads from a message to the thread that people started from it. */
+export function ThreadReplies({ thread }: { thread: ChatSummaryResponseDto }) {
   return (
     <TrailLink
-      to={{ search: panelSearch({ thread: thread.entryId }) }}
-      className={ROW}
+      to={{ search: panelSearch({ thread: thread.id }) }}
+      aria-label={t('agents.threadReplies.open', { title: thread.title })}
+      className="group/replies flex w-fit max-w-full items-center gap-2 rounded-md py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span aria-hidden className="flex items-center gap-1">
-        {speakers.map((entry) =>
-          entry.kind === 'person' ? (
-            <PersonAvatar
-              key={entry.person.id}
-              person={entry.person}
-              className="data-[size=sm]:size-5"
-            />
-          ) : (
-            entry.kind === 'agent' && (
-              <AgentAvatar key={entry.agent.id} look={entry.agent.look} still />
-            )
-          ),
-        )}
+      <MessageSquare
+        aria-hidden
+        className="size-3.5 shrink-0 text-muted-foreground"
+      />
+      <span className="min-w-0 truncate font-medium text-foreground underline-offset-2 group-hover/replies:underline">
+        {thread.title}
       </span>
-      <span className="font-medium text-foreground underline-offset-2 group-hover/replies:underline">
-        {t('agents.threadReplies.replies', { count: thread.replies.length })}
+      <span className="shrink-0 text-muted-foreground">
+        {since(thread.updatedAt)}
       </span>
-      <span className="text-muted-foreground">{since(last.at)}</span>
+      {(thread.unread || thread.waitingForYou) && (
+        <span
+          aria-hidden
+          className="size-1.5 shrink-0 rounded-full bg-primary"
+        />
+      )}
     </TrailLink>
   );
 }

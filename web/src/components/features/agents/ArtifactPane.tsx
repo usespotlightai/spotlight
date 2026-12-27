@@ -20,24 +20,24 @@ import { useDownloadArtifact } from '@/hooks/api/useArtifactContent';
 import { useArtifact } from '@/hooks/api/useArtifacts';
 import { useDeleteArtifact } from '@/hooks/api/useDeleteArtifact';
 import { useShareArtifact } from '@/hooks/api/useShareArtifact';
+import type { ArtifactResponseDto } from '@/lib/api';
 import { canShow, versionOf } from '@/lib/artifact';
 import { copyLink } from '@/lib/copy-link';
 import { t } from '@/lib/i18n';
 import { since } from '@/lib/since';
-import type { AgentArtifact } from '@/lib/team-agent';
 
 type ArtifactPaneProps = {
   teamId: string;
   artifactId: string;
   // What is already known of it, shown until it is read.
-  known?: AgentArtifact;
+  known?: ArtifactResponseDto;
   backTo: string | null;
   onLeave: () => void;
 };
 
 type ArtifactProps = {
   teamId: string;
-  artifact: AgentArtifact;
+  artifact: ArtifactResponseDto;
   backTo: string | null;
   onLeave: () => void;
 };

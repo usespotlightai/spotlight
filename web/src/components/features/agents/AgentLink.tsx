@@ -1,15 +1,10 @@
 import { useState } from 'react';
 
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
+import { AgentDot } from '@/components/features/agents/AgentDot';
 import { SidebarLink } from '@/components/shell/layout/SidebarLink';
 import { nonEmpty } from '@/lib/non-empty';
-import {
-  agentPath,
-  doingOf,
-  needsSomeone,
-  type TeamAgent,
-} from '@/lib/team-agent';
-import { cn } from '@/lib/utils';
+import { agentPath, doingOf, type TeamAgent } from '@/lib/team-agent';
 
 type AgentLinkProps = {
   slug: string;
@@ -50,15 +45,7 @@ export function AgentLink({ slug, teamId, teamName, agent }: AgentLinkProps) {
         <span className="flex items-center gap-2">
           <span className="truncate">{agent.name}</span>
           <span className="sr-only">{doingOf(agent)}</span>
-          {needsSomeone(agent.mood) && (
-            <span
-              aria-hidden
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                agent.mood === 'stuck' ? 'bg-destructive' : 'bg-primary',
-              )}
-            />
-          )}
+          <AgentDot agent={agent} />
         </span>
       </SidebarLink>
     </li>

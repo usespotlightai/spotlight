@@ -1,59 +1,126 @@
-import {
-  AgentComposer,
-  type SendToAgent,
-} from '@/components/features/agents/AgentComposer';
+import { AgentComposer } from '@/components/features/agents/AgentComposer';
 import { AgentConversation } from '@/components/features/agents/AgentConversation';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
+import { AgentThreadStart } from '@/components/features/agents/AgentThreadStart';
+import { OpenAgentChat } from '@/components/features/agents/OpenAgentChat';
+import { useOpenChat, type OpenChat } from '@/hooks/api/useOpenChat';
+import { useReplyInThread } from '@/hooks/api/useReplyInThread';
+import { agentEntriesOf } from '@/lib/agent-entries';
+import { startOfThread } from '@/lib/agent-view';
+import type { ArtifactResponseDto, ChatSummaryResponseDto } from '@/lib/api';
+import type { Chat } from '@/lib/chat';
 import { t } from '@/lib/i18n';
-import type { AgentEntry, AgentPageData } from '@/lib/team-agent';
+import { JournalDemandContext } from '@/lib/journal-demand';
+import { agentPath, type TeamAgent } from '@/lib/team-agent';
 
 type AgentThreadPaneProps = {
   slug: string;
   teamId: string;
-  data: AgentPageData;
-  start: AgentEntry;
+  agent: TeamAgent;
+  // As the address names it: a thread, or the message that a new one starts from.
+  id: string;
+  main: OpenChat;
+  threads: readonly ChatSummaryResponseDto[];
+  artifacts: readonly ArtifactResponseDto[];
   backTo: string | null;
-  onSend: SendToAgent;
   onLeave: () => void;
 };
 
 export function AgentThreadPane({
   slug,
   teamId,
-  data,
-  start,
+  agent,
+  id,
+  main,
+  threads,
+  artifacts,
   backTo,
-  onSend,
   onLeave,
 }: AgentThreadPaneProps) {
-  const thread = data.threads.find((each) => each.entryId === start.id);
+  const position = startOfThread(id);
+  const thread = threads.find((each) =>
+    position === null ? each.id === id : each.startedFrom === position,
+  );
+  const threadId = thread?.id ?? (position === null ? id : undefined);
+  const open = useOpenChat(slug, teamId, threadId);
+  const reply = useReplyInThread();
+  const from = position ?? thread?.startedFrom ?? open.chat?.startedFrom;
+  const about =
+    main.chat && from !== null && from !== undefined
+      ? agentEntriesOf({
+          chat: main.chat,
+          journals: main.journal.data ?? [],
+          runs: main.journal.demand.runs,
+          artifacts,
+          work: false,
+        }).filter((entry) => entry.origin === from)
+      : [];
+  const start =
+    main.chat && about.length > 0 ? (
+      <JournalDemandContext value={main.journal.demand}>
+        <AgentThreadStart
+          slug={slug}
+          teamId={teamId}
+          agent={agent}
+          main={main.chat}
+          entries={about}
+          artifacts={artifacts}
+          threadId={id}
+        />
+      </JournalDemandContext>
+    ) : undefined;
+  const conversation = (chat?: Chat) => (
+    <AgentConversation
+      slug={slug}
+      teamId={teamId}
+      agent={agent}
+      chat={chat}
+      journal={open.journal}
+      artifacts={artifacts}
+      start={start}
+      threadId={id}
+      footer={
+        <AgentComposer
+          slug={slug}
+          teamId={teamId}
+          chat={chat}
+          draftKey={`agent-thread:${agent.id}:${from ?? id}`}
+          label={t('agents.threadPane.label')}
+          placeholder={t('agents.threadPane.placeholder')}
+          starting={reply.isPending}
+          onStart={({ body, attachments }, restore) => {
+            if (position !== null) {
+              reply.mutate(
+                { teamId, agentId: agent.id, position, body, attachments },
+                { onError: restore },
+              );
+            }
+          }}
+        />
+      }
+    />
+  );
 
   return (
     <>
       <AgentPanelHeader
-        title={thread?.title ?? t('agents.threadPane.title')}
+        title={
+          open.chat?.title ?? thread?.title ?? t('agents.threadPane.title')
+        }
         backTo={backTo}
         onLeave={onLeave}
       />
       <div className="@container/pane flex min-h-0 flex-1 flex-col">
-        <AgentConversation
-          slug={slug}
-          teamId={teamId}
-          agent={data.agent}
-          entries={[start, ...(thread?.replies ?? [])]}
-          artifacts={data.artifacts}
-          threadId={start.id}
-          here={false}
-          footer={
-            <AgentComposer
-              slug={slug}
-              draftKey={`agent-thread:${start.id}`}
-              label={t('agents.threadPane.label')}
-              placeholder={t('agents.threadPane.placeholder')}
-              onSend={onSend}
-            />
-          }
-        />
+        {threadId === undefined ? (
+          conversation()
+        ) : (
+          <OpenAgentChat
+            open={open}
+            teamChatPath={agentPath(slug, teamId, agent.id)}
+          >
+            {conversation}
+          </OpenAgentChat>
+        )}
       </div>
     </>
   );

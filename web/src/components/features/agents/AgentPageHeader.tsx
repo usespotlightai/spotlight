@@ -1,6 +1,7 @@
 import { Lock, PanelRight } from 'lucide-react';
 import type { Ref } from 'react';
 
+import { OpenInEditor } from '@/components/features/editor/OpenInEditor';
 import { IconAction } from '@/components/shared/IconAction';
 import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
@@ -16,6 +17,8 @@ type AgentPageHeaderProps = {
   // What is shown of the agent, where that is not its team's conversation.
   within: string | undefined;
   inPrivate: boolean;
+  // The private chat that is open, once it is known.
+  privateChatId: string | undefined;
   panelShown: boolean;
   toggleRef: Ref<HTMLButtonElement>;
   onTogglePanel: () => void;
@@ -27,6 +30,7 @@ export function AgentPageHeader({
   agent,
   within,
   inPrivate,
+  privateChatId,
   panelShown,
   toggleRef,
   onTogglePanel,
@@ -65,18 +69,26 @@ export function AgentPageHeader({
         )
       }
       actions={
-        <IconAction
-          ref={toggleRef}
-          label={
-            panelShown
-              ? t('agents.agentPage.hidePanel')
-              : t('agents.agentPage.showPanel')
-          }
-          expanded={panelShown}
-          onClick={onTogglePanel}
-        >
-          <PanelRight />
-        </IconAction>
+        <>
+          {nonEmpty(privateChatId) && (
+            <OpenInEditor
+              slug={slug}
+              target={{ kind: 'chat', id: privateChatId }}
+            />
+          )}
+          <IconAction
+            ref={toggleRef}
+            label={
+              panelShown
+                ? t('agents.agentPage.hidePanel')
+                : t('agents.agentPage.showPanel')
+            }
+            expanded={panelShown}
+            onClick={onTogglePanel}
+          >
+            <PanelRight />
+          </IconAction>
+        </>
       }
     />
   );

@@ -1,89 +1,85 @@
-import { GitMerge } from 'lucide-react';
+import type { ReactNode, Ref } from 'react';
 
-import { AgentText } from '@/components/features/agent/AgentText';
+import { ChatMomentItem } from '@/components/features/agent/ChatMomentItem';
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
-import { AgentTasks } from '@/components/features/agents/AgentTasks';
+import { AgentTaskCard } from '@/components/features/agents/AgentTaskCard';
 import { ArtifactCard } from '@/components/features/agents/ArtifactCard';
-import { ReplyLink } from '@/components/features/agents/ReplyLink';
-import { ThreadReplies } from '@/components/features/agents/ThreadReplies';
-import { PersonMessage } from '@/components/features/inbox/conversation/PersonMessage';
+import { PersonEntry } from '@/components/features/agents/PersonEntry';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import type { useChatDecisions } from '@/hooks/useChatDecisions';
 import type { AgentMood } from '@/lib/agent-avatar';
-import {
-  type AgentArtifact,
-  type AgentEntry,
-  type AgentThread,
-  timeOf,
-} from '@/lib/team-agent';
-import { cn } from '@/lib/utils';
+import type { AgentEntry, AgentMoment } from '@/lib/agent-entries';
+import type { ArtifactResponseDto } from '@/lib/api';
+import type { Chat } from '@/lib/chat';
+import { t } from '@/lib/i18n';
+import { type TeamAgent, timeOf } from '@/lib/team-agent';
 
 type AgentEntryItemProps = {
+  ref?: Ref<HTMLElement>;
   slug: string;
   teamId: string;
+  agent: TeamAgent;
+  chat: Chat;
   entry: AgentEntry;
-  artifacts: readonly AgentArtifact[];
-  // Whether the same agent wrote the entry above, so its name need not repeat.
+  artifacts: readonly ArtifactResponseDto[];
+  // Whether the agent wrote the entry above, so its name need not repeat.
   continued: boolean;
   // How the agent is now, where this is its latest message.
   mood: AgentMood | null;
-  // Absent where a reply cannot start a thread.
-  threads?: readonly AgentThread[];
+  // What it does right now, if that is in this entry.
+  live: AgentMoment | null;
+  // The thread it is shown in, if any.
   threadId?: string;
+  cardOf: ReturnType<typeof useChatDecisions>['cardOf'];
+  // The way to its thread, or to start one.
+  children?: ReactNode;
 };
 
 export function AgentEntryItem({
+  ref,
   slug,
   teamId,
+  agent,
+  chat,
   entry,
   artifacts,
   continued,
   mood,
-  threads,
+  live,
   threadId,
+  cardOf,
+  children,
 }: AgentEntryItemProps) {
-  if (entry.kind === 'happened') {
+  if (entry.kind === 'line') {
     return (
-      <p className="flex items-center gap-2 text-muted-foreground text-xs">
-        <GitMerge aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0">{entry.body}</span>
-        <time dateTime={entry.at} className="ml-auto shrink-0">
-          {timeOf(entry.at)}
-        </time>
-      </p>
+      <ChatMomentItem
+        slug={slug}
+        teamId={teamId}
+        chat={chat}
+        moment={entry.moment}
+        live={false}
+        cardOf={cardOf}
+      />
     );
   }
 
-  const thread = threads?.find((each) => each.entryId === entry.id);
-  const canStart = threads !== undefined && !thread;
-
-  if (entry.kind === 'person') {
+  if (entry.kind !== 'agent') {
     return (
-      <div className="group/entry flex flex-col gap-1.5">
-        <div className="relative -mx-3">
-          <PersonMessage
-            body={entry.body}
-            attachments={[]}
-            authors={[entry.person]}
-          />
-          {canStart && (
-            <ReplyLink
-              entryId={entry.id}
-              author={entry.person.name}
-              at={entry.at}
-              className="right-3 bottom-1.5"
-            />
-          )}
-        </div>
-        {thread && <ThreadReplies thread={thread} />}
-      </div>
+      <PersonEntry slug={slug} teamId={teamId} chat={chat} entry={entry}>
+        {children}
+      </PersonEntry>
     );
   }
 
-  const { agent } = entry;
+  const endedTasks = new Set(
+    chat.messages.map((message) => message.taskEnding?.taskId),
+  );
 
   return (
-    <article className="group/entry relative flex flex-col gap-1.5">
+    <article ref={ref} className="group/entry relative flex flex-col gap-3">
       {!continued && (
-        <header className="flex items-center gap-2 text-xs">
+        <header className="-mb-1.5 flex items-center gap-2 text-xs">
           <AgentAvatar
             look={agent.look}
             mood={mood ?? 'idle'}
@@ -100,15 +96,38 @@ export function AgentEntryItem({
         </header>
       )}
 
-      <div className={cn(continued && canStart && 'pr-8')}>
-        <AgentText text={entry.body} />
-      </div>
-
-      {entry.tasks && (
-        <AgentTasks slug={slug} teamId={teamId} tasks={entry.tasks} />
+      {entry.moments.map((moment) =>
+        moment.kind === 'proposed' && moment.proposal.taskId !== null ? (
+          <AgentTaskCard
+            key={moment.key}
+            slug={slug}
+            teamId={teamId}
+            taskId={moment.proposal.taskId}
+            proposal={moment.proposal}
+            ended={endedTasks.has(moment.proposal.taskId)}
+          />
+        ) : moment.kind === 'pending' && chat.scope !== 'private' ? (
+          <LoadingStatus
+            key={moment.key}
+            label={t('agents.agentEntry.loading', { name: agent.name })}
+          >
+            <SkeletonLine className="w-4/5 text-sm leading-6" />
+            <SkeletonLine className="w-3/5 text-sm leading-6" />
+          </LoadingStatus>
+        ) : (
+          <ChatMomentItem
+            key={moment.key}
+            slug={slug}
+            teamId={teamId}
+            chat={chat}
+            moment={moment}
+            live={moment === live}
+            cardOf={cardOf}
+          />
+        ),
       )}
 
-      {entry.published?.map(({ artifactId, version }) => {
+      {entry.published.map(({ artifactId, version }) => {
         const artifact = artifacts.find((each) => each.id === artifactId);
 
         return (
@@ -123,15 +142,7 @@ export function AgentEntryItem({
         );
       })}
 
-      {thread && <ThreadReplies thread={thread} />}
-      {canStart && (
-        <ReplyLink
-          entryId={entry.id}
-          author={agent.name}
-          at={entry.at}
-          className="top-0 right-0"
-        />
-      )}
+      {children}
     </article>
   );
 }
