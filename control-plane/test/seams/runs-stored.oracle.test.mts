@@ -1,11 +1,6 @@
 // A run that is written to its row and read back after every step of a long life.
 //
 //   a claims, a starts, a hands over, kept, answered, …  // → after each step, as if it had never been stored
-import { Run } from '@runs/domain/aggregates/run.aggregate';
-import {
-  stageFrom,
-  stageRowOf,
-} from '@runs/infrastructure/persistence/drizzle/run-row.persistence';
 import {
   differs,
   type GeneratedHistories,
@@ -25,20 +20,8 @@ import {
   ORDERERS,
   type OrderedBy,
   type Step,
+  storedAndRead,
 } from './run-lives';
-
-const storedAndRead = (run: Run): Run =>
-  Run.rehydrate({
-    ...run,
-    ...run.ordered,
-    attempt: run.attempt.number,
-    suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
-    unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
-    heldAttempts: run.heldAttempts.map((each) => each.number),
-    timedOutAttempts: run.timedOutAttempts.map((each) => each.number),
-    retryProbeAttempts: run.retryProbeAttempts.map((each) => each.number),
-    stage: stageFrom({ id: run.id.value, ...stageRowOf(run.stage) }),
-  });
 
 const LONGEST = 50;
 
@@ -219,7 +202,10 @@ oracleProperty({
   reached: (_history, _trace, lives) =>
     STATES.filter((way) => lives.some(WAYS[way])),
   driver: noting((history, observe) => {
-    observe('life', lifeLived(history, storedAndRead));
+    observe(
+      'life',
+      lifeLived(history, (run) => storedAndRead(run)),
+    );
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??

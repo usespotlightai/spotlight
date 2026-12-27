@@ -24,6 +24,12 @@ const SUCCEEDED: Readonly<Record<RunResult, boolean>> = {
 
 const UNCLAIMED_WAIT_MS = 60 * 60_000;
 
+// A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.
+const AGENT_LEFT_MS = 24 * 60 * 60_000;
+
+export const agentsLeftSince = (at: Date): Date =>
+  new Date(at.getTime() - AGENT_LEFT_MS);
+
 export interface SeenRun {
   readonly run: RunId;
   readonly phase: 'queued' | 'running' | 'ended';

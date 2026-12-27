@@ -1096,6 +1096,11 @@ export class Replay extends EventRecorder {
     return this.occupying.flatMap((each) => (each.run ? [each.run] : []));
   }
 
+  // A stop ends every run still going, also one that a cancellation missed before.
+  get runsToCancel(): readonly RunId[] {
+    return this.wasStopped ? this.runsInFlight : [];
+  }
+
   get awaitedJudgings(): readonly RunJudging[] {
     return this.state.entries.flatMap(({ run, awaitedJudgings }) =>
       run ? awaitedJudgings.map((judging) => ({ runId: run, judging })) : [],

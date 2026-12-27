@@ -177,6 +177,10 @@ export class ReplayRunDispatch implements ReplayRunDispatching {
     );
 
     if (!decision?.mayQueue) {
+      // Whoever cancelled the decision may have failed before the run was told.
+      if (decision?.wasCancelled && !leaveRunAsIs) {
+        await this.stopped(run);
+      }
       return NEVER_QUEUED;
     }
 
