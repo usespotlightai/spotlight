@@ -21,6 +21,7 @@ import {
   TURN_POINTS,
   type TurnPoint,
 } from './replay-runs-in-memory';
+import { Servers } from './servers';
 
 const TASKS = ['original_0', 'original_1', 'original_2'] as const;
 
@@ -116,30 +117,6 @@ const histories: readonly History[] = [
   ),
 ];
 
-const NEVER = new Promise<never>(() => {});
-
-// The servers that look, the innermost last: each may die, and then its turn never goes on.
-const servers = (shared: SharedReplayRuns) => {
-  const dying: (() => void)[] = [];
-
-  return {
-    look: async (): Promise<void> => {
-      const died = new Promise<void>((resolve) => {
-        dying.push(resolve);
-      });
-
-      await Promise.race([shared.turn(), died]);
-      dying.pop();
-    },
-    dies: (): Promise<never> => {
-      dying[dying.length - 1]?.();
-
-      return NEVER;
-    },
-    looking: () => dying.length > 0,
-  };
-};
-
 const givenUp = ({ failures, stored }: History): boolean =>
   failures >= MAX_QUEUE_ATTEMPTS && !stored;
 
@@ -221,7 +198,8 @@ oracleProperty({
     const replay = aReplay({ count: TASKS.length, candidate });
     const id = replay.id.value;
     const shared = new SharedReplayRuns([replay], candidate);
-    const { look, dies, looking } = servers(shared);
+    const servers = new Servers();
+    const look = () => servers.work(shared.turn);
     const left = [...history.incidents];
     let failures = history.failures;
     let told = 0;
@@ -243,11 +221,11 @@ oracleProperty({
     const happens = async (kind: Incident['kind']): Promise<void> => {
       switch (kind) {
         case 'its server dies':
-          return looking() ? dies() : undefined;
+          return servers.working ? servers.dies() : undefined;
         case 'another server looks too':
           return look();
         case 'queueing fails':
-          if (looking()) {
+          if (servers.working) {
             throw new Error('The store answered 503');
           }
           return undefined;

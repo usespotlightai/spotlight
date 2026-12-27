@@ -63,11 +63,16 @@ const ATTEMPTS: Readonly<Record<Exclude<Settled, 'pair'>, JudgingAttempt>> = {
   elsewhere: 1,
 };
 
-const MEANWHILE = ['nothing', 'a person stops it', 'more is judged'] as const;
+const MEANWHILE = [
+  'nothing',
+  'a person stops it',
+  'more is judged',
+  'another run ends',
+] as const;
 
 interface History {
   readonly kind: (typeof KINDS)[number];
-  // What the first run cost; the second reported no price, and the third still goes.
+  // What the first run cost; the second reported no price, and two more still go.
   readonly run: number;
   readonly rated: boolean;
   readonly judged: number;
@@ -199,7 +204,8 @@ oracleProperty({
     readonly answers: Readonly<Record<string, Answer>>;
   } => {
     const { kind, run, rated, recorded, sibling, searchEnded } = history;
-    const runs = run + (rated ? UNPRICED_RATE : 0);
+    const before = run + (rated ? UNPRICED_RATE : 0);
+    const runs = before + (history.meanwhile === 'another run ends' ? MORE : 0);
     const judging =
       history.judged + (history.meanwhile === 'more is judged' ? MORE : 0);
     const spent = runs + judging + recorded + sibling;
@@ -239,7 +245,7 @@ oracleProperty({
     const started = (id: string): Replay =>
       aReplay({
         id,
-        count: 4,
+        count: 5,
         candidate,
         // The replay of a search has room of its own beyond what the search has.
         ceiling: (kind === 'search' ? 5 * CEILING : CEILING) / 100,
@@ -247,7 +253,7 @@ oracleProperty({
         ...(kind === 'calibration' ? { calibration: true, repeats: 2 } : {}),
         ...(kind === 'search' ? { searchId: SEARCH_ID } : {}),
       });
-    let replay = started('replay_1').reserving(slots(3), ids, NOW);
+    let replay = started('replay_1').reserving(slots(4), ids, NOW);
 
     for (const [at, cost] of [run / 100, null].entries()) {
       const its = RunId.of(`replay_run_${at}`);
@@ -257,8 +263,8 @@ oracleProperty({
         .measure(its, measuresOf(cost), NOW);
     }
 
-    const other = started('replay_2').reserving([3, 4], ids, NOW);
-    const otherRun = RunId.of('replay_run_3');
+    const other = started('replay_2').reserving([4, 5], ids, NOW);
+    const otherRun = RunId.of('replay_run_4');
     const shared = new SharedReplayRuns(
       [
         replay,
@@ -300,6 +306,27 @@ oracleProperty({
       });
     };
     let meanwhile = history.meanwhile !== 'nothing';
+    const comes = async (): Promise<void> => {
+      switch (history.meanwhile) {
+        case 'nothing':
+          return;
+        case 'more is judged':
+          return isJudged(MORE);
+        case 'a person stops it':
+          return shared.change('replay_1', (each) =>
+            each.stop(NOW, BY, 'stale'),
+          );
+        case 'another run ends': {
+          const third = RunId.of('replay_run_2');
+
+          return shared.change('replay_1', (each) =>
+            each
+              .confirm(third, FINGERPRINT, NOW)
+              .measure(third, measuresOf(MORE / 100), NOW),
+          );
+        }
+      }
+    };
 
     await isJudged(history.judged);
     if (history.foreign) {
@@ -344,11 +371,7 @@ oracleProperty({
         locked: async (id) => {
           if (meanwhile) {
             meanwhile = false;
-            if (history.meanwhile === 'more is judged') {
-              await isJudged(MORE);
-            } else {
-              shared.change(id.value, (each) => each.stop(NOW, BY, 'stale'));
-            }
+            await comes();
           }
 
           return shared.found(id.value);
@@ -393,9 +416,7 @@ oracleProperty({
     await ceilings.judged(session);
     if (meanwhile) {
       // The replay was never locked: what comes between came after.
-      await (history.meanwhile === 'more is judged'
-        ? isJudged(MORE)
-        : shared.change('replay_1', (each) => each.stop(NOW, BY, 'stale')));
+      await comes();
     }
 
     observe('stage', stageOf(shared.found('replay_1')));

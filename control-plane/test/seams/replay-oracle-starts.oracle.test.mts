@@ -37,6 +37,7 @@ const STEPS = [
   'two servers hear of one that finishes',
   'the config changes while one that finishes is heard',
   'a replay of a part finishes',
+  'a live replay is stopped',
   'the news of the last comes again',
   'the replay of the answer is stopped',
   'it reaches its ceiling',
@@ -114,6 +115,7 @@ const after = (state: State, step: Step): State => {
         last: { config: state.config, started: false },
       };
     case 'a replay of a part finishes':
+    case 'a live replay is stopped':
       return state;
     case 'the news of the last comes again':
       return state.last === null || state.last.started
@@ -183,7 +185,7 @@ oracleProperty({
   id: 'replay-oracle-starts',
   law: {
     statement:
-      'A set has at most one replay of the answer for each live config that goes or finished, however many live replays of the whole set finish, however often the news of one comes and also when two servers hear it at once. One is started only while the config that was replayed is still the live one, also at the last moment, while the team has a judge and while a run of the set has an answer; the replay of a part of the set starts none. After one was stopped or reached its ceiling, the next live replay that finishes starts another. Each replays only the runs that have an answer, spends no more than the live replay might, and one that is not started leaves no candidate behind.',
+      'A set has at most one replay of the answer for each live config that goes or finished, however many live replays of the whole set finish, however often the news of one comes and also when two servers hear it at once. One is started only while the config that was replayed is still the live one, also at the last moment, while the team has a judge and while a run of the set has an answer; the replay of a part of the set starts none, nor does one that was stopped. After one was stopped or reached its ceiling, the next live replay that finishes starts another. Each replays only the runs that have an answer, spends no more than the live replay might, and one that is not started leaves no candidate behind.',
     authority:
       "start-oracle-replay.service.spec.ts: 'starts one for each live config, however often its live replays finish', 'tries again after the next live replay when the last one did not finish', 'starts nothing when the live config moves on while it is starting', 'starts none for a replay of part of the set, one that did not finish, a config no longer live, or a set with no answers'. start-oracle-replay.service.ts: 'Held judging skips the start rather than failing the event; nothing asks for it again.'",
     limits:
@@ -342,6 +344,19 @@ oracleProperty({
         case 'a replay of a part finishes':
           await server().baselineEnded(await finishes(false));
           break;
+        case 'a live replay is stopped': {
+          const live = aReplay({
+            id: 'replay_live_stopped',
+            count: 4,
+            candidate: LIVE[config],
+          }).stop(NOW, BY, 'requested');
+
+          memory.replays.set(live.id.value, live);
+          await server().baselineEnded(
+            new ReplayEnded(live.id, live.workspaceId, null, 'stopped'),
+          );
+          break;
+        }
         case 'the news of the last comes again':
           if (news) {
             await server().baselineEnded(news);
