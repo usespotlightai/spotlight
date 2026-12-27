@@ -70,9 +70,6 @@ export class StopSupersededChecks {
 
       const ofPullRequest = await this.ofPullRequest(check, ref);
 
-      if (push.isOutdatedBy(this.ofOtherChanges(check, ofPullRequest))) {
-        throw new ReplayCheckReplacedError(id.value);
-      }
       if (ofPullRequest.some((each) => each.id.equals(id))) {
         await this.answered(id);
       }
