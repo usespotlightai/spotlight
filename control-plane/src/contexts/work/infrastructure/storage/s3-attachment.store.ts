@@ -11,7 +11,7 @@ import type { KeyOverlay } from '@platform/storage/key-overlay';
 import type { S3Clients } from '@platform/storage/s3-clients';
 import { missing } from '@platform/storage/s3-objects';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StorageNotConfiguredError } from '@work/application/errors/storage-not-configured.error';
@@ -63,6 +63,7 @@ export class S3AttachmentStore
 {
   private readonly store: S3Client;
   private readonly signer: S3Client;
+  private readonly runners: S3Client;
   private readonly bucket: string;
   private readonly keys: KeyOverlay;
 
@@ -71,6 +72,7 @@ export class S3AttachmentStore
     this.keys = clients.keys;
     this.store = clients.store;
     this.signer = clients.signer;
+    this.runners = clients.machineSigner;
   }
 
   async grant(
@@ -87,7 +89,8 @@ export class S3AttachmentStore
     };
 
     const url = await getSignedUrl(
-      this.signer,
+      // A sandbox can reach the storage at another address than a browser.
+      uploader instanceof RunId ? this.runners : this.signer,
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: this.keys.writeKey(pendingKeyOf(workspaceId, file.id)),
