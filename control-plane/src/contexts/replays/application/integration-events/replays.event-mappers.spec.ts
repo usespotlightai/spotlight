@@ -21,6 +21,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -262,5 +263,9 @@ describe('what replays tells other contexts', () => {
 
     expect(changed(false)).toEqual([]);
     expect(changed(null)).toHaveLength(1);
+    // As a stored event without the field is read back.
+    expect(
+      changed(partial<ReplaySetEntriesChanged>({}).sizeChanged),
+    ).toHaveLength(1);
   });
 });

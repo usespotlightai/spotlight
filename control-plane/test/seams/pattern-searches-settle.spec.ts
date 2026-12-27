@@ -445,7 +445,7 @@ const aStationWith = async (
   return {
     asks,
     size: (): number => memory.sets.get(set.id.value)?.entries.length ?? 0,
-    // The hourly sweep, and all that comes of it.
+    // A sweep once every refusal has waited out its hour, and all that comes of it.
     swept: async (): Promise<void> => {
       now = new Date(now.getTime() + 60 * MINUTE_MS);
       asks.length = 0;
