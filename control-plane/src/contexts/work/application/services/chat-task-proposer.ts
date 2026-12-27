@@ -16,6 +16,7 @@ import { ProposalList } from '@work/domain/services/proposal-list';
 import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
 import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
 export class ChatTaskProposer {
   constructor(
@@ -29,6 +30,9 @@ export class ChatTaskProposer {
   async propose(
     { runId, chatId, teamId }: ChatToolContext,
     request: ProposalRequest,
+    // What becomes of it at once. Without it, it waits for a person.
+    then: (proposed: Chat, position: MessagePosition) => Chat = (proposed) =>
+      proposed,
   ): Promise<ProposalAnswer> {
     const [chat, lines] = await Promise.all([
       this.found(chatId),
@@ -48,18 +52,22 @@ export class ChatTaskProposer {
       (place) => `${chat.id.value}-${position}-${place}`,
     );
     const propose = async (current: Chat): Promise<Chat> => {
-      const next = current.propose({
-        runId,
-        placement,
-        title: request.title,
-        description: request.description,
-        base: request.base,
-        replaces: request.replaces,
-        blockedBy: request.blockedBy,
-        blockedByTasks,
-        attachments,
-        at: this.clock.now(),
-      });
+      const at = this.clock.now();
+      const next = then(
+        current.propose({
+          runId,
+          placement,
+          title: request.title,
+          description: request.description,
+          base: request.base,
+          replaces: request.replaces,
+          blockedBy: request.blockedBy,
+          blockedByTasks,
+          attachments,
+          at,
+        }),
+        current.proposalPositionFor(runId),
+      );
       await this.chats.save(next);
       return next;
     };

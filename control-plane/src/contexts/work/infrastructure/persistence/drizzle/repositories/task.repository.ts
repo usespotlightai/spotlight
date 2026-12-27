@@ -287,7 +287,8 @@ const firstResponderOf = (row: Row): FirstResponder | null => {
     : null;
 };
 
-const followerRow = ({ follower, firstResponder }: Task) => ({
+const followerRow = ({ follower, firstResponder, openedFrom }: Task) => ({
+  agentOnItsOwn: openedFrom.isAgentsOwn,
   followerAgentId: follower?.id.value ?? null,
   followerAgentName: follower?.name ?? null,
   agentAnswersUntil: firstResponder?.until ?? null,

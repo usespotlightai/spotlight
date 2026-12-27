@@ -1,0 +1,139 @@
+import type { AgentsPort } from '@agents/application/ports/agents.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { AgentTasksReaderPort } from '@work/application/ports/agent-tasks-reader.port';
+import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { ChatTaskProposer } from '@work/application/services/chat-task-proposer';
+import type {
+  ProposalAnswer,
+  ProposalRequest,
+} from '@work/application/services/proposal-request';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
+import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import {
+  AgentInitiative,
+  type InitiativeRefusal,
+  UNTOUCHED_AT_MOST,
+} from '@work/domain/services/agent-initiative';
+import { mentionedPeople } from '@work/domain/services/mentioned-people';
+import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { START_TASK } from '@work/domain/value-objects/built-in-tools';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+
+export interface StartedTask {
+  readonly answer: ProposalAnswer;
+  // Why it only proposed the task. Null when it started it.
+  readonly onlyProposed: InitiativeRefusal | null;
+}
+
+// Starts tasks for a named agent: those people asked it for, and its own within what its team allows.
+export class StartAgentTasks {
+  constructor(
+    private readonly chats: ChatRepository,
+    private readonly agents: AgentsPort,
+    private readonly lines: LineMapsPort,
+    private readonly people: PersonReaderPort,
+    private readonly own: AgentTasksReaderPort,
+    private readonly proposer: ChatTaskProposer,
+    private readonly clock: ClockPort,
+  ) {}
+
+  async start(
+    context: ChatToolContext,
+    agentId: AgentId,
+    request: ProposalRequest,
+    askedBy: string | null,
+  ): Promise<StartedTask> {
+    const chat = await this.chats.find(context.chatId);
+    const agent = await this.agents.find(agentId);
+
+    if (!chat || !agent) {
+      throw new UnknownChatError(context.chatId.value);
+    }
+
+    const speaking = SpeakingAgent.of({ id: agent.id.value, name: agent.name });
+
+    if (chat.currentWakeUp?.fromOutside) {
+      return {
+        answer: await this.proposer.propose(context, request),
+        onlyProposed: 'woken-from-outside',
+      };
+    }
+
+    if (!chat.actsOnItsOwn) {
+      const start = AgentStart.asked(
+        speaking,
+        await this.askerNamed(chat, context, askedBy),
+      );
+
+      return {
+        answer: await this.proposer.propose(context, request, (next, at) =>
+          next.startedByAgent(at, start, this.clock.now()),
+        ),
+        onlyProposed: null,
+      };
+    }
+
+    const { lineId } = proposalPlacementWithin(
+      await this.lines.ofTeam(context.teamId),
+      request.named,
+    );
+    const own = await this.own.ownOf(agentId, UNTOUCHED_AT_MOST);
+    const onlyProposed = AgentInitiative.refusal(agent.taskPolicy, lineId, {
+      ...own,
+      // Those that it accepted a moment ago are no tasks yet.
+      open:
+        own.open +
+        chat.proposals.filter((each) => each.proposal.awaitsTask).length,
+    });
+
+    return {
+      answer: await this.proposer.propose(
+        context,
+        request,
+        onlyProposed
+          ? undefined
+          : (next, at) =>
+              next.startedByAgent(
+                at,
+                AgentStart.onItsOwn(speaking),
+                this.clock.now(),
+              ),
+      ),
+      onlyProposed,
+    };
+  }
+
+  // Only somebody whose message this run has read can have asked.
+  private async askerNamed(
+    chat: Chat,
+    context: ChatToolContext,
+    named: string | null,
+  ): Promise<UserId | null> {
+    if (named === null) {
+      return chat.askerOf(context.runId);
+    }
+
+    const askers = chat.askersOf(context.runId);
+    const people = [...(await this.people.findMany(askers)).values()];
+    const asker = firstOf(
+      mentionedPeople(`@${named.replace(/^@/, '')}`, people),
+    );
+
+    if (!asker) {
+      throw new InvalidToolInputError(
+        START_TASK.value,
+        `takes for --for only somebody who wrote to you in this run: ${people.map((each) => each.name).join(', ') || 'nobody'}`,
+      );
+    }
+
+    return asker;
+  }
+}

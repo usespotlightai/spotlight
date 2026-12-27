@@ -17,6 +17,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
@@ -36,7 +37,9 @@ const questionsOf = (
     at: works.id,
     title: TaskTitle.of('Fix the login'),
     rank: TaskRank.of('i'),
-    startedByAgent: SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+    startedByAgent: AgentStart.onItsOwn(
+      SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+    ),
     now: START,
     newId: () => 'task_1',
   }).askedAbout(

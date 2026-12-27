@@ -134,6 +134,7 @@ import { takesUpRun } from '@work/domain/services/taking-up';
 import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import { anyUnread } from '@work/domain/services/unread';
 import type { ActionKind } from '@work/domain/value-objects/action-kind';
+import type { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type { ApprovalCheck } from '@work/domain/value-objects/approval-check';
 import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
@@ -342,7 +343,7 @@ export class Task extends EventRecorder {
     createdBy?: UserId | null;
     receivedFrom?: Happening | null;
     filedByMaintenance?: boolean;
-    startedByAgent?: SpeakingAgent | null;
+    startedByAgent?: AgentStart | null;
     agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
@@ -393,7 +394,7 @@ export class Task extends EventRecorder {
       station.id,
       createdBy,
       startedByAgent
-        ? TaskOrigin.agent(startedByAgent)
+        ? TaskOrigin.agent(startedByAgent.agent, startedByAgent.onItsOwn)
         : input.filedByMaintenance === true
           ? TaskOrigin.maintenance()
           : receivedFrom
@@ -402,7 +403,7 @@ export class Task extends EventRecorder {
       null,
       [],
       null,
-      createdBy,
+      createdBy ?? startedByAgent?.askedBy ?? null,
       input.attachments ?? [],
       input.proposedIn ?? null,
       DraftGeneration.first(),
@@ -419,7 +420,7 @@ export class Task extends EventRecorder {
       blockers,
       [],
       Task.distinct(input.agentCommands ?? []),
-      startedByAgent,
+      startedByAgent?.agent ?? null,
     );
 
     task.record(

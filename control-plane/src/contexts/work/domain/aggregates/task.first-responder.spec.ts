@@ -12,6 +12,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -34,7 +35,7 @@ const taskOf = (startedByAgent: SpeakingAgent | null) => {
     at: WORKS.id,
     title: TaskTitle.of('Fix the login'),
     rank: TaskRank.of('i'),
-    startedByAgent,
+    startedByAgent: startedByAgent && AgentStart.onItsOwn(startedByAgent),
     now: START,
     newId: () => `task_${next++}`,
   });
@@ -149,8 +150,10 @@ describe('Task with an agent that follows it', () => {
   it('remembers in its origin which agent started it', () => {
     const origin = TaskOrigin.agent(
       SpeakingAgent.of({ id: 'agent_1', name: 'Ops: nights' }),
+      true,
     );
 
+    expect(TaskOrigin.decode(origin.encoded).isAgentsOwn).toBe(true);
     expect(TaskOrigin.decode(origin.encoded).agent).toEqual(
       SpeakingAgent.of({ id: 'agent_1', name: 'Ops: nights' }),
     );

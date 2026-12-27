@@ -1730,6 +1730,13 @@
       "when": 1798332618881,
       "tag": "20261227005018_agent_answers_and_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1798333308746,
+      "tag": "20261227010148_agent_own_tasks",
+      "breakpoints": true
     }
   ]
 }

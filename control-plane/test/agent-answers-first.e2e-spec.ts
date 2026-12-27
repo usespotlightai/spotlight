@@ -9,6 +9,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { InboxScope } from '@work/application/ports/inbox-reader.port';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -17,6 +18,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -92,14 +94,14 @@ const said = (words: string, voice: Voice) => ({
   voice,
 });
 
-const asking = async (): Promise<Task> => {
+const asking = async (agent = JUNO, now = NOW): Promise<Task> => {
   const task = Task.add({
     line,
     at: present(line.stationKeyed(StationKey.of('implementation'))).id,
     title: TaskTitle.of('Fix the login'),
     rank: TaskRank.of('i'),
-    startedByAgent: JUNO,
-    now: NOW,
+    startedByAgent: AgentStart.onItsOwn(agent),
+    now,
     newId: () => randomUUID(),
   }).askedAbout(said('Which table?', Voice.station()), null);
 
@@ -157,6 +159,34 @@ describe('a question that an agent gets first', () => {
     expect(await inboxHas(task)).toBe(false);
     expect(saved.waitsOnAQuestion).toBe(false);
     expect(present(saved.notes[1]).voice.agent).toEqual(JUNO);
+  });
+
+  it('counts the tasks its agent started on its own, until a person writes on one', async () => {
+    const own = new DrizzleAgentTasksReader(database.db);
+    const scout = SpeakingAgent.of({ id: randomUUID(), name: 'Scout' });
+    const older = await asking(scout);
+    await asking(scout, new Date(+NOW + 1000));
+
+    expect(await own.ownOf(scout.id, 10)).toEqual({
+      open: 2,
+      untouchedInARow: 2,
+    });
+
+    await database.db.insert(schema.taskNote).values({
+      taskId: older.id.value,
+      position: 99,
+      stationId: present(line.stations[0]).id.value,
+      kind: 'message',
+      body: 'I look at it.',
+      voice: 'person',
+      authorId: member.value,
+      at: NOW,
+    });
+
+    expect(await own.ownOf(scout.id, 10)).toEqual({
+      open: 2,
+      untouchedInARow: 1,
+    });
   });
 
   it('is found when its agent is overdue, and not before', async () => {

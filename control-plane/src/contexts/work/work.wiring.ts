@@ -352,6 +352,10 @@ import { TrackTaskPullRequests } from '@work/application/events/handlers/track-t
 import { WelcomeTeam } from '@work/application/events/handlers/welcome-team.handler';
 import { WORK_EVENT_MAPPERS } from '@work/application/integration-events/work.event-mappers';
 import {
+  AGENT_TASKS_READER,
+  type AgentTasksReaderPort,
+} from '@work/application/ports/agent-tasks-reader.port';
+import {
   ATTACHMENT_READER,
   type AttachmentReaderPort,
 } from '@work/application/ports/attachment-reader.port';
@@ -720,6 +724,7 @@ import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
+import { StartTaskTool } from '@work/application/services/agent-tools/start-task.tool';
 import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
 import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
@@ -784,6 +789,7 @@ import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SentBackRuns } from '@work/application/services/sent-back-runs.service';
 import { SessionRenewals } from '@work/application/services/session-renewals.service';
 import { SetupStatus } from '@work/application/services/setup-status.service';
+import { StartAgentTasks } from '@work/application/services/start-agent-tasks.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
 import { StationPlacements } from '@work/application/services/station-placements.service';
@@ -859,6 +865,7 @@ import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledger
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
 import { DrizzleWorkStations } from '@work/infrastructure/persistence/drizzle/projections/work-stations.projection';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
+import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzle/readers/attachment.reader';
 import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/readers/board-changes.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
@@ -2435,6 +2442,41 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: TRACE_SCOPES, useExisting: TraceScopes },
 
+  { provide: AGENT_TASKS_READER, useClass: DrizzleAgentTasksReader },
+
+  {
+    provide: StartAgentTasks,
+    inject: [
+      CHAT_REPOSITORY,
+      AGENTS,
+      LINE_MAPS,
+      PERSON_READER,
+      AGENT_TASKS_READER,
+      TASK_REPOSITORY,
+      AttachmentCopies,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      agents: AgentsPort,
+      lines: LineMapsPort,
+      people: PersonReaderPort,
+      own: AgentTasksReaderPort,
+      tasks: TaskRepository,
+      copies: AttachmentCopies,
+      clock: ClockPort,
+    ) =>
+      new StartAgentTasks(
+        chats,
+        agents,
+        lines,
+        people,
+        own,
+        new ChatTaskProposer(chats, lines, tasks, copies, clock),
+        clock,
+      ),
+  },
+
   {
     provide: ChatToolExtensions,
     inject: [
@@ -2446,6 +2488,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       TaskQuestions,
+      StartAgentTasks,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2456,6 +2499,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       questions: TaskQuestions,
+      ownTasks: StartAgentTasks,
     ) => {
       const extensions = new ChatToolExtensions(chats);
 
@@ -2464,6 +2508,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));
+      extensions.register(new StartTaskTool(ownTasks));
 
       return extensions;
     },

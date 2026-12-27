@@ -31,6 +31,9 @@ export const OPEN_TASKS = Tool.of('open-tasks');
 
 export const PROPOSE_TASK = Tool.of('propose-task');
 
+// Of a named agent only. In a run that started from outside it only proposes.
+export const START_TASK = Tool.of('start-task');
+
 export const OPEN_PULL_REQUEST = Tool.of('open-pull-request');
 
 export const REVIEW_COMMENT = Tool.of('review-comment');

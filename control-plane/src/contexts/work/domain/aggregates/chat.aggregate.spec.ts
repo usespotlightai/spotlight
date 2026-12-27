@@ -853,7 +853,7 @@ describe('Chat', () => {
     expect(instanceOf(ProposalAccepted, event).title.value).toBe(
       'Back off exponentially',
     );
-    expect(instanceOf(ProposalAccepted, event).acceptedBy.equals(LEON)).toBe(
+    expect(instanceOf(ProposalAccepted, event).acceptedBy?.equals(LEON)).toBe(
       true,
     );
   });

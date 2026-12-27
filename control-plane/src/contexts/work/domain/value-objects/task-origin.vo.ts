@@ -11,6 +11,8 @@ const MAINTENANCE = 'spotlight:maintenance';
 
 const AGENT = 'agent:';
 
+const AGENT_ON_ITS_OWN = 'agent-on-its-own:';
+
 export const TASK_ORIGIN_KINDS = [
   'person',
   'integration',
@@ -23,7 +25,11 @@ export type TaskOriginKind = (typeof TASK_ORIGIN_KINDS)[number];
 type Origin =
   | { readonly kind: 'person' }
   | { readonly kind: 'maintenance' }
-  | { readonly kind: 'agent'; readonly agent: SpeakingAgent }
+  | {
+      readonly kind: 'agent';
+      readonly agent: SpeakingAgent;
+      readonly onItsOwn: boolean;
+    }
   | { readonly kind: 'integration'; readonly integration: IntegrationName };
 
 export class TaskOrigin {
@@ -37,9 +43,8 @@ export class TaskOrigin {
     return new TaskOrigin({ kind: 'maintenance' });
   }
 
-  // An agent started it by itself, with nobody's request.
-  static agent(agent: SpeakingAgent): TaskOrigin {
-    return new TaskOrigin({ kind: 'agent', agent });
+  static agent(agent: SpeakingAgent, onItsOwn: boolean): TaskOrigin {
+    return new TaskOrigin({ kind: 'agent', agent, onItsOwn });
   }
 
   static receivedFrom(happening: Happening): TaskOrigin {
@@ -58,10 +63,15 @@ export class TaskOrigin {
       return TaskOrigin.maintenance();
     }
 
-    if (encoded.startsWith(AGENT)) {
-      const [id = '', ...name] = encoded.slice(AGENT.length).split(':');
+    for (const prefix of [AGENT, AGENT_ON_ITS_OWN]) {
+      if (encoded.startsWith(prefix)) {
+        const [id = '', ...name] = encoded.slice(prefix.length).split(':');
 
-      return TaskOrigin.agent(SpeakingAgent.of({ id, name: name.join(':') }));
+        return TaskOrigin.agent(
+          SpeakingAgent.of({ id, name: name.join(':') }),
+          prefix === AGENT_ON_ITS_OWN,
+        );
+      }
     }
 
     if (!encoded.startsWith(INTEGRATION)) {
@@ -80,7 +90,7 @@ export class TaskOrigin {
   get encoded(): string {
     switch (this.origin.kind) {
       case 'agent':
-        return `${AGENT}${this.origin.agent.id.value}:${this.origin.agent.name}`;
+        return `${this.origin.onItsOwn ? AGENT_ON_ITS_OWN : AGENT}${this.origin.agent.id.value}:${this.origin.agent.name}`;
       case 'integration':
         return `${INTEGRATION}${this.origin.integration.value}`;
       case 'maintenance':
@@ -96,6 +106,11 @@ export class TaskOrigin {
 
   get agent(): SpeakingAgent | null {
     return this.origin.kind === 'agent' ? this.origin.agent : null;
+  }
+
+  // Nobody asked for it.
+  get isAgentsOwn(): boolean {
+    return this.origin.kind === 'agent' && this.origin.onItsOwn;
   }
 
   get integration(): IntegrationName | null {

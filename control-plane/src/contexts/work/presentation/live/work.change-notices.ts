@@ -300,9 +300,13 @@ export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
     ['proposal.accepted'],
     (event) =>
       event.origin.kind === 'chat'
-        ? changedFor(event.acceptedBy.value, CHAT_TOPIC, {
-            chatId: event.origin.chatId.value,
-          })
+        ? event.acceptedBy
+          ? changedFor(event.acceptedBy.value, CHAT_TOPIC, {
+              chatId: event.origin.chatId.value,
+            })
+          : changedIn(event.workspaceId.value, CHAT_TOPIC, {
+              chatId: event.origin.chatId.value,
+            })
         : changedIn(event.workspaceId.value, TASK_TOPIC, {
             taskId: event.origin.taskId.value,
           }),
