@@ -3,7 +3,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export type WakeUpTrust = 'internal' | 'external';
 
-export type WakeUpCauseKind =
+type WakeUpCauseKind =
   | 'task-tagged'
   | 'task-asked'
   | 'task-ended'
