@@ -2,6 +2,7 @@ import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spe
 import type { NotebookRepository } from '@agents/domain/repositories/notebook.repository';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 
 const AT_ONCE = 100;
@@ -13,6 +14,7 @@ export class ForgetAgents {
     private readonly routines: RoutineRepository,
     private readonly spends: AgentSpendRepository,
     private readonly wakeUps: WakeUpRepository,
+    private readonly clock: ClockPort,
   ) {}
 
   async notebookOf(agentId: AgentId): Promise<void> {
@@ -40,7 +42,8 @@ export class ForgetAgents {
 
     while (some.length > 0) {
       for (const wakeUp of some) {
-        await this.wakeUps.save(wakeUp.delete());
+        // Whoever waits for one that is open hears that it is over.
+        await this.wakeUps.save(wakeUp.cancel(this.clock.now()).delete());
       }
 
       some = await this.wakeUps.someOf(agentId, AT_ONCE);

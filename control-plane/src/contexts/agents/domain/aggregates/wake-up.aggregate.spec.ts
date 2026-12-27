@@ -33,15 +33,25 @@ const lastOf = (wakeUp: WakeUp) => firstOf(wakeUp.pullEvents().slice(-1));
 describe('WakeUp', () => {
   it('gathers causes while it waits, and counts the same occurrence once', () => {
     const joined = waiting()
-      .join(causeOf('b'))
-      .join(causeOf('a'))
-      .join(causeOf('b'));
+      .join(causeOf('b'), NOON)
+      .join(causeOf('a'), NOON)
+      .join(causeOf('b'), NOON);
 
     expect(joined.causes.map((each) => each.key)).toEqual(['a', 'b']);
   });
 
+  it('asks to be looked at again when a person joins it', () => {
+    const tag = causeOf('tag', 'task-tagged');
+
+    expect(kinds(waiting().join(causeOf('b'), NOON))).toHaveLength(1);
+    expect(kinds(waiting().join(tag, NOON))).toEqual([
+      'wake-up.requested',
+      'wake-up.requested',
+    ]);
+  });
+
   it('takes no more causes once it may begin', () => {
-    expect(() => admitted().join(causeOf('b'))).toThrow(/while admitted/);
+    expect(() => admitted().join(causeOf('b'), NOON)).toThrow(/while admitted/);
   });
 
   it('is told with its causes when it may begin', () => {

@@ -20,7 +20,8 @@ export interface WakeUpRepository {
 
   waitingAt(agentId: AgentId, place: WakeUpPlace): Promise<WakeUp | null>;
 
-  oldestWaitingOf(agentId: AgentId): Promise<WakeUp | null>;
+  // At most one in each place, oldest first.
+  waitingOf(agentId: AgentId): Promise<readonly WakeUp[]>;
 
   inFlightOf(agentId: AgentId): Promise<WakeUp | null>;
 

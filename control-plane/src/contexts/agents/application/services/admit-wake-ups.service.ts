@@ -3,8 +3,8 @@ import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
+import { WakeUpAdmission } from '@agents/domain/services/wake-up-admission';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
-import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -25,7 +25,9 @@ export class AdmitWakeUps {
       return;
     }
 
-    const waiting = await this.wakeUps.oldestWaitingOf(agentId);
+    const waiting = WakeUpAdmission.nextOf(
+      await this.wakeUps.waitingOf(agentId),
+    );
     const agent = waiting && (await this.agents.withId(agentId));
 
     if (!agent) {
@@ -33,8 +35,13 @@ export class AdmitWakeUps {
     }
 
     // The pause is read before anything is reserved.
-    if (agent.paused && !waiting.isAnswer) {
-      await this.turn(waiting.id, (one, at) => one.refuse('paused', at));
+    const refusal = WakeUpAdmission.refusal(
+      agent.paused ? 'paused' : null,
+      waiting.isAnswer,
+    );
+
+    if (refusal) {
+      await this.turn(waiting, (one, at) => one.refuse(refusal, at));
       return;
     }
 
@@ -44,10 +51,10 @@ export class AdmitWakeUps {
 
     switch (room) {
       case 'yes':
-        await this.turn(waiting.id, (one, at) => one.admit(at));
+        await this.turn(waiting, (one, at) => one.admit(at));
         return;
       case 'no':
-        await this.turn(waiting.id, (one, at) => one.refuse('at-ceiling', at));
+        await this.turn(waiting, (one, at) => one.refuse('at-ceiling', at));
         return;
       case 'gone':
         return;
@@ -59,7 +66,7 @@ export class AdmitWakeUps {
 
   private async reserve(
     agentId: AgentId,
-    { id, isAnswer, isCharged }: WakeUp,
+    waiting: WakeUp,
   ): Promise<'yes' | 'not-yet' | 'no' | 'gone'> {
     const agent = await this.agents.locked(agentId);
 
@@ -67,7 +74,7 @@ export class AdmitWakeUps {
       return 'gone';
     }
 
-    if (!isCharged || (await this.spends.holding(id.value))) {
+    if (!waiting.isCharged || (await this.spends.holding(waiting.id.value))) {
       return 'yes';
     }
 
@@ -81,9 +88,11 @@ export class AdmitWakeUps {
         teamId: agent.teamId,
         month,
       });
-    const room = isAnswer ? 'yes' : spend.roomUnder(agent.monthlyCeiling);
+    const room = WakeUpAdmission.room(waiting, spend, agent);
     const next =
-      room === 'yes' ? spend.reserve(id.value, now) : spend.weigh(agent, now);
+      room === 'yes'
+        ? spend.reserve(waiting.id.value, now)
+        : spend.weigh(agent, now);
 
     if (next !== spend) {
       await this.spends.save(next);
@@ -92,27 +101,35 @@ export class AdmitWakeUps {
     return room;
   }
 
+  // Judged: as it was when it was looked at. When a cause joined it since, it is looked at again.
   private async turn(
-    id: WakeUpId,
+    judged: WakeUp,
     turn: (waiting: WakeUp, at: Date) => WakeUp,
   ): Promise<void> {
-    await this.transaction.inTransaction(async () => {
-      const found = await this.wakeUps.withId(id);
+    const agentId = judged.agent.id;
+    const joined = await this.transaction.inTransaction(async () => {
+      await this.wakeUps.lockOf(agentId);
 
-      if (!found) {
-        return;
-      }
-
-      await this.wakeUps.lockOf(found.agent.id);
-
-      const waiting = await this.wakeUps.withId(id);
+      const waiting = await this.wakeUps.withId(judged.id);
 
       if (
-        waiting?.state === 'waiting' &&
-        !(await this.wakeUps.inFlightOf(waiting.agent.id))
+        waiting?.state !== 'waiting' ||
+        (await this.wakeUps.inFlightOf(agentId))
       ) {
-        await this.wakeUps.save(turn(waiting, this.clock.now()));
+        return false;
       }
+
+      if (waiting.version !== judged.version) {
+        return true;
+      }
+
+      await this.wakeUps.save(turn(waiting, this.clock.now()));
+
+      return false;
     });
+
+    if (joined) {
+      await this.next(agentId);
+    }
   }
 }

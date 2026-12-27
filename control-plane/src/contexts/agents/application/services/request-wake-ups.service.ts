@@ -2,6 +2,7 @@ import type { AgentCeiling } from '@agents/application/services/agent-ceiling.se
 import { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
+import { WakeUpAdmission } from '@agents/domain/services/wake-up-admission';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
@@ -36,7 +37,10 @@ export class RequestWakeUps {
 
     if (
       !agent ||
-      (!cause.isByPerson && (await this.ceiling.stopping(agent)) !== null)
+      WakeUpAdmission.refusal(
+        await this.ceiling.stopping(agent),
+        cause.isByPerson,
+      ) !== null
     ) {
       return 'refused';
     }
@@ -55,7 +59,7 @@ export class RequestWakeUps {
       const waiting = await this.wakeUps.waitingAt(agentId, place);
 
       await this.wakeUps.save(
-        waiting?.join(cause) ??
+        waiting?.join(cause, this.clock.now()) ??
           WakeUp.request({
             id: WakeUpId.of(this.ids.generate()),
             agent: {

@@ -318,13 +318,15 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       ROUTINE_REPOSITORY,
       AGENT_SPEND_REPOSITORY,
       WAKE_UP_REPOSITORY,
+      CLOCK,
     ],
     useFactory: (
       notebooks: NotebookRepository,
       routines: RoutineRepository,
       spends: AgentSpendRepository,
       wakeUps: WakeUpRepository,
-    ) => new ForgetAgents(notebooks, routines, spends, wakeUps),
+      clock: ClockPort,
+    ) => new ForgetAgents(notebooks, routines, spends, wakeUps, clock),
   },
 
   {

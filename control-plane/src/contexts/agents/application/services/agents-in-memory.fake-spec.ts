@@ -79,7 +79,9 @@ export class WakeUpsInMemory {
     withId: async (id) => this.one((each) => each.id.equals(id)),
     ofRun: async (id) => this.one((each) => each.runId?.equals(id) ?? false),
     lockOf: async () => {},
-    oldestWaitingOf: async () => this.one((each) => each.state === 'waiting'),
+    someOf: async (_, max) => this.stored.slice(0, max),
+    waitingOf: async () =>
+      this.stored.filter((each) => each.state === 'waiting'),
     inFlightOf: async () => this.one(inFlight),
     inFlightSince: async (before, max, after) =>
       this.stored

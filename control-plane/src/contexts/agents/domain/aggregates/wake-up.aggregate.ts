@@ -85,7 +85,7 @@ export class WakeUp extends EventRecorder {
   }
 
   /** Adds a cause while it waits. The same occurrence counts once. */
-  join(cause: WakeUpCause): WakeUp {
+  join(cause: WakeUpCause, at: Date): WakeUp {
     if (this.state !== 'waiting') {
       throw new InconsistentStateError(
         'wake-up',
@@ -93,9 +93,18 @@ export class WakeUp extends EventRecorder {
       );
     }
 
-    return this.causes.some((each) => each.key === cause.key)
-      ? this
-      : this.with({ causes: [...this.causes, cause] });
+    if (this.causes.some((each) => each.key === cause.key)) {
+      return this;
+    }
+
+    const joined = this.with({ causes: [...this.causes, cause] });
+
+    // Nothing holds it back any more, so somebody must look at it again.
+    if (cause.isByPerson && !this.isAnswer) {
+      joined.record(new WakeUpRequested(this.id, this.agent, at));
+    }
+
+    return joined;
   }
 
   admit(at: Date): WakeUp {

@@ -118,8 +118,8 @@ export class DrizzleWakeUps implements WakeUpRepository {
     );
   }
 
-  oldestWaitingOf(agentId: AgentId): Promise<WakeUp | null> {
-    return this.first(
+  waitingOf(agentId: AgentId): Promise<readonly WakeUp[]> {
+    return this.oldestFirst(
       and(eq(wakeUp.agentId, agentId.value), eq(wakeUp.state, 'waiting')),
     );
   }
@@ -263,7 +263,7 @@ export class DrizzleWakeUps implements WakeUpRepository {
 
   private oldestFirst(
     where: SQL | undefined,
-    max: number,
+    max = Number.MAX_SAFE_INTEGER,
   ): Promise<readonly WakeUp[]> {
     return this.ordered(where, max, asc);
   }

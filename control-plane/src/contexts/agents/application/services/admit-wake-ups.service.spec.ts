@@ -93,11 +93,46 @@ describe('AdmitWakeUps', () => {
     },
   );
 
+  it('answers a person before it goes on with its own work', async () => {
+    const { wakeUps, next } = begun();
+
+    await wakeUps.waiting('wake_1');
+    await wakeUps.waiting(
+      'wake_2',
+      minutesAfter(1),
+      causeOf('tag', 'task-tagged'),
+    );
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+    expect(wakeUps.state('wake_2')).toBe('admitted');
+  });
+
+  it('looks again when a person joined after it was judged', async () => {
+    const { wakeUps, next } = begun(juno({ paused: true }));
+    const { lockOf } = wakeUps.port;
+    const waiting = await wakeUps.waiting('wake_1');
+    let joined = false;
+
+    wakeUps.port.lockOf = async (agentId) => {
+      if (!joined) {
+        joined = true;
+        await wakeUps.port.save(
+          waiting.join(causeOf('tag', 'task-tagged'), NOON),
+        );
+      }
+      await lockOf(agentId);
+    };
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('admitted');
+  });
+
   it('charges a wake-up in full that something else caused too', async () => {
     const { wakeUps, spends, next } = begun();
     const waiting = await wakeUps.waiting('wake_1');
 
-    await wakeUps.port.save(waiting.join(causeOf('tag', 'task-tagged')));
+    await wakeUps.port.save(waiting.join(causeOf('tag', 'task-tagged'), NOON));
     await next();
 
     expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);

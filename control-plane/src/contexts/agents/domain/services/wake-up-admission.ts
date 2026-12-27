@@ -1,0 +1,29 @@
+import type { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
+import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
+import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { WakeUpRefusal } from '@agents/domain/value-objects/wake-up-state';
+import { firstOf } from '@shared-kernel/domain/item-at';
+
+/** What a person asked for goes first, and neither a pause nor the ceiling holds it back. */
+export const WakeUpAdmission = {
+  /** The one that goes next, from those that wait, oldest first. */
+  nextOf(waiting: readonly WakeUp[]): WakeUp | null {
+    return waiting.find((each) => each.isAnswer) ?? firstOf(waiting) ?? null;
+  },
+
+  /** Why it may not go, when something stops what the agent does by itself. */
+  refusal(
+    stopping: WakeUpRefusal | null,
+    askedByPerson: boolean,
+  ): WakeUpRefusal | null {
+    return askedByPerson ? null : stopping;
+  },
+
+  room(
+    wakeUp: WakeUp,
+    spend: AgentSpend,
+    agent: Pick<Agent, 'monthlyCeiling'>,
+  ): ReturnType<AgentSpend['roomUnder']> {
+    return wakeUp.isAnswer ? 'yes' : spend.roomUnder(agent.monthlyCeiling);
+  },
+};
