@@ -72,6 +72,7 @@ const shared = {
       '@catalog': resolve(__dirname, 'src/contexts/catalog'),
       '@notifications': resolve(__dirname, 'src/contexts/notifications'),
       '@assist': resolve(__dirname, 'src/contexts/assist'),
+      '@agents': resolve(__dirname, 'src/contexts/agents'),
       '@': resolve(__dirname, 'src'),
     },
   },

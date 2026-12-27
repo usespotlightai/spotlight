@@ -3,6 +3,7 @@
 // Paths are relative to src/. A new concept, or a change to an owned one, updates this file in the same pull request.
 
 export const CONTEXT_NAMES = [
+  'agents',
   'assist',
   'catalog',
   'change-review',
@@ -118,9 +119,13 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     owns: 'The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended.',
     upstream: ['identity', 'secrets', 'runners', 'lines'],
   },
+  agents: {
+    owns: 'The named agents of a team: who they are, what they may use and spend, and whether one is paused.',
+    upstream: ['identity', 'lines', 'runs'],
+  },
   work: {
     owns: 'Tasks, their dispatch to stations, chats, inbox requests and notices.',
-    upstream: ['catalog', 'github', 'runners', 'lines', 'runs'],
+    upstream: ['catalog', 'github', 'runners', 'lines', 'runs', 'agents'],
   },
   configuration: {
     owns: 'Team configuration as code: harness profiles, skills and Terraform state.',
@@ -161,6 +166,37 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
 };
 
 export const CONCEPTS: Readonly<Record<string, Concept>> = {
+  'named-agent': {
+    question:
+      'Who are the agents of a team, what may each use, and is one paused?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/agent.aggregate.ts',
+      symbol: 'Agent',
+    },
+    publishedAs: [
+      { kind: 'port', at: 'contexts/agents/application/ports/agents.port.ts' },
+      {
+        kind: 'http',
+        at: 'contexts/agents/presentation/http/controllers',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-created.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-changed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-deleted.integration-event.ts`,
+      },
+    ],
+    consumers: ['work', 'integrations', 'configuration'],
+    names: ['Agent', 'AgentRights', 'AgentName'],
+    rederivedIn: [],
+  },
   'terraform-names': {
     question: 'What does the exported Terraform call a resource?',
     owner: 'configuration',
