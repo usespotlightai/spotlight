@@ -453,6 +453,41 @@ describe('stationChangeRefusalReason', () => {
     ).toContain('set monthly_ceiling to at least 175.64 USD');
   });
 
+  it('says what the scheduled search holds of the month only where the search asked for fits once that one ends', () => {
+    const room = (committed: number, keeps: Money) =>
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: {
+          pool: 'search',
+          committed: Money.of(committed, 'USD'),
+          ceiling: Money.of(100, 'USD'),
+          planned: Money.of(60, 'USD'),
+          sizedFrom: null,
+        },
+        scheduledKeeps: keeps,
+      });
+    const plain =
+      /^This search needs 60\.00 USD, but the line's searches have \d+\.00 USD of 100\.00 USD monthly_ceiling left until 2026-11-01; raise monthly_ceiling to at least \d+\.00 USD\.$/;
+
+    expect(room(60, Money.of(59, 'USD'))).toBe(
+      "This search needs 60.00 USD, but the line's searches have 40.00 USD of 100.00 USD monthly_ceiling left until 2026-11-01. The scheduled search of the station goes on and holds up to 59.00 USD of it until it ends: ask for this again then, or raise monthly_ceiling to at least 120.00 USD.",
+    );
+    expect(room(60, Money.of(20, 'USD'))).toContain('holds up to 20.00 USD');
+    expect(room(60, Money.of(19, 'USD'))).toMatch(plain);
+    // A month over its ceiling has less to give back than what the search holds.
+    expect(room(130, Money.of(70, 'USD'))).toMatch(plain);
+    expect(room(60, Money.of(59, 'EUR'))).toMatch(plain);
+  });
+
+  it('says that the station changed, and names no running search, when none could start for that', () => {
+    expect(
+      stationChangeRefusalReason('search-running', NEXT_MONTH, {
+        keptChanging: true,
+      }),
+    ).toBe(
+      'The station changed while the search was starting, so it did not start. Please ask for it again.',
+    );
+  });
+
   it('says plainly that no month holds a search whose smallest plan is more than the whole month (R11-P3-31)', () => {
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {

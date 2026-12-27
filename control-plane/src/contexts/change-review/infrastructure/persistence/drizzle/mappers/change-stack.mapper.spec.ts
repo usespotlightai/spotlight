@@ -6,7 +6,13 @@ import {
   CohortId,
   LayerId,
 } from '@change-review/domain/value-objects/stack-ids';
-import { stageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/change-stack.mapper';
+import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
+import {
+  binaryPatchRows,
+  diffOf,
+  fileRows,
+  stageOf,
+} from '@change-review/infrastructure/persistence/drizzle/mappers/change-stack.mapper';
 import { describe, expect, it } from 'vitest';
 
 const DONE = new Date('2026-10-02T09:00:00.000Z');
@@ -205,5 +211,54 @@ describe('stageOf', () => {
         removed: [REMOVED],
       }),
     ).toThrow('removes layers while failed');
+  });
+});
+
+describe('fileRows', () => {
+  it('keeps the modes, line ends and binary patches of a diff', () => {
+    const { diff } = new GitDiffReader().read(
+      [
+        'diff --git a/run.cmd b/run.cmd',
+        'old mode 100644',
+        'new mode 100755',
+        '--- a/run.cmd',
+        '+++ b/run.cmd',
+        '@@ -1 +1 @@',
+        '-one\r',
+        '+two\r',
+        'diff --git a/plain.txt b/plain.txt',
+        'index 2222222..3333333 100644',
+        '--- a/plain.txt',
+        '+++ b/plain.txt',
+        '@@ -1 +1 @@',
+        '-one',
+        '+two',
+        'diff --git a/a.png b/a.png',
+        'new file mode 100644',
+        'index 0000000..1111111',
+        'GIT binary patch',
+        'literal 2',
+        'Jcmd1h0ssK!0C)fZ',
+        '',
+        '',
+      ].join('\n'),
+    );
+    const files = structuredClone(fileRows(diff.files));
+    const stored = diffOf(files, structuredClone(binaryPatchRows(diff.files)));
+
+    expect(JSON.stringify(files)).not.toContain('GIT binary patch');
+
+    expect(stored.equals(diff)).toBe(true);
+    expect(stored.files.map(({ modes }) => modes)).toEqual([
+      { before: '100644', after: '100755' },
+      undefined,
+      undefined,
+    ]);
+    expect(stored.files[2]).toMatchObject({
+      binary: true,
+      binaryPatch:
+        'index 0000000..1111111\nGIT binary patch\nliteral 2\nJcmd1h0ssK!0C)fZ\n',
+    });
+    expect(stored.hunks[0]?.patch).toBe('@@ -1 +1 @@\n-one\r\n+two\r');
   });
 });

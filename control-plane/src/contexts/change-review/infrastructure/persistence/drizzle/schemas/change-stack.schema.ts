@@ -7,6 +7,7 @@ import {
   type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
+  StoredBinaryPatch,
   StoredCohort,
   StoredFacts,
   StoredFile,
@@ -62,6 +63,10 @@ export const changeStack = pgTable(
     baseCommit: text('base_commit'),
     state: changeStackState('state').$type<ChangeStackState>().notNull(),
     files: jsonb('files').$type<StoredFile[]>().notNull(),
+    binaryPatches: jsonb('binary_patches')
+      .$type<StoredBinaryPatch[]>()
+      .notNull()
+      .default([]),
     cohorts: jsonb('cohorts').$type<StoredCohort[]>().notNull(),
     failure: changeStackFailure('failure').$type<StackFailure>(),
     startedAt: timestamptz('started_at').notNull(),

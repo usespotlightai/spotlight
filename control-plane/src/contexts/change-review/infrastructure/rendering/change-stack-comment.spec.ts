@@ -113,7 +113,11 @@ describe('ChangeStackComment', () => {
       .claimedFor(CHECKER, RunnerOffer.none(), NOW)
       .recordResult(
         CHECKER,
-        { steps: stack.checkSteps(stack.entries()), layers: stack.layers() },
+        {
+          steps: stack.checkSteps(stack.entries()),
+          layers: stack.layers(),
+          leftOut: [],
+        },
         [
           { step: WHOLE_STEP, passed: true, output: '', durationMs: 1 },
           {

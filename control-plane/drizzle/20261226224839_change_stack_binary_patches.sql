@@ -1,0 +1,1 @@
+ALTER TABLE "change_stack" ADD COLUMN "binary_patches" jsonb DEFAULT '[]'::jsonb NOT NULL;

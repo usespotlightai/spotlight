@@ -122,6 +122,10 @@ func (s sandboxEnv) overlay(env map[string]string) map[string]string {
 	return with
 }
 
+func (s sandboxEnv) holds(text string) bool {
+	return s.redactor.Text(text) != text
+}
+
 func redactedEvent(redactor *inject.Redactor, event protocol.Event) protocol.Event {
 	event.Message = redactor.Text(event.Message)
 	event.Data = redactedJSON(redactor, event.Data)

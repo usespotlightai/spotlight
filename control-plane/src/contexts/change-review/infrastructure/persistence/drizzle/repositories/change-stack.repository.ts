@@ -9,6 +9,7 @@ import { RepositoryName } from '@change-review/domain/value-objects/repository-n
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
 import {
+  binaryPatchRows,
   cohortRows,
   cohortsOf,
   diffOf,
@@ -99,7 +100,7 @@ const toChangeStack = (row: Row): ChangeStack =>
       ? RepositoryName.of(row.repository)
       : null,
     base: nonEmpty(row.baseCommit) ? baseOf(row.baseCommit) : null,
-    diff: diffOf(row.files),
+    diff: diffOf(row.files, row.binaryPatches),
     facts: factsOf(row.facts),
     stage: stageOf({
       ...row,
@@ -168,6 +169,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
       baseCommit: added.base?.value ?? null,
       state: added.state,
       files: fileRows(added.diff.files),
+      binaryPatches: binaryPatchRows(added.diff.files),
       cohorts: cohortRows(added.cohorts),
       failure: added.failure,
       startedAt: added.startedAt,

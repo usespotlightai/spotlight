@@ -2,7 +2,10 @@ import type {
   FileClass,
   LinkKind,
 } from '@change-review/domain/services/diff-facts';
-import type { DiffFileStatus } from '@change-review/domain/value-objects/diff.vo';
+import type {
+  DiffFileStatus,
+  FileModes,
+} from '@change-review/domain/value-objects/diff.vo';
 import type { CheckStatusView } from '@change-review/domain/value-objects/stack-check.vo';
 import type {
   CohortKind,
@@ -24,7 +27,15 @@ export interface StoredFile {
   readonly previousPath: string | null;
   readonly status: DiffFileStatus;
   readonly binary: boolean;
+  readonly modes?: FileModes;
+
   readonly hunks: readonly StoredHunk[];
+}
+
+/** Git's binary patch of the file at this place in the files. Kept apart from them: it is large, and no page reads it. */
+export interface StoredBinaryPatch {
+  readonly file: number;
+  readonly patch: string;
 }
 
 interface StoredNote {
