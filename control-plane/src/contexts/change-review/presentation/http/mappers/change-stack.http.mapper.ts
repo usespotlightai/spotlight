@@ -35,7 +35,10 @@ import {
   PublicStackCohortResponseDto,
   PublicStackLayerResponseDto,
 } from '@change-review/presentation/http/dto/public-change-stack.response.dto';
-import { changeStackFailureText } from '@change-review/presentation/http/mappers/change-stack-failure.text';
+import {
+  changeStackFailureText,
+  publicChangeStackFailureText,
+} from '@change-review/presentation/http/mappers/change-stack-failure.text';
 import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
 
 const stepOf = (step: CheckedStepDto): CheckedStepResponseDto =>
@@ -162,7 +165,7 @@ const toPublicStack = (
     stack.id,
     stack.repository,
     stack.state,
-    changeStackFailureText(stack.failure),
+    publicChangeStackFailureText(stack.failure),
     filesOf(stack.files),
     stack.cohorts.map(
       (cohort) =>

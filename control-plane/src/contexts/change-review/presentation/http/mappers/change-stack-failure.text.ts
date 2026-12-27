@@ -17,3 +17,11 @@ const TEXT: Readonly<Record<StackFailure, string>> = {
 export const changeStackFailureText = (
   failure: StackFailure | null,
 ): string | null => (failure ? TEXT[failure] : null);
+
+/** What anybody may read, so without the state of the workspace's account at its model provider. */
+export const publicChangeStackFailureText = (
+  failure: StackFailure | null,
+): string | null =>
+  changeStackFailureText(
+    failure === 'insufficient-credits' ? 'not-generated' : failure,
+  );

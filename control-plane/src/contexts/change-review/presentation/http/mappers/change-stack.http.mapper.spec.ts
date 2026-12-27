@@ -311,6 +311,28 @@ describe('ChangeStackHttpMapper for the public', () => {
     ]);
   });
 
+  it.each([
+    ['too-large', 'The change is too large for one change stack.'],
+    ['insufficient-credits', 'Spotlight couldn’t generate the change stack.'],
+  ] as const)(
+    'says why a stack failed (%s), but nothing about the workspace’s model provider',
+    (failure, text) => {
+      const failed = ChangeStackHttpMapper.toPublicResponse({
+        stacks: [
+          partial<PublicChangeStackDto>({
+            state: 'failed',
+            failure,
+            files: [],
+            cohorts: [],
+            removed: [],
+          }),
+        ],
+      });
+
+      expect(firstOf(failed.stacks)?.failure).toContain(text);
+    },
+  );
+
   it('names exactly the fields of a layer', () => {
     expect(keysOf(layer)).toEqual([
       'hunks',
