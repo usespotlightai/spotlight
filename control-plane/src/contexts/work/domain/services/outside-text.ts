@@ -8,13 +8,13 @@ export const OutsideText = {
       HappeningPayload,
       'spotlightAuthored' | 'fromRepository'
     >;
-    // Without a message there is only the summary, which its integration declares.
-    readonly hasMessage: boolean;
+    // A message, or files, whose names are told. Otherwise there is only the summary, which its integration declares.
+    readonly saysSomething: boolean;
     // The member of the workspace who wrote it.
     readonly author: UserId | null;
   }): boolean {
     return (
-      said.hasMessage &&
+      said.saysSomething &&
       said.author === null &&
       said.payload.spotlightAuthored !== true &&
       said.payload.fromRepository !== true

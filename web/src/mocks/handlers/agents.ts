@@ -78,7 +78,10 @@ const revised = (agentId: string, base: number, body: string) => {
   const latest = revisions.at(-1) ?? NO_NOTEBOOK;
 
   if (latest.revision !== base) {
-    return problem(409, `The notebook has changed. The latest revision is ${latest.revision}. Read it again and add your change.`);
+    return problem(
+      409,
+      `The notebook has changed. The latest revision is ${latest.revision}. Read it again and add your change.`,
+    );
   }
 
   const next: NotebookResponseDto = {

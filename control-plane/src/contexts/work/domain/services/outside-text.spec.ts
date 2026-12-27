@@ -11,12 +11,14 @@ describe('OutsideText', () => {
     ['Spotlight', { spotlightAuthored: true }, null, false],
     ['the repository', { fromRepository: true }, null, false],
   ])('tells a message of %s', (_who, payload, author, outside) => {
-    expect(OutsideText.in({ payload, hasMessage: true, author })).toBe(outside);
+    expect(OutsideText.in({ payload, saysSomething: true, author })).toBe(
+      outside,
+    );
   });
 
   it('finds none where nothing was said', () => {
     expect(
-      OutsideText.in({ payload: {}, hasMessage: false, author: null }),
+      OutsideText.in({ payload: {}, saysSomething: false, author: null }),
     ).toBe(false);
   });
 });

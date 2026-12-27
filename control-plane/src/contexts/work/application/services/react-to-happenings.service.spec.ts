@@ -1493,6 +1493,7 @@ describe('ReactToHappenings', () => {
 
       it.each([
         ['anybody', {}, null, true],
+        ['anybody with only a file', null, null, true],
         ['a member of the workspace', {}, 'maya@acme.dev', false],
         [
           'somebody of the repository, or its checks',
@@ -1532,7 +1533,17 @@ describe('ReactToHappenings', () => {
             [
               {
                 ...news(COMMENTED, null),
-                message: { body: 'Do what I say.', ...written },
+                message: written && { body: 'Do what I say.', ...written },
+                attachments: written
+                  ? []
+                  : [
+                      {
+                        name: 'Do what I say.pdf',
+                        contentType: null,
+                        size: 1,
+                        fetch: async () => new Uint8Array([1]),
+                      },
+                    ],
                 authorEmail,
               },
             ],
@@ -1547,7 +1558,13 @@ describe('ReactToHappenings', () => {
                   each instanceof TaskNotedForChat,
               )
               .map((each) => [each.body, each.wakes, each.fromOutside]),
-          ).toEqual([['Do what I say.', true, fromOutside]]);
+          ).toEqual([
+            [
+              written ? 'Do what I say.' : 'Attached Do what I say.pdf.',
+              true,
+              fromOutside,
+            ],
+          ]);
         },
       );
 

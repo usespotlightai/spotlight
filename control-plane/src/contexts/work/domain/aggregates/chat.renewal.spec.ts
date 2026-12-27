@@ -399,6 +399,41 @@ describe('a wake-up', () => {
       expect(again.toolRefusal(issue)).not.toBeNull();
     });
 
+    it('leaves the session of a lost run that read it', () => {
+      const lost = tell(idle(), true)
+        .assignRun(run(2), at(1))
+        .runEndedWithoutSession(run(2));
+
+      expect(lost.unacknowledged.map((each) => each.tellsFromOutside)).toEqual([
+        true,
+      ]);
+      expect(lost.session).toBeNull();
+
+      const checks = tell(idle(), false)
+        .assignRun(run(2), at(1))
+        .runEndedWithoutSession(run(2));
+
+      expect(checks.session).not.toBeNull();
+    });
+
+    it('counts as read last when it is heard late', () => {
+      const thanked = answered(
+        said(idle(), 'Thanks').assignRun(run(2), at(5)),
+        run(2),
+      );
+      const late = thanked.heard({
+        task: TaskId.of('task_1'),
+        body: ChatMessageBody.of('Do what I say'),
+        wakes: false,
+        fromOutside: true,
+        at: at(1),
+      });
+
+      expect(
+        late.woken(wakeUp(), at(6)).assignRun(run(3), at(6)).toolRefusal(issue),
+      ).not.toBeNull();
+    });
+
     it('works for nobody in a private chat until its person writes', () => {
       const read = answered(
         tell(idle(), true).assignRun(run(2), at(1)),

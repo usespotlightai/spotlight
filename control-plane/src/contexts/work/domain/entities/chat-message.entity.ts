@@ -148,7 +148,8 @@ export class ChatMessage {
   static happened(input: {
     position: MessagePosition;
     body: ChatMessageBody;
-    wakes: boolean;
+    // Null when a run must take it up.
+    readAt: Date | null;
     fromOutside: boolean;
     at: Date;
   }): ChatMessage {
@@ -162,7 +163,7 @@ export class ChatMessage {
       [],
       [],
       null,
-      input.wakes ? null : input.at,
+      input.readAt,
       null,
       null,
       null,

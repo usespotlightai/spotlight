@@ -944,8 +944,10 @@ export class ReactToHappenings implements HappeningReactionsPort {
     task: Task,
     line: LineMap,
     attachments: readonly Attachment[],
-    { authorEmail, payload, anchor }: ReceivedHappening,
+    happened: ReceivedHappening,
   ): Promise<Task | null> {
+    const { authorEmail, payload } = happened;
+
     if (reaction.kind === 'nothing') {
       return null;
     }
@@ -962,7 +964,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       voice: Voice.fromHappening(payload.happening, author),
       fromOutside: OutsideText.in({
         payload,
-        hasMessage: anchor !== null,
+        saysSomething: anchorOf(happened, attachments) !== null,
         author,
       }),
       members: members ?? TeamMembers.of([]),

@@ -1137,7 +1137,11 @@ export class Chat extends EventRecorder {
     const noted = this.with({
       messages: [
         ...this.messages,
-        ChatMessage.happened({ ...input, position: this.nextPosition }),
+        ChatMessage.happened({
+          ...input,
+          position: this.nextPosition,
+          readAt: input.wakes ? null : this.nothingReadAfter(input.at),
+        }),
       ],
     });
     const told = input.wakes ? noted.notResolvedFrom(input.at) : noted;
@@ -1147,6 +1151,15 @@ export class Chat extends EventRecorder {
     );
 
     return told;
+  }
+
+  // An event can come late. What it tells still counts as read after all that was read before.
+  private nothingReadAfter(at: Date): Date {
+    return this.messages.reduce(
+      (latest, { acknowledgedAt }) =>
+        acknowledgedAt && acknowledgedAt > latest ? acknowledgedAt : latest,
+      at,
+    );
   }
 
   // The next run reads it. It starts none.
@@ -1484,7 +1497,13 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    const ended = this.releasedFrom(runId);
+    const released = this.releasedFrom(runId);
+    // A lost run can leave text from outside in its session, where a run that is not limited would read it.
+    const ended = this.messages.some(
+      (message) => message.tellsFromOutside && message.wasAcknowledgedBy(runId),
+    )
+      ? released.with({ session: null, claimedBy: null, sessionSize: null })
+      : released;
 
     ended.record(
       new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, false),
