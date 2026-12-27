@@ -91,6 +91,10 @@ import {
   type TaskRunAssignedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-run-assigned.integration-event';
 import {
+  TASK_RUN_RELEASED,
+  type TaskRunReleasedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-run-released.integration-event';
+import {
   TASK_TURN_AWAITED,
   type TaskTurnAwaitedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
@@ -124,7 +128,18 @@ import type { TaskNoted } from '@work/domain/events/task-noted.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskPassed } from '@work/domain/events/task-passed.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
+import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import type { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
+
+const taskRunReleased = (
+  event: TaskRunEnded | TaskRunDetached,
+): TaskRunReleasedIntegrationEvent => ({
+  kind: TASK_RUN_RELEASED,
+  taskId: event.taskId.value,
+  workspaceId: event.workspaceId.value,
+  runId: event.runId.value,
+});
 
 const inboxRequestOpened = (
   event: InboxRequestOpened | InboxRequestReopened,
@@ -207,6 +222,8 @@ export const WORK_EVENT_MAPPERS = [
       runId: event.runId.value,
     }),
   ),
+  mapping<TaskRunEnded>('task.run-ended', taskRunReleased),
+  mapping<TaskRunDetached>('task.run-detached', taskRunReleased),
   mapping<TaskTurnAwaited>(
     'task.turn-awaited',
     (event): TaskTurnAwaitedIntegrationEvent => ({

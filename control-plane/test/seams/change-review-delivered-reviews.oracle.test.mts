@@ -493,6 +493,7 @@ oracleProperty({
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: null,
+      working: false,
     });
     const log = () => undefined;
     const delivering = new DeliverReviews(

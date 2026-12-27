@@ -82,6 +82,7 @@ const applying = (
             reviewedPullRequest: null,
             reviewing: false,
             currentRunId: null,
+            working: false,
             ...over.task,
           },
   });

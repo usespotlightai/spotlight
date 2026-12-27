@@ -33,6 +33,7 @@ const reviewed = (task: TaskLookup): ReviewedTask => ({
   reviewedPullRequest: task.reviewedPullRequest,
   reviewing: task.reviewedPullRequest !== null,
   currentRunId: task.currentRunId,
+  working: task.working,
 });
 
 const checkedOut = ({ path, commit }: CheckoutCommit): CheckedOutCommit => ({
