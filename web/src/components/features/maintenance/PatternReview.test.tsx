@@ -244,6 +244,7 @@ const showing = (
   shown: Pattern,
   filingBlock: PatternDetail['filingBlock'] = null,
   fixLandedAgain: PatternDetail['fixLandedAgain'] = null,
+  mayChange = true,
 ) => {
   found.data =
     shown.source === 'corrections'
@@ -252,9 +253,16 @@ const showing = (
           pattern: shown,
           corrections: [correction],
           filingBlock,
+          mayChange,
           fixLandedAgain,
         }
-      : { source: 'usage', pattern: shown, filingBlock, fixLandedAgain };
+      : {
+          source: 'usage',
+          pattern: shown,
+          filingBlock,
+          mayChange,
+          fixLandedAgain,
+        };
   return render(
     <MemoryRouter>
       <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
@@ -316,6 +324,37 @@ describe('PatternReview', () => {
       teamId: 'team_1',
       patternId: 'pattern_loop',
     });
+  });
+
+  it('tells a person who is not on the team that they cannot dismiss or unlink it', () => {
+    showing(
+      usage({
+        linked: [
+          {
+            id: 'pattern_loop',
+            summary: 'Glossary runs repeat bash up to 4 times in a row',
+            state: 'surfaced',
+            reason: null,
+            lead: false,
+          },
+        ],
+      }),
+      'may-not-file',
+      null,
+      false,
+    );
+
+    for (const [name, what] of [
+      ['Dismiss', 'dismiss'],
+      ['Unlink', 'unlink'],
+    ] as const) {
+      expect(
+        screen.getByRole('button', {
+          name,
+          description: `Only members of the team and workspace admins can ${what} its patterns.`,
+        }),
+      ).toBeDisabled();
+    }
   });
 
   it('says where a link goes and why: one station search, when a cause is in the station config (R9)', () => {

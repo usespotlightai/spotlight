@@ -338,6 +338,12 @@ export class MemoryReviewResponseDto {
   })
   readonly failures: MemoryDraftFailureResponseDto[];
 
+  @ApiProperty({
+    description:
+      'The caller may accept and dismiss these memories: they are a member of the team or an admin of its workspace',
+  })
+  readonly mayDecide: boolean;
+
   constructor(review: MemoryReviewDto) {
     this.taskId = review.taskId;
     this.runId = review.runId;
@@ -347,5 +353,6 @@ export class MemoryReviewResponseDto {
     this.failures = review.failures.map(
       (each) => new MemoryDraftFailureResponseDto(each),
     );
+    this.mayDecide = review.mayDecide;
   }
 }

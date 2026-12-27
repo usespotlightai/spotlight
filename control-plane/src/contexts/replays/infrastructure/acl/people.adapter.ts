@@ -15,12 +15,12 @@ export class People implements PeoplePort {
     teamId: TeamId,
     principal: Principal,
   ): Promise<Membership | null> {
-    const spender = await this.access.spenderOnTeam(teamId, principal);
+    const actor = await this.access.actorOnTeam(teamId, principal);
 
     return (
-      spender && {
-        workspaceId: spender.workspaceId,
-        mayPlan: spender.maySpend,
+      actor && {
+        workspaceId: actor.workspaceId,
+        mayPlan: actor.mayPlan,
       }
     );
   }

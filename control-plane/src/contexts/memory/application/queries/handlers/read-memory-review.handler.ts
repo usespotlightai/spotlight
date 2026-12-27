@@ -29,7 +29,12 @@ export class ReadMemoryReviewHandler implements QueryHandlerPort<
       );
       const set = reviewing ? await this.sets.forTask(reviewing.task.id) : null;
 
-      return set ? await this.reviews.of(set, RunId.of(query.runId)) : null;
+      return reviewing && set
+        ? {
+            ...(await this.reviews.of(set, RunId.of(query.runId))),
+            mayDecide: await this.access.mayDecide(reviewing.access),
+          }
+        : null;
     } catch (error) {
       rethrowAsApplicationError(error);
     }

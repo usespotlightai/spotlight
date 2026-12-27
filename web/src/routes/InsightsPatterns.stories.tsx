@@ -16,6 +16,7 @@ import {
   USAGE_PATTERN_ID,
   WASTED_ORDER_PATTERN_ID,
   WATCHED_REMOVAL_PATTERN_ID,
+  patternViewer,
 } from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -74,6 +75,23 @@ export const CorrectionPattern: Story = opens(
   PATTERN_ID,
   'Agents read optional settings without a null check',
 );
+
+export const NotOnTheTeam: Story = {
+  name: 'Not on the team',
+  args: { pattern: PATTERN_ID },
+  beforeEach: () => {
+    patternViewer().mayChange = false;
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', {
+        name: 'Dismiss',
+        description:
+          'Only members of the team and workspace admins can dismiss its patterns.',
+      }),
+    ).toBeDisabled();
+  },
+};
 
 export const UsagePattern: Story = opens(
   'Pattern from usage',

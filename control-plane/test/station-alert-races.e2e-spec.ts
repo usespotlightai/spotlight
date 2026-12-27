@@ -75,6 +75,8 @@ describe('station alerts while the line changes (e2e)', () => {
 
   const ran = async () => {
     const runId = randomUUID();
+    // Read once: a run that started even 1 ms before it first started cannot be read.
+    const startedAt = ago(14);
 
     await insertRuns(db, {
       id: runId,
@@ -91,8 +93,8 @@ describe('station alerts while the line changes (e2e)', () => {
       },
       createdAt: ago(15),
       ranIn: RAN_IN,
-      startedAt: ago(14),
-      firstStartedAt: ago(14),
+      startedAt,
+      firstStartedAt: startedAt,
       queuedMs: MINUTE,
       runningMs: 4 * MINUTE,
       endedAt: ago(10),

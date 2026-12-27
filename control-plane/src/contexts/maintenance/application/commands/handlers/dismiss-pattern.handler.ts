@@ -26,7 +26,7 @@ export class DismissPatternHandler implements CommandHandlerPort<
 
   async execute(command: DismissPatternCommand): Promise<void> {
     try {
-      const { viewer, pattern } = await this.seen.seen(command);
+      const { viewer, pattern } = await this.seen.toChange(command, 'dismiss');
       const dismissed = pattern.dismissed(
         viewer.by,
         this.clock.now(),

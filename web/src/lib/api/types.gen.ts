@@ -6315,6 +6315,10 @@ export type PatternFromCorrectionsDetailResponseDto = {
    */
   filingBlock: 'may-not-file' | 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
   /**
+   * The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace
+   */
+  mayChange: boolean;
+  /**
    * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
    */
   fixLandedAgain: PatternFixLandedAgainResponseDto | null;
@@ -6607,6 +6611,10 @@ export type PatternFromUsageDetailResponseDto = {
    * What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'may-not-file' | 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace
+   */
+  mayChange: boolean;
   /**
    * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
    */
@@ -6923,6 +6931,10 @@ export type TaskCorrectionResponseDto = {
    * GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run
    */
   causeUnknown: boolean;
+  /**
+   * The caller may retract it, or undo that: they are a member of the team or an admin of its workspace
+   */
+  mayChange: boolean;
 };
 
 export type CheckLinesResponseDto = {
@@ -7165,6 +7177,10 @@ export type MemoryReviewResponseDto = {
    * Repositories Spotlight could not write the pull requests of this task’s memories to; it tries again each hour
    */
   failures: Array<MemoryDraftFailureResponseDto>;
+  /**
+   * The caller may accept and dismiss these memories: they are a member of the team or an admin of its workspace
+   */
+  mayDecide: boolean;
 };
 
 export type MemorySetSourceResponseDto = {
@@ -23480,6 +23496,10 @@ export type SweepLineUsageErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such team, line, task or pattern for this caller
    */
   404: unknown;
@@ -23706,6 +23726,10 @@ export type DismissPatternErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such team, line, task or pattern for this caller
    */
   404: unknown;
@@ -23740,6 +23764,10 @@ export type UnlinkPatternErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such team, line, task or pattern for this caller
    */
@@ -23830,6 +23858,10 @@ export type RestoreCorrectionErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such correction on this team
    */
   404: unknown;
@@ -23860,6 +23892,10 @@ export type RetractCorrectionErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such correction on this team
    */
@@ -24036,6 +24072,10 @@ export type AcceptMemoryErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such memory for this caller
    */
   404: unknown;
@@ -24068,6 +24108,10 @@ export type RejectMemoryErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such memory for this caller
    */
