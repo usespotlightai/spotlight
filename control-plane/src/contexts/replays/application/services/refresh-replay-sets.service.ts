@@ -2,7 +2,7 @@ import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type {
   AcceptedChanges,
-  ReferenceReading,
+  ReferenceFreshness,
 } from '@replays/application/services/accepted-changes.service';
 import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
@@ -157,9 +157,9 @@ export class RefreshReplaySets implements PendingJobsPort {
   refreshBefore(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[] = [],
-    reading: ReferenceReading = 'fresh',
+    freshness: ReferenceFreshness = 'now',
   ): Promise<boolean> {
-    return this.refresh(setId, null, patternTasks, reading);
+    return this.refresh(setId, null, patternTasks, freshness);
   }
 
   // The set as `refreshBefore` would leave it once this search gave way and its replays stopped, for whoever stops it to save; null while something else uses the set.
@@ -167,7 +167,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
     givingWay: SearchId,
-    reading: ReferenceReading = 'fresh',
+    freshness: ReferenceFreshness = 'now',
   ): Promise<ReplaySet | null> {
     const set = await this.sets.find(setId);
 
@@ -181,7 +181,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       ? null
       : this.refreshedAs(
           set,
-          await this.readFor(set, patternTasks, reading),
+          await this.readFor(set, patternTasks, freshness),
           patternTasks,
           users,
         );
@@ -247,9 +247,9 @@ export class RefreshReplaySets implements PendingJobsPort {
 
   /**
    * Each entry's pinned reference resolved again, with the question the judge
-   * asks of its replays now, or null where it no longer gives the judge a
-   * change. One pinned as the reference `referencesOf` just resolved is known
-   * to resolve with that question, so only the rest are read again.
+   * asks of its replays, or null where it no longer gives the judge a change.
+   * One pinned as a reference `referencesOf` gave takes its question, which is
+   * as fresh as the caller asked for; only the rest are read now.
    */
   private async pinnedOf(
     set: ReplaySet,
@@ -258,12 +258,12 @@ export class RefreshReplaySets implements PendingJobsPort {
     const pinned = new Map<string, AcceptedReference | null>();
 
     for (const entry of set.entries) {
-      const fresh = resolved.get(entry.runId.value);
+      const known = resolved.get(entry.runId.value);
 
       pinned.set(
         entry.runId.value,
-        fresh?.equals(entry.reference)
-          ? fresh
+        known?.equals(entry.reference)
+          ? known
           : await this.accepted.reasked(entry.reference),
       );
     }
@@ -276,14 +276,14 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[] = [],
-    reading: ReferenceReading = 'fresh',
+    freshness: ReferenceFreshness = 'now',
   ): Promise<boolean> {
-    for (let turn = 1; turn <= MOST_READINGS; turn += 1) {
+    for (let reading = 1; reading <= MOST_READINGS; reading += 1) {
       const attempt = await this.attemptRefresh(
         setId,
         due,
         patternTasks,
-        reading,
+        freshness,
       );
 
       if (attempt !== 'changed-meanwhile') {
@@ -298,7 +298,7 @@ export class RefreshReplaySets implements PendingJobsPort {
   private async readFor(
     seen: ReplaySet,
     patternTasks: readonly TaskId[],
-    reading: ReferenceReading = 'fresh',
+    freshness: ReferenceFreshness = 'now',
   ) {
     const seenRecent = await this.trialableRuns.recentAt(
       seen.workspaceId,
@@ -319,7 +319,7 @@ export class RefreshReplaySets implements PendingJobsPort {
         )
         .map((each) => each.runId),
     ];
-    const references = await this.accepted.referencesOf(runs, reading);
+    const references = await this.accepted.referencesOf(runs, freshness);
     const pinned = await this.pinnedOf(seen, references);
     const firstRuns = await this.firstRunsAmong(runs);
     const originals = {
@@ -401,7 +401,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[],
-    reading: ReferenceReading,
+    freshness: ReferenceFreshness,
   ): Promise<RefreshAttempt> {
     const seen = await this.sets.find(setId);
 
@@ -409,7 +409,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       return 'not-refreshed';
     }
 
-    const read = await this.readFor(seen, patternTasks, reading);
+    const read = await this.readFor(seen, patternTasks, freshness);
 
     try {
       return await this.transaction.inTransaction(async () => {

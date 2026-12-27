@@ -1,6 +1,7 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { JudgedRunsPort } from '@replays/application/ports/judged-runs.port';
 import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
+import { RecentQuestions } from '@replays/application/services/recent-questions';
 import {
   type AcceptedChange,
   acceptedChangeOf,
@@ -16,20 +17,14 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 // Resolving one run takes several database connections at once, of the few that everything shares.
 const RESOLVED_AT_ONCE = { inAll: 2, each: 2 };
 
-// Long enough for a sweep that asks one station for a search for each of its patterns.
-const REMEMBERED_FOR_MS = 10 * 60 * 1000;
-
-interface Remembered {
-  readonly question: ReferenceQuestion;
-  readonly until: number;
-}
-
-// Whether each accepted run is read now, or an answer of the last ten minutes will do.
-export type ReferenceReading = 'fresh' | 'recent';
+/**
+ * How fresh the answer for an accepted run must be: read `now`, read since a time, or a `recent` one of the last ten
+ * minutes. A recent one may only refuse: whatever starts a paid run goes by one read since it was asked for.
+ */
+export type ReferenceFreshness = 'now' | 'recent' | { readonly since: Date };
 
 export class AcceptedChanges {
-  // What the judge asks of replays compared with a reference, by its run and stacks. The accepted run has ended, so this changes only when a late entry reaches its journal or its work is deleted. Only a `recent` reading goes by it, and the judge never does.
-  readonly #questions = new Map<string, Remembered>();
+  readonly #questions = new RecentQuestions();
 
   constructor(
     private readonly runs: JudgedRunsPort,
@@ -41,18 +36,18 @@ export class AcceptedChanges {
   // Runs sent back on one task share the run people accepted, and resolving it reads its whole journal: each accepted run is resolved once.
   async referencesOf(
     runs: readonly RunId[],
-    reading: ReferenceReading = 'fresh',
+    freshness: ReferenceFreshness = 'now',
   ): Promise<ReadonlyMap<string, AcceptedReference>> {
     const accepted = await this.insights.acceptedChangesOf(runs);
     const resolved = new Map<string, AcceptedReference>();
 
-    this.forgetOld();
+    this.#questions.forgetOld(this.clock.now());
     await sideBySide(
       distinct([...accepted.values()]),
       () => 'accepted runs',
       RESOLVED_AT_ONCE,
       async (acceptedRun) => {
-        const reference = await this.referenceTo(acceptedRun, reading);
+        const reference = await this.referenceTo(acceptedRun, freshness);
 
         if (reference) {
           resolved.set(acceptedRun.value, reference);
@@ -71,39 +66,37 @@ export class AcceptedChanges {
 
   private async referenceTo(
     run: RunId,
-    reading: ReferenceReading,
+    freshness: ReferenceFreshness,
   ): Promise<AcceptedReference | null> {
     const reference = AcceptedReference.of({
       run,
       stacks: await this.pulled.referenceStacks(run),
     });
-    const key = JSON.stringify([run.value, ...reference.stacks]);
-    const question =
-      reading === 'recent' ? this.#questions.get(key)?.question : undefined;
+    const question = this.remembered(reference, freshness);
 
     if (question) {
       return AcceptedReference.of({ run, stacks: reference.stacks, question });
     }
 
+    const readAt = this.clock.now();
     const asked = await this.reasked(reference);
 
-    if (asked?.question) {
-      this.#questions.set(key, {
-        question: asked.question,
-        until: this.clock.now().getTime() + REMEMBERED_FOR_MS,
-      });
-    }
+    this.#questions.note(reference, asked?.question ?? null, readAt);
 
     return asked;
   }
 
-  private forgetOld(): void {
-    const now = this.clock.now().getTime();
-
-    for (const [key, { until }] of this.#questions) {
-      if (until <= now) {
-        this.#questions.delete(key);
-      }
+  private remembered(
+    reference: AcceptedReference,
+    freshness: ReferenceFreshness,
+  ): ReferenceQuestion | null {
+    switch (freshness) {
+      case 'now':
+        return null;
+      case 'recent':
+        return this.#questions.recent(reference, this.clock.now());
+      default:
+        return this.#questions.since(reference, freshness.since);
     }
   }
 

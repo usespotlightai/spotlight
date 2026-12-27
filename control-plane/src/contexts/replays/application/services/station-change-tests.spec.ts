@@ -296,6 +296,18 @@ const ranOnce = (task: string) => ({
   endedAt: NOW,
 });
 
+// The run people accepted for a task changes late: the judge asks where the task goes from now on.
+const handsOver = (judged: FakeJudgedRuns, run: string): void => {
+  judged.unchanged.add(run);
+  judged.handovers.set(run, {
+    note: 'Ready for review.',
+    to: { kind: 'onward' },
+  });
+};
+
+const questionPinned = () =>
+  [...memory.sets.values()][0]?.referenceOf(RunId.of('original_0'))?.question;
+
 const searches = (): Search[] => [...memory.searches.values()];
 
 const finished = (id: string, spent: number, currency = 'USD'): Search =>
@@ -1416,6 +1428,58 @@ describe('StationChangeTests', () => {
     expect(read).toEqual([]);
   });
 
+  describe('asked again after a refusal, once a run people accepted changed', () => {
+    const refusedBefore = async () => {
+      const judged = new FakeJudgedRuns();
+      const service = tests(judged);
+
+      policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+      await memory.searchRepository.add(
+        finished('search_spent', 5).picked({
+          outcome: 'declined',
+          reason: 'no-candidate',
+        }),
+      );
+      expect(await asked({}, service)).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(questionPinned()).toBe('change');
+      policy = policyOf({ monthlyCeiling: 1_000 });
+
+      return { judged, service };
+    };
+
+    it('starts on what the judge asks now, and reads each accepted run once for it', async () => {
+      const { judged, service } = await refusedBefore();
+      const read: string[] = [];
+      const evidenceOf = judged.of.bind(judged);
+
+      handsOver(judged, 'accepted_original_0');
+      judged.of = (run) => {
+        read.push(run.value);
+        return evidenceOf(run);
+      };
+      now = later(1_000);
+
+      expect(await asked({}, service)).toMatchObject({ outcome: 'started' });
+      expect(questionPinned()).toBe('handover');
+      expect(read).toHaveLength(new Set(read).size);
+      expect(read).toHaveLength(10);
+    });
+
+    it('does not start when the accepted runs no longer give the judge anything', async () => {
+      const { judged, service } = await refusedBefore();
+
+      for (const { reference } of [...memory.sets.values()][0].entries) {
+        judged.unchanged.add(reference.run.value);
+      }
+      now = later(1_000);
+
+      expect(await asked({}, service)).toMatchObject({ outcome: 'refused' });
+      expect(searches().map((each) => each.id.value)).toEqual(['search_spent']);
+    });
+  });
+
   it('refuses once one more search could pass the monthly ceiling, and after 3 requests a day', async () => {
     policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
     await memory.searchRepository.add(
@@ -2219,6 +2283,25 @@ describe('StationChangeTests', () => {
         expect(holdsNew()).toBe(true);
         expect(searches().map((each) => each.isActive)).toEqual([false, true]);
         expect(searches()[0]?.stopReason).toBe('superseded');
+      });
+
+      it('is replaced on what the judge asks now, though a refused ask went by what it asked before', async () => {
+        const judged = new FakeJudgedRuns();
+        const service = tests(judged);
+
+        policy = policyOf({ monthlyCeiling: 100 });
+        await running();
+        expect(await asked(FIX, service)).toMatchObject({
+          code: 'monthly-ceiling',
+        });
+
+        policy = policyOf({ monthlyCeiling: 1_000 });
+        handsOver(judged, 'accepted_original_0');
+        now = later(1_000);
+
+        expect(await asked(FIX, service)).toMatchObject({ outcome: 'started' });
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+        expect(questionPinned()).toBe('handover');
       });
 
       it('stays when the month has no room for both, and says what it holds of it', async () => {

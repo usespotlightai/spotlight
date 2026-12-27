@@ -1,4 +1,7 @@
-import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import {
+  AcceptedChanges,
+  type ReferenceFreshness,
+} from '@replays/application/services/accepted-changes.service';
 import {
   CLOCK,
   FakeInsights,
@@ -118,7 +121,7 @@ describe('AcceptedChanges', () => {
     expect(most).toBe(2);
   });
 
-  it('reads an accepted run once in ten minutes where a recent reading will do, while one that gives nothing yet is read each time', async () => {
+  it('reads an accepted run once in ten minutes where a recent answer will do, while one that gives nothing yet is read each time', async () => {
     const insights = new FakeInsights();
     const pulled = new FakePulledChanges();
     const judged = new FakeJudgedRuns();
@@ -165,7 +168,7 @@ describe('AcceptedChanges', () => {
     });
   });
 
-  it('reads an accepted run afresh unless told that a recent reading will do, so a late change of its journal reaches a calibration', async () => {
+  it('reads an accepted run afresh unless told that a recent answer will do, so a late change of its journal reaches a calibration', async () => {
     const insights = new FakeInsights();
     const judged = new FakeJudgedRuns();
 
@@ -179,8 +182,8 @@ describe('AcceptedChanges', () => {
       insights,
       CLOCK,
     );
-    const question = async (reading?: 'recent') =>
-      (await changes.referencesOf([RunId.of('triaged')], reading)).get(
+    const question = async (freshness?: 'recent') =>
+      (await changes.referencesOf([RunId.of('triaged')], freshness)).get(
         'triaged',
       )?.question;
 
@@ -189,6 +192,62 @@ describe('AcceptedChanges', () => {
     expect(await question('recent')).toBe('handover');
     expect(await question()).toBe('change');
     expect(await question('recent')).toBe('change');
+  });
+
+  it('forgets what it remembered of an accepted run once a reading finds nothing for the judge there', async () => {
+    const insights = new FakeInsights();
+    const judged = new FakeJudgedRuns();
+
+    insights.acceptedLater.set('edited', 'accepted_edited');
+
+    const changes = new AcceptedChanges(
+      judged,
+      new FakePulledChanges(),
+      insights,
+      CLOCK,
+    );
+    const pinned = async (freshness?: ReferenceFreshness) => [
+      ...(await changes.referencesOf([RunId.of('edited')], freshness)).keys(),
+    ];
+
+    expect(await pinned('recent')).toEqual(['edited']);
+    judged.unchanged.add('accepted_edited');
+    expect(await pinned('now')).toEqual([]);
+    expect(await pinned('recent')).toEqual([]);
+  });
+
+  it('takes an answer read since a time, and reads again what was read before it', async () => {
+    const insights = new FakeInsights();
+    const judged = new FakeJudgedRuns();
+    const read: string[] = [];
+    const evidenceOf = judged.of.bind(judged);
+    let now = new Date('2026-12-27T08:00:00.000Z');
+
+    judged.of = (run) => {
+      read.push(run.value);
+      return evidenceOf(run);
+    };
+    insights.acceptedLater.set('edited', 'accepted_edited');
+
+    const changes = new AcceptedChanges(
+      judged,
+      new FakePulledChanges(),
+      insights,
+      { now: () => now, sleep: async () => {} },
+    );
+    const since = async (time: Date) => {
+      read.length = 0;
+      await changes.referencesOf([RunId.of('edited')], { since: time });
+
+      return [...read];
+    };
+    const asked = new Date('2026-12-27T08:01:00.000Z');
+
+    await changes.referencesOf([RunId.of('edited')]);
+    now = asked;
+    expect(await since(asked)).toEqual(['accepted_edited']);
+    now = new Date('2026-12-27T08:01:01.000Z');
+    expect(await since(asked)).toEqual([]);
   });
 
   it('reads an accepted run again once its stacks changed', async () => {

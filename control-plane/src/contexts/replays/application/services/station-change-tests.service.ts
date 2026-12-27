@@ -16,6 +16,7 @@ import {
   type RefusalDetail,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
+import type { ReferenceFreshness } from '@replays/application/services/accepted-changes.service';
 import type { CancelSearch } from '@replays/application/services/cancel-search.service';
 import type {
   CheckSearchReadiness,
@@ -536,26 +537,43 @@ export class StationChangeTests {
       return checked;
     };
 
-    // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
-    const refresh = await this.refreshed(
-      set.id,
-      aim && !aim.provesOnCanary ? aim.tasks : [],
-      givingWay?.id ?? null,
-    );
-    let checked = await readyFor(refresh);
+    const openingAim = aim;
+    const decided = async (freshness: ReferenceFreshness) => {
+      aim = openingAim;
 
-    // A quiet station's pattern whose tasks the set could not take in or pay for is proposed for a canary, as before its seed could class it.
-    if (
-      'outcome' in checked &&
-      checked.outcome.outcome === 'refused' &&
-      SET_REFUSALS.has(checked.outcome.code) &&
-      aim?.quiet === true &&
-      !aim.provesOnCanary &&
-      !byPerson
-    ) {
-      aim = aim.forCanary();
-      checked = await readyFor(refresh);
+      // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
+      const refresh = await this.refreshed(
+        set.id,
+        aim && !aim.provesOnCanary ? aim.tasks : [],
+        givingWay?.id ?? null,
+        freshness,
+      );
+      let checked = await readyFor(refresh);
+
+      // A quiet station's pattern whose tasks the set could not take in or pay for is proposed for a canary, as before its seed could class it.
+      if (
+        'outcome' in checked &&
+        checked.outcome.outcome === 'refused' &&
+        SET_REFUSALS.has(checked.outcome.code) &&
+        aim?.quiet === true &&
+        !aim.provesOnCanary &&
+        !byPerson
+      ) {
+        aim = aim.forCanary();
+        checked = await readyFor(refresh);
+      }
+
+      return { refresh, checked };
+    };
+    // Most asks are refused, and a sweep asks once for each pattern, so what the last minutes found is enough to refuse one.
+    const first = await decided('recent');
+
+    if ('outcome' in first.checked) {
+      return first.checked.outcome;
     }
+
+    // A search that starts pays for its replays: it goes by what was read since it was asked for. A set in use by now stays as last pinned, as for any search.
+    const { refresh, checked } = await decided({ since: now });
 
     if ('outcome' in checked) {
       return checked.outcome;
@@ -1232,12 +1250,13 @@ export class StationChangeTests {
       : null;
   }
 
-  // A sweep asks a station once for each of its patterns, so a recent reading of the accepted runs will do. A set in use takes no pattern tasks in, which matters only when the tasks ran. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
+  // A set in use takes no pattern tasks in, which matters only when the tasks ran. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
   private async refreshed(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
     // A scheduled search that still holds the set, and lets go of it only as the new one starts.
     givingWay: SearchId | null,
+    freshness: ReferenceFreshness,
   ): Promise<SetRefresh> {
     const once = async (): Promise<SetRefresh | null> => {
       if (givingWay) {
@@ -1245,7 +1264,7 @@ export class StationChangeTests {
           setId,
           patternTasks,
           givingWay,
-          'recent',
+          freshness,
         );
 
         return set && { kind: 'once-stopped', set };
@@ -1254,7 +1273,7 @@ export class StationChangeTests {
       return (await this.refreshing.refreshBefore(
         setId,
         patternTasks,
-        'recent',
+        freshness,
       ))
         ? { kind: 'refreshed' }
         : null;
