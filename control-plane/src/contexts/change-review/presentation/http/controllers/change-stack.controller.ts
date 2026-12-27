@@ -1,17 +1,20 @@
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
 import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import type {
+  ChangeStackDto,
   LatestChangeStackDto,
   QuestionAnswerDto,
   ChangeStacksDto,
 } from '@change-review/application/dto/change-stack.dto';
 import { ListRunChangeStacksQuery } from '@change-review/application/queries/list-run-change-stacks.query';
 import { ListTaskChangeStacksQuery } from '@change-review/application/queries/list-task-change-stacks.query';
+import { ReadChangeStackQuery } from '@change-review/application/queries/read-change-stack.query';
 import { ReadQuestionAnswerQuery } from '@change-review/application/queries/read-question-answer.query';
 import { ReadTaskChangeStackQuery } from '@change-review/application/queries/read-task-change-stack.query';
 import { RUN_CHANGE_STACKS } from '@change-review/presentation/http/change-stack-routes';
 import {
   AnswerQuestionRequestDto,
+  ChangeStackResponseDto,
   LatestChangeStackResponseDto,
   NewestChangeStackResponseDto,
   QuestionAnswerResponseDto,
@@ -100,7 +103,7 @@ export class ChangeStackController {
       throw new NotFoundException(`Run ${runId} not found.`);
     }
 
-    await this.draftShown(found);
+    await this.draftShown(found.stacks);
 
     return ChangeStackHttpMapper.toResponse(found);
   }
@@ -127,14 +130,41 @@ export class ChangeStackController {
       throw new NotFoundException(`Task ${taskId} not found.`);
     }
 
-    await this.draftShown(found);
+    await this.draftShown(found.stacks);
 
     return ChangeStackHttpMapper.toResponse(found);
   }
 
-  private async draftShown(shown: ChangeStacksDto): Promise<void> {
+  @Get('change-stacks/:stackId')
+  @ApiOperation({
+    operationId: 'readChangeStack',
+    summary: 'A change stack, also after a newer one took its place',
+  })
+  @ApiParam({ name: 'stackId', type: String })
+  @ApiOkResponse({ type: ChangeStackResponseDto })
+  @ApiNotFoundResponse({ description: 'No such change stack for this caller' })
+  async changeStack(
+    @Param('teamId') teamId: string,
+    @Param('stackId') stackId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChangeStackResponseDto> {
+    const found = await this.queryBus.execute<
+      ReadChangeStackQuery,
+      ChangeStackDto | null
+    >(new ReadChangeStackQuery(teamId, stackId, user.id));
+
+    if (!found) {
+      throw new NotFoundException(`Change stack ${stackId} not found.`);
+    }
+
+    await this.draftShown([found]);
+
+    return ChangeStackHttpMapper.toStack(found);
+  }
+
+  private async draftShown(shown: readonly ChangeStackDto[]): Promise<void> {
     await this.commandBus.execute<DraftViewedChangeStacksCommand, void>(
-      new DraftViewedChangeStacksCommand(generatingOf(shown.stacks)),
+      new DraftViewedChangeStacksCommand(generatingOf(shown)),
     );
   }
 

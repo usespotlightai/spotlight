@@ -148,6 +148,7 @@ Spotlight has read the code and adds facts to each file and hunk. Treat them as 
 - "removes": the hunk removes something that another hunk stops using, so it belongs in the same cohort, in the same layer or a later one.
 - "tests": the hunk tests the code in another hunk, so it belongs in the same cohort and the same layer as that code, in the latest layer where it tests several.
 - "moves code from": the hunk is code moved from another hunk, so the two belong in the same layer. Say in the layer's summary that it moves code.
+- "replaces": the hunk creates a file where another hunk removes one, so the two belong in the same layer.
 - A file marked "migration" belongs in layer 1 of its cohort.
 - "uses, unchanged": code the hunk uses that this diff leaves as it was. It links the hunk to nothing, but says which part of the codebase the hunk works with.
 - Hunks nothing connects are separate pieces of work. Join them in one cohort only when they plainly serve one purpose the code does not show, and then say why in the cohort's joinedBecause; otherwise leave joinedBecause null. The end of ${DIFF_FILE} lists the groups of hunks the code connects. A cohort of kind "change" that holds hunks of more than one group is refused unless its joinedBecause says which one purpose they serve. Do not split one plain purpose into many small cohorts only because the code does not connect its hunks: keep them together and give the reason.

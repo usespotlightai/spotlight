@@ -369,7 +369,8 @@ export class StackCheckResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    description: 'Why it was skipped, where it was',
+    description:
+      'Why it was skipped, or what it ran without. Null where there is nothing to say',
   })
   readonly reason: string | null;
 

@@ -1243,15 +1243,47 @@ export type ClaimedRunResponseDto = {
   };
 };
 
+export type ClaimedHunkResponseDto = {
+  id: string;
+  /**
+   * The line of the base file it starts on
+   */
+  oldStart: number;
+  /**
+   * How many lines of the base file it covers
+   */
+  oldLines: number;
+  /**
+   * How many lines it leaves there
+   */
+  newLines: number;
+  /**
+   * Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all
+   */
+  lines: string;
+};
+
+export type ClaimedFileResponseDto = {
+  /**
+   * The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode
+   */
+  header: string;
+  hunks: Array<ClaimedHunkResponseDto>;
+};
+
 export type ClaimedCheckStepResponseDto = {
   /**
    * The whole change, or the layer this step covers
    */
   id: string;
   /**
-   * What to apply on the base before running
+   * Whether it starts from the base again. A step that does not keeps the hunks of the step before it
    */
-  patch: string;
+  startsOver: boolean;
+  /**
+   * The hunks to add before running
+   */
+  hunks: Array<string>;
   /**
    * Whether a failure here leaves the later steps unrun
    */
@@ -1260,6 +1292,14 @@ export type ClaimedCheckStepResponseDto = {
    * Whether the checkout must be made ready again once this step applies, because it installs something the step before it did not
    */
   runsSetup: boolean;
+};
+
+export type ClaimedChangeResponseDto = {
+  /**
+   * Every file of the change, in the order to apply them
+   */
+  files: Array<ClaimedFileResponseDto>;
+  steps: Array<ClaimedCheckStepResponseDto>;
 };
 
 export type ClaimedCheckResponseDto = {
@@ -1287,7 +1327,7 @@ export type ClaimedCheckResponseDto = {
     [key: string]: unknown;
   } | null;
   command: string;
-  steps: Array<ClaimedCheckStepResponseDto>;
+  change: ClaimedChangeResponseDto;
 };
 
 export type ClaimedPushDiffResponseDto = {
@@ -12718,7 +12758,7 @@ export type StackCheckResponseDto = {
   command: string;
   status: 'waiting' | 'checked' | 'skipped';
   /**
-   * Why it was skipped, where it was
+   * Why it was skipped, or what it ran without. Null where there is nothing to say
    */
   reason: string | null;
   whole: CheckedStepResponseDto | null;
@@ -12839,6 +12879,7 @@ export type PublicChangeStackResponseDto = {
   id: string;
   repository: string;
   state: 'generating' | 'ready' | 'failed';
+  failure: string | null;
   files: Array<DiffFileResponseDto>;
   cohorts: Array<PublicStackCohortResponseDto>;
   /**
@@ -12954,9 +12995,13 @@ export type MergedDecisionListResponseDto = {
 
 export type GenerateChangeStackRequestDto = {
   /**
-   * The changes, as the output of git diff
+   * The attempt of the run that made the changes
    */
-  diff: string;
+  attempt: number;
+  /**
+   * The changes, as the output of git diff. Null when they are too large to hand over.
+   */
+  diff: string | null;
   /**
    * Which checkout the changes are from
    */
@@ -12969,6 +13014,10 @@ export type GenerateChangeStackRequestDto = {
   base: {
     [key: string]: unknown;
   } | null;
+  /**
+   * The stand-ins that took the place of secret values in the diff. Left out when there are none.
+   */
+  redacted?: Array<string>;
 };
 
 export type SkippedCheckRequestDto = {
@@ -27641,6 +27690,33 @@ export type ListTaskChangeStacksResponses = {
 
 export type ListTaskChangeStacksResponse = ListTaskChangeStacksResponses[keyof ListTaskChangeStacksResponses];
 
+export type ReadChangeStackData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}';
+};
+
+export type ReadChangeStackErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+};
+
+export type ReadChangeStackResponses = {
+  200: ChangeStackResponseDto;
+};
+
+export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;
   path: {
@@ -27870,7 +27946,7 @@ export type GenerateChangeStackErrors = {
    */
   401: unknown;
   /**
-   * Not a run this runner claimed
+   * Not a run this runner claimed, or not an attempt of it
    */
   404: unknown;
   /**

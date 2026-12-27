@@ -1,4 +1,7 @@
-import type { HunkLink } from '@change-review/domain/services/diff-facts';
+import {
+  bindsTogether,
+  type HunkLink,
+} from '@change-review/domain/services/diff-facts';
 import { LAYER_LINES } from '@change-review/domain/value-objects/stack-cohort.vo';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 
@@ -81,7 +84,6 @@ const sourceSide = (
   }
 };
 
-const BOUND = new Set<string>(['uses', 'removes', 'moves', 'tests']);
 const boundsOf = (
   links: readonly HunkLink[],
   indexOf: ReadonlyMap<string, number>,
@@ -90,16 +92,11 @@ const boundsOf = (
     const user = indexOf.get(link.from);
     const used = indexOf.get(link.to);
 
-    if (
-      !BOUND.has(link.kind) ||
-      user === undefined ||
-      used === undefined ||
-      user === used
-    ) {
+    if (user === undefined || used === undefined || user === used) {
       return [];
     }
 
-    return link.kind === 'moves'
+    return bindsTogether(link)
       ? [
           [used, user],
           [user, used],

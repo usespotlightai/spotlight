@@ -31,6 +31,32 @@ const wire = (run: Run) =>
     ),
   );
 
+const CHANGE = {
+  files: [
+    {
+      header: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n',
+      hunks: [
+        {
+          id: 'h1',
+          oldStart: 3,
+          oldLines: 1,
+          newLines: 2,
+          lines: '-a\n+b\n+c',
+        },
+      ],
+    },
+  ],
+  steps: [
+    {
+      id: 'whole',
+      startsOver: true,
+      hunks: ['h1'],
+      stopsOnFailure: true,
+      runsSetup: false,
+    },
+  ],
+};
+
 describe('the run a runner claims', () => {
   it('carries the requester’s extensions beside the spec and the working copy key as its resume key, as runners read them', () => {
     const replay = {
@@ -171,14 +197,7 @@ describe('the check work a runner claims', () => {
         base: COMMIT,
         setup: null,
         command: 'npm test',
-        steps: [
-          {
-            id: 'whole',
-            patch: 'diff',
-            stopsOnFailure: true,
-            runsSetup: false,
-          },
-        ],
+        change: CHANGE,
       }),
     ).toEqual({
       kind: 'check',
@@ -190,14 +209,7 @@ describe('the check work a runner claims', () => {
         base: COMMIT,
         setup: null,
         command: 'npm test',
-        steps: [
-          {
-            id: 'whole',
-            patch: 'diff',
-            stopsOnFailure: true,
-            runsSetup: false,
-          },
-        ],
+        change: CHANGE,
       },
       diff: null,
     });

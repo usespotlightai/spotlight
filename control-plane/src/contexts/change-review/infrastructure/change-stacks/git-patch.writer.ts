@@ -1,11 +1,12 @@
-import type { PatchWriterPort } from '@change-review/application/ports/patch-writer.port';
+import type {
+  PatchFile,
+  PatchWriterPort,
+} from '@change-review/application/ports/patch-writer.port';
 import {
   type Diff,
   type DiffFile,
-  type DiffHunk,
-  HUNK_HEADER,
-  PLAIN_FILE_MODE,
   hasContent,
+  PLAIN_FILE_MODE,
 } from '@change-review/domain/value-objects/diff.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -68,45 +69,26 @@ const headerOf = (file: DiffFile, withHunks: boolean): string[] => {
   return lines;
 };
 
-// Git looks for a hunk first where its header puts it in the new file, so a hunk whose earlier ones are left out
-// would land on a later line that reads the same.
-const placed = (hunks: readonly DiffHunk[]): string[] => {
-  let grown = 0;
-
-  return hunks.map((hunk) => {
-    const oldBefore = hunk.oldLines > 0 ? hunk.oldStart - 1 : hunk.oldStart;
-    const newStart = oldBefore + grown + (hunk.newLines > 0 ? 1 : 0);
-    grown += hunk.newLines - hunk.oldLines;
-
-    return newStart === hunk.newStart
-      ? hunk.patch
-      : hunk.patch.replace(
-          HUNK_HEADER,
-          `@@ -${hunk.oldStart},${hunk.oldLines} +${newStart},${hunk.newLines} @@`,
-        );
-  });
-};
-
 export class GitPatchWriter implements PatchWriterPort {
-  patchOf(diff: Diff, hunks: ReadonlySet<string>): string {
-    return diff.files
-      .filter(hasContent)
-      .flatMap((file) => {
-        const chosen = file.hunks.filter((hunk) => hunks.has(hunk.id));
+  filesOf(diff: Diff): PatchFile[] {
+    return diff.files.filter(hasContent).map((file) => {
+      const withHunks = file.hunks.some((hunk) => hunk.patch !== '');
 
-        if (chosen.length === 0) {
-          return [];
-        }
-
-        if (nonEmpty(file.binaryPatch)) {
-          return [[...headerOf(file, false), file.binaryPatch].join('\n')];
-        }
-
-        const patches = placed(chosen.filter((hunk) => hunk.patch !== ''));
-
-        return [[...headerOf(file, patches.length > 0), ...patches].join('\n')];
-      })
-      .map((each) => `${each}\n`)
-      .join('');
+      return {
+        header: [
+          ...headerOf(file, withHunks),
+          ...(nonEmpty(file.binaryPatch) ? [file.binaryPatch] : []),
+        ]
+          .map((line) => `${line}\n`)
+          .join(''),
+        hunks: file.hunks.map((hunk) => ({
+          id: hunk.id,
+          oldStart: hunk.oldStart,
+          oldLines: hunk.oldLines,
+          newLines: hunk.newLines,
+          lines: hunk.patch.slice(hunk.patch.indexOf('\n') + 1),
+        })),
+      };
+    });
   }
 }

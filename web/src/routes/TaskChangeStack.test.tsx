@@ -1,15 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChangeStacks } from '@/lib/change-stack';
 import { TaskChangeStack } from '@/routes/TaskChangeStack';
 import { INVITATIONS } from '@/test/fixtures/change-stack';
+import {
+  CHECKOUT,
+  CHECKOUT_GENERATING,
+  CHECKOUT_REDRAFTED,
+  CHECKOUT_REPLACED,
+} from '@/test/fixtures/change-stack-cases';
 
 const stacks = vi.fn<(...args: unknown[]) => unknown>();
 const stacksFailing = vi.fn<() => boolean>();
+const stacksCached = vi.fn<() => boolean>();
 
 vi.mock('@/hooks/api/useTaskChangeStacks', () => ({
   useTaskChangeStacks: () => ({
@@ -17,7 +24,8 @@ vi.mock('@/hooks/api/useTaskChangeStacks', () => ({
     isPending: stacks() === undefined,
     errorUpdateCount: stacksFailing() ? 1 : 0,
     error: stacksFailing() ? { statusCode: 404 } : undefined,
-    isFetching: false,
+    isFetching: stacksCached(),
+    isFetchedAfterMount: !stacksCached(),
     refetch: vi.fn(),
   }),
 }));
@@ -64,9 +72,16 @@ vi.mock('@/components/shared/PatchCodeDiff', () => ({
 
 const client = new QueryClient();
 
-const page = () => (
+function Address() {
+  return <output>{useLocation().search}</output>;
+}
+
+const page = (search = '') => (
   <QueryClientProvider client={client}>
-    <MemoryRouter initialEntries={['/w/acme/team/team_1/tasks/task_1/changes']}>
+    <MemoryRouter
+      initialEntries={[`/w/acme/team/team_1/tasks/task_1/changes${search}`]}
+    >
+      <Address />
       <Routes>
         <Route
           path="/w/:slug/team/:teamId/tasks/:taskId/changes"
@@ -85,6 +100,7 @@ const serving = (value: ChangeStacks | undefined) =>
 beforeEach(() => {
   stacks.mockReset();
   stacksFailing.mockReturnValue(false);
+  stacksCached.mockReturnValue(false);
 });
 
 describe('TaskChangeStack', () => {
@@ -163,5 +179,158 @@ describe('TaskChangeStack', () => {
         'A newer change is here. This review covers the one you opened it on.',
       ),
     ).toBeInTheDocument();
+  });
+});
+
+const reading = (name: string) =>
+  screen.getByRole('heading', { level: 2, name });
+
+const address = () =>
+  new URLSearchParams(
+    screen.getAllByRole('status').find((each) => each.tagName === 'OUTPUT')
+      ?.textContent ?? '',
+  );
+
+describe('while a person reads the fourth layer', () => {
+  const AT_REFUND = '?layer=c1.l4';
+
+  const replacedBy = (...next: ChangeStacks[]) => {
+    serving({ stacks: [CHECKOUT] });
+    const shown = render(page(AT_REFUND));
+
+    return {
+      arrive: () => {
+        const following = next.shift();
+        serving(following);
+        shown.rerender(page(AT_REFUND));
+      },
+    };
+  };
+
+  it('keeps the layer while the change stack of a newer change is generated', () => {
+    const { arrive } = replacedBy({ stacks: [CHECKOUT_GENERATING] });
+    arrive();
+
+    expect(reading('Refund a payment')).toBeInTheDocument();
+    expect(
+      screen.getByText('A newer change is here.').parentElement,
+    ).toHaveTextContent(
+      'A newer change is here. Its change stack is being generated.',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Show it' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('opens the same layer of the newer stack, which has another id there', async () => {
+    const { arrive } = replacedBy(
+      { stacks: [CHECKOUT_GENERATING] },
+      { stacks: [CHECKOUT_REPLACED] },
+    );
+    arrive();
+    arrive();
+
+    expect(
+      screen.queryByRole('article', { name: 'src/checkout/refund.ts' }),
+    ).toBeInTheDocument();
+    expect(address().get('layer')).toBe('c1.l4');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show it' }));
+
+    expect(reading('Refund a payment')).toBeInTheDocument();
+    expect(address().get('layer')).toBe('c1.l5');
+    expect(screen.queryByText('A newer change is here.')).toBeNull();
+  });
+
+  it('keeps an answer and a file comment that are not sent yet', async () => {
+    const { arrive } = replacedBy({ stacks: [CHECKOUT_REPLACED] });
+    const answer = () =>
+      screen.getByRole('textbox', { name: 'Answer “Who can start a refund?”' });
+    const comment = () =>
+      screen.getByRole('textbox', { name: 'Reply to the summary' });
+
+    await userEvent.type(answer(), 'Only the owner');
+    await userEvent.click(screen.getByRole('button', { name: 'Reply…' }));
+    await userEvent.type(comment(), 'Name the limit');
+    arrive();
+
+    expect(answer()).toHaveValue('Only the owner');
+    expect(comment()).toHaveValue('Name the limit');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show it' }));
+
+    expect(answer()).toHaveValue('Only the owner');
+    expect(comment()).toHaveValue('Name the limit');
+  });
+
+  it('follows the layer when the same stack is redrafted', async () => {
+    const { arrive } = replacedBy({ stacks: [CHECKOUT_REDRAFTED] });
+    const answer = () =>
+      screen.getByRole('textbox', { name: 'Answer “Who can start a refund?”' });
+
+    await userEvent.type(answer(), 'Only the owner');
+    arrive();
+
+    expect(reading('Refund a payment')).toBeInTheDocument();
+    expect(answer()).toHaveValue('Only the owner');
+    expect(address().get('layer')).toBe('c1.l3');
+    expect(screen.queryByText('A newer change is here.')).toBeNull();
+  });
+});
+
+describe('the place on the page', () => {
+  it('keeps a comment that is not sent while the person looks at another layer', async () => {
+    serving({ stacks: [CHECKOUT] });
+    render(page('?layer=c1.l4'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reply…' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Reply to the summary' }),
+      'Name the limit',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Report the day' }),
+    );
+    expect(reading('Report the day')).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Refund a payment' }),
+    );
+
+    expect(
+      screen.getByRole('textbox', { name: 'Reply to the summary' }),
+    ).toHaveValue('Name the limit');
+  });
+
+  it('opens on the first layer when the address names a layer that is gone', () => {
+    serving({ stacks: [CHECKOUT] });
+    render(page('?layer=c9.l9'));
+
+    expect(reading('Count the cart')).toBeInTheDocument();
+  });
+
+  it('shows the newest stack at once when the page opened on what an earlier visit left', () => {
+    stacksCached.mockReturnValue(true);
+    serving({ stacks: [CHECKOUT] });
+    const { rerender } = render(page());
+
+    stacksCached.mockReturnValue(false);
+    serving({ stacks: [CHECKOUT_REPLACED] });
+    rerender(page());
+
+    expect(screen.queryByText('A newer change is here.')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /^1Read the address/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('stays in the repository on screen when a change to it moves it in the list', () => {
+    const worker = { ...INVITATIONS, repository: 'worker' };
+    serving({ stacks: [CHECKOUT, worker] });
+    const { rerender } = render(page());
+
+    serving({ stacks: [worker, CHECKOUT_GENERATING] });
+    rerender(page());
+
+    expect(reading('Count the cart')).toBeInTheDocument();
   });
 });

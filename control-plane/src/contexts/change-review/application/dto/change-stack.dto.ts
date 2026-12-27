@@ -1,5 +1,6 @@
 import { CHANGE_STACK_STATES } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { ANSWER_GRADINGS } from '@change-review/domain/lifecycles/question-answer.lifecycle';
+import type { UncheckedFiles } from '@change-review/domain/services/unchecked-files';
 import type { SkipCode } from '@change-review/domain/value-objects/stack-check.vo';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
@@ -129,6 +130,7 @@ export interface StackCheckDto {
   readonly status: (typeof STACK_CHECK_STATUS_NAMES)[number];
   readonly skip: StackSkipDto | null;
   readonly wholeFailed: boolean;
+  readonly unchecked: UncheckedFiles;
   readonly whole: CheckedStepDto | null;
   readonly layers: readonly CheckedStepDto[];
 }
@@ -175,6 +177,7 @@ export interface PublicChangeStackDto {
   readonly id: string;
   readonly repository: string;
   readonly state: (typeof CHANGE_STACK_STATE_NAMES)[number];
+  readonly failure: StackFailure | null;
   readonly files: readonly DiffFileDto[];
   readonly cohorts: readonly PublicStackCohortDto[];
   readonly removed: readonly RemovedLayerDto[];
