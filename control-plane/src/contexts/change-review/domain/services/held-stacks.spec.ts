@@ -10,6 +10,10 @@ import {
   draftedStack,
   heldStack,
 } from '@change-review/testing/held-stacks.fake-spec';
+import {
+  JOB_LEASE_MS,
+  MAX_WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOON = new Date(Date.UTC(2026, 11, 3, 12));
@@ -76,6 +80,48 @@ describe('held stacks', () => {
     expect(awaitsTwin(asks, [asks, other, heldStack('held')], NOON)).toBe(
       false,
     );
+  });
+
+  it('lets a session draft another one for up to a day once its own draft failed', () => {
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+    const retriedAt = (now: Date) =>
+      heldStack('retried')
+        .want()
+        .leaseJob(NOON)
+        .scheduleRetry(NOON)
+        .leaseJob(now);
+    const waitsAt = (now: Date): boolean => {
+      const retried = retriedAt(now);
+
+      return awaitsTwin(retried, [retried, drafted], now);
+    };
+
+    expect(waitsAt(later(TWIN_DRAFT_MS))).toBe(true);
+    expect(waitsAt(later(MAX_WAIT_MS - 1))).toBe(true);
+    expect(waitsAt(later(MAX_WAIT_MS))).toBe(false);
+  });
+
+  it('does not wait for a session whose server was lost before it said when it asked', () => {
+    const lost = heldStack('lost')
+      .want()
+      .leaseJob(NOON)
+      .leaseJob(later(JOB_LEASE_MS));
+    const retried = heldStack('retried')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON)
+      .leaseJob(later(JOB_LEASE_MS));
+
+    expect(awaitsTwin(retried, [retried, lost], later(JOB_LEASE_MS))).toBe(
+      false,
+    );
+    expect(
+      awaitsTwin(
+        retried,
+        [retried, lost.waitJob(later(JOB_LEASE_MS))],
+        later(JOB_LEASE_MS),
+      ),
+    ).toBe(true);
   });
 
   it('waits for no draft when it can take layers at once', () => {

@@ -2,9 +2,10 @@
 //
 //   one is opened while another is drafted    // → it waits, and takes the layers
 //   the session it waits for fails    // → it is drafted itself, before the other tries again
-//   the session it waits for goes on for more than half an hour    // → it is drafted itself
+//   the session it waits for goes on for more than half an hour    // → it is drafted itself, if it never was
+//   its own draft failed while that session goes on    // → it waits for that session, for up to a day
 //   two are opened at the same moment    // → one of them is drafted
-//   a layer fails, and the drafted one is mended    // → the others wait for the mended layers, half an hour at most
+//   a layer fails, and the drafted one is mended    // → the others wait for the mended layers, just as long
 import { setImmediate } from 'node:timers/promises';
 
 import type { ChangeStackGeneratorPort } from '@change-review/application/ports/change-stack-generator.port';
@@ -53,15 +54,12 @@ interface Session {
 const YOUNG = 30;
 
 // All stacks show the same change, so what a session gives does not depend on the stack it was asked for.
-const SESSIONS = {
-  'layers in 10': { gives: 'layers', minutes: 10 },
-  'layers in 40': { gives: 'layers', minutes: 40 },
-  'nothing in 10': { gives: 'nothing', minutes: 10 },
-  'nothing in 25': { gives: 'nothing', minutes: 25 },
-  'nothing in 40': { gives: 'nothing', minutes: 40 },
-} as const satisfies Readonly<Record<string, Session>>;
+type Outcome = `${Session['gives']} in ${number}`;
 
-type Outcome = keyof typeof SESSIONS;
+const sessionOf = (outcome: Outcome): Session => ({
+  gives: outcome.startsWith('layers') ? 'layers' : 'nothing',
+  minutes: Number(outcome.split(' in ')[1]),
+});
 
 const OUTCOMES = [
   'layers in 10',
@@ -78,6 +76,8 @@ interface History {
   readonly sessions: readonly Outcome[];
   // What becomes of the first stack that a session drafts, when one of its layers fails.
   readonly mending: Outcome | null;
+  // How long after that first draft someone opens a stack that follows it, made before the layer fails.
+  readonly follower?: number;
 }
 
 // The others are opened with the first, or up to long after it, and do not look at the same moments.
@@ -118,6 +118,57 @@ const FAILS_JUST_BEFORE: History = {
   mending: null,
 };
 
+// One draft fails while a longer one still goes on, and the next ones fail fast: the stack that failed must not use up
+// its tries before the layers of the other are there.
+const FAILS_WHILE_ANOTHER_DRAFTS: readonly History[] = [
+  {
+    opened: [0, 0],
+    sessions: ['nothing in 40', 'layers in 40', 'nothing in 5'],
+    mending: null,
+  },
+  {
+    opened: [0, 0],
+    sessions: ['nothing in 60', 'layers in 60', 'nothing in 10'],
+    mending: null,
+  },
+  {
+    opened: [0, 0, 0],
+    sessions: [
+      'nothing in 70',
+      'nothing in 70',
+      'layers in 70',
+      'nothing in 5',
+    ],
+    mending: null,
+  },
+];
+
+// The first draft comes later than before, and so does its mending, so another stack finds no layers when it looks.
+const MENDED_LATER: History = {
+  opened: [0, 56.5, 0],
+  sessions: ['nothing in 29', 'layers in 10', 'nothing in 5', 'nothing in 29'],
+  mending: 'nothing in 5',
+};
+
+// Someone opens a stack that follows the drafted one while that is mended, and while a third may still be drafted.
+const FOLLOWERS = [
+  [0, 0],
+  [0, 5.75],
+  [0, 5.75, 15.75],
+].flatMap((opened) =>
+  (['layers in 10', 'layers in 40'] as const).flatMap((drafted) =>
+    (['layers in 40', 'nothing in 10', 'nothing in 40'] as const).flatMap(
+      (mending) =>
+        [0, 5.25, 35.25].map((follower): History => ({
+          opened,
+          sessions: ['nothing in 40', drafted],
+          mending,
+          follower,
+        })),
+    ),
+  ),
+);
+
 // The same numbers in every run.
 const drawing = (seed: number) => {
   let last = seed;
@@ -136,26 +187,46 @@ const drawnFrom = (items: readonly Outcome[]): Outcome =>
 
 // Up to twelve sessions, most of which give nothing, so that stacks come to their last tries. In half of the histories no
 // session is long.
-const drawn = Array.from({ length: 400 }, (_, at): History => {
-  const outcomes = OUTCOMES.filter(
-    (each) => at % 4 < 2 || SESSIONS[each].minutes <= YOUNG,
-  );
-  const failures = outcomes.filter(
-    (each) => SESSIONS[each].gives === 'nothing',
-  );
-  const others = Array.from({ length: at % 2 === 0 ? 1 : 2 }, () =>
-    draw(5) === 0 ? 0 : draw(361) / 4,
-  );
-  const first = draw(others.length + 1);
+const drawnOf =
+  (all: readonly Outcome[]) =>
+  (_: unknown, at: number): History => {
+    const outcomes = all.filter(
+      (each) => at % 4 < 2 || sessionOf(each).minutes <= YOUNG,
+    );
+    const failures = outcomes.filter(
+      (each) => sessionOf(each).gives === 'nothing',
+    );
+    const others = Array.from({ length: at % 2 === 0 ? 1 : 2 }, () =>
+      draw(5) === 0 ? 0 : draw(361) / 4,
+    );
+    const first = draw(others.length + 1);
 
-  return {
-    opened: [...others.slice(0, first), 0, ...others.slice(first)],
-    sessions: Array.from({ length: 12 }, () =>
-      drawnFrom(draw(4) === 0 ? outcomes : failures),
-    ),
-    mending: draw(4) === 0 ? drawnFrom(outcomes) : null,
+    return {
+      opened: [...others.slice(0, first), 0, ...others.slice(first)],
+      sessions: Array.from({ length: 12 }, () =>
+        drawnFrom(draw(4) === 0 ? outcomes : failures),
+      ),
+      mending: draw(4) === 0 ? drawnFrom(outcomes) : null,
+    };
   };
-});
+
+const drawn = [
+  ...Array.from({ length: 400 }, drawnOf(OUTCOMES)),
+  // From a session that fails at once to one that goes on for much longer than another stack waits.
+  ...Array.from(
+    { length: 400 },
+    drawnOf([
+      'layers in 10',
+      'layers in 29',
+      'layers in 70',
+      'nothing in 5',
+      'nothing in 5',
+      'nothing in 29',
+      'nothing in 70',
+      'nothing in 100',
+    ]),
+  ),
+];
 
 const histories: readonly History[] = [
   ...[...PAIRS, ...TRIPLES].flatMap((opened) =>
@@ -169,16 +240,21 @@ const histories: readonly History[] = [
     ),
   ),
   FAILS_JUST_BEFORE,
+  ...FAILS_WHILE_ANOTHER_DRAFTS,
+  MENDED_LATER,
+  ...FOLLOWERS,
   ...drawn,
 ];
 
 const MINUTE = 60_000;
 
 // It looks once a minute.
-const LONGEST_WAIT = YOUNG + 1;
+const LOOK = 1;
+
+const A_DAY = 24 * 60;
 
 // Long after the last try of the last stack.
-const THE_END = 600;
+const THE_END = 7 * A_DAY;
 
 // How long a stack pauses after each failed draft: half a minute, a minute and two.
 const PAUSES = [0.5, 1, 2] as const;
@@ -216,6 +292,8 @@ interface Ran {
   readonly ends: readonly string[];
   // The drafts that were asked for later than the sessions of the other stacks explain.
   readonly late: readonly string[];
+  // The stacks that follow one of the same change and still had no layers after they were opened.
+  readonly leftWaiting: readonly string[];
   // Whether a session went on for longer than another stack waits for it.
   readonly ranLong: boolean;
   // How many sessions were asked for to draft each stack.
@@ -247,7 +325,7 @@ const oneAtATime = (): ChangeStackLocksPort => {
 };
 
 const run = async (
-  { opened, sessions, mending }: History,
+  { opened: openedFirst, sessions, mending, follower }: History,
   Generating: typeof GenerateChangeStack,
 ): Promise<Ran> => {
   const begun = Date.UTC(2026, 11, 16, 10);
@@ -256,6 +334,7 @@ const run = async (
     now: () => new Date(begun + minute * MINUTE),
     sleep: async () => undefined,
   };
+  const opened = [...openedFirst];
   const stacks = stacksInMemory();
   // What it reads is old when others save meanwhile.
   const repository: typeof stacks.repository = {
@@ -269,11 +348,15 @@ const run = async (
   };
   const asked: Asked[] = [];
   const needless: string[] = [];
+  const leftWaiting = new Set<string>();
   let mended: number | null = null;
 
-  const isOnItsWay = (by: number) =>
+  // A stack whose draft failed waits for as long as a session goes on, so that it does not use up its tries meanwhile.
+  const waitOf = (attempt: number) => (attempt > 1 ? A_DAY : YOUNG);
+  const isOnItsWay = (by: number, attempt: number) =>
     asked.some(
-      (each) => each.by !== by && !each.settled && minute - each.at < YOUNG,
+      (each) =>
+        each.by !== by && !each.settled && minute - each.at < waitOf(attempt),
     ) ||
     stacks
       .all()
@@ -286,7 +369,7 @@ const run = async (
       ? mending
       : itemAt(sessions, Math.min(drafts, sessions.length - 1));
 
-    return SESSIONS[outcome ?? 'nothing in 10'];
+    return sessionOf(outcome ?? 'nothing in 10');
   };
   const generator: ChangeStackGeneratorPort = {
     generate: async ({ round }) => {
@@ -297,7 +380,7 @@ const run = async (
       if (!session) {
         const by = opened.findIndex((_, at) => idOf(at).equals(stackId));
 
-        if (!redrafting && isOnItsWay(by)) {
+        if (!redrafting && isOnItsWay(by, attempt)) {
           needless.push(`${key} at ${minute}`);
         }
         asked.push({
@@ -400,12 +483,29 @@ const run = async (
     await server.processDue();
     await server.idle();
 
-    if (mending && mended === null) {
+    for (const each of stacks.all()) {
+      if (each.previous !== null && each.state === 'generating' && !each.held) {
+        leftWaiting.add(`${each.id.value} at ${minute}`);
+      }
+    }
+
+    if (mending !== null && mended === null) {
       const drafted = stacks.all().findIndex(isReady);
       const stack = itemAt(stacks.all(), drafted);
 
       if (stack) {
         mended = drafted;
+
+        if (follower !== undefined) {
+          await stacks.repository.add(
+            begunStack(
+              idOf(opened.length).value,
+              new Date(clock.now().getTime() + 1),
+              stacks.all(),
+            ),
+          );
+          opened.push(minute + follower);
+        }
         const found = await stacks.repository.find(stack.id);
 
         if (found) {
@@ -448,15 +548,23 @@ const run = async (
       const since = last
         ? endOf(last) + (itemAt(PAUSES, round.attempt - 2) ?? 0)
         : (itemAt(opened, by) ?? 0);
-      const others = asked.filter(
-        (each) => each.by !== by && each.at < at && endOf(each) > since,
-      );
+      // The time in which it may have waited for each session of another stack, with a look after each.
+      const explained = asked
+        .filter((each) => each.by !== by && each.at < at && endOf(each) > since)
+        .map((each) =>
+          Math.min(
+            Math.min(endOf(each), at) - Math.max(each.at, since),
+            waitOf(round.attempt),
+          ),
+        )
+        .reduce((sum, each) => sum + each + LOOK, 0);
 
       // One look more, when a stack it lets go first lets another go in turn.
-      return at - since > LONGEST_WAIT * others.length + 1
-        ? [`${key} waits ${at - since} for ${others.length}`]
+      return at - since > explained + LOOK
+        ? [`${key} waits ${at - since}, not ${explained}`]
         : [];
     }),
+    leftWaiting: [...leftWaiting],
     ranLong: asked.some((each) => each.session.minutes > YOUNG),
     tries: opened.map(
       (_, stack) => drafts.filter((each) => each.by === stack).length,
@@ -476,11 +584,11 @@ oracleProperty({
   id: 'change-review-shared-drafts',
   law: {
     statement:
-      'Stacks of one change that people open share a draft: while a session that is less than half an hour old drafts one of them, or one has layers, no other asks for a session. When a draft fails, a stack after fewer tries goes first. So one good draft is enough for all of them. Compared with stacks that never let another be drafted first, there are never more drafts, but for one more at the most when a session goes on for more than half an hour, and, when a drafted stack is mended, one more for each stack that would have ended without layers and now has tries left. Whenever a stack would have had layers, one has them. A stack ends without the layers it would have had only after four sessions of its own that gave nothing, and none waits for ever. A stack asks for its session no later than half an hour and a look after it could have, for each session of another stack that starts before its own, and one look more.',
+      'Stacks of one change that people open share a draft: one asks for no session while another has layers, or while a session drafts or mends another. A stack that was never drafted waits for such a session for half an hour, and one whose draft failed for up to a day. When a draft fails, a stack after fewer tries goes first. So one good draft is enough for all of them. In these histories there are never more drafts than with stacks that never let another be drafted first, but for one more when a session goes on for more than half an hour. When a drafted stack is mended, that happens later than before, so other stacks may ask for drafts they did not need before: here at most one for each stack that would have ended without layers, and one more in the history named for it. Whenever a stack would have had layers, one has them. A stack ends without the layers it would have had only after four sessions of its own that gave nothing, and none waits for ever. A stack asks for its session a look after the sessions it waited for, and one look more. One that follows a stack of the same change takes its layers at once, even while that one is mended.',
     authority:
-      'The rule of the team: a person opening the page while the agent works must not pay for a second draft of the same change, and a silent session must not hold up another stack for longer than half an hour. What happened before is the same code with stacks that never step back.',
+      'The rule of the team: a person opening the page while the agent works must not pay for a second draft of the same change, and a silent session must not hold up a stack that was never drafted for longer than half an hour. What happened before is the same code with stacks that never step back.',
     limits:
-      'Two or three stacks of one change in one task, opened in any order within 45 minutes, whose sessions draft or fail after 10 to 40 minutes, the same whichever stack they are asked for; one server that takes up all that is due before any of it is decided, once a minute, with the lock of the task. Lost servers and sessions that are silent for a day are in change-review-stack-drafting, and the lock itself is in the database tests.',
+      'Two or three stacks of one change in one task, opened in any order within an hour and a half, and one more that follows the first drafted one. Sessions draft or fail after 5 to 100 minutes, the same whichever stack they are asked for. One server takes up all that is due before any of it is decided, once a minute, with the lock of the task. How many more drafts a mending can cost is not known: other histories, which are not here, cost two more. Lost servers and sessions that are silent for a day are in change-review-stack-drafting, that a stack waits for a day at most is in the spec of held-stacks, and the lock itself is in the database tests.',
   },
   owns: [
     'src/contexts/change-review/application/services/generate-change-stack.service.ts#GenerateChangeStack.letTwinGoFirst',
@@ -488,10 +596,11 @@ oracleProperty({
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.stepBack',
   ],
   histories,
-  label: ({ opened, sessions, mending }) =>
-    `opened at ${opened.join(', ')}; ${sessions.join(', ')}; ${mending === null ? 'no layer fails' : `mended: ${mending}`}`,
+  label: ({ opened, sessions, mending, follower }) =>
+    `opened at ${opened.join(', ')}; ${sessions.join(', ')}; ${mending === null ? 'no layer fails' : `mended: ${mending}`}${follower === undefined ? '' : `; followed after ${follower}`}`,
   model: (history) => ({
     mended: history.mending !== null,
+    more: history === MENDED_LATER ? 1 : 0,
     needless: [],
     worse: [],
     enough: oneDraftIsEnough(history) ? 1 : null,
@@ -520,6 +629,7 @@ oracleProperty({
     observe('drafts before', before.drafts);
     observe('ran long', now.ranLong);
     observe('late', now.late);
+    observe('left waiting', now.leftWaiting);
   }),
   check: (_history, observations, expected): Verdict => {
     const drafts = Number(said(observations, 'drafts'));
@@ -546,6 +656,7 @@ oracleProperty({
         Math.min(
           drafts,
           before +
+            expected.more +
             (said(observations, 'ran long') === true ? 1 : 0) +
             (expected.mended ? Number(said(observations, 'failed before')) : 0),
         ),
@@ -558,8 +669,14 @@ oracleProperty({
       ) ??
       differs(
         'late',
-        'none waits longer than half an hour for each session of another',
+        'none waits longer than the sessions of the others explain',
         said(observations, 'late'),
+        [],
+      ) ??
+      differs(
+        'left waiting',
+        'one that follows a stack of the same change takes its layers at once',
+        said(observations, 'left waiting'),
         [],
       ) ??
       pass
@@ -598,9 +715,15 @@ oracleProperty({
     },
     {
       name: 'a stack that waits for an hour',
-      law: 'none waits longer than half an hour for each session of another',
+      law: 'none waits longer than the sessions of the others explain',
       history: { enumerated: 0 },
-      corrupt: saying('late', ['stack_2 drafts 1 waits 60 for 1']),
+      corrupt: saying('late', ['stack_2 drafts 1 waits 60, not 30']),
+    },
+    {
+      name: 'one that waits for layers it could take',
+      law: 'one that follows a stack of the same change takes its layers at once',
+      history: { enumerated: 0 },
+      corrupt: saying('left waiting', ['stack_3 at 80']),
     },
   ],
 });

@@ -5,6 +5,7 @@ import {
   shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import { MAX_WAIT_MS } from '@shared-kernel/domain/value-objects/pending-job.vo';
 
 /**
  * The held stacks people look at once a task's work settles: the newest of each repository. An older one was
@@ -39,7 +40,7 @@ export const readyTwinOf = (
     shownStackOf,
   )[0] ?? null;
 
-/** How long a stack lets a session draft another stack of the same change before it asks for its own. */
+/** How long a stack that no session drafted yet lets a session draft another one of the same change. */
 export const TWIN_DRAFT_MS = 30 * 60 * 1000;
 
 /** Whether `other` is drafted before `stack`: a session drafts it by now, or it waits for one after fewer tries. */
@@ -47,12 +48,23 @@ const goesFirst = (
   other: ChangeStack,
   stack: ChangeStack,
   now: Date,
-): boolean =>
-  other.draftedSince
-    ? now.getTime() - other.draftedSince.getTime() < TWIN_DRAFT_MS &&
-      // Taken up at the same time, the one after more tries lets the other go first.
-      !(other.asksForDraft && other.job.attempts > stack.job.attempts)
-    : other.awaitsDraft && other.job.attempts + 1 < stack.job.attempts;
+): boolean => {
+  const { attempts } = stack.job;
+  // After a draft that failed it waits for as long as a session may take, or its tries are gone before the layers come.
+  const waitMs = attempts > 1 ? MAX_WAIT_MS : TWIN_DRAFT_MS;
+
+  return other.draftedSince
+    ? now.getTime() - other.draftedSince.getTime() < waitMs &&
+        // Taken up at the same time, the one after more tries lets the other go first.
+        !(other.asksForDraft && other.job.attempts > attempts)
+    : other.awaitsDraft && other.job.attempts + 1 < attempts;
+};
+
+/** Whether `stack` follows one of the same change. It takes the layers of that one at once, even while it is mended. */
+const followsTwin = (
+  stack: ChangeStack,
+  twins: readonly ChangeStack[],
+): boolean => twins.some((each) => stack.previous?.equals(each.id));
 
 /** Whether `stack` lets another stack of the same change be drafted first, whose layers it may then take. */
 export const awaitsTwin = (
@@ -62,12 +74,9 @@ export const awaitsTwin = (
 ): boolean => {
   const twins = taskStacks.filter((each) => stack.sameChangeAs(each));
 
-  // It takes the layers of the stack it follows at once, redrafted or not.
   return (
     !readyTwinOf(stack, twins) &&
-    !twins.some(
-      (each) => each.state === 'ready' && stack.previous?.equals(each.id),
-    ) &&
+    !followsTwin(stack, twins) &&
     twins.some((each) => goesFirst(each, stack, now))
   );
 };
