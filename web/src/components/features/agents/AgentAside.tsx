@@ -6,6 +6,7 @@ import {
   Settings2,
 } from 'lucide-react';
 
+import { AgentActivity } from '@/components/features/agents/AgentActivity';
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentPlans } from '@/components/features/agents/AgentPlans';
 import { AsideLink } from '@/components/features/agents/AsideLink';
@@ -18,12 +19,7 @@ import { panelSearch } from '@/lib/agent-view';
 import { t } from '@/lib/i18n';
 import { failed } from '@/lib/query';
 import { since } from '@/lib/since';
-import {
-  agentPath,
-  agentSettingsPath,
-  doingOf,
-  type TeamAgent,
-} from '@/lib/team-agent';
+import { agentPath, agentSettingsPath, type TeamAgent } from '@/lib/team-agent';
 
 type AgentAsideProps = {
   slug: string;
@@ -66,12 +62,7 @@ export function AgentAside({
             <p className="text-muted-foreground text-sm">{agent.role}</p>
           )}
         </div>
-        <p
-          title={doingOf(agent)}
-          className="max-w-full truncate rounded-full bg-muted px-2.5 py-1 text-foreground text-xs"
-        >
-          {doingOf(agent)}
-        </p>
+        <AgentActivity agent={agent} />
       </div>
 
       <ul className="flex flex-col gap-0.5">
