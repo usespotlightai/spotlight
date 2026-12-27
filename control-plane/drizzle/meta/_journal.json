@@ -1716,6 +1716,13 @@
       "when": 1798401247318,
       "tag": "20261227195407_corrections_of_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "7",
+      "when": 1798411876028,
+      "tag": "20261227225116_slack_app_picture",
+      "breakpoints": true
     }
   ]
 }

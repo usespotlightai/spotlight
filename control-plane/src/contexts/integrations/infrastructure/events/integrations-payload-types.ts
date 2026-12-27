@@ -65,6 +65,7 @@ import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-re
 import { Schedule } from '@integrations/domain/value-objects/schedule.vo';
 import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SpecFetchResult } from '@integrations/domain/value-objects/spec-fetch-result.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { SpecRefreshDetail } from '@integrations/domain/value-objects/spec-refresh-detail.vo';
@@ -150,6 +151,7 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   IntegrationSpecRefreshed,
   IntegrationDeleted,
   SlackAppId,
+  SlackAppPicture,
   SlackConnected,
   SlackDisconnected,
 ] as const;

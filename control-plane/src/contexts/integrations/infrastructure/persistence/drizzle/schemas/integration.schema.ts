@@ -189,6 +189,7 @@ export const agentSlackApp = pgTable(
     workspaceId: text('workspace_id').notNull(),
     slackTeamId: text('slack_team_id').notNull(),
     name: text('name').notNull(),
+    picture: text('picture'),
     claimedAt: timestamptz('claimed_at'),
     appId: text('app_id').unique(),
     clientId: text('client_id'),

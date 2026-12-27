@@ -6,6 +6,7 @@ import { ClientSecret } from '@integrations/domain/value-objects/client-secret.v
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import { agentSlackApp } from '@integrations/infrastructure/persistence/drizzle/schemas/integration.schema';
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -77,6 +78,7 @@ export class DrizzleAgentSlackApps implements AgentSlackAppRepository {
     const written = {
       slackTeamId: app.slackTeamId,
       name: app.name,
+      picture: app.picture?.value ?? null,
       claimedAt: app.claimedAt,
       appId: credentials?.appId.value ?? null,
       clientId: credentials?.clientId.value ?? null,
@@ -187,6 +189,9 @@ export class DrizzleAgentSlackApps implements AgentSlackAppRepository {
       workspaceId: WorkspaceId.of(row.workspaceId),
       slackTeamId: row.slackTeamId,
       name: row.name,
+      picture: nonEmpty(row.picture)
+        ? SlackAppPicture.rehydrate(row.picture)
+        : null,
       claimedAt: row.claimedAt,
       credentials:
         nonEmpty(row.appId) &&

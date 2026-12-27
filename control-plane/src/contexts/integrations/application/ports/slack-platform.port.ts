@@ -1,6 +1,7 @@
 import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import type { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import type { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import type { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import type { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 
 export const SLACK_PLATFORM = Symbol('SLACK_PLATFORM');
@@ -32,6 +33,12 @@ export interface SlackPlatformPort {
   createApp(token: AccessToken, name: string): Promise<SlackAppCredentials>;
 
   renameApp(token: AccessToken, appId: SlackAppId, name: string): Promise<void>;
+
+  setPicture(
+    token: AccessToken,
+    appId: SlackAppId,
+    picture: SlackAppPicture,
+  ): Promise<void>;
 
   // An app that is gone already counts as deleted.
   deleteApp(token: AccessToken, appId: SlackAppId): Promise<void>;

@@ -39,6 +39,7 @@ const agentNamed = (name: string): TeamAgent =>
     workspaceId: WORKSPACE,
     teamId: TEAM,
     name,
+    avatar: { shape: 'star', color: 'amber' },
   });
 
 const JUNO = agentNamed('Juno');
@@ -78,6 +79,7 @@ const keeping = ({
       bot: SlackBot.of({ userId: 'U1', token: AccessToken.of('xoxb-1') }),
     })),
     renameApp: vi.fn(async () => {}),
+    setPicture: vi.fn<SlackPlatformPort['setPicture']>(async () => {}),
     deleteApp,
   };
   const apps = partial<AgentSlackAppRepository>({
@@ -126,6 +128,9 @@ const keeping = ({
     },
     rename: (to: string) => {
       agents = [{ ...JUNO, name: to }];
+    },
+    restyle: (shape: string, color: string) => {
+      agents = [{ ...JUNO, avatar: { shape, color } }];
     },
   };
 };
@@ -216,6 +221,36 @@ describe('AgentSlackApps', () => {
     await service.follow(JUNO.id);
     expect(platform.renameApp).toHaveBeenCalledOnce();
     expect(stored.get(JUNOS)?.name).toBe('Birch');
+  });
+
+  it('gives the app the avatar of its agent, and again only when that changed', async () => {
+    const { service, stored, platform, restyle } = keeping();
+
+    await service.follow(JUNO.id);
+    await service.follow(JUNO.id);
+    expect(platform.setPicture).toHaveBeenCalledOnce();
+    expect(stored.get(JUNOS)?.picture?.value).toBe('star-amber');
+
+    restyle('clover', 'teal');
+    await service.follow(JUNO.id);
+    expect(platform.setPicture).toHaveBeenCalledTimes(2);
+    expect(stored.get(JUNOS)?.picture?.value).toBe('clover-teal');
+  });
+
+  it('keeps an app that Slack gives no picture, and tries again only where that can help', async () => {
+    const { service, stored, platform } = keeping();
+    const refusing = (reason: string, retryable: boolean) =>
+      platform.setPicture.mockRejectedValueOnce(
+        new UpstreamError('calling Slack', reason, 200, retryable),
+      );
+
+    refusing('missing_scope', false);
+    await service.follow(JUNO.id);
+    expect(stored.get(JUNOS)).toMatchObject({ status: 'ready', picture: null });
+
+    refusing('internal_error', true);
+    await expect(service.follow(JUNO.id)).rejects.toThrow('internal_error');
+    expect(stored.get(JUNOS)?.status).toBe('ready');
   });
 
   it('leaves Slack with every app, also when Slack takes the token no more', async () => {

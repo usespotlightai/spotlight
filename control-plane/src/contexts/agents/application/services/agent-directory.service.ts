@@ -26,6 +26,7 @@ const teamAgentOf = (
   key: agent.key.value,
   name: agent.name.value,
   role: agent.role.value || null,
+  avatar: { shape: agent.look.shape, color: agent.look.color },
   prompt: agent.prompt.value || null,
   harness: agent.harness,
   model: agent.model,

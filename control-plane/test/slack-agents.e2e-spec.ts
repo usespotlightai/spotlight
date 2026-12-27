@@ -1,5 +1,16 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
+import {
+  AGENT_COLORS,
+  AGENT_SHAPES,
+} from '@agents/domain/value-objects/agent-look.vo';
+import {
+  SLACK_PLATFORM,
+  type SlackPlatformPort,
+} from '@integrations/application/ports/slack-platform.port';
+import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
+import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { OutboundPolicy } from '@integrations/infrastructure/outbound/outbound-policy';
 import { FakeSlack } from '@integrations/infrastructure/slack/slack.fake-spec';
 import type { INestApplication } from '@nestjs/common';
@@ -214,6 +225,39 @@ describe('agents with an app of their own in Slack (e2e)', () => {
     );
 
     expect(call.form['manifest']).toContain('"display_name":"Birch"');
+  });
+
+  it('gives the app the new avatar of its agent', async () => {
+    await http(seat.member, 'patch', `agents/${rowan}`, {
+      avatar: { shape: 'clover', color: 'teal' },
+    }).expect(200);
+
+    await eventually(
+      async () => (await appOf(rowan))?.picture === 'clover-teal',
+    );
+    expect(slack.lastCalled('apps.icon.set')).toMatchObject({
+      authorization: 'Bearer xoxp-manager',
+      form: { file: 'clover-teal.png' },
+    });
+  });
+
+  it('has a picture for every avatar that an agent can have', async () => {
+    const calling = app.get<SlackPlatformPort>(SLACK_PLATFORM);
+    const before = slack.called('apps.icon.set').length;
+
+    for (const shape of AGENT_SHAPES) {
+      for (const color of AGENT_COLORS) {
+        await calling.setPicture(
+          AccessToken.of('xoxp-manager'),
+          SlackAppId.of('A1APP'),
+          SlackAppPicture.of({ shape, color }),
+        );
+      }
+    }
+
+    expect(slack.called('apps.icon.set')).toHaveLength(
+      before + AGENT_SHAPES.length * AGENT_COLORS.length,
+    );
   });
 
   it('answers the check of Slack, and refuses what Slack did not sign', async () => {

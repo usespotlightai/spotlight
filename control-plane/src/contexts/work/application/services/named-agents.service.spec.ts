@@ -24,6 +24,7 @@ const agent = (over: Partial<TeamAgent> = {}): TeamAgent => ({
   key: 'juno',
   name: 'Juno',
   role: null,
+  avatar: { shape: 'star', color: 'amber' },
   prompt: null,
   harness: CLAUDE,
   model: HarnessModel.of('agent-model'),

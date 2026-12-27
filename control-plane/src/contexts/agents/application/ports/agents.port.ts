@@ -17,6 +17,7 @@ export interface TeamAgent {
   readonly key: string;
   readonly name: string;
   readonly role: string | null;
+  readonly avatar: { readonly shape: string; readonly color: string };
   readonly prompt: string | null;
   // Null until its team has something to run it on.
   readonly harness: HarnessId | null;

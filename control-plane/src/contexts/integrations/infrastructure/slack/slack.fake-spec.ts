@@ -31,8 +31,22 @@ export class FakeSlack {
     );
     const method = url.pathname.replace('/api/', '');
     const headers = new Headers(init?.headers);
+    const sent = init?.body;
+    const fields =
+      sent instanceof FormData
+        ? [...sent]
+        : [
+            ...new URLSearchParams(
+              typeof sent === 'string' || sent instanceof URLSearchParams
+                ? sent
+                : '',
+            ),
+          ];
     const form = Object.fromEntries(
-      new URLSearchParams(typeof init?.body === 'string' ? init.body : ''),
+      fields.map(([name, value]) => [
+        name,
+        typeof value === 'string' ? value : value.name,
+      ]),
     );
 
     this.calls.push({

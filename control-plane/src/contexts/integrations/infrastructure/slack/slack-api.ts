@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import type {
   SlackInstall,
   SlackMessage,
@@ -9,6 +12,7 @@ import { ClientSecret } from '@integrations/domain/value-objects/client-secret.v
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import type { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import {
   cappedReply,
@@ -31,6 +35,9 @@ type Place = { readonly channel: string; readonly thread: string };
 const API = 'https://slack.com/api';
 
 const FILES = 'files.slack.com';
+
+// One for each shape and color. web/scripts/draw-slack-pictures.mjs draws them.
+const PICTURES = join(__dirname, 'agent-pictures');
 
 const ANSWERS_WITHIN_MS = 15_000;
 
@@ -186,6 +193,29 @@ export class SlackApi implements SlackPlatformPort {
       app_id: appId.value,
       manifest: JSON.stringify(slackManifest(name, this.addresses)),
     });
+  }
+
+  async setPicture(
+    token: AccessToken,
+    appId: SlackAppId,
+    picture: SlackAppPicture,
+  ): Promise<void> {
+    const method = 'apps.icon.set';
+    const name = `${picture.value}.png`;
+    const form = new FormData();
+
+    form.set('app_id', appId.value);
+    form.set(
+      'file',
+      new Blob([await readFile(join(PICTURES, name))], { type: 'image/png' }),
+      name,
+    );
+
+    const answer = await this.sent(token, method, form);
+
+    if (fieldOf(answer, 'ok') !== true) {
+      throw this.refused(method, textOf(answer, 'error'));
+    }
   }
 
   async deleteApp(token: AccessToken, appId: SlackAppId): Promise<void> {
@@ -427,13 +457,19 @@ export class SlackApi implements SlackPlatformPort {
     method: string,
     form: Readonly<Record<string, string>>,
   ): Promise<unknown> {
+    return this.sent(token, method, new URLSearchParams(form));
+  }
+
+  // The body says itself what type it has.
+  private async sent(
+    token: AccessToken,
+    method: string,
+    body: URLSearchParams | FormData,
+  ): Promise<unknown> {
     const reply = await this.fetch(`${API}/${method}`, {
       method: 'POST',
-      headers: {
-        authorization: `Bearer ${token.value}`,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams(form).toString(),
+      headers: { authorization: `Bearer ${token.value}` },
+      body,
       signal: AbortSignal.timeout(ANSWERS_WITHIN_MS),
       redirect: 'manual',
     });

@@ -10,6 +10,7 @@ import type { AgentSlackAppRepository } from '@integrations/domain/repositories/
 import type { SlackConnectionRepository } from '@integrations/domain/repositories/slack-connection.repository';
 import type { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import type { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -124,8 +125,52 @@ export class AgentSlackApps {
         app.credentials.appId,
         agent.name,
       );
-      await this.saved(app.renamed(agent.name));
+      await this.withPicture(
+        connection,
+        await this.saved(app.renamed(agent.name)),
+        agent,
+      );
+    } else {
+      await this.withPicture(connection, app, agent);
     }
+  }
+
+  // An app works without its picture, so a lasting no from Slack stops nothing.
+  private async withPicture(
+    connection: SlackConnection,
+    app: AgentSlackApp,
+    agent: TeamAgent,
+  ): Promise<void> {
+    const picture = SlackAppPicture.of(agent.avatar);
+
+    if (!app.credentials || app.shows(picture)) {
+      return;
+    }
+
+    try {
+      await this.slack.setPicture(
+        connection.token,
+        app.credentials.appId,
+        picture,
+      );
+    } catch (error) {
+      if (!(error instanceof UpstreamError) || error.retryable) {
+        throw error;
+      }
+
+      this.logger.warn(
+        {
+          err: error,
+          workspaceId: app.workspaceId.value,
+          agentId: app.agentId.value,
+        },
+        'Left the Slack app of an agent without its picture',
+      );
+
+      return;
+    }
+
+    await this.saved(app.pictured(picture));
   }
 
   // Null when the agent or the connection went meanwhile. An app made for them then has nobody left to delete it.

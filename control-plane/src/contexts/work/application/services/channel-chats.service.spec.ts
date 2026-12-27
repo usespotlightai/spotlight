@@ -128,6 +128,7 @@ const teamAgent = (name: string, teamId = TEAM): TeamAgent => ({
   key: name.toLowerCase(),
   name,
   role: null,
+  avatar: { shape: 'star', color: 'amber' },
   prompt: null,
   harness: HarnessId.of('claude-code'),
   model: null,

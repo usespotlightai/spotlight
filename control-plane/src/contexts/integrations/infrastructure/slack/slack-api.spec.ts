@@ -1,5 +1,6 @@
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import { SlackApi } from '@integrations/infrastructure/slack/slack-api';
 import {
@@ -48,6 +49,20 @@ describe('SlackApi', () => {
       settings: {
         event_subscriptions: { request_url: SLACK_ADDRESSES.events },
       },
+    });
+  });
+
+  it('sends the picture of an app as a file', async () => {
+    const { slack, api: calling } = api();
+
+    await calling.setPicture(
+      MANAGER,
+      APP,
+      SlackAppPicture.of({ shape: 'star', color: 'amber' }),
+    );
+    expect(slack.lastCalled('apps.icon.set')).toMatchObject({
+      authorization: 'Bearer xoxp-manager',
+      form: { app_id: 'A1APP', file: 'star-amber.png' },
     });
   });
 

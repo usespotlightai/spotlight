@@ -9,6 +9,7 @@
     "lint": "oxlint --fix",
     "preview": "vite preview",
     "format": "oxfmt",
+    "slack-pictures": "node scripts/draw-slack-pictures.mjs",
     "check": "oxfmt && oxlint --fix",
     "knip": "knip",
     "doctor": "react-doctor . --no-telemetry --no-supply-chain --verbose",

@@ -1,0 +1,1 @@
+ALTER TABLE "agent_slack_app" ADD COLUMN "picture" text;

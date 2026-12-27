@@ -1,5 +1,6 @@
 import { SlackAppBeingCreatedError } from '@integrations/domain/exceptions/slack-app-being-created.error';
 import type { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
+import type { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import type { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -16,6 +17,8 @@ interface State {
   readonly slackTeamId: string;
   // As Slack shows it.
   readonly name: string;
+  // Null while Slack shows one of its own.
+  readonly picture: SlackAppPicture | null;
   // Since when somebody creates it at Slack, so that two never do.
   readonly claimedAt: Date | null;
   readonly credentials: SlackAppCredentials | null;
@@ -41,6 +44,7 @@ export class AgentSlackApp {
 
     return new AgentSlackApp({
       ...agent,
+      picture: null,
       claimedAt: at,
       credentials: null,
       bot: null,
@@ -82,6 +86,10 @@ export class AgentSlackApp {
 
   get name(): string {
     return this.state.name;
+  }
+
+  get picture(): SlackAppPicture | null {
+    return this.state.picture;
   }
 
   get claimedAt(): Date | null {
@@ -179,6 +187,21 @@ export class AgentSlackApp {
 
   renamed(name: string): AgentSlackApp {
     return this.with({ name });
+  }
+
+  shows(picture: SlackAppPicture): boolean {
+    return this.state.picture?.equals(picture) ?? false;
+  }
+
+  pictured(picture: SlackAppPicture): AgentSlackApp {
+    if (!this.state.credentials) {
+      throw new InconsistentStateError(
+        'slack app of an agent',
+        'was given a picture before it was created',
+      );
+    }
+
+    return this.with({ picture });
   }
 
   equals(other: AgentSlackApp): boolean {
