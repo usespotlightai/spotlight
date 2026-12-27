@@ -70,14 +70,10 @@ interface State extends Props {
   readonly deleted: boolean;
 }
 
-/** An agent as Terraform declares it. Without a look, it keeps the one it has, or gets one that no teammate has. */
-export interface AgentDefinition extends Omit<
-  AgentSettings,
-  'look' | 'harness'
-> {
+/** An agent as Terraform declares it. Without a look or a harness, it keeps the one it has. A new one gets a look that no teammate has, and the harness that the app would give it. */
+export interface AgentDefinition extends Omit<AgentSettings, 'look'> {
   readonly key: AgentKey;
   readonly look: AgentLook | null;
-  readonly harness: HarnessId;
 }
 
 /** What a person changes of an agent in the app. What is left out stays as it is. */
@@ -185,6 +181,8 @@ export class Agent extends EventRecorder {
       workspaceId: WorkspaceId;
       teamId: TeamId;
       definition: AgentDefinition;
+      // Those its team can use now.
+      harnesses: readonly HarnessId[];
       roster: AgentRoster;
     },
   ): Agent {
@@ -194,6 +192,8 @@ export class Agent extends EventRecorder {
       workspaceId: input.workspaceId,
       teamId: input.teamId,
       look: input.definition.look ?? input.roster.freeLook(),
+      harness:
+        input.definition.harness ?? input.roster.harnessFrom(input.harnesses),
       managedBy: 'terraform',
     });
   }
@@ -436,7 +436,7 @@ export class Agent extends EventRecorder {
   }
 
   private declared(definition: AgentDefinition): AgentSettings {
-    const { key, look, ...settings } = definition;
+    const { key, look, harness, ...settings } = definition;
 
     if (!key.equals(this.key)) {
       const because = `cannot change from ${this.key.value} to ${key.value}. Please replace the agent instead`;
@@ -448,7 +448,11 @@ export class Agent extends EventRecorder {
       );
     }
 
-    return { ...settings, look: look ?? this.look };
+    return {
+      ...settings,
+      look: look ?? this.look,
+      harness: harness ?? this.harness,
+    };
   }
 
   // A model and its effort belong to one harness.

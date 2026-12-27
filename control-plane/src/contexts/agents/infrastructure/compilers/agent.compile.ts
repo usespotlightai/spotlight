@@ -50,7 +50,9 @@ const triggerOf = (
   { cron, timezone, on, match }: WrittenRoutine,
   calendar: RoutineCalendar,
 ): RoutineTrigger => {
-  if (typeof cron === 'string' && typeof on !== 'string' && !match) {
+  const matches = Object.keys(match ?? {}).length > 0;
+
+  if (typeof cron === 'string' && typeof on !== 'string' && !matches) {
     return RoutineTrigger.schedule(
       { cron, timezone: timezone ?? undefined },
       calendar,
@@ -87,7 +89,7 @@ const schemaFor = (calendar: RoutineCalendar) => {
       .transform(AgentLook.of)
       .nullish(),
     prompt: madeBy(AgentPrompt.of).default('').transform(AgentPrompt.of),
-    harness: madeBy(HarnessId.of).transform(HarnessId.of),
+    harness: madeBy(HarnessId.of).transform(HarnessId.of).nullish(),
     model: madeBy(HarnessModel.of).transform(HarnessModel.of).nullish(),
     effort: madeBy(Effort.of).transform(Effort.of).nullish(),
     repositories: z
@@ -134,10 +136,17 @@ export class AgentCompiler implements AgentCompilerPort {
       return { ok: false, problems: problemsIn(AGENTS_PATH, read.error) };
     }
 
-    const { avatar, model, effort, repositories, ...rest } = read.data;
+    const {
+      avatar,
+      harness = null,
+      model,
+      effort,
+      repositories,
+      ...rest
+    } = read.data;
     const known = this.harnesses.known();
 
-    if (!known.some((each) => each.equals(rest.harness))) {
+    if (harness && !known.some((each) => each.equals(harness))) {
       return {
         ok: false,
         problems: [
@@ -151,6 +160,7 @@ export class AgentCompiler implements AgentCompilerPort {
       definition: {
         ...rest,
         look: avatar ?? null,
+        harness: harness ?? null,
         model: model ?? null,
         effort: effort ?? null,
         repositories: repositories ?? null,
