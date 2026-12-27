@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os/exec"
 	"strings"
@@ -17,6 +18,8 @@ import (
 const (
 	waitDelay = 5 * time.Second
 	MaxOutput = 16 * 1024
+	// ExcerptFrom is how much of a command's output to keep when only its Excerpt is wanted.
+	ExcerptFrom = 4 * 1024 * 1024
 )
 
 type Command struct {
@@ -26,9 +29,34 @@ type Command struct {
 	RunAs *account.User
 	Name  string
 	Args  []string
+	// Keep is how many bytes of what it prints to keep, from the start and the end. 0 keeps all of it.
+	Keep int
+	// EndsAlone stops every process it leaves running in its process group.
+	EndsAlone bool
 }
 
 func Run(ctx context.Context, c Command) (string, error) {
+	output := &printed{keep: c.Keep}
+	err := run(ctx, c, output, output)
+	var exited *exec.ExitError
+	if err != nil && !errors.As(err, &exited) && ctx.Err() == nil {
+		return output.String(), fmt.Errorf("run %s: %w", c.Name, err)
+	}
+
+	return strings.TrimSpace(output.String()), err
+}
+
+// Output is what the command writes to its standard output, byte for byte. What it writes to its standard error is only in the error.
+func Output(ctx context.Context, c Command) (string, error) {
+	var output, complaint bytes.Buffer
+	if err := run(ctx, c, &output, &complaint); err != nil {
+		return "", fmt.Errorf("run %s: %w: %s", c.Name, err, Tail(strings.TrimSpace(complaint.String())))
+	}
+
+	return output.String(), nil
+}
+
+func run(ctx context.Context, c Command, stdout, stderr io.Writer) error {
 	command := exec.CommandContext(ctx, c.Name, c.Args...)
 	command.Dir = c.Dir
 	command.Env = account.Environment(c.Env, c.RunAs)
@@ -45,17 +73,19 @@ func Run(ctx context.Context, c Command) (string, error) {
 	}
 	command.WaitDelay = waitDelay
 
-	var output bytes.Buffer
-	command.Stdout = &output
-	command.Stderr = &output
+	command.Stdout = stdout
+	command.Stderr = stderr
 
 	err := command.Run()
-	var exited *exec.ExitError
-	if err != nil && !errors.As(err, &exited) && ctx.Err() == nil {
-		return output.String(), fmt.Errorf("run %s: %w", c.Name, err)
+	if c.EndsAlone && command.Process != nil {
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+	}
+	// It ended well, and only a process it left running still held its output.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil
 	}
 
-	return strings.TrimSpace(output.String()), err
+	return err
 }
 
 func Git(ctx context.Context, dir string, as *account.User, args ...string) (string, error) {

@@ -18,6 +18,7 @@ import {
   type ProposedMemory,
   paramsOf,
   placeTreeOf,
+  leftAsItIsText,
   proposalStateOf,
   proposalStatusOf,
   proposalTitleOf,
@@ -52,6 +53,7 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   acceptedBy: null,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],
@@ -119,6 +121,58 @@ describe('proposalTitleOf', () => {
     expect(
       proposalTitleOf(memory({ forgets: FORGETTING, state: 'merged' })),
     ).toBe('Forgot delivery/retries');
+  });
+
+  it('says a memory was kept when the team changed it before Spotlight could forget it, not that somebody dismissed it', () => {
+    const ada = { id: 'user_ada', name: 'Ada', image: null };
+    const kept = memory({
+      forgets: FORGETTING,
+      state: 'closed',
+      acceptedBy: ada,
+      ending: 'changed_by_team',
+    });
+    const titled = (over: Partial<ProposedMemory>) =>
+      proposalTitleOf({ ...kept, ...over });
+
+    expect(proposalTitleOf(kept)).toBe('Kept delivery/retries');
+    expect(leftAsItIsText(kept)).toBe(
+      'Ada chose to forget it, but the team changed it first. Spotlight left it as it is.',
+    );
+    expect(
+      leftAsItIsText({ ...kept, acceptedBy: { ...ada, name: null } }),
+    ).toBe(
+      'Chosen to forget, but the team changed it first. Spotlight left it as it is.',
+    );
+    expect(titled({ closedBy: ada, ending: 'dismissed' })).toBe('Dismissed');
+    expect(titled({ ending: 'closed' })).toBe('Dismissed');
+  });
+
+  it('says a memory the team removed first is forgotten, though its proposal closed with no pull request', () => {
+    const removed = memory({
+      forgets: FORGETTING,
+      state: 'closed',
+      acceptedBy: { id: 'user_ada', name: 'Ada', image: null },
+      ending: 'removed_by_team',
+    });
+    const merged = { ...removed, state: 'merged', ending: 'merged' } as const;
+
+    expect(proposalTitleOf(removed)).toBe('Forgot delivery/retries');
+    expect(proposalStatusOf(removed)).toBe('approved');
+    expect(proposalStateOf(removed)).toBe(proposalStateOf(merged));
+  });
+
+  it('says dismissed at once for one that was to be forgotten, before the server answers', () => {
+    const forgetting = memory({
+      forgets: FORGETTING,
+      state: 'accepted',
+      acceptedBy: { id: 'user_ada', name: 'Ada', image: null },
+    });
+
+    expect(
+      rejectedMemory({ memories: [forgetting] }, forgetting.id).memories.map(
+        proposalTitleOf,
+      ),
+    ).toEqual(['Dismissed']);
   });
 
   it('waits while it is proposed, accepted or in a pull request', () => {

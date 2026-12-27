@@ -8,6 +8,7 @@ import type {
 } from '@replays/application/ports/search-notices.port';
 import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { DeleteSearches } from '@replays/application/services/delete-searches.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
@@ -232,6 +233,7 @@ describe('a finished search whose gate reopened', () => {
       memory.searchRepository,
       memory.whileRunsStart(),
       suppliers.dispatch,
+      new CancelReplayRuns(suppliers.dispatch),
       CLOCK,
       TRANSACTION,
     );

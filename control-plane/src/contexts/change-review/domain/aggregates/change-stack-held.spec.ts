@@ -1,4 +1,5 @@
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
+import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import {
@@ -203,6 +204,47 @@ describe('ChangeStack held until someone looks', () => {
       expect(stack.sameChangeAs(started('stack-3', { diff: OTHER }))).toBe(
         false,
       );
+    });
+  });
+
+  describe('of a change nobody read', () => {
+    const input = {
+      id: ChangeStackId.of('stack-1'),
+      origin: StackOrigin.run(RunId.of('run-1')),
+      taskId: TaskId.of('task-1'),
+      teamOfRun: null,
+      trial: false,
+      checkouts: 1,
+      workspaceId: WorkspaceId.of('workspace-1'),
+      owner: 'acme',
+      repository: 'web',
+      base: null,
+      request: null,
+      now: NOW,
+    };
+
+    it('is never drafted', () => {
+      expect(() =>
+        ChangeStack.startGeneration({
+          ...input,
+          diff: Diff.unread(),
+          facts: StackFacts.none(),
+        }),
+      ).toThrow(InvalidChangeStackError);
+    });
+
+    it('fails as too large, and says so', () => {
+      const stack = ChangeStack.tooLarge(input);
+
+      expect(stack.failure).toBe('too-large');
+      expect(stack.pullEvents()).toEqual([
+        new ChangeStackTooLarge(
+          input.id,
+          RunId.of('run-1'),
+          input.taskId,
+          false,
+        ),
+      ]);
     });
   });
 });

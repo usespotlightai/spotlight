@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -237,6 +243,8 @@ const correction: Correction = {
 const showing = (
   shown: Pattern,
   filingBlock: PatternDetail['filingBlock'] = null,
+  fixLandedAgain: PatternDetail['fixLandedAgain'] = null,
+  mayChange = true,
 ) => {
   found.data =
     shown.source === 'corrections'
@@ -245,8 +253,16 @@ const showing = (
           pattern: shown,
           corrections: [correction],
           filingBlock,
+          mayChange,
+          fixLandedAgain,
         }
-      : { source: 'usage', pattern: shown, filingBlock };
+      : {
+          source: 'usage',
+          pattern: shown,
+          filingBlock,
+          mayChange,
+          fixLandedAgain,
+        };
   return render(
     <MemoryRouter>
       <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
@@ -308,6 +324,37 @@ describe('PatternReview', () => {
       teamId: 'team_1',
       patternId: 'pattern_loop',
     });
+  });
+
+  it('tells a person who is not on the team that they cannot dismiss or unlink it', () => {
+    showing(
+      usage({
+        linked: [
+          {
+            id: 'pattern_loop',
+            summary: 'Glossary runs repeat bash up to 4 times in a row',
+            state: 'surfaced',
+            reason: null,
+            lead: false,
+          },
+        ],
+      }),
+      'may-not-file',
+      null,
+      false,
+    );
+
+    for (const [name, what] of [
+      ['Dismiss', 'dismiss'],
+      ['Unlink', 'unlink'],
+    ] as const) {
+      expect(
+        screen.getByRole('button', {
+          name,
+          description: `Only members of the team and workspace admins can ${what} its patterns.`,
+        }),
+      ).toBeDisabled();
+    }
   });
 
   it('says where a link goes and why: one station search, when a cause is in the station config (R9)', () => {
@@ -1197,6 +1244,20 @@ describe('PatternReview', () => {
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
 
+  it.each(['codebase', 'station'] as const)(
+    'tells a person who is not on the team that they cannot file a %s pattern',
+    (type) => {
+      showing(pattern({ type }), 'may-not-file');
+
+      expect(
+        screen.getByRole('button', {
+          description:
+            'Only members of the team and workspace admins can file its patterns.',
+        }),
+      ).toBeDisabled();
+    },
+  );
+
   it('sends a station pattern to a station search, saying why it needs one rather than a task (R7-6)', async () => {
     showing(pattern({ type: 'station' }));
 
@@ -1466,6 +1527,49 @@ describe('PatternReview', () => {
     ).toHaveTextContent(
       'The fix was reverted in #162. The revert has no explanation. File a task to try a different fix, or dismiss the pattern.',
     );
+  });
+
+  it.each([
+    [
+      'https://github.com/acme/api/pull/155',
+      'The fix in #155 was reverted in #162. The same task landed a fix again in #170.',
+    ],
+    [
+      null,
+      'An earlier fix was reverted in #162. The same task landed a fix again in #170.',
+    ],
+  ])(
+    'tells of the revert and of the fix that landed again while it is checked (reverted: %s)',
+    (reverted, says) => {
+      showing(pattern({ state: 'fixing' }), 'not-waiting', {
+        pullRequest: 'https://github.com/acme/api/pull/170',
+        number: 170,
+        revertedBy: 'https://github.com/acme/api/pull/162',
+        reason: null,
+        reverted,
+      });
+
+      expect(
+        screen.getByText(/landed a fix again/, { selector: 'p' }),
+      ).toHaveTextContent(says);
+      expect(
+        screen.getByRole('link', { name: 'Pull request 170 in acme/api' }),
+      ).toHaveAttribute('href', 'https://github.com/acme/api/pull/170');
+    },
+  );
+
+  it('shows a pattern from a server that does not tell of a fix that landed again', () => {
+    showing(pattern({ state: 'fixing' }), 'not-waiting');
+    cleanup();
+    Reflect.deleteProperty(found.data ?? {}, 'fixLandedAgain');
+    render(
+      <MemoryRouter>
+        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Corrections')).toBeInTheDocument();
+    expect(screen.queryByText(/landed a fix again/)).toBeNull();
   });
 
   it('shows the state of a pattern that no longer waits for the team', () => {

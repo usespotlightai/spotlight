@@ -22,10 +22,12 @@ const onPage = (
     repository = null,
     changeStack = 'stack_1',
     ready = true,
+    newer = false,
   }: {
     repository?: string | null;
     changeStack?: string;
     ready?: boolean;
+    newer?: boolean;
   } = {},
 ) => (
   <ReviewContext
@@ -41,7 +43,7 @@ const onPage = (
       compose: vi.fn(),
     }}
   >
-    <SubmitReviewButton ready={ready} />
+    <SubmitReviewButton ready={ready} newer={newer} />
   </ReviewContext>
 );
 
@@ -156,6 +158,16 @@ describe('SubmitReviewButton', () => {
       }),
       expect.anything(),
     );
+  });
+
+  it('says that a newer change is there while the page still shows the one read', async () => {
+    render(onPage(REVIEW, { newer: true }));
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /Finish review/ }),
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent(NEWER);
   });
 
   it('covers the newer change once it is opened again there, with the text kept', async () => {

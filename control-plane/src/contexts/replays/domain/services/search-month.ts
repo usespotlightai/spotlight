@@ -74,8 +74,8 @@ export interface MonthSpending {
   readonly canaryExtra: Money;
   // What judging the line's judge proposals of this month cost, or holds while one proves.
   readonly judgeProposals: Money;
-  // What judging its stations' calibrations outside a search cost this month (DOP-77).
-  readonly calibrationJudging: Money;
+  // What judging its stations' replays outside a search cost this month, as far as monthJudgingOf counts it: calibrations (DOP-77), and the runs of a check's baseline judged a second time.
+  readonly replayJudging: Money;
   // What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.
   readonly secondJudgings: Money;
 }
@@ -115,7 +115,7 @@ const canaryCommitment = (canary: Canary): number => {
   return canary.isRunning ? Math.max(canary.plan.ceiling, extra) : extra;
 };
 
-// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its calibrations outside a search, in the line's currency.
+// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its replays outside a search, in the line's currency.
 export const monthSpendingOf = (input: {
   readonly searches: readonly SpendingSearch[];
   readonly judgeSpends: readonly SearchJudgeSpend[];
@@ -153,7 +153,7 @@ export const monthSpendingOf = (input: {
       (input.proposals ?? []).map(proposalCommitment),
       currency,
     ),
-    calibrationJudging: inCurrency(
+    replayJudging: inCurrency(
       (input.replayJudgeSpends ?? []).map((each) => each.spent),
       currency,
     ),
@@ -165,6 +165,13 @@ export const monthSpendingOf = (input: {
   };
 };
 
+// What a search spent, holds for its gate and cost to judge.
+const spentBy = (search: SpendingSearch, judged: Money | null): Money => {
+  const own = search.held ? search.spent.plus(search.held) : search.spent;
+
+  return judged?.sameCurrencyAs(own) === true ? own.plus(judged) : own;
+};
+
 // A search holding its station holds its whole ceiling, which pays for its runs and judging them (R10-21), until it spends past it; judging past what the ceiling kept for it adds on. Otherwise it counts what it spent, held and judged.
 const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
   const { ceiling } = search.budget;
@@ -173,8 +180,7 @@ const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
     judged?.sameCurrencyAs(ceiling) === true
       ? judged
       : Money.none(ceiling.currency);
-  const own = search.held ? search.spent.plus(search.held) : search.spent;
-  const committed = judging.sameCurrencyAs(own) ? own.plus(judging) : own;
+  const committed = spentBy(search, judging);
 
   if (!search.holdsStation) {
     return committed;
@@ -209,7 +215,7 @@ export const monthTallyOf = (
       inCurrency(
         [
           spending.judgeProposals,
-          spending.calibrationJudging,
+          spending.replayJudging,
           spending.secondJudgings,
         ],
         currency,
@@ -217,6 +223,31 @@ export const monthTallyOf = (
     ),
     canary: of('canary').plus(inCurrency([spending.canaryExtra], currency)),
   };
+};
+
+// What the month gets back at most when this search ends: nothing of one it does not count, as one that started in an earlier month or spends another currency.
+export const heldUntilEnded = (
+  spending: MonthSpending,
+  searchId: SearchId,
+  currency: string,
+): Money => {
+  const search = spending.searches.find((each) => each.id.equals(searchId));
+
+  if (!search) {
+    return Money.none(currency);
+  }
+
+  const judged = spending.judged.get(searchId.value) ?? null;
+  const committed = committedBy(search, judged);
+  const spent = spentBy(search, judged);
+
+  if (committed.currency !== currency) {
+    return Money.none(currency);
+  }
+
+  return spent.sameCurrencyAs(committed)
+    ? spent.leftUnder(committed)
+    : committed;
 };
 
 // The month without what second judgings hold: that room comes back within days, not with the next month.

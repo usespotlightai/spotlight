@@ -79,6 +79,56 @@ export class WarmSandboxResponseDto {
   }
 }
 
+export class ClaimedHunkResponseDto {
+  @ApiProperty({ example: 'h12' })
+  readonly id: string;
+
+  @ApiProperty({ description: 'The line of the base file it starts on' })
+  readonly oldStart: number;
+
+  @ApiProperty({ description: 'How many lines of the base file it covers' })
+  readonly oldLines: number;
+
+  @ApiProperty({ description: 'How many lines it leaves there' })
+  readonly newLines: number;
+
+  @ApiProperty({
+    description:
+      'Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all',
+  })
+  readonly lines: string;
+
+  constructor(
+    id: string,
+    oldStart: number,
+    oldLines: number,
+    newLines: number,
+    lines: string,
+  ) {
+    this.id = id;
+    this.oldStart = oldStart;
+    this.oldLines = oldLines;
+    this.newLines = newLines;
+    this.lines = lines;
+  }
+}
+
+export class ClaimedFileResponseDto {
+  @ApiProperty({
+    description:
+      'The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode',
+  })
+  readonly header: string;
+
+  @ApiProperty({ type: ClaimedHunkResponseDto, isArray: true })
+  readonly hunks: readonly ClaimedHunkResponseDto[];
+
+  constructor(header: string, hunks: readonly ClaimedHunkResponseDto[]) {
+    this.header = header;
+    this.hunks = hunks;
+  }
+}
+
 export class ClaimedCheckStepResponseDto {
   @ApiProperty({
     description: 'The whole change, or the layer this step covers',
@@ -86,8 +136,18 @@ export class ClaimedCheckStepResponseDto {
   })
   readonly id: string;
 
-  @ApiProperty({ description: 'What to apply on the base before running' })
-  readonly patch: string;
+  @ApiProperty({
+    description:
+      'Whether it starts from the base again. A step that does not keeps the hunks of the step before it',
+  })
+  readonly startsOver: boolean;
+
+  @ApiProperty({
+    description: 'The hunks to add before running',
+    type: [String],
+    example: ['h12'],
+  })
+  readonly hunks: readonly string[];
 
   @ApiProperty({
     description: 'Whether a failure here leaves the later steps unrun',
@@ -103,14 +163,36 @@ export class ClaimedCheckStepResponseDto {
 
   constructor(
     id: string,
-    patch: string,
+    startsOver: boolean,
+    hunks: readonly string[],
     stopsOnFailure: boolean,
     runsSetup: boolean,
   ) {
     this.id = id;
-    this.patch = patch;
+    this.startsOver = startsOver;
+    this.hunks = hunks;
     this.stopsOnFailure = stopsOnFailure;
     this.runsSetup = runsSetup;
+  }
+}
+
+export class ClaimedChangeResponseDto {
+  @ApiProperty({
+    type: ClaimedFileResponseDto,
+    isArray: true,
+    description: 'Every file of the change, in the order to apply them',
+  })
+  readonly files: readonly ClaimedFileResponseDto[];
+
+  @ApiProperty({ type: ClaimedCheckStepResponseDto, isArray: true })
+  readonly steps: readonly ClaimedCheckStepResponseDto[];
+
+  constructor(
+    files: readonly ClaimedFileResponseDto[],
+    steps: readonly ClaimedCheckStepResponseDto[],
+  ) {
+    this.files = files;
+    this.steps = steps;
   }
 }
 
@@ -139,8 +221,8 @@ export class ClaimedCheckResponseDto {
   @ApiProperty({ example: 'npm test' })
   readonly command: string;
 
-  @ApiProperty({ type: ClaimedCheckStepResponseDto, isArray: true })
-  readonly steps: readonly ClaimedCheckStepResponseDto[];
+  @ApiProperty({ type: ClaimedChangeResponseDto })
+  readonly change: ClaimedChangeResponseDto;
 
   constructor(
     stackId: string,
@@ -149,7 +231,7 @@ export class ClaimedCheckResponseDto {
     base: string | null,
     setup: string | null,
     command: string,
-    steps: readonly ClaimedCheckStepResponseDto[],
+    change: ClaimedChangeResponseDto,
   ) {
     this.stackId = stackId;
     this.recheck = recheck;
@@ -157,7 +239,7 @@ export class ClaimedCheckResponseDto {
     this.base = base;
     this.setup = setup;
     this.command = command;
-    this.steps = steps;
+    this.change = change;
   }
 }
 

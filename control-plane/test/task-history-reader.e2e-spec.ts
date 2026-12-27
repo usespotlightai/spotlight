@@ -53,7 +53,10 @@ beforeAll(async () => {
     history,
     partial<WorkTaskLookupPort>({}),
     partial<FiledTasksPort>({}),
-    partial<TaskRunOutputsPort>({}),
+    // Every station here is still there, so each run has its line from the history itself.
+    partial<TaskRunOutputsPort>({
+      runBefore: (taskId, before) => history.agentRunBefore(taskId, before),
+    }),
   );
 }, 60_000);
 
@@ -304,6 +307,7 @@ const recordingOver = (
     { inTransaction: (unit) => unit() },
     silentLogger,
     { now: () => new Date(), sleep: async () => {} },
+    { mergedAt: async () => new Map() },
   );
 
   return { service, added };

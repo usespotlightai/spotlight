@@ -64,6 +64,7 @@ const PATTERN = Pattern.ofCorrection({
     stationId: StationId.of('station_build'),
     at: NOW,
     by: 'person' as const,
+    revert: false,
   },
   surfaces: true,
 });

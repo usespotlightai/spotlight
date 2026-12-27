@@ -38,6 +38,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       severity: 'warning',
       retryCeiling: null,
       draft: null,
+      pendingJudgings: 0,
     });
   });
 
@@ -503,6 +504,29 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       severity: 'warning',
       retryCeiling: null,
       draft: null,
+      pendingJudgings: 0,
+    });
+  });
+
+  it('asks for no change of the claims while second verdicts of the judge are still to come', () => {
+    expect(
+      notSearchableText({
+        kind: 'judge-unstable',
+        agreement: 0.4,
+        compared: 5,
+        pending: 7,
+        claimFlips: [],
+      }),
+    ).toEqual({
+      kind: 'judge-unstable',
+      reason:
+        'So far, the judge of the station gives different verdicts for the same run too often.',
+      todo: 'Calibration has judged 5 runs twice so far, and the two verdicts agreed for 2 of them (40%). 7 second verdicts are still to come. Spotlight needs at least 80%. Please leave the claims of the judge as they are for now: once all second verdicts are in, the station page says whether the claims need to be more exact.',
+      blocking: true,
+      severity: 'warning',
+      retryCeiling: null,
+      draft: null,
+      pendingJudgings: 7,
     });
   });
 
@@ -544,6 +568,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       severity: 'info',
       retryCeiling: null,
       draft: null,
+      pendingJudgings: 0,
     });
   });
 

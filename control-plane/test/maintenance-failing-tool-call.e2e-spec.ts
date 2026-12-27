@@ -622,6 +622,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       teamId: team.teamId,
       lineId: team.line.id,
       title: task.title,
+      finishedAt: null,
       pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
     });
     await app.get(FollowThrough).closed({

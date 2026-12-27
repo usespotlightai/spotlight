@@ -10,20 +10,22 @@ import { UsageDetectionSchedule } from '@maintenance/domain/aggregates/usage-det
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-12T02:19:00.000Z');
 
-// The person is on team_1 and team_2 of ws_1, and Spotlight knows one line.
+// The first person is on team_1 and team_2 of ws_1, the second only reads the workspace, and Spotlight knows one line.
 const handling = (line: { team: string; workspace: string } | null) => {
   const swept: string[] = [];
   const handler = new SweepLineUsageHandler(
     new MaintenanceAccess({
+      mayAct: async (team, viewer) =>
+        viewer.value === 'user_1' && ['team_1', 'team_2'].includes(team.value),
       viewerOf: async (team, viewer) =>
-        viewer.value === 'user_1' && ['team_1', 'team_2'].includes(team.value)
-          ? { workspaceId: WorkspaceId.of('ws_1'), by: UserId.of('user_1') }
+        ['user_1', 'user_2'].includes(viewer.value) &&
+        ['team_1', 'team_2'].includes(team.value)
+          ? { workspaceId: WorkspaceId.of('ws_1'), by: viewer }
           : null,
     }),
     partial<LinesPort>({
@@ -80,6 +82,17 @@ describe('SweepLineUsageHandler', () => {
       });
       expect(swept).toEqual([]);
     }
+  });
+
+  it('sweeps nothing for a person who only reads the workspace, and says who can', async () => {
+    const { asked, swept } = handling({ team: 'team_1', workspace: 'ws_1' });
+
+    await expect(asked('team_1', 'user_2')).rejects.toMatchObject({
+      kind: 'not-allowed',
+      message:
+        'Only members of the team and workspace admins can sweep its lines for patterns.',
+    });
+    expect(swept).toEqual([]);
   });
 
   it('sweeps any line for the operator of the deployment, and says when it knows none', async () => {

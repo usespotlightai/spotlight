@@ -37,7 +37,15 @@ export type ReplayCheckStartedOutcome =
       readonly changed: readonly ChangedDependency[];
     }
   | NoRunsToReplay
-  | CheckCeilingTooLow;
+  | CheckCeilingTooLow
+  | NotNewestPush;
+
+// The commit has no check that runs or decided, and a later push of its pull request is there: no check starts for it.
+export interface NotNewestPush {
+  readonly outcome: 'not-newest-push';
+  readonly commit: string | null;
+  readonly pullRequest: number | null;
+}
 
 // Its ceiling cannot pay for the paired tasks the gain test needs.
 export interface CheckCeilingTooLow {

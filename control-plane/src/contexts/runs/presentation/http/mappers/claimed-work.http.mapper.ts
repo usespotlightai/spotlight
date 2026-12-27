@@ -1,8 +1,12 @@
 import type { RunCheckoutShape } from '@runs/application/contracts/run-spec.contract';
 import type { ClaimedWorkDto } from '@runs/application/dto/run.dto';
+import type { ClaimedChange } from '@runs/application/ports/review-work.port';
 import {
+  ClaimedChangeResponseDto,
   ClaimedCheckResponseDto,
   ClaimedCheckStepResponseDto,
+  ClaimedFileResponseDto,
+  ClaimedHunkResponseDto,
   ClaimedPushDiffResponseDto,
   ClaimedRunResponseDto,
   ClaimedWorkResponseDto,
@@ -27,6 +31,39 @@ const wireSpecOf = (run: ClaimedRun): Readonly<Record<string, unknown>> => ({
     ...run.spec.resume,
   },
 });
+
+const wireChangeOf = ({
+  files,
+  steps,
+}: ClaimedChange): ClaimedChangeResponseDto =>
+  new ClaimedChangeResponseDto(
+    files.map(
+      (file) =>
+        new ClaimedFileResponseDto(
+          file.header,
+          file.hunks.map(
+            (hunk) =>
+              new ClaimedHunkResponseDto(
+                hunk.id,
+                hunk.oldStart,
+                hunk.oldLines,
+                hunk.newLines,
+                hunk.lines,
+              ),
+          ),
+        ),
+    ),
+    steps.map(
+      (step) =>
+        new ClaimedCheckStepResponseDto(
+          step.id,
+          step.startsOver,
+          step.hunks,
+          step.stopsOnFailure,
+          step.runsSetup,
+        ),
+    ),
+  );
 
 export const ClaimedWorkHttpMapper = {
   toResponse(claimed: ClaimedWorkDto): ClaimedWorkResponseDto {
@@ -72,15 +109,7 @@ export const ClaimedWorkHttpMapper = {
         check.base,
         check.setup,
         check.command,
-        check.steps.map(
-          (step) =>
-            new ClaimedCheckStepResponseDto(
-              step.id,
-              step.patch,
-              step.stopsOnFailure,
-              step.runsSetup,
-            ),
-        ),
+        wireChangeOf(check.change),
       ),
     );
   },

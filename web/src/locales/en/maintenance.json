@@ -16,6 +16,10 @@
     "loading": "Loading task",
     "loadErrorSubject": "Couldn’t load the task."
   },
+  "fixLandedAgainNote": {
+    "landedAgain": "An earlier fix was reverted in <revert/>. The same task landed a fix again in <landed/>.",
+    "landedAgainWithFix": "The fix in <fix/> was reverted in <revert/>. The same task landed a fix again in <landed/>."
+  },
   "fixRevertedNote": {
     "reverted": "The fix was reverted in <revert/>.",
     "revertedWithFix": "The fix in <fix/> was reverted in <revert/>."
@@ -159,9 +163,15 @@
     "noPatterns": "No recurring corrections or usage patterns found.",
     "filingBlock": {
       "noStation": "Line setting required: maintenance.station",
+      "mayNotFile": "Only members of the team and workspace admins can file its patterns.",
       "notWaiting": "This pattern no longer requires team action.",
       "searchAsked": "Station search requested. You can file again if the search doesn’t start.",
       "slotsFull": "All maintenance slots on this line are full. You can file again when a maintenance task finishes."
+    },
+    "changeBlock": {
+      "mayNotDismiss": "Only members of the team and workspace admins can dismiss its patterns.",
+      "mayNotUnlink": "Only members of the team and workspace admins can unlink its patterns.",
+      "mayNotRetract": "Only members of the team and workspace admins can retract or restore its corrections."
     },
     "stationSetting": "Line setting: maintenance.station",
     "patternsNote": "Look for recurring corrections, unusually expensive runs, unused skills, repeated returns between stations and memories that don’t improve outcomes. Open a pattern to file a fix or dismiss it. You can also file a fix for a pattern Spotlight is still monitoring.",

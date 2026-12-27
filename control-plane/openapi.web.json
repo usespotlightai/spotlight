@@ -5558,6 +5558,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
           }
@@ -5880,6 +5883,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
           },
@@ -5959,6 +5965,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
           },
@@ -6021,6 +6030,9 @@
           },
           "401": {
             "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
           },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
@@ -6163,6 +6175,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such correction on this team"
           },
@@ -6208,6 +6223,9 @@
           },
           "401": {
             "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
           },
           "404": {
             "description": "No such correction on this team"
@@ -6326,6 +6344,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such memory for this caller"
           },
@@ -6389,6 +6410,9 @@
           },
           "401": {
             "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
           },
           "404": {
             "description": "No such memory for this caller"
@@ -6763,6 +6787,51 @@
         ]
       }
     },
+    "/teams/{teamId}/change-stacks/{stackId}": {
+      "get": {
+        "operationId": "readChangeStack",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          }
+        },
+        "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
     "/teams/{teamId}/change-stacks/{stackId}/questions/{questionId}/answers": {
       "post": {
         "operationId": "answerStackQuestion",
@@ -6814,7 +6883,7 @@
             }
           },
           "400": {
-            "description": "The reply is not words or null, or it is too long"
+            "description": "The reply is not words or null, it is too long, or the question it names is not words"
           },
           "401": {
             "description": "No valid session"
@@ -6826,7 +6895,7 @@
             "description": "No such change stack or question for this caller"
           },
           "409": {
-            "description": "The caller already answered it"
+            "description": "The caller already answered it, or the stack asks another question in its place since the caller read it"
           }
         },
         "summary": "Answer a question about a layer of a change stack. The reply comes back with the expected answer and a pending grade; a session grades it against the expected answer shortly after",
@@ -17321,6 +17390,44 @@
           "addressed"
         ]
       },
+      "PatternFixLandedAgainResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/170",
+            "description": "The pull request of the same task that landed a fix again"
+          },
+          "number": {
+            "type": "number",
+            "nullable": true,
+            "example": 170
+          },
+          "revertedBy": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/162",
+            "description": "The pull request that reverted the fix before it"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why, as the description of the revert says, when it says more than what it reverts"
+          },
+          "reverted": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/api/pull/155",
+            "description": "The merged pull request of the fix that was reverted, when Spotlight knows it"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "number",
+          "revertedBy",
+          "reason",
+          "reverted"
+        ]
+      },
       "CorrectionSource": {
         "type": "string",
         "enum": [
@@ -17437,6 +17544,7 @@
           "filingBlock": {
             "type": "string",
             "enum": [
+              "may-not-file",
               "not-waiting",
               "search-asked",
               "search-refused",
@@ -17446,7 +17554,21 @@
             ],
             "nullable": true,
             "example": "slots-full",
-            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+            "description": "What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          },
+          "mayChange": {
+            "type": "boolean",
+            "description": "The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace"
+          },
+          "fixLandedAgain": {
+            "nullable": true,
+            "description": "How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixLandedAgainResponseDto"
+              }
+            ]
           },
           "corrections": {
             "type": "array",
@@ -17459,6 +17581,8 @@
           "source",
           "pattern",
           "filingBlock",
+          "mayChange",
+          "fixLandedAgain",
           "corrections"
         ]
       },
@@ -18149,6 +18273,7 @@
           "filingBlock": {
             "type": "string",
             "enum": [
+              "may-not-file",
               "not-waiting",
               "search-asked",
               "search-refused",
@@ -18158,13 +18283,29 @@
             ],
             "nullable": true,
             "example": "slots-full",
-            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+            "description": "What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          },
+          "mayChange": {
+            "type": "boolean",
+            "description": "The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace"
+          },
+          "fixLandedAgain": {
+            "nullable": true,
+            "description": "How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixLandedAgainResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "source",
           "pattern",
-          "filingBlock"
+          "filingBlock",
+          "mayChange",
+          "fixLandedAgain"
         ]
       },
       "StationDelivers": {
@@ -18902,6 +19043,10 @@
           "causeUnknown": {
             "type": "boolean",
             "description": "GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run"
+          },
+          "mayChange": {
+            "type": "boolean",
+            "description": "The caller may retract it, or undo that: they are a member of the team or an admin of its workspace"
           }
         },
         "required": [
@@ -18911,7 +19056,8 @@
           "at",
           "retracted",
           "retraction",
-          "causeUnknown"
+          "causeUnknown",
+          "mayChange"
         ]
       },
       "ForgettingResponseDto": {
@@ -19200,6 +19346,20 @@
             "nullable": true,
             "example": null
           },
+          "ending": {
+            "type": "string",
+            "enum": [
+              "merged",
+              "removed_by_team",
+              "changed_by_team",
+              "dismissed",
+              "closed",
+              null
+            ],
+            "nullable": true,
+            "example": null,
+            "description": "Why it is settled, null while it is not. merged: its pull request merged; removed_by_team: the team removed the memory it forgets first; changed_by_team: the team changed that memory first, so it was left as it is; dismissed: a person dismissed it in Spotlight; closed: its pull request closed without merging"
+          },
           "harness": {
             "type": "string",
             "nullable": true,
@@ -19231,6 +19391,7 @@
           "acceptedBy",
           "closedBy",
           "settledAt",
+          "ending",
           "harness",
           "steps",
           "notes"
@@ -19282,13 +19443,18 @@
             "items": {
               "$ref": "#/components/schemas/MemoryDraftFailureResponseDto"
             }
+          },
+          "mayDecide": {
+            "type": "boolean",
+            "description": "The caller may accept and dismiss these memories: they are a member of the team or an admin of its workspace"
           }
         },
         "required": [
           "taskId",
           "runId",
           "memories",
-          "failures"
+          "failures",
+          "mayDecide"
         ]
       },
       "MemorySetSourceResponseDto": {
@@ -20820,7 +20986,7 @@
           "reason": {
             "type": "string",
             "nullable": true,
-            "description": "Why it was skipped, where it was"
+            "description": "Why it was skipped, or what it ran without. Null where there is nothing to say"
           },
           "whole": {
             "nullable": true,
@@ -20935,6 +21101,12 @@
             "nullable": true,
             "example": "Waiting for the usage limit to reset.",
             "description": "What the stack still drafting waits for, in one sentence, or null"
+          },
+          "awaitingDraftSince": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "Since when the stack waits for the session that drafts it, or null. After a day it stops waiting"
           }
         },
         "required": [
@@ -20948,7 +21120,8 @@
           "check",
           "runId",
           "push",
-          "waiting"
+          "waiting",
+          "awaitingDraftSince"
         ]
       },
       "ChangeStacksResponseDto": {
@@ -20974,6 +21147,11 @@
             "nullable": true,
             "example": "It sends no invitation.",
             "description": "The answer in the reviewer’s own words; null to say they do not know"
+          },
+          "asked": {
+            "type": "string",
+            "example": "What does the API send for an expired invitation?",
+            "description": "The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept"
           }
         },
         "required": [
@@ -21175,6 +21353,10 @@
               "failed"
             ]
           },
+          "failure": {
+            "type": "string",
+            "nullable": true
+          },
           "files": {
             "type": "array",
             "items": {
@@ -21199,6 +21381,7 @@
           "id",
           "repository",
           "state",
+          "failure",
           "files",
           "cohorts",
           "removed"

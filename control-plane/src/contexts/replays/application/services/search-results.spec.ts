@@ -1001,17 +1001,23 @@ describe('SearchSchedules', () => {
   });
 
   it('gives the day back the requests of a search stopped without a verdict, and keeps those of one that ran its course (DOP-12)', async () => {
-    const counting = (search: Search, request = 'candidate_asked') =>
+    const counting = (search: Search, name = 'candidate_asked') => {
+      const searchId = search.id;
+      const request = CandidateId.of(name);
+
       memory.schedules.set(
         STATION.stationId.value,
-        present(memory.schedules.get(STATION.stationId.value)).requested({
-          searchId: search.id,
-          request: CandidateId.of(request),
-          at: NOW,
-          requestsPerDay: 3,
-          ofSearch: () => false,
-        }),
+        present(memory.schedules.get(STATION.stationId.value))
+          .requested({
+            searchId,
+            request,
+            at: NOW,
+            requestsPerDay: 3,
+            ofSearch: () => false,
+          })
+          .stepConfirmed({ kind: 'join', searchId, request }),
       );
+    };
     const finishedSearch = aSearch({ requestedBy: 'user_1' }).turnOff(NOW);
 
     counting(finishedSearch);

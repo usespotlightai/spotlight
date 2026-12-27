@@ -16,6 +16,7 @@ import type {
   PeoplePort,
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -393,6 +394,7 @@ const walked = async (history: History): Promise<Observed> => {
       teamId: TEAM,
       lineId: LINE,
       title: 'Write the README',
+      finishedAt: null,
       pullRequests: [],
     }),
     message: async (_, position) => noteAt(position),
@@ -416,6 +418,7 @@ const walked = async (history: History): Promise<Observed> => {
     transaction,
     logger,
     clock,
+    partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
   );
   const grouper: CorrectionGrouperPort = {
     group: async ({ taskId, round, corrections: open }) => {
@@ -476,6 +479,7 @@ const walked = async (history: History): Promise<Observed> => {
     partial<PatternRepository>({
       ofLine: async () => [...patterns.values()],
       ofLineLocked: async () => [...patterns.values()],
+      lockLines: async () => {},
       withKey: async (_line, _source, key) =>
         [...patterns.values()].find((each) => each.key === key) ?? null,
       add: keep,

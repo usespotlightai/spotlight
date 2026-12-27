@@ -63,7 +63,7 @@ export interface WorkPort {
 
   leasedBy(runId: RunId, runner: RunnerId): Promise<LeasedRun | null>;
 
-  contextOfRun(runId: RunId): Promise<RunContext | null>;
+  workedFor(runId: RunId): Promise<RunContext | null>;
 
   memoryFilesRead(runId: RunId): Promise<readonly string[] | null>;
 

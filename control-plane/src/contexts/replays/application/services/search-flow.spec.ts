@@ -18,6 +18,7 @@ import { ListRunningSearchesHandler } from '@replays/application/queries/handler
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { DeleteSearches } from '@replays/application/services/delete-searches.service';
 import { DispatchSearchIteration } from '@replays/application/services/dispatch-search-iteration.service';
@@ -43,6 +44,7 @@ import {
   TRANSACTION,
   calibrationsFor,
   signalsShowing,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
@@ -81,6 +83,7 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
+import { agentsLeftSince } from '@replays/domain/services/search-reconciliation';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { DEFAULT_GUIDANCE } from '@replays/domain/services/visible-result';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -106,6 +109,7 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -158,6 +162,7 @@ const starting = (reading?: () => JudgeReading) =>
     CLOCK,
     TRANSACTION,
     judgesReading(reading),
+    usageFor(memory),
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -283,6 +288,7 @@ const cancelling = () =>
     memory.searchRepository,
     memory.whileRunsStart(),
     suppliers.dispatch,
+    new CancelReplayRuns(suppliers.dispatch),
     CLOCK,
     TRANSACTION,
   );
@@ -1738,6 +1744,97 @@ describe('AdvanceSearches', () => {
     await advancing().processDue();
 
     expect(memory.replays.get(proposed.replayId)?.current).toBe('stopped');
+  });
+
+  it('cancels the runs of the replays it stops, and those of one that was stopped before, at the next look, though no news of the stop comes', async () => {
+    await seeded();
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    const waiting = present(memory.replays.get(proposed.replayId));
+    const running = waiting.reserving(slots(2), runIds(), NOW);
+
+    for (const replay of [
+      running,
+      running.stop(
+        NOW,
+        ChangeActor.spotlight(running.workspaceId),
+        'search-ended',
+      ),
+    ]) {
+      memory.replays.set(proposed.replayId, replay);
+      suppliers.dispatch.cancelled = [];
+      await turnedOff();
+      memory.events.splice(0);
+
+      await advancing().processDue();
+
+      expect(memory.replays.get(proposed.replayId)?.current).toBe('stopped');
+      expect(suppliers.dispatch.cancelled.map((each) => each.run)).toEqual(
+        running.runsInFlight.map((each) => each.value),
+      );
+    }
+  });
+
+  it('leaves the runs of a replay that reached its ceiling to their end, as a search that goes on does', async () => {
+    await seeded();
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    const over = present(memory.replays.get(proposed.replayId))
+      .reserving(slots(2), runIds(), NOW)
+      .spentSoFarAt(Money.of(100, 'USD'), Money.of(1, 'USD'), NOW);
+
+    memory.replays.set(proposed.replayId, over);
+    await turnedOff();
+    await delivered();
+    await advancing().processDue();
+
+    expect(over.current).toBe('ceiling-reached');
+    expect(over.runsInFlight).toHaveLength(2);
+    expect(memory.replays.get(proposed.replayId)).toBe(over);
+    expect(suppliers.dispatch.cancelled).toEqual([]);
+  });
+
+  it('cancels the agent run an ended search left going, though all its replays ended, and looks for it no more after a day', async () => {
+    await seeded();
+    const agent = activeRun();
+
+    suppliers.dispatch.runStatuses.set(agent, {
+      run: RunId.of(agent),
+      phase: 'running',
+      failed: false,
+      started: true,
+      queuedAt: NOW,
+      endedAt: null,
+    });
+    await turnedOff();
+    memory.events.splice(0);
+
+    expect(theSearch().unendedReplays).toEqual([]);
+
+    await advancing().processDue();
+
+    expect(suppliers.dispatch.cancelledSearchRuns).toEqual([agent]);
+
+    const day = 24 * 60 * 60_000;
+
+    expect(
+      await memory.searchRepository.advancing(
+        agentsLeftSince(new Date(NOW.getTime() + day - 1)),
+      ),
+    ).toHaveLength(1);
+    expect(
+      await memory.searchRepository.advancing(
+        agentsLeftSince(new Date(NOW.getTime() + day)),
+      ),
+    ).toEqual([]);
   });
 });
 

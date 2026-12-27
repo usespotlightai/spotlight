@@ -73,6 +73,7 @@ export function ProposedMemories({
             runTitle={runTitle}
             memories={memories}
             failures={failures}
+            mayDecide={review.data?.mayDecide}
           />
           {failures.map((failure) => (
             <p

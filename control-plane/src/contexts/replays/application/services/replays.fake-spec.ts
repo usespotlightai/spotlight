@@ -141,6 +141,7 @@ import type {
   JudgedHunk,
   PinnedHunk,
 } from '@replays/domain/services/judge-evidence';
+import { isCountedInMonth } from '@replays/domain/services/month-judging';
 import { isDueForRefresh } from '@replays/domain/services/replay-set-refresh';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -160,6 +161,7 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
+import { changeRoundOf } from '@replays/infrastructure/judging/assist-rounds';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -568,14 +570,22 @@ export class InMemoryReplays {
       [...this.replaySpends.values()].filter((each) =>
         ids.some((id) => id.equals(each.replayId)),
       ),
-    ofLineCalibrationsSince: async (lineId, since) =>
-      [...this.replaySpends.values()].filter(
-        (each) =>
+    ofLineCountedSince: async (lineId, since) =>
+      [...this.replaySpends.values()].filter((each) => {
+        const replay = this.replays.get(each.replayId.value);
+        const round = changeRoundOf({
+          workspaceId: each.workspaceId.value,
+          purpose: each.purpose,
+          key: each.key,
+        });
+
+        return (
           each.lineId.equals(lineId) &&
           each.at >= since &&
-          this.replays.get(each.replayId.value)?.calibratesOutsideSearch ===
-            true,
-      ),
+          replay !== undefined &&
+          isCountedInMonth(replay, round?.judging ?? null)
+        );
+      }),
   };
 
   // The change judgings the month reads, none until a test sets them.
@@ -1139,12 +1149,15 @@ export class InMemoryReplays {
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
         .map((each) => each.stationSearchRead),
-    advancing: async () =>
+    advancing: async (endedAfter) =>
       [...this.searches.values()].filter(
         (each) =>
           each.holdsStation ||
-          each.iterations.some((iteration) => iteration.agentSpent === null) ||
-          each.unendedReplays.length > 0,
+          each.awaitingAgentSpend.length > 0 ||
+          each.unendedReplays.length > 0 ||
+          (each.runToCancel !== null &&
+            each.endedAt !== null &&
+            each.endedAt.getTime() > endedAfter.getTime()),
       ),
     add: async (search) => {
       const raised = search.pullEvents();

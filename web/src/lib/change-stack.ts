@@ -36,11 +36,11 @@ export const stackOfPublic = (
   stack: PublicChangeStackResponseDto,
 ): ChangeStack => ({
   ...stack,
-  failure: null,
   check: null,
   runId: null,
   push: null,
   waiting: null,
+  awaitingDraftSince: null,
   cohorts: stack.cohorts.map((cohort) => ({
     ...cohort,
     layers: cohort.layers.map((layer) => ({

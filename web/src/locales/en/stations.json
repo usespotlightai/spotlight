@@ -284,6 +284,7 @@
     "judgeAgreementRate_one": "Same verdict on {{agreement}} of {{changes}} change",
     "judgeAgreementRate_other": "Same verdict on {{agreement}} of {{changes}} changes",
     "verdictsUnstableHint": "Verdicts vary across attempts. Make the claims more specific before starting a search.",
+    "verdictsUnstableSoFar": "Verdicts vary so far. Wait for all repeat evaluations to finish before editing the claims.",
     "verdictsStableHint": "The judge returned consistent verdicts across attempts.",
     "secondJudgingsPending_one": "{{judgings}} repeat evaluation pending.",
     "secondJudgingsPending_other": "{{judgings}} repeat evaluations pending.",
@@ -347,6 +348,8 @@
     "judgeAgreement": "Judge agreeing with itself",
     "judgeNotCheckedHint": "The first baseline scores each change twice with the live configuration to check whether the judge returns consistent verdicts.",
     "judgingAgain": "Judging again",
+    "judgeUnread": "Couldn’t read",
+    "judgeUnreadHint": "No change got a second verdict to compare. This can happen when the team’s judge changes before it has judged each change twice. Start a calibration of the station to measure this again.",
     "flakyChecks": "Flaky checks",
     "checksNotCheckedHint": "The first baseline runs the station’s check twice per change with the live configuration to test consistency.",
     "checkingAgain": "Checking again"

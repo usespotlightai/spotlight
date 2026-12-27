@@ -347,6 +347,7 @@ export const pattern = pgTable(
     settlingWaitingFor: usageWaitingFor('settling_waiting_for'),
     state: patternState('state').notNull(),
     routeKind: patternRouteKind('route_kind'),
+    // Without a route kind, the task that a dismissed pattern was filed to, or whose fix one that waits for the team came back after.
     routeTaskId: text('route_task_id'),
     routeMemoryId: text('route_memory_id'),
     routeRevisionId: text('route_revision_id'),
@@ -555,6 +556,8 @@ export const taskGrouping = pgTable(
     teamId: text('team_id').notNull(),
     lineId: text('line_id').notNull(),
     round: integer('round').notNull(),
+    // False from when a grouping begins because its task finished until the task is decided. The rows from before this column stay true, also those that a refused tool call began.
+    decided: boolean('decided').notNull().default(true),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
     jobDueAt: timestamptz('job_due_at'),
@@ -568,6 +571,11 @@ export const taskGrouping = pgTable(
     check(
       'task_grouping_counts_not_negative',
       sql`${table.round} >= 1 and ${table.jobAttempts} >= 0`,
+    ),
+    // A task that only finished has one paid session. A server from before that rule cannot start another round for it either.
+    check(
+      'task_grouping_one_round_until_decided',
+      sql`${table.decided} or ${table.round} = 1`,
     ),
   ],
 );

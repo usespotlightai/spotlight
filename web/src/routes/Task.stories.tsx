@@ -5,6 +5,7 @@ import { EDITOR_NAMES, type EditorApp } from '@/lib/editor';
 import { world } from '@/mocks/world';
 import { blockedBy, relatedTo } from '@/mocks/world/blocking';
 import { onHoldBy } from '@/mocks/world/holds';
+import { patternViewer } from '@/mocks/world/patterns';
 import { MAYA, SAM } from '@/mocks/world/people';
 import {
   choice,
@@ -120,6 +121,21 @@ export const Task: Story = {
     await expect(
       await canvas.findByRole('heading', { name: 'Corrections' }),
     ).toBeVisible();
+  },
+};
+
+export const NotOnTheTeam: Story = {
+  name: 'Not on the team',
+  beforeEach: () => {
+    patternViewer().mayChange = false;
+  },
+  play: async ({ canvas }) => {
+    const [retract] = await canvas.findAllByRole('button', {
+      name: 'Not the agent’s fault',
+      description:
+        'Only members of the team and workspace admins can retract or restore its corrections.',
+    });
+    await expect(retract).toBeDisabled();
   },
 };
 

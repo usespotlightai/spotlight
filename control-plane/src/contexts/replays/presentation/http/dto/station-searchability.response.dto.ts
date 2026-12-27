@@ -76,6 +76,13 @@ export class NotSearchableResponseDto {
   })
   readonly draft: JudgeDraftResponseDto | null;
 
+  @ApiProperty({
+    description:
+      'On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason',
+    example: 0,
+  })
+  readonly pendingJudgings: number;
+
   constructor(reason: NotSearchableText) {
     this.kind = reason.kind;
     this.reason = reason.reason;
@@ -85,6 +92,7 @@ export class NotSearchableResponseDto {
     this.retryCeiling =
       reason.retryCeiling && new MoneyResponseDto(reason.retryCeiling);
     this.draft = reason.draft && new JudgeDraftResponseDto(reason.draft);
+    this.pendingJudgings = reason.pendingJudgings;
   }
 }
 

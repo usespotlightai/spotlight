@@ -198,6 +198,7 @@ const memberOf = (task: Task) => ({
   stationId: StationId.of('station_build'),
   at: NOW,
   by: 'person' as const,
+  revert: false,
 });
 
 const patternOn = (task: Task): Pattern =>
@@ -288,6 +289,9 @@ const leftOf = async (history: History): Promise<Left> => {
       ofTeam: (id) => patternsWhere((each) => each.teamId.equals(id)),
       ofWorkspace: (id) => patternsWhere((each) => each.workspaceId.equals(id)),
       allFixedIn: (id) => patternsWhere((each) => each.fixedIn?.equals(id)),
+      revertedIn: async () => [],
+      cameBackAfter: (id) =>
+        patternsWhere((each) => each.cameBackAfter?.equals(id)),
       allClosedIn: (id) => patternsWhere((each) => each.closedTask?.equals(id)),
       withTask: (id) =>
         patternsWhere(
@@ -374,7 +378,7 @@ oracleProperty({
     authority:
       "The service EraseMaintenance is what the events of a deleted task, line, team and workspace call, under the names 'maintenance.erase-…' in maintenance.subscribers.ts. erase-maintenance.service.spec.ts: 'withdraws its patterns as read under their lock, so a pattern saved meanwhile does not fail the erasure'.",
     limits:
-      'The stores are in memory, so the queries of the repositories are not checked here. The lessons and the digests that a deleted line leaves are not judged: today they stay until the task, the team or the workspace goes, and whether they should is not decided. That a pattern dismissed because its task was closed can come back once that task is deleted (closedTaskLeft) is in the unit tests of the pattern. A transaction only passes through here, so nothing is said of a deletion that stops halfway. Patterns are of corrections; one of usage only forgets its example.',
+      'The stores are in memory, so the queries of the repositories are not checked here. The lessons and the digests that a deleted line leaves are not judged: today they stay until the task, the team or the workspace goes, and whether they should is not decided. That a pattern dismissed because its task was closed can come back once that task is deleted (keptTaskLeft) is in the unit tests of the pattern. A transaction only passes through here, so nothing is said of a deletion that stops halfway. Patterns are of corrections; one of usage only forgets its example.',
   },
   owns: [
     'src/contexts/maintenance/application/services/erase-maintenance.service.ts#removedAll',

@@ -15,6 +15,7 @@
     "emptyDescription": "Change stacks appear here after a run finishes at a station that generates them.",
     "onHold": "Change stack on hold",
     "generatingTitle": "Generating the change stack",
+    "takesLonger": "This is taking longer than usual. Spotlight waits up to a day for the current session to finish without starting another one.",
     "errorTitle": "Couldn’t generate the change stack",
     "errorDescription": "Generation stopped early.",
     "emptyTitle": "No change stack yet",
@@ -51,7 +52,8 @@
     "layers": "Layers"
   },
   "layerFileDiff": {
-    "binary": "Can’t display a diff for a binary file.",
+    "binary": "Git shows no lines for this file.",
+    "empty": "This file is empty.",
     "noLinesChanged": "No lines changed."
   },
   "layerFileHeader": {
@@ -59,7 +61,8 @@
     "status": {
       "added": "Added",
       "deleted": "Deleted",
-      "renamed": "Renamed"
+      "renamed": "Renamed",
+      "renamedFrom": "Renamed from {{path}}"
     }
   },
   "layerQuestionThread": {
@@ -76,6 +79,13 @@
   },
   "layerQuestions": {
     "title": "Check your understanding"
+  },
+  "newerStackNotice": {
+    "title": "A newer change is here.",
+    "generating": "Its change stack is being generated.",
+    "ready": "You see the change you opened.",
+    "commenting": "Add or cancel your comment to see it.",
+    "show": "Show it"
   },
   "pullRequestState": {
     "state": {

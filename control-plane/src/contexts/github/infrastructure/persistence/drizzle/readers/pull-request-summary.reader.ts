@@ -37,6 +37,7 @@ export class DrizzlePullRequestSummaryReader implements PullRequestSummaryReader
         deletions: githubPullRequest.deletions,
         changedFiles: githubPullRequest.changedFiles,
         updatedAt: githubPullRequest.updatedAt,
+        closedAt: githubPullRequest.closedAt,
         headChecks: githubPullRequest.headChecks,
       })
       .from(githubPullRequest)
@@ -65,6 +66,7 @@ export class DrizzlePullRequestSummaryReader implements PullRequestSummaryReader
       deletions: row.deletions,
       changedFiles: row.changedFiles,
       updatedAt: row.updatedAt,
+      closedAt: row.closedAt,
       headChecks: headChecksOf(row.headChecks),
     }));
   }

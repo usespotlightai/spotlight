@@ -485,6 +485,10 @@ import {
   STATION_VARIANTS,
   type StationVariantsPort,
 } from '@work/application/ports/station-variants.port';
+import {
+  STORED_LINES,
+  type StoredLinesPort,
+} from '@work/application/ports/stored-lines.port';
 import { TASK_BLOCKING } from '@work/application/ports/task-blocking.port';
 import {
   TASK_DECISIONS,
@@ -803,6 +807,7 @@ import { RunnersBaseBuildFetches } from '@work/infrastructure/acl/runners-base-b
 import { RunnersKeptWorkingCopyStores } from '@work/infrastructure/acl/runners-kept-working-copy-stores.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
 import { LinesStationVariants } from '@work/infrastructure/acl/station-variants.adapter';
+import { StoredLines } from '@work/infrastructure/acl/stored-lines.adapter';
 import { DrizzleTaskDraftStates } from '@work/infrastructure/collab/drizzle-task-draft-states';
 import { HocuspocusLiveTaskDrafts } from '@work/infrastructure/collab/hocuspocus-live-task-drafts';
 import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-types';
@@ -1465,12 +1470,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: STATION_RUNS,
-    inject: [STATION_RUN_READER, DISPATCH_REPOSITORY, CONTENT_HASH],
+    inject: [STATION_RUN_READER, DISPATCH_REPOSITORY, CONTENT_HASH, LOGGER],
     useFactory: (
       reader: StationRunReaderPort,
       dispatches: DispatchRepository,
       hash: ContentHashPort,
-    ) => new StationRuns(reader, dispatches, hash),
+      logger: LoggerPort,
+    ) => new StationRuns(reader, dispatches, hash, logger),
   },
 
   {
@@ -1691,6 +1697,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     inject: [LINES, WORKING_COPY_STORES],
     useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
       new LinesLineMaps(lines, stores),
+  },
+
+  {
+    provide: STORED_LINES,
+    inject: [LINES],
+    useFactory: (lines: LinesPort) => new StoredLines(lines),
   },
 
   {
@@ -2354,13 +2366,20 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: TASK_RUN_OUTPUTS,
-    inject: [TASK_HISTORY, RUN_FACTS, RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    inject: [
+      TASK_HISTORY,
+      RUN_FACTS,
+      RUN_JOURNAL_READER,
+      RUN_JOURNAL_READINGS,
+      STORED_LINES,
+    ],
     useFactory: (
       history: TaskHistoryPort,
       facts: RunFactsPort,
       journals: RunJournalReaderPort,
       readings: RunJournalReadingsPort,
-    ) => new TaskRunOutputs(history, facts, journals, readings),
+      lines: StoredLinesPort,
+    ) => new TaskRunOutputs(history, facts, journals, readings, lines),
   },
 
   {
@@ -2579,7 +2598,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             tasks,
             chats,
             runsFacade,
-            clock,
           ),
           unorderedRuns: new DropUnorderedRun(tasks, chats),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),

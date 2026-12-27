@@ -14,6 +14,7 @@ import {
   stepsFor,
   TRANSACTION,
   calibrationsFor,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -231,6 +232,7 @@ const auto = () =>
       clock,
       TRANSACTION,
       judgesReading(),
+      usageFor(memory),
     ),
     suppliers.configs,
     clock,
@@ -812,7 +814,7 @@ describe('AutoSearches', () => {
             judged: new Map(),
             canaryExtra: Money.none('USD'),
             judgeProposals: Money.none('USD'),
-            calibrationJudging: Money.none('USD'),
+            replayJudging: Money.none('USD'),
             secondJudgings: Money.none('USD'),
           },
         ),
@@ -920,7 +922,7 @@ describe('AutoSearches', () => {
             judged: new Map(),
             canaryExtra: Money.none('USD'),
             judgeProposals: Money.none('USD'),
-            calibrationJudging: Money.none('USD'),
+            replayJudging: Money.none('USD'),
             secondJudgings: Money.none('USD'),
           },
         ),
@@ -1508,7 +1510,7 @@ describe('AutoSearches', () => {
         judged: new Map(),
         canaryExtra: Money.none('USD'),
         judgeProposals: Money.none('USD'),
-        calibrationJudging: Money.none('USD'),
+        replayJudging: Money.none('USD'),
         secondJudgings: Money.none('USD'),
       },
     );

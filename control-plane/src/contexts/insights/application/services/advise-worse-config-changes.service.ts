@@ -65,7 +65,14 @@ export class AdviseWorseConfigChanges {
         return;
       }
 
-      const name = await this.stations.nameOf(outcome.station.stationId);
+      const { stationId } = outcome.station;
+
+      // Nobody can change the config of a deleted station, so there is nothing to advise.
+      if (await this.stations.isDeleted(stationId)) {
+        return;
+      }
+
+      const name = await this.stations.nameOf(stationId);
 
       await this.notices.adviseWorse({
         outcomeId: outcome.id,

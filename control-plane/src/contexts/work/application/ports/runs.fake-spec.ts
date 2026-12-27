@@ -240,6 +240,7 @@ export const leasedRun = (
   requester: requestedBy.task(),
   policy: WorkRequesters.taskPolicy,
   team: TeamId.of('team_1'),
+  line: null,
   checkouts: [],
   check: null,
   setups: new Map(),

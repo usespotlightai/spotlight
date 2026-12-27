@@ -333,11 +333,30 @@ export class MemoryProposalSet
   }
 
   /**
+   * Closes an accepted proposal to forget a memory the team changed or removed first, taking it out of its pull
+   * request before: nobody decided to forget the new text, and one that is gone needs no pull request.
+   */
+  outdated(id: MemoryProposalId, at: Date): MemoryProposalSet {
+    return this.with({
+      proposals: this.proposals.map((each) => {
+        if (!each.id.equals(id)) {
+          return each;
+        }
+
+        const accepted = each.state === 'opened' ? each.withdrawn() : each;
+
+        return accepted.closed(at, null);
+      }),
+    });
+  }
+
+  /**
    * Takes in what a drafting did. A proposal it wrote opens in its repository's pull request; one a redrafted pull
    * request no longer holds, since its memory set stopped taking memories, goes back to wait, so neither a merge nor
    * a close settles it. A repository left with nothing gets its pull request marked closing, closed by the next
-   * drafting; what it holds stays opened in it until then, so a person who pushed to it keeps it. A pull request found settled before its record was lost settles what was being written there. A
-   * repository it could not reach is drafted again later, while what it wrote elsewhere stands.
+   * drafting; what it holds stays opened in it until then, so a person who pushed to it keeps it. A pull request found
+   * settled before its record was lost settles what was being written there. A repository it could not reach is drafted
+   * again later, while what it wrote elsewhere stands.
    */
   drafted(result: MemoryDraftResult): MemoryProposalSet {
     const openedIn = (each: DraftedFiles): MemoryProposal[] =>
@@ -440,8 +459,76 @@ export class MemoryProposalSet
   }
 
   /**
+   * What a drafting of a deleted task leaves to do when it ended after its set went: only its open pull requests, which
+   * the next drafting closes before it goes for good.
+   */
+  leftToClose(): MemoryProposalSet {
+    return MemoryProposalSet.create(this.state).with({
+      pullRequests: this.pullRequests.open.reduce(
+        (all, each) => all.emptied(each.repository),
+        this.pullRequests,
+      ),
+      discarded: true,
+      job: PendingJob.fresh(),
+    });
+  }
+
+  /**
+   * A drafting ended after this set changed, so what it did is not stored. Takes in the pull requests it opened and
+   * what it wrote into them, for the next drafting to settle, write or close.
+   *
+   * It may also have written over what a drafting that began meanwhile wrote, so another follows. When one is still to
+   * begin, or runs now under a lease of its own, that one sees to it at its end: it finds this set changed too. So only
+   * the drafting that holds the newest lease asks for another, and slow ones cannot overtake each other without end.
+   */
+  overtakenBy(
+    late: MemoryProposalSet,
+    lease: PendingJob | null,
+    now: Date,
+  ): MemoryProposalSet {
+    const pullRequests = late.pullRequests.open
+      .filter(
+        (each) =>
+          !this.pullRequests.holds(each.url) &&
+          this.pullRequests.in(each.repository) === null,
+      )
+      .reduce((all, each) => {
+        const known = all.drafted(each, each.held);
+
+        return this.isDiscarded ? known.emptied(each.repository) : known;
+      }, this.pullRequests);
+    const { job } = this.state;
+    const isNewest =
+      job === null ||
+      (lease !== null &&
+        job.nextAttemptAt?.getTime() === lease.nextAttemptAt?.getTime());
+    const wroteOf = (proposal: MemoryProposal): WrittenMemory | null => {
+      const wrote = late.proposals.find((each) => each.id.equals(proposal.id));
+
+      return wrote?.state === 'opened' &&
+        wrote.written !== null &&
+        pullRequests.isCurrent(wrote.written.pullRequest)
+        ? wrote.written
+        : null;
+    };
+
+    return this.with({
+      proposals: this.proposals.map((each) => {
+        const wrote = each.state === 'accepted' ? wroteOf(each) : null;
+
+        return wrote ? each.opened(wrote) : each;
+      }),
+      pullRequests,
+      job: isNewest ? PendingJob.fresh().scheduleRetry(now) : job,
+    });
+  }
+
+  /**
    * Settles what a pull request held once it merged or closed on the code host. What one marked closing held goes
    * back to wait when it closes, since Spotlight closed it for having nothing left to write.
+   *
+   * What still waits is drafted again. One the last drafting could not write, as when its file was gone, is only once
+   * no other pull request is open: that drafting would push to it anew.
    */
   pullRequestSettled(input: {
     url: PullRequestUrl;
@@ -474,7 +561,13 @@ export class MemoryProposalSet
       ),
     }).decided(settled);
 
-    return next.proposals.some((each) => each.unwritten)
+    const wasLast =
+      this.pullRequests.isCurrent(input.url) &&
+      next.pullRequests.current.length === 0;
+
+    return next.proposals.some(
+      (each) => each.unwritten || (wasLast && each.waitsForFolder),
+    )
       ? next.redrafting()
       : next;
   }

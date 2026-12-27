@@ -24,6 +24,7 @@ import { shownProgress, type TeamRun, underway } from '@/lib/run';
 import {
   type RunNotes as ConversationData,
   followedOnAfter,
+  shownStation,
   stayedQuiet,
 } from '@/lib/run-notes';
 import { TrailContext, useTrail } from '@/lib/trail';
@@ -107,26 +108,27 @@ export function RunPage({
     />
   );
 
-  const activity = run.station ? (
+  const station = shownStation(run.station);
+
+  const activity = (
     <RunActivity
       runId={run.id}
       journals={ran}
       progress={latest.id === run.id ? progress : null}
-      station={run.station}
+      station={station}
       waiting={run.waiting}
     />
-  ) : null;
+  );
 
-  const live =
-    progress && run.station ? (
-      <RunActivity
-        runId={latest.id}
-        journals={workedOn(worked, notes, latest.id)}
-        progress={progress}
-        station={run.station}
-        waiting={run.waiting}
-      />
-    ) : undefined;
+  const live = progress ? (
+    <RunActivity
+      runId={latest.id}
+      journals={workedOn(worked, notes, latest.id)}
+      progress={progress}
+      station={station}
+      waiting={run.waiting}
+    />
+  ) : undefined;
 
   return (
     <TrailContext value={forward}>

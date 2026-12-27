@@ -39,7 +39,7 @@ var checkHelp = help.Command{
 	},
 	Examples: []help.Example{
 		{Comment: "In CI, after terraform plan -out=plan.out", Command: "terraform show -json plan.out | spotlight replay check -"},
-		{Command: "spotlight replay check plan.json --pull-request 42 --commit $GITHUB_SHA"},
+		{Comment: "The newest commit of the pull request; in GitHub Actions, ${{ github.event.pull_request.head.sha }}", Command: "spotlight replay check plan.json --pull-request 42 --commit 4f7c2a9"},
 		{Command: "spotlight replay check plan.json --repeats 3"},
 	},
 	Exits: []help.Exit{

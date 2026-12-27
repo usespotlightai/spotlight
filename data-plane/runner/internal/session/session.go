@@ -37,7 +37,7 @@ type Journal interface {
 	RenewLease(ctx context.Context, runID string) (bool, error)
 	Complete(ctx context.Context, runID string, done protocol.Completion) error
 	UseTool(ctx context.Context, runID, name string, input json.RawMessage) (json.RawMessage, error)
-	GenerateChangeStack(ctx context.Context, runID, repository, diff, base string) error
+	GenerateChangeStack(ctx context.Context, runID string, request protocol.ChangeStackGenerationRequest) error
 	ReplyToReviewComment(ctx context.Context, runID string, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error)
 	Trace(ctx context.Context, runID, taskID string) (json.RawMessage, error)
 	History(ctx context.Context, runID string, request protocol.HistoryRequest) (json.RawMessage, error)
@@ -614,7 +614,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		handOver: func(ctx context.Context) {
 			checkBranches(ctx, space.Dir, run.Spec.Checkouts, journal)
 			opts.journalDiff(ctx, run, space.Dir, journal, log)
-			opts.generateStacks(ctx, run, space.Dir, bases, log)
+			opts.generateStacks(ctx, run, space.Dir, bases, secrets.holds, log)
 		},
 		heartbeat: opts.heartbeat(),
 		waitLimit: opts.BackgroundWait,
@@ -711,14 +711,17 @@ func (o Options) heartbeat() time.Duration {
 	return heartbeat
 }
 
+// maxHandedDiff is over every diff Spotlight stacks: it takes 6 MiB of UTF-16 units, each at most 3 bytes in UTF-8.
+const maxHandedDiff = 3 * 6 << 20
+
 func (o Options) generateStacks(
-	ctx context.Context, run protocol.Run, dir string, bases map[string]string, log *slog.Logger,
+	ctx context.Context, run protocol.Run, dir string, bases map[string]string, holdsSecret func(string) bool, log *slog.Logger,
 ) {
 	if !run.Spec.Diffs {
 		return
 	}
 
-	checking := stackcheck.Options{Dir: dir, RunAs: o.AgentUser, Log: log, Env: o.ProxyEnv}
+	checking := stackcheck.Options{Dir: dir, RunAs: o.AgentUser, Log: log, Env: o.ProxyEnv, HoldsSecret: holdsSecret}
 
 	for _, checkout := range run.Spec.Checkouts {
 		diffing := checking.Diff
@@ -735,7 +738,14 @@ func (o Options) generateStacks(
 			continue
 		}
 
-		if err := o.Journal.GenerateChangeStack(ctx, run.ID, checkout.Path, diff, bases[checkout.Path]); err != nil {
+		handed := protocol.ChangeStackGenerationRequest{
+			Attempt: run.Attempt, Repository: checkout.Path, Base: bases[checkout.Path],
+		}
+		if len(diff) <= maxHandedDiff {
+			handed.Diff = &diff
+		}
+
+		if err := o.Journal.GenerateChangeStack(ctx, run.ID, handed); err != nil {
 			log.Warn("could not hand over what a run changed", "path", checkout.Path, "error", err)
 			continue
 		}

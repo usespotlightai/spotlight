@@ -22,6 +22,7 @@ import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
 import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import type { Scoring } from '@replays/domain/services/entry-result';
+import type { JudgingNotAsked } from '@replays/domain/services/judging-request';
 import type {
   OracleAnswer,
   OracleAnswered,
@@ -578,7 +579,7 @@ export class Replay extends EventRecorder {
     return this.state.searchId === null;
   }
 
-  // A replay of the live config outside a search that is no baseline reads the station's calibration or judge; the line's month counts its judging (DOP-77).
+  // A replay of the live config outside a search that is no baseline reads the station's calibration or judge; the line's month counts every judging of it (DOP-77), as monthJudgingOf says.
   get calibratesOutsideSearch(): boolean {
     return (
       this.state.liveCandidate &&
@@ -1095,6 +1096,11 @@ export class Replay extends EventRecorder {
     return this.occupying.flatMap((each) => (each.run ? [each.run] : []));
   }
 
+  // A stop ends every run still going, also one that a cancellation missed before.
+  get runsToCancel(): readonly RunId[] {
+    return this.wasStopped ? this.runsInFlight : [];
+  }
+
   get awaitedJudgings(): readonly RunJudging[] {
     return this.state.entries.flatMap(({ run, awaitedJudgings }) =>
       run ? awaitedJudgings.map((judging) => ({ runId: run, judging })) : [],
@@ -1400,7 +1406,7 @@ export class Replay extends EventRecorder {
   ): Replay {
     return this.changing(
       run,
-      (entry) => entry.reviewed(checks, generation),
+      (entry) => entry.reviewed(checks, generation, this.end !== null),
       at,
     );
   }
@@ -1441,6 +1447,11 @@ export class Replay extends EventRecorder {
     );
 
     return this.haltedBy(recorded, why, at, by);
+  }
+
+  // Spotlight could not ask the judge for anything on the run, as without an accepted change to compare with.
+  recordJudgingNotAsked(run: RunId, why: JudgingNotAsked, at: Date): Replay {
+    return this.changing(run, (entry) => entry.judgingNotAsked(why), at);
   }
 
   private haltedBy(

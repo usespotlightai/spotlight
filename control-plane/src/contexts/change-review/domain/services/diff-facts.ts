@@ -1,4 +1,6 @@
+import { soleHolderIn } from '@change-review/domain/services/block-search';
 import type { CodeReading } from '@change-review/domain/services/code-reading';
+import { groupedBy } from '@change-review/domain/services/grouped-by';
 import { indexedFacts } from '@change-review/domain/services/symbol-links';
 import type {
   Diff,
@@ -10,6 +12,7 @@ import {
   NO_INDEX,
   type SymbolIndex,
 } from '@change-review/domain/value-objects/symbol-index.vo';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const FILE_CLASSES = [
   'lockfile',
@@ -24,7 +27,7 @@ const FILE_CLASSES = [
 
 export type FileClass = (typeof FILE_CLASSES)[number];
 
-const LINK_KINDS = ['uses', 'removes', 'tests', 'moves'] as const;
+const LINK_KINDS = ['uses', 'removes', 'tests', 'moves', 'replaces'] as const;
 
 export type LinkKind = (typeof LINK_KINDS)[number];
 
@@ -70,8 +73,14 @@ export const linkFact = ({ kind, to, because }: HunkLink): string => {
       return `tests ${symbols} in ${to}`;
     case 'moves':
       return `moves code from ${to}`;
+    case 'replaces':
+      return `replaces ${symbols}, which ${to} removes`;
   }
 };
+
+/** Whether both hunks of a link belong in one layer. */
+export const bindsTogether = ({ kind }: Pick<HunkLink, 'kind'>): boolean =>
+  kind === 'moves' || kind === 'replaces';
 
 export const connectedGroups = (
   hunks: readonly HunkId[],
@@ -141,24 +150,33 @@ const MIN_MOVED_LINES = 3;
 
 const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
 
-const linesOf = (hunk: DiffHunk, sign: '+' | '-'): string[] =>
-  hunk.patch
-    .split('\n')
-    .slice(1)
-    .filter((line) => line.startsWith(sign))
-    .map((line) => line.slice(1));
-
 const squeezed = (lines: readonly string[]): string =>
   lines.join('').replace(/\s+/g, '');
 
-const formattingOnly = (hunk: DiffHunk): boolean => {
-  const added = linesOf(hunk, '+');
-  const removed = linesOf(hunk, '-');
+interface ChangedText {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly addedText: string;
+  readonly removedText: string;
+}
 
-  return (
-    added.length + removed.length > 0 && squeezed(added) === squeezed(removed)
-  );
+const changedTextOf = ({ patch }: DiffHunk): ChangedText => {
+  const lines = patch.split('\n').slice(1);
+  const after = (sign: '+' | '-') =>
+    lines.filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
+  const [added, removed] = [after('+'), after('-')];
+
+  return {
+    added,
+    removed,
+    addedText: squeezed(added),
+    removedText: squeezed(removed),
+  };
 };
+
+const formattingOnly = (changed: ChangedText): boolean =>
+  changed.added.length + changed.removed.length > 0 &&
+  changed.addedText === changed.removedText;
 
 const stemOf = (path: string): string =>
   (path.split('/').pop() ?? path)
@@ -168,19 +186,72 @@ const stemOf = (path: string): string =>
 const importedStems = (
   reading: CodeReading,
   file: DiffFile,
-  hunk: DiffHunk,
+  added: readonly string[],
 ): string[] =>
   reading
-    .importsIn(file.path, linesOf(hunk, '+'))
+    .importsIn(file.path, added)
     .map(
       (specifier) => specifier.split(/[/.]/).filter(Boolean).pop() ?? specifier,
     );
 
-const movedBlockOf = (hunk: DiffHunk): string | null => {
-  const removed = linesOf(hunk, '-').filter((line) => line.trim());
-  const block = squeezed(removed);
+const movedBlockOf = ({ removed, removedText }: ChangedText): string | null =>
+  removedText.length > 0 &&
+  removed.filter((line) => line.trim()).length >= MIN_MOVED_LINES
+    ? removedText
+    : null;
 
-  return removed.length >= MIN_MOVED_LINES && block.length > 0 ? block : null;
+const classesOf = (reading: CodeReading): ((path: string) => FileClass) => {
+  const known = new Map<string, FileClass>();
+
+  return (path) => {
+    const fileClass = known.get(path) ?? reading.classOf(path);
+    known.set(path, fileClass);
+    return fileClass;
+  };
+};
+
+const foldersOf = (path: string): string[] =>
+  path
+    .split('/')
+    .slice(0, -1)
+    .map((_, at, names) => names.slice(0, at + 1).join('/'));
+
+// Git refuses to create a file while one at the same path, or a folder or file in its way, is still there.
+const replacementsIn = (diff: Diff): HunkLink[] => {
+  const removed = diff.files.flatMap((file) => {
+    const path = file.status === 'deleted' ? file.path : file.previousPath;
+
+    return nonEmpty(path)
+      ? file.hunks.map((hunk) => ({ file, path, hunk: hunk.id }))
+      : [];
+  });
+  const at = groupedBy(removed, ({ path }) => path);
+  const inside = groupedBy(
+    removed.flatMap((gone) =>
+      foldersOf(gone.path).map((folder) => ({ folder, gone })),
+    ),
+    ({ folder }) => folder,
+  );
+
+  return diff.files
+    .filter(({ status }) => status === 'added' || status === 'renamed')
+    .flatMap((file) =>
+      [
+        ...[file.path, ...foldersOf(file.path)].flatMap(
+          (path) => at.get(path) ?? [],
+        ),
+        ...(inside.get(file.path) ?? []).map(({ gone }) => gone),
+      ]
+        .filter((gone) => gone.file !== file)
+        .flatMap((gone) =>
+          file.hunks.map((hunk) => ({
+            kind: 'replaces' as const,
+            from: hunk.id,
+            to: gone.hunk,
+            because: [gone.path],
+          })),
+        ),
+    );
 };
 
 export const factsOf = (
@@ -188,28 +259,31 @@ export const factsOf = (
   reading: CodeReading,
   index: SymbolIndex = NO_INDEX,
 ): DiffFacts => {
-  const indexed = indexedFacts(
-    diff,
-    index,
-    (path) => reading.classOf(path) === 'test',
-  );
+  const classOf = classesOf(reading);
+  const indexed = indexedFacts(diff, index, (path) => classOf(path) === 'test');
   const entries = diff.files.flatMap((file) =>
-    file.hunks.map((hunk) => ({ file, hunk })),
+    file.hunks.map((hunk) => ({
+      file,
+      hunk,
+      fileClass: classOf(file.path),
+      changed: changedTextOf(hunk),
+    })),
   );
+
+  const replacements = replacementsIn(diff);
+  const replacing = new Set(replacements.flatMap(({ from, to }) => [from, to]));
 
   const incidentalHunks = new Set(
     entries
-      .filter(({ file, hunk }) => {
-        const fileClass = reading.classOf(file.path);
-
-        return (
+      .filter(
+        ({ file, hunk, fileClass, changed }) =>
           fileClass === 'lockfile' ||
           fileClass === 'generated' ||
           fileClass === 'snapshot' ||
-          (file.status === 'renamed' && hunk.patch === '') ||
-          (hunk.patch !== '' && formattingOnly(hunk))
-        );
-      })
+          (!replacing.has(hunk.id) &&
+            ((file.status === 'renamed' && hunk.patch === '') ||
+              (hunk.patch !== '' && formattingOnly(changed)))),
+      )
       .map(({ hunk }) => hunk.id),
   );
   const substantive = entries.filter(
@@ -218,65 +292,68 @@ export const factsOf = (
 
   const additions = substantive.map((each) => ({
     ...each,
-    text: squeezed(linesOf(each.hunk, '+')),
+    text: each.changed.addedText,
   }));
-  const moves: HunkLink[] = substantive.flatMap((source) => {
-    const block = movedBlockOf(source.hunk);
+  const holderOf = soleHolderIn(additions);
+  const moves: HunkLink[] = additions.flatMap((source) => {
+    const block = movedBlockOf(source.changed);
+    const target = block === null ? null : holderOf(block, source);
 
-    const targets =
-      block === null
-        ? []
-        : additions.filter(
-            (target) =>
-              target.hunk.id !== source.hunk.id &&
-              target.text.length >= block.length &&
-              target.text.includes(block),
-          );
-
-    return targets.length !== 1
-      ? []
-      : targets.map((target) => ({
-          kind: 'moves' as const,
-          from: target.hunk.id,
-          to: source.hunk.id,
-          because: [`${source.file.path} → ${target.file.path}`],
-        }));
+    return target
+      ? [
+          {
+            kind: 'moves' as const,
+            from: target.hunk.id,
+            to: source.hunk.id,
+            because: [`${source.file.path} → ${target.file.path}`],
+          },
+        ]
+      : [];
   });
 
   const movedHunks = new Set(moves.flatMap(({ from, to }) => [from, to]));
 
-  const hunks: HunkFacts[] = entries.map(({ file, hunk }) => {
-    const fileClass = reading.classOf(file.path);
-    const renamed = file.status === 'renamed' && hunk.patch === '';
-    const incidental = incidentalHunks.has(hunk.id);
+  const hunks: HunkFacts[] = entries.map(
+    ({ file, hunk, fileClass, changed }) => {
+      const renamed = file.status === 'renamed' && hunk.patch === '';
+      const incidental = incidentalHunks.has(hunk.id);
 
-    return {
-      hunk: hunk.id,
-      path: file.path,
-      fileClass,
-      incidental,
-      renamed,
-      moved: movedHunks.has(hunk.id),
-      linkable:
-        !incidental &&
-        (indexed.covered.has(hunk.id) || reading.reads(file.path)),
-      defines: incidental
-        ? []
-        : indexed.covered.has(hunk.id)
-          ? (indexed.defines.get(hunk.id) ?? [])
-          : [...reading.definitionsIn(file.path, linesOf(hunk, '+'))],
-      outside: incidental ? [] : (indexed.outside.get(hunk.id) ?? []),
-    };
-  });
+      return {
+        hunk: hunk.id,
+        path: file.path,
+        fileClass,
+        incidental,
+        renamed,
+        moved: movedHunks.has(hunk.id),
+        linkable:
+          !incidental &&
+          (indexed.covered.has(hunk.id) || reading.reads(file.path)),
+        defines: incidental
+          ? []
+          : indexed.covered.has(hunk.id)
+            ? (indexed.defines.get(hunk.id) ?? [])
+            : [...reading.definitionsIn(file.path, changed.added)],
+        outside: incidental ? [] : (indexed.outside.get(hunk.id) ?? []),
+      };
+    },
+  );
 
   const known = new Map(hunks.map((each) => [each.hunk, each]));
-  const definers = new Map<string, HunkId[]>();
-
-  for (const each of hunks) {
-    for (const symbol of each.defines.filter((name) => !/\s/.test(name))) {
-      definers.set(symbol, [...(definers.get(symbol) ?? []), each.hunk]);
-    }
-  }
+  const definers = groupedBy(
+    hunks.flatMap(({ hunk, defines }) =>
+      defines
+        .filter((name) => !/\s/.test(name))
+        .map((symbol) => ({ symbol, hunk })),
+    ),
+    ({ symbol }) => symbol,
+  );
+  const sources = hunks
+    .filter((each) => each.fileClass === 'source' && !each.incidental)
+    .map(({ hunk, path }) => ({
+      hunk,
+      name: path.split('/').pop() ?? path,
+      stem: stemOf(path),
+    }));
 
   const linked = new Map<
     string,
@@ -296,7 +373,7 @@ export const factsOf = (
     linked.set(key, entry);
   };
 
-  for (const { file, hunk } of entries) {
+  for (const { file, hunk, changed } of entries) {
     const facts = known.get(hunk.id);
 
     if (!facts || facts.incidental) {
@@ -306,7 +383,7 @@ export const factsOf = (
     const used = new Set(
       indexed.covered.has(hunk.id)
         ? []
-        : linesOf(hunk, '+').flatMap((line) => line.match(IDENTIFIER) ?? []),
+        : changed.added.flatMap((line) => line.match(IDENTIFIER) ?? []),
     );
 
     for (const symbol of used) {
@@ -317,8 +394,8 @@ export const factsOf = (
       }
 
       for (const definer of where) {
-        if (definer !== hunk.id) {
-          link('uses', hunk.id, definer, symbol);
+        if (definer.hunk !== hunk.id) {
+          link('uses', hunk.id, definer.hunk, symbol);
         }
       }
     }
@@ -331,21 +408,12 @@ export const factsOf = (
       stemOf(file.path),
       ...(indexed.covered.has(hunk.id)
         ? []
-        : importedStems(reading, file, hunk)),
+        : importedStems(reading, file, changed.added)),
     ]);
 
-    for (const source of hunks) {
-      if (
-        source.fileClass === 'source' &&
-        !source.incidental &&
-        stems.has(stemOf(source.path))
-      ) {
-        link(
-          'tests',
-          hunk.id,
-          source.hunk,
-          source.path.split('/').pop() ?? source.path,
-        );
+    for (const source of sources) {
+      if (stems.has(source.stem)) {
+        link('tests', hunk.id, source.hunk, source.name);
       }
     }
   }
@@ -385,6 +453,10 @@ export const factsOf = (
         because: [...because].sort(),
       })),
       ...moves,
+      ...replacements.filter(
+        ({ from, to }) =>
+          !incidentalHunks.has(from) && !incidentalHunks.has(to),
+      ),
     ],
   };
 };

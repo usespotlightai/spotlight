@@ -26,6 +26,7 @@ type DispatchRow = Pick<
   | 'chatId'
   | 'asOf'
   | 'trialRepositories'
+  | 'repositories'
 >;
 
 const forOf = (row: DispatchRow): DispatchedFor => {
@@ -38,6 +39,7 @@ const forOf = (row: DispatchRow): DispatchedFor => {
       kind: 'task',
       taskId: TaskId.of(row.taskId),
       stationId: StationId.of(row.stationId),
+      repositories: row.repositories.map((each) => Repository.of(each)),
     };
   }
 
@@ -74,6 +76,7 @@ export class DrizzleDispatchedRuns implements DispatchedRunsPort {
           chatId: dispatch.chatId,
           asOf: dispatch.asOf,
           trialRepositories: dispatch.trialRepositories,
+          repositories: dispatch.repositories,
           briefedMemories: dispatch.briefedMemories,
           orderedAt: dispatch.orderedAt,
         })

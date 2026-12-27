@@ -139,6 +139,7 @@ const backfill = (
         teamId: TeamId.of('team_1'),
         lineId: LINE,
         title: 'A tidepool change',
+        finishedAt: null,
         pullRequests: [],
       }),
       producingRuns: async (taskId) => {
@@ -179,6 +180,7 @@ const backfill = (
       now: () => new Date(Date.parse('2026-12-16T00:00:00Z') + APP_AHEAD_MS),
       sleep: async () => {},
     },
+    { mergedAt: async () => new Map() },
   );
   const reviewRecorded = vi.fn(async () => {});
   const service = new RecordMissedReviews(

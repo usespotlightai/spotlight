@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import { ROOM_RETURNS } from '@replays/application/rendering/room-returns.text';
 import {
+  againstBar,
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
@@ -60,12 +61,18 @@ export interface RefusalDetail {
   readonly shortfall?: SearchShortfall | null;
   readonly patternCost?: PatternCost;
   readonly month?: MonthRoom;
+  // What the month gets back at most once the station's scheduled search ends, when the search asked for would have replaced it.
+  readonly scheduledKeeps?: Money | null;
   /** The tasks a search could split, when there were too few. */
   readonly setTasks?: SplitTasks | null;
   readonly liveRuns?: LiveRunsAwaited | null;
   readonly holder?: SetHolder | null;
   readonly control?: ControlShortfall | null;
   readonly revert?: PendingRevert | null;
+  // A fix for a pattern joins no search, not even one that still takes candidates.
+  readonly needsOwnSearch?: boolean;
+  // The station changed each time the search was about to start, so no search refuses it.
+  readonly keptChanging?: boolean;
 }
 
 // Spotlight's revert of a pick that made the station worse: open, its link null until it opens, or closed by a person while the pick is still live.
@@ -148,16 +155,21 @@ type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
 const offLiveFigures = (warning: OffLive): readonly string[] => {
   const { shortfalls, sidesRead } = warning;
+  const accepted = againstBar(warning.success, warning.minSuccess);
+  const sentBack = againstBar(
+    sentBackSuccessOf(warning),
+    warning.maxSentBackSuccess,
+  );
   const figures: Readonly<Record<CalibrationShortfall, string | null>> = {
     success: shortfalls.includes('success')
       ? `${capitalized(judgeStricterThanTeam(warning))}.`
       : sidesRead.includes('accepted')
-        ? `Replays of first runs people accepted succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`
+        ? `Replays of first runs people accepted succeeded in ${accepted.figure} of ${runsOf(warning.runs)}, enough against the ${accepted.bar} Spotlight needs.`
         : null,
     'sent-back': shortfalls.includes('sent-back')
       ? `${capitalized(judgeLooserThanTeam(warning))}.`
       : sidesRead.includes('sent-back')
-        ? `The judge passed ${percent(sentBackSuccessOf(warning))} of ${sentBackScoredOf(warning)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
+        ? `The judge passed ${sentBack.figure} of ${sentBackScoredOf(warning)}, within the ${sentBack.bar} Spotlight allows.`
         : null,
     discordance: discordanceSaid(
       Math.round(warning.discordance * warning.pairedTasks),
@@ -335,6 +347,11 @@ const monthAfterRaise = (
   return ` This month the line committed ${money(month.committed)} of its ${money(month.ceiling)} ${setting}, so raise ${setting} to at least ${money(least)} too.`;
 };
 
+const beyondMost = (needed: Money): string =>
+  needed.amount > MAX_CEILING
+    ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${needed.currency}, so lower the iterations or the candidates per iteration too.`
+    : '';
+
 const ceilingTooLow = (
   shortfall: SearchShortfall | null | undefined,
   month: MonthRoom | undefined,
@@ -348,12 +365,7 @@ const ceilingTooLow = (
   const steps = stepsOf(shortfall);
   const needs = `The search ${joined(steps)}; ${steps.length > 1 ? 'all of it needs' : 'that needs'} a search ceiling of about ${money(shortfall.needed)}`;
 
-  const beyond =
-    shortfall.needed.amount > MAX_CEILING
-      ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${shortfall.ceiling.currency}, so lower the iterations or the candidates per iteration too.`
-      : '';
-
-  return `${priced} ${needs}${judgingPart(shortfall.judging)}; the ceiling is ${money(shortfall.ceiling)}.${judgingUnpriced(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
+  return `${priced} ${needs}${judgingPart(shortfall.judging)}; the ceiling is ${money(shortfall.ceiling)}.${judgingUnpriced(shortfall.judging)} ${asked}${beyondMost(shortfall.needed)}${monthAfterRaise(shortfall.needed, month)}`;
 };
 
 // Why a calibration started by hand does not start: its set has no runs yet.
@@ -408,7 +420,7 @@ const judgingAlso = (judging: Money | null): string =>
 
 const patternCeiling = (cost: PatternCost): string =>
   cost.searchCeiling && cost.searchCeilingNow
-    ? `Raise the search ceiling of the station or the line in Terraform to about ${money(cost.searchCeiling)}; it is ${money(cost.searchCeilingNow)}.`
+    ? `Raise the search ceiling of the station or the line in Terraform${cost.searchCeiling.amount > MAX_CEILING ? '' : ` to about ${money(cost.searchCeiling)}`}; it is ${money(cost.searchCeilingNow)}.${beyondMost(cost.searchCeiling)}`
     : 'Raise the search ceiling of the station or the line in Terraform.';
 
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
@@ -448,6 +460,7 @@ const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
 const monthlyCeiling = (
   room: MonthRoom | undefined,
   nextMonthStart: Date,
+  scheduledKeeps: Money | null,
 ): string => {
   const until = day(nextMonthStart);
 
@@ -473,7 +486,18 @@ const monthlyCeiling = (
     return `This search needs ${money(planned)}, but the month has ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} left while it keeps room for judging replays a second time. ${ROOM_RETURNS} Please ask for the search again then.`;
   }
 
-  return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}.`;
+  const left = room.committed.leftUnder(room.ceiling);
+  const said = `This search needs ${money(planned)}, but ${spenders} have ${money(left)} of ${money(room.ceiling)} ${setting} left until ${until}`;
+  const raised = `${verb} ${setting} to at least ${money(room.committed.plus(planned))}`;
+
+  return scheduledKeeps?.sameCurrencyAs(left) === true &&
+    room.pool === 'search' &&
+    scheduledKeeps
+      .leftUnder(room.committed)
+      .plus(planned)
+      .isWithin(room.ceiling)
+    ? `${said}. The scheduled search of the station goes on and holds up to ${money(scheduledKeeps)} of it until it ends: ask for this again then, or ${raised}.`
+    : `${said}; ${raised}.`;
 };
 
 const REASONS: Readonly<
@@ -496,6 +520,8 @@ const REASONS: Readonly<
   'awaiting-live-runs':
     'The live config of the station changed and has too few runs of its own yet. Runs of an earlier config do not tell what replaying this one costs, so the next search calibrates the station once more of its own have ended.',
   'station-gone': 'The station is no longer on the line.',
+  'may-not-spend':
+    'Only members of the team and workspace admins can start or join a test or search of its stations.',
   'pattern-parts-removed':
     'The live config no longer has the unused parts this pattern names, so there is nothing left to remove.',
   'pattern-tasks-unreplayable':
@@ -528,6 +554,12 @@ const requestLimit = (limit: RequestLimit | undefined): string =>
     ? `${REASONS['request-limit']} Maximum requests a day: ${limit.perDay}. The count resets at ${time(limit.resetsAt)}. To allow more, set requests_per_day in the search block of the station or of the line in Terraform.`
     : REASONS['request-limit'];
 
+const NEEDS_OWN_SEARCH =
+  'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.';
+
+const KEPT_CHANGING =
+  'The station changed while the search was starting, so it did not start. Please ask for it again.';
+
 const revertOpen = (revert: PendingRevert): string =>
   `Spotlight proposes reverting the change that made the station worse${revert.url === null ? '' : ` in ${revert.url}`}; a person must merge or close it first.`;
 
@@ -547,7 +579,11 @@ export const stationChangeRefusalReason = (
 ): string => {
   if (refusal === 'monthly-ceiling') {
     return orReopened(
-      monthlyCeiling(detail.month, nextMonthStart),
+      monthlyCeiling(
+        detail.month,
+        nextMonthStart,
+        detail.scheduledKeeps ?? null,
+      ),
       detail.revert,
     );
   }
@@ -555,6 +591,12 @@ export const stationChangeRefusalReason = (
     return revertOpen(detail.revert);
   }
 
+  if (refusal === 'search-running' && detail.needsOwnSearch === true) {
+    return NEEDS_OWN_SEARCH;
+  }
+  if (refusal === 'search-running' && detail.keptChanging === true) {
+    return KEPT_CHANGING;
+  }
   if (refusal === 'request-limit') {
     return requestLimit(detail.requestLimit);
   }

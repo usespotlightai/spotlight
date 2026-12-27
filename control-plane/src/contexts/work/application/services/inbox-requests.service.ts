@@ -77,7 +77,7 @@ export class InboxRequests implements InboxRequestsPort {
       if (existing) {
         await this.changed(
           existing,
-          existing.asksAgain(asks, this.clock.now()),
+          existing.asksAgain(asks, input.newestAt, this.clock.now()),
         );
         return;
       }
@@ -93,6 +93,7 @@ export class InboxRequests implements InboxRequestsPort {
             form: FORMS[input.form],
             about,
             asks,
+            newestAt: input.newestAt,
             now: this.clock.now(),
           }),
         );

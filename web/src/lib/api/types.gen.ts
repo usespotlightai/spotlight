@@ -1246,15 +1246,47 @@ export type ClaimedRunResponseDto = {
   };
 };
 
+export type ClaimedHunkResponseDto = {
+  id: string;
+  /**
+   * The line of the base file it starts on
+   */
+  oldStart: number;
+  /**
+   * How many lines of the base file it covers
+   */
+  oldLines: number;
+  /**
+   * How many lines it leaves there
+   */
+  newLines: number;
+  /**
+   * Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all
+   */
+  lines: string;
+};
+
+export type ClaimedFileResponseDto = {
+  /**
+   * The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode
+   */
+  header: string;
+  hunks: Array<ClaimedHunkResponseDto>;
+};
+
 export type ClaimedCheckStepResponseDto = {
   /**
    * The whole change, or the layer this step covers
    */
   id: string;
   /**
-   * What to apply on the base before running
+   * Whether it starts from the base again. A step that does not keeps the hunks of the step before it
    */
-  patch: string;
+  startsOver: boolean;
+  /**
+   * The hunks to add before running
+   */
+  hunks: Array<string>;
   /**
    * Whether a failure here leaves the later steps unrun
    */
@@ -1263,6 +1295,14 @@ export type ClaimedCheckStepResponseDto = {
    * Whether the checkout must be made ready again once this step applies, because it installs something the step before it did not
    */
   runsSetup: boolean;
+};
+
+export type ClaimedChangeResponseDto = {
+  /**
+   * Every file of the change, in the order to apply them
+   */
+  files: Array<ClaimedFileResponseDto>;
+  steps: Array<ClaimedCheckStepResponseDto>;
 };
 
 export type ClaimedCheckResponseDto = {
@@ -1290,7 +1330,7 @@ export type ClaimedCheckResponseDto = {
     [key: string]: unknown;
   } | null;
   command: string;
-  steps: Array<ClaimedCheckStepResponseDto>;
+  change: ClaimedChangeResponseDto;
 };
 
 export type ClaimedPushDiffResponseDto = {
@@ -6133,6 +6173,26 @@ export type PatternFromCorrectionsResponseDto = {
   addressed: AddressedCorrectionsResponseDto | null;
 };
 
+export type PatternFixLandedAgainResponseDto = {
+  /**
+   * The pull request of the same task that landed a fix again
+   */
+  pullRequest: string;
+  number: number | null;
+  /**
+   * The pull request that reverted the fix before it
+   */
+  revertedBy: string;
+  /**
+   * Why, as the description of the revert says, when it says more than what it reverts
+   */
+  reason: string | null;
+  /**
+   * The merged pull request of the fix that was reverted, when Spotlight knows it
+   */
+  reverted: string | null;
+};
+
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
 
 /**
@@ -6168,9 +6228,17 @@ export type PatternFromCorrectionsDetailResponseDto = {
   source: 'corrections';
   pattern: PatternFromCorrectionsResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
-  filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  filingBlock: 'may-not-file' | 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace
+   */
+  mayChange: boolean;
+  /**
+   * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
+   */
+  fixLandedAgain: PatternFixLandedAgainResponseDto | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -6457,9 +6525,17 @@ export type PatternFromUsageDetailResponseDto = {
   source: 'usage';
   pattern: PatternFromUsageResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
-  filingBlock: 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  filingBlock: 'may-not-file' | 'not-waiting' | 'search-asked' | 'search-refused' | 'no-station' | 'slots-full' | null;
+  /**
+   * The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace
+   */
+  mayChange: boolean;
+  /**
+   * How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then
+   */
+  fixLandedAgain: PatternFixLandedAgainResponseDto | null;
 };
 
 /**
@@ -6772,6 +6848,10 @@ export type TaskCorrectionResponseDto = {
    * GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run
    */
   causeUnknown: boolean;
+  /**
+   * The caller may retract it, or undo that: they are a member of the team or an admin of its workspace
+   */
+  mayChange: boolean;
 };
 
 export type CheckLinesResponseDto = {
@@ -6988,6 +7068,10 @@ export type ProposedMemoryResponseDto = {
    */
   closedBy: MemoryPersonResponseDto | null;
   settledAt: string | null;
+  /**
+   * Why it is settled, null while it is not. merged: its pull request merged; removed_by_team: the team removed the memory it forgets first; changed_by_team: the team changed that memory first, so it was left as it is; dismissed: a person dismissed it in Spotlight; closed: its pull request closed without merging
+   */
+  ending: 'merged' | 'removed_by_team' | 'changed_by_team' | 'dismissed' | 'closed' | null;
   harness: string | null;
   steps: Array<MemoryProvenanceStepResponseDto>;
   notes: Array<MemoryProvenanceNoteResponseDto>;
@@ -7010,6 +7094,10 @@ export type MemoryReviewResponseDto = {
    * Repositories Spotlight could not write the pull requests of this task’s memories to; it tries again each hour
    */
   failures: Array<MemoryDraftFailureResponseDto>;
+  /**
+   * The caller may accept and dismiss these memories: they are a member of the team or an admin of its workspace
+   */
+  mayDecide: boolean;
 };
 
 export type MemorySetSourceResponseDto = {
@@ -10856,6 +10944,14 @@ export type JudgeConsistencyResponseDto = {
    * It agreed with itself less than 0.8 of the time, so its verdicts are partly chance
    */
   unstable: boolean;
+  /**
+   * No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it
+   */
+  unread: boolean;
+  /**
+   * The least agreement that is not unstable
+   */
+  unstableBelow: number;
 };
 
 export type FlakyCheckResponseDto = {
@@ -11899,6 +11995,10 @@ export type NotSearchableResponseDto = {
    * Set on replay-off-live when Spotlight drafted what a person can take instead of a judge search: the runs it rests on, and claims to propose as a config pull request
    */
   draft: JudgeDraftResponseDto | null;
+  /**
+   * On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason
+   */
+  pendingJudgings: number;
 };
 
 export type SentBackLackResponseDto = {
@@ -12664,7 +12764,7 @@ export type StackCheckResponseDto = {
   command: string;
   status: 'waiting' | 'checked' | 'skipped';
   /**
-   * Why it was skipped, where it was
+   * Why it was skipped, or what it ran without. Null where there is nothing to say
    */
   reason: string | null;
   whole: CheckedStepResponseDto | null;
@@ -12709,6 +12809,10 @@ export type ChangeStackResponseDto = {
    * What the stack still drafting waits for, in one sentence, or null
    */
   waiting: string | null;
+  /**
+   * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
+   */
+  awaitingDraftSince: string | null;
 };
 
 export type ChangeStacksResponseDto = {
@@ -12723,6 +12827,10 @@ export type AnswerQuestionRequestDto = {
    * The answer in the reviewer’s own words; null to say they do not know
    */
   reply: string | null;
+  /**
+   * The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept
+   */
+  asked?: string;
 };
 
 export type LatestChangeStackResponseDto = {
@@ -12777,6 +12885,7 @@ export type PublicChangeStackResponseDto = {
   id: string;
   repository: string;
   state: 'generating' | 'ready' | 'failed';
+  failure: string | null;
   files: Array<DiffFileResponseDto>;
   cohorts: Array<PublicStackCohortResponseDto>;
   /**
@@ -12892,9 +13001,13 @@ export type MergedDecisionListResponseDto = {
 
 export type GenerateChangeStackRequestDto = {
   /**
-   * The changes, as the output of git diff
+   * The attempt of the run that made the changes
    */
-  diff: string;
+  attempt: number;
+  /**
+   * The changes, as the output of git diff. Null when they are too large to hand over.
+   */
+  diff: string | null;
   /**
    * Which checkout the changes are from
    */
@@ -12907,6 +13020,10 @@ export type GenerateChangeStackRequestDto = {
   base: {
     [key: string]: unknown;
   } | null;
+  /**
+   * The stand-ins that took the place of secret values in the diff. Left out when there are none.
+   */
+  redacted?: Array<string>;
 };
 
 export type SkippedCheckRequestDto = {
@@ -23076,6 +23193,10 @@ export type SweepLineUsageErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such team, line, task or pattern for this caller
    */
   404: unknown;
@@ -23255,6 +23376,10 @@ export type FilePatternErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such team, line, task or pattern for this caller
    */
   404: unknown;
@@ -23298,6 +23423,10 @@ export type DismissPatternErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such team, line, task or pattern for this caller
    */
   404: unknown;
@@ -23332,6 +23461,10 @@ export type UnlinkPatternErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such team, line, task or pattern for this caller
    */
@@ -23422,6 +23555,10 @@ export type RestoreCorrectionErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such correction on this team
    */
   404: unknown;
@@ -23452,6 +23589,10 @@ export type RetractCorrectionErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such correction on this team
    */
@@ -23628,6 +23769,10 @@ export type AcceptMemoryErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such memory for this caller
    */
   404: unknown;
@@ -23660,6 +23805,10 @@ export type RejectMemoryErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such memory for this caller
    */
@@ -26301,7 +26450,11 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check
+     * The newer problem types the client knows, separated by commas. Without not-newest-push here, that problem comes as no-runs-to-replay with the same detail
+     */
+    'Spotlight-Known-Problems'?: string;
+    /**
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest push again: it then starts one new check
      */
     'Idempotency-Key': string;
   };
@@ -26330,7 +26483,7 @@ export type StartReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), the commit is not the newest push of its pull request and has no check that runs, passed or failed, so none starts (not-newest-push, which GitHub’s delay after a force push can cause: ask once more after about 30 seconds), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
    */
   409: CeilingTooLowProblemResponseDto;
   /**
@@ -27543,6 +27696,33 @@ export type ListTaskChangeStacksResponses = {
 
 export type ListTaskChangeStacksResponse = ListTaskChangeStacksResponses[keyof ListTaskChangeStacksResponses];
 
+export type ReadChangeStackData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}';
+};
+
+export type ReadChangeStackErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+};
+
+export type ReadChangeStackResponses = {
+  200: ChangeStackResponseDto;
+};
+
+export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;
   path: {
@@ -27556,7 +27736,7 @@ export type AnswerStackQuestionData = {
 
 export type AnswerStackQuestionErrors = {
   /**
-   * The reply is not words or null, or it is too long
+   * The reply is not words or null, it is too long, or the question it names is not words
    */
   400: unknown;
   /**
@@ -27572,7 +27752,7 @@ export type AnswerStackQuestionErrors = {
    */
   404: unknown;
   /**
-   * The caller already answered it
+   * The caller already answered it, or the stack asks another question in its place since the caller read it
    */
   409: unknown;
 };
@@ -27772,7 +27952,7 @@ export type GenerateChangeStackErrors = {
    */
   401: unknown;
   /**
-   * Not a run this runner claimed
+   * Not a run this runner claimed, or not an attempt of it
    */
   404: unknown;
   /**

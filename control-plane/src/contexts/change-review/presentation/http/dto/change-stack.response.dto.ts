@@ -7,7 +7,7 @@ import {
   LAYER_REVISION_STATUS_NAMES,
   STACK_CHECK_STATUS_NAMES,
 } from '@change-review/application/dto/change-stack.dto';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class DiffHunkResponseDto {
   @ApiProperty({ example: 'h3' })
@@ -264,6 +264,14 @@ export class AnswerQuestionRequestDto {
       'The answer in the reviewer’s own words; null to say they do not know',
   })
   readonly reply!: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'What does the API send for an expired invitation?',
+    description:
+      'The question as the reviewer read it. When the stack asks another one in its place by now, the reply is refused as a conflict and not kept',
+  })
+  readonly asked?: string;
 }
 
 export class StackLayerResponseDto {
@@ -361,7 +369,8 @@ export class StackCheckResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    description: 'Why it was skipped, where it was',
+    description:
+      'Why it was skipped, or what it ran without. Null where there is nothing to say',
   })
   readonly reason: string | null;
 
@@ -491,6 +500,15 @@ export class ChangeStackResponseDto {
   })
   readonly waiting: string | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'date-time',
+    description:
+      'Since when the stack waits for the session that drafts it, or null. After a day it stops waiting',
+  })
+  readonly awaitingDraftSince: string | null;
+
   constructor(
     id: string,
     repository: string | null,
@@ -503,6 +521,7 @@ export class ChangeStackResponseDto {
     runId: string | null,
     push: PushOriginResponseDto | null,
     waiting: string | null,
+    awaitingDraftSince: string | null,
   ) {
     this.id = id;
     this.repository = repository;
@@ -515,6 +534,7 @@ export class ChangeStackResponseDto {
     this.runId = runId;
     this.push = push;
     this.waiting = waiting;
+    this.awaitingDraftSince = awaitingDraftSince;
   }
 }
 

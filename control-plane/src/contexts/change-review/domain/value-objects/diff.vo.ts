@@ -1,14 +1,23 @@
+import { DiffTooLargeError } from '@change-review/domain/exceptions/diff-too-large.error';
 import { InvalidDiffError } from '@change-review/domain/exceptions/invalid-diff.error';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
-const MAX_HUNKS = 2_000;
+export const MAX_HUNKS = 2_000;
 
-const MAX_DIFF_LENGTH = 6 * 1024 * 1024;
+export const MAX_DIFF_MIB = 6;
 
 const CONTEXT_LINES = 3;
 
 export type DiffFileStatus = 'added' | 'deleted' | 'modified' | 'renamed';
+
+export const PLAIN_FILE_MODE = '100644';
+
+export interface FileModes {
+  readonly before: string | null;
+  readonly after: string | null;
+}
 
 export interface DiffHunk {
   readonly id: HunkId;
@@ -17,6 +26,7 @@ export interface DiffHunk {
   readonly newStart: number;
   readonly newLines: number;
   readonly patch: string;
+  readonly redacted?: true;
 }
 
 export interface DiffFile {
@@ -24,8 +34,22 @@ export interface DiffFile {
   readonly previousPath: string | null;
   readonly status: DiffFileStatus;
   readonly binary: boolean;
+  /** Left out for a plain file whose mode stays as it is. */
+  readonly modes?: FileModes;
+  /** Git's binary patch, which only a check reads. Left out where the runner could not send it. */
+  readonly binaryPatch?: string;
   readonly hunks: readonly DiffHunk[];
 }
+
+/** Whether a check has all of the file: the runner leaves out binary content that it cannot send. */
+export const contentKept = (
+  binary: boolean,
+  hasBinaryPatch: boolean,
+): boolean => !binary || hasBinaryPatch;
+
+export const hasContent = (
+  file: Pick<DiffFile, 'binary' | 'binaryPatch'>,
+): boolean => contentKept(file.binary, nonEmpty(file.binaryPatch));
 
 export interface UnnamedHunk {
   readonly oldStart: number;
@@ -40,6 +64,8 @@ export interface UnnamedFile {
   readonly previousPath: string | null;
   readonly status: DiffFileStatus;
   readonly binary: boolean;
+  readonly modes?: FileModes;
+  readonly binaryPatch?: string;
   readonly hunks: readonly UnnamedHunk[];
 }
 
@@ -135,11 +161,16 @@ const sameHunk = (a: DiffHunk, b: DiffHunk): boolean =>
   a.newLines === b.newLines &&
   a.patch === b.patch;
 
+const sameModes = (a: DiffFile, b: DiffFile): boolean =>
+  a.modes?.before === b.modes?.before && a.modes?.after === b.modes?.after;
+
 const sameFile = (a: DiffFile, b: DiffFile): boolean =>
   a.path === b.path &&
   a.previousPath === b.previousPath &&
   a.status === b.status &&
   a.binary === b.binary &&
+  sameModes(a, b) &&
+  a.binaryPatch === b.binaryPatch &&
   a.hunks.length === b.hunks.length &&
   a.hunks.every((hunk, at) => {
     const other = itemAt(b.hunks, at);
@@ -195,6 +226,18 @@ export const splitHunk = (
   });
 };
 
+const holdsOne = (text: string, standIns: readonly string[]): boolean =>
+  standIns.some((standIn) => text.includes(standIn));
+
+const redactedIn = (
+  file: DiffFile,
+  hunk: DiffHunk,
+  standIns: readonly string[],
+): boolean =>
+  [file.path, file.previousPath ?? '', ...hunk.patch.split('\n').slice(1)].some(
+    (text) => holdsOne(text, standIns),
+  );
+
 export class Diff {
   readonly #filesByHunk: ReadonlyMap<string, DiffFile>;
 
@@ -212,13 +255,15 @@ export class Diff {
   }
 
   static readable(text: string): string {
-    if (text.length > MAX_DIFF_LENGTH) {
-      throw new InvalidDiffError(
-        `must be at most ${MAX_DIFF_LENGTH / 1024 / 1024} MiB`,
-      );
+    if (text.length > MAX_DIFF_MIB * 1024 * 1024) {
+      throw new DiffTooLargeError(`${MAX_DIFF_MIB} MiB`);
     }
 
     return text;
+  }
+
+  static unread(): Diff {
+    return new Diff([]);
   }
 
   static from(files: readonly UnnamedFile[]): Diff {
@@ -259,10 +304,35 @@ export class Diff {
     }
 
     if (ids.size > MAX_HUNKS) {
-      throw new InvalidDiffError(`must have at most ${MAX_HUNKS} hunks`);
+      throw new DiffTooLargeError(`${MAX_HUNKS} hunks`);
     }
 
     return new Diff(files);
+  }
+
+  get isUnread(): boolean {
+    return this.files.length === 0;
+  }
+
+  redactedWith(names: readonly string[]): Diff {
+    const standIns = names.filter((name) => name !== '');
+
+    return standIns.length === 0
+      ? this
+      : new Diff(
+          this.files.map((file) => ({
+            ...file,
+            hunks: file.hunks.map((hunk) =>
+              redactedIn(file, hunk, standIns)
+                ? { ...hunk, redacted: true }
+                : hunk,
+            ),
+          })),
+        );
+  }
+
+  get redacted(): boolean {
+    return this.hunks.some((hunk) => hunk.redacted === true);
   }
 
   get hunks(): readonly DiffHunk[] {

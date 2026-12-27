@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useAnswerStackQuestion } from '@/hooks/api/useAnswerStackQuestion';
 import type { ChangeStack, LayerQuestion } from '@/lib/change-stack';
 import { t } from '@/lib/i18n';
+import { answerText } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import { useStackTeam } from '@/lib/review-context';
 
@@ -28,6 +29,7 @@ export function QuestionAnswerForm({
         teamId,
         stackId: stack.id,
         questionId: question.id,
+        asked: question.question,
         reply,
       });
     }
@@ -42,6 +44,7 @@ export function QuestionAnswerForm({
         })}
         placeholder={t('changes.questionAnswerForm.placeholder')}
         initial={answered?.reply ?? ''}
+        keepAs={answerText(stack.repository, question.question)}
         submitLabel={t('changes.questionAnswerForm.check')}
         max={MAX_REPLY}
         avatar={<ReviewerAvatar />}

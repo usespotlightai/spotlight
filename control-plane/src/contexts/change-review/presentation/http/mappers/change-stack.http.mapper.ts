@@ -35,7 +35,10 @@ import {
   PublicStackCohortResponseDto,
   PublicStackLayerResponseDto,
 } from '@change-review/presentation/http/dto/public-change-stack.response.dto';
-import { changeStackFailureText } from '@change-review/presentation/http/mappers/change-stack-failure.text';
+import {
+  changeStackFailureText,
+  publicChangeStackFailureText,
+} from '@change-review/presentation/http/mappers/change-stack-failure.text';
 import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
 
 const stepOf = (step: CheckedStepDto): CheckedStepResponseDto =>
@@ -152,6 +155,7 @@ const toStack = (stack: ChangeStackDto): ChangeStackResponseDto =>
     stack.push &&
       new PushOriginResponseDto(stack.push.head, stack.push.pushedBy),
     stack.waiting && HOLD_WAITS[stack.waiting],
+    stack.awaitingDraftSince,
   );
 
 const toPublicStack = (
@@ -161,6 +165,7 @@ const toPublicStack = (
     stack.id,
     stack.repository,
     stack.state,
+    publicChangeStackFailureText(stack.failure),
     filesOf(stack.files),
     stack.cohorts.map(
       (cohort) =>
@@ -201,6 +206,8 @@ const HOLD_WAITS: Readonly<Record<HarnessHoldContract, string>> = {
 
 export const ChangeStackHttpMapper = {
   toAnswer: answerOf,
+
+  toStack,
 
   toPublicResponse(
     found: PublicChangeStacksDto,

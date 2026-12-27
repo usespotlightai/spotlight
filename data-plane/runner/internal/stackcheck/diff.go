@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"usespotlight.ai/data-plane/runner/internal/shell"
@@ -38,25 +39,31 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, from, unified strin
 	}
 	defer done()
 
-	diff, err := o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", unified, from)
+	tree, err := o.answer(ctx, checkout, "", staged, "write-tree", "--missing-ok")
 	if err != nil {
-		return "", fmt.Errorf("diff the checkout: %w", err)
+		return "", fmt.Errorf("record the checkout's tree: %w", err)
 	}
 
-	if unified == wholeContext && len(diff) > maxDiff {
-		diff, err = o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", from)
-		if err != nil {
-			return "", fmt.Errorf("diff the checkout: %w", err)
-		}
-	}
+	return o.between(ctx, checkout, from, tree, unified)
+}
 
-	return strings.TrimSpace(diff), nil
+// plainDiff keeps a diff in the one form Spotlight reads, whatever the git settings of the checkout or its user say.
+var plainDiff = []string{
+	"-c", "core.quotePath=true", "-c", "diff.suppressBlankEmpty=false",
+	"diff", "-M", "-O/dev/null", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+	"--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none",
+}
+
+// diff is git's own output, not trimmed: a diff can end in a blank line or in spaces that belong to a file.
+func (o Options) diff(ctx context.Context, dir string, args ...string) (string, error) {
+	return shell.Output(ctx, o.command(dir, "", map[string]string{"GIT_TERMINAL_PROMPT": "0"}, "git",
+		slices.Concat([]string{"-c", "safe.directory=*", "-C", dir}, plainDiff, args)...))
 }
 
 // stagedWorktree stages the checkout's working tree, untracked files included, in an index of its own, so a diff or a
 // tree of it leaves the run's index as it was. Call done once finished with it.
 func (o Options) stagedWorktree(ctx context.Context, checkout string) (map[string]string, func(), error) {
-	gitDir, err := o.git(ctx, checkout, "", "rev-parse", "--absolute-git-dir")
+	gitDir, err := o.answer(ctx, checkout, "", nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return nil, nil, fmt.Errorf("find the git directory: %w", err)
 	}
@@ -112,11 +119,11 @@ func (o Options) MarkStart(ctx context.Context, checkout, runID string) error {
 	}
 	defer done()
 
-	tree, err := o.gitWith(ctx, checkout, staged, "write-tree")
+	tree, err := o.answer(ctx, checkout, "", staged, "write-tree")
 	if err != nil {
-		return fmt.Errorf("record the tree the run began on: %w: %s", err, tree)
+		return fmt.Errorf("record the tree the run began on: %w", err)
 	}
-	if output, err := o.git(ctx, checkout, "", "update-ref", start, strings.TrimSpace(tree)); err != nil {
+	if output, err := o.git(ctx, checkout, "", "update-ref", start, tree); err != nil {
 		return fmt.Errorf("mark the tree the run began on: %w: %s", err, output)
 	}
 
@@ -124,13 +131,13 @@ func (o Options) MarkStart(ctx context.Context, checkout, runID string) error {
 }
 
 func (o Options) dropStartsBut(ctx context.Context, checkout, kept string) {
-	refs, err := o.git(ctx, checkout, "", "for-each-ref", "--format=%(refname)", startRefs)
+	refs, err := o.answer(ctx, checkout, "", nil, "for-each-ref", "--format=%(refname)", startRefs)
 	if err != nil {
 		return
 	}
 
 	var deletes strings.Builder
-	for ref := range strings.SplitSeq(strings.TrimSpace(refs), "\n") {
+	for ref := range strings.SplitSeq(refs, "\n") {
 		if ref != "" && ref != kept {
 			deletes.WriteString("delete " + ref + "\n")
 		}
@@ -214,11 +221,10 @@ func (o Options) changesBase(ctx context.Context, checkout string) string {
 		return BaseRef
 	}
 
-	fork, err := o.git(ctx, checkout, "", "merge-base", "HEAD", BaseBranchRef)
-	fork = strings.TrimSpace(fork)
+	fork, err := o.answer(ctx, checkout, "", nil, "merge-base", "HEAD", BaseBranchRef)
 	if err != nil || fork == "" {
 		o.Log.Warn("could not find where the run last branched off its base branch; diffing from where it began",
-			"checkout", checkout, "error", err, "output", shell.Tail(fork))
+			"checkout", checkout, "error", err)
 		return BaseRef
 	}
 	// A base branch that already holds HEAD took the run's work in: the change still starts where the run began.
@@ -239,19 +245,18 @@ func (o Options) isAncestor(ctx context.Context, checkout, ancestor, of string) 
 }
 
 func (o Options) between(ctx context.Context, dir, from, to, unified string) (string, error) {
-	diff, err := o.git(ctx, dir, "", "diff", "-M", unified, from, to)
+	var diff string
+	var err error
+	if unified == wholeContext {
+		diff, err = o.wholeDiff(ctx, dir, from, to)
+	} else {
+		diff, err = o.diff(ctx, dir, unified, from, to)
+	}
 	if err != nil {
-		return "", fmt.Errorf("git diff: %w: %s", err, shell.Tail(diff))
+		return "", fmt.Errorf("git diff: %w", err)
 	}
 
-	if unified == wholeContext && len(diff) > maxDiff {
-		diff, err = o.git(ctx, dir, "", "diff", "-M", from, to)
-		if err != nil {
-			return "", fmt.Errorf("git diff: %w: %s", err, shell.Tail(diff))
-		}
-	}
-
-	return strings.TrimSpace(diff), nil
+	return diff, nil
 }
 
 func (o Options) gitWith(ctx context.Context, dir string, env map[string]string, args ...string) (string, error) {

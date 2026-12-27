@@ -517,6 +517,43 @@ describe('a task’s memory proposal set', () => {
     expect(merged.pullEvents()).toEqual([]);
   });
 
+  it('drafts one it could not write again once, when the last open pull request of the task settles', () => {
+    const second = PullRequestUrl.of('https://github.com/acme/api/pull/2');
+    const drafted = stored(
+      accepted('proposal_1', 'proposal_2', 'proposal_3').drafted({
+        ...NOTHING,
+        opened: [
+          { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
+          {
+            pullRequest: {
+              ...pullRequestOf(2),
+              repository: Repository.of('acme/api'),
+              url: second,
+            },
+            written: writtenOf('proposal_2'),
+          },
+        ],
+        unwritable: [MemoryProposalId.of('proposal_3')],
+      }),
+    );
+    const closes = (set: MemoryProposalSet, url: PullRequestUrl) =>
+      stored(set.pullRequestSettled({ url, merged: false, at: AT }));
+
+    const one = closes(drafted, FIRST);
+    const both = closes(one, second);
+    const drained = stored(
+      both.drafted({
+        ...NOTHING,
+        unwritable: [MemoryProposalId.of('proposal_3')],
+      }),
+    );
+
+    expect(one.hasPendingJob).toBe(false);
+    expect(both.hasPendingJob).toBe(true);
+    expect(drained.hasPendingJob).toBe(false);
+    expect(closes(drained, second).hasPendingJob).toBe(false);
+  });
+
   it('drafts again what a person closed a pull request on, when an accepted proposal of the task still waits to be written', () => {
     const opened = openedIn(accepted('proposal_1', 'proposal_2'), [
       'proposal_1',
@@ -653,5 +690,70 @@ describe('a task’s memory proposal set', () => {
         failures: [],
       }),
     ).toThrow('after its task was deleted');
+  });
+
+  describe('when a drafting ends after the set changed', () => {
+    const minutesOn = (minutes: number) =>
+      new Date(AT.getTime() + minutes * 60_000);
+    const dueAt = (set: MemoryProposalSet) => set.job?.nextAttemptAt;
+    const wrote = (set: MemoryProposalSet, held = false) =>
+      set.drafted({
+        ...NOTHING,
+        opened: [
+          { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
+        ],
+        held: held ? [pullRequestOf(1)] : [],
+      });
+
+    it('writes once more half a minute later, when the drafting held the newest lease or none runs', () => {
+      const leased = stored(accepted('proposal_1').leaseJob(AT));
+      const idle = stored(wrote(leased));
+      const halfAMinuteOn = new Date(AT.getTime() + 30_000);
+
+      expect(dueAt(leased.overtakenBy(wrote(leased), leased.job, AT))).toEqual(
+        halfAMinuteOn,
+      );
+      expect(dueAt(idle.overtakenBy(wrote(leased), leased.job, AT))).toEqual(
+        halfAMinuteOn,
+      );
+    });
+
+    it('leaves it to one that began since, or is still to begin, so that slow ones do not overtake each other without end', () => {
+      const first = stored(accepted('proposal_1').leaseJob(AT));
+      const waits = stored(
+        acceptedIn(
+          stored(first.remember(proposalOf('proposal_2'))),
+          'proposal_2',
+        ),
+      );
+      const second = stored(waits.leaseJob(minutesOn(1)));
+
+      expect(
+        waits.overtakenBy(wrote(first), first.job, minutesOn(2)).job,
+      ).toEqual(waits.job);
+
+      const after = stored(
+        second.overtakenBy(wrote(first), first.job, minutesOn(2)),
+      );
+
+      expect(after.job).toEqual(second.job);
+      expect(statesOf(after)).toEqual([
+        ['proposal_1', 'opened'],
+        ['proposal_2', 'accepted'],
+      ]);
+      expect(
+        dueAt(after.overtakenBy(wrote(second), second.job, minutesOn(9))),
+      ).toEqual(new Date(minutesOn(9).getTime() + 30_000));
+    });
+
+    it('still knows that a person pushed to the pull request it found', () => {
+      const leased = stored(accepted('proposal_1').leaseJob(AT));
+
+      expect(
+        leased
+          .overtakenBy(wrote(leased, true), leased.job, AT)
+          .pullRequests.isHeld(HANDBOOK),
+      ).toBe(true);
+    });
   });
 });

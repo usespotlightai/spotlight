@@ -49,20 +49,16 @@ stateDiagram-v2
 
 ## change-review: question answer
 
-`QUESTION_ANSWER_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/question-answer.lifecycle.ts`. Terminal: none.
+`QUESTION_ANSWER_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/question-answer.lifecycle.ts`. Terminal: `graded`, `failed`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> pending
   [*] --> graded
-  pending --> pending: answer
-  graded --> pending: answer
-  failed --> pending: answer
-  pending --> graded: miss
-  graded --> graded: miss
-  failed --> graded: miss
   pending --> graded: grade
   pending --> failed: fail
+  graded --> [*]
+  failed --> [*]
 ```
 
 ## change-review: review comment
@@ -228,6 +224,10 @@ stateDiagram-v2
   filed --> surfaced: revert
   fixing --> surfaced: revert
   resolved --> surfaced: revert
+  dismissed --> surfaced: revert
+  surfaced --> fixing: landAgain
+  fixing --> fixing: landAgain
+  resolved --> fixing: landAgain
   filed --> surfaced: handBack
 ```
 
@@ -278,6 +278,7 @@ stateDiagram-v2
   opened --> merged: merge
   proposed --> closed: close
   opened --> closed: close
+  opened --> closed: leave
   merged --> [*]
   closed --> [*]
 ```

@@ -54,6 +54,7 @@ const publicStackOf = ({
   id,
   repository,
   state,
+  failure,
   files,
   cohorts,
   removed,
@@ -61,6 +62,7 @@ const publicStackOf = ({
   id,
   repository: repository ?? 'acme/app',
   state,
+  failure,
   files,
   removed,
   cohorts: cohorts.map((cohort) => ({
@@ -588,6 +590,13 @@ export const workHandlers: RequestHandler[] = [
     return located
       ? json({ stacks: changeStacksOf(located.run.id) })
       : notFound();
+  }),
+
+  api.get('/teams/:teamId/change-stacks/:stackId', ({ params }) => {
+    const stack = teamRunsOf(String(params.teamId))
+      .flatMap((run) => changeStacksOf(run.id))
+      .find((each) => each.id === String(params.stackId));
+    return stack ? json(stack) : notFound();
   }),
 
   api.get('/teams/:teamId/tasks/:taskId/change-stacks', ({ params }) =>

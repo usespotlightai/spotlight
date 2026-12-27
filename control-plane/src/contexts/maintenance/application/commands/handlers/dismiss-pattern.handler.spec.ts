@@ -19,8 +19,8 @@ const dismissing = (pattern: Pattern, note: WorkPort['note']) => {
   const seen: unknown[] = [];
   const handler = new DismissPatternHandler(
     partial<TeamPatterns>({
-      seen: async ({ teamId, patternId, viewerId }) => {
-        seen.push([teamId, patternId, viewerId]);
+      toChange: async ({ teamId, patternId, viewerId }, action) => {
+        seen.push([teamId, patternId, viewerId, action]);
 
         return {
           viewer: partial<Awaited<ReturnType<TeamPatterns['seen']>>['viewer']>({
@@ -56,7 +56,7 @@ describe('dismissing a pattern (DOP-39)', () => {
 
     await handler.execute(command('Fixed by hand'));
 
-    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1']]);
+    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1', 'dismiss']]);
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
       state: 'dismissed',

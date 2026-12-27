@@ -8,6 +8,7 @@ import {
   E2E_DATABASE,
   E2E_SERVER,
 } from './test/support/e2e-database-url';
+import { EvenShards } from './test/support/even-shards';
 import { E2E_LONG_POLL_MS } from './test/support/long-poll';
 
 // Do not use the app's own database. A control plane on that database takes the work of the tests.
@@ -80,6 +81,7 @@ const shared = {
 export default defineConfig({
   test: {
     fsModuleCache: true,
+    sequence: { sequencer: EvenShards },
     projects: [
       {
         ...shared,
@@ -102,7 +104,7 @@ export default defineConfig({
           name: 'e2e',
           environment: 'node',
           execArgv: NODE_FLAGS,
-          include: ['test/**/*.e2e-spec.ts'],
+          include: ['test/**/*.e2e-spec.{ts,mts}'],
           restoreMocks: true,
           isolate: false,
           env: E2E_ENV,

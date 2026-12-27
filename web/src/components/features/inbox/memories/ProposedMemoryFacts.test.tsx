@@ -26,6 +26,7 @@ const MEMORY: ProposedMemory = {
   acceptedBy: { id: 'user_1', name: 'Ada', image: null },
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],

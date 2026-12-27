@@ -90,7 +90,7 @@ describe('factProblems', () => {
     );
 
     expect(messagesOf([cohort([['h1'], ['h2']])], moved)).toEqual([
-      'h2 is code moved from h1, so they belong in the same layer',
+      'h2 moves code from h1, so they belong in the same layer',
     ]);
   });
 

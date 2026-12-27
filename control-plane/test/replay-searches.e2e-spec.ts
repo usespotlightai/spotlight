@@ -1,4 +1,5 @@
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { QUIET } from '@replays/application/services/replays.fake-spec';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import {
   REPLAY_SET_SIZE,
@@ -18,10 +19,12 @@ import {
   AT,
   aBudget,
   aCheck,
+  aReplay,
   aSearch,
   aSet,
   BY,
   candidateOf,
+  concludedAll,
   FINGERPRINT,
   HASHES,
   LIVE_FINGERPRINT,
@@ -40,6 +43,7 @@ import { referenced } from '@replays/domain/value-objects/accepted-reference.fak
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
@@ -99,6 +103,7 @@ beforeAll(async () => {
     context,
     dispatcher,
     new DrizzleReplayOutcomes(context),
+    QUIET,
   );
   checks = new DrizzleReplayCheckRepository(context, dispatcher);
 });
@@ -420,6 +425,69 @@ describe('DrizzleSearchRepository', () => {
     expect((await replays.find(SEED))?.ceiling).toEqual(sized);
   });
 
+  it('loads a calibration whose first checks were stored as running beside a recheck, those runs as not scored, and logs the replay once', async () => {
+    const passes = JudgeVerdict.of({
+      claimResults: [true],
+      claims: ['It drains the queue.'],
+      passThreshold: 1,
+      model: 'judge/model',
+      reference: true,
+      reasons: [],
+      guidance: null,
+    });
+    const unjudged = concludedAll(
+      aReplay({
+        count: 1,
+        repeats: 2,
+        calibration: true,
+        candidate: candidateOf('live'),
+      }),
+      { judged: false },
+    );
+    const calibrated = unjudged.entries.reduce(
+      (built, each) =>
+        built.recordVerdict(present(each.run), passes, later(64_000)),
+      unjudged,
+    );
+
+    await replays.add(calibrated);
+    await database.db.execute(
+      sql`update replay_entry set checks = '{"state":"checking","failedAt":[],"why":null}', recheck = '{"state":"checking","failedAt":[],"why":null}', succeeded = null where replay_id = ${calibrated.id.value} and position in (0, 1)`,
+    );
+
+    const warned: object[] = [];
+    const context = new DrizzleContext(database.db);
+    const found = present(
+      await new DrizzleReplayRepository(
+        context,
+        { dispatch: async () => {} },
+        new DrizzleReplayOutcomes(context),
+        {
+          ...QUIET,
+          warn: (fields: object) => {
+            warned.push(fields);
+          },
+        },
+      ).find(calibrated.id),
+    );
+    const lost = found
+      .outcome()
+      .entries.filter((each) => each.checks?.state === 'unchecked');
+
+    expect(found.current).toBe('finished');
+    expect(lost).toHaveLength(2);
+    expect(warned).toEqual([{ replayId: calibrated.id.value, runs: 2 }]);
+    expect(lost[0]).toMatchObject({
+      concluded: true,
+      succeeded: null,
+      recheck: null,
+    });
+    expect(lost[0]?.reasons[0]).toMatchObject({
+      code: 'check-skipped',
+      detail: 'result-lost',
+    });
+  });
+
   it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {
     const calibration = Replay.start({
       judge: A_TEAM_JUDGE,
@@ -618,6 +686,46 @@ describe('a finished search whose gate reopened, as stored', () => {
     expect(
       await found({ setId: ReplaySetId.of('set_of_gate-stopped') }),
     ).toEqual([]);
+  });
+});
+
+describe('the searches that Spotlight looks at again', () => {
+  const DAY_AGO = later(0);
+
+  // Its seed finished, so its agent runs and no replay is left.
+  const researching = (id: string): Search =>
+    searchAt(id)
+      .recordReplayEndState(
+        SEED,
+        'finished',
+        charged(5),
+        NOW,
+        () => RunId.of(`agent_of_${id}`),
+        true,
+      )
+      .queueRun(RunId.of(`agent_of_${id}`));
+
+  const lookedAt = async () =>
+    (await searches.advancing(DAY_AGO)).map((each) => each.id.value).sort();
+
+  it('are also those that ended since that moment while their agent run goes on, and none that ended before it or whose agent run ended', async () => {
+    await searches.add(researching('left').turnOff(later(1)));
+    await searches.add(researching('long-ago').turnOff(DAY_AGO));
+    await searches.add(
+      researching('over')
+        .turnOff(later(1))
+        .recordRunEnd(
+          RunId.of('agent_of_over'),
+          { failed: true, started: false },
+          later(2),
+          searchRunIds(),
+        ),
+    );
+
+    expect((await searches.find(SearchId.of('left')))?.unendedReplays).toEqual(
+      [],
+    );
+    expect(await lookedAt()).toEqual(['left']);
   });
 });
 

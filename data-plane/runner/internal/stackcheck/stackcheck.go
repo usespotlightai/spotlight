@@ -24,6 +24,8 @@ const (
 	BaseRef       = "refs/spotlight/base"
 	BaseBranchRef = "refs/spotlight/base-branch"
 	startRefs     = "refs/spotlight/start/"
+	// stepRef names the tree of a check step from before its files are written until they are left.
+	stepRef = "refs/spotlight/check-step"
 
 	sh           = "/bin/sh"
 	defaultStep  = 5 * time.Minute
@@ -50,10 +52,12 @@ type Options struct {
 	RunAs   *account.User
 	Env     map[string]string
 	Log     *slog.Logger
-	Step    time.Duration
-	Setup   time.Duration
-	Total   time.Duration
-	Renew   time.Duration
+	// HoldsSecret says whether text has a secret value in it. Nil where the work has no secrets.
+	HoldsSecret func(text string) bool
+	Step        time.Duration
+	Setup       time.Duration
+	Total       time.Duration
+	Renew       time.Duration
 }
 
 func (o Options) or(value, fallback time.Duration) time.Duration {
@@ -135,6 +139,10 @@ func (o Options) perform(ctx context.Context, check protocol.StackCheck) protoco
 	if check.Repository == "" {
 		return skipped(protocol.SkipNoCheckout, "")
 	}
+	if len(check.Change.Steps) == 0 {
+		return skipped(protocol.SkipWorkingCopyFailed,
+			"Spotlight sent no change to check. The runner and the server must have the same version.")
+	}
 
 	space, err := workspace.Open(o.Dir)
 	if err != nil {
@@ -156,13 +164,18 @@ func (o Options) perform(ctx context.Context, check protocol.StackCheck) protoco
 
 	var steps []protocol.CheckStepResult
 	installed := map[string]string{}
-	for at, step := range check.Steps {
+	hunks := stepHunks{}
+	for at, step := range check.Change.Steps {
 		if ctx.Err() != nil {
 			break
 		}
 
-		checked, ready := o.step(ctx, tree, check, step, installed)
+		hunks.advance(step)
+		checked, ready := o.step(ctx, tree, check, step, patchOf(check.Change.Files, hunks), installed)
 
+		if ctx.Err() != nil {
+			break
+		}
 		if !ready && at == 0 {
 			return skipped(protocol.SkipSetupFailed, checked.Output)
 		}
@@ -182,6 +195,7 @@ func (o Options) perform(ctx context.Context, check protocol.StackCheck) protoco
 }
 
 func (o Options) fetch(ctx context.Context, tree string, check protocol.StackCheck) string {
+	o.leaveStep(ctx, tree)
 	if failed := o.fetchCommits(ctx, tree, check.Repository, check.Base); failed != "" {
 		return failed
 	}
@@ -250,7 +264,8 @@ func (o Options) useMirrorAlternates(tree, repository string) {
 }
 
 func (o Options) step(
-	ctx context.Context, tree string, check protocol.StackCheck, step protocol.CheckStep, installed map[string]string,
+	ctx context.Context, tree string, check protocol.StackCheck, step protocol.CheckStep, patch string,
+	installed map[string]string,
 ) (protocol.CheckStepResult, bool) {
 	started := time.Now()
 	failed := func(output string) protocol.CheckStepResult {
@@ -262,6 +277,7 @@ func (o Options) step(
 		}
 	}
 
+	o.unlock(tree)
 	if output, err := o.git(ctx, tree, "", "reset", "--hard", "--quiet", BaseRef); err != nil {
 		return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
 	}
@@ -269,8 +285,9 @@ func (o Options) step(
 		return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
 	}
 
-	if strings.TrimSpace(step.Patch) != "" {
-		if output, err := o.git(ctx, tree, step.Patch, "apply", "--whitespace=nowarn", "-"); err != nil {
+	if patch != "" {
+		defer o.leaveStep(context.WithoutCancel(ctx), tree)
+		if output, err := o.apply(ctx, tree, patch); err != nil {
 			return failed("These changes don't apply on their own.\n\n" + output), true
 		}
 	}
@@ -296,8 +313,10 @@ func (o Options) step(
 	running, stop := context.WithTimeout(ctx, o.or(o.Step, defaultStep))
 	defer stop()
 
-	output, err := o.run(running, tree, "", nil, sh, "-c", check.Command)
-	if running.Err() != nil {
+	command := o.command(tree, "", nil, sh, "-c", check.Command)
+	command.Keep, command.EndsAlone = shell.ExcerptFrom, true
+	output, err := shell.Run(running, command)
+	if err != nil && running.Err() != nil {
 		return failed(output + fmt.Sprintf("\n\nThe check didn't finish in time. Time limit: %s", o.or(o.Step, defaultStep))), true
 	}
 
@@ -309,21 +328,102 @@ func (o Options) step(
 	}, true
 }
 
+// apply puts a patch in the working tree and leaves it unstaged. It goes through an index of its own: git applies a
+// binary patch there to the very content it was made from, whatever line ends the working tree has.
+func (o Options) apply(ctx context.Context, tree, patch string) (output string, err error) {
+	gitDir, err := o.answer(ctx, tree, "", nil, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err.Error(), err
+	}
+	index := filepath.Join(gitDir, "spotlight-check-index")
+	defer func() { _ = os.Remove(index) }()
+	own := map[string]string{"GIT_INDEX_FILE": index, "GIT_TERMINAL_PROMPT": "0"}
+
+	if output, err := o.gitWith(ctx, tree, own, "read-tree", BaseRef); err != nil {
+		return output, err
+	}
+	if output, err := o.run(ctx, tree, patch, own, "git",
+		"-c", "safe.directory=*", "-C", tree, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
+		return output, err
+	}
+	changed, err := o.answer(ctx, tree, "", own, "write-tree")
+	if err != nil {
+		return err.Error(), err
+	}
+
+	// Reset rather than merge: a merge refuses a file that is not stored the way its attributes say.
+	for _, args := range [][]string{
+		{"update-ref", stepRef, changed},
+		{"read-tree", "--reset", "-u", changed},
+		{"read-tree", "--reset", BaseRef},
+	} {
+		if output, err := o.git(ctx, tree, "", args...); err != nil {
+			return output, err
+		}
+	}
+
+	return "", nil
+}
+
+// leaveStep names the files of the last step in the index, so the next checkout or reset removes those it added. Clean
+// keeps the ones the repository ignores, which a run can still commit.
+func (o Options) leaveStep(ctx context.Context, tree string) {
+	o.unlock(tree)
+	if _, err := o.answer(ctx, tree, "", nil, "rev-parse", "--verify", "--quiet", stepRef); err != nil {
+		return
+	}
+	for _, args := range [][]string{{"read-tree", "--reset", stepRef}, {"update-ref", "-d", stepRef}} {
+		if output, err := o.git(ctx, tree, "", args...); err != nil {
+			o.Log.Warn("could not track the files a check step added", "error", err, "output", output)
+			return
+		}
+	}
+}
+
+// unlock removes the locks of git commands that were stopped halfway, in a check that took too long or a runner that
+// died. Nothing else uses this copy while it is checked.
+func (o Options) unlock(tree string) {
+	for _, dir := range []string{".git", filepath.Join(".git", "refs", "spotlight")} {
+		locks, _ := filepath.Glob(filepath.Join(tree, dir, "*.lock"))
+		for _, lock := range locks {
+			if err := os.Remove(lock); err != nil {
+				o.Log.Warn("could not remove the lock of a stopped git command", "lock", lock, "error", err)
+			}
+		}
+	}
+}
+
 func (o Options) git(ctx context.Context, dir, stdin string, args ...string) (string, error) {
 	return o.run(ctx, dir, stdin, map[string]string{"GIT_TERMINAL_PROMPT": "0"},
 		"git", append([]string{"-c", "safe.directory=*", "-C", dir}, args...)...)
 }
 
+// answer is what git says on its standard output alone, so a warning is never read as a part of it.
+func (o Options) answer(
+	ctx context.Context, dir, stdin string, extra map[string]string, args ...string,
+) (string, error) {
+	env := map[string]string{"GIT_TERMINAL_PROMPT": "0"}
+	maps.Copy(env, extra)
+	said, err := shell.Output(ctx, o.command(dir, stdin, env,
+		"git", append([]string{"-c", "safe.directory=*", "-C", dir}, args...)...))
+
+	return strings.TrimSpace(said), err
+}
+
 func (o Options) run(
 	ctx context.Context, dir, stdin string, extra map[string]string, name string, args ...string,
 ) (string, error) {
+	return shell.Run(ctx, o.command(dir, stdin, extra, name, args...))
+}
+
+func (o Options) command(dir, stdin string, extra map[string]string, name string, args ...string) shell.Command {
 	env := maps.Clone(o.Env)
 	if env == nil {
 		env = map[string]string{}
 	}
 	maps.Copy(env, extra)
 
-	return shell.Run(ctx, shell.Command{Dir: dir, Stdin: stdin, Env: env, RunAs: o.RunAs, Name: name, Args: args})
+	return shell.Command{Dir: dir, Stdin: stdin, Env: env, RunAs: o.RunAs, Name: name, Args: args}
 }
 
 // makeRoom creates tree and hands it, with every directory it had to create on the way, to the user git runs as.

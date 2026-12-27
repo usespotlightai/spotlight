@@ -27,7 +27,9 @@ func Setup(
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	output, err := shell.Run(ctx, shell.Command{Dir: tree, Env: env, RunAs: as, Name: "/bin/sh", Args: []string{"-c", command}})
+	output, err := shell.Run(ctx, shell.Command{
+		Dir: tree, Env: env, RunAs: as, Name: "/bin/sh", Args: []string{"-c", command}, Keep: shell.ExcerptFrom,
+	})
 	if ctx.Err() != nil {
 		return shell.Excerpt(output), fmt.Errorf("did not finish within %s", timeout)
 	}

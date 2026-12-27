@@ -1,7 +1,12 @@
 import type { MemoryDto } from '@memory/application/dto/memory.dto';
+import {
+  MEMORY_PROPOSAL_ENDINGS,
+  type MemoryProposalEnding,
+} from '@memory/domain/entities/memory-proposal.entity';
 import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 
 export const MEMORY_STATE_NAMES = MEMORY_PROPOSAL_STATES;
+export const MEMORY_ENDING_NAMES = MEMORY_PROPOSAL_ENDINGS;
 /** A memory pull request as the code host shows it: one Spotlight is about to close is still open there. */
 export const MEMORY_PULL_REQUEST_STATE_NAMES = [
   'open',
@@ -68,6 +73,7 @@ export interface ProposedMemoryDto {
   readonly acceptedBy: PersonDto | null;
   readonly closedBy: PersonDto | null;
   readonly settledAt: string | null;
+  readonly ending: MemoryProposalEnding | null;
   readonly harness: string | null;
   readonly steps: readonly MemoryProvenanceStepDto[];
   readonly notes: readonly MemoryProvenanceNoteDto[];
@@ -79,11 +85,15 @@ export interface MemoryDraftFailureDto {
   readonly at: string;
 }
 
-export interface MemoryReviewDto {
+export interface RunProposalsDto {
   readonly taskId: string;
   readonly runId: string;
   readonly memories: readonly ProposedMemoryDto[];
   readonly failures: readonly MemoryDraftFailureDto[];
+}
+
+export interface MemoryReviewDto extends RunProposalsDto {
+  readonly mayDecide: boolean;
 }
 
 export interface RunMemoriesDto {

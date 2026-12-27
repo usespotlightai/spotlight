@@ -434,6 +434,8 @@ export const configFixUnappliedOf = (pattern: Pattern): string | null => {
 
 export type FixRevert = NonNullable<Pattern['fixRevert']>;
 
+export type FixLandedAgain = NonNullable<PatternDetail['fixLandedAgain']>;
+
 // How a person reverted the merged fix of a waiting pattern's task, or null. The fix failed, so the team decides what to do now.
 export const fixRevertedOf = (pattern: Pattern): FixRevert | null =>
   pattern.state === 'surfaced' ? pattern.fixRevert : null;
@@ -628,6 +630,7 @@ type FilingBlock = Exclude<
 >;
 
 const FILING_BLOCKS: Record<FilingBlock, string> = {
+  'may-not-file': t('maintenance.maintenance.filingBlock.mayNotFile'),
   'not-waiting': t('maintenance.maintenance.filingBlock.notWaiting'),
   'search-asked': t('maintenance.maintenance.filingBlock.searchAsked'),
   'no-station': NEEDS_STATION,
@@ -638,6 +641,18 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null || detail.filingBlock === 'search-refused'
     ? null
     : FILING_BLOCKS[detail.filingBlock];
+
+const CHANGE_BLOCKS = {
+  dismiss: t('maintenance.maintenance.changeBlock.mayNotDismiss'),
+  unlink: t('maintenance.maintenance.changeBlock.mayNotUnlink'),
+  retract: t('maintenance.maintenance.changeBlock.mayNotRetract'),
+} as const;
+
+// Why this person may not change a pattern or a correction, or null when they may. A server from before this does not say; it answers the request.
+export const changeBlockOf = (
+  { mayChange }: { readonly mayChange?: boolean },
+  change: keyof typeof CHANGE_BLOCKS,
+): string | null => (mayChange === false ? CHANGE_BLOCKS[change] : null);
 
 export const filingOffered = (detail: PatternDetail): boolean =>
   detail.filingBlock !== 'search-refused';

@@ -77,6 +77,25 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('names no ceiling for the pattern’s tasks that nobody can set', () => {
+    expect(
+      stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
+        patternCost: {
+          tasks: 10,
+          runs: 20,
+          perRun: Money.of(15, 'USD'),
+          needed: Money.of(300, 'USD'),
+          judging: null,
+          ceiling: Money.of(2, 'USD'),
+          searchCeiling: Money.of(1001, 'USD'),
+          searchCeilingNow: Money.of(10, 'USD'),
+        },
+      }),
+    ).toMatch(
+      /Raise the search ceiling of the station or the line in Terraform; it is 10\.00 USD\. A search ceiling goes up to 1,000 USD, so lower the iterations or the candidates per iteration too\.$/,
+    );
+  });
+
   it('says how many control tasks gate (b) has and needs at the measured A/A discordance (DOP-74)', () => {
     expect(
       stationChangeRefusalReason('control-underpowered', NEXT_MONTH, {
@@ -434,6 +453,41 @@ describe('stationChangeRefusalReason', () => {
     ).toContain('set monthly_ceiling to at least 175.64 USD');
   });
 
+  it('says what the scheduled search holds of the month only where the search asked for fits once that one ends', () => {
+    const room = (committed: number, keeps: Money) =>
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: {
+          pool: 'search',
+          committed: Money.of(committed, 'USD'),
+          ceiling: Money.of(100, 'USD'),
+          planned: Money.of(60, 'USD'),
+          sizedFrom: null,
+        },
+        scheduledKeeps: keeps,
+      });
+    const plain =
+      /^This search needs 60\.00 USD, but the line's searches have \d+\.00 USD of 100\.00 USD monthly_ceiling left until 2026-11-01; raise monthly_ceiling to at least \d+\.00 USD\.$/;
+
+    expect(room(60, Money.of(59, 'USD'))).toBe(
+      "This search needs 60.00 USD, but the line's searches have 40.00 USD of 100.00 USD monthly_ceiling left until 2026-11-01. The scheduled search of the station goes on and holds up to 59.00 USD of it until it ends: ask for this again then, or raise monthly_ceiling to at least 120.00 USD.",
+    );
+    expect(room(60, Money.of(20, 'USD'))).toContain('holds up to 20.00 USD');
+    expect(room(60, Money.of(19, 'USD'))).toMatch(plain);
+    // A month over its ceiling has less to give back than what the search holds.
+    expect(room(130, Money.of(70, 'USD'))).toMatch(plain);
+    expect(room(60, Money.of(59, 'EUR'))).toMatch(plain);
+  });
+
+  it('says that the station changed, and names no running search, when none could start for that', () => {
+    expect(
+      stationChangeRefusalReason('search-running', NEXT_MONTH, {
+        keptChanging: true,
+      }),
+    ).toBe(
+      'The station changed while the search was starting, so it did not start. Please ask for it again.',
+    );
+  });
+
   it('says plainly that no month holds a search whose smallest plan is more than the whole month (R11-P3-31)', () => {
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
@@ -507,6 +561,29 @@ describe('stationChangeRefusalReason', () => {
       }),
     ).toBe(
       'Replay scores are unreliable at this station. Results for the live configuration differ from the original reviewers’ decisions. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of first runs people accepted succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Calibration used only accepted tasks because no task had a first run sent back or corrected. The minimum per group is 5. Check that the station’s judge and check give consistent results for the same work, then start a calibration again.',
+    );
+  });
+
+  it('shows a figure that is enough on its own side of the bar', () => {
+    const reason = stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+      warning: {
+        ...OFF_LIVE,
+        shortfalls: ['discordance'],
+        discordance: 0.5,
+        success: 31 / 44,
+        runs: 44,
+        succeeded: 31,
+        sentBackRuns: 44,
+        sentBackSucceeded: 13,
+        sidesRead: ['accepted', 'sent-back'],
+      },
+    });
+
+    expect(reason).toContain(
+      'succeeded in 70.5% of 44 runs, enough against the 70%',
+    );
+    expect(reason).toContain(
+      'The judge passed 29.5% of 44 replays of first runs people sent back, within the 30%',
     );
   });
 

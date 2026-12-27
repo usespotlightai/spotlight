@@ -100,7 +100,11 @@ export interface WorkRunLookupPort {
 
   latestTurnOf(runId: RunId): Promise<RunTurnLookup | null>;
 
+  // What a run works with, from its line as it is now; none once a task run's station is gone.
   contextOfRun(runId: RunId): Promise<RunContext | null>;
+
+  // For whom and where a run worked, to look back on it: also once its station is gone, then as it was ordered.
+  workedFor(runId: RunId): Promise<RunContext | null>;
 
   locationOf(runId: RunId): Promise<RunLocation | null>;
 

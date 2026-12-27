@@ -116,7 +116,7 @@ const cohort = (
   })),
 });
 
-const stack = () =>
+const stack = (diff = DIFF) =>
   ChangeStack.startGeneration({
     id: ChangeStackId.of('stack-1'),
     origin: StackOrigin.run(RunId.of('run-1')),
@@ -128,7 +128,7 @@ const stack = () =>
     owner: 'acme',
     repository: null,
     base: null,
-    diff: DIFF,
+    diff,
     facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
     request: CheckRequest.of('npx tsc --noEmit', null),
     now: NOW,
@@ -169,7 +169,11 @@ const checking = () => {
 
 const planned = () => {
   const ready = stack();
-  return { steps: ready.checkSteps(ready.entries()), layers: ready.layers() };
+  return {
+    steps: ready.checkSteps(ready.entries()),
+    layers: ready.layers(),
+    leftOut: [],
+  };
 };
 
 const step = (id: string, passes: boolean, output = ''): CheckedStep => ({
@@ -253,6 +257,21 @@ describe('StackCheck', () => {
     ).toBeNull();
   });
 
+  it('is skipped at once for a change whose secret values were removed', () => {
+    const begun = StackCheck.beginFor(
+      stack(DIFF.redactedWith(['schema.ts'])),
+      LATER,
+    );
+
+    expect(begun?.status).toBe('skipped');
+    expect(begun?.skippedAt(LATER)).toEqual({
+      code: 'secret-redacted',
+      detail: null,
+    });
+    expect(begun?.claimableAt(LATER)).toBe(false);
+    expect(begun && kinds(begun)).toEqual(['stack-check.checked']);
+  });
+
   it('plans its steps from its own stack only', () => {
     const check = waiting();
 
@@ -331,14 +350,16 @@ describe('StackCheck', () => {
       throw new Error('the ready stack began no check');
     }
 
-    const checked = begun
-      .claimedFor(RUNNER, ANY, LATER)
-      .recordResult(
-        RUNNER,
-        { steps: ready.checkSteps(ready.entries()), layers: ready.layers() },
-        [step(WHOLE_STEP, true)],
-        LATER,
-      );
+    const checked = begun.claimedFor(RUNNER, ANY, LATER).recordResult(
+      RUNNER,
+      {
+        steps: ready.checkSteps(ready.entries()),
+        layers: ready.layers(),
+        leftOut: [],
+      },
+      [step(WHOLE_STEP, true)],
+      LATER,
+    );
     const event = checked
       .pullEvents()
       .find((each): each is StackChecked => each instanceof StackChecked);
@@ -358,6 +379,68 @@ describe('StackCheck', () => {
     expect(checked.outcome).toMatchObject({ status: 'checked', layers: [] });
     expect(checked.wholeFailed).toBe(true);
     expect(checked.skippedAt(LATER)).toBeNull();
+  });
+
+  it('does not blame a change that fails without the binary files the runner left out', () => {
+    const left = { ...planned(), leftOut: ['key.bin', 'video.mp4'] };
+    const failed = checking().recordResult(
+      RUNNER,
+      left,
+      [step(WHOLE_STEP, false, 'ENOENT: key.bin')],
+      LATER,
+    );
+    const passed = checking().recordResult(
+      RUNNER,
+      left,
+      [step(WHOLE_STEP, true)],
+      LATER,
+    );
+
+    expect(failed.wholeFailed).toBe(false);
+    expect(failed.skippedAt(LATER)).toEqual({
+      code: 'content-left-out',
+      detail: 'key.bin\nvideo.mp4',
+    });
+    expect(passed.outcome?.status).toBe('checked');
+  });
+
+  it('knows which binary files of its stack the runner left out', () => {
+    const binary = (path: string, more: Partial<DiffFile>): DiffFile => ({
+      ...changed(path, 0),
+      binary: true,
+      ...more,
+    });
+    const check = waiting();
+    const plannedOf = (files: DiffFile[]) =>
+      check.plannedFrom(
+        ChangeStack.startGeneration({
+          id: check.stackId,
+          origin: StackOrigin.run(RunId.of('run-1')),
+          taskId: null,
+          teamOfRun: TeamId.of('team_1'),
+          trial: false,
+          checkouts: 1,
+          workspaceId: WorkspaceId.of('workspace-1'),
+          owner: 'acme',
+          repository: null,
+          base: null,
+          diff: Diff.of(files),
+          facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
+          request: null,
+          now: NOW,
+        }),
+      ).leftOut;
+
+    expect(
+      plannedOf([
+        changed('app.ts', 1),
+        binary('key.bin', {}),
+        {
+          ...binary('logo.png', { binaryPatch: 'GIT binary patch\n' }),
+          hunks: changed('logo.png', 2).hunks,
+        },
+      ]),
+    ).toEqual(['key.bin']);
   });
 
   it('rejects steps the stack does not have, a missing whole, and a second report', () => {
@@ -403,7 +486,7 @@ describe('StackCheck', () => {
     const whole = planned().steps.filter((each) => each.id === WHOLE_STEP);
     const checked = checking().recordResult(
       RUNNER,
-      { steps: whole, layers: [only] },
+      { steps: whole, layers: [only], leftOut: [] },
       [step(WHOLE_STEP, true, 'fine')],
       LATER,
     );
@@ -1009,6 +1092,16 @@ describe('StackCheck', () => {
         detail: 'disk full',
       });
       expect(() => parseStoredSkip('made-up', null, null)).toThrow(
+        InvalidStackCheckError,
+      );
+    });
+
+    it('takes back a skip for content the runner left out, which no runner may report', () => {
+      expect(parseStoredSkip('content-left-out', 'key.bin', null)).toEqual({
+        code: 'content-left-out',
+        detail: 'key.bin',
+      });
+      expect(() => skipOf('content-left-out', null)).toThrow(
         InvalidStackCheckError,
       );
     });

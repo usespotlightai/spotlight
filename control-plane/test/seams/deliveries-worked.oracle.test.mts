@@ -36,8 +36,11 @@ const STEPS = [
   'queued again',
 ] as const;
 
-// The last one only begins a history.
-type Step = (typeof STEPS)[number] | 'just 10 min pass';
+// The last two only begin a history.
+type Step =
+  | (typeof STEPS)[number]
+  | 'just 10 min pass'
+  | 'two servers take one at once';
 
 type End = 'well' | 'for now' | 'for good';
 
@@ -142,6 +145,10 @@ const byRule = (steps: readonly Step[]): readonly Seen[] => {
       });
     } else if (step === 'a server takes one') {
       takes();
+    } else if (step === 'two servers take one at once') {
+      // One is first, and the other goes on to the next delivery, if one waits.
+      takes();
+      takes();
     } else if (end) {
       ends(...end);
     } else if (step === 'queued again') {
@@ -183,6 +190,9 @@ interface Row {
 
 class Table {
   readonly rows = new Map<string, Row>();
+  // How many servers must have read a delivery before the first of them goes on.
+  together = 0;
+  readonly #goOn: (() => void)[] = [];
 
   readonly repository = partial<InboundDeliveryRepository>({
     add: async (delivery) => {
@@ -205,7 +215,12 @@ class Table {
         .sort((one, other) => one.dueAt - other.dueAt)
         .slice(0, max)
         .map(({ delivery }) => delivery.key),
-    current: async (key) => this.rows.get(key.id.value)?.delivery ?? null,
+    current: async (key) => {
+      const read = this.rows.get(key.id.value)?.delivery ?? null;
+      await this.#others();
+
+      return read;
+    },
     save: async (delivery) => {
       if (
         this.rows.get(delivery.id.value)?.delivery.version !== delivery.version
@@ -220,6 +235,24 @@ class Table {
         .filter(({ delivery }) => delivery.progress.kind === 'failed')
         .map(({ delivery }) => delivery.key),
   });
+
+  async #others(): Promise<void> {
+    if (this.together === 0) {
+      return;
+    }
+    this.together -= 1;
+
+    if (this.together > 0) {
+      await new Promise<void>((resolve) => {
+        this.#goOn.push(resolve);
+      });
+      return;
+    }
+
+    for (const goOn of this.#goOn.splice(0)) {
+      goOn();
+    }
+  }
 
   #store(delivery: InboundDelivery, version: number): void {
     const { integration, to, id, headers, body, causeFiringId } = delivery;
@@ -259,6 +292,23 @@ const lived = async (steps: readonly Step[]): Promise<readonly Seen[]> => {
   let now = START;
   let read = '';
   const clock = { now: () => new Date(now), sleep: async () => {} };
+  // Another server each time. What it reads ends in a later step, or never.
+  const takesOne = (): void => {
+    void new ProcessDueDeliveries(
+      table.repository,
+      {
+        execute: ({ delivered }) =>
+          new Promise((resolve) => {
+            read += delivered.id.value;
+            readings.push(resolve);
+          }),
+      },
+      clock,
+      QUIET,
+      telemetryInMemory(),
+      entriesApart(() => new Date(now)).apart,
+    ).workOne();
+  };
 
   for (const step of steps) {
     const comes = COMES[step];
@@ -280,21 +330,12 @@ const lived = async (steps: readonly Step[]): Promise<readonly Seen[]> => {
         ),
       );
     } else if (step === 'a server takes one') {
-      // Another server each time. What it reads ends in a later step, or never.
-      void new ProcessDueDeliveries(
-        table.repository,
-        {
-          execute: ({ delivered }) =>
-            new Promise((resolve) => {
-              read += delivered.id.value;
-              readings.push(resolve);
-            }),
-        },
-        clock,
-        QUIET,
-        telemetryInMemory(),
-        entriesApart(() => new Date(now)).apart,
-      ).workOne();
+      takesOne();
+    } else if (step === 'two servers take one at once') {
+      // Both have read the same delivery before either claims it.
+      table.together = 2;
+      takesOne();
+      takesOne();
     } else if (end) {
       const [which, how] = end;
       const answer = which === 'first' ? readings.shift() : readings.pop();
@@ -345,17 +386,35 @@ const BEGINNINGS: readonly (readonly Step[])[] = [
     'the first fails for good',
   ],
   ['x comes', ...TRIED_OUT],
+  ['x comes', 'two servers take one at once'],
+  ['x comes', 'y comes', 'two servers take one at once'],
 ];
+
+// A reading can end only where a server took one: without it the step does nothing, and a shorter history says the same.
+const isWhole = (steps: readonly Step[]): boolean => {
+  let taken = 0;
+
+  return steps.every((step) => {
+    taken +=
+      step === 'a server takes one'
+        ? 1
+        : step === 'two servers take one at once'
+          ? 2
+          : 0;
+
+    return !ENDS[step] || taken-- > 0;
+  });
+};
 
 oracleProperty({
   id: 'deliveries-worked',
   law: {
     statement:
-      'A delivery is stored once, however often it comes, and is not read again once it is done. The one that waited longest is read first. One server at a time reads a delivery, for ten minutes; after that another may take it, and what the first says of it then counts no more. One that fails for now is read again after two seconds, then after twice as long each time, eight times in all, and is then given up. One that fails for good is given up at once. What was given up is read again only when the operator queues it, with all its tries.',
+      'A delivery is stored once, however often it comes, and is not read again once it is done. The one that waited longest is read first. One server at a time reads a delivery, for ten minutes; after that another may take it, and what the first says of it then counts no more. When two servers want the same one at once, one reads it and the other goes on to the next that waits. One that fails for now is read again after two seconds, then after twice as long each time, eight times in all, and is then given up. One that fails for good is given up at once. What was given up is read again only when the operator queues it, with all its tries.',
     authority:
       "inbound-delivery.repository.ts, 'The first ones to claim, in the order they are due.'; process-due-deliveries.service.spec.ts: 'works off everything waiting, oldest first', 'goes on to the next delivery where another server claims the first, or has finished with it', 'waits longer each time the same delivery fails', 'gives a delivery up once it has had its attempts', 'gives a delivery up at once when no retry would mend it' and 'leaves a delivery to the worker that claimed it again after the lease ran out'; inbound-delivery.aggregate.ts, 'Queues a delivery that Spotlight gave up on again, with all its attempts, once its cause is mended.'",
     limits:
-      'Two deliveries of one integration, both of which can be loaded, from five beginnings, with three or four more steps. A server that dies while it reads counts as one that never answers, and spends no try. The table is a stand-in that claims by the same rule, so the SQL of claimCandidates is not checked here; inbound-deliveries.e2e-spec.ts runs it. What a reading does is left out; github-deliveries-tried-again has it.',
+      'Two deliveries of one integration, both of which can be loaded, from seven beginnings, with three or four more steps. Two servers want one at the very same moment only in two of these beginnings, once. A server that dies while it reads counts as one that never answers, and spends no try. The table is a stand-in that claims by the same rule, so the SQL of claimCandidates is not checked here; inbound-deliveries.e2e-spec.ts runs it. What a reading does is left out; github-deliveries-tried-again has it.',
   },
   owns: [
     'src/contexts/integrations/application/services/process-due-deliveries.service.ts#ProcessDueDeliveries.workOne',
@@ -369,10 +428,16 @@ oracleProperty({
   histories: [
     ...new Map(
       BEGINNINGS.flatMap((beginning) =>
-        sequences(STEPS, beginning.length > 2 ? 3 : 4).map(
-          (steps): readonly Step[] => [...beginning, ...steps],
-        ),
-      ).map((each) => [each.join('; '), each]),
+        sequences(
+          STEPS,
+          beginning.length > 2 ||
+            beginning.includes('two servers take one at once')
+            ? 3
+            : 4,
+        ).map((steps): readonly Step[] => [...beginning, ...steps]),
+      )
+        .filter(isWhole)
+        .map((each) => [each.join('; '), each]),
     ).values(),
   ],
   label: (steps) => steps.join('; '),

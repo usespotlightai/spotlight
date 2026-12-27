@@ -43,6 +43,7 @@ export function useDockedMemories({
                     runTitle={runTitle}
                     memory={memory}
                     failures={reviews[run]?.data?.failures ?? []}
+                    mayDecide={reviews[run]?.data?.mayDecide}
                     position={at + 1}
                   />
                 ),

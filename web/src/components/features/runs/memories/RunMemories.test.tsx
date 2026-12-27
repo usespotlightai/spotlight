@@ -60,6 +60,7 @@ const proposal = (over: Partial<ProposedMemory>): ProposedMemory => ({
   acceptedBy: null,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],

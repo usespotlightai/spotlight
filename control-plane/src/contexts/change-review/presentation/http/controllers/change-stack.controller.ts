@@ -1,17 +1,20 @@
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
 import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import type {
+  ChangeStackDto,
   LatestChangeStackDto,
   QuestionAnswerDto,
   ChangeStacksDto,
 } from '@change-review/application/dto/change-stack.dto';
 import { ListRunChangeStacksQuery } from '@change-review/application/queries/list-run-change-stacks.query';
 import { ListTaskChangeStacksQuery } from '@change-review/application/queries/list-task-change-stacks.query';
+import { ReadChangeStackQuery } from '@change-review/application/queries/read-change-stack.query';
 import { ReadQuestionAnswerQuery } from '@change-review/application/queries/read-question-answer.query';
 import { ReadTaskChangeStackQuery } from '@change-review/application/queries/read-task-change-stack.query';
 import { RUN_CHANGE_STACKS } from '@change-review/presentation/http/change-stack-routes';
 import {
   AnswerQuestionRequestDto,
+  ChangeStackResponseDto,
   LatestChangeStackResponseDto,
   NewestChangeStackResponseDto,
   QuestionAnswerResponseDto,
@@ -57,6 +60,16 @@ const replyIn = (body: AnswerQuestionRequestDto | undefined): string | null => {
   );
 };
 
+const askedIn = (body: AnswerQuestionRequestDto): string | null => {
+  const asked: unknown = body.asked ?? null;
+
+  if (asked === null || typeof asked === 'string') {
+    return asked;
+  }
+
+  throw new BadRequestException('asked must be the question as it was read.');
+};
+
 @ApiTags('change-stacks')
 @ApiUnauthorizedResponse({ description: 'No valid session' })
 @ApiParam({ name: 'teamId', type: String })
@@ -90,7 +103,7 @@ export class ChangeStackController {
       throw new NotFoundException(`Run ${runId} not found.`);
     }
 
-    await this.draftShown(found);
+    await this.draftShown(found.stacks);
 
     return ChangeStackHttpMapper.toResponse(found);
   }
@@ -117,14 +130,41 @@ export class ChangeStackController {
       throw new NotFoundException(`Task ${taskId} not found.`);
     }
 
-    await this.draftShown(found);
+    await this.draftShown(found.stacks);
 
     return ChangeStackHttpMapper.toResponse(found);
   }
 
-  private async draftShown(shown: ChangeStacksDto): Promise<void> {
+  @Get('change-stacks/:stackId')
+  @ApiOperation({
+    operationId: 'readChangeStack',
+    summary: 'A change stack, also after a newer one took its place',
+  })
+  @ApiParam({ name: 'stackId', type: String })
+  @ApiOkResponse({ type: ChangeStackResponseDto })
+  @ApiNotFoundResponse({ description: 'No such change stack for this caller' })
+  async changeStack(
+    @Param('teamId') teamId: string,
+    @Param('stackId') stackId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChangeStackResponseDto> {
+    const found = await this.queryBus.execute<
+      ReadChangeStackQuery,
+      ChangeStackDto | null
+    >(new ReadChangeStackQuery(teamId, stackId, user.id));
+
+    if (!found) {
+      throw new NotFoundException(`Change stack ${stackId} not found.`);
+    }
+
+    await this.draftShown([found]);
+
+    return ChangeStackHttpMapper.toStack(found);
+  }
+
+  private async draftShown(shown: readonly ChangeStackDto[]): Promise<void> {
     await this.commandBus.execute<DraftViewedChangeStacksCommand, void>(
-      new DraftViewedChangeStacksCommand(generatingOf(shown.stacks)),
+      new DraftViewedChangeStacksCommand(generatingOf(shown)),
     );
   }
 
@@ -143,12 +183,16 @@ export class ChangeStackController {
       'The caller is not a member of the team, nor a workspace admin',
   })
   @ApiBadRequestResponse({
-    description: 'The reply is not words or null, or it is too long',
+    description:
+      'The reply is not words or null, it is too long, or the question it names is not words',
   })
   @ApiNotFoundResponse({
     description: 'No such change stack or question for this caller',
   })
-  @ApiConflictResponse({ description: 'The caller already answered it' })
+  @ApiConflictResponse({
+    description:
+      'The caller already answered it, or the stack asks another question in its place since the caller read it',
+  })
   async answer(
     @Param('teamId') teamId: string,
     @Param('stackId') stackId: string,
@@ -163,6 +207,7 @@ export class ChangeStackController {
         questionId,
         user.id,
         replyIn(body),
+        askedIn(body),
       ),
     );
     const answered = await this.queryBus.execute<

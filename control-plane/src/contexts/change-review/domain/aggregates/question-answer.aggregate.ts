@@ -75,30 +75,12 @@ export type AnswerStage = StateOf<
 >;
 
 /** An answer in words waits for its grade; "I don't know" is missed at once. */
-const answeredWith = (
-  raw: string | null,
-  from: AnswerGrading | null,
-): AnswerStage => {
+const answeredWith = (raw: string | null): AnswerStage => {
   const reply = replyOf(raw);
-  const { answer, miss } = QUESTION_ANSWER_LIFECYCLE.transitions;
 
   return nonEmpty(reply)
-    ? {
-        kind:
-          from === null
-            ? answer.to
-            : QUESTION_ANSWER_LIFECYCLE.next('answer', from),
-        reply,
-      }
-    : {
-        kind:
-          from === null
-            ? miss.to
-            : QUESTION_ANSWER_LIFECYCLE.next('miss', from),
-        reply: null,
-        verdict: 'missed',
-        feedback: null,
-      };
+    ? { kind: 'pending', reply }
+    : { kind: 'graded', reply: null, verdict: 'missed', feedback: null };
 };
 
 export class QuestionAnswer
@@ -136,7 +118,7 @@ export class QuestionAnswer
     reply: string | null;
     now: Date;
   }): QuestionAnswer {
-    const stage = answeredWith(input.reply, null);
+    const stage = answeredWith(input.reply);
     const { stack } = input;
 
     assertOneOwner('question answer', stack);
@@ -242,25 +224,6 @@ export class QuestionAnswer
     }
   }
 
-  answeredAgain(input: {
-    question: LayerQuestion;
-    reply: string | null;
-    now: Date;
-  }): QuestionAnswer {
-    if (input.question.id !== this.questionId) {
-      throw new InvalidAnswerError('can only answer its own question again');
-    }
-    this.refuseIfAnswered(input.question);
-
-    return this.with({
-      asked: input.question.question,
-      expected: input.question.answer,
-      stage: answeredWith(input.reply, this.grading),
-      job: PendingJob.fresh(),
-      answeredAt: input.now,
-    });
-  }
-
   /** The session that grades this reply now: a retried job grades in a new round, a job that waits keeps its round. */
   get gradingRound(): GradingRound {
     return GradingRound.of({
@@ -362,12 +325,9 @@ export class QuestionAnswer
   }
 
   private with(change: {
-    asked?: string;
-    expected?: string;
     stage?: AnswerStage;
     usage?: ModelUsage;
     job?: PendingJob;
-    answeredAt?: Date;
   }): QuestionAnswer {
     const next = new QuestionAnswer(
       this.id,
@@ -378,12 +338,12 @@ export class QuestionAnswer
       this.repository,
       this.questionId,
       this.personId,
-      change.asked ?? this.asked,
-      change.expected ?? this.expected,
+      this.asked,
+      this.expected,
       change.stage ?? this.stage,
       change.usage ?? this.usage,
       change.job ?? this.job,
-      change.answeredAt ?? this.answeredAt,
+      this.answeredAt,
       this.version,
     );
 

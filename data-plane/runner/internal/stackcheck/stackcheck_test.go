@@ -64,7 +64,7 @@ func (r *reporter) only() protocol.StackCheckResult {
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 
-	command := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	command := exec.Command("git", append([]string{"-c", "core.autocrlf=false", "-C", dir}, args...)...)
 	command.Env = append(os.Environ(),
 		"GIT_AUTHOR_NAME=Spotlight", "GIT_AUTHOR_EMAIL=noreply@usespotlight.ai",
 		"GIT_COMMITTER_NAME=Spotlight", "GIT_COMMITTER_EMAIL=noreply@usespotlight.ai",
@@ -141,18 +141,39 @@ func (r remote) options() stackcheck.Options {
 	}
 }
 
-func (r remote) check(steps ...protocol.CheckStep) protocol.StackCheck {
+func (r remote) check(layers ...layer) protocol.StackCheck {
 	return protocol.StackCheck{
 		StackID:    "stack-1",
 		Repository: "widgets",
 		Base:       r.base,
 		Command:    consistent,
-		Steps:      steps,
+		Change:     changeOf(layers),
 	}
 }
 
-func whole(patch string) protocol.CheckStep {
-	return protocol.CheckStep{ID: "whole", Patch: patch, StopsOnFailure: true, RunsSetup: true}
+type layer struct {
+	ID             string
+	Patch          string
+	StopsOnFailure bool
+	RunsSetup      bool
+}
+
+func changeOf(layers []layer) protocol.StackChange {
+	var change protocol.StackChange
+	for _, each := range layers {
+		change.Files = append(change.Files, protocol.ChangedFile{
+			Header: each.Patch, Hunks: []protocol.ChangedHunk{{ID: each.ID}},
+		})
+		change.Steps = append(change.Steps, protocol.CheckStep{
+			ID: each.ID, StartsOver: true, Hunks: []string{each.ID},
+			StopsOnFailure: each.StopsOnFailure, RunsSetup: each.RunsSetup,
+		})
+	}
+	return change
+}
+
+func whole(patch string) layer {
+	return layer{ID: "whole", Patch: patch, StopsOnFailure: true, RunsSetup: true}
 }
 
 func TestPerformChecksTheWholeChangeThenEachLayerOnItsOwn(t *testing.T) {
@@ -161,8 +182,8 @@ func TestPerformChecksTheWholeChangeThenEachLayerOnItsOwn(t *testing.T) {
 
 	stackcheck.Perform(context.Background(), reported, r.check(
 		whole(r.whole),
-		protocol.CheckStep{ID: "c1.l1", Patch: r.appOnly},
-		protocol.CheckStep{
+		layer{ID: "c1.l1", Patch: r.appOnly},
+		layer{
 			ID:    "c2.l1",
 			Patch: "diff --git a/nowhere.txt b/nowhere.txt\n--- a/nowhere.txt\n+++ b/nowhere.txt\n@@ -1 +1 @@\n-a\n+b\n",
 		},
@@ -188,11 +209,92 @@ func TestPerformChecksTheWholeChangeThenEachLayerOnItsOwn(t *testing.T) {
 	}
 }
 
+func TestPerformStartsEachStepWithoutTheIgnoredFilesOfTheLast(t *testing.T) {
+	r := setUp(t)
+	reported := &reporter{}
+	committed := "diff --git a/deps/kept.txt b/deps/kept.txt\nnew file mode 100644\n" +
+		"--- /dev/null\n+++ b/deps/kept.txt\n@@ -0,0 +1 @@\n+kept\n"
+
+	check := r.check(
+		whole(r.whole+committed),
+		layer{ID: "c1.l1", Patch: committed},
+		layer{ID: "c1.l2", Patch: r.whole},
+	)
+	check.Command = "ls deps; git status --porcelain; echo installed > deps/tool.txt"
+
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	var outputs []string
+	for _, step := range reported.only().Steps {
+		if !step.Passed {
+			t.Errorf("%s failed: %s", step.Step, step.Output)
+		}
+		outputs = append(outputs, step.Output)
+	}
+	if len(outputs) != 3 {
+		t.Fatalf("outputs %q", outputs)
+	}
+	if !strings.Contains(outputs[1], "kept.txt") || strings.Contains(outputs[2], "kept.txt") {
+		t.Errorf("a step saw files that are not its own: %q", outputs)
+	}
+	if !strings.Contains(outputs[2], "tool.txt") {
+		t.Errorf("a step lost what was installed: %q", outputs)
+	}
+	if !strings.Contains(outputs[0], "?? lib.txt") {
+		t.Errorf("the check sees the patch staged: %q", outputs[0])
+	}
+}
+
+func TestPerformAppliesABinaryPatchToAFileWhoseLineEndsGitWouldChange(t *testing.T) {
+	r := setUp(t)
+	origin := filepath.Join(r.origin, "widgets")
+	write(t, filepath.Join(origin, "l.txt"), "caf\xe9\r\n")
+	git(t, origin, "add", "--all")
+	write(t, filepath.Join(origin, ".gitattributes"), "* text=auto\n")
+	git(t, origin, "add", ".gitattributes")
+	git(t, origin, "commit", "--quiet", "--message", "old file")
+	r.base = git(t, origin, "rev-parse", "HEAD")
+	git(t, origin, "update-ref", stackcheck.BaseRef, r.base)
+	write(t, filepath.Join(origin, "l.txt"), "caf\xe9\r\ntwo\r\n")
+	diff, err := r.options().Diff(context.Background(), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reported := &reporter{}
+	check := r.check(whole(diff))
+	check.Command = "grep -q two l.txt"
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	if steps := reported.only().Steps; len(steps) != 1 || !steps[0].Passed {
+		t.Fatalf("steps %+v of %q", steps, diff)
+	}
+}
+
+func TestPerformLeavesFilesAStepDoesNotChangeAsTheyWere(t *testing.T) {
+	r := setUp(t)
+	reported := &reporter{}
+	added := func(path string) string {
+		return "diff --git a/" + path + " b/" + path + "\nnew file mode 100644\n--- /dev/null\n+++ b/" + path + "\n@@ -0,0 +1 @@\n+new\n"
+	}
+
+	check := r.check(whole(added("one.txt")+added("two.txt")), layer{ID: "c1.l1", Patch: added("one.txt")})
+	check.Command = `if [ -f deps/first ]; then test -z "$(find app.txt -newer deps/first)"; else mkdir -p deps && sleep 1.1 && touch deps/first && sleep 1.1; fi`
+
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	for _, step := range reported.only().Steps {
+		if !step.Passed {
+			t.Errorf("%s rewrote app.txt: %s", step.Step, step.Output)
+		}
+	}
+}
+
 func TestPerformStopsWhereAStepSaysItShould(t *testing.T) {
 	r := setUp(t)
 	reported := &reporter{}
 
-	check := r.check(whole(r.whole), protocol.CheckStep{ID: "c1.l1", Patch: r.appOnly})
+	check := r.check(whole(r.whole), layer{ID: "c1.l1", Patch: r.appOnly})
 	check.Command = "echo broken; exit 3"
 
 	stackcheck.Perform(context.Background(), reported, check, r.options())
@@ -241,8 +343,8 @@ func TestPerformRunsEveryStepWhereNoneStopsTheRest(t *testing.T) {
 	reported := &reporter{}
 
 	check := r.check(
-		protocol.CheckStep{ID: "whole", Patch: r.whole},
-		protocol.CheckStep{ID: "c1.l1", Patch: r.appOnly},
+		layer{ID: "whole", Patch: r.whole},
+		layer{ID: "c1.l1", Patch: r.appOnly},
 	)
 	check.Command = "exit 1"
 
@@ -293,7 +395,7 @@ func TestPerformKeepsWhatSetupLaidDownBetweenSteps(t *testing.T) {
 
 	check := r.check(
 		whole(r.whole),
-		protocol.CheckStep{ID: "c1.l1", Patch: r.appOnly},
+		layer{ID: "c1.l1", Patch: r.appOnly},
 	)
 	check.Setup = "mkdir -p deps && echo installed > deps/tool.txt"
 	check.Command = "test -f deps/tool.txt"
@@ -707,8 +809,8 @@ func TestPerformMakesTheCheckoutReadyAgainOnlyWhereAStepRequestsIt(t *testing.T)
 
 	check := r.check(
 		whole(r.whole),
-		protocol.CheckStep{ID: "c1.l1", Patch: r.appOnly},
-		protocol.CheckStep{ID: "c1.l2", Patch: r.appOnly, RunsSetup: true},
+		layer{ID: "c1.l1", Patch: r.appOnly},
+		layer{ID: "c1.l2", Patch: r.appOnly, RunsSetup: true},
 	)
 	check.Setup = "mkdir -p deps && printf x >> deps/marks.txt"
 	check.Command = "true"
@@ -741,7 +843,7 @@ func TestPerformJudgesAStepThatCannotBeMadeReady(t *testing.T) {
 
 	check := r.check(
 		whole(r.whole),
-		protocol.CheckStep{ID: "c1.l1", Patch: r.appOnly, RunsSetup: true},
+		layer{ID: "c1.l1", Patch: r.appOnly, RunsSetup: true},
 	)
 	check.Setup = "test -f lib.txt || { echo cannot install; exit 1; }"
 	check.Command = "true"
@@ -810,7 +912,7 @@ func TestPerformChecksWithoutAnInstallFoundFromTheLockfilesThatFailed(t *testing
 	git(t, origin, "commit", "--quiet", "--message", "lock")
 	r.base = git(t, origin, "rev-parse", "HEAD")
 
-	check := r.check(protocol.CheckStep{ID: "whole", StopsOnFailure: true, RunsSetup: true})
+	check := r.check(layer{ID: "whole", StopsOnFailure: true, RunsSetup: true})
 	check.Command = "true"
 
 	stackcheck.Perform(context.Background(), reported, check, r.options())

@@ -46,6 +46,9 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { noting, saying, seen } from './histories';
 
 const NOW = new Date(Date.UTC(2026, 8, 29, 12));
+const OPENED = new Date(Date.UTC(2026, 8, 29, 9));
+const SETTLED = new Date(Date.UTC(2026, 8, 29, 10));
+const WORKSPACE = WorkspaceId.of('ws_1');
 const RUN = RunId.of('run_1');
 const HERE = StationId.of('implementation');
 const NEXT = StationId.of('code-review');
@@ -53,7 +56,7 @@ const NEXT = StationId.of('code-review');
 const lineWhoseStation = (opensPullRequests: boolean) =>
   lineMapOf({
     id: LineId.of('line_1'),
-    workspaceId: WorkspaceId.of('ws_1'),
+    workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     key: LineKey.of('delivery'),
     name: LineName.of('Delivery'),
@@ -126,34 +129,65 @@ const PULL_REQUESTS = standing(SLOTS[0], STANDS).flatMap((first) =>
   ),
 );
 
+// What the run wrote as its note, if anything.
+const WROTE = ['nothing', 'a note', 'a note Spotlight doubts'] as const;
+
 const GIVEN = ['is done', 'passes on', 'asks', 'failed'] as const;
 
 interface History {
   readonly given: (typeof GIVEN)[number];
   readonly station: keyof typeof LINES;
   readonly driven: boolean;
+  readonly wrote: (typeof WROTE)[number];
   readonly pullRequests: readonly PullRequest[];
 }
 
 const HISTORIES: readonly History[] = GIVEN.flatMap((given) =>
   (['opens', 'opens none'] as const).flatMap((station) =>
     [false, true].flatMap((driven) =>
-      PULL_REQUESTS.map((pullRequests) => ({
-        given,
-        station,
-        driven,
-        pullRequests,
-      })),
+      WROTE.flatMap((wrote) =>
+        PULL_REQUESTS.map((pullRequests) => ({
+          given,
+          station,
+          driven,
+          wrote,
+          pullRequests,
+        })),
+      ),
     ),
   ),
 );
 
 const BODY = TaskNoteBody.of('Look.');
+// What a review shows as the run's own report, not as the note.
+const ACCOUNT = TaskNoteBody.of('I retried the uploads.');
+const UNWRITTEN = TaskNoteBody.of('The work is done.');
+const NOTICE = 'Spotlight doubts this.';
 const HANDOVERS: Record<History['given'], ResolvedHandover> = {
-  'is done': ResolvedHandover.done(BODY, BODY),
+  'is done': ResolvedHandover.done(BODY, ACCOUNT),
   'passes on': ResolvedHandover.pass(NEXT, BODY),
-  asks: ResolvedHandover.asked(BODY, BODY, [], false),
+  asks: ResolvedHandover.asked(BODY, ACCOUNT, [], false),
   failed: ResolvedHandover.failed(BODY, TaskFailure.fromRun('exited')),
+};
+
+// Only a run that is done can be kept from it: what else it hands over is one note.
+const handoverOf = ({ given, wrote }: History): ResolvedHandover =>
+  given !== 'is done'
+    ? HANDOVERS[given]
+    : wrote === 'nothing'
+      ? ResolvedHandover.done(UNWRITTEN)
+      : ResolvedHandover.withNotice(
+          HANDOVERS[given],
+          wrote === 'a note Spotlight doubts' ? NOTICE : null,
+        );
+
+// The note of a hand-over that goes where the run said.
+const wordsOf = ({ given, wrote }: History): string => {
+  if (given !== 'is done' || wrote === 'a note') {
+    return BODY.value;
+  }
+
+  return wrote === 'nothing' ? UNWRITTEN.value : `${BODY.value}\n\n${NOTICE}`;
 };
 
 const urlOf = (slot: Slot): string => `https://github.com/acme/${slot}`;
@@ -163,8 +197,8 @@ const owned = ({ slot, stands }: PullRequest): OwnedPullRequest => {
 
   return OwnedPullRequest.of(
     PullRequestUrl.of(urlOf(slot)),
-    NOW,
-    settled ? NOW : null,
+    OPENED,
+    settled ? SETTLED : null,
     settled,
     stands === 'merged',
   );
@@ -229,10 +263,15 @@ const heldByAda = (task: Task, line: LineMap): Task =>
 
 interface Expected {
   readonly ends: 'finished' | 'passed on' | 'put to a person' | 'failed';
-  readonly because: string | null;
+  // Why a person has to look, or that the note has the words of the run.
+  readonly because: string;
+  readonly by: string | null;
   readonly names: readonly string[];
   readonly canClose: boolean;
   readonly reads: readonly string[];
+  // What follows the reason, where a person has to look first.
+  readonly follows: string;
+  readonly notice: string | null;
 }
 
 const REASONS = {
@@ -241,6 +280,8 @@ const REASONS = {
   'Checks fail': 'fail',
   'could not read the checks': 'unread',
 } as const;
+
+const OWN_WORDS = 'the words of the run';
 
 const isOpen = ({ stands }: PullRequest): boolean =>
   stands !== 'merged' && stands !== 'closed';
@@ -251,11 +292,11 @@ oracleProperty({
   id: 'work-handover-ends',
   law: {
     statement:
-      'A task whose run hands it over as done finishes, unless a person has to look first. They do when its station opens pull requests and the task has none, except when a person drives the run; when a pull request was closed without merging and none in its repository is open or merged; when checks fail on the head of an open one; or when Spotlight could not read these. The note gives the first of these reasons alone, and names each pull request that it is about. The person can close the task from the note where nothing may be wrong: with no pull request, or with checks that were not read. Checks that run, were cancelled or do not exist hold nothing up. Spotlight reads the checks of the open pull requests, and only for a run that is done. Any other hand-over goes where it goes. While a person holds the task and drives its runs, it stays with them, whatever is handed over.',
+      'A task whose run hands it over as done finishes, unless a person has to look first. They do when its station opens pull requests and the task has none, except when a person drives the run; when a pull request was closed without merging and none in its repository is open or merged; when checks fail on the head of an open one; or when Spotlight could not read these. The note gives the first of these reasons alone, and names each pull request that it is about. The run’s own note follows it, and then what Spotlight could not confirm of that note, which is also kept as its own fact. The person can close the task from the note where nothing may be wrong: with no pull request, or with checks that were not read. Checks that run, were cancelled or do not exist hold nothing up. Spotlight reads the checks of the open pull requests, and only for a run that is done. Any other hand-over goes where it goes. While a person holds the task and drives its runs, it stays with them, whatever is handed over.',
     authority:
-      "handover-for.spec.ts: 'lets a task finish while its checks pass, run or report nothing', 'names only the pull requests whose checks fail', 'puts to a person a done hand-over whose checks could not be read, with a button to close it', 'names failing checks first where others could not be read', 'says first that a pull request was closed without merging', 'puts to a person a done hand-over from a station that opens pull requests, where the task has none' and 'lets a person who drives the run finish the task without one'.",
+      "handover-for.spec.ts: 'lets a task finish while its checks pass, run or report nothing', 'names only the pull requests whose checks fail', 'puts to a person a done hand-over whose checks could not be read, with a button to close it', 'ends with what Spotlight could not confirm of the note, whatever keeps the task open, and keeps it as its own fact', 'names failing checks first where others could not be read', 'says first that a pull request was closed without merging', 'puts to a person a done hand-over from a station that opens pull requests, where the task has none' and 'lets a person who drives the run finish the task without one'.",
     limits:
-      'Up to two pull requests in one repository and one in another, on a task with no other question or move waiting. What Spotlight could not confirm of the run’s note is not told to the person whom these reasons call in, as that note is not shown to them: this is what the code does, not a rule that is written down.',
+      'Up to two pull requests in one repository and one in another, on a task with no other question or move waiting. The files of the hand-over are not compared, nor what the next run is ordered for.',
   },
   owns: [
     'src/contexts/work/domain/services/handover-for.ts#unopened',
@@ -266,13 +307,18 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.openPullRequests',
   ],
   histories: HISTORIES,
-  label: ({ given, station, driven, pullRequests }) =>
+  label: ({ given, station, driven, wrote, pullRequests }) =>
     [
       `the run ${given} at a station that ${station}`,
       ...(driven ? ['driven by a person'] : []),
+      `its note: ${wrote}`,
       ...pullRequests.map((each) => `${each.slot} ${each.stands}`),
     ].join('; '),
-  model: ({ given, station, driven, pullRequests }): Expected => {
+  model: ({ given, station, driven, wrote, pullRequests }): Expected => {
+    const notice =
+      given === 'is done' && wrote === 'a note Spotlight doubts'
+        ? NOTICE
+        : null;
     const named = (each: readonly PullRequest[]) =>
       each.map(({ slot }) => urlOf(slot));
 
@@ -284,10 +330,13 @@ oracleProperty({
             : given === 'passes on' && !driven
               ? 'passed on'
               : 'put to a person',
-        because: null,
+        because: OWN_WORDS,
+        by: RUN.value,
         names: [],
         canClose: false,
         reads: [],
+        follows: '',
+        notice,
       };
     }
     const reads = named(pullRequests.filter(isOpen));
@@ -298,9 +347,15 @@ oracleProperty({
     ): Expected => ({
       ends: 'put to a person',
       because,
+      by: RUN.value,
       names: named(about),
       canClose,
       reads,
+      follows:
+        wrote === 'nothing'
+          ? ''
+          : `\n\nThe run's note:\n\n${ACCOUNT.value}${notice === null ? '' : `\n\n${notice}`}`,
+      notice,
     });
     const abandoned = pullRequests.filter(
       (each) =>
@@ -330,23 +385,38 @@ oracleProperty({
 
     return {
       ends: driven ? 'put to a person' : 'finished',
-      because: null,
+      because: OWN_WORDS,
+      by: RUN.value,
       names: [],
       canClose: false,
       reads,
+      follows: '',
+      notice,
     };
   },
-  driver: noting(async ({ given, station, driven, pullRequests }, observe) => {
+  driver: noting(async (history, observe) => {
+    const { station, driven, pullRequests } = history;
     const line = LINES[station];
     const reads: string[] = [];
     const routing = new RunRouting(
-      partial<TaskPlacementsPort>({ placementsAt: async () => [] }),
+      partial<TaskPlacementsPort>({
+        placementsAt: async (station) => {
+          if (!station.equals(NEXT)) {
+            throw new Error('the task is placed only where it goes next');
+          }
+
+          return [];
+        },
+      }),
       partial<TaskDispatching>({
         runIdFor: async () => RunId.of('run_2'),
       }),
       { now: () => NOW, sleep: async () => {} },
       {
-        onHeads: async (_workspace, urls) => {
+        onHeads: async (workspace, urls) => {
+          if (!workspace.equals(WORKSPACE)) {
+            return [];
+          }
           reads.push(...urls.map((each) => each.value));
 
           return pullRequests
@@ -370,7 +440,7 @@ oracleProperty({
       line,
     );
     const task = await routing.routed(
-      HANDOVERS[given],
+      handoverOf(history),
       Task.rehydrate({
         ...begun,
         ownedPullRequests: pullRequests.map(owned),
@@ -380,6 +450,11 @@ oracleProperty({
     );
     const note = itemAt(task.notes, task.notes.length - 1);
     const body = note?.body.value ?? '';
+
+    const because =
+      Object.entries(REASONS).find(([says]) => body.includes(says))?.[1] ??
+      (body === wordsOf(history) ? OWN_WORDS : body);
+    const noteAt = body.indexOf("\n\nThe run's note:");
 
     observe('ended', {
       ends: task.finished
@@ -391,12 +466,13 @@ oracleProperty({
             : task.awaitingReview
               ? 'put to a person'
               : 'nothing',
-      because:
-        Object.entries(REASONS).find(([says]) => body.includes(says))?.[1] ??
-        null,
+      because,
+      by: note?.voice.run?.value ?? null,
       names: SLOTS.map(urlOf).filter((each) => body.includes(each)),
       canClose: note?.suggestsClosing ?? false,
       reads,
+      follows: noteAt < 0 ? '' : body.slice(noteAt),
+      notice: note?.notice ?? null,
     });
   }),
   check: (_history, observations, expected): Verdict =>
@@ -421,10 +497,13 @@ oracleProperty({
       history: { enumerated: 0 },
       corrupt: saying('ended', {
         ends: 'finished',
-        because: null,
+        because: OWN_WORDS,
+        by: RUN.value,
         names: [],
         canClose: false,
         reads: [],
+        follows: '',
+        notice: null,
       }),
     },
   ],

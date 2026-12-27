@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { expect } from 'storybook/test';
 
 import { ProposedMemoryCard } from '@/components/features/inbox/memories/ProposedMemoryCard';
-import type { ProposedMemory } from '@/lib/memory';
+import { decisionBlockOf, type ProposedMemory } from '@/lib/memory';
 
 const PULL_REQUEST: NonNullable<ProposedMemory['pullRequest']> = {
   url: 'https://github.com/acme/handbook/pull/88',
@@ -33,6 +33,7 @@ const PROPOSED: ProposedMemory = {
   acceptedBy: ADA,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],
@@ -49,8 +50,8 @@ const meta = {
       </MemoryRouter>
     ),
   ],
-  args: { memory: PROPOSED },
-  render: ({ memory }) => (
+  args: { memory: PROPOSED, mayDecide: true },
+  render: ({ memory, mayDecide }) => (
     <ProposedMemoryCard
       memory={memory}
       failure={null}
@@ -60,11 +61,12 @@ const meta = {
         title: 'Add retries to the billing webhook',
       }}
       pending={false}
+      blocked={decisionBlockOf(mayDecide)}
       onAccept={() => undefined}
       onReject={() => undefined}
     />
   ),
-} satisfies Meta<{ memory: ProposedMemory }>;
+} satisfies Meta<{ memory: ProposedMemory; mayDecide: boolean }>;
 
 export default meta;
 
@@ -107,6 +109,21 @@ export const Proposed: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Remember memory 1' }),
     ).toBeEnabled();
+  },
+};
+
+export const NotOnTheTeam: Story = {
+  name: 'Not on the team',
+  args: { memory: UNDECIDED, mayDecide: false },
+  play: async ({ canvas }) => {
+    for (const name of ['Remember memory 1', 'Dismiss memory 1']) {
+      await expect(
+        await canvas.findByRole('button', {
+          name,
+          description: /can decide on its memories\.$/,
+        }),
+      ).toBeDisabled();
+    }
   },
 };
 
@@ -182,6 +199,48 @@ export const Merged: Story = {
     },
   },
   play: headed('Remembered', 'merged'),
+};
+
+const KEPT: ProposedMemory = {
+  ...PROPOSED,
+  state: 'closed',
+  forgets: FORGETS,
+  draft: { ...PROPOSED.draft, text: '' },
+  pullRequest: null,
+  ending: 'changed_by_team',
+};
+
+const keptSaying =
+  (sentence: string): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: /^Kept delivery\/staging-restart/,
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByText(sentence)).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Show memory 1' }),
+    ).toBeVisible();
+  };
+
+export const KeptSinceTheTeamChangedIt: Story = {
+  args: { memory: KEPT },
+  play: keptSaying(
+    'Ada Lovelace chose to forget it, but the team changed it first. Spotlight left it as it is.',
+  ),
+};
+
+export const KeptWithNobodyNamed: Story = {
+  args: { memory: { ...KEPT, acceptedBy: { ...ADA, name: null } } },
+  play: keptSaying(
+    'Chosen to forget, but the team changed it first. Spotlight left it as it is.',
+  ),
+};
+
+export const ForgottenSinceTheTeamRemovedIt: Story = {
+  args: { memory: { ...KEPT, ending: 'removed_by_team' } },
+  play: headed('Forgot delivery/staging-restart'),
 };
 
 export const Dismissed: Story = {

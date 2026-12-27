@@ -649,6 +649,7 @@ const pastStacksOf = (runId: string): ChangeStackResponseDto[] => {
           runId,
           push: null,
           waiting: null,
+          awaitingDraftSince: null,
           repository: task.pullRequest.repository,
           state: 'ready',
           failure: null,

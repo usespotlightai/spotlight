@@ -282,7 +282,8 @@
     "forget": "Forget",
     "remember": "Remember",
     "forgetLabel": "Forget memory {{position}}",
-    "rememberLabel": "Remember memory {{position}}"
+    "rememberLabel": "Remember memory {{position}}",
+    "mayNotDecide": "Only members of the team and workspace admins can decide on its memories."
   },
   "proposedMemoryFacts": {
     "copyRequired": "Spotlight can’t write to the memory folder. Copy this memory into your configuration.",

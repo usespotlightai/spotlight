@@ -81,6 +81,7 @@ const factsOf = (
     requester: run.requester.parts,
     policy: run.policy.parts,
     team: run.team,
+    line: run.line,
     checkouts: run.spec.checkoutFolders,
     check: run.spec.check,
     setups: run.spec.checkoutSetups,

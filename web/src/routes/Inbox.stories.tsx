@@ -308,6 +308,24 @@ export const MemoriesDecided: Story = {
   },
 };
 
+export const MemoriesOfAnotherTeam: Story = {
+  args: { opened: MEMORIES_REQUEST_ID },
+  beforeEach: () => {
+    for (const review of Object.values(inboxStore().memoryReviews)) {
+      review.mayDecide = false;
+    }
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', {
+        name: 'Remember memory 3',
+        description:
+          /Only members of the team and workspace admins can decide on its memories\.$/,
+      }),
+    ).toBeDisabled();
+  },
+};
+
 export const RememberingAMemory: Story = {
   args: { opened: MEMORIES_REQUEST_ID },
   play: async ({ canvas, userEvent }) => {

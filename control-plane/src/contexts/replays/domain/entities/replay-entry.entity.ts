@@ -1,5 +1,6 @@
 import { resultOf, type Scoring } from '@replays/domain/services/entry-result';
 import { runAgainAfter } from '@replays/domain/services/failure-blame';
+import type { JudgingNotAsked } from '@replays/domain/services/judging-request';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
@@ -55,7 +56,7 @@ const claimMet = (verdict: JudgeVerdict): boolean =>
   );
 
 const isConclusive = (checks: ChangeChecks | null): boolean =>
-  checks?.state === 'passed' || checks?.state === 'failed';
+  checks?.conclusive === true;
 
 // A run of the entry that ended for a reason outside the config, and what it spent; the entry ran its task again (R10-36).
 export interface RetriedRun {
@@ -575,16 +576,37 @@ export class ReplayEntry {
     );
   }
 
-  reviewed(checks: ChangeChecks, generation: ModelSpent | null): ReplayEntry {
-    if (
-      this.state.run === null ||
-      (this.state.checks?.equals(checks) &&
-        sameSpend(this.state.generationSpent, generation))
-    ) {
+  // What generating its change cost counts whenever it is read; replayEnded says whether its replay has ended.
+  reviewed(
+    read: ChangeChecks,
+    generation: ModelSpent | null,
+    replayEnded: boolean,
+  ): ReplayEntry {
+    if (this.state.run === null) {
       return this;
     }
 
-    return this.with({ checks, generationSpent: generation });
+    const checks = this.latestChecks(read, replayEnded);
+
+    return checks === this.state.checks &&
+      sameSpend(this.state.generationSpent, generation)
+      ? this
+      : this.with({ checks, generationSpent: generation });
+  }
+
+  // Once its checks run again to compare the two, the first ones stay as they were. Once the replay ended, a read that finds the checks still running does not undo one that found them ended.
+  private latestChecks(
+    read: ChangeChecks,
+    replayEnded: boolean,
+  ): ChangeChecks | null {
+    const known = this.state.checks;
+    const kept =
+      known !== null &&
+      (known.equals(read) ||
+        this.state.recheck !== null ||
+        (replayEnded && read.pending && !known.pending));
+
+    return kept ? known : read;
   }
 
   judgingRequested(): ReplayEntry {
@@ -599,13 +621,21 @@ export class ReplayEntry {
       : this.with({ judging: EntryJudging.judged(verdict) });
   }
 
-  // Its pattern claim's marks fail with it, as the run can no longer be read on the claim.
+  // Its pattern claim's marks have sessions of their own: they count, and one still due is waited for.
   judgingFailed(why: Unjudged): ReplayEntry {
     return (this.state.judging && !this.state.judging.pending) ||
       this.state.run === null
       ? this
-      : this.with({
-          judging: EntryJudging.failed(why),
+      : this.with({ judging: EntryJudging.failed(why) });
+  }
+
+  // No session was asked for, neither to judge the run nor to mark its pattern claim, so no mark will come either.
+  judgingNotAsked(why: JudgingNotAsked): ReplayEntry {
+    const failed = this.judgingFailed(why);
+
+    return failed === this
+      ? this
+      : failed.with({
           claimJudgings: this.state.claimJudgings.map((each) =>
             each.pending ? EntryJudging.failed(why) : each,
           ),

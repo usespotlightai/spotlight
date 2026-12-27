@@ -130,6 +130,7 @@ import { ListPublicRunChangeStacksHandler } from '@change-review/application/que
 import { ListPublicTaskChangeStacksHandler } from '@change-review/application/queries/handlers/list-public-task-change-stacks.handler';
 import { ListRunChangeStacksHandler } from '@change-review/application/queries/handlers/list-run-change-stacks.handler';
 import { ListTaskChangeStacksHandler } from '@change-review/application/queries/handlers/list-task-change-stacks.handler';
+import { ReadChangeStackHandler } from '@change-review/application/queries/handlers/read-change-stack.handler';
 import { ReadQuestionAnswerHandler } from '@change-review/application/queries/handlers/read-question-answer.handler';
 import { ReadTaskChangeStackHandler } from '@change-review/application/queries/handlers/read-task-change-stack.handler';
 import { ReadTaskDecisionsHandler } from '@change-review/application/queries/handlers/read-task-decisions.handler';
@@ -139,6 +140,7 @@ import { ListPublicRunChangeStacksQuery } from '@change-review/application/queri
 import { ListPublicTaskChangeStacksQuery } from '@change-review/application/queries/list-public-task-change-stacks.query';
 import { ListRunChangeStacksQuery } from '@change-review/application/queries/list-run-change-stacks.query';
 import { ListTaskChangeStacksQuery } from '@change-review/application/queries/list-task-change-stacks.query';
+import { ReadChangeStackQuery } from '@change-review/application/queries/read-change-stack.query';
 import { ReadQuestionAnswerQuery } from '@change-review/application/queries/read-question-answer.query';
 import { ReadTaskChangeStackQuery } from '@change-review/application/queries/read-task-change-stack.query';
 import { ReadTaskDecisionsQuery } from '@change-review/application/queries/read-task-decisions.query';
@@ -1038,6 +1040,12 @@ const handlers: Provider[] = [
   ...bindQueryHandler(ReadQuestionAnswerQuery, ReadQuestionAnswerHandler, [
     TeamWorkAccess,
     CHANGE_STACK_READER,
+  ]),
+  ...bindQueryHandler(ReadChangeStackQuery, ReadChangeStackHandler, [
+    TeamWorkAccess,
+    CHANGE_STACK_READER,
+    CLOCK,
+    HELD_HARNESSES,
   ]),
   ...bindQueryHandler(ListRunChangeStacksQuery, ListRunChangeStacksHandler, [
     TeamWorkAccess,
