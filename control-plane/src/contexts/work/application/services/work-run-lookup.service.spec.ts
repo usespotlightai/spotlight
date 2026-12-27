@@ -272,19 +272,22 @@ describe('WorkRunLookup, saying for whom a run worked', () => {
     expect(found?.repositories).not.toEqual([WEB]);
   });
 
-  it('names what a task’s run was ordered with once its station is gone', async () => {
-    expect(
-      await workedFor({
-        facts: factsOf(ordered),
-        lineGone: true,
-      }),
-    ).toEqual({
-      teamId: TEAM,
-      lineId: line.id.value,
-      stationId: stationKeyed('implementation').value,
-      repositories: [WEB],
-    });
-  });
+  it.each([true, false])(
+    'names what a task’s run was ordered with once its station is gone (ended: %s)',
+    async (ended) => {
+      expect(
+        await workedFor({
+          facts: factsOf({ ...ordered, ended }),
+          lineGone: true,
+        }),
+      ).toEqual({
+        teamId: TEAM,
+        lineId: line.id.value,
+        stationId: stationKeyed('implementation').value,
+        repositories: [WEB],
+      });
+    },
+  );
 
   it('names nobody for a run of no team, and for one it knows nothing of', async () => {
     expect(
