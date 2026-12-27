@@ -171,6 +171,13 @@ const OPENED_WHILE_DRAFTED: readonly History[] = [
   mending: null,
 }));
 
+// Someone opens a stack in the pause between two sessions that mend another one. It was never drafted, so it does not wait.
+const OPENED_WHILE_MENDED: History = {
+  opened: [0, 0, 31.25],
+  sessions: ['nothing in 30', 'layers in 1', 'nothing in 10'],
+  mending: 'nothing in 1',
+};
+
 // Someone opens a stack that follows the drafted one while that is mended, and while a third may still be drafted.
 const FOLLOWERS = [
   [0, 0],
@@ -270,6 +277,7 @@ export const MENDED_OR_DRAWN: readonly History[] = [
     ),
   ),
   MENDED_LATER,
+  OPENED_WHILE_MENDED,
   PAUSES_WHILE_MENDED,
   ...FOLLOWERS,
   ...drawn,
@@ -327,6 +335,8 @@ interface Ran {
   readonly ranLong: boolean;
   // How many stacks were opened while a session made a good draft.
   readonly openedMeanwhile: number;
+  // How many stacks were opened while another one was mended, pauses included.
+  readonly openedWhileMended: number;
   // How many sessions were asked for to draft each stack.
   readonly tries: readonly number[];
   readonly drafts: number;
@@ -570,6 +580,7 @@ const run = async (
   }
 
   const drafts = asked.filter((each) => !each.round.redrafting);
+  const mends = asked.filter((each) => each.round.redrafting);
   // With the pause after it, when it is mended once more.
   const endOfMending = (session: Asked): number =>
     asked.find(
@@ -618,6 +629,11 @@ const run = async (
           each.session.gives === 'layers' && each.at < at && at < endOf(each),
       ),
     ).length,
+    openedWhileMended: opened.filter(
+      (at) =>
+        mends.some((each) => each.at <= at) &&
+        mends.some((each) => at < endOf(each)),
+    ).length,
     ranLong: asked.some((each) => each.session.minutes > YOUNG),
     tries: opened.map(
       (_, stack) => drafts.filter((each) => each.by === stack).length,
@@ -634,7 +650,6 @@ const said = (observations: readonly Observation[], checkpoint: string) =>
   seen(observations, checkpoint);
 
 interface Expected {
-  readonly mended: boolean;
   readonly others: number;
   readonly needless: readonly string[];
   readonly worse: readonly string[];
@@ -653,7 +668,6 @@ export const judgedOver = (histories: readonly History[]): Judged => ({
   label: ({ opened, sessions, mending, follower }) =>
     `opened at ${opened.join(', ')}; ${sessions.join(', ')}; ${mending === null ? 'no layer fails' : `mended: ${mending}`}${follower === undefined ? '' : `; followed after ${follower}`}`,
   model: (history) => ({
-    mended: history.mending !== null,
     others: history.opened.length - 2,
     needless: [],
     worse: [],
@@ -674,15 +688,12 @@ export const judgedOver = (histories: readonly History[]): Judged => ({
               !now.ends.includes('ready'))),
       ),
     );
-    observe(
-      'failed before',
-      before.ends.filter((each) => each === 'failed').length,
-    );
     observe('needless', now.needless);
     observe('drafts', now.drafts);
     observe('drafts before', before.drafts);
     observe('ran long', now.ranLong);
     observe('opened meanwhile', now.openedMeanwhile);
+    observe('opened while mended', now.openedWhileMended);
     observe('late', now.late);
     observe('left waiting', now.leftWaiting);
   }),
@@ -690,16 +701,11 @@ export const judgedOver = (histories: readonly History[]): Judged => ({
     const drafts = Number(said(observations, 'drafts'));
     const before = Number(said(observations, 'drafts before'));
     const ranLong = said(observations, 'ran long') === true;
-    // Without a mending, one for each other stack that is opened while the good draft is still being made.
-    const moreWhenLong = expected.mended
-      ? 1
-      : Math.min(
-          expected.others,
-          Number(said(observations, 'opened meanwhile')),
-        );
-    const moreWhenMended = expected.mended
-      ? Number(said(observations, 'failed before'))
+    const drafting = ranLong
+      ? Number(said(observations, 'opened meanwhile'))
       : 0;
+    const mending = Number(said(observations, 'opened while mended'));
+    const more = Math.min(expected.others, drafting + mending);
 
     return (
       differs('error', 'no errors', said(observations, 'error'), null) ??
@@ -717,12 +723,9 @@ export const judgedOver = (histories: readonly History[]): Judged => ({
       ) ??
       differs(
         'drafts',
-        'never more drafts than before, but for a long session or a mending',
+        'never more drafts than before, but for stacks opened meanwhile',
         drafts,
-        Math.min(
-          drafts,
-          before + (ranLong ? moreWhenLong : 0) + moreWhenMended,
-        ),
+        Math.min(drafts, before + more),
       ) ??
       differs(
         'drafts',
@@ -766,7 +769,7 @@ export const judgedOver = (histories: readonly History[]): Judged => ({
     },
     {
       name: 'more drafts than before',
-      law: 'never more drafts than before, but for a long session or a mending',
+      law: 'never more drafts than before, but for stacks opened meanwhile',
       history: { enumerated: 0 },
       corrupt: saying('drafts', 9),
     },
