@@ -4,10 +4,14 @@ import type { ReviewLinksPort } from '@change-review/application/ports/review-li
 import type { StickyCommentPosterPort } from '@change-review/application/ports/sticky-comment-poster.port';
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import type { WorkspacesPort } from '@change-review/application/ports/workspaces.port';
+import { postedUntilCurrent } from '@change-review/application/services/posted-until-current';
 import { latestPerPullRequest } from '@change-review/domain/services/pull-request-routing';
 import { actsOutsideSpotlight } from '@change-review/domain/services/trial-isolation';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import type { PullRequestCommentsPort } from '@github/application/ports/pull-request-comments.port';
+import type {
+  PullRequestCommentsPort,
+  StickyComment,
+} from '@github/application/ports/pull-request-comments.port';
 import type { WorkspaceConnectionsPort } from '@github/application/ports/workspace-connections.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -36,12 +40,20 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
   }
 
   async ofTask(taskId: TaskId): Promise<void> {
+    await postedUntilCurrent(
+      () => this.commentsOf(taskId),
+      (comment) => this.comments.upsert(comment),
+    );
+  }
+
+  private async commentsOf(taskId: TaskId): Promise<StickyComment[]> {
     const task = await this.work.task(taskId);
 
     if (!task?.teamId) {
-      return;
+      return [];
     }
 
+    const { teamId } = task;
     const shares = latestPerPullRequest(
       task,
       await this.stacks.latestPerRepository(taskId, this.clock.now()),
@@ -56,7 +68,7 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
     });
 
     if (shares.length === 0) {
-      return;
+      return [];
     }
 
     const slug = await this.workspaces.slugOf(task.workspaceId);
@@ -65,25 +77,23 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
       !nonEmpty(slug) ||
       !(await this.connections.isConnected(task.workspaceId))
     ) {
-      return;
+      return [];
     }
 
-    for (const { pullRequest, repository, latest } of shares) {
-      await this.comments.upsert({
-        workspaceId: task.workspaceId,
-        repository,
-        pullRequest,
-        marker: this.bodies.changeStackMarker,
-        body: this.bodies.changeStack(
-          latest,
-          this.links.changeStackOf({
-            slug,
-            teamId: task.teamId,
-            taskId: task.id,
-            repository: latest.repository,
-          }),
-        ),
-      });
-    }
+    return shares.map(({ pullRequest, repository, latest }) => ({
+      workspaceId: task.workspaceId,
+      repository,
+      pullRequest,
+      marker: this.bodies.changeStackMarker,
+      body: this.bodies.changeStack(
+        latest,
+        this.links.changeStackOf({
+          slug,
+          teamId,
+          taskId: task.id,
+          repository: latest.repository,
+        }),
+      ),
+    }));
   }
 }

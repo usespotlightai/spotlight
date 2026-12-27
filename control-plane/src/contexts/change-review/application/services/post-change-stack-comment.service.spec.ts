@@ -81,6 +81,8 @@ const posting = (
     pullRequest?: string | null;
     pullRequests?: readonly string[];
     stacks?: readonly { repository: string | null; run: string }[];
+    /** Runs while the comment is being written. */
+    writing?: () => void;
     failing?: 'run' | 'task' | 'connection' | 'upsert';
     trial?: boolean;
   } = {},
@@ -174,6 +176,7 @@ const posting = (
         if (over.failing === 'upsert') {
           await unreachable();
         }
+        over.writing?.();
         upserted.push(comment);
       },
       delete: async () => {},
@@ -282,5 +285,22 @@ describe('PostChangeStackComment', () => {
         'unreachable',
       );
     }
+  });
+
+  it('writes again when the stack changed while it wrote, so an older text never stays', async () => {
+    const stacks: { repository: string | null; run: string }[] = [
+      { repository: null, run: 'run-1' },
+    ];
+    const { poster, upserted } = posting({
+      stacks,
+      writing: () => {
+        stacks.splice(0, 1, { repository: 'widgets', run: 'run-2' });
+      },
+    });
+
+    await poster.ofTask(TaskId.of('task-1'));
+
+    expect(upserted).toHaveLength(2);
+    expect(upserted[1]?.body).toContain('?repository=widgets');
   });
 });

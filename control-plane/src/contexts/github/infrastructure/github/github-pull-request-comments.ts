@@ -7,6 +7,7 @@ import type { RepositoryAccessPort } from '@github/application/ports/repository-
 import { call } from '@github/infrastructure/github/github.rest';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { z } from 'zod';
 
 const MAX_PAGES = 10;
@@ -37,6 +38,15 @@ const COMMENTS = z.array(
   z.object({ id: z.number(), body: z.string().nullish() }),
 );
 
+const commented = (response: Response): void => {
+  if (!response.ok) {
+    throw new UpstreamError(
+      'commenting on a pull request',
+      `GitHub answered ${response.status}`,
+    );
+  }
+};
+
 export class GitHubPullRequestComments implements PullRequestCommentsPort {
   constructor(
     private readonly access: RepositoryAccessPort,
@@ -62,24 +72,12 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
       return;
     }
 
-    const response =
-      existing !== null && existing.id !== 0
-        ? await this.fetch(
-            `/repos/${repo}/issues/comments/${existing.id}`,
-            token,
-            { method: 'PATCH', body: JSON.stringify({ body }) },
-          )
-        : await this.fetch(`/repos/${repo}/issues/${number}/comments`, token, {
-            method: 'POST',
-            body: JSON.stringify({ body }),
-          });
-
-    if (!response.ok) {
-      throw new UpstreamError(
-        'commenting on a pull request',
-        `GitHub answered ${response.status}`,
-      );
+    if (existing === null) {
+      await this.posted(repo, number, comment.marker, body, token);
+      return;
     }
+
+    await this.edited(repo, existing.id, body, token);
   }
 
   async delete(place: StickyCommentPlace): Promise<void> {
@@ -92,12 +90,61 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
       token,
     );
 
-    if (existing === null || existing.id === 0) {
+    if (existing === null) {
       return;
     }
 
+    await this.removed(repo, existing.id, token);
+  }
+
+  /** Another writer may comment for the first time too. Each then keeps the oldest comment, so that one is left. */
+  private async posted(
+    repo: string,
+    number: number,
+    marker: string,
+    body: string,
+    token: string,
+  ): Promise<void> {
     const response = await this.fetch(
-      `/repos/${repo}/issues/comments/${existing.id}`,
+      `/repos/${repo}/issues/${number}/comments`,
+      token,
+      { method: 'POST', body: JSON.stringify({ body }) },
+    );
+    commented(response);
+
+    const found = await this.stickyComments(repo, number, marker, token);
+    const oldest = firstOf(found);
+
+    for (const each of found.slice(1)) {
+      await this.removed(repo, each.id, token);
+    }
+
+    if (oldest && oldest.body !== body) {
+      await this.edited(repo, oldest.id, body, token);
+    }
+  }
+
+  private async edited(
+    repo: string,
+    id: number,
+    body: string,
+    token: string,
+  ): Promise<void> {
+    commented(
+      await this.fetch(`/repos/${repo}/issues/comments/${id}`, token, {
+        method: 'PATCH',
+        body: JSON.stringify({ body }),
+      }),
+    );
+  }
+
+  private async removed(
+    repo: string,
+    id: number,
+    token: string,
+  ): Promise<void> {
+    const response = await this.fetch(
+      `/repos/${repo}/issues/comments/${id}`,
       token,
       { method: 'DELETE' },
     );
@@ -116,6 +163,39 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
     marker: string,
     token: string,
   ): Promise<StickyFound | null> {
+    for await (const found of this.pages(repo, number, marker, token)) {
+      const first = firstOf(found);
+
+      if (first) {
+        return first;
+      }
+    }
+
+    return null;
+  }
+
+  private async stickyComments(
+    repo: string,
+    number: number,
+    marker: string,
+    token: string,
+  ): Promise<StickyFound[]> {
+    const all: StickyFound[] = [];
+
+    for await (const found of this.pages(repo, number, marker, token)) {
+      all.push(...found);
+    }
+
+    return all;
+  }
+
+  /** The comments with the marker on each page of comments, oldest first. */
+  private async *pages(
+    repo: string,
+    number: number,
+    marker: string,
+    token: string,
+  ): AsyncGenerator<StickyFound[]> {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const response = await this.fetch(
         `/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`,
@@ -130,18 +210,14 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
       }
 
       const comments = COMMENTS.parse(await response.json());
-      const found = comments.find(
-        (each) => each.body?.startsWith(marker) === true,
+
+      yield comments.flatMap(({ id, body }) =>
+        body?.startsWith(marker) === true ? [{ id, body }] : [],
       );
 
-      if (found) {
-        return { id: found.id, body: found.body ?? '' };
-      }
       if (comments.length < 100) {
-        return null;
+        return;
       }
     }
-
-    return null;
   }
 }

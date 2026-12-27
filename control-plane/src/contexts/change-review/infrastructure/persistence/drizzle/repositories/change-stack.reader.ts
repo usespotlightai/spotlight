@@ -21,6 +21,7 @@ import {
 } from '@change-review/domain/services/shown-answer';
 import {
   latestShownPerRepository,
+  newestFirst,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -110,6 +111,12 @@ const shownOf = (row: {
   repository: RepositoryName.optional(row.repository),
   state: row.state,
 });
+
+const idIn = (stacks: readonly ShownStack[]) =>
+  inArray(
+    changeStack.id,
+    stacks.map((each) => each.id),
+  );
 
 type ShownRow = Pick<typeof changeStack.$inferSelect, keyof typeof SHOWN>;
 
@@ -300,35 +307,54 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
     now: Date,
   ): Promise<ChangeStackSummary | null> {
     const latest = firstOf(
-      await this.shownForTask(taskId, now, (rows) => rows.slice(0, 1)),
+      await this.summariesOf(
+        (await this.shownStacksOf(taskId))
+          .filter((each) => isShownForTask(each.state))
+          .slice(0, 1),
+        now,
+      ),
     );
 
     return latest ?? null;
   }
 
-  latestPerRepository(
+  async latestPerRepository(
     taskId: TaskId,
     now: Date,
   ): Promise<ChangeStackSummary[]> {
-    return this.shownForTask(taskId, now, (rows) =>
-      latestShownPerRepository(rows, shownOf),
+    return this.summariesOf(await this.latestStacksOf(taskId), now);
+  }
+
+  /** The task's stacks, newest first, without their diffs: a task can have many, and few of them are shown. */
+  private async shownStacksOf(taskId: TaskId): Promise<ShownStack[]> {
+    const rows = await this.context.db
+      .select({
+        id: changeStack.id,
+        startedAt: changeStack.startedAt,
+        repository: changeStack.repository,
+        state: changeStack.state,
+      })
+      .from(changeStack)
+      .where(eq(changeStack.taskId, taskId.value));
+
+    return newestFirst(rows.map(shownOf), (each) => each);
+  }
+
+  private async latestStacksOf(taskId: TaskId): Promise<ShownStack[]> {
+    return latestShownPerRepository(
+      await this.shownStacksOf(taskId),
+      (each) => each,
     );
   }
 
-  private async shownForTask(
-    taskId: TaskId,
+  private async summariesOf(
+    stacks: readonly ShownStack[],
     now: Date,
-    pick: <
-      R extends {
-        id: string;
-        startedAt: Date;
-        repository: string | null;
-        state: ChangeStackState;
-      },
-    >(
-      newestFirst: R[],
-    ) => R[],
   ): Promise<ChangeStackSummary[]> {
+    if (stacks.length === 0) {
+      return [];
+    }
+
     const rows = await this.context.db
       .select({
         id: changeStack.id,
@@ -338,30 +364,28 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         ...PROGRESS,
       })
       .from(changeStack)
-      .where(eq(changeStack.taskId, taskId.value))
+      .where(idIn(stacks))
       .orderBy(desc(changeStack.startedAt), desc(changeStack.id));
 
     return Promise.all(
-      pick(rows.filter((each) => isShownForTask(each.state))).map(
-        async (row): Promise<ChangeStackSummary> => {
-          const tally = tallyOf(diffOf(row.files).files);
+      rows.map(async (row): Promise<ChangeStackSummary> => {
+        const tally = tallyOf(diffOf(row.files).files);
 
-          return {
-            id: row.id,
-            repository: row.repository,
-            state: row.state,
-            cohorts: row.cohorts.map((cohort) =>
-              outlinedCohortOf(cohort, outlinedLayerOf),
-            ),
-            check: checkOf(
-              StackCheck.latestOf(await this.checksOf([row.id])),
-              now,
-            ),
-            added: tally.added,
-            removed: tally.removed,
-          };
-        },
-      ),
+        return {
+          id: row.id,
+          repository: row.repository,
+          state: row.state,
+          cohorts: row.cohorts.map((cohort) =>
+            outlinedCohortOf(cohort, outlinedLayerOf),
+          ),
+          check: checkOf(
+            StackCheck.latestOf(await this.checksOf([row.id])),
+            now,
+          ),
+          added: tally.added,
+          removed: tally.removed,
+        };
+      }),
     );
   }
 
@@ -398,16 +422,15 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
   }
 
   private async rowsOfTask(taskId: TaskId): Promise<ShownRow[]> {
-    const latest = latestShownPerRepository(
-      await this.context.db
-        .select(SHOWN)
-        .from(changeStack)
-        .where(eq(changeStack.taskId, taskId.value))
-        .orderBy(desc(changeStack.startedAt), desc(changeStack.id)),
-      shownOf,
-    );
+    const latest = await this.latestStacksOf(taskId);
 
-    return [...latest].reverse();
+    return latest.length > 0
+      ? this.context.db
+          .select(SHOWN)
+          .from(changeStack)
+          .where(idIn(latest))
+          .orderBy(asc(changeStack.startedAt), asc(changeStack.id))
+      : [];
   }
 
   private async shown(

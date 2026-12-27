@@ -1,3 +1,4 @@
+import { githubComments } from '@github/infrastructure/github/github-comments.fake-spec';
 import { GitHubPullRequestComments } from '@github/infrastructure/github/github-pull-request-comments';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -113,5 +114,51 @@ describe('GitHubPullRequestComments', () => {
     });
 
     expect(requests).toHaveLength(1);
+  });
+
+  describe('with several writers at once', () => {
+    const writer = (github: ReturnType<typeof githubComments>) =>
+      new GitHubPullRequestComments(
+        {
+          credential: async () => ({
+            username: 'x-access-token',
+            password: 'tok',
+          }),
+        },
+        github.fetch,
+      );
+
+    it.each([2, 5])(
+      'leaves one comment when %i of them comment for the first time',
+      async (writers) => {
+        const github = githubComments();
+
+        await Promise.all(
+          Array.from({ length: writers }, () => upsert(writer(github))),
+        );
+
+        expect(github.on('acme/widgets/pull/66')).toEqual([
+          `${MARKER}\nThe stack`,
+        ]);
+      },
+    );
+
+    it('leaves one comment whatever order GitHub answers in', async () => {
+      for (let seed = 1; seed <= 200; seed += 1) {
+        let state = seed;
+        const github = githubComments(async () => {
+          state = (state * 48_271) % 2_147_483_647;
+          for (let turn = state % 7; turn > 0; turn -= 1) {
+            await Promise.resolve();
+          }
+        });
+
+        await Promise.all([1, 2, 3].map(() => upsert(writer(github))));
+
+        expect(github.on('acme/widgets/pull/66')).toEqual([
+          `${MARKER}\nThe stack`,
+        ]);
+      }
+    });
   });
 });
