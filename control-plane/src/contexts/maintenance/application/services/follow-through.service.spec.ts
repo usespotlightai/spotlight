@@ -1315,6 +1315,30 @@ describe('following maintenance through', () => {
     },
   );
 
+  it('does not name an older revert again once nothing says any more when that was made, while the pattern waits because of a later one', async () => {
+    const saved: Pattern[] = [];
+    const later = aFixingPattern('pattern_old', LANDED_AT).fixReverted(
+      {
+        by: PullRequestUrl.of('https://github.com/acme/api/pull/171'),
+        reason: BECAUSE,
+        fix: PullRequestUrl.of('https://github.com/acme/api/pull/170'),
+        madeAt: AFTER_LANDING,
+      },
+      AFTER_LANDING,
+    );
+
+    await followingReverts(
+      later,
+      [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+      saved,
+      LANDED_AGAIN,
+      undefined,
+      new Map(),
+    ).processDue();
+
+    expect(saved).toEqual([]);
+  });
+
   it('does not name a revert that the team took back, and names the one before it', async () => {
     const saved: Pattern[] = [];
     const takenBack = 'https://github.com/acme/api/pull/163';
