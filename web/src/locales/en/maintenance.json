@@ -168,6 +168,11 @@
       "searchAsked": "A station search is already asked for. Filing opens again if the search does not start.",
       "slotsFull": "Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes."
     },
+    "changeBlock": {
+      "mayNotDismiss": "Only members of the team and workspace admins can dismiss its patterns.",
+      "mayNotUnlink": "Only members of the team and workspace admins can unlink its patterns.",
+      "mayNotRetract": "Only members of the team and workspace admins can retract or restore its corrections."
+    },
     "stationSetting": "Line setting: maintenance.station",
     "patternsNote": "Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it. A mistake that people corrected too few times to surface is watched, and you can file it now.",
     "heading": {

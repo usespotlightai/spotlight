@@ -81,7 +81,7 @@ const connecting = (
       permissionsInSlug: vi.fn(),
       permissionsInWorkspaceOfTeam: vi.fn(),
       permissionsAsTeamMember: vi.fn(),
-      spenderOnTeam: vi.fn(),
+      actorOnTeam: vi.fn(),
       accessOnTeam: vi.fn(),
       mayPlan: vi.fn(),
     } satisfies WorkspaceAccessPort,

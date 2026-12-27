@@ -104,18 +104,19 @@ oracleProperty({
     statement:
       'Who may stop a search of a team’s station may start one, and nobody else may: an active member of the team, or an active owner or admin of its workspace. It is asked each time, of a test or a search from a chat, a change that joins a running search, a search for a pattern and the filing of a pattern alike. What starts or is filed bears their name. Another person who asks is told who can, nothing starts and nothing is filed, and the page says so beforehand. What Spotlight starts by itself asks for nobody’s place.',
     authority:
-      "station-change-tests.spec.ts: 'starts no %s for a person who is not on the team', 'lets a person removed from the team after their search began add nothing more to it', 'asks for no person’s place on the team when Spotlight asks by itself'. file-pattern.handler.spec.ts: 'files nothing for a person who sees the pattern but is not on its team, and says who can'.",
+      "station-change-tests.spec.ts: 'starts no %s for a person who is not on the team', 'lets a person removed from the team after their search began add nothing more to it', 'asks for no person’s place on the team when Spotlight asks by itself'. team-patterns.service.spec.ts: 'is not given to a reader to %s, who is told who can'.",
     limits:
-      'One person, one team, one station and two requests. The person’s place is set in the stored workspace, not through the requests that change it. The services stay the same from one request to the next, and what they stored is emptied, so the second is not refused for the first. The filed task is listed, not run. Patterns that become a memory are left out. API tokens cannot reach these ways in, and are left out.',
+      "One person, one team, one station and two requests. The person’s place is set in the stored workspace, not through the requests that change it. The services stay the same from one request to the next, and what they stored is emptied, so the second is not refused for the first. The filed task is listed, not run. Patterns that become a memory are left out. API tokens cannot reach these ways in, and are left out; workspace-access.service.spec.ts holds the rule for them: 'is a token with the scopes %j: %s'.",
   },
   owns: [
     'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.mayStart',
     'src/contexts/replays/infrastructure/acl/people.adapter.ts#People.membershipOn',
-    'src/contexts/identity/application/services/workspace-access.service.ts#WorkspaceAccess.spenderOnTeam',
+    'src/contexts/identity/application/services/workspace-access.service.ts#WorkspaceAccess.actorOnTeam',
     'src/contexts/maintenance/application/commands/handlers/file-pattern.handler.ts#FilePatternHandler.execute',
     'src/contexts/maintenance/application/queries/handlers/read-pattern.handler.ts#ReadPatternHandler.execute',
-    'src/contexts/maintenance/application/services/maintenance-access.service.ts#MaintenanceAccess.mayFile',
-    'src/contexts/maintenance/infrastructure/acl/people.adapter.ts#People.maySpend',
+    'src/contexts/maintenance/application/services/maintenance-access.service.ts#MaintenanceAccess.mayAct',
+    'src/contexts/maintenance/application/services/team-patterns.service.ts#TeamPatterns.toChange',
+    'src/contexts/maintenance/infrastructure/acl/people.adapter.ts#People.mayAct',
     'src/contexts/maintenance/infrastructure/acl/routes.adapter.ts#Routes.search',
   ],
   histories: HISTORIES,

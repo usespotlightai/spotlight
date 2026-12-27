@@ -22,6 +22,7 @@ type PatternDecisionProps = {
   teamId: string;
   pattern: Pattern;
   blocked: string | null;
+  dismissBlocked: string | null;
   offered: boolean;
   pending: boolean;
   onDecide: (decision: Decision) => void;
@@ -32,6 +33,7 @@ export function PatternDecision({
   teamId,
   pattern,
   blocked,
+  dismissBlocked,
   offered,
   pending,
   onDecide,
@@ -72,13 +74,18 @@ export function PatternDecision({
     </DisabledReasonTooltip>
   );
   const dismiss = dismissable && (
-    <Button
-      variant="outline"
-      disabled={pending}
-      onClick={() => onDecide('dismiss')}
-    >
-      {t('maintenance.patternDecision.dismiss')}
-    </Button>
+    <DisabledReasonTooltip reason={dismissBlocked}>
+      {(describedBy) => (
+        <Button
+          variant="outline"
+          disabled={pending || dismissBlocked !== null}
+          aria-describedby={describedBy}
+          onClick={() => onDecide('dismiss')}
+        >
+          {t('maintenance.patternDecision.dismiss')}
+        </Button>
+      )}
+    </DisabledReasonTooltip>
   );
 
   return (

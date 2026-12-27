@@ -22,7 +22,7 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
 
   async execute(command: RetractCorrectionCommand): Promise<TaskCorrectionDto> {
     try {
-      const correction = await this.seen.seen(command);
+      const correction = await this.seen.toChange(command);
       const by = UserId.of(command.viewerId);
 
       const changed = command.retracted
@@ -32,6 +32,7 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
       return taskCorrectionOf(
         changed,
         await this.corrections.causeUnknownOf([changed.id]),
+        true,
       );
     } catch (error) {
       rethrowAsApplicationError(error);
