@@ -3901,11 +3901,17 @@ export class Task extends EventRecorder {
 
   // Another service can send back what an agent said here, under the agent's name. Nobody else said it then.
   isEchoOfAgent(text: string): boolean {
+    // A person who writes to the agent starts with its tag.
+    if (/^[^\p{L}\p{N}]*@/u.test(text)) {
+      return false;
+    }
+
     const heard = wordsOnly(text);
 
     return this.notes.some(
       (note) =>
         note.voice.agent !== null &&
+        wordsOnly(note.body.value) !== '' &&
         heard === wordsOnly(`${note.voice.agent.name} ${note.body.value}`),
     );
   }

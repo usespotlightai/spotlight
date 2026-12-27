@@ -952,6 +952,12 @@ describe('ReactToHappenings', () => {
         expect(stored.save).not.toHaveBeenCalled();
       });
 
+      it('takes the same words after a tag as a question to the agent', async () => {
+        await commented(`@Juno ${WORDS}`, 'ada@example.com', await spoken());
+
+        expect(saved?.notes[3]?.tagged).toEqual([JUNO, MILO]);
+      });
+
       it('takes the tag of a person who repeats them', async () => {
         await commented(
           'I am not sure:\n\n- ask @Milo',
