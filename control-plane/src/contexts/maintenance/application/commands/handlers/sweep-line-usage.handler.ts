@@ -39,6 +39,8 @@ export class SweepLineUsageHandler implements CommandHandlerPort<
         ) {
           throw new NotOnTeamError(asker.teamId);
         }
+
+        await this.access.demand(teamId, viewer.by, 'sweep');
       } else if (!line) {
         throw new UnknownLineError(command.lineId);
       }

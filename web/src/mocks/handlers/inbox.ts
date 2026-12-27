@@ -726,7 +726,13 @@ const memoryReviewOf = (
   if (taskOfAnyRun(runId) !== taskId) {
     return undefined;
   }
-  store.memoryReviews[runId] ??= { taskId, runId, memories: [], failures: [] };
+  store.memoryReviews[runId] ??= {
+    taskId,
+    runId,
+    memories: [],
+    failures: [],
+    mayDecide: true,
+  };
 
   return store.memoryReviews[runId];
 };

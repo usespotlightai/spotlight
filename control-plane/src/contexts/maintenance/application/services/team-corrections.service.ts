@@ -11,6 +11,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 export const taskCorrectionOf = (
   each: Correction,
   causeUnknown: ReadonlySet<string>,
+  mayChange: boolean,
 ): TaskCorrectionDto => ({
   id: each.id.value,
   source: each.source,
@@ -22,16 +23,17 @@ export const taskCorrectionOf = (
     at: each.retraction.at.toISOString(),
   },
   causeUnknown: causeUnknown.has(each.id.value),
+  mayChange,
 });
 
-// A correction of a team a member of it may see.
+// A correction that shows to its team, for one who may change it.
 export class TeamCorrections {
   constructor(
     private readonly access: MaintenanceAccess,
     private readonly corrections: Pick<CorrectionRepository, 'find'>,
   ) {}
 
-  async seen(input: {
+  async toChange(input: {
     readonly teamId: string;
     readonly correctionId: string;
     readonly viewerId: string;
@@ -49,6 +51,8 @@ export class TeamCorrections {
     ) {
       throw new UnknownCorrectionError(input.correctionId);
     }
+
+    await this.access.demand(correction.teamId, viewer.by, 'retract');
 
     return correction;
   }

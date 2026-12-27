@@ -12,5 +12,8 @@ export interface Person {
 export interface PeoplePort {
   viewerOf(teamId: TeamId, userId: UserId): Promise<TeamViewer | null>;
 
+  // Whether they may decide on the memories proposed for the team: a member of it or an admin of its workspace, now.
+  mayAct(teamId: TeamId, userId: UserId): Promise<boolean>;
+
   find(userId: UserId): Promise<Person | null>;
 }

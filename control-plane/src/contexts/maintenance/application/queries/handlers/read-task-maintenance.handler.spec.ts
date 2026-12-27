@@ -18,7 +18,7 @@ const readBy = (person: string) =>
         workspaceId: PATTERN.workspaceId,
         by,
       }),
-      maySpend: async (teamId, by) =>
+      mayAct: async (teamId, by) =>
         teamId.equals(PATTERN.teamId) && by.value === 'user_member',
     }),
     partial<WorkPort>({
@@ -31,9 +31,9 @@ const readBy = (person: string) =>
     }),
     partial<PatternRepository>({ fixedIn: async () => PATTERN }),
     partial<PatternViews>({
-      detail: async (_pattern, mayFile) =>
+      detail: async (_pattern, mayAct) =>
         partial<PatternDetailDto>({
-          filingBlock: mayFile ? null : 'may-not-file',
+          filingBlock: mayAct ? null : 'may-not-file',
         }),
     }),
   ).execute(

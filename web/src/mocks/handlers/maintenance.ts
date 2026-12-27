@@ -12,6 +12,7 @@ import {
   lineMaintenanceOf,
   patternDetailOf,
   patternTaskDraftOf,
+  patternViewer,
 } from '@/mocks/world/patterns';
 
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
@@ -34,6 +35,7 @@ const taskCorrectionsOf = (taskId: string) =>
         ? { by: 'user_1', at: retracted.get(each.id) ?? '' }
         : null,
       causeUnknown: false,
+      mayChange: patternViewer().mayChange,
     }));
 
 const correctionNamed = (correctionId: string) =>
