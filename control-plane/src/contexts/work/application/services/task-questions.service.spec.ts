@@ -1,5 +1,6 @@
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -8,24 +9,55 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
+  actingAs,
   LINE,
+  PEOPLE,
   START,
   TEAM_ID,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const JUNO = AgentId.of('agent_juno');
+
+const lastOf = <T>(items: readonly T[]): T | undefined =>
+  itemAt(items, items.length - 1);
+
+const MILO = SpeakingAgent.of({ id: 'agent_milo', name: 'Milo' });
+const SCOUT = SpeakingAgent.of({ id: 'agent_scout', name: 'Scout' });
+
+const by = (words: string) => ({
+  line: LINE,
+  body: TaskNoteBody.of(words),
+  at: START,
+  voice: Voice.person(PEOPLE.maya),
+});
+
+const tagging =
+  (...agents: readonly SpeakingAgent[]) =>
+  (task: Task): Task =>
+    task.tagAgents(
+      agents,
+      by('What would you do?'),
+      actingAs(PEOPLE.maya),
+      TeamMembers.of([PEOPLE.maya]),
+    );
 
 const questionsOf = (
   answer: 'waiting' | 'refused' = 'waiting',
@@ -55,6 +87,14 @@ const questionsOf = (
     .pullEvents()
     .find((each) => each instanceof TaskAskedAgent);
   let stored: Task = asked;
+  let chat = Chat.openMain({
+    workspaceId: LINE.workspaceId,
+    teamId: TEAM_ID,
+    agent: JUNO,
+    title: ChatTitle.of('Juno'),
+    now: START,
+    newId: () => 'chat_1',
+  });
   const request = vi.fn<WakeUpsPort['request']>(async () => answer);
   const questions = new TaskQuestions(
     partial<TaskRepository>({
@@ -66,7 +106,13 @@ const questionsOf = (
         { id: stored.id, workspaceId: stored.workspaceId },
       ],
     }),
-    partial<ChatRepository>({ find: async () => null }),
+    partial<ChatRepository>({
+      find: async () => null,
+      mainOf: async () => chat,
+      save: async (next: Chat) => {
+        chat = next;
+      },
+    }),
     partial<LineMapsPort>({ findByStation: async () => LINE }),
     agentsOf([partial<TeamAgent>({ id: JUNO, teamId, name: 'Juno' })]),
     partial<WakeUpsPort>({ request }),
@@ -79,6 +125,20 @@ const questionsOf = (
     questions,
     request,
     stored: () => stored,
+    chat: () => chat,
+    changes: async (change: (task: Task) => Task) => {
+      stored = change(stored);
+
+      for (const event of stored.pullEvents()) {
+        if (event instanceof TaskAgentsTagged) {
+          await questions.onTagged(event);
+        }
+
+        if (event instanceof TaskToldAgent) {
+          await questions.onTold(event);
+        }
+      }
+    },
     asks: async () => {
       if (event instanceof TaskAskedAgent) {
         await questions.onAsked(event);
@@ -142,10 +202,57 @@ describe('TaskQuestions', () => {
   it('starts the station again with the answer of the agent', async () => {
     const { questions, stored } = questionsOf();
 
-    await questions.answer(JUNO, stored().id, 'The users table.', false);
+    await questions.answer(JUNO, stored().id, 'The users table.', 'answer');
 
     expect(stored().currentRunId).toEqual(RunId.of('run_2'));
     expect(stored().waitsOnAQuestion).toBe(false);
+  });
+
+  it('wakes each agent that a person tagged, and tells it about the other one', async () => {
+    const { changes, request } = questionsOf();
+
+    await changes(tagging(MILO, SCOUT));
+
+    const [first, second] = request.mock.calls.map(([each]) => each);
+
+    expect(first).toMatchObject({
+      agentId: MILO.id,
+      cause: { key: 'task-tagged:task_1:1:agent_milo' },
+    });
+    expect(first.cause.instruction).toContain('What would you do?');
+    expect(first.cause.instruction).toContain('Which table?');
+    expect(first.cause.instruction).toContain('You were named first');
+    expect(second.cause.instruction).toContain('Only add what you know');
+  });
+
+  it('shows people when a tagged agent said nothing', async () => {
+    const { changes, stored } = questionsOf('refused');
+
+    await changes(tagging(MILO));
+
+    expect(lastOf(stored().notes)).toMatchObject({
+      form: 'agent-talk',
+      voice: { agent: MILO },
+    });
+    expect(stored().waitsOnAQuestion).toBe(true);
+  });
+
+  it('gives the agent a copy of what a person answered, and starts no run', async () => {
+    const { changes, chat, request } = questionsOf();
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The accounts table.'),
+      ),
+    );
+
+    expect(lastOf(chat().messages)).toMatchObject({ kind: 'noted' });
+    expect(lastOf(chat().messages)?.body.value).toContain(
+      'The accounts table.',
+    );
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('keeps an agent away from the tasks of another team', async () => {
@@ -155,7 +262,7 @@ describe('TaskQuestions', () => {
     );
 
     await expect(
-      questions.answer(JUNO, stored().id, 'The users table.', false),
+      questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
     ).rejects.toThrow(/task_1/);
   });
 });

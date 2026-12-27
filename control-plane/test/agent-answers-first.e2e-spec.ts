@@ -17,6 +17,8 @@ import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
@@ -187,6 +189,35 @@ describe('a question that an agent gets first', () => {
       open: 2,
       untouchedInARow: 1,
     });
+  });
+
+  it('keeps whom a person tagged, and keeps it from the line', async () => {
+    const task = await asking();
+    const milo = SpeakingAgent.of({ id: randomUUID(), name: 'Milo' });
+
+    await tasks.save(
+      task.tagAgents(
+        [milo],
+        said('@Milo what would you do?', Voice.person(member)),
+        {
+          person: member,
+          team: TeamStanding.of({
+            seesTeam: true,
+            actsOnTeam: true,
+            memberOfTeam: true,
+          }),
+        },
+        TeamMembers.of([member]),
+      ),
+    );
+
+    const tagged = present(await tasks.find(task.id));
+
+    expect(tagged.notes[1]).toMatchObject({
+      form: 'agent-talk',
+      tagged: [milo],
+    });
+    expect(tagged.unacknowledged).toEqual([]);
   });
 
   it('is found when its agent is overdue, and not before', async () => {

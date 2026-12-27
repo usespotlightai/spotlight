@@ -14,5 +14,6 @@ export class SendTaskMessageCommand {
     readonly messageId: string | null = null,
     readonly after: number | null = null,
     readonly seenAt: string | null = null,
+    readonly corrects: boolean = false,
   ) {}
 }

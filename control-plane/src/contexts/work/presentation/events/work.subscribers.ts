@@ -175,6 +175,7 @@ import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.eve
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
 import type { ProposalRestored } from '@work/domain/events/proposal-restored.event';
 import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
+import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
@@ -188,6 +189,7 @@ import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
 import type { NoticedTaskEvent } from '@work/domain/services/outside-notices';
 
@@ -360,6 +362,17 @@ export const workSubscribers = (reactions: {
     ['task.asked-agent'],
     (event) => reactions.taskQuestions.onAsked(event),
     { callsOut: true },
+  ),
+  subscribing<TaskAgentsTagged>(
+    'work.wake-tagged-agents',
+    ['task.agents-tagged'],
+    (event) => reactions.taskQuestions.onTagged(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskToldAgent>(
+    'work.tell-agent-of-answer',
+    ['task.told-agent'],
+    (event) => reactions.taskQuestions.onTold(event),
   ),
   subscribing<TaskEndingReported>(
     'work.wake-agent-for-ended-task',

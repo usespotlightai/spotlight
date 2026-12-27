@@ -21,6 +21,7 @@ import type { AttachmentStorePort } from '@work/application/ports/attachment-sto
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
@@ -296,6 +297,7 @@ const answer = (
     files,
     sending(access),
     processed,
+    new AgentTags({ ofTeam: async () => [] }, access),
   ).execute(command);
 
 describe('AnswerConversation', () => {

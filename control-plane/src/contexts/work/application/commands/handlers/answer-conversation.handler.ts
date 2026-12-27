@@ -7,6 +7,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
 import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
 import { ApprovalAnswered } from '@work/application/rendering/approval-answered';
+import type { AgentTags } from '@work/application/services/agent-tags.service';
 import type { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import type { DraftSending } from '@work/application/services/draft-sending.service';
@@ -35,6 +36,7 @@ export class AnswerConversationHandler implements CommandHandlerPort<
     private readonly files: FilesLoader,
     private readonly drafts: DraftSending,
     private readonly processed: ProcessedEventsPort,
+    private readonly tags: AgentTags,
   ) {}
 
   async execute(command: AnswerConversationCommand): Promise<void> {
@@ -104,23 +106,30 @@ export class AnswerConversationHandler implements CommandHandlerPort<
     const drafted = task.sendDraft(sent);
 
     const changed = task.changesAt(item.from, command.decision, command.edits);
-    const answered = drafted.answerAs(
-      viewer,
-      item.from,
-      {
-        line,
-        body: TaskNoteBody.fromInput(
-          ApprovalAnswered.words(command.body, command.decision, changed),
-          attachments,
-        ),
-        at,
-        voice: Voice.person(answeredBy, coAuthors),
+    const newNote = {
+      line,
+      body: TaskNoteBody.fromInput(
+        ApprovalAnswered.words(command.body, command.decision, changed),
         attachments,
-      },
-      command.decision,
-      command.edits,
-      command.ask === null ? null : NotePosition.of(command.ask),
-    );
+      ),
+      at,
+      voice: Voice.person(answeredBy, coAuthors),
+      attachments,
+    };
+    const tagged =
+      command.decision === null
+        ? await this.tags.tagged(drafted, line, newNote, viewer)
+        : null;
+    const answered =
+      tagged ??
+      drafted.answerAs(
+        viewer,
+        item.from,
+        newNote,
+        command.decision,
+        command.edits,
+        command.ask === null ? null : NotePosition.of(command.ask),
+      );
 
     await this.tasks.save(await handedToRun(this.dispatch, answered, line));
     await this.files.takenIn(task.workspaceId, attachments);

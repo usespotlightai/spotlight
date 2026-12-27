@@ -21,6 +21,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { LiveTaskDraftsPort } from '@work/application/ports/live-task-drafts.port';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -205,6 +206,7 @@ const sendMessage = (
       { generate: () => 'hold_1' },
       { endedAt: async () => [] },
       shared.processed ?? processedEventsInMemory(),
+      new AgentTags({ ofTeam: async () => [] }, access),
     ),
   ).execute(
     new SendMessageCommand(

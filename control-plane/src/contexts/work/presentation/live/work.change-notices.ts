@@ -51,6 +51,7 @@ import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.e
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import type { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
@@ -95,6 +96,7 @@ import type { TaskRunNotStarted } from '@work/domain/events/task-run-not-started
 import type { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import type { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
+import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 
 type ChatEvent =
@@ -149,6 +151,8 @@ type TaskEvent =
   | TaskAsked
   | TaskAskedAgent
   | TaskAskLeftToPeople
+  | TaskAgentsTagged
+  | TaskToldAgent
   | TaskAssigned
   | TaskConversationReopened
   | TaskFailed
@@ -228,6 +232,8 @@ const TASK_KINDS = [
   'task.asked',
   'task.asked-agent',
   'task.ask-left-to-people',
+  'task.agents-tagged',
+  'task.told-agent',
   'task.assigned',
   'task.conversation-reopened',
   'task.completed',

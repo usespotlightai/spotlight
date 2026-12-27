@@ -8,9 +8,18 @@ import {
   type AgentToolInputs,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
-import type { TaskQuestions } from '@work/application/services/task-questions.service';
+import type {
+  AnswerWay,
+  TaskQuestions,
+} from '@work/application/services/task-questions.service';
 
-const HOW = ['answer', 'pass-on'] as const;
+const DONE: Readonly<Record<AnswerWay, string>> = {
+  answer: 'answered',
+  'pass-on': 'told people',
+  'take-over': 'taken over',
+};
+
+const HOW = ['answer', 'pass-on', 'take-over'] as const;
 
 export class AnswerTaskTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
@@ -21,7 +30,7 @@ export class AnswerTaskTool extends AgentTool {
       textInput('task', 'The id of the task', { required: true }),
       textInput(
         'how',
-        'answer: the task goes on with your words. pass-on: a person answers, and sees your words',
+        'answer: the task goes on with your words. pass-on: only people see your words, and the task keeps waiting. take-over: you go first on its later questions, when a person asked you to',
       ),
       textInput('words', 'Your answer, or what you found and recommend', {
         required: true,
@@ -38,9 +47,9 @@ export class AnswerTaskTool extends AgentTool {
     context: AgentToolContext,
     inputs: AgentToolInputs,
   ): Promise<JsonValue> {
-    const how = inputs['how'] ?? 'answer';
+    const how = HOW.find((each) => each === (inputs['how'] ?? 'answer'));
 
-    if (!HOW.some((each) => each === how)) {
+    if (!how) {
       throw this.refused(`needs --how to be one of ${HOW.join(', ')}`);
     }
 
@@ -50,9 +59,9 @@ export class AnswerTaskTool extends AgentTool {
       AgentId.of(context.agentId),
       TaskId.of(task),
       this.required(inputs, 'words'),
-      how === 'pass-on',
+      how,
     );
 
-    return how === 'pass-on' ? { passedOn: task } : { answered: task };
+    return { task, done: DONE[how] };
   }
 }

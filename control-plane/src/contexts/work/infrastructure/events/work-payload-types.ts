@@ -38,6 +38,7 @@ import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event'
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
@@ -82,6 +83,7 @@ import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.even
 import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
+import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
@@ -291,6 +293,8 @@ export const WORK_PAYLOAD_TYPES = [
   TaskRank,
   TaskOrigin,
   AgentStart,
+  TaskAgentsTagged,
+  TaskToldAgent,
   FirstResponder,
   SpeakingAgent,
   TaskRevision,

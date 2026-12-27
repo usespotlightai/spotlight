@@ -251,6 +251,11 @@ export const taskNote = pgTable(
     voice: voice('voice').notNull().default('station'),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    // The agents a person tagged in it.
+    tagged: jsonb('tagged')
+      .$type<readonly { readonly id: string; readonly name: string }[]>()
+      .notNull()
+      .default([]),
     authorId: text('author_id'),
     source: text('source'),
     coAuthorIds: text('co_author_ids')

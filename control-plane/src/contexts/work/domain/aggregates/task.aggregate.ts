@@ -23,6 +23,7 @@ import { LineResumed } from '@work/domain/events/line-resumed.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
@@ -60,6 +61,7 @@ import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.even
 import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
+import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
 import { ConversationMovedOnError } from '@work/domain/exceptions/conversation-moved-on.error';
@@ -253,6 +255,7 @@ export interface NewNote {
   readonly connectionAsk?: ConnectionAsk | null;
   readonly resumption?: Resumption | null;
   readonly suggestsClosing?: boolean;
+  readonly tagged?: readonly SpeakingAgent[];
 }
 
 export interface HandMove {
@@ -1251,12 +1254,27 @@ export class Task extends EventRecorder {
     edits: ApprovalEdits | null = null,
     decides: NotePosition | null = null,
   ): Task {
-    return this.actedOnBy(
+    const answered = this.actedOnBy(
       answerer,
       newNote.voice,
       'answer',
       (team, conversant) => ConversationAudience.mayAnswer(team, conversant),
     ).answer(from, newNote, decision, edits, decides);
+
+    if (this.follower) {
+      answered.record(
+        new TaskToldAgent(
+          this.id,
+          this.workspaceId,
+          this.follower.id,
+          'answered',
+          NotePosition.nextIn(this.notes),
+          newNote.at,
+        ),
+      );
+    }
+
+    return answered;
   }
 
   resolveAs(
@@ -3419,7 +3437,10 @@ export class Task extends EventRecorder {
       reviewing: this.reviewedHead?.repository ?? null,
       attachments: this.attachments,
       notes: this.notes
-        .filter((note) => !hold || !this.heldAsideBy(hold, note))
+        .filter(
+          (note) =>
+            note.isForTheLine && (!hold || !this.heldAsideBy(hold, note)),
+        )
         .map((note) => ({
           station: note.station?.value ?? null,
           body: this.tells(note, line).value,
@@ -3758,18 +3779,161 @@ export class Task extends EventRecorder {
   }
 
   // The agent cannot answer, or should not. People get the question with what it found.
+  // Also what it advises a person who asked, on anything the task waits for.
   passedToPeople(newNote: NewNote): Task {
-    this.assertAgentAnswers(newNote.voice);
+    this.assertAsked(newNote.voice);
 
-    return this.addMessage(newNote).leftToPeople(null, newNote.at);
+    return this.noted(
+      { ...newNote, form: 'agent-talk' },
+      'message',
+    ).leftToPeople(null, newNote.at);
+  }
+
+  // It goes first on every later question.
+  takenOver(newNote: NewNote): Task {
+    const agent = this.assertAsked(newNote.voice);
+
+    if (this.finished) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is completed. It asks nothing more.`,
+      );
+    }
+
+    return this.noted({ ...newNote, form: 'agent-talk' }, 'message').handedTo(
+      agent,
+      newNote.at,
+    );
+  }
+
+  // A person asks agents instead of the line. The task keeps waiting, and anybody can still answer it.
+  tagAgents(
+    agents: readonly SpeakingAgent[],
+    newNote: NewNote,
+    sender: ConversationViewer,
+    members: TeamMembers,
+  ): Task {
+    this.assertSends(sender, newNote.voice);
+
+    if (!members.includes(sender.person)) {
+      throw new NotATeamMemberError();
+    }
+
+    const noted = this.noted(
+      { ...newNote, form: 'agent-talk', tagged: agents },
+      'message',
+    );
+    const tagged =
+      this.awaitingReview && !this.onHold
+        ? noted.claimedOnAnswer(sender.person, members)
+        : noted;
+
+    tagged.record(
+      new TaskAgentsTagged(
+        this.id,
+        this.workspaceId,
+        agents,
+        NotePosition.nextIn(this.notes),
+        newNote.at,
+      ),
+    );
+
+    return tagged;
+  }
+
+  // The wake-up for its tag is over. People see it when it said nothing.
+  tagUnanswered(agent: SpeakingAgent, tag: NotePosition, at: Date): Task {
+    const answered = this.notes.some(
+      (note) =>
+        note.position.value > tag.value &&
+        (note.voice.agent?.id.equals(agent.id) ?? false),
+    );
+
+    return answered
+      ? this
+      : this.noted(
+          {
+            line: null,
+            body: TaskNoteBody.of('I couldn’t answer this.'),
+            at,
+            voice: Voice.agent(agent),
+            form: 'agent-talk',
+          },
+          'message',
+        );
+  }
+
+  get agentAnswer(): TaskNote | null {
+    return (
+      [...this.notes]
+        .reverse()
+        .find(
+          (note) => note.kind === 'answered' && note.voice.agent !== null,
+        ) ?? null
+    );
+  }
+
+  // A person puts right what an agent answered. The line works on, with the correction.
+  corrected(
+    newNote: NewNote,
+    sender: ConversationViewer,
+    members: TeamMembers,
+  ): Task {
+    this.assertSends(sender, newNote.voice);
+
+    const agent = this.agentAnswer?.voice.agent;
+
+    if (!agent || this.finished) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has no answer of an agent to correct.`,
+      );
+    }
+
+    if (!members.includes(sender.person)) {
+      throw new NotATeamMemberError();
+    }
+
+    const noted = this.noted(newNote, 'message');
+    const corrected = this.onHold
+      ? noted
+      : noted.claimedOnAnswer(sender.person, members);
+
+    corrected.record(
+      new TaskToldAgent(
+        this.id,
+        this.workspaceId,
+        agent.id,
+        'corrected',
+        NotePosition.nextIn(this.notes),
+        newNote.at,
+      ),
+    );
+
+    return corrected;
+  }
+
+  // It follows the task, or a person tagged it there.
+  private assertAsked(voice: Voice): SpeakingAgent {
+    const { agent } = voice;
+
+    if (
+      !agent ||
+      !(
+        (this.follower?.id.equals(agent.id) ?? false) ||
+        this.notes.some((note) =>
+          note.tagged.some((each) => each.id.equals(agent.id)),
+        )
+      )
+    ) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is not yours. You can answer only a task that you started, or one where somebody tagged you.`,
+      );
+    }
+
+    return agent;
   }
 
   private assertAgentAnswers(voice: Voice): void {
-    if (!voice.agent || !this.follower?.id.equals(voice.agent.id)) {
-      throw new InvalidTaskTransitionError(
-        `Task ${this.id.value} is not yours. You can answer only a task that you started or that somebody handed to you.`,
-      );
-    }
+    this.assertAsked(voice);
 
     if (this.onHold || !this.waitsOnAQuestion) {
       throw new InvalidTaskTransitionError(
@@ -4316,6 +4480,7 @@ export class Task extends EventRecorder {
   private reopenedBy(newNote: NewNote): boolean {
     return (
       !newNote.voice.isStation &&
+      newNote.form !== 'agent-talk' &&
       newNote.line !== null &&
       this.reopenableOn(newNote.line)
     );

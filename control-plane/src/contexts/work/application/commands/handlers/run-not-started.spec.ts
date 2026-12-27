@@ -20,6 +20,7 @@ import { SendTaskMessageCommand } from '@work/application/commands/send-task-mes
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -169,6 +170,7 @@ const world = (task: Task, at: LineMap = line) => {
           { generate: () => 'hold_1' },
           { endedAt: async () => endedRuns },
           processedEventsInMemory(),
+          new AgentTags({ ofTeam: async () => [] }, access),
         ),
       ).execute(
         new SendTaskMessageCommand(

@@ -18,6 +18,7 @@ import type { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import type { Resumption } from '@work/domain/value-objects/resumption.vo';
 import type { ReviewComment } from '@work/domain/value-objects/review-comment.vo';
+import type { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import type { Voice } from '@work/domain/value-objects/voice.vo';
@@ -43,6 +44,8 @@ export const TASK_NOTE_FORMS = [
   'held',
   'resumed',
   'reported',
+  // Between people and a named agent. The line does not get it.
+  'agent-talk',
 ] as const;
 
 const FOR_THE_AGENT: readonly TaskNoteForm[] = ['held', 'resumed'];
@@ -79,6 +82,8 @@ export class TaskNote {
     readonly move: NoteMove | null,
     /** What Spotlight found under the station's note, as claims its run's commands do not back: the body ends with it, after the note's own words. */
     readonly notice: string | null,
+    // The agents that a person tagged in it, the first one named first.
+    readonly tagged: readonly SpeakingAgent[],
   ) {}
 
   static of(input: {
@@ -103,6 +108,7 @@ export class TaskNote {
     suggestsClosing?: boolean;
     move?: NoteMove | null;
     notice?: string | null;
+    tagged?: readonly SpeakingAgent[];
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -180,6 +186,18 @@ export class TaskNote {
       );
     }
 
+    const tagged = input.tagged ?? [];
+
+    if (
+      (tagged.length > 0 && form !== 'agent-talk') ||
+      (form === 'agent-talk' && input.kind !== 'message')
+    ) {
+      throw new InconsistentStateError(
+        'task note',
+        'talks to an agent but is not a message to it',
+      );
+    }
+
     const notice = input.notice ?? null;
 
     if (notice !== null && !input.body.value.endsWith(`\n\n${notice}`)) {
@@ -218,6 +236,7 @@ export class TaskNote {
       input.suggestsClosing ?? false,
       input.move ?? null,
       notice,
+      tagged,
     );
   }
 
@@ -236,7 +255,13 @@ export class TaskNote {
 
   /** Its agent does not know it: a person, another tool, or a hook on an event outside a run said it. */
   get isNewsToTheAgent(): boolean {
-    return !this.voice.isStation || this.form === 'reported';
+    return (
+      this.isForTheLine && (!this.voice.isStation || this.form === 'reported')
+    );
+  }
+
+  get isForTheLine(): boolean {
+    return this.form !== 'agent-talk';
   }
 
   get unacknowledged(): boolean {
@@ -317,6 +342,7 @@ export class TaskNote {
           this.suggestsClosing,
           this.move,
           this.notice,
+          this.tagged,
         )
       : this;
   }
@@ -379,6 +405,7 @@ export class TaskNote {
       this.suggestsClosing,
       this.move,
       this.notice,
+      this.tagged,
     );
   }
 }

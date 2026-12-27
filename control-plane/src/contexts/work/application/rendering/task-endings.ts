@@ -22,6 +22,9 @@ export const TaskEndings = {
         ? `Its pull requests: ${listed(ending)}`
         : '',
       nonEmpty(ending.reason) ? `What it said:\n\n${ending.reason}` : '',
+      ending.state === 'deleted' && ending.by
+        ? 'A person deleted it, so do not propose or start the same work again unless somebody asks.'
+        : '',
     ]
       .filter(Boolean)
       .join('\n\n');

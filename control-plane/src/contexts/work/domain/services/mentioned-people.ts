@@ -17,16 +17,18 @@ const continues = (rest: string, name: string): boolean =>
 
 const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
 
-// Whom an agent named with an @ in what it wrote: by the full name, or by a first name that only one of them has.
-export const mentionedPeople = (
+// Those a text names with an @, in the order it does: by the full name, or by a first name that only one of them has.
+export const mentioned = <
+  T extends { readonly id: { readonly value: string }; readonly name: string },
+>(
   text: string,
-  people: readonly NamedPerson[],
-): readonly UserId[] => {
+  among: readonly T[],
+): readonly T[] => {
   const prose = text.replace(FENCED, ' ').replace(INLINE, ' ');
-  const longestFirst = [...people].sort(
+  const longestFirst = [...among].sort(
     (one, other) => other.name.length - one.name.length,
   );
-  const found = new Map<string, UserId>();
+  const found = new Map<string, T>();
 
   for (const { index } of prose.matchAll(MENTION)) {
     const rest = prose.slice(index + 1).toLowerCase();
@@ -35,13 +37,18 @@ export const mentionedPeople = (
       rest.startsWith(name.toLowerCase()) &&
       !continues(rest, name);
     const full = longestFirst.find((each) => named(each.name));
-    const first = people.filter((each) => named(firstNameOf(each.name)));
-    const person = full ?? (first.length === 1 ? first[0] : undefined);
+    const first = among.filter((each) => named(firstNameOf(each.name)));
+    const one = full ?? (first.length === 1 ? first[0] : undefined);
 
-    if (person) {
-      found.set(person.id.value, person.id);
+    if (one && !found.has(one.id.value)) {
+      found.set(one.id.value, one);
     }
   }
 
   return [...found.values()];
 };
+
+export const mentionedPeople = (
+  text: string,
+  people: readonly NamedPerson[],
+): readonly UserId[] => mentioned(text, people).map((each) => each.id);

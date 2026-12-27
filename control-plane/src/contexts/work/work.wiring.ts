@@ -751,6 +751,7 @@ import {
 } from '@work/application/queries/task-draft.queries';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AgentInbox } from '@work/application/services/agent-inbox.service';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
@@ -1857,6 +1858,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: AgentTags,
+    inject: [AGENTS, WorkAccess],
+    useFactory: (agents: AgentsPort, access: WorkAccess) =>
+      new AgentTags(agents, access),
+  },
+
+  {
     provide: MessageSending,
     inject: [
       TASK_REPOSITORY,
@@ -1870,6 +1878,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       TASK_LINE_RUNS,
       PROCESSED_EVENTS,
+      AgentTags,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1883,6 +1892,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       runs: TaskLineRunsPort,
       processed: ProcessedEventsPort,
+      tags: AgentTags,
     ) =>
       new MessageSending(
         tasks,
@@ -1896,6 +1906,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         ids,
         runs,
         processed,
+        tags,
       ),
   },
 
@@ -3365,6 +3376,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     FilesLoader,
     DraftSending,
     PROCESSED_EVENTS,
+    AgentTags,
   ]),
 
   ...bindQueryHandler(JoinTaskDraftQuery, JoinTaskDraftHandler, [

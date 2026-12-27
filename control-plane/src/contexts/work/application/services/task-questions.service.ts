@@ -9,11 +9,15 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
+import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
+import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -24,6 +28,8 @@ export const LEAVE_QUESTIONS_EVERY_MS = 60_000;
 const SWEEPS_AT_MOST = 100;
 
 const ASKED = 'task-asked';
+
+const TAGGED = 'task-tagged';
 
 type Causes = readonly { readonly key?: string; readonly kind: string }[];
 
@@ -39,6 +45,27 @@ const questionIn = (
     ? { task: TaskId.of(task), ask: NotePosition.of(Number(ask)) }
     : null;
 };
+
+const tagIn = (
+  key: string | undefined,
+): {
+  readonly task: TaskId;
+  readonly note: NotePosition;
+  readonly agent: string;
+} | null => {
+  const [kind, task, note, agent] = (key ?? '').split(':');
+
+  return kind === TAGGED && task && note && agent
+    ? { task: TaskId.of(task), note: NotePosition.of(Number(note)), agent }
+    : null;
+};
+
+const TOLD = {
+  answered: 'A person answered a question of your task',
+  corrected: 'A person corrected your answer on the task',
+} as const;
+
+export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
 
 // Takes the questions of a task to the agent that follows it, and leaves them to people when it does not answer.
 export class TaskQuestions {
@@ -81,6 +108,79 @@ export class TaskQuestions {
     }
   }
 
+  async onTagged(event: TaskAgentsTagged): Promise<void> {
+    const task = await this.tasks.find(event.taskId);
+    const note = task?.notes.find((each) => each.position.equals(event.note));
+
+    if (!task || !note) {
+      return;
+    }
+
+    for (const agent of event.agents) {
+      const others = event.agents.filter((each) => !each.equals(agent));
+      const key = `${TAGGED}:${task.id.value}:${event.note.value}:${agent.id.value}`;
+      const answer = await this.wakeUps.request({
+        agentId: agent.id,
+        place: { kind: 'main' },
+        cause: {
+          kind: 'task-asked',
+          key,
+          subject: task.title.value,
+          instruction: [
+            `A person tagged you on task ${task.id.value}. They wrote:`,
+            note.body.value,
+            ...(task.openAsk
+              ? [
+                  'The task waits for an answer. It says:',
+                  task.openAsk.body.value,
+                ]
+              : []),
+            ...(others.length > 0
+              ? [
+                  `They also tagged ${others.map((each) => each.name).join(' and ')}. ${event.agents[0]?.equals(agent) ? 'You were named first, so do the work that they ask for.' : 'Do not do the work that they ask for. Only add what you know.'}`,
+                ]
+              : []),
+            'Read the task first. Reply with answer-task, because they read your words there. When they ask you to answer the task, use --how answer if you know the answer. When they ask what you think, use --how pass-on: only people see it. When they ask you to take the task, use --how take-over.',
+          ].join('\n\n'),
+        },
+      });
+
+      if (answer === 'refused') {
+        await this.wakeUpOver([{ key, kind: 'task-asked' }]);
+      }
+    }
+  }
+
+  // The agent reads it the next time it runs.
+  async onTold(event: TaskToldAgent): Promise<void> {
+    const task = await this.tasks.find(event.taskId);
+    const note = task?.notes.find((each) => each.position.equals(event.note));
+
+    if (!task || !note) {
+      return;
+    }
+
+    const place = await this.placeOf(task, event.agent);
+
+    await this.transaction.inTransaction(async () => {
+      const chat =
+        place.kind === 'private'
+          ? await this.chats.find(ChatId.of(place.chatId))
+          : await this.chats.mainOf(event.agent);
+
+      if (chat) {
+        await this.chats.save(
+          chat.noted(
+            ChatMessageBody.of(
+              `${TOLD[event.what]} “${task.title.value}” (${task.id.value}):\n\n${note.body.value}`,
+            ),
+            event.at,
+          ),
+        );
+      }
+    });
+  }
+
   // It carries on with what it started.
   async onEnded(event: TaskEndingReported): Promise<void> {
     if (event.ending.state !== 'completed') {
@@ -111,6 +211,20 @@ export class TaskQuestions {
       if (question) {
         await this.leave(question.task, question.ask);
       }
+
+      const tag = tagIn(cause.key);
+
+      if (tag) {
+        await this.changed(tag.task, (task) => {
+          const agent = task.notes
+            .find((note) => note.position.equals(tag.note))
+            ?.tagged.find((each) => each.id.value === tag.agent);
+
+          return agent
+            ? task.tagUnanswered(agent, tag.note, this.clock.now())
+            : task;
+        });
+      }
     }
   }
 
@@ -127,7 +241,7 @@ export class TaskQuestions {
     agentId: AgentId,
     taskId: TaskId,
     words: string,
-    passesOn: boolean,
+    how: AnswerWay,
   ): Promise<void> {
     const agent = await this.agents.find(agentId);
 
@@ -152,21 +266,32 @@ export class TaskQuestions {
         ),
       };
 
-      await this.tasks.save(
-        passesOn
-          ? task.passedToPeople(note)
-          : await handedToRun(this.dispatch, task.answeredByAgent(note), line),
-      );
+      if (how === 'answer') {
+        await this.tasks.save(
+          await handedToRun(this.dispatch, task.answeredByAgent(note), line),
+        );
+      } else {
+        await this.tasks.save(
+          how === 'pass-on' ? task.passedToPeople(note) : task.takenOver(note),
+        );
+      }
     });
   }
 
   private async leave(id: TaskId, ask: NotePosition | null): Promise<void> {
+    await this.changed(id, (task) => task.leftToPeople(ask, this.clock.now()));
+  }
+
+  private async changed(
+    id: TaskId,
+    change: (task: Task) => Task,
+  ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const task = await this.tasks.find(id);
-      const left = task?.leftToPeople(ask, this.clock.now());
+      const changed = task && change(task);
 
-      if (left && left !== task) {
-        await this.tasks.save(left);
+      if (changed && changed !== task) {
+        await this.tasks.save(changed);
       }
     });
   }
