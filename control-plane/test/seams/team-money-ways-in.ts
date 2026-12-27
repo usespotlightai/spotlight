@@ -46,6 +46,7 @@ import { StopSearchCommand } from '@replays/application/commands/stop-search.com
 import type { ConfigRevertsPort } from '@replays/application/ports/config-reverts.port';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -418,6 +419,7 @@ class Station {
         memory.searchRepository,
         memory.replayRepository,
         suppliers.dispatch,
+        new CancelReplayRuns(suppliers.dispatch),
         CLOCK,
         TRANSACTION,
       ),

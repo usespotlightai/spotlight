@@ -103,10 +103,11 @@ export const patternSearch = (
   aim: PatternAim,
   gate: { readonly needed: number; readonly waitDays: number } | null = null,
   perIteration = 2,
+  calibrates = false,
 ): Search =>
   Search.start({
     id: SEARCH_ID,
-    calibrates: false,
+    calibrates,
     set: SET.snapshot,
     agent: AGENT,
     budget: aBudget({ iterations: 1, perIteration, ceiling: 1_000 }),

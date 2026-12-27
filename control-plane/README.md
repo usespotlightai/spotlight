@@ -18,6 +18,9 @@ docker compose exec -T control-plane npm run check       # oxfmt and type-aware 
 docker compose exec -T control-plane npm run openapi:generate   # writes openapi.json (web) and openapi.<audience>.json per audience
 ```
 
+CI deals the database tests out to its machines by the seconds in `test/support/e2e-seconds.json`. When one machine takes much
+longer than the others, copy the times of the files over 45 seconds there from the logs of a CI run on `develop`.
+
 ## Oracles
 
 `test/seams/*.oracle.test.mts` states rules of the product with [`@tanstack/oracles`](https://www.npmjs.com/package/@tanstack/oracles)
