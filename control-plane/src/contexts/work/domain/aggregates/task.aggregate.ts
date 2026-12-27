@@ -1268,16 +1268,7 @@ export class Task extends EventRecorder {
     ).answer(from, newNote, decision, edits, decides);
 
     if (this.follower) {
-      answered.record(
-        new TaskToldAgent(
-          this.id,
-          this.workspaceId,
-          this.follower.id,
-          'answered',
-          NotePosition.nextIn(this.notes),
-          newNote.at,
-        ),
-      );
+      answered.record(this.toldAnswer(this.follower, newNote.at));
     }
 
     return answered;
@@ -3905,7 +3896,8 @@ export class Task extends EventRecorder {
     );
   }
 
-  // A person puts right what an agent answered. The line works on, with the correction, which also answers what it asks now.
+  // A person puts right what an agent answered. The line works on, with the correction. It also answers a question that
+  // the line asks now, if that person may answer it. An approval or a connection still waits for its own decision.
   corrected(
     newNote: NewNote,
     sender: ConversationViewer,
@@ -3926,7 +3918,10 @@ export class Task extends EventRecorder {
     }
 
     const words: NewNote = { ...newNote, form: 'correction' };
-    const asked = this.onHold ? null : this.pendingConversation;
+    const asked =
+      this.waitsOnAQuestion && !this.onHold && this.mayBeAnsweredBy(sender)
+        ? this.pendingConversation
+        : null;
     const noted = asked
       ? this.answer(asked.from, words)
       : this.noted(words, 'message');
@@ -3945,7 +3940,29 @@ export class Task extends EventRecorder {
       ),
     );
 
+    if (asked && this.follower && !this.follower.id.equals(agent.id)) {
+      corrected.record(this.toldAnswer(this.follower, newNote.at));
+    }
+
     return corrected;
+  }
+
+  private mayBeAnsweredBy(viewer: ConversationViewer): boolean {
+    return ConversationAudience.mayAnswer(
+      viewer.team,
+      this.conversantOf(viewer),
+    );
+  }
+
+  private toldAnswer(follower: SpeakingAgent, at: Date): TaskToldAgent {
+    return new TaskToldAgent(
+      this.id,
+      this.workspaceId,
+      follower.id,
+      'answered',
+      NotePosition.nextIn(this.notes),
+      at,
+    );
   }
 
   // It follows the task, or a person tagged it there.

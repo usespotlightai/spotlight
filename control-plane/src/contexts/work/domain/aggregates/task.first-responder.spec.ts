@@ -1,6 +1,7 @@
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   actingAs,
@@ -15,8 +16,10 @@ import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
+import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -297,6 +300,58 @@ describe('Task on which a person tags an agent', () => {
         kind: 'answered',
         form: 'correction',
       });
+    });
+
+    it('leaves the question to its assignee when somebody else corrects', () => {
+      const asked = answered
+        .assign(PEOPLE.leon, TeamMembers.of([PEOPLE.leon, PEOPLE.maya]))
+        .askedAbout(said('Which rows?', Voice.station()), null);
+      const corrected = byMaya(asked, 'No, accounts.');
+
+      expect(corrected.waitsOnAQuestion).toBe(true);
+      expect(corrected.assignee).toEqual(PEOPLE.leon);
+      expect(lastOf(corrected.unacknowledged)?.body.value).toBe(
+        'No, accounts.',
+      );
+    });
+
+    it('leaves a connection that the line asks for to whom it asks', () => {
+      const run = RunId.of('run_2');
+      const { task: asking } = answered.assignRun(run, LINE).askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run)),
+        ConnectionAsk.of({
+          teamId: LINE.teamId,
+          integration: IntegrationName.of('linear'),
+          providedBy: 'Linear',
+          personId: PEOPLE.maya,
+        }),
+      );
+      const corrected = byMaya(asking, 'No, accounts.');
+
+      expect(corrected.awaitingReview).toBe(true);
+      expect(lastOf(corrected.notes)?.kind).toBe('message');
+    });
+
+    it('tells the agent that follows the task, and the one it corrects', () => {
+      const asked = tagging(asking(taskOf(JUNO)), MILO)
+        .answeredByAgent(said('The users table.', Voice.agent(MILO)))
+        .askedAbout(said('Which rows?', Voice.station()), null);
+
+      asked.pullEvents();
+
+      expect(
+        byMaya(asked, 'No, accounts. All rows.')
+          .pullEvents()
+          .flatMap((event) =>
+            event instanceof TaskToldAgent
+              ? [[event.agent.value, event.what]]
+              : [],
+          ),
+      ).toEqual([
+        [MILO.id.value, 'corrected'],
+        [JUNO.id.value, 'answered'],
+      ]);
     });
 
     it('says so also when the line spoke in between', () => {
