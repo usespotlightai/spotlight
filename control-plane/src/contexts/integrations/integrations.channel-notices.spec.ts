@@ -200,6 +200,24 @@ describe('ChannelNotices', () => {
     });
   });
 
+  it('gives an integration the name of the agent that speaks', async () => {
+    const { notices, run } = notifying(
+      SLACK.replace(
+        '"text": reply.link',
+        '"username": chat.agent != null ? chat.agent.name : "Spotlight", "text": reply.link',
+      ),
+    );
+
+    await notices.notify(
+      notice({ agent: { id: 'agent_1', name: 'Juno' } }),
+      'chat.replied',
+    );
+
+    expect(valueAt(posted(run), 'chat')).toMatchObject({
+      agent: { name: 'Juno' },
+    });
+  });
+
   it('writes what an agent says on the page on GitHub where somebody asked it', async () => {
     const { notices, run, warn, comment } = notifying();
     const said = notice({

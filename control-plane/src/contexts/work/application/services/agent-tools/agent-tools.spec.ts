@@ -225,7 +225,7 @@ describe('search-conversation', () => {
         find: async () => partial<Chat>({ teamId: TeamId.of('team_1'), scope }),
       },
       { mainOf: async () => MAIN },
-      { record: async () => {}, search },
+      { record: async () => {}, search, latest: async () => [] },
       {
         find: async () => null,
         findMany: async (ids) =>

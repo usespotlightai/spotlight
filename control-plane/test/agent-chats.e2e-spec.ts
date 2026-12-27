@@ -459,6 +459,22 @@ describe('the chats of an agent', () => {
       { at: NOW, authorId: ADA.value, body: 'Please deploy on Friday' },
     ]);
     expect(await replies.search([chat.id], words, LATER, 10)).toHaveLength(1);
+    expect(await replies.latest([chat.id], null, 10)).toEqual([
+      {
+        chatId: chat.id.value,
+        at: LATER,
+        authorId: null,
+        body: 'I will deploy on Friday',
+      },
+      {
+        chatId: chat.id.value,
+        at: NOW,
+        authorId: ADA.value,
+        body: 'Please deploy on Friday',
+      },
+    ]);
+    expect(await replies.latest([chat.id], NOW, 10)).toHaveLength(1);
+    expect(await replies.latest([chat.id], null, 1)).toHaveLength(1);
   });
 
   it('has one thread for a message, kept apart from the threads that nobody started', async () => {

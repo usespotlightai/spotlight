@@ -863,6 +863,7 @@ import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
 import { TeamIntegrations } from '@work/application/services/team-integrations.service';
+import { ThreadWords } from '@work/application/services/thread-words.service';
 import { ToolSources } from '@work/application/services/tool-sources.service';
 import { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { TouchedFiles } from '@work/application/services/touched-files';
@@ -1980,6 +1981,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       PULL_REQUESTS,
       AGENTS,
       NamedAgents,
+      CHAT_REPLIES,
+      PERSON_READER,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2003,6 +2006,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       pullRequests: PullRequestPort,
       agents: AgentsPort,
       namedAgents: NamedAgents,
+      chatReplies: ChatRepliesPort,
+      people: PersonReaderPort,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -2038,6 +2043,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             chatDispatch,
             clock,
             ids,
+            new ThreadWords(chatReplies, agents, people),
           ),
           new ContinueChat(chats, chatDispatch, clock),
         ),

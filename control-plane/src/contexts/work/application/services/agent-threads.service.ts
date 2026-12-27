@@ -4,6 +4,7 @@ import type {
 } from '@agents/application/ports/agents.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import { lastOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -15,6 +16,7 @@ import { TaggedWords } from '@work/application/rendering/tagged-words';
 import type { ContinueChat } from '@work/application/services/continue-chat.service';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import type { NamedAgents } from '@work/application/services/named-agents.service';
+import type { ThreadWords } from '@work/application/services/thread-words.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -38,6 +40,8 @@ export interface AskedAgent {
   readonly speaker: UserId;
   readonly said: string;
   readonly surroundings: string | null;
+  // Whether its surroundings hold the whole thread.
+  readonly tellsThread: boolean;
   readonly marks: readonly ChatMark[];
   readonly attachments: readonly Attachment[];
   // The chats that the place has.
@@ -63,6 +67,7 @@ export class AgentThreads {
     private readonly dispatch: ChatDispatching,
     private readonly clock: ClockPort,
     private readonly ids: IdGeneratorPort,
+    private readonly words: ThreadWords,
   ) {}
 
   // An agent with an app of its own is asked by what its app hears. The other agents of the message hear it from theirs.
@@ -157,6 +162,10 @@ export class AgentThreads {
             agent: agent.name,
             tagged,
             surroundings: null,
+            earlier: await this.words.missedBy(agent, there, {
+              said,
+              since: lastOf(thread.messages)?.at ?? null,
+            }),
           }),
         },
         attachments,
@@ -191,6 +200,12 @@ export class AgentThreads {
           agent: agent.name,
           tagged,
           surroundings: question.surroundings,
+          earlier: question.tellsThread
+            ? null
+            : await this.words.missedBy(agent, question.there, {
+                said: question.said,
+                since: null,
+              }),
         }),
         question.attachments,
       ),

@@ -174,7 +174,7 @@ export class ChannelChats {
         agent,
         tagged.named,
         { workspaceId, teamId, speaker, said, there, happened, attachments },
-        starts,
+        { ...starts, tellsThread: starts.surroundings !== null },
       );
     }
 
@@ -282,7 +282,7 @@ export class ChannelChats {
               happened,
               attachments,
             },
-            { ...asksAgent, harness: null },
+            { ...asksAgent, harness: null, tellsThread: false },
           )
         : [],
     };
@@ -327,6 +327,7 @@ export class ChannelChats {
             marks: markedFor(there[0]?.marks ?? [], happened),
             harness: null,
             surroundings: null,
+            tellsThread: false,
           },
         ),
       };
@@ -498,6 +499,7 @@ export class ChannelChats {
       readonly marks: readonly ChatMark[];
       readonly harness: string | null;
       readonly surroundings: string | null;
+      readonly tellsThread: boolean;
     },
   ): Promise<readonly ChannelAnswer[]> {
     const { workspaceId, teamId, speaker, happened } = heard;
@@ -525,6 +527,7 @@ export class ChannelChats {
         speaker,
         said: heard.said,
         surroundings: place.surroundings,
+        tellsThread: place.tellsThread,
         marks: place.marks,
         attachments: heard.attachments,
         there: heard.there,

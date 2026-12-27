@@ -1,0 +1,91 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import { distinct } from '@shared-kernel/domain/distinct';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type {
+  ChatRepliesPort,
+  SaidWords,
+} from '@work/application/ports/chat-replies.port';
+import { TaggedWords } from '@work/application/rendering/tagged-words';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+
+const LATEST = 20;
+
+/** What other agents of its team, and the people who asked them, said in a thread where somebody tags an agent. */
+export class ThreadWords {
+  constructor(
+    private readonly replies: Pick<ChatRepliesPort, 'latest'>,
+    private readonly agents: Pick<AgentsPort, 'ofTeam'>,
+    private readonly people: Pick<PersonReaderPort, 'findMany'>,
+  ) {}
+
+  // Oldest first. Null when it missed nothing. The chats of another team stay with that team.
+  async missedBy(
+    agent: TeamAgent,
+    there: readonly Chat[],
+    question: { readonly said: string; readonly since: Date | null },
+  ): Promise<string | null> {
+    const others = there.filter(
+      (each) =>
+        each.scope.isShared &&
+        each.teamId.equals(agent.teamId) &&
+        !(each.scope.agent?.equals(agent.id) ?? false),
+    );
+
+    if (others.length === 0) {
+      return null;
+    }
+
+    const words = await this.replies.latest(
+      others.map((each) => each.id),
+      question.since,
+      LATEST,
+    );
+    // A message that tags several agents is in the chat of each.
+    const missed = words
+      .map((each) => ({ ...each, body: TaggedWords.spokenIn(each.body) }))
+      .filter(
+        (each) => !nonEmpty(each.authorId) || each.body !== question.said,
+      );
+
+    return missed.length === 0 ? null : this.named(missed, agent, others);
+  }
+
+  private async named(
+    words: readonly SaidWords[],
+    agent: TeamAgent,
+    others: readonly Chat[],
+  ): Promise<string> {
+    const [people, agents] = await Promise.all([
+      this.people.findMany(
+        distinct(
+          words.flatMap((each) =>
+            nonEmpty(each.authorId) ? [UserId.of(each.authorId)] : [],
+          ),
+        ),
+      ),
+      this.agents.ofTeam(agent.teamId),
+    ]);
+    const speakerOf = (word: SaidWords): string => {
+      if (nonEmpty(word.authorId)) {
+        return people.get(word.authorId)?.name ?? 'Somebody who left';
+      }
+
+      const chat = others.find((each) => each.id.value === word.chatId);
+
+      return (
+        agents.find((each) => chat?.scope.agent?.equals(each.id))?.name ??
+        'Another agent'
+      );
+    };
+
+    return [...words]
+      .reverse()
+      .map((each) => `${speakerOf(each)}: ${each.body}`)
+      .join('\n\n');
+  }
+}

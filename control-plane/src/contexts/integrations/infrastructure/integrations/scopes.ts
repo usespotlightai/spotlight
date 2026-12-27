@@ -33,6 +33,8 @@ const ASK: Declared = {
 const CHAT: Declared = {
   schema: {
     marks: 'map<string, string>',
+    // Null when no named agent speaks.
+    agent: 'dyn',
   },
 };
 

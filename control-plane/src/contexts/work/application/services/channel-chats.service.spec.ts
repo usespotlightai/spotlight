@@ -11,7 +11,7 @@ import type {
 } from '@runs/application/ports/harness-launch.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, lastOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -31,6 +31,10 @@ import type {
   ReceivedHappening,
 } from '@work/application/mappers/happened.mapper';
 import type { ChannelNoticesPort } from '@work/application/ports/channel-notices.port';
+import type {
+  ChatRepliesPort,
+  SaidWords,
+} from '@work/application/ports/chat-replies.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
 import { AgentThreads } from '@work/application/services/agent-threads.service';
@@ -40,6 +44,7 @@ import {
 } from '@work/application/services/channel-chats.service';
 import { ContinueChat } from '@work/application/services/continue-chat.service';
 import { NamedAgents } from '@work/application/services/named-agents.service';
+import { ThreadWords } from '@work/application/services/thread-words.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -176,6 +181,7 @@ const channels = ({
   member = true,
   images = [null, null] as readonly (string | null)[],
   repositories = ['acme/api', 'acme/api'] as readonly string[],
+  words = [] as readonly SaidWords[],
 }: {
   existing?: Chat | null;
   there?: readonly Chat[];
@@ -183,6 +189,8 @@ const channels = ({
   member?: boolean;
   images?: readonly (string | null)[];
   repositories?: readonly string[];
+  // Newest first.
+  words?: readonly SaidWords[];
 } = {}) => {
   const added: Chat[] = [];
   const saved: Chat[] = [];
@@ -212,7 +220,16 @@ const channels = ({
     ofTeam: vi.fn(async () => lines),
     ofWorkspace: vi.fn(async () => lines),
   });
+  const latest = vi.fn<ChatRepliesPort['latest']>(async (chatIds, after) =>
+    words.filter(
+      (each) =>
+        chatIds.some((id) => id.value === each.chatId) &&
+        (after === null || each.at > after),
+    ),
+  );
   const known = partial<AgentsPort>({
+    ofTeam: async (teamId) =>
+      agents.filter((each) => each.teamId.equals(teamId)),
     find: async (id) => agents.find((each) => each.id.equals(id)) ?? null,
     byName: async (_, name) =>
       agents.find((each) => each.name.toLowerCase() === name.toLowerCase()) ??
@@ -281,6 +298,12 @@ const channels = ({
       dispatch,
       clock,
       ids,
+      new ThreadWords({ latest }, known, {
+        findMany: async (people) =>
+          new Map(
+            people.map((id) => [id.value, { id, name: 'Ada', image: null }]),
+          ),
+      }),
     ),
     continues,
   );
@@ -765,6 +788,97 @@ describe('ChannelChats', () => {
           '> Bea: retries fail\n> since noon',
         ].join('\n\n'),
       ]);
+    });
+
+    describe('in a thread where another agent answered', () => {
+      const LATER = new Date(NOW.getTime() + 60_000);
+      const wrote = (
+        chat: Chat,
+        body: string,
+        at = NOW,
+        authorId: string | null = null,
+      ): SaidWords => ({ chatId: chat.id.value, at, authorId, body });
+      const SAID = '@Rowan is Juno right?';
+      const asksRowan = () => mentioned(SAID);
+
+      it('tells the agent what was said there', async () => {
+        const juno = threadOf(JUNO, NOW);
+        const { service, added } = channels({
+          agents: [JUNO, ROWAN],
+          there: [juno],
+          words: [
+            wrote(juno, SAID, LATER, ADA.value),
+            wrote(juno, 'Node 22.'),
+            wrote(
+              juno,
+              '@Juno which Node?\n\nWhat is written there, from outside Spotlight:\n\n> Bea: hi',
+              NOW,
+              ADA.value,
+            ),
+          ],
+        });
+
+        await service.reached(WORKSPACE, TEAM, asksRowan(), [], ROWAN.id);
+
+        expect(added[0]?.messages[0]?.body.value).toBe(
+          [
+            SAID,
+            'What was said in this thread before:',
+            '> Ada: @Juno which Node?\n>\n> Juno: Node 22.',
+          ].join('\n\n'),
+        );
+      });
+
+      it('tells an agent that was here before only what it missed', async () => {
+        const juno = threadOf(JUNO, LATER);
+        const { service, saved } = channels({
+          agents: [JUNO, ROWAN],
+          there: [juno, threadOf(ROWAN, NOW)],
+          words: [wrote(juno, 'Now Node 24.', LATER), wrote(juno, 'Node 22.')],
+        });
+
+        await service.reached(WORKSPACE, TEAM, asksRowan(), [], ROWAN.id);
+
+        expect(lastOf(saved[0]?.messages ?? [])?.body.value).toBe(
+          `${SAID}\n\nWhat was said in this thread before:\n\n> Juno: Now Node 24.`,
+        );
+      });
+
+      it('keeps what another team said to itself', async () => {
+        const other = teamAgent('Ines', TeamId.of('team_2'));
+        const theirs = threadOf(other, NOW);
+        const { service, added } = channels({
+          agents: [ROWAN, other],
+          there: [theirs],
+          words: [wrote(theirs, 'Only for us.')],
+        });
+
+        await service.reached(WORKSPACE, TEAM, asksRowan(), [], ROWAN.id);
+
+        expect(added[0]?.messages[0]?.body.value).toBe(SAID);
+      });
+
+      it('does not repeat a thread that the service told already', async () => {
+        const juno = threadOf(JUNO, NOW);
+        const { service, added } = channels({
+          agents: [JUNO, ROWAN],
+          there: [juno],
+          words: [wrote(juno, 'Node 22.')],
+        });
+        const said = asksRowan();
+
+        await service.reached(
+          WORKSPACE,
+          TEAM,
+          { ...said, chat: { ...said.chat, surroundings: 'Juno: Node 22.' } },
+          [],
+          ROWAN.id,
+        );
+
+        expect(added[0]?.messages[0]?.body.value).not.toContain(
+          'What was said in this thread before',
+        );
+      });
     });
 
     it('refuses a member who is not on the team of the agent', async () => {

@@ -18,6 +18,10 @@ export interface FoundWords {
   readonly body: string;
 }
 
+export interface SaidWords extends FoundWords {
+  readonly chatId: string;
+}
+
 export interface ChatRepliesPort {
   // The last words of a run. The same run again replaces them.
   record(reply: ChatReply): Promise<void>;
@@ -29,4 +33,11 @@ export interface ChatRepliesPort {
     before: Date | null,
     limit: number,
   ): Promise<readonly FoundWords[]>;
+
+  // What people and the agents said last in these chats. Newest first.
+  latest(
+    chatIds: readonly ChatId[],
+    after: Date | null,
+    limit: number,
+  ): Promise<readonly SaidWords[]>;
 }
