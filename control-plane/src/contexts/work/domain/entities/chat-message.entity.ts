@@ -7,6 +7,9 @@ import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import type { ChatRenewal } from '@work/domain/value-objects/chat-renewal.vo';
+import type { ChatRunPurpose } from '@work/domain/value-objects/chat-run-purpose';
+import type { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
@@ -23,6 +26,10 @@ export const CHAT_MESSAGE_KINDS = [
   'failed',
   'task-ended',
   'greeting',
+  // What the agent must know, and what starts no run.
+  'noted',
+  'wake-up',
+  'renewed',
 ] as const;
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
@@ -42,6 +49,10 @@ export class ChatMessage {
     readonly acknowledgedBy: RunId | null,
     readonly pullRequest: ChatPullRequest | null,
     readonly taskEnding: TaskEnding | null = null,
+    readonly wakeUp: ChatWakeUp | null = null,
+    readonly renewal: ChatRenewal | null = null,
+    // Where its author was, as in Europe/Luxembourg.
+    readonly timeZone: string | null = null,
   ) {}
 
   static sent(input: {
@@ -50,6 +61,7 @@ export class ChatMessage {
     body: ChatMessageBody;
     attachments?: readonly Attachment[];
     traces?: readonly TraceReference[];
+    timeZone?: string | null;
     at: Date;
   }): ChatMessage {
     return new ChatMessage(
@@ -65,6 +77,10 @@ export class ChatMessage {
       null,
       null,
       null,
+      null,
+      null,
+      null,
+      input.timeZone ?? null,
     );
   }
 
@@ -144,6 +160,27 @@ export class ChatMessage {
     );
   }
 
+  static noted(input: {
+    position: MessagePosition;
+    body: ChatMessageBody;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'noted',
+      input.body,
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+    );
+  }
+
   static failed(input: {
     position: MessagePosition;
     runId: RunId;
@@ -206,6 +243,55 @@ export class ChatMessage {
     );
   }
 
+  static wokenBy(input: {
+    position: MessagePosition;
+    wakeUp: ChatWakeUp;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'wake-up',
+      ChatMessageBody.of(input.wakeUp.subject),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+      null,
+      input.wakeUp,
+    );
+  }
+
+  // Where the chat went on in a new session. The run that wrote the summary made it.
+  static renewed(input: {
+    position: MessagePosition;
+    runId: RunId;
+    renewal: ChatRenewal;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'renewed',
+      ChatMessageBody.of('Summarized the conversation so far'),
+      input.at,
+      null,
+      input.runId,
+      [],
+      [],
+      null,
+      input.at,
+      null,
+      null,
+      null,
+      null,
+      input.renewal,
+    );
+  }
+
   static rehydrate(input: {
     position: MessagePosition;
     kind: ChatMessageKind;
@@ -220,7 +306,24 @@ export class ChatMessage {
     acknowledgedBy: RunId | null;
     pullRequest: ChatPullRequest | null;
     taskEnding?: TaskEnding | null;
+    wakeUp?: ChatWakeUp | null;
+    renewal?: ChatRenewal | null;
+    timeZone?: string | null;
   }): ChatMessage {
+    if ((input.kind === 'wake-up') !== Boolean(input.wakeUp)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.wakeUp ? 'with' : 'without'} a wake-up`,
+      );
+    }
+
+    if ((input.kind === 'renewed') !== Boolean(input.renewal)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.renewal ? 'with' : 'without'} a renewal`,
+      );
+    }
+
     if (
       input.proposal &&
       input.proposal.position.value !== input.position.value
@@ -343,6 +446,9 @@ export class ChatMessage {
       input.acknowledgedBy,
       input.pullRequest,
       input.taskEnding ?? null,
+      input.wakeUp ?? null,
+      input.renewal ?? null,
+      input.timeZone ?? null,
     );
   }
 
@@ -351,14 +457,18 @@ export class ChatMessage {
       (this.kind === 'message' ||
         this.kind === 'happened' ||
         this.kind === 'task-ended' ||
-        this.kind === 'greeting') &&
+        this.kind === 'noted' ||
+        this.kind === 'greeting' ||
+        this.kind === 'wake-up') &&
       this.acknowledgedAt === null
     );
   }
 
   // Whether it needs a run now. The end of a task is only read by the next run.
   get waitsForRun(): boolean {
-    return this.unacknowledged && this.kind !== 'task-ended';
+    return (
+      this.unacknowledged && this.kind !== 'task-ended' && this.kind !== 'noted'
+    );
   }
 
   // A person does not need to be told what they said or did themself.
@@ -366,6 +476,9 @@ export class ChatMessage {
     return (
       this.kind !== 'message' &&
       this.kind !== 'greeting' &&
+      this.kind !== 'noted' &&
+      this.kind !== 'wake-up' &&
+      this.kind !== 'renewed' &&
       !(person !== null && (this.taskEnding?.by?.equals(person) ?? false))
     );
   }
@@ -395,6 +508,26 @@ export class ChatMessage {
     return this.with({ acknowledgedAt: null, acknowledgedBy: null });
   }
 
+  // A wake-up has its one run, so another run never takes it over.
+  takenBy(purpose: ChatRunPurpose): boolean {
+    switch (purpose) {
+      case 'answering':
+        return this.kind !== 'wake-up';
+      case 'waking':
+        return true;
+      case 'summarizing':
+        return false;
+    }
+  }
+
+  staysQuiet(checked: string): ChatMessage {
+    if (!this.wakeUp) {
+      throw new InconsistentStateError('chat message', 'is no wake-up');
+    }
+
+    return this.with({ wakeUp: this.wakeUp.staysQuiet(checked) });
+  }
+
   withProposal(proposal: TaskProposal): ChatMessage {
     if (!this.proposal?.equals(proposal)) {
       throw new InconsistentStateError(
@@ -414,6 +547,7 @@ export class ChatMessage {
     acknowledgedAt?: Date | null;
     acknowledgedBy?: RunId | null;
     proposal?: TaskProposal | null;
+    wakeUp?: ChatWakeUp;
   }): ChatMessage {
     return new ChatMessage(
       this.position,
@@ -433,6 +567,9 @@ export class ChatMessage {
         : this.acknowledgedBy,
       this.pullRequest,
       this.taskEnding,
+      part.wakeUp ?? this.wakeUp,
+      this.renewal,
+      this.timeZone,
     );
   }
 }

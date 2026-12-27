@@ -129,7 +129,9 @@ const runs = partial<RunsPort>({
 });
 
 const handler = () =>
-  new EnqueueOrderedRun(dispatches, tasks, partial<ChatRepository>({}), runs);
+  new EnqueueOrderedRun(dispatches, tasks, partial<ChatRepository>({}), runs, {
+    starting: async () => {},
+  });
 
 const event = new DispatchOrdered(RUN, WORKSPACE);
 

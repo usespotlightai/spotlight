@@ -1,4 +1,8 @@
 import {
+  AGENT_ACTIVE_AGAIN,
+  type AgentActiveAgainIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-active-again.integration-event';
+import {
   AGENT_CHANGED,
   type AgentChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/agent-changed.integration-event';
@@ -39,6 +43,10 @@ import {
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
 import {
+  ROUTINE_CANCELLED,
+  type RoutineCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/routine-cancelled.integration-event';
+import {
   RUN_ENDED,
   type RunEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-ended.integration-event';
@@ -46,6 +54,10 @@ import {
   RUN_SUSPENDED,
   type RunSuspendedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-suspended.integration-event';
+import {
+  RUN_USAGE_RECORDED,
+  type RunUsageRecordedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import {
   RUNNER_ACCESS_CREATED,
   type RunnerAccessCreatedIntegrationEvent,
@@ -58,6 +70,10 @@ import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
+import {
+  WAKE_UP_ADMITTED,
+  type WakeUpAdmittedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import {
   WORKSPACE_CONNECTED,
   type WorkspaceConnectedIntegrationEvent,
@@ -87,6 +103,7 @@ import type { DeleteTeamChats } from '@work/application/events/handlers/delete-t
 import type { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import type { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import type { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
+import type { KeepAgentWords } from '@work/application/events/handlers/keep-agent-words.handler';
 import type { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import type { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
 import type { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
@@ -112,13 +129,16 @@ import {
 } from '@work/application/events/handlers/welcome-team.handler';
 import { NOTICED_TASK_EVENT_KINDS } from '@work/application/mappers/bindable-task-event.mapper';
 import type { AgentChats } from '@work/application/services/agent-chats.service';
+import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
+import type { SessionRenewals } from '@work/application/services/session-renewals.service';
 import type { TakeTurn } from '@work/application/services/take-turn.service';
 import type { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
+import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import type { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
@@ -193,6 +213,9 @@ export const workSubscribers = (reactions: {
   dispatchEndings: DispatchRunEndings;
   setup: ReconcileSetup;
   agentChats: AgentChats;
+  renewals: SessionRenewals;
+  agentWakeUps: AgentWakeUps;
+  agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
   taskInboxRequests: DeleteTaskInboxRequests;
   deletedTaskProposals: DeleteTaskProposals;
@@ -257,6 +280,50 @@ export const workSubscribers = (reactions: {
     [AGENT_DELETED],
     (event) => reactions.agentChats.letGo(AgentId.of(event.agentId)),
     { callsOut: true },
+  ),
+  subscribing<AgentActiveAgainIntegrationEvent>(
+    'work.follow-agent-active-again',
+    [AGENT_ACTIVE_AGAIN],
+    (event) => reactions.agentChats.activeAgain(event),
+    { callsOut: true },
+  ),
+  subscribing<RoutineCancelledIntegrationEvent>(
+    'work.tell-chat-of-cancelled-plan',
+    [ROUTINE_CANCELLED],
+    (event) => reactions.agentChats.planCancelled(event),
+  ),
+  subscribing<WakeUpAdmittedIntegrationEvent>(
+    'work.wake-agent',
+    [WAKE_UP_ADMITTED],
+    (event) => reactions.agentWakeUps.onAdmitted(event),
+    { callsOut: true },
+  ),
+  subscribing<ChatRunEnded | ChatRunNotStarted>(
+    'work.tell-agent-how-wake-up-ended',
+    ['chat.run-ended', 'chat.run-not-started'],
+    (event) =>
+      reactions.agentWakeUps.ended(
+        event.chatId,
+        event.runId,
+        event.kind === 'chat.run-ended' && event.keptSession,
+      ),
+    { callsOut: true },
+  ),
+  subscribing<ChatMessageSent>(
+    'work.let-person-go-first',
+    ['chat.message-sent'],
+    (event) => reactions.agentWakeUps.letPersonGoFirst(event.chatId),
+    { callsOut: true },
+  ),
+  subscribing<ChatRunEnded>(
+    'work.keep-agent-words',
+    ['chat.run-ended'],
+    (event) => reactions.agentWords.on(event),
+  ),
+  subscribing<RunUsageRecordedIntegrationEvent>(
+    'work.renew-full-session',
+    [RUN_USAGE_RECORDED],
+    (event) => reactions.renewals.onUsage(event),
   ),
   subscribing<TeamDeletedIntegrationEvent>(
     'work.delete-chats-of-deleted-team',

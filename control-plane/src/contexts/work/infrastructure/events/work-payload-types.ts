@@ -1,4 +1,5 @@
 import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import { AgentWoken } from '@work/domain/events/agent-woken.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -95,10 +96,12 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatRenewal } from '@work/domain/value-objects/chat-renewal.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { CoAuthors } from '@work/domain/value-objects/co-authors.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
@@ -167,6 +170,7 @@ import { RunPriority } from '@work/domain/value-objects/run-priority.vo';
 import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { SecretAwaitingValue } from '@work/domain/value-objects/secret-awaiting-value.vo';
 import { SecretSandboxNotAllowed } from '@work/domain/value-objects/secret-sandbox-not-allowed.vo';
+import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { Station } from '@work/domain/value-objects/station.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
@@ -214,6 +218,9 @@ export const WORK_PAYLOAD_TYPES = [
   ChatPullRequest,
   ChatMessageBody,
   ChatScope,
+  ChatRenewal,
+  ChatWakeUp,
+  SessionSize,
   ChatSetup,
   ChatTitle,
   CorrelationKeys,
@@ -301,6 +308,7 @@ export const WORK_PAYLOAD_TYPES = [
   ChatRunAssigned,
   ChatRunNotStarted,
   ChatHeardFromTask,
+  AgentWoken,
   ChatPullRequestOpened,
   ChatMessageSent,
   ChatMessagesAcknowledged,

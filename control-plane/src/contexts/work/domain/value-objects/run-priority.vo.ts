@@ -7,6 +7,9 @@ export class RunPriority {
 
   static readonly chat = new RunPriority(1_000);
 
+  // An agent that woke up by itself, or renews its session. Nobody waits for it.
+  static readonly unattended = new RunPriority(0);
+
   static readonly trial = new RunPriority(-1);
 
   static forTask(depth: number): RunPriority {

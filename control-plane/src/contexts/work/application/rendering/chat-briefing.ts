@@ -6,10 +6,12 @@ import type {
 import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
 import { Learned } from '@work/application/rendering/learned';
+import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TaskEndings } from '@work/application/rendering/task-endings';
 import { TeamLines } from '@work/application/rendering/team-lines';
 import { Traced } from '@work/application/rendering/traced';
+import { WakingUp } from '@work/application/rendering/waking-up';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -139,11 +141,15 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
 
   const author = message.author ? people.get(message.author.value) : null;
 
+  if (message.wakeUp) {
+    return WakingUp.told(message.wakeUp);
+  }
+
   if (message.taskEnding) {
     return TaskEndings.told(message.taskEnding);
   }
 
-  return message.kind === 'happened'
+  return message.kind === 'happened' || message.kind === 'noted'
     ? `From the pull request's task:\n\n${message.body.value}`
     : [
         nonEmpty(author) ? writtenBy(author) : null,
@@ -153,6 +159,11 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
         .filter(Boolean)
         .join('\n\n');
 };
+
+// A greeting or a wake-up says something only to the run that it starts.
+const isForNow = (message: ChatMessage, chat: Chat): boolean =>
+  message.unacknowledged ||
+  (chat.currentRunId !== null && message.wasAcknowledgedBy(chat.currentRunId));
 
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
@@ -168,13 +179,16 @@ export const ChatBriefing = {
     memoryFolder: MemoryFolder | null;
     extensions: readonly string[];
   }): string {
-    const messages = input.chat.messages.filter(
+    const messages = input.chat.carriedMessages.filter(
       (message) =>
         message.kind === 'message' ||
         message.kind === 'happened' ||
-        message.kind === 'greeting' ||
-        message.kind === 'task-ended',
+        message.kind === 'task-ended' ||
+        message.kind === 'noted' ||
+        ((message.kind === 'greeting' || message.kind === 'wake-up') &&
+          isForNow(message, input.chat)),
     );
+    const summary = input.chat.lastRenewal?.summary;
 
     return [
       input.agent
@@ -183,6 +197,9 @@ export const ChatBriefing = {
       linesOf(input.lines),
       workingCopyOf(input.chat),
       ...input.extensions,
+      nonEmpty(summary)
+        ? `## The conversation so far, as you summarized it\n\n${summary}`
+        : null,
       Learned.section(input.memories),
       Learned.rest({
         folder: input.memoryFolder,
@@ -199,6 +216,7 @@ export const ChatBriefing = {
         '## Their messages',
         ...messages.map((each) => words(each, input.people)),
       ].join('\n\n'),
+      input.chat.purpose === 'summarizing' ? RenewalBriefing.request : null,
     ]
       .filter(Boolean)
       .join('\n\n');

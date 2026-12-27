@@ -1,0 +1,200 @@
+import type { NotebooksPort } from '@agents/application/ports/notebooks.port';
+import type {
+  PlannedRoutine,
+  RoutinesPort,
+  RoutineView,
+} from '@agents/application/ports/routines.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { ChatToolExtensionContext } from '@work/application/ports/chat-tool-extensions.port';
+import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
+import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
+import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { describe, expect, it, vi } from 'vitest';
+
+const NOW = new Date('2026-12-27T09:00:00.000Z');
+const JUNO = AgentId.of('agent_juno');
+
+const context = (agentId: string | null = JUNO.value) =>
+  partial<ChatToolExtensionContext>({
+    chatId: 'chat_1',
+    agentId,
+    runId: 'run_1',
+  });
+
+describe('update-notebook', () => {
+  const notebook = (revision: number | null) => {
+    const revise = vi.fn(async () => 6);
+
+    return {
+      revise,
+      tool: new UpdateNotebookTool(
+        partial<NotebooksPort>({
+          current: async () =>
+            revision === null ? null : { revision, body: 'Deploys on Friday' },
+          revise,
+        }),
+      ),
+    };
+  };
+
+  it('is offered only to a named agent, with the notebook in its briefing', async () => {
+    const { tool } = notebook(5);
+    const offer = await tool.offerFor(context());
+
+    expect(offer.briefing).toContain('This is revision 5');
+    expect(offer.briefing).toContain('Deploys on Friday');
+    expect((await tool.offerFor(context(null))).offered).toBe(false);
+    await expect(tool.call(context(null), {})).rejects.toThrow(
+      'works only for a named agent',
+    );
+  });
+
+  it('writes on top of the revision that the agent read', async () => {
+    const { tool, revise } = notebook(5);
+
+    expect(await tool.call(context(), { revision: '5', notes: 'New' })).toEqual(
+      { revision: 6 },
+    );
+    expect(revise).toHaveBeenCalledWith(
+      expect.objectContaining({ base: 5, body: 'New' }),
+    );
+  });
+
+  it('shows the newer notebook instead of replacing what another run wrote', async () => {
+    const { tool, revise } = notebook(5);
+
+    await expect(
+      tool.call(context(), { revision: '4', notes: 'New' }),
+    ).rejects.toThrow('Deploys on Friday');
+    expect(revise).not.toHaveBeenCalled();
+  });
+});
+
+describe('plan-wake-up', () => {
+  const planning = (scope = ChatScope.main(JUNO)) => {
+    const plan = vi.fn(async (planned: PlannedRoutine) =>
+      partial<RoutineView>({
+        id: 'routine_1',
+        title: planned.title,
+        schedule: planned.schedule,
+        timezone: planned.timezone ?? 'UTC',
+        state: 'active',
+      }),
+    );
+
+    return {
+      plan,
+      tool: new PlanWakeUpTool(
+        partial<RoutinesPort>({
+          plan,
+          cancel: async () => false,
+          ofAgent: async () => [],
+        }),
+        partial<ChatRepository>({
+          find: async () =>
+            partial<Chat>({
+              id: ChatId.of('chat_1'),
+              scope,
+              startedBy: scope.isShared ? null : UserId.of('user_ada'),
+              timeZone: 'Europe/Luxembourg',
+            }),
+        }),
+        { now: () => NOW, sleep: async () => {} },
+      ),
+    };
+  };
+
+  it('says the time where the person is', async () => {
+    expect((await planning().tool.offerFor(context())).briefing).toContain(
+      '10:00:00',
+    );
+  });
+
+  it('plans in the zone of the person, for the main chat', async () => {
+    const { tool, plan } = planning();
+
+    expect(
+      await tool.call(context(), {
+        title: 'Weekly check',
+        instruction: 'Look for old packages',
+        cron: '0 9 * * 1',
+      }),
+    ).toEqual({
+      id: 'routine_1',
+      title: 'Weekly check',
+      when: '0 9 * * 1 (Europe/Luxembourg)',
+      state: 'active',
+    });
+    expect(plan.mock.calls[0]?.[0]).toMatchObject({
+      place: { kind: 'main' },
+      timezone: 'Europe/Luxembourg',
+    });
+  });
+
+  it('keeps what a private chat plans in that chat', async () => {
+    const { tool, plan } = planning(ChatScope.private(JUNO));
+
+    await tool.call(context(), {
+      title: 'Look again',
+      instruction: 'Look again',
+      at: '2026-12-28T09:00:00+01:00',
+    });
+
+    expect(plan.mock.calls[0]?.[0].place).toEqual({
+      kind: 'private',
+      chatId: 'chat_1',
+      personId: 'user_ada',
+    });
+  });
+
+  it.each([
+    [{ at: '2026-12-28T09:00:00' }, 'with its offset'],
+    [{ at: '2026-12-26T09:00:00Z' }, 'in the future'],
+    [{ at: '2026-12-28T09:00:00Z', cron: '0 9 * * 1' }, 'not both'],
+    [{}, 'needs --at or --cron'],
+    [{ cancel: 'routine_9' }, 'found no plan routine_9'],
+  ])('refuses %o', async (inputs, because) => {
+    await expect(
+      planning().tool.call(context(), {
+        title: 'Look',
+        instruction: 'Look',
+        ...inputs,
+      }),
+    ).rejects.toThrow(because);
+  });
+});
+
+describe('search-conversation', () => {
+  it('says who said what, and that there can be more', async () => {
+    const tool = new SearchConversationTool(
+      {
+        record: async () => {},
+        search: async () => [
+          { at: NOW, authorId: 'user_ada', body: 'Friday' },
+          { at: NOW, authorId: null, body: 'Noted: Friday' },
+        ],
+      },
+      {
+        find: async () => null,
+        findMany: async (ids) =>
+          new Map(
+            ids.map((id) => [id.value, { id, name: 'Ada', image: null }]),
+          ),
+      },
+    );
+
+    expect(await tool.call(context(), { words: 'friday' })).toEqual({
+      messages: [
+        { at: NOW.toISOString(), from: 'Ada', text: 'Friday' },
+        { at: NOW.toISOString(), from: 'you', text: 'Noted: Friday' },
+      ],
+      more: false,
+    });
+  });
+});

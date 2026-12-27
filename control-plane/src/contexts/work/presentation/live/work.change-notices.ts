@@ -11,6 +11,7 @@ import {
   TASK_TOPIC,
 } from '@platform/live/live-topics';
 import type { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import type { AgentWoken } from '@work/domain/events/agent-woken.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import type { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -93,6 +94,7 @@ import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.even
 type ChatEvent =
   | ChatDeleted
   | ChatHeardFromTask
+  | AgentWoken
   | ChatMarkedRead
   | ChatReopened
   | ChatResolved
@@ -173,6 +175,7 @@ type InboxEvent = NoticeRaised | NoticeReopened | NoticeResolved;
 const CHAT_KINDS = [
   'chat.deleted',
   'chat.heard-from-task',
+  'chat.agent-woken',
   'chat.marked-read',
   'chat.reopened',
   'chat.resolved',

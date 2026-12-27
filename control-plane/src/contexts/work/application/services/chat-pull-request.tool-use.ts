@@ -171,11 +171,13 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     inputs: ToolInputs,
   ): Promise<{ task: Task; url: PullRequestUrl }> {
     const { chat, branch, repository } = opening;
-    const { requester } = chat;
+    const { requester, actingRefusal } = chat;
 
-    if (!requester) {
+    if (!requester || actingRefusal) {
       throw new InvalidChatTransitionError(
-        ChatRefused.text({ kind: 'pull-request-for-nobody' }),
+        actingRefusal
+          ? ChatRefused.text(actingRefusal)
+          : `Chat ${chat.id.value} has nobody to act for.`,
       );
     }
 
