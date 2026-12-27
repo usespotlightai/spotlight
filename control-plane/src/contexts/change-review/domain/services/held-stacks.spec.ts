@@ -101,6 +101,22 @@ describe('held stacks', () => {
     expect(waitsAt(later(MAX_WAIT_MS))).toBe(false);
   });
 
+  it('waits while another one pauses between two sessions that mend it, once its own draft failed', () => {
+    const pauses = draftedStack(heldStack('mended'))
+      .requestRedraft()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON);
+    const first = heldStack('first').want().leaseJob(NOON);
+    const second = first.scheduleRetry(NOON).leaseJob(later(TWIN_DRAFT_MS));
+
+    expect(pauses.draftedSince).toBeNull();
+    expect(awaitsTwin(first, [first, pauses], NOON)).toBe(false);
+    expect(awaitsTwin(second, [second, pauses], NOON)).toBe(true);
+    expect(awaitsTwin(second, [second, pauses.stopRedrafting()], NOON)).toBe(
+      false,
+    );
+  });
+
   it('does not wait for a session whose server was lost before it said when it asked', () => {
     const lost = heldStack('lost')
       .want()

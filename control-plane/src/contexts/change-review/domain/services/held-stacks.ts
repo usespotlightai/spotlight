@@ -43,7 +43,10 @@ export const readyTwinOf = (
 /** How long a stack that no session drafted yet lets a session draft another one of the same change. */
 export const TWIN_DRAFT_MS = 30 * 60 * 1000;
 
-/** Whether `other` is drafted before `stack`: a session drafts it by now, or it waits for one after fewer tries. */
+/**
+ * Whether `other` is drafted before `stack`: a session drafts it by now, it pauses between two sessions that mend it, or
+ * it waits for its first draft after fewer tries.
+ */
 const goesFirst = (
   other: ChangeStack,
   stack: ChangeStack,
@@ -57,7 +60,9 @@ const goesFirst = (
     ? now.getTime() - other.draftedSince.getTime() < waitMs &&
         // Taken up at the same time, the one after more tries lets the other go first.
         !(other.asksForDraft && other.job.attempts > attempts)
-    : other.awaitsDraft && other.job.attempts + 1 < attempts;
+    : // It keeps its layers even if nothing mends them, so they come once its tries are over.
+      (other.redrafting && attempts > 1) ||
+        (other.awaitsDraft && other.job.attempts + 1 < attempts);
 };
 
 /** Whether `stack` follows one of the same change. It takes the layers of that one at once, even while it is mended. */
