@@ -23,6 +23,7 @@ import { repeatedIn } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-field.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
@@ -145,7 +146,8 @@ export class Agent extends EventRecorder {
       teamId: TeamId;
       name: AgentName;
       role: AgentRole;
-      look: AgentLook;
+      // Null for one that no teammate has.
+      look: AgentLook | null;
       // Those its team can use now.
       harnesses: readonly HarnessId[];
       roster: AgentRoster;
@@ -161,7 +163,7 @@ export class Agent extends EventRecorder {
       key: input.roster.freeKey(input.name),
       name: input.name,
       role: input.role,
-      look: input.look,
+      look: input.look ?? input.roster.freeLook(),
       prompt: AgentPrompt.none,
       harness: input.roster.harnessFrom(input.harnesses),
       model: null,
@@ -305,7 +307,7 @@ export class Agent extends EventRecorder {
 
   /** Takes the first harness its team can use, unless it has one. */
   settleHarness(usable: readonly HarnessId[], made: Made): Agent {
-    const [harness] = usable;
+    const harness = firstOf(usable);
 
     return this.harness || !harness ? this : this.changed({ harness }, made);
   }

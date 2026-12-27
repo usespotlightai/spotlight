@@ -43,8 +43,12 @@ export class AgentRights {
     }
   }
 
+  get pauses(): boolean {
+    return this.standing.actsOnTeam;
+  }
+
   get describes(): boolean {
-    return this.standing.actsOnTeam && this.agent.managedBy === 'app';
+    return this.pauses && this.agent.managedBy === 'app';
   }
 
   get limits(): boolean {
@@ -52,9 +56,7 @@ export class AgentRights {
   }
 
   assertPauses(): void {
-    if (!this.standing.actsOnTeam) {
-      throw AgentChangeNotAllowedError.outsideTeam();
-    }
+    AgentRights.assertAdds(this.standing);
   }
 
   assertDescribes(): void {
