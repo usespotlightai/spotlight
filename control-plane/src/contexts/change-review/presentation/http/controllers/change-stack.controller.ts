@@ -162,8 +162,9 @@ export class ChangeStackController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     operationId: 'generateChangeStackAgain',
-    summary:
-      'Generate a failed change stack again. It takes the layers of a ready stack of the same change if there is one, and else costs one session, which is not repeated when it fails',
+    summary: 'Generate a failed change stack again',
+    description:
+      'Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.',
   })
   @ApiParam({ name: 'stackId', type: String })
   @ApiOkResponse({
@@ -172,7 +173,7 @@ export class ChangeStackController {
   })
   @ApiForbiddenResponse({
     description:
-      'The caller is not a member of the team, nor a workspace admin',
+      'Only team members and workspace admins can generate a change stack again',
   })
   @ApiNotFoundResponse({ description: 'No such change stack for this caller' })
   @ApiConflictResponse({

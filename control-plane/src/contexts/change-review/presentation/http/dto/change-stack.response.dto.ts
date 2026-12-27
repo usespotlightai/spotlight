@@ -511,7 +511,7 @@ export class ChangeStackResponseDto {
 
   @ApiProperty({
     description:
-      'Whether the caller can generate it again, after it failed. That costs one session at most',
+      'Whether the caller can generate this failed change stack again. Doing so uses at most one new session',
   })
   readonly canGenerateAgain: boolean;
 

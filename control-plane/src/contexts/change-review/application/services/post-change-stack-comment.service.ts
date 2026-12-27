@@ -11,7 +11,10 @@ import { postedUntilCurrent } from '@change-review/application/services/posted-u
 import { latestPerPullRequest } from '@change-review/domain/services/pull-request-routing';
 import { actsOutsideSpotlight } from '@change-review/domain/services/trial-isolation';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import { commentAfter } from '@change-review/domain/value-objects/stack-progress.vo';
+import {
+  commentAfter,
+  type StackCommentKind,
+} from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
   PullRequestCommentsPort,
   StickyComment,
@@ -66,8 +69,10 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
       const latest = firstOf(items);
       const repository = pullRequest.repository;
 
-      return latest && commentAfter(latest) !== 'keep' && repository
-        ? [{ pullRequest, repository, latest }]
+      const says = latest ? commentAfter(latest) : 'keep';
+
+      return latest && says !== 'keep' && repository
+        ? [{ pullRequest, repository, latest, says }]
         : [];
     });
 
@@ -84,12 +89,13 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
       return [];
     }
 
-    return shares.map(({ pullRequest, repository, latest }) => ({
+    return shares.map(({ pullRequest, repository, latest, says }) => ({
       workspaceId: task.workspaceId,
       repository,
       pullRequest,
       marker: this.bodies.changeStackMarker,
       body: this.bodyOf(
+        says,
         latest,
         this.links.changeStackOf({
           slug,
@@ -101,13 +107,16 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
     }));
   }
 
-  private bodyOf(stack: ChangeStackSummary, link: string): string {
-    switch (commentAfter(stack)) {
+  private bodyOf(
+    says: StackCommentKind,
+    stack: ChangeStackSummary,
+    link: string,
+  ): string {
+    switch (says) {
       case 'failed':
         return this.bodies.changeStackFailed(link);
       case 'too-large':
         return this.bodies.changeStackTooLarge(link);
-      case 'keep':
       case 'layers':
         return this.bodies.changeStack(stack, link);
     }

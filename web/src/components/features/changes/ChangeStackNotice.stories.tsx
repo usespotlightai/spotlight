@@ -70,7 +70,7 @@ export const NoDraftInTime: Story = {
 const FAILED: ChangeStack = {
   ...GENERATING,
   state: 'failed',
-  failure: 'The change stack couldn’t be generated.',
+  failure: 'Spotlight didn’t get a usable draft.',
   canGenerateAgain: true,
 };
 
@@ -82,6 +82,9 @@ export const CanGenerateAgain: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Generate again' }),
     ).toBeEnabled();
+    await expect(
+      canvas.getByText('A new attempt uses at most one session.'),
+    ).toBeVisible();
     await expect(
       canvas.getByRole('link', { name: 'Back to the task' }),
     ).toBeVisible();
@@ -102,5 +105,6 @@ export const TooLarge: Story = {
     await expect(
       canvas.queryByRole('button', { name: 'Generate again' }),
     ).toBeNull();
+    await expect(canvas.queryByText(/at most one session/)).toBeNull();
   },
 };

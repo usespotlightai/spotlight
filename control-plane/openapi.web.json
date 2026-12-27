@@ -6834,6 +6834,7 @@
     },
     "/teams/{teamId}/change-stacks/{stackId}/generate-again": {
       "post": {
+        "description": "Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.",
         "operationId": "generateChangeStackAgain",
         "parameters": [
           {
@@ -6868,7 +6869,7 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "The caller is not a member of the team, nor a workspace admin"
+            "description": "Only team members and workspace admins can generate a change stack again"
           },
           "404": {
             "description": "No such change stack for this caller"
@@ -6877,7 +6878,7 @@
             "description": "The stack is already generating or ready, or its change is too large"
           }
         },
-        "summary": "Generate a failed change stack again. It takes the layers of a ready stack of the same change if there is one, and else costs one session, which is not repeated when it fails",
+        "summary": "Generate a failed change stack again",
         "tags": [
           "change-stacks"
         ]
@@ -21161,7 +21162,7 @@
           },
           "canGenerateAgain": {
             "type": "boolean",
-            "description": "Whether the caller can generate it again, after it failed. That costs one session at most"
+            "description": "Whether the caller can generate this failed change stack again. Doing so uses at most one new session"
           }
         },
         "required": [

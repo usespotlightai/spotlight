@@ -3126,7 +3126,9 @@ export const listTaskChangeStacks = <ThrowOnError extends boolean = false>(optio
 export const readChangeStack = <ThrowOnError extends boolean = false>(options: Options<ReadChangeStackData, ThrowOnError>): RequestResult<ReadChangeStackResponses, ReadChangeStackErrors, ThrowOnError> => (options.client ?? client).get<ReadChangeStackResponses, ReadChangeStackErrors, ThrowOnError>({ url: '/teams/{teamId}/change-stacks/{stackId}', ...options });
 
 /**
- * Generate a failed change stack again. It takes the layers of a ready stack of the same change if there is one, and else costs one session, which is not repeated when it fails
+ * Generate a failed change stack again
+ *
+ * Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.
  */
 export const generateChangeStackAgain = <ThrowOnError extends boolean = false>(options: Options<GenerateChangeStackAgainData, ThrowOnError>): RequestResult<GenerateChangeStackAgainResponses, GenerateChangeStackAgainErrors, ThrowOnError> => (options.client ?? client).post<GenerateChangeStackAgainResponses, GenerateChangeStackAgainErrors, ThrowOnError>({ url: '/teams/{teamId}/change-stacks/{stackId}/generate-again', ...options });
 

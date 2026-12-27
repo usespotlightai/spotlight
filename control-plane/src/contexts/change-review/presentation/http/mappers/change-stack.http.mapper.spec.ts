@@ -320,7 +320,7 @@ describe('ChangeStackHttpMapper for the public', () => {
 
   it.each([
     ['too-large', 'The change is too large for one change stack.'],
-    ['insufficient-credits', 'Spotlight couldn’t generate the change stack.'],
+    ['insufficient-credits', 'Spotlight didn’t get a usable draft.'],
   ] as const)(
     'says why a stack failed (%s), but nothing about the workspace’s model provider',
     (failure, text) => {

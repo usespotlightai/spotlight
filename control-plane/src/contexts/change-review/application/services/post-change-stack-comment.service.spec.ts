@@ -285,7 +285,7 @@ describe('PostChangeStackComment', () => {
       await poster.ofTask(TaskId.of('task-1'));
 
       expect(upserted.map((each) => each.body)).toEqual([
-        '### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can generate it again: **[open the change stack in Spotlight](https://app.example/tasks/task-1/changes?repository=widgets)**',
+        '### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can try again: **[open the change stack in Spotlight](https://app.example/tasks/task-1/changes?repository=widgets)**',
       ]);
     },
   );

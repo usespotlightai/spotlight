@@ -40,11 +40,13 @@ export const canBeGeneratedAgain = (stack: {
 }): boolean =>
   stack.state === 'failed' && stack.failure !== 'too-large' && !stack.trial;
 
+export type StackCommentKind = 'layers' | 'failed' | 'too-large';
+
 /** What the comment on its pull request says of the newest stack. An older stack may have written the one that is kept. */
 export const commentAfter = (stack: {
   readonly state: ChangeStackState;
   readonly failure: StackFailure | null;
-}): 'keep' | 'layers' | 'failed' | 'too-large' => {
+}): StackCommentKind | 'keep' => {
   switch (stack.state) {
     case 'generating':
       return 'keep';

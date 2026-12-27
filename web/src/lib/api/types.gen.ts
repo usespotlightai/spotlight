@@ -12814,7 +12814,7 @@ export type ChangeStackResponseDto = {
    */
   awaitingDraftSince: string | null;
   /**
-   * Whether the caller can generate it again, after it failed. That costs one session at most
+   * Whether the caller can generate this failed change stack again. Doing so uses at most one new session
    */
   canGenerateAgain: boolean;
 };
@@ -27743,7 +27743,7 @@ export type GenerateChangeStackAgainErrors = {
    */
   401: unknown;
   /**
-   * The caller is not a member of the team, nor a workspace admin
+   * Only team members and workspace admins can generate a change stack again
    */
   403: unknown;
   /**

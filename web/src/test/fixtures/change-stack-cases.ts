@@ -193,7 +193,7 @@ export const CHECKOUT_FAILED = undrafted('stack_checkout_newer', {
 
 export const CHECKOUT_NOT_GENERATED = undrafted('stack_checkout_newer', {
   state: 'failed',
-  failure: 'Spotlight couldn’t generate the change stack.',
+  failure: 'Spotlight didn’t get a usable draft.',
   canGenerateAgain: true,
 });
 

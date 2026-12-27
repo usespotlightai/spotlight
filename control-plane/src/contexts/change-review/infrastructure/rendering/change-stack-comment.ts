@@ -44,7 +44,7 @@ export const ChangeStackComment = {
   },
 
   failed(link: string): string {
-    return `### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can generate it again: **[open the change stack in Spotlight](${link})**`;
+    return `### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can try again: **[open the change stack in Spotlight](${link})**`;
   },
 
   tooLarge(link: string): string {
