@@ -9,6 +9,7 @@ import {
 import {
   ASSIST_SESSIONS,
   type AssistSessionsPort,
+  type AssistWithdrawalsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import {
   HELD_RUN_STACKS,
@@ -302,6 +303,7 @@ import { JudgeOwnWork } from '@replays/application/services/judge-own-work.servi
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import { JudgingPrices } from '@replays/application/services/judging-prices.service';
+import { JudgingsNeeded } from '@replays/application/services/judgings-needed.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
@@ -971,7 +973,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: CHANGE_JUDGE_SESSIONS,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistWithdrawalsPort) =>
       new AssistChangeJudge(sessions),
   },
   {
@@ -1171,11 +1173,20 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) => new RequestSideBySideJudging(judgings, transaction, clock),
   },
   {
+    provide: JudgingsNeeded,
+    inject: [DrizzleReplayRepository, DrizzleSearchRepository],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      searches: DrizzleSearchRepository,
+    ) => new JudgingsNeeded(replays, searches),
+  },
+  {
     provide: WorkChangeJudgings,
     inject: [
       DrizzleChangeJudgingRepository,
       CHANGE_JUDGE,
       JudgedCeilings,
+      JudgingsNeeded,
       JUDGES,
       DrizzleJudgeRefusals,
       CLOCK,
@@ -1188,6 +1199,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judgings: DrizzleChangeJudgingRepository,
       judge: ChangeJudgePort,
       ceilings: JudgedCeilings,
+      needs: JudgingsNeeded,
       judges: JudgesPort,
       refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
@@ -1200,6 +1212,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         judgings,
         judge,
         ceilings,
+        needs,
         judges,
         refusals,
         clock,

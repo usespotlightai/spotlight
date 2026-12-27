@@ -321,6 +321,13 @@ export class ChangeJudging
     return this.roundOf(job.attempts);
   }
 
+  // The rounds the judge may have been asked in, the one the leased job runs last.
+  get roundsSoFar(): readonly ChangeJudgingRound[] {
+    return Array.from({ length: this.round.attempt }, (_, at) =>
+      this.roundOf(at + 1),
+    );
+  }
+
   /**
    * Makes the job due now when a session it waits on has settled. A waiting job handed its try back, so it waits
    * on the round of its next try; a job already due, or a session of any other round, is left as it is.
@@ -362,8 +369,8 @@ export class ChangeJudging
     return this.roundOf(job.isWaiting(now) ? job.attempts + 1 : job.attempts);
   }
 
-  // Its replay or that replay's search reached its ceiling before a session was asked for, so none is (R11-P1-78).
-  stoppedAtCeiling(now: Date): ChangeJudging {
+  // Stopped before a judge session began: its replay or that replay's search reached its ceiling (R11-P1-78), or nobody needs it since the search was stopped.
+  stoppedBeforeJudging(now: Date): ChangeJudging {
     return this.ended(JudgingFailure.of('stopped-before-judging', now));
   }
 
