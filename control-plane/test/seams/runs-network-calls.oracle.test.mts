@@ -382,11 +382,12 @@ const aCall = async () => {
     },
   };
   const calls = new InMemoryCalls();
+  const entries = entriesApart(clock.now);
   const queue = new NetworkCalls(
     calls,
     { generate: () => 'call_1' },
     clock,
-    entriesApart(clock.now).apart,
+    entries.apart,
   );
   const authenticator = {
     authenticate: async ({ bearer }: HostCredentials) => {
@@ -582,6 +583,7 @@ const aCall = async () => {
 
   return {
     calls,
+    failures: entries.logged,
     doing,
     // What is stored in the end: of a call that is over, nothing of what was sent.
     kept: (): string => {
@@ -659,7 +661,7 @@ oracleProperty({
     };
   },
   driver: noting(async ({ steps, last, meanwhile }: History, observe) => {
-    const { calls, doing, kept, heard } = await aCall();
+    const { calls, failures, doing, kept, heard } = await aCall();
 
     for (const step of steps) {
       await doing(step);
@@ -677,6 +679,10 @@ oracleProperty({
     const says = await doing(last);
 
     calls.beforeSaving = null;
+
+    if (meanwhile === null && failures.length > 0) {
+      throw new Error('Spotlight fails to clear up');
+    }
     observe('outcome', { says, other, kept: kept(), heard: await heard() });
   }),
   check: (_history, observations, expected): Verdict =>
