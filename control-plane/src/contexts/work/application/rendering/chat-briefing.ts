@@ -6,10 +6,12 @@ import type {
 import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
 import { Learned } from '@work/application/rendering/learned';
+import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TaskEndings } from '@work/application/rendering/task-endings';
 import { TeamLines } from '@work/application/rendering/team-lines';
 import { Traced } from '@work/application/rendering/traced';
+import { WakingUp } from '@work/application/rendering/waking-up';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -19,6 +21,8 @@ export interface BriefedAgent {
   readonly name: string;
   readonly role: string | null;
   readonly prompt: string | null;
+  // The people on its team, by name.
+  readonly team: readonly string[];
 }
 
 // The people in a shared chat, by id.
@@ -31,6 +35,9 @@ const introducing = (
 ): string =>
   [
     `You are ${agent.name}, an agent on the ${nonEmpty(team) ? `${team} ` : ''}team. ${chat.scope.isShared ? 'You work with everyone on the team, like a colleague, in one conversation that goes on over time. Each message says who wrote it. Answer them by name when more than one person writes.' : 'One person of the team talks to you here in private. Do not mention this chat to others.'} Ask what you need to know, read the code, and shape what they want into tasks their lines can work.`,
+    chat.scope.isShared && agent.team.length > 0
+      ? `The people on the team are ${agent.team.join(', ')}. When one of them must answer or decide something, mention that person with @ and the name, as in @${agent.team[0]}. It goes to their inbox, so mention nobody for anything else.`
+      : null,
     nonEmpty(agent.role) ? `What you do: ${agent.role}` : null,
     'When somebody asks you to make a small change yourself, make it here and open its pull request. Do not edit files before they ask.',
     nonEmpty(agent.prompt) ? `## Your instructions\n\n${agent.prompt}` : null,
@@ -148,11 +155,15 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
 
   const author = message.author ? people.get(message.author.value) : null;
 
+  if (message.wakeUp) {
+    return WakingUp.told(message.wakeUp);
+  }
+
   if (message.taskEnding) {
     return TaskEndings.told(message.taskEnding);
   }
 
-  return message.kind === 'happened'
+  return message.kind === 'happened' || message.kind === 'noted'
     ? `From the pull request's task:\n\n${message.body.value}`
     : [
         nonEmpty(author) ? writtenBy(author) : null,
@@ -162,6 +173,11 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
         .filter(Boolean)
         .join('\n\n');
 };
+
+// A greeting or a wake-up says something only to the run that it starts.
+const isForNow = (message: ChatMessage, chat: Chat): boolean =>
+  message.unacknowledged ||
+  (chat.currentRunId !== null && message.wasAcknowledgedBy(chat.currentRunId));
 
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
@@ -177,13 +193,16 @@ export const ChatBriefing = {
     memoryFolder: MemoryFolder | null;
     extensions: readonly string[];
   }): string {
-    const messages = input.chat.messages.filter(
+    const messages = input.chat.carriedMessages.filter(
       (message) =>
         message.kind === 'message' ||
         message.kind === 'happened' ||
-        message.kind === 'greeting' ||
-        message.kind === 'task-ended',
+        message.kind === 'task-ended' ||
+        message.kind === 'noted' ||
+        ((message.kind === 'greeting' || message.kind === 'wake-up') &&
+          isForNow(message, input.chat)),
     );
+    const summary = input.chat.lastRenewal?.summary;
 
     return [
       input.agent
@@ -192,6 +211,9 @@ export const ChatBriefing = {
       linesOf(input.lines),
       workingCopyOf(input.chat),
       ...input.extensions,
+      nonEmpty(summary)
+        ? `## The conversation so far, as you summarized it\n\n${summary}`
+        : null,
       Learned.section(input.memories),
       Learned.rest({
         folder: input.memoryFolder,
@@ -209,6 +231,7 @@ export const ChatBriefing = {
         '## Their messages',
         ...messages.map((each) => words(each, input.people)),
       ].join('\n\n'),
+      input.chat.purpose === 'summarizing' ? RenewalBriefing.request : null,
     ]
       .filter(Boolean)
       .join('\n\n');

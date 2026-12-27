@@ -2,6 +2,7 @@ import { AgentAdopted } from '@agents/domain/events/agent-adopted.event';
 import { AgentChanged } from '@agents/domain/events/agent-changed.event';
 import { AgentCreated } from '@agents/domain/events/agent-created.event';
 import { AgentDeleted } from '@agents/domain/events/agent-deleted.event';
+import { AgentResumed } from '@agents/domain/events/agent-resumed.event';
 import { AgentVersionConflictError } from '@agents/domain/exceptions/agent-version-conflict.error';
 import { InvalidAgentError } from '@agents/domain/exceptions/invalid-agent.error';
 import {
@@ -23,6 +24,7 @@ import { repeatedIn } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-field.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
@@ -68,14 +70,10 @@ interface State extends Props {
   readonly deleted: boolean;
 }
 
-/** An agent as Terraform declares it. Without a look, it keeps the one it has, or gets one that no teammate has. */
-export interface AgentDefinition extends Omit<
-  AgentSettings,
-  'look' | 'harness'
-> {
+/** An agent as Terraform declares it. Without a look or a harness, it keeps the one it has. A new one gets a look that no teammate has, and the harness that the app would give it. */
+export interface AgentDefinition extends Omit<AgentSettings, 'look'> {
   readonly key: AgentKey;
   readonly look: AgentLook | null;
-  readonly harness: HarnessId;
 }
 
 /** What a person changes of an agent in the app. What is left out stays as it is. */
@@ -145,7 +143,8 @@ export class Agent extends EventRecorder {
       teamId: TeamId;
       name: AgentName;
       role: AgentRole;
-      look: AgentLook;
+      // Null for one that no teammate has.
+      look: AgentLook | null;
       // Those its team can use now.
       harnesses: readonly HarnessId[];
       roster: AgentRoster;
@@ -161,7 +160,7 @@ export class Agent extends EventRecorder {
       key: input.roster.freeKey(input.name),
       name: input.name,
       role: input.role,
-      look: input.look,
+      look: input.look ?? input.roster.freeLook(),
       prompt: AgentPrompt.none,
       harness: input.roster.harnessFrom(input.harnesses),
       model: null,
@@ -182,6 +181,8 @@ export class Agent extends EventRecorder {
       workspaceId: WorkspaceId;
       teamId: TeamId;
       definition: AgentDefinition;
+      // Those its team can use now.
+      harnesses: readonly HarnessId[];
       roster: AgentRoster;
     },
   ): Agent {
@@ -191,6 +192,8 @@ export class Agent extends EventRecorder {
       workspaceId: input.workspaceId,
       teamId: input.teamId,
       look: input.definition.look ?? input.roster.freeLook(),
+      harness:
+        input.definition.harness ?? input.roster.harnessFrom(input.harnesses),
       managedBy: 'terraform',
     });
   }
@@ -300,12 +303,22 @@ export class Agent extends EventRecorder {
   resume(standing: TeamStanding, made: Made): Agent {
     this.rightsOf(standing).assertPauses();
 
-    return this.paused ? this.changed({ paused: false }, made) : this;
+    if (!this.paused) {
+      return this;
+    }
+
+    const resumed = this.changed({ paused: false }, made);
+
+    resumed.record(
+      new AgentResumed(this.id, this.workspaceId, this.teamId, made.at),
+    );
+
+    return resumed;
   }
 
   /** Takes the first harness its team can use, unless it has one. */
   settleHarness(usable: readonly HarnessId[], made: Made): Agent {
-    const [harness] = usable;
+    const harness = firstOf(usable);
 
     return this.harness || !harness ? this : this.changed({ harness }, made);
   }
@@ -423,7 +436,7 @@ export class Agent extends EventRecorder {
   }
 
   private declared(definition: AgentDefinition): AgentSettings {
-    const { key, look, ...settings } = definition;
+    const { key, look, harness, ...settings } = definition;
 
     if (!key.equals(this.key)) {
       const because = `cannot change from ${this.key.value} to ${key.value}. Please replace the agent instead`;
@@ -435,7 +448,11 @@ export class Agent extends EventRecorder {
       );
     }
 
-    return { ...settings, look: look ?? this.look };
+    return {
+      ...settings,
+      look: look ?? this.look,
+      harness: harness ?? this.harness,
+    };
   }
 
   // A model and its effort belong to one harness.

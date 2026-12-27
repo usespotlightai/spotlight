@@ -37,7 +37,10 @@ export class ChatRunWork implements RunWork {
   }
 
   get artifactSource(): ArtifactSource {
-    return { chatId: this.chat.id, wokenFromOutside: false };
+    return {
+      chatId: this.chat.id,
+      wokenFromOutside: this.chat.currentWakeUp?.fromOutside ?? false,
+    };
   }
 
   async acknowledgeUpTo(position: number, at: Date): Promise<void> {

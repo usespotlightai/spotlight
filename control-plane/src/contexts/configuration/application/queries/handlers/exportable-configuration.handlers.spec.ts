@@ -1,3 +1,5 @@
+import type { AgentRecordsPort } from '@agents/application/ports/agent-records.port';
+import { JUNO } from '@configuration/application/juno.fake-spec';
 import type {
   ExportableMemorySet,
   ExportableMemorySetsPort,
@@ -45,6 +47,7 @@ import type {
 import type { RunnerConfigurationPort } from '@runners/application/ports/runner-configuration.port';
 import type { SecretConfigurationPort } from '@secrets/application/ports/secret-configuration.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -395,6 +398,12 @@ const handlers = (over: { permitted?: boolean } = {}) => {
     ),
     save: vi.fn(async () => {}),
   } satisfies TeamJudgeRepository;
+  const agents = {
+    withId: vi.fn(async (id: AgentId) => (id.value === JUNO.id ? JUNO : null)),
+    ofTeam: vi.fn(async (teamId: TeamId) =>
+      teamId.equals(CORE.id) ? [JUNO] : [],
+    ),
+  } satisfies AgentRecordsPort;
   const configurations = new ExportableConfigurations(
     teams,
     lines,
@@ -409,6 +418,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
     runners,
     oidcTrusts,
     PIN,
+    agents,
     'https://app.dev.example',
   );
 
@@ -434,6 +444,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
       oidcTrusts,
       configurations,
       judges,
+      agents,
     ),
   };
 };
@@ -479,6 +490,7 @@ describe('WorkspaceConfigurationHandler', () => {
         'harness-profile core/careful',
         'harness-profile core/quick',
         'team-judge core',
+        'agent core/juno',
         'team ops',
         'skill ops/grafana',
         'integration ops/linear',
@@ -521,6 +533,7 @@ describe('ResourceConfigurationHandler', () => {
     ['hook', 'hook_audit', 'core/audit'],
     ['harness-profile', 'profile_careful', 'core/careful'],
     ['team-judge', 'judge_core', 'core'],
+    ['agent', JUNO.id, 'core/juno'],
     ['secret', 'secret_1', 'LINEAR_API_KEY'],
     ['oidc-trust', 'oidc_trust_1', 'github-main'],
     ['runner-trust', 'trust_1', 'cluster'],

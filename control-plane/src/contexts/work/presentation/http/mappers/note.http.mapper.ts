@@ -5,6 +5,7 @@ import {
   InboxAuthorResponseDto,
   InboxConnectionResponseDto,
   InboxFailureResponseDto,
+  NoteAgentResponseDto,
   NoteMoveResponseDto,
   NoteResumptionResponseDto,
   NoteResponseDto,
@@ -36,6 +37,7 @@ export const NoteHttpMapper = {
       note.coAuthors.map(
         (each) => new InboxAuthorResponseDto(each.id, each.name, each.image),
       ),
+      note.agent && new NoteAgentResponseDto(note.agent.id, note.agent.name),
       note.source,
       note.deferredTo,
       note.approval ? new InboxApprovalResponseDto(note.approval) : null,

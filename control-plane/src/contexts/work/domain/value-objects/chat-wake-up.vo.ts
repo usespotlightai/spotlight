@@ -1,0 +1,74 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+
+export type WakeUpTrust = 'internal' | 'external';
+
+export interface WakeUpCause {
+  // Names the occurrence. Absent on messages stored before it was kept.
+  readonly key?: string;
+  readonly kind: string;
+  readonly subject: string;
+  readonly instruction: string | null;
+  // It was due while the agent could not start work.
+  readonly late: boolean;
+  // What happened outside. Its text can come from anybody.
+  readonly happened: {
+    readonly event: string;
+    readonly facts: Readonly<Record<string, string>>;
+  } | null;
+}
+
+// Why an agent woke up by itself, as its chat keeps it.
+export class ChatWakeUp {
+  private constructor(
+    // The id the agents context knows it by.
+    readonly reference: string,
+    readonly trust: WakeUpTrust,
+    readonly causes: readonly WakeUpCause[],
+    // What it checked, when it had nothing to report. Empty when it did not say. Null when it spoke, or still works.
+    readonly quiet: string | null,
+  ) {}
+
+  static of(input: {
+    reference: string;
+    trust: WakeUpTrust;
+    causes: readonly WakeUpCause[];
+    quiet?: string | null;
+  }): ChatWakeUp {
+    if (!nonEmpty(input.reference) || input.causes.length === 0) {
+      throw new InconsistentStateError('chat wake-up', 'has no cause');
+    }
+
+    return new ChatWakeUp(
+      input.reference,
+      input.trust,
+      input.causes,
+      input.quiet ?? null,
+    );
+  }
+
+  get subject(): string {
+    return this.causes.map((each) => each.subject).join(', ');
+  }
+
+  get isQuiet(): boolean {
+    return this.quiet !== null;
+  }
+
+  get fromOutside(): boolean {
+    return this.trust === 'external';
+  }
+
+  staysQuiet(checked: string): ChatWakeUp {
+    return new ChatWakeUp(
+      this.reference,
+      this.trust,
+      this.causes,
+      checked.trim(),
+    );
+  }
+
+  equals(other: ChatWakeUp): boolean {
+    return this.reference === other.reference;
+  }
+}

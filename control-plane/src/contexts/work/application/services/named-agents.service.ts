@@ -3,6 +3,7 @@ import type {
   TeamAgent,
 } from '@agents/application/ports/agents.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import { distinct } from '@shared-kernel/domain/distinct';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
@@ -20,6 +21,7 @@ export class NamedAgents {
     private readonly agents: AgentsPort,
     private readonly lines: LineMapsPort,
     private readonly people: PersonReaderPort,
+    private readonly teams: TeamDirectoryPort,
   ) {}
 
   // What its next run works with. Null while its agent has no harness.
@@ -48,8 +50,22 @@ export class NamedAgents {
     const agent = await this.agentIn(chat);
 
     return agent
-      ? { name: agent.name, role: agent.role, prompt: agent.prompt }
+      ? {
+          name: agent.name,
+          role: agent.role,
+          prompt: agent.prompt,
+          team: await this.membersOf(chat),
+        }
       : null;
+  }
+
+  async isPaused(chat: Chat): Promise<boolean> {
+    return (await this.agentIn(chat))?.paused ?? false;
+  }
+
+  // A paused agent, and one at its ceiling, only answers people.
+  async worksByItself(chat: Chat): Promise<boolean> {
+    return (await this.agentIn(chat))?.standing === 'active';
   }
 
   // Only a shared chat has to say who wrote each message.
@@ -66,6 +82,13 @@ export class NamedAgents {
     );
 
     return new Map([...found].map(([id, person]) => [id, person.name]));
+  }
+
+  private async membersOf(chat: Chat): Promise<readonly string[]> {
+    const team = await this.teams.find(chat.teamId);
+    const people = await this.people.findMany(team?.members ?? []);
+
+    return [...people.values()].map((each) => each.name).sort();
   }
 
   private async agentIn(chat: Chat): Promise<TeamAgent | null> {

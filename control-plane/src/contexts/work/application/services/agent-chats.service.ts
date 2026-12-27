@@ -1,14 +1,22 @@
+import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { AgentActiveAgainIntegrationEvent } from '@shared-kernel/application/integration-events/agent-active-again.integration-event';
+import type { RoutineCancelledIntegrationEvent } from '@shared-kernel/application/integration-events/routine-cancelled.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
+import type { DispatchChat } from '@work/application/services/dispatch-chat.service';
+import type { NamedAgents } from '@work/application/services/named-agents.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
-import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 
 export interface OwnedAgent {
@@ -22,11 +30,17 @@ export interface OwnedAgent {
 export class AgentChats {
   constructor(
     private readonly chats: ChatRepository,
-    private readonly dispatch: ChatDispatching,
+    private readonly dispatch: Pick<
+      DispatchChat,
+      'takenUp' | 'renewedUnlessQuiet'
+    >,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly agents: Pick<NamedAgents, 'isPaused'>,
+    private readonly people: PersonReaderPort,
+    private readonly wakeUps: WakeUpsPort,
   ) {}
 
   // Opens its main chat, and starts what waits there. Safe to repeat.
@@ -44,16 +58,85 @@ export class AgentChats {
           newId: () => this.ids.generate(),
         });
 
-        await this.chats.add(await this.dispatch.takenUp(opened));
+        await this.chats.add(await this.next(opened));
         return;
       }
 
-      const taken = main.wantsFollowUp
-        ? await this.dispatch.takenUp(main)
-        : main;
+      const taken = await this.next(main);
 
       if (taken !== main) {
         await this.chats.save(taken);
+      }
+    });
+  }
+
+  // A paused agent says hello once it starts again. Another harness goes on from a summary, so that nobody waits for it.
+  private async next(main: Chat): Promise<Chat> {
+    if (await this.agents.isPaused(main)) {
+      return main;
+    }
+
+    return main.wantsFollowUp
+      ? this.dispatch.takenUp(main)
+      : this.dispatch.renewedUnlessQuiet(main);
+  }
+
+  // Resumed, or below its ceiling again. It reads what came in meanwhile.
+  async activeAgain(event: AgentActiveAgainIntegrationEvent): Promise<void> {
+    const agentId = AgentId.of(event.agentId);
+    const main = await this.chats.mainOf(agentId);
+
+    if (!main) {
+      return;
+    }
+
+    if (main.wantsFollowUp) {
+      await this.transaction.inTransaction(async () => {
+        const waiting = await this.chats.mainOf(agentId);
+
+        if (waiting?.wantsFollowUp) {
+          await this.chats.save(await this.next(waiting));
+        }
+      });
+    } else if (main.holdsNews) {
+      await this.wakeUps.request({
+        agentId,
+        place: { kind: 'main' },
+        cause: {
+          kind: 'resumed',
+          key: `resumed:${event.at}`,
+          subject: 'What came in while you could not start work',
+          instruction: null,
+        },
+      });
+    }
+  }
+
+  // A person cancelled what the agent planned, so that it does not plan it again.
+  async planCancelled(event: RoutineCancelledIntegrationEvent): Promise<void> {
+    const { by, place } = event;
+
+    if (by.kind !== 'person' || !nonEmpty(by.id)) {
+      return;
+    }
+
+    const person = await this.people.find(UserId.of(by.id));
+
+    await this.transaction.inTransaction(async () => {
+      const chat =
+        place.kind === 'private' && nonEmpty(place.reference)
+          ? await this.chats.find(ChatId.of(place.reference))
+          : await this.chats.mainOf(AgentId.of(event.agentId));
+
+      if (chat) {
+        await this.chats.save(
+          chat.noted(
+            ChatMessageBody.cut(
+              `${person?.name ?? 'Somebody'} cancelled ${event.title}.`,
+            ),
+            this.clock.now(),
+          ),
+        );
       }
     });
   }

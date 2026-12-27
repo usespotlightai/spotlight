@@ -1,7 +1,16 @@
 import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { CHAT_MESSAGE_KINDS } from '@work/domain/entities/chat-message.entity';
 import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
+import {
+  RENEWAL_REASONS,
+  type RenewalReason,
+} from '@work/domain/value-objects/chat-renewal.vo';
+import { CHAT_RUN_PURPOSES } from '@work/domain/value-objects/chat-run-purpose';
 import { CHAT_SCOPES } from '@work/domain/value-objects/chat-scope.vo';
+import type {
+  WakeUpCause,
+  WakeUpTrust,
+} from '@work/domain/value-objects/chat-wake-up.vo';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 import { sql } from 'drizzle-orm';
 import {
@@ -62,6 +71,25 @@ export interface TaskEndingRow {
   readonly by: string | null;
 }
 
+export interface WakeUpRow {
+  readonly reference: string;
+  readonly trust: WakeUpTrust;
+  readonly causes: readonly WakeUpCause[];
+  readonly quiet: string | null;
+}
+
+export interface RenewalRow {
+  readonly reason: RenewalReason;
+  readonly summary: string;
+  readonly harness: string;
+  readonly kept: readonly number[];
+  readonly notebookRevision: number | null;
+}
+
+export const chatRunPurpose = pgEnum('chat_run_purpose', CHAT_RUN_PURPOSES);
+
+export const chatRenewalReason = pgEnum('chat_renewal_reason', RENEWAL_REASONS);
+
 export const chatMessageKind = pgEnum('chat_message_kind', CHAT_MESSAGE_KINDS);
 
 export const chatScope = pgEnum('chat_scope', CHAT_SCOPES);
@@ -82,7 +110,12 @@ export const chat = pgTable(
     repositories: jsonb('repositories').$type<string[]>().notNull().default([]),
     targetStation: jsonb('target_station').$type<TargetStationRow>(),
     currentRunId: text('current_run_id'),
+    currentRunPurpose: chatRunPurpose('current_run_purpose'),
+    renewingFor: chatRenewalReason('renewing_for'),
     sessionId: text('session_id'),
+    sessionTokens: integer('session_tokens'),
+    sessionWindow: integer('session_window'),
+    lastRunEndedAt: timestamptz('last_run_ended_at'),
     runnerId: text('runner_id'),
     workingCopyReleasedAt: timestamptz('working_copy_released_at'),
     resolvedAt: timestamptz('resolved_at'),
@@ -108,6 +141,11 @@ export const chat = pgTable(
       .on(table.agentId)
       .where(sql`${table.scope} = 'main'`),
     index('chat_agent_idx').on(table.agentId),
+    index('chat_large_session_idx')
+      .on(table.lastRunEndedAt)
+      .where(
+        sql`${table.agentId} is not null and ${table.sessionId} is not null and ${table.currentRunId} is null`,
+      ),
     check(
       'chat_private_is_somebodys',
       sql`${table.scope} <> 'private' or ${table.startedById} is not null`,
@@ -135,6 +173,9 @@ export const chatMessage = pgTable(
     proposal: jsonb('proposal').$type<ProposalRow>(),
     pullRequest: jsonb('pull_request').$type<ChatPullRequestRow>(),
     taskEnding: jsonb('task_ending').$type<TaskEndingRow>(),
+    wakeUp: jsonb('wake_up').$type<WakeUpRow>(),
+    renewal: jsonb('renewal').$type<RenewalRow>(),
+    timeZone: text('time_zone'),
     acknowledgedAt: timestamptz('acknowledged_at'),
     acknowledgedByRunId: text('acknowledged_by_run_id'),
   },
@@ -149,6 +190,14 @@ export const chatMessage = pgTable(
     check(
       'chat_message_task_ended_names_an_ending',
       sql`(${table.kind}::text = 'task-ended') = (${table.taskEnding} is not null)`,
+    ),
+    check(
+      'chat_message_wake_up_names_a_cause',
+      sql`(${table.kind}::text = 'wake-up') = (${table.wakeUp} is not null)`,
+    ),
+    check(
+      'chat_message_renewed_has_a_summary',
+      sql`(${table.kind}::text = 'renewed') = (${table.renewal} is not null)`,
     ),
   ],
 );
@@ -172,6 +221,20 @@ export const chatAttachment = pgTable(
     check('chat_attachment_size_not_negative', sql`${table.size} >= 0`),
     index('chat_attachment_chat_idx').on(table.chatId, table.messagePosition),
   ],
+);
+
+// The last words of each run in a chat with a named agent, so that the agent can find them again.
+export const chatReply = pgTable(
+  'chat_reply',
+  {
+    runId: text('run_id').primaryKey(),
+    chatId: text('chat_id')
+      .notNull()
+      .references(() => chat.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    at: timestamptz('at').notNull(),
+  },
+  (table) => [index('chat_reply_chat_idx').on(table.chatId, table.at)],
 );
 
 // When each person last read a chat that a team shares. A private chat keeps this itself.

@@ -1,5 +1,6 @@
 import type { DeclareAgentCommand } from '@agents/application/commands/declare-agent.command';
 import type { AgentCompilerPort } from '@agents/application/ports/agent-compiler.port';
+import type { HarnessesPort } from '@agents/application/ports/harnesses.port';
 import { AgentProblems } from '@agents/application/rendering/agent-problems';
 import { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import { AgentAlreadyExistsError } from '@agents/domain/exceptions/agent-already-exists.error';
@@ -35,6 +36,7 @@ export class DeclareAgentHandler implements CommandHandlerPort<
     private readonly access: WorkspaceAccessPort,
     private readonly teams: TeamDirectoryPort,
     private readonly compiler: AgentCompilerPort,
+    private readonly harnesses: HarnessesPort,
     private readonly agents: AgentRepository,
     private readonly locks: StationReferenceLocksPort,
     private readonly creates: IdempotentCreatesPort,
@@ -71,6 +73,7 @@ export class DeclareAgentHandler implements CommandHandlerPort<
       }
 
       const { definition } = compiled;
+      const harnesses = await this.harnesses.usableIn(team.workspaceId);
 
       try {
         return await this.transaction.inTransaction(() =>
@@ -93,6 +96,7 @@ export class DeclareAgentHandler implements CommandHandlerPort<
                 workspaceId: team.workspaceId,
                 teamId: team.id,
                 definition,
+                harnesses,
                 roster: await this.agents.rosterOf(team.id),
                 at: this.clock.now(),
                 by: ChangeActor.of(command.actor, team.workspaceId),

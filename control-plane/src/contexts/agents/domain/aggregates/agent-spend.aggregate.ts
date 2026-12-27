@@ -1,0 +1,261 @@
+import { CeilingLifted } from '@agents/domain/events/ceiling-lifted.event';
+import { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
+import { ChargeSettled } from '@agents/domain/events/charge-settled.event';
+import type { AgentManager } from '@agents/domain/value-objects/agent-manager.vo';
+import type { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import type { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
+import type { RunPrice } from '@agents/domain/value-objects/run-price.vo';
+import type { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import { EventRecorder } from '@shared-kernel/domain/event-recorder';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// What one wake-up may cost, in US dollars, until its price is known.
+const RESERVED = 0.5;
+
+export interface Charge {
+  // A wake-up, or a run that no wake-up started.
+  readonly key: string;
+  readonly dollars: number;
+  readonly state: 'reserved' | 'settled';
+  // A part of it had no known price.
+  readonly estimated: boolean;
+  readonly at: Date;
+}
+
+interface Props {
+  readonly agentId: AgentId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly month: SpendingMonth;
+  readonly charges: readonly Charge[];
+  // It has no room under its ceiling, so the agent starts nothing by itself.
+  readonly stopped: boolean;
+  // The ceilings that the team heard it reached.
+  readonly announced: readonly number[];
+  readonly version: number;
+}
+
+interface Spender {
+  readonly name: AgentName;
+  readonly managedBy: AgentManager;
+  readonly monthlyCeiling: MonthlyCeiling;
+}
+
+const sumOf = (charges: readonly Charge[]): number =>
+  charges.reduce((sum, each) => sum + each.dollars, 0);
+
+/** What an agent spent in a month on work that nobody asked for, and what its wake-ups in flight may still cost. */
+export class AgentSpend extends EventRecorder {
+  private constructor(private readonly props: Props) {
+    super();
+  }
+
+  static start(
+    input: Pick<Props, 'agentId' | 'workspaceId' | 'teamId' | 'month'>,
+  ): AgentSpend {
+    return new AgentSpend({
+      ...input,
+      charges: [],
+      stopped: false,
+      announced: [],
+      version: 0,
+    });
+  }
+
+  static rehydrate(props: Props): AgentSpend {
+    return new AgentSpend(props);
+  }
+
+  /**
+   * Whether one more wake-up fits under the ceiling. Not yet: only once a run in flight turns out cheaper than what is
+   * reserved for it.
+   */
+  roomUnder(ceiling: MonthlyCeiling): 'yes' | 'not-yet' | 'no' {
+    if (this.spent + RESERVED > ceiling.dollars) {
+      return 'no';
+    }
+
+    return sumOf(this.props.charges) + RESERVED > ceiling.dollars
+      ? 'not-yet'
+      : 'yes';
+  }
+
+  /** Reserves what a run may cost. The same one is reserved once. */
+  reserve(key: string, at: Date): AgentSpend {
+    return this.holds(key)
+      ? this
+      : this.with({
+          charges: [
+            ...this.props.charges,
+            { key, dollars: RESERVED, state: 'reserved', estimated: true, at },
+          ],
+        });
+  }
+
+  /** Puts the price in the place of the reservation. A part without a price costs at least what was reserved. */
+  settle(key: string, price: RunPrice, at: Date): AgentSpend {
+    const settled = this.replacing(key, (reserved) => [
+      {
+        ...reserved,
+        dollars: price.complete
+          ? price.dollars
+          : Math.max(price.dollars, reserved.dollars),
+        state: 'settled',
+        estimated: !price.complete,
+      },
+    ]);
+
+    return this.settledAs(settled, at);
+  }
+
+  /** Gives the reservation back, because no run ever began. */
+  release(key: string, at: Date): AgentSpend {
+    return this.settledAs(
+      this.replacing(key, () => []),
+      at,
+    );
+  }
+
+  /** Stops the agent when it has no room left, and lets it go on when it has some again. */
+  weigh(agent: Spender, at: Date): AgentSpend {
+    const ceiling = agent.monthlyCeiling.dollars;
+    const stopped = this.roomUnder(agent.monthlyCeiling) === 'no';
+
+    if (!stopped) {
+      return this.lift(at);
+    }
+
+    if (this.stopped && this.props.announced.includes(ceiling)) {
+      return this;
+    }
+
+    const reached = this.with({
+      stopped,
+      announced: [...new Set([...this.props.announced, ceiling])],
+    });
+
+    if (!this.props.announced.includes(ceiling)) {
+      reached.record(
+        new CeilingReached(
+          this.agentId,
+          this.workspaceId,
+          this.teamId,
+          agent.name.value,
+          agent.managedBy,
+          this.month,
+          ceiling,
+          at,
+        ),
+      );
+    }
+
+    return reached;
+  }
+
+  /** Lets the agent go on: it has room, or the month is over. */
+  lift(at: Date): AgentSpend {
+    if (!this.stopped) {
+      return this;
+    }
+
+    const lifted = this.with({ stopped: false });
+
+    lifted.record(
+      new CeilingLifted(this.agentId, this.workspaceId, this.teamId, at),
+    );
+
+    return lifted;
+  }
+
+  holds(key: string): boolean {
+    return this.props.charges.some((each) => each.key === key);
+  }
+
+  get agentId(): AgentId {
+    return this.props.agentId;
+  }
+
+  get workspaceId(): WorkspaceId {
+    return this.props.workspaceId;
+  }
+
+  get teamId(): TeamId {
+    return this.props.teamId;
+  }
+
+  get month(): SpendingMonth {
+    return this.props.month;
+  }
+
+  get charges(): readonly Charge[] {
+    return this.props.charges;
+  }
+
+  get stopped(): boolean {
+    return this.props.stopped;
+  }
+
+  get announced(): readonly number[] {
+    return this.props.announced;
+  }
+
+  get version(): number {
+    return this.props.version;
+  }
+
+  get isNew(): boolean {
+    return this.props.version === 0;
+  }
+
+  get spent(): number {
+    return sumOf(this.settled);
+  }
+
+  // A run this month had no known price.
+  get estimated(): boolean {
+    return this.settled.some((each) => each.estimated);
+  }
+
+  private get settled(): readonly Charge[] {
+    return this.props.charges.filter((each) => each.state === 'settled');
+  }
+
+  private replacing(
+    key: string,
+    put: (reserved: Charge) => readonly Charge[],
+  ): readonly Charge[] | null {
+    const reserved = this.props.charges.find(
+      (each) => each.key === key && each.state === 'reserved',
+    );
+
+    return reserved
+      ? this.props.charges.flatMap((each) =>
+          each === reserved ? put(reserved) : [each],
+        )
+      : null;
+  }
+
+  private settledAs(charges: readonly Charge[] | null, at: Date): AgentSpend {
+    if (!charges) {
+      return this;
+    }
+
+    const next = this.with({ charges });
+
+    next.record(
+      new ChargeSettled(this.agentId, this.workspaceId, this.teamId, at),
+    );
+
+    return next;
+  }
+
+  private with(change: Partial<Props>): AgentSpend {
+    const next = new AgentSpend({ ...this.props, ...change });
+
+    next.inheritEvents(this);
+
+    return next;
+  }
+}

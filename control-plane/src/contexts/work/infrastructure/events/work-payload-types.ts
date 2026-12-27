@@ -1,4 +1,5 @@
 import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import { AgentWoken } from '@work/domain/events/agent-woken.event';
 import { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
 import { ArtifactPublished } from '@work/domain/events/artifact-published.event';
 import { ArtifactShared } from '@work/domain/events/artifact-shared.event';
@@ -40,6 +41,8 @@ import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
@@ -81,6 +84,7 @@ import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { AppGrants } from '@work/domain/value-objects/app-grants.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
@@ -102,10 +106,12 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatRenewal } from '@work/domain/value-objects/chat-renewal.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { CoAuthors } from '@work/domain/value-objects/co-authors.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
@@ -118,6 +124,7 @@ import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
@@ -174,6 +181,8 @@ import { RunPriority } from '@work/domain/value-objects/run-priority.vo';
 import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { SecretAwaitingValue } from '@work/domain/value-objects/secret-awaiting-value.vo';
 import { SecretSandboxNotAllowed } from '@work/domain/value-objects/secret-sandbox-not-allowed.vo';
+import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { Station } from '@work/domain/value-objects/station.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
@@ -225,6 +234,9 @@ export const WORK_PAYLOAD_TYPES = [
   ChatPullRequest,
   ChatMessageBody,
   ChatScope,
+  ChatRenewal,
+  ChatWakeUp,
+  SessionSize,
   ChatSetup,
   ChatTitle,
   CorrelationKeys,
@@ -278,6 +290,9 @@ export const WORK_PAYLOAD_TYPES = [
   TaskNoteBody,
   TaskRank,
   TaskOrigin,
+  AgentStart,
+  FirstResponder,
+  SpeakingAgent,
   TaskRevision,
   TaskTitle,
   TeamMembers,
@@ -315,6 +330,7 @@ export const WORK_PAYLOAD_TYPES = [
   ChatRunAssigned,
   ChatRunNotStarted,
   ChatHeardFromTask,
+  AgentWoken,
   ChatPullRequestOpened,
   ChatMessageSent,
   ChatMessagesAcknowledged,
@@ -371,6 +387,8 @@ export const WORK_PAYLOAD_TYPES = [
   TurnHeads,
   TaskAnswered,
   TaskAsked,
+  TaskAskedAgent,
+  TaskAskLeftToPeople,
   TaskAssigned,
   TaskConversationReopened,
   InboxRequestOpened,

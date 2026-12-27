@@ -95,6 +95,7 @@ export interface InboxNote {
   readonly at: Date;
   readonly author: InboxAuthor | null;
   readonly coAuthors: readonly InboxAuthor[];
+  readonly agent: { readonly id: string; readonly name: string } | null;
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly readAt: Date | null;

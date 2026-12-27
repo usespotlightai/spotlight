@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 
 const PERSON = 'person';
 
@@ -8,10 +9,15 @@ const INTEGRATION = 'integration:';
 
 const MAINTENANCE = 'spotlight:maintenance';
 
+const AGENT = 'agent:';
+
+const AGENT_ON_ITS_OWN = 'agent-on-its-own:';
+
 export const TASK_ORIGIN_KINDS = [
   'person',
   'integration',
   'maintenance',
+  'agent',
 ] as const;
 
 export type TaskOriginKind = (typeof TASK_ORIGIN_KINDS)[number];
@@ -19,6 +25,11 @@ export type TaskOriginKind = (typeof TASK_ORIGIN_KINDS)[number];
 type Origin =
   | { readonly kind: 'person' }
   | { readonly kind: 'maintenance' }
+  | {
+      readonly kind: 'agent';
+      readonly agent: SpeakingAgent;
+      readonly onItsOwn: boolean;
+    }
   | { readonly kind: 'integration'; readonly integration: IntegrationName };
 
 export class TaskOrigin {
@@ -30,6 +41,10 @@ export class TaskOrigin {
 
   static maintenance(): TaskOrigin {
     return new TaskOrigin({ kind: 'maintenance' });
+  }
+
+  static agent(agent: SpeakingAgent, onItsOwn: boolean): TaskOrigin {
+    return new TaskOrigin({ kind: 'agent', agent, onItsOwn });
   }
 
   static receivedFrom(happening: Happening): TaskOrigin {
@@ -48,10 +63,21 @@ export class TaskOrigin {
       return TaskOrigin.maintenance();
     }
 
+    for (const prefix of [AGENT, AGENT_ON_ITS_OWN]) {
+      if (encoded.startsWith(prefix)) {
+        const [id = '', ...name] = encoded.slice(prefix.length).split(':');
+
+        return TaskOrigin.agent(
+          SpeakingAgent.of({ id, name: name.join(':') }),
+          prefix === AGENT_ON_ITS_OWN,
+        );
+      }
+    }
+
     if (!encoded.startsWith(INTEGRATION)) {
       throw new InconsistentStateError(
         'task origin',
-        `is neither a person, maintenance nor an integration: "${encoded}"`,
+        `is neither a person, maintenance, an agent nor an integration: "${encoded}"`,
       );
     }
 
@@ -63,6 +89,8 @@ export class TaskOrigin {
 
   get encoded(): string {
     switch (this.origin.kind) {
+      case 'agent':
+        return `${this.origin.onItsOwn ? AGENT_ON_ITS_OWN : AGENT}${this.origin.agent.id.value}:${this.origin.agent.name}`;
       case 'integration':
         return `${INTEGRATION}${this.origin.integration.value}`;
       case 'maintenance':
@@ -74,6 +102,15 @@ export class TaskOrigin {
 
   get kind(): TaskOriginKind {
     return this.origin.kind;
+  }
+
+  get agent(): SpeakingAgent | null {
+    return this.origin.kind === 'agent' ? this.origin.agent : null;
+  }
+
+  // Nobody asked for it.
+  get isAgentsOwn(): boolean {
+    return this.origin.kind === 'agent' && this.origin.onItsOwn;
   }
 
   get integration(): IntegrationName | null {

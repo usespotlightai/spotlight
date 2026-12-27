@@ -12,6 +12,7 @@ import {
   TASK_TOPIC,
 } from '@platform/live/live-topics';
 import type { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import type { AgentWoken } from '@work/domain/events/agent-woken.event';
 import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
 import type { ArtifactPublished } from '@work/domain/events/artifact-published.event';
 import type { ArtifactShared } from '@work/domain/events/artifact-shared.event';
@@ -53,6 +54,8 @@ import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import type { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
+import type { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import type { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
@@ -97,6 +100,7 @@ import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.even
 type ChatEvent =
   | ChatDeleted
   | ChatHeardFromTask
+  | AgentWoken
   | ChatMarkedRead
   | ChatReopened
   | ChatResolved
@@ -143,6 +147,8 @@ type TaskEvent =
   | TaskActedOn
   | TaskAnswered
   | TaskAsked
+  | TaskAskedAgent
+  | TaskAskLeftToPeople
   | TaskAssigned
   | TaskConversationReopened
   | TaskFailed
@@ -177,6 +183,7 @@ type InboxEvent = NoticeRaised | NoticeReopened | NoticeResolved;
 const CHAT_KINDS = [
   'chat.deleted',
   'chat.heard-from-task',
+  'chat.agent-woken',
   'chat.marked-read',
   'chat.reopened',
   'chat.resolved',
@@ -219,6 +226,8 @@ const TASK_KINDS = [
   'task.acted-on',
   'task.answered',
   'task.asked',
+  'task.asked-agent',
+  'task.ask-left-to-people',
   'task.assigned',
   'task.conversation-reopened',
   'task.completed',
@@ -314,9 +323,13 @@ export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
     ['proposal.accepted'],
     (event) =>
       event.origin.kind === 'chat'
-        ? changedFor(event.acceptedBy.value, CHAT_TOPIC, {
-            chatId: event.origin.chatId.value,
-          })
+        ? event.acceptedBy
+          ? changedFor(event.acceptedBy.value, CHAT_TOPIC, {
+              chatId: event.origin.chatId.value,
+            })
+          : changedIn(event.workspaceId.value, CHAT_TOPIC, {
+              chatId: event.origin.chatId.value,
+            })
         : changedIn(event.workspaceId.value, TASK_TOPIC, {
             taskId: event.origin.taskId.value,
           }),

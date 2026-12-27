@@ -69,7 +69,7 @@ type NoteRow = {
   readonly position: number;
   readonly kind: string;
   readonly form: string;
-  readonly voice: 'station' | 'person' | 'world';
+  readonly voice: 'station' | 'person' | 'world' | 'agent';
   readonly authorId: string | null;
   readonly body: string;
   readonly notice: string | null;

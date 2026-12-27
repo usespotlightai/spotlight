@@ -3,7 +3,7 @@ import type { ChatInboxFacts } from '@work/domain/services/chat-inbox';
 import { chat } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import { type SQL, sql } from 'drizzle-orm';
 
-const chatWaiting = sql<boolean>`exists (select 1 from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" in ('message', 'happened', 'greeting') and "chat_message"."acknowledged_at" is null)`;
+const chatWaiting = sql<boolean>`exists (select 1 from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" in ('message', 'happened', 'greeting', 'wake-up') and "chat_message"."acknowledged_at" is null)`;
 
 const chatHasCurrentRun = sql<boolean>`${chat.currentRunId} is not null`;
 
@@ -26,7 +26,7 @@ export const sharedChatNoticeAt = (
   person: UserId,
   ofPrivate: SQL<Date | null>,
 ): SQL<Date | null> =>
-  sql<Date | null>`case when ${chat.scope} = 'private' then ${ofPrivate} else greatest(${chat.lastWordsAt}, (select max("chat_message"."at") from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" <> 'greeting' and "chat_message"."author_id" is distinct from ${person.value})) end`.mapWith(
+  sql<Date | null>`case when ${chat.scope} = 'private' then ${ofPrivate} else greatest(${chat.lastWordsAt}, (select max("chat_message"."at") from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" not in ('greeting', 'noted', 'wake-up', 'renewed') and "chat_message"."author_id" is distinct from ${person.value})) end`.mapWith(
     (value: string) => new Date(value),
   );
 

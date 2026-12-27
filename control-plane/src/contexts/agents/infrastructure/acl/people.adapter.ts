@@ -19,14 +19,22 @@ export class People implements PeoplePort {
       principal,
     );
 
-    return (
-      seen && {
-        teamId: seen.teamId,
-        workspaceId: seen.workspaceId,
-        actsOnTeam: (await this.access.accessOnTeam(teamId, principal)).actsOn,
-        isAdmin: seen.isAdmin,
-      }
+    if (!seen) {
+      return null;
+    }
+
+    const { actsOn, joined } = await this.access.accessOnTeam(
+      teamId,
+      principal,
     );
+
+    return {
+      teamId: seen.teamId,
+      workspaceId: seen.workspaceId,
+      actsOnTeam: actsOn,
+      isMember: joined,
+      isAdmin: seen.isAdmin,
+    };
   }
 
   async standingsIn(
@@ -43,6 +51,7 @@ export class People implements PeoplePort {
           teamId: each.teamId,
           workspaceId: access.workspaceId,
           actsOnTeam: each.actsOn,
+          isMember: each.joined,
           isAdmin: access.isAdmin,
         }))
     );

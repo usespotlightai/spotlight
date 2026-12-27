@@ -23,7 +23,7 @@ export interface OfferedChatTool {
 const declaredOf = (extension: ChatToolExtension): DeclaredTool =>
   DeclaredTool.of({
     tool: Tool.of(extension.declaration.tool),
-    readOnly: false,
+    readOnly: extension.declaration.readOnly ?? false,
     description: extension.declaration.description,
     inputs: extension.declaration.inputs.map((each) => ({
       name: each.name,
@@ -43,6 +43,8 @@ const contextOf = (chat: Chat): ChatToolExtensionContext => {
     chatId: chat.id.value,
     teamId: chat.teamId.value,
     requester: chat.requester?.value ?? null,
+    agentId: chat.scope.agent?.value ?? null,
+    runId: chat.currentRunId?.value ?? null,
     target: target && {
       teamId: target.teamId.value,
       lineId: target.lineId.value,
