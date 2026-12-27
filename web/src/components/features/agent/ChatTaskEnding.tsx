@@ -11,7 +11,9 @@ import { taskPath } from '@/lib/task';
 
 const sentenceOf = (ending: TaskEnding): MessageKey => {
   if (ending.state === 'deleted') {
-    return 'agent.chatTaskEnding.deleted';
+    return ending.by
+      ? 'agent.chatTaskEnding.cancelled'
+      : 'agent.chatTaskEnding.deleted';
   }
   if (ending.state === 'failed') {
     return nonEmpty(ending.station)
@@ -35,6 +37,7 @@ export function ChatTaskEnding({ slug, teamId, ending }: ChatTaskEndingProps) {
     <Sentence>
       <Translated
         message={sentenceOf(ending)}
+        values={{ person: ending.by?.name ?? '' }}
         parts={{
           task:
             ending.state === 'deleted' ? (

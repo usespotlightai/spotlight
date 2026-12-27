@@ -50,6 +50,7 @@ const chat: ChatSummary = {
   targetStation: null,
   scope: 'private',
   agentId: null,
+  startedFrom: null,
   unread: false,
 };
 
