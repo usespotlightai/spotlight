@@ -7,6 +7,7 @@ import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   MOST_PATTERN_ENTRIES,
+  replayablePatternTasks,
   takeablePatternTasks,
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
@@ -443,6 +444,48 @@ describe('a refresh for a pattern search', () => {
       expect.arrayContaining(['p1_run', 'p2_run', 'accepted_old_0']),
     );
     expect(set.runs.map((each) => each.value)).not.toContain('sent_0');
+  });
+});
+
+describe('the pattern’s tasks a replay could start from', () => {
+  it('are those with an accepted first run at the station, even while a full set has no room for them', () => {
+    const settled = setOf(REPLAY_SET_SIZE, (at) =>
+      at === 0 ? daysAgo(1) : new Date(NOW.getTime() - 5 * 60_000),
+    );
+    const kept = settled.runs.map((each) => each.value);
+    const newestFirst = [
+      ran('kept_0', 'kept_task_0', daysAgo(30)),
+      ran('p1_run', 'p1', daysAgo(40)),
+      ran('p2_later', 'p2'),
+      ran('p3_unaccepted', 'p3'),
+      { ...ran('p4_gone', 'p4'), unreplayableReason: 'archive-gone' as const },
+    ];
+    const originals = {
+      outcomes: new Map<string, OriginalOutcome>([
+        ...kept.map((each): [string, OriginalOutcome] => [each, 'accepted']),
+        ['kept_0', 'sent-back'],
+        ['p1_run', 'accepted'],
+      ]),
+      references: referencesOf([...kept, 'p1_run', 'p2_later', 'p4_gone']),
+      firstRuns: new Set([...kept, 'p1_run', 'p3_unaccepted', 'p4_gone']),
+    };
+    const input = {
+      set: settled,
+      runs: { recent: newestFirst, held: [] },
+      newestFirst,
+      tasks: tasks('p1', 'p2', 'p3', 'p4', 'p5'),
+      taskCaused: new Set<string>(),
+      originals,
+      at: NOW,
+    };
+
+    expect(
+      withPatternTasks({
+        ...input,
+        changes: refreshOf(settled, input.runs, originals, NOW),
+      }).add,
+    ).toEqual([]);
+    expect(replayablePatternTasks(input)).toEqual(tasks('p1'));
   });
 });
 

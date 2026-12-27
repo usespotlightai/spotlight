@@ -70,6 +70,35 @@ interface PatternRefresh {
   readonly at: Date;
 }
 
+// The runs of the pattern's tasks a refresh may take in, whether or not the set has room, newest first.
+const pickablePatternRuns = (
+  input: Omit<PatternRefresh, 'changes' | 'runs'>,
+  references: Originals['references'],
+): ReturnType<typeof pickableRuns> => {
+  const wanted = new Set(input.tasks.map((each) => each.value));
+
+  return pickableRuns(
+    input.set,
+    input.newestFirst,
+    { references, firstRuns: input.originals.firstRuns },
+    input.at,
+    input.taskCaused,
+  ).filter((each) => wanted.has(each.task));
+};
+
+// Those of the pattern's tasks with a run the set may take in: one that holds none of them lacks only the room.
+export const replayablePatternTasks = (
+  input: Omit<PatternRefresh, 'changes' | 'runs'>,
+): readonly TaskId[] => {
+  const replayable = new Set(
+    pickablePatternRuns(input, input.originals.references).map(
+      (each) => each.task,
+    ),
+  );
+
+  return input.tasks.filter((each) => replayable.has(each.value));
+};
+
 /**
  * A refresh that also brings in a run of each of the pattern's tasks the set
  * lacks, newest first, so its seed replays them. It makes room by leaving out
@@ -91,13 +120,7 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
   ];
   const already = present.filter((each) => wanted.has(each)).length;
   const picks = newestOfEachTask(
-    pickableRuns(
-      set,
-      input.newestFirst,
-      { references: changes.references, firstRuns: originals.firstRuns },
-      input.at,
-      input.taskCaused,
-    ).filter((each) => wanted.has(each.task)),
+    pickablePatternRuns(input, changes.references),
     present,
   )
     .slice(0, Math.max(0, MOST_PATTERN_ENTRIES - already))

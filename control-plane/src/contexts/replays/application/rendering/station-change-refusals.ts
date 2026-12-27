@@ -526,6 +526,8 @@ const REASONS: Readonly<
     'The live config no longer has the unused parts this pattern names, so there is nothing left to remove.',
   'pattern-tasks-unreplayable':
     'None of the pattern’s tasks has a run Spotlight can replay: a finished run at the station whose change the team accepted. A replay cannot tell whether the pattern recurs on its tasks.',
+  'pattern-tasks-without-room':
+    'The station’s replay set has no room for the pattern’s tasks right now.',
   'not-replayable': 'The station has no live config that Spotlight can replay.',
   'search-off': 'Search is off for the station in the Terraform of the line.',
   'no-replay-set':

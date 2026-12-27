@@ -105,6 +105,8 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 const SET_REFUSALS: ReadonlySet<StationChangeRefusal> = new Set([
   'replay-set-in-use',
   'pattern-tasks-unreplayable',
+  // Nothing tells when a full set has room, and a quiet pattern gets few new tasks while it waits.
+  'pattern-tasks-without-room',
   'pattern-unaffordable',
 ]);
 
@@ -1186,9 +1188,20 @@ export class StationChangeTests {
         return null;
       }
 
-      return refresh.kind === 'held'
-        ? this.refused('replay-set-in-use', { holder: refresh.holder })
-        : this.refused('pattern-tasks-unreplayable');
+      if (refresh.kind === 'held') {
+        return this.refused('replay-set-in-use', { holder: refresh.holder });
+      }
+
+      const replayable = await this.refreshing.replayableTasks(
+        ready.set.id,
+        aim.tasks,
+      );
+
+      return this.refused(
+        replayable.length > 0
+          ? 'pattern-tasks-without-room'
+          : 'pattern-tasks-unreplayable',
+      );
     }
 
     const ceiling = ready.budget.splitCeiling(
