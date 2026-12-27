@@ -5,6 +5,7 @@ import type {
   StationChangeTestRequest,
 } from '@replays/application/contracts/station-change-tests.contract';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { DeleteSearches } from '@replays/application/services/delete-searches.service';
@@ -457,6 +458,7 @@ export class AskedStation {
         memory.searchRepository,
         memory.replayRepository,
         suppliers.dispatch,
+        new CancelReplayRuns(suppliers.dispatch),
         clock,
         transaction,
       ),

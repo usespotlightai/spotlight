@@ -76,9 +76,12 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
         .select({
           runId: dispatch.id,
           workspaceId: dispatch.workspaceId,
-          teamId: workStation.teamId,
-          lineId: workStation.lineId,
-          stationId: workStation.stationId,
+          station: {
+            teamId: workStation.teamId,
+            lineId: workStation.lineId,
+          },
+          orderedFor: dispatch.teamId,
+          stationId: dispatch.stationId,
           taskId: dispatch.taskId,
           fingerprint: dispatch.stationFingerprint,
           config: dispatch.stationConfig,
@@ -87,7 +90,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
           orderedAt: dispatch.orderedAt,
         })
         .from(dispatch)
-        .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
+        .leftJoin(workStation, eq(workStation.stationId, dispatch.stationId))
         .where(
           and(
             eq(dispatch.id, runId),
@@ -99,7 +102,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
         .limit(1),
     );
 
-    if (row === undefined || row.taskId === null || row.taskId === '') {
+    if (!row || !nonEmpty(row.taskId) || !nonEmpty(row.stationId)) {
       return null;
     }
 
@@ -126,11 +129,13 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
       return null;
     }
 
-    const { orderedAt, ...ran } = row;
+    const { orderedAt, orderedFor, ...ran } = row;
 
     return {
       ...ran,
+      ordered: { teamId: orderedFor, lineId: run.line?.value ?? null },
       config: storedStationConfigPartsOf(row.config),
+      stationId: row.stationId,
       taskId: row.taskId,
       repositories: row.repositories.map((each) => Repository.of(each)),
       earlier: earlier.flatMap((each) => {

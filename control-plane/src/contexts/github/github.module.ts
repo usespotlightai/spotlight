@@ -1,3 +1,4 @@
+import { BRANCH_ACTIVITY } from '@github/application/ports/branch-activity.port';
 import { BRANCH_PUSHES } from '@github/application/ports/branch-pushes.port';
 import { CHECK_RUNS } from '@github/application/ports/check-runs.port';
 import { GITHUB_APP } from '@github/application/ports/github-app.port';
@@ -35,6 +36,7 @@ import { Module } from '@nestjs/common';
     REPOSITORY_GIT,
     REPOSITORY_CONTENTS,
     PULL_REQUESTS,
+    BRANCH_ACTIVITY,
     BRANCH_PUSHES,
     REPOSITORY_SETTINGS,
     REPOSITORY_VISIBILITY,

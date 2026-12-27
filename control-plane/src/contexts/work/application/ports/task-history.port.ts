@@ -43,8 +43,8 @@ export interface HistoryHandoverNote extends HistoryNote {
 
 export interface AgentRun {
   readonly runId: RunId;
-  readonly teamId: TeamId;
-  readonly lineId: LineId;
+  // Null once the station it worked at is deleted.
+  readonly lineId: LineId | null;
   readonly stationId: StationId;
   readonly orderedAt: Date;
 }

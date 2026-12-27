@@ -51,6 +51,7 @@ import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-jud
 import { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -236,6 +237,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   StationSearchSkipped,
   SearchMonthNearlySpent,
   ReplayCheckId,
+  AskedPush,
   ReplayThreshold,
   ReusedReplays,
   SearchPolicy,

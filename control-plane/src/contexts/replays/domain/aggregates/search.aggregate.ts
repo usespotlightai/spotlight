@@ -1039,6 +1039,11 @@ export class Search extends EventRecorder {
     return last?.ownsActiveRun ? last.runId : null;
   }
 
+  // The agent run that the end of the search left going.
+  get runToCancel(): RunId | null {
+    return this.isActive ? null : this.activeRun;
+  }
+
   get budgetLeft(): Money {
     return this.spentWithJudging.leftUnder(this.state.budget.ceiling);
   }
