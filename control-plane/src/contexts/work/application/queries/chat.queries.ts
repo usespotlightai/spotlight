@@ -10,6 +10,15 @@ export class ListChatsQuery {
   ) {}
 }
 
+export class ListThreadsQuery {
+  constructor(
+    readonly teamId: string,
+    readonly agentId: string,
+    readonly viewerId: string,
+    readonly page: PageRequest,
+  ) {}
+}
+
 export class ReadMainChatQuery {
   constructor(
     readonly teamId: string,

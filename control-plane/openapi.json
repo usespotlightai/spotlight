@@ -16648,6 +16648,133 @@
         ]
       }
     },
+    "/teams/{teamId}/chats/main/{agentId}/threads": {
+      "get": {
+        "operationId": "listThreads",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "The `next` cursor of the page before",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, 50 by default, up to 200",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSummaryPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A page limit that is not a whole number above 0"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent, or the caller is not on its team"
+          },
+          "422": {
+            "description": "A page cursor that this list did not give"
+          }
+        },
+        "summary": "The threads of an agent with its team, latest first",
+        "tags": [
+          "chats"
+        ]
+      },
+      "post": {
+        "operationId": "replyInThread",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyInThreadRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A position that is not a number"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent or message, or the caller is not on its team"
+          }
+        },
+        "summary": "Reply to a message of an agent’s main chat. The first reply starts its thread",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
     "/teams/{teamId}/chats/{chatId}": {
       "get": {
         "operationId": "readChat",
@@ -17338,6 +17465,47 @@
         "summary": "What this team still needs",
         "tags": [
           "onboarding"
+        ]
+      }
+    },
+    "/workspaces/{slug}/agents/presence": {
+      "get": {
+        "operationId": "listAgentPresence",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentPresenceResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          }
+        },
+        "summary": "What each agent that the caller sees is doing",
+        "tags": [
+          "agents"
         ]
       }
     },
@@ -44760,6 +44928,11 @@
             "nullable": true,
             "description": "The named agent in the chat, if any"
           },
+          "startedFrom": {
+            "type": "number",
+            "nullable": true,
+            "description": "The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat"
+          },
           "harness": {
             "type": "string",
             "nullable": true,
@@ -44841,6 +45014,7 @@
           "title",
           "scope",
           "agentId",
+          "startedFrom",
           "harness",
           "model",
           "effort",
@@ -45410,6 +45584,11 @@
             "nullable": true,
             "description": "The named agent in the chat, if any"
           },
+          "startedFrom": {
+            "type": "number",
+            "nullable": true,
+            "description": "The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat"
+          },
           "harness": {
             "type": "string",
             "nullable": true,
@@ -45512,6 +45691,7 @@
           "title",
           "scope",
           "agentId",
+          "startedFrom",
           "harness",
           "model",
           "effort",
@@ -45564,6 +45744,37 @@
           "removed",
           "next",
           "position"
+        ]
+      },
+      "ReplyInThreadRequestDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number",
+            "example": 12,
+            "description": "The position of the message in the agent’s main chat"
+          },
+          "body": {
+            "type": "string",
+            "example": "Which test was it?",
+            "description": "May be empty where files are attached."
+          },
+          "attachments": {
+            "description": "Uploads to attach, by the id each was granted",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin",
+            "description": "The time zone of the sender. An agent plans what the sender asks for in it"
+          }
+        },
+        "required": [
+          "position",
+          "body"
         ]
       },
       "SendChatMessageRequestDto": {
@@ -45825,6 +46036,79 @@
         "required": [
           "provisioning",
           "steps"
+        ]
+      },
+      "AgentWaitsForResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "you",
+              "person",
+              "team"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Only for a person other than the caller"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
+      "AgentPresenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "mainChatId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its chat with its whole team. Null when the caller is not on the team"
+          },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "thinking",
+              "working",
+              "waiting",
+              "stuck",
+              "merged",
+              "asleep"
+            ]
+          },
+          "doing": {
+            "type": "string",
+            "nullable": true,
+            "description": "What it works on right now, where Spotlight can say it"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Whether something in its main chat is new to the caller"
+          }
+        },
+        "required": [
+          "agentId",
+          "mainChatId",
+          "mood",
+          "doing",
+          "waitsFor",
+          "unread"
         ]
       },
       "RepositoryResponseDto": {

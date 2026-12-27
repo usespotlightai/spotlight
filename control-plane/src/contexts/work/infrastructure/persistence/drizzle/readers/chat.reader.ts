@@ -42,6 +42,7 @@ import {
   chatProgress,
 } from '@work/domain/services/chat-inbox';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
 import {
   chatInboxFacts,
@@ -95,6 +96,7 @@ const summaryOf = (
     title: row.title,
     scope: row.scope,
     agentId: row.agentId,
+    startedFrom: row.startedFrom,
     harness: row.harness,
     model: row.model,
     effort: row.effort,
@@ -227,6 +229,86 @@ export class DrizzleChatReader implements ChatReaderPort {
     );
 
     return row ? ChatId.of(row.id) : null;
+  }
+
+  async threadsOf(
+    teamId: TeamId,
+    agentId: AgentId,
+    viewer: UserId,
+    page: PageRequest,
+  ): Promise<Page<ChatSummary>> {
+    const before = timeCursorOf(page.before);
+    const rows = await this.db
+      .select({
+        chat,
+        cursorAt: sortableTime(chat.updatedAt),
+        waiting: chatInboxFacts.waiting,
+        lastNoticeAt: sharedChatNoticeAt(viewer, chatInboxFacts.lastNoticeAt),
+        readAt: chatReading.readAt,
+      })
+      .from(chat)
+      .leftJoin(
+        chatReading,
+        and(
+          eq(chatReading.chatId, chat.id),
+          eq(chatReading.personId, viewer.value),
+        ),
+      )
+      .where(
+        and(
+          eq(chat.teamId, teamId.value),
+          eq(chat.agentId, agentId.value),
+          eq(chat.scope, 'thread'),
+          before ? olderThan(chat.updatedAt, chat.id, before) : undefined,
+        ),
+      )
+      .orderBy(desc(chat.updatedAt), desc(chat.id))
+      .limit(page.limit + 1);
+    const currentRunOf = await currentRunsOf(
+      this.progress,
+      rows.map((row) => row.chat.currentRunId),
+    );
+
+    return mapPage(
+      pageOf(rows, page.limit, (row) => ({
+        key: row.cursorAt,
+        id: row.chat.id,
+      })),
+      (row) =>
+        summaryOf({ ...row.chat, readAt: row.readAt }, row, currentRunOf),
+    );
+  }
+
+  async mainMessage(
+    agentId: AgentId,
+    position: MessagePosition,
+  ): Promise<{ readonly author: string | null; readonly body: string } | null> {
+    const found = firstOf(
+      await this.db
+        .select({ authorId: chatMessage.authorId, body: chatMessage.body })
+        .from(chatMessage)
+        .innerJoin(chat, eq(chat.id, chatMessage.chatId))
+        .where(
+          and(
+            eq(chat.agentId, agentId.value),
+            eq(chat.scope, 'main'),
+            eq(chatMessage.position, position.value),
+          ),
+        )
+        .limit(1),
+    );
+
+    if (!found) {
+      return null;
+    }
+
+    const author = nonEmpty(found.authorId) ? UserId.of(found.authorId) : null;
+    const people = await this.people.findMany(author ? [author] : []);
+
+    return {
+      author: author ? (people.get(author.value)?.name ?? null) : null,
+      body: found.body,
+    };
   }
 
   async read(

@@ -272,6 +272,7 @@ const channels = ({
         partial<PersonReaderPort>({}),
         partial<TeamDirectoryPort>({}),
         { provided: async () => [] },
+        { mainMessage: async () => null },
       ),
       chats,
       linesOfTeams,

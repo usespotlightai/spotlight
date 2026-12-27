@@ -25,6 +25,12 @@ export interface BriefedAgent {
   readonly team: readonly string[];
 }
 
+// The message of the main conversation that a thread is about.
+export interface ThreadStart {
+  readonly author: string | null;
+  readonly body: string;
+}
+
 // The people in a shared chat, by id.
 export type ChatPeople = ReadonlyMap<string, string>;
 
@@ -186,10 +192,21 @@ const isForNow = (message: ChatMessage, chat: Chat): boolean =>
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
 
+const startedFrom = (start: ThreadStart): string =>
+  [
+    '## What this conversation is about',
+    `${nonEmpty(start.author) ? start.author : 'You'} wrote this in your main conversation with the team. Somebody replied to it here, so that you two talk about it apart from the rest:`,
+    start.body
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n'),
+  ].join('\n\n');
+
 export const ChatBriefing = {
   brief(input: {
     chat: Chat;
     agent: BriefedAgent | null;
+    startedFrom?: ThreadStart | null;
     people: ChatPeople;
     team: string | null;
     lines: readonly LineMap[];
@@ -233,6 +250,7 @@ export const ChatBriefing = {
       proposedSoFar(input.chat, input.lines),
       openedSoFar(input.chat),
       tracing(messages) ? Traced.reading : null,
+      input.startedFrom ? startedFrom(input.startedFrom) : null,
       [
         '## Their messages',
         ...messages.map((each) => words(each, input.people)),

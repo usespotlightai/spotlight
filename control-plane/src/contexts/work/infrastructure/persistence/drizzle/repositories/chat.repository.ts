@@ -222,6 +222,7 @@ const toChat = (
     scope: ChatScope.rehydrate(
       row.scope,
       nonEmpty(row.agentId) ? AgentId.of(row.agentId) : null,
+      row.startedFrom === null ? null : MessagePosition.of(row.startedFrom),
     ),
     title: ChatTitle.of(row.title),
     harness: nonEmpty(row.harness) ? HarnessId.of(row.harness) : null,
@@ -295,6 +296,7 @@ export class DrizzleChatRepository implements ChatRepository {
       startedById: added.startedBy?.value ?? null,
       scope: added.scope.kind,
       agentId: added.scope.agent?.value ?? null,
+      startedFrom: added.scope.startedFrom?.value ?? null,
       title: added.title.value,
       harness: added.harness?.value ?? null,
       model: added.model?.value ?? null,
@@ -461,6 +463,26 @@ export class DrizzleChatRepository implements ChatRepository {
         .select()
         .from(chat)
         .where(and(eq(chat.agentId, agentId.value), eq(chat.scope, 'main')))
+        .for('update'),
+    );
+
+    return found ? this.whole(found) : null;
+  }
+
+  async threadFrom(
+    agentId: AgentId,
+    position: MessagePosition,
+  ): Promise<Chat | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(chat)
+        .where(
+          and(
+            eq(chat.agentId, agentId.value),
+            eq(chat.startedFrom, position.value),
+          ),
+        )
         .for('update'),
     );
 

@@ -216,6 +216,7 @@ ALTER TABLE "chat" ALTER COLUMN "harness" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "attachment_claim" ADD COLUMN "artifact_id" text;--> statement-breakpoint
 ALTER TABLE "chat" ADD COLUMN "scope" "chat_scope" DEFAULT 'private' NOT NULL;--> statement-breakpoint
 ALTER TABLE "chat" ADD COLUMN "agent_id" text;--> statement-breakpoint
+ALTER TABLE "chat" ADD COLUMN "started_from" integer;--> statement-breakpoint
 ALTER TABLE "chat" ADD COLUMN "current_run_purpose" "chat_run_purpose";--> statement-breakpoint
 ALTER TABLE "chat" ADD COLUMN "renewing_for" "chat_renewal_reason";--> statement-breakpoint
 ALTER TABLE "chat" ADD COLUMN "session_tokens" integer;--> statement-breakpoint
@@ -265,6 +266,7 @@ ALTER TABLE "attachment_claim" ADD CONSTRAINT "attachment_claim_artifact_fk" FOR
 CREATE INDEX "attachment_claim_artifact_idx" ON "attachment_claim" USING btree ("artifact_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "chat_agent_main_uidx" ON "chat" USING btree ("agent_id") WHERE "chat"."scope" = 'main';--> statement-breakpoint
 CREATE INDEX "chat_agent_idx" ON "chat" USING btree ("agent_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "chat_thread_started_from_uidx" ON "chat" USING btree ("agent_id","started_from") WHERE "chat"."started_from" is not null;--> statement-breakpoint
 CREATE INDEX "chat_large_session_idx" ON "chat" USING btree ("last_run_ended_at") WHERE "chat"."agent_id" is not null and "chat"."session_id" is not null and "chat"."current_run_id" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "chat_mark_agent_finding_uidx" ON "chat_mark" USING btree ("workspace_id","kind","value","agent_id") WHERE "chat_mark"."finds" and "chat_mark"."agent_id" is not null;--> statement-breakpoint
 CREATE INDEX "task_agent_answers_until_idx" ON "task" USING btree ("agent_answers_until") WHERE "task"."agent_answers_until" is not null;--> statement-breakpoint
@@ -272,6 +274,7 @@ CREATE INDEX "task_follower_agent_idx" ON "task" USING btree ("follower_agent_id
 CREATE UNIQUE INDEX "chat_mark_finding_uidx" ON "chat_mark" USING btree ("workspace_id","kind","value") WHERE "chat_mark"."finds" and "chat_mark"."agent_id" is null;--> statement-breakpoint
 ALTER TABLE "attachment_claim" ADD CONSTRAINT "attachment_claim_one_holder" CHECK (num_nonnulls("attachment_claim"."task_id", "attachment_claim"."chat_id", "attachment_claim"."artifact_id") = 1);--> statement-breakpoint
 ALTER TABLE "chat" ADD CONSTRAINT "chat_private_is_somebodys" CHECK ("chat"."scope" <> 'private' or "chat"."started_by_id" is not null);--> statement-breakpoint
+ALTER TABLE "chat" ADD CONSTRAINT "chat_only_a_thread_starts_from_a_message" CHECK ("chat"."started_from" is null or "chat"."scope" = 'thread');--> statement-breakpoint
 ALTER TABLE "chat" ADD CONSTRAINT "chat_shared_names_an_agent" CHECK ("chat"."scope" = 'private' or "chat"."agent_id" is not null);--> statement-breakpoint
 ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_task_ended_names_an_ending" CHECK (("chat_message"."kind"::text = 'task-ended') = ("chat_message"."task_ending" is not null));--> statement-breakpoint
 ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_wake_up_names_a_cause" CHECK (("chat_message"."kind"::text = 'wake-up') = ("chat_message"."wake_up" is not null));--> statement-breakpoint

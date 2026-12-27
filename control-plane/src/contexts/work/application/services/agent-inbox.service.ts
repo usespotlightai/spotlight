@@ -15,15 +15,11 @@ import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { mentionedPeople } from '@work/domain/services/mentioned-people';
+import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
 const NAME_AGENT = 'name-agent';
-
-const questionIn = (chatId: ChatId): string => `agent-asks:${chatId.value}`;
-
-const proposalIn = (chatId: ChatId, position: MessagePosition): string =>
-  `agent-proposes:${chatId.value}:${position.value}`;
 
 const addresseeOf = (chat: Chat, message: ChatMessage): UserId | null =>
   message.approval?.askedOf ??
@@ -63,7 +59,7 @@ export class AgentInbox {
         teamId: chat.teamId,
         addressee,
         form: 'asked',
-        subject: questionIn(chat.id),
+        subject: AgentQuestion.in(chat.id),
         link: pageOf(chat, agent.id),
         linkLabel: AgentNotices.reply,
         externalLink: null,
@@ -85,7 +81,7 @@ export class AgentInbox {
         teamId: chat.teamId,
         addressee: event.by,
         form: 'asked',
-        subject: questionIn(chat.id),
+        subject: AgentQuestion.in(chat.id),
         endedAt: sent.at,
       });
     }
@@ -106,7 +102,7 @@ export class AgentInbox {
       teamId: chat.teamId,
       addressee: addresseeOf(chat, proposal),
       form: 'asked',
-      subject: proposalIn(chat.id, position),
+      subject: AgentQuestion.toDecide(chat.id, position),
       link: pageOf(chat, agent.id),
       linkLabel: AgentNotices.openChat,
       externalLink: null,
@@ -132,7 +128,7 @@ export class AgentInbox {
       teamId: chat.teamId,
       addressee: addresseeOf(chat, asked),
       form: 'asked',
-      subject: proposalIn(chat.id, position),
+      subject: AgentQuestion.toDecide(chat.id, position),
       link: pageOf(chat, agent.id),
       linkLabel: AgentNotices.openChat,
       externalLink: null,
@@ -160,7 +156,7 @@ export class AgentInbox {
         teamId: chat.teamId,
         addressee: decided ? addresseeOf(chat, decided) : null,
         form: 'asked',
-        subject: proposalIn(chat.id, position),
+        subject: AgentQuestion.toDecide(chat.id, position),
         endedAt: null,
       });
     }

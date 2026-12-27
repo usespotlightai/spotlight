@@ -16,22 +16,31 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { Notice } from '@work/domain/aggregates/notice.aggregate';
+import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
+import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
+import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
+import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
+import { DrizzleAgentPresenceReader } from '@work/infrastructure/persistence/drizzle/readers/agent-presence.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
+import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -448,5 +457,116 @@ describe('the chats of an agent', () => {
       { at: NOW, authorId: ADA.value, body: 'Please deploy on Friday' },
     ]);
     expect(await replies.search(chat.id, words, LATER, 10)).toHaveLength(1);
+  });
+
+  it('has one thread for a message, kept apart from the threads that nobody started', async () => {
+    const agent = AgentId.of(randomUUID());
+    const from = MessagePosition.of(3);
+    const thread = Chat.startThread({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      startedBy: ADA,
+      agent,
+      startedFrom: from,
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of('Which test was it?'),
+      lines: [],
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    const outside = Chat.openThread({
+      id: ChatId.of(randomUUID()),
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      agent,
+      title: ChatTitle.of('Checks'),
+      now: NOW,
+    });
+    await chats.add(thread);
+    await chats.add(outside);
+    await chats.add(main(agent));
+
+    expect((await chats.threadFrom(agent, from))?.scope).toEqual(thread.scope);
+    expect(await chats.threadFrom(agent, MessagePosition.of(4))).toBeNull();
+
+    const listed = await reader.threadsOf(TEAM, agent, BEA, {
+      before: null,
+      limit: 10,
+    });
+
+    expect(listed.items.map((each) => [each.id, each.startedFrom])).toEqual(
+      expect.arrayContaining([
+        [thread.id.value, 3],
+        [outside.id.value, null],
+      ]),
+    );
+    expect(listed.items).toHaveLength(2);
+    expect(listed.items.find((each) => each.startedFrom === 3)?.unread).toBe(
+      true,
+    );
+  });
+
+  it('reads a message of the main chat for the thread about it', async () => {
+    const agent = AgentId.of(randomUUID());
+    const chat = main(agent).addMessage({
+      by: ADA,
+      body: ChatMessageBody.of('The deploy is red'),
+      at: LATER,
+    });
+    await chats.add(chat);
+    const said = chat.messages.find((each) => each.author?.equals(ADA));
+
+    expect(await reader.mainMessage(agent, present(said).position)).toEqual({
+      author: 'Name of user_ada',
+      body: 'The deploy is red',
+    });
+    expect(await reader.mainMessage(agent, MessagePosition.of(40))).toBeNull();
+  });
+
+  it('tells what an agent does, and whom it waits for, from its chats with the team', async () => {
+    const asked = AgentId.of(randomUUID());
+    const quiet = AgentId.of(randomUUID());
+    const chat = main(asked);
+    await chats.add(chat);
+    await chats.add(privateChat(asked));
+    const notices = new DrizzleNoticeRepository(context, {
+      dispatch: async () => {},
+    });
+    await notices.add(
+      Notice.create({
+        id: NoticeId.of(randomUUID()),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        addressee: BEA,
+        form: 'asked',
+        subject: NoticeSubject.of(AgentQuestion.in(chat.id)),
+        link: NoticeLink.of({ path: `agents/${asked.value}`, label: 'Reply' }),
+        externalLink: null,
+        wording: NoticeWording.of({ headline: 'Juno asks', points: ['When?'] }),
+        autoResolve: false,
+        causeSince: null,
+        at: NOW,
+      }),
+    );
+    const presence = await new DrizzleAgentPresenceReader(
+      database.db,
+      PEOPLE,
+      runReadModelIn(context),
+    ).of([asked, quiet], ADA);
+
+    expect(presence.get(asked.value)).toMatchObject({
+      mainChatId: chat.id.value,
+      asks: [{ of: BEA, name: 'Name of user_bea' }],
+      failedAt: null,
+      mergedAt: null,
+    });
+    expect(presence.get(quiet.value)).toEqual({
+      mainChatId: null,
+      unread: false,
+      atWork: [],
+      asks: [],
+      failedAt: null,
+      mergedAt: null,
+    });
   });
 });
