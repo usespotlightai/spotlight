@@ -11,9 +11,38 @@ import { isAddress, unreachable } from '@platform/outbound/reachable-addresses';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
-import { Agent, buildConnector, type Dispatcher, fetch } from 'undici';
+import {
+  Agent,
+  buildConnector,
+  type Dispatcher,
+  fetch,
+  FormData,
+} from 'undici';
 
 type Fetch = typeof globalThis.fetch;
+
+type Init = Parameters<typeof fetch>[1];
+
+// The fetch of undici knows only its own forms, and would send any other as the text [object FormData].
+const withOwnForm = (init: Init): Init => {
+  const sent: unknown = init?.body;
+
+  if (!(sent instanceof globalThis.FormData)) {
+    return init;
+  }
+
+  const form = new FormData();
+
+  for (const [name, value] of sent) {
+    if (typeof value === 'string') {
+      form.append(name, value);
+    } else {
+      form.append(name, value, value.name);
+    }
+  }
+
+  return { ...init, body: form };
+};
 
 const CONNECT_WITHIN_MS = 10_000;
 const HEADERS_WITHIN_MS = 120_000;
@@ -82,10 +111,13 @@ export class OutboundGuard implements OnApplicationShutdown {
 
     const guarded = async (
       url: Parameters<typeof fetch>[0],
-      init?: Parameters<typeof fetch>[1],
+      init?: Init,
     ): ReturnType<typeof fetch> => {
       try {
-        return await fetch(url, { ...init, dispatcher: scoped });
+        return await fetch(url, {
+          ...withOwnForm(init),
+          dispatcher: scoped,
+        });
       } catch (error) {
         throw blockedIn(error) ?? error;
       }
