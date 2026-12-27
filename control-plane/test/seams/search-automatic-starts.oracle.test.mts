@@ -135,7 +135,7 @@ oracleProperty({
     authority:
       "start-search.service.ts, at started, which looks for an active search of the station once the set is locked; pending-search-steps.service.ts, whose steps are taken back once their lease ends; auto-searches.spec.ts: 'starts a search on schedule', 'skips while a config pull request of the station is open, and waits while it is searched', 'starts no search at a station whose policy is off'. line-search-budget.aggregate.ts, at ADMISSION_LEASE_MS, for an admission that came to nothing.",
     limits:
-      'One station of one line, with a written ceiling and room in its month, a set that is ready and searches that end after two hours. A search of a person is one that is simply there: how it is started is in station-change-requests. What comes between comes before a lock, never inside a transaction. That a team has two scheduled searches at once is looked at before the start only, so two stations that start at the very same moment can pass it by one. When a search may start is in search-timetable.',
+      'One station of one line, with a written ceiling and room in its month, a set that is ready and searches that end after two hours. A search of a person is one that is simply there: how it is started is in station-change-requests. What comes between comes before a lock, never inside a transaction. What a start that failed held is looked at once its lease is over, not that it is given back at once. That a team has two scheduled searches at once is looked at before the start only, so two stations that start at the very same moment can pass it by one. When a search may start is in search-timetable.',
   },
   owns: [
     'src/contexts/replays/application/services/auto-searches.service.ts#AutoSearches.processDue',
