@@ -370,3 +370,12 @@ describe('a wake-up', () => {
     expect(said(chat, 'Hi').assignRun(run(2), SOON).holdsNews).toBe(false);
   });
 });
+
+describe('the run that greets the team', () => {
+  it('only greets when nobody wrote to it', () => {
+    const answers = said(idle(), 'What broke?').assignRun(run(2), SOON);
+
+    expect(idle().greetedIn(run(1))).toBe(true);
+    expect(answers.greetedIn(run(2))).toBe(false);
+  });
+});

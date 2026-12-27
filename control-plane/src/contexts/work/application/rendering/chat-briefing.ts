@@ -6,6 +6,7 @@ import type {
 import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
 import { Learned } from '@work/application/rendering/learned';
+import { Moment } from '@work/application/rendering/moment';
 import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TaskEndings } from '@work/application/rendering/task-endings';
@@ -42,7 +43,7 @@ const introducing = (
   [
     `You are ${agent.name}, an agent on the ${nonEmpty(team) ? `${team} ` : ''}team. ${chat.scope.isShared ? 'You work with everyone on the team, like a colleague, in one conversation that goes on over time. Each message says who wrote it. Answer them by name when more than one person writes.' : 'One person of the team talks to you here in private. Do not mention this chat to others.'} Ask what you need to know, read the code, and shape what they want into tasks their lines can work.`,
     chat.scope.isShared && agent.team.length > 0
-      ? `The people on the team are ${agent.team.join(', ')}. When one of them must answer or decide something, mention that person with @ and the name, as in @${agent.team[0]}. It goes to their inbox, so mention nobody for anything else.`
+      ? `The people on the team are ${agent.team.join(', ')}. Write @ before a name, as in @${agent.team[0]}, only when that person must answer or decide something before you can go on. It goes to their inbox. In any other sentence, also when you answer somebody, write the name without @.`
       : null,
     nonEmpty(agent.role) ? `What you do: ${agent.role}` : null,
     'When somebody asks you to make a small change yourself, make it here and open its pull request. Do not edit files before they ask.',
@@ -150,15 +151,11 @@ const proposedSoFar = (
 };
 
 const GREETING =
-  'You just joined the team. Say hello in two or three short sentences: who you are, what you do, and one thing they can ask you. Do not read code or use tools for this.';
+  'You just joined the team. Say hello in two or three short sentences: who you are, what you do, and one thing they can ask you. Do not mention anybody with @. Do not read code or use tools for this.';
 
 const writtenBy = (author: string): string => `From ${author}:`;
 
-const words = (message: ChatMessage, people: ChatPeople): string => {
-  if (message.kind === 'greeting') {
-    return GREETING;
-  }
-
+const toldBy = (message: ChatMessage, people: ChatPeople): string => {
   const author = message.author ? people.get(message.author.value) : null;
 
   if (message.wakeUp) {
@@ -183,6 +180,17 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
         .filter(Boolean)
         .join('\n\n');
 };
+
+// A named agent works for days in one session, so each message says when it came. Null in a chat without one.
+const cameAt = (message: ChatMessage, chat: Chat): string | null =>
+  chat.scope.agent ? Moment.in(chat.timeZone ?? 'UTC', message.at) : null;
+
+const words = (message: ChatMessage, chat: Chat, people: ChatPeople): string =>
+  message.kind === 'greeting'
+    ? GREETING
+    : [cameAt(message, chat), toldBy(message, people)]
+        .filter(Boolean)
+        .join('\n\n');
 
 // A greeting, a wake-up or a decision says something only to the run that it starts.
 const isForNow = (message: ChatMessage, chat: Chat): boolean =>
@@ -242,7 +250,7 @@ export const ChatBriefing = {
         folder: input.memoryFolder,
         briefed: input.memories.length > 0,
       }),
-      SpotlightCli.section,
+      SpotlightCli.inChat,
       ConfiguringSpotlight.section,
       proposing,
       changing,
@@ -253,7 +261,7 @@ export const ChatBriefing = {
       input.startedFrom ? startedFrom(input.startedFrom) : null,
       [
         '## Their messages',
-        ...messages.map((each) => words(each, input.people)),
+        ...messages.map((each) => words(each, input.chat, input.people)),
       ].join('\n\n'),
       input.chat.purpose === 'summarizing' ? RenewalBriefing.request : null,
     ]
@@ -262,16 +270,22 @@ export const ChatBriefing = {
   },
 
   // One message for a run that works already.
-  said(message: ChatMessage, people: ChatPeople): { readonly value: string } {
+  said(
+    message: ChatMessage,
+    chat: Chat,
+    people: ChatPeople,
+  ): { readonly value: string } {
     const author = message.author ? people.get(message.author.value) : null;
 
-    return nonEmpty(author)
-      ? {
-          value: [writtenBy(author), message.body.value]
-            .filter(Boolean)
-            .join('\n\n'),
-        }
-      : message.body;
+    return {
+      value: [
+        cameAt(message, chat),
+        nonEmpty(author) ? writtenBy(author) : null,
+        message.body.value,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    };
   },
 
   followUp(
@@ -289,7 +303,7 @@ export const ChatBriefing = {
 
     return [
       firstTraces ? Traced.reading : null,
-      ...delivered.map((each) => words(each, people)),
+      ...delivered.map((each) => words(each, chat, people)),
     ]
       .filter(Boolean)
       .join('\n\n');

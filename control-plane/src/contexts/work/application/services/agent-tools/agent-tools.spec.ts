@@ -136,9 +136,23 @@ describe('plan-wake-up', () => {
     },
   );
 
-  it('says the time where the person is', async () => {
-    expect((await planning().tool.offerFor(context())).briefing).toContain(
-      '10:00:00',
+  it('says no time that gets old while the session goes on', async () => {
+    const { briefing } = await planning().tool.offerFor(context());
+
+    expect(briefing).toContain('Each message says when it came.');
+    expect(briefing).toContain('Europe/Luxembourg');
+    expect(briefing).not.toContain('10:00');
+  });
+
+  it('says what time it is when the time has passed', async () => {
+    await expect(
+      planning().tool.call(context(), {
+        title: 'Look again',
+        instruction: 'Look again',
+        at: '2026-12-27T09:30:00+01:00',
+      }),
+    ).rejects.toThrow(
+      'It is now Sunday, 27 December 2026 at 10:00 (Europe/Luxembourg)',
     );
   });
 

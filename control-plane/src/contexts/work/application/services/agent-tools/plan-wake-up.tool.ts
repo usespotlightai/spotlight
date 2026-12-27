@@ -13,6 +13,7 @@ import type {
   ChatToolDeclaration,
   ChatToolExtensionContext,
 } from '@work/application/ports/chat-tool-extensions.port';
+import { Moment } from '@work/application/rendering/moment';
 import {
   AgentTool,
   type AgentToolContext,
@@ -40,13 +41,6 @@ const shownAs = (plan: RoutineView): JsonValue => ({
   when: whenOf(plan),
   state: plan.state,
 });
-
-const nowIn = (now: Date, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    dateStyle: 'full',
-    timeStyle: 'long',
-  }).format(now);
 
 // The agent plans its own time: follow-ups, and routines that come back.
 export class PlanWakeUpTool extends AgentTool {
@@ -102,7 +96,7 @@ export class PlanWakeUpTool extends AgentTool {
 
     return [
       '## Your plans',
-      `It is ${nowIn(this.clock.now(), zone)}. Times that people say are in ${zone}.`,
+      `Each message says when it came. The times that people say are in ${zone}. Count from the latest message, not from the clock of the sandbox.`,
       'When somebody asks you to do something later or again and again, or when you want to look at something again yourself, plan it. Then say when you will do it.',
       '```\nspotlight tools call plan-wake-up --title "…" --at <time> < instruction.md\nspotlight tools call plan-wake-up --title "…" --cron "0 9 * * 1-5" < instruction.md\nspotlight tools call plan-wake-up --cancel <id>\n```',
       running.length === 0
@@ -138,7 +132,7 @@ export class PlanWakeUpTool extends AgentTool {
     }
 
     const timezone = textIn(inputs, 'timezone') ?? chat?.timeZone ?? null;
-    const schedule = this.scheduleIn(inputs);
+    const schedule = this.scheduleIn(inputs, chat?.timeZone ?? 'UTC');
     const change = textIn(inputs, 'change');
 
     if (change !== null) {
@@ -179,7 +173,10 @@ export class PlanWakeUpTool extends AgentTool {
     );
   }
 
-  private scheduleIn(inputs: AgentToolInputs): RoutineSchedule | null {
+  private scheduleIn(
+    inputs: AgentToolInputs,
+    chatZone: string,
+  ): RoutineSchedule | null {
     const at = textIn(inputs, 'at');
     const cron = textIn(inputs, 'cron');
 
@@ -200,7 +197,9 @@ export class PlanWakeUpTool extends AgentTool {
     }
 
     if (time <= this.clock.now()) {
-      throw this.refused('needs a time in the future as --at');
+      throw this.refused(
+        `needs a time in the future as --at. It is now ${Moment.in(chatZone, this.clock.now())}`,
+      );
     }
 
     return { at: time };

@@ -451,11 +451,35 @@ describe('ChatBriefing, for a named agent', () => {
     const chat = main().addMessage({
       by: LEON,
       body: ChatMessageBody.of('What broke?'),
+      timeZone: 'Europe/Luxembourg',
       at: NOW,
     });
 
     expect(briefed(chat, new Map([[LEON.value, 'Leon']]))).toContain(
       'From Leon:\n\nWhat broke?',
     );
+  });
+
+  it('says when each message came, also to a run that works already', () => {
+    const chat = main().addMessage({
+      by: LEON,
+      body: ChatMessageBody.of('What broke?'),
+      timeZone: 'Europe/Luxembourg',
+      at: NOW,
+    });
+    const people = new Map([[LEON.value, 'Leon']]);
+    const told =
+      'Saturday, 26 September 2026 at 11:00 (Europe/Luxembourg)\n\nFrom Leon:\n\nWhat broke?';
+
+    expect(briefed(chat, people)).toContain(told);
+    expect(
+      chat.messages
+        .slice(-1)
+        .map((message) => ChatBriefing.said(message, chat, people).value),
+    ).toEqual([told]);
+  });
+
+  it('leaves out what only the run of a task can do', () => {
+    expect(briefed(main())).not.toContain('`spotlight remember`');
   });
 });

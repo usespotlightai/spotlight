@@ -139,7 +139,7 @@ export class RunWorks {
       const people = await this.agents.peopleIn(chat, pending);
 
       return pending.map((message) =>
-        pendingOf(message, ChatBriefing.said(message, people)),
+        pendingOf(message, ChatBriefing.said(message, chat, people)),
       );
     }
 

@@ -517,6 +517,17 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // Whether a run only said hello to the team.
+  greetedIn(runId: RunId): boolean {
+    return (
+      this.askersOf(runId).length === 0 &&
+      this.messages.some(
+        (message) =>
+          message.kind === 'greeting' && message.wasAcknowledgedBy(runId),
+      )
+    );
+  }
+
   // Why the current run can do nothing in the name of a person. Null when it can.
   get actingRefusal(): ChatRefusal | null {
     return this.requester

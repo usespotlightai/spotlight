@@ -40,7 +40,9 @@ export class KeepAgentWords {
         body,
         at,
       });
-      await this.inbox.said(chat, body, at);
+      if (!chat.greetedIn(event.runId)) {
+        await this.inbox.said(chat, body, at);
+      }
     }
   }
 }
