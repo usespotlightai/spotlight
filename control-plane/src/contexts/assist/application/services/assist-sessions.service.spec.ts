@@ -250,6 +250,20 @@ describe('AssistSessions', () => {
       expect(enqueued).toHaveLength(1);
     });
 
+    it('says what became of a session, and orders none under a key it has not seen', async () => {
+      const { service, sessions } = servicing();
+
+      await expect(service.stateOf(ORDER)).resolves.toBeNull();
+      expect(sessions.stored.size).toBe(0);
+
+      await service.request(ORDER);
+      await expect(service.stateOf(ORDER)).resolves.toEqual(WAITING);
+      await expect(
+        service.stateOf({ ...ORDER, purpose: 'replays.other' }),
+      ).resolves.toBeNull();
+      expect(sessions.stored.size).toBe(1);
+    });
+
     it('orders a new session under a new key, and under the same key for another purpose', async () => {
       const { enqueued, ordered } = servicing();
 

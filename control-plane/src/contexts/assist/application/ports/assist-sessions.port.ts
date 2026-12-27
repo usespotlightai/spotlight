@@ -63,6 +63,11 @@ export type OrderedSession = Pick<
   'workspaceId' | 'purpose' | 'key'
 >;
 
+export interface AssistSessionStatesPort {
+  /** What became of a session ordered under this key, or null when none was. It never orders one. */
+  stateOf(ordered: OrderedSession): Promise<AssistState | null>;
+}
+
 export interface AssistSessionsPort {
   /** Orders the session the first time a (workspace, purpose, key) is seen; afterwards reports its state. */
   request(order: AssistOrder): Promise<AssistState>;

@@ -315,6 +315,7 @@ oracleProperty({
           usage: null,
         };
       },
+      gradeOf: async () => null,
     };
     const keyOf = (round: GradingRound) =>
       `${round.answerId.value} ${round.answeredAt.getTime()} ${round.attempt}`;
