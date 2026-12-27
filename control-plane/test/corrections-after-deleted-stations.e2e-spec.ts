@@ -18,7 +18,13 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp } from './support/app';
-import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
+import {
+  aDispatch,
+  aTrial,
+  outcomeOf,
+  RAN_IN,
+  requestedByTask,
+} from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { createTeam } from './support/team';
@@ -248,7 +254,7 @@ describe('corrections of work whose station is deleted (e2e)', () => {
   const expectedOf = (runId: string, going: Going) =>
     COUNTS[going]
       ? { corrections: [{ runId, ...built }], withoutRun: [] }
-      : { corrections: [], withoutRun: ['station-deleted'] };
+      : { corrections: [], withoutRun: ['line-gone'] };
 
   const commentedOn = async (head: string): Promise<ReviewComment> => {
     const pullRequest = `https://github.com/acme/api/pull/${Math.floor(Math.random() * 1_000_000)}`;
@@ -351,4 +357,32 @@ describe('corrections of work whose station is deleted (e2e)', () => {
       ).toBe(0);
     });
   });
+
+  // Work never marks a replay as enqueued today; the second case keeps it out also if it did.
+  it.each([
+    ['as every replay is stored', false],
+    ['also when it is marked as enqueued', true],
+  ])(
+    'counts for the run that did the work, not for a replay of it ordered later, %s',
+    async (_, enqueued) => {
+      const runId = await ranAt(built, 20, { from: BEFORE, to: AFTER });
+
+      await db.insert(schema.dispatch).values({
+        ...aTrial({
+          runId: randomUUID(),
+          basedOn: runId,
+          workspaceId: team.workspaceId.value,
+          teamId: team.teamId.value,
+          taskId: team.list.id.value,
+          stationId: planned.stationId,
+          orderedAt: ago(10),
+          endedAt: ago(9),
+        }),
+        enqueued,
+      });
+      await saidOnTheTask();
+
+      expect(await kept()).toEqual(expectedOf(runId, 'nothing'));
+    },
+  );
 });

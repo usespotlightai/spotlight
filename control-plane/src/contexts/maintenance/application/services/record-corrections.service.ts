@@ -591,7 +591,7 @@ export class RecordCorrections {
 
     // The run that did the work is known, so no other run takes the correction.
     const reason = run
-      ? 'station-deleted'
+      ? 'line-gone'
       : withoutRunReasonOf(
           await this.work.producingRuns(task.id),
           correctedWorkOf(recorded),

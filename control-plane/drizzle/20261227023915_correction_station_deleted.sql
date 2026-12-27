@@ -1,1 +1,0 @@
-ALTER TYPE "public"."correction_without_run_reason" ADD VALUE 'station-deleted';

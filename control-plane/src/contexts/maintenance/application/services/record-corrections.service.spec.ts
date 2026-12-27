@@ -733,7 +733,7 @@ describe('recording what a person writes on a task as a correction', () => {
 
     expect(added).toEqual([]);
     expect(withoutRun.map((each) => [each.key, each.reason])).toEqual([
-      ['note:3', 'station-deleted'],
+      ['note:3', 'line-gone'],
     ]);
     expect(warn).toHaveBeenCalledOnce();
   });
@@ -746,7 +746,7 @@ describe('recording what a person writes on a task as a correction', () => {
     await service.reviewed(REVIEW);
 
     expect(added).toEqual([]);
-    expect(withoutRun.map((each) => each.reason)).toEqual(['station-deleted']);
+    expect(withoutRun.map((each) => each.reason)).toEqual(['line-gone']);
   });
 
   it('counts a message once, though its station is deleted before Spotlight hears it again', async () => {

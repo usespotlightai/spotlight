@@ -1,5 +1,5 @@
 {
-  "id": "0ea4e73a-1add-4fd5-8f17-54c8ad272d5a",
+  "id": "2bc31c82-525b-4309-98ae-94683049f62e",
   "prevId": "adea0cc0-706d-4f8b-bc86-7ad4f7f19316",
   "version": "7",
   "dialect": "postgresql",
@@ -27719,7 +27719,7 @@
       "values": [
         "unknown-commit",
         "no-run-before",
-        "station-deleted"
+        "line-gone"
       ]
     },
     "public.lesson_component": {

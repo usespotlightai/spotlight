@@ -39,14 +39,13 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
-import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type { StoredLinesPort } from '@work/application/ports/stored-lines.port';
 import type {
   AgentRun,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
-import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 import { noting, saying, seen, sequences } from './histories';
 
@@ -88,17 +87,30 @@ interface History {
   readonly steps: readonly Step[];
 }
 
-const HISTORIES: readonly History[] = sequences(RAN, 2).flatMap((runs) =>
-  SAID.flatMap((said) =>
-    sequences(STEPS, 4)
-      .filter((steps) => steps.includes('it is said'))
-      .map((steps) => ({ runs, said, steps })),
-  ),
-);
+const lineNamed = (station: Station): string =>
+  station === 'another line' ? 'line_2' : 'line_1';
+
+// A task never leaves its line, so a correction moves only between runs of one line.
+const movesAcrossLines = ({ runs, said, steps }: History): boolean =>
+  said === 'a review kept with the run it was said during' &&
+  steps.includes('it is attributed again') &&
+  new Set(runs.map((each) => lineNamed(each.at))).size > 1;
+
+const HISTORIES: readonly History[] = sequences(RAN, 2)
+  .flatMap((runs) =>
+    SAID.flatMap((said) =>
+      sequences(STEPS, 4)
+        .filter((steps) => steps.includes('it is said'))
+        .map((steps) => ({ runs, said, steps })),
+    ),
+  )
+  .filter((history) => !movesAcrossLines(history));
 
 interface Outcome {
   // The run it counts for, by its place among the runs.
   readonly run: number | null;
+  // The line it is recorded on, which learns from it.
+  readonly line: string | null;
   // Why it counts for none, when Spotlight keeps it as such.
   readonly without: string | null;
 }
@@ -114,7 +126,12 @@ const expectedOf = ({ runs, said, steps }: History): readonly Outcome[] => {
   // The build station is on the line of the task, which can still learn from its runs.
   const learns = (at: Station): boolean =>
     at !== 'another line' || !deleted.has(at);
-  let outcome: Outcome = { run: null, without: null };
+  const countsFor = (run: number): Outcome => ({
+    run,
+    line: lineNamed(runs[run].at),
+    without: null,
+  });
+  let outcome: Outcome = { run: null, line: null, without: null };
 
   const heard = (): Outcome => {
     if (outcome.run !== null || outcome.without !== null) {
@@ -123,16 +140,17 @@ const expectedOf = ({ runs, said, steps }: History): readonly Outcome[] => {
     if (did < 0) {
       return {
         run: null,
+        line: null,
         without: said === 'a review on GitHub' ? 'no-run-before' : null,
       };
     }
     if (said === 'a review kept with the run it was said during') {
-      return { run: last, without: null };
+      return countsFor(last);
     }
 
     return learns(runs[did].at)
-      ? { run: did, without: null }
-      : { run: null, without: 'station-deleted' };
+      ? countsFor(did)
+      : { run: null, line: null, without: 'line-gone' };
   };
 
   return steps.map((step) => {
@@ -147,7 +165,7 @@ const expectedOf = ({ runs, said, steps }: History): readonly Outcome[] => {
         deleted.add('another line');
         break;
       case 'it is attributed again':
-        outcome = outcome.run === null ? outcome : { run: did, without: null };
+        outcome = outcome.run === null ? outcome : countsFor(did);
     }
 
     return outcome;
@@ -160,15 +178,14 @@ const NOW = new Date('2026-12-27T10:00:00.000Z');
 const WORKSPACE = WorkspaceId.of('ws_1');
 const TEAM = TeamId.of('team_1');
 const TASK = TaskId.of('task_1');
-const LINE = LineId.of('line_1');
-const OTHER_LINE = LineId.of('line_2');
+const LINE = LineId.of(lineNamed('build'));
+const OTHER_LINE = LineId.of(lineNamed('another line'));
 const ADA = UserId.of('user_ada');
 const PULL_REQUEST = 'https://github.com/acme/api/pull/7';
 const PLACE = CorrectionPlace.of({ repository: Repository.of('acme/api') });
 const WORDS = 'Use the shared date helper, not a new one';
 
-const lineOf = (station: Station): LineId =>
-  station === 'another line' ? OTHER_LINE : LINE;
+const lineOf = (station: Station): LineId => LineId.of(lineNamed(station));
 
 const commitOf = (commits: number): string => `${commits}`.repeat(40);
 
@@ -221,11 +238,11 @@ const walked = async ({
     }),
     partial<RunJournalReaderPort>({ changesOfTask: async () => [] }),
     partial<RunJournalReadingsPort>({ workingCopyPathsIn: () => [] }),
-    partial<LineMapsPort>({
-      find: async (id) =>
-        id.equals(OTHER_LINE) && deleted.has('another line')
-          ? null
-          : partial<LineMap>({}),
+    partial<StoredLinesPort>({
+      among: async (ids) =>
+        ids.filter(
+          (id) => !(id.equals(OTHER_LINE) && deleted.has('another line')),
+        ),
     }),
   );
   const task = {
@@ -374,7 +391,11 @@ const walked = async ({
       ? runs.findIndex((_, at) => idOf(at).equals(found.runId))
       : null;
 
-    all.push({ run, without: without.values().next().value ?? null });
+    all.push({
+      run,
+      line: found?.lineId.value ?? null,
+      without: without.values().next().value ?? null,
+    });
   }
 
   return all;
@@ -384,11 +405,11 @@ oracleProperty({
   id: 'maintenance-corrected-run',
   law: {
     statement:
-      'A correction counts for the run that did the work it is about, or for none; deleting a station or a line never makes it count for another run. Words on the task are about the last run before them, a review on GitHub about the last run that committed, or the last run when none did. When the station of that run is deleted before the correction is said, it still counts for that run, on the line the run was ordered with; when that line is deleted too, it counts for no run, and Spotlight keeps it with why, once. When the station or the line is deleted afterwards, the correction stays with its run, also when it is attributed again or heard again. Without any run, Spotlight keeps a review and says so, and leaves words on the task.',
+      'A correction counts for the run that did the work it is about, on the line of that run, or for none; deleting a station or a line never makes it count for another run. Words on the task are about the last run before them, a review on GitHub about the last run that committed, or the last run when none did. When the station of that run is deleted before the correction is said, it still counts for that run, on the line the run was ordered with; when that line is deleted too, it counts for no run, and Spotlight keeps it with why, once. When the station or the line is deleted afterwards, the correction stays with its run, also when it is attributed again or heard again. Without any run, Spotlight keeps a review and says so, and leaves words on the task.',
     authority:
       "record-corrections.service.spec.ts: 'keeps a message about the run of a deleted station as one no run can take', 'gives a review to no earlier run when the station of the run that wrote the code is deleted' and 'counts a message once, though its station is deleted before Spotlight hears it again'. task-run-outputs.service.spec.ts: 'gives a run whose station is deleted %s'. corrections-after-deleted-stations.e2e-spec.ts has the same with the database.",
     limits:
-      'At most two runs and four steps, in one repository. That the database still names the runs of a deleted station, and that the corrections of a deleted line are erased, is in the e2e tests. Which run a review on a commit is about is in the oracle maintenance-reviewed-run; send-backs are in maintenance-sent-back-work.',
+      'At most two runs and four steps, in one repository. A task never leaves its line (Task.relocated finds both stations on one line), so runs on two lines stand here only for a line that is deleted, and a correction moved between two such runs is left out. That the database still names the runs of a deleted station, and that the corrections of a deleted line are erased, is in the e2e tests. Which run a review on a commit is about is in the oracle maintenance-reviewed-run; send-backs are in maintenance-sent-back-work.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.recorded',
@@ -396,7 +417,7 @@ oracleProperty({
     'src/contexts/maintenance/application/services/attribute-corrections.service.ts#AttributeCorrections.attributionsOf',
     'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.ofTask',
     'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.runBefore',
-    'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.onItsLine',
+    'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.onTheirLines',
   ],
   histories: HISTORIES,
   label: ({ runs, said, steps }) =>
@@ -425,7 +446,21 @@ oracleProperty({
       name: 'it counts for a run that did not do the work',
       law: 'the run that did the work, or none',
       history: { enumerated: 0 },
-      corrupt: saying('steps', [{ run: 0, without: null }]),
+      corrupt: saying('steps', [{ run: 0, line: 'line_1', without: null }]),
+    },
+    {
+      name: 'it is recorded on another line than its run',
+      law: 'the run that did the work, or none',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          ({ runs, said, steps }) =>
+            runs.length === 1 &&
+            runs[0].at === 'build' &&
+            said === 'a message' &&
+            steps.length === 1,
+        ),
+      },
+      corrupt: saying('steps', [{ run: 0, line: 'line_2', without: null }]),
     },
   ],
 });
