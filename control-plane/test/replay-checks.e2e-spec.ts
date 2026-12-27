@@ -1409,7 +1409,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
     ).toEqual([]);
   });
 
-  it('stops the check in between when a push that passed comes back, and checks a replaced one anew only once, however often it is asked, while an older push starts and stops nothing', async () => {
+  it('answers a push that comes back and stops no other check, checks a replaced one anew only once, however often it is asked, and starts nothing for an older push', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);
     await db
@@ -1487,8 +1487,13 @@ describe('a replay check', { timeout: 180_000 }, () => {
     const back = await pushed(one, randomUUID(), 200);
 
     expect(back).toMatchObject({ id: first.id, reused: true });
+    expect((await readCheck(between.id)).result).toBe('running');
+
+    await pushed('Build it, elsewhere.', randomUUID());
+    await eventually(
+      async () => (await readCheck(between.id)).result === 'undecided',
+    );
     expect(await readCheck(between.id)).toMatchObject({
-      result: 'undecided',
       candidate: { stoppedBecause: 'superseded' },
     });
 
@@ -1516,7 +1521,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
     expect(again[1].id).toBe(again[0].id);
     expect((await readCheck(again[0].id)).result).toBe('running');
     expect(await pushed(one, oneKey)).toMatchObject({ id: first.id });
-    expect((await readCheck(again[0].id)).result).toBe('undecided');
+    expect((await readCheck(again[0].id)).result).toBe('running');
 
     // Some CI jobs name the last commit of the base branch, which is no older push.
     expect(
@@ -1543,7 +1548,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
       .where(eq(schema.line.id, DELIVERY));
   });
 
-  it('stops nothing for a push whose place is taken while its check answers again', async () => {
+  it('lets a push look again whose place is taken while its check answers again', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);
     const checkedAs = async (prompt: string, commit: string) =>
