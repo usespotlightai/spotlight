@@ -250,6 +250,52 @@ describe('Task on which a person tags an agent', () => {
     ).toMatchObject({ agent: JUNO.id, what: 'corrected' });
   });
 
+  describe('what the line hears', () => {
+    const answered = asking(taskOf(JUNO)).answeredByAgent(
+      said('The users table.', Voice.agent(JUNO)),
+    );
+    const byMaya = (task: Task, words: string) =>
+      task.corrected(
+        said(words, Voice.person(PEOPLE.maya)),
+        actingAs(PEOPLE.maya),
+        MEMBERS,
+      );
+    const heard = (task: Task) =>
+      task.notes.slice(1).map((note) => task.tells(note, LINE).value);
+
+    it('says that an agent answered, and that a person counts more', () => {
+      expect(heard(answered)).toEqual([
+        'Juno, an agent of the team, answered this. If a person says something else, follow the person.\n\nThe users table.',
+      ]);
+    });
+
+    it('says that a correction goes over the answer, also a second one', () => {
+      const over =
+        'A person wrote this after Juno answered. Where the two differ, follow the person.';
+
+      expect(
+        heard(
+          byMaya(byMaya(answered, 'No, accounts.'), 'With the old rows.'),
+        ).slice(1),
+      ).toEqual([`${over}\n\nNo, accounts.`, `${over}\n\nWith the old rows.`]);
+    });
+
+    it('leaves the words of a person as they are once the line spoke again', () => {
+      const asked = answered.askedAbout(
+        said('Which rows?', Voice.station()),
+        null,
+      );
+
+      expect(lastOf(heard(byMaya(asked, 'All of them.')))).toBe('All of them.');
+    });
+
+    it('leaves the words of a person as they are when no agent answered', () => {
+      const tagged = tagging(asking(taskOf(null)), MILO);
+
+      expect(lastOf(heard(tagged))).not.toContain('follow the person');
+    });
+  });
+
   it('has nothing to correct before an agent answered', () => {
     expect(() =>
       asking(taskOf(JUNO)).corrected(

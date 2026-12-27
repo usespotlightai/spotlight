@@ -264,6 +264,11 @@ export class TaskNote {
     return this.form !== 'agent-talk';
   }
 
+  /** The agent that answered the line with it, instead of a person. */
+  get answeredBy(): SpeakingAgent | null {
+    return this.kind === 'answered' ? this.voice.agent : null;
+  }
+
   get unacknowledged(): boolean {
     return (
       (this.kind === 'message' ||

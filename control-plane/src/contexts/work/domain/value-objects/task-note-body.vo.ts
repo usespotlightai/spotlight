@@ -228,6 +228,19 @@ export class TaskNoteBody {
       : TaskNoteBody.of(`${said}\n\n${words.value}`);
   }
 
+  /** The line has to know that no person said it, for when a person says something else. */
+  static answeredByAgent(name: string, words: TaskNoteBody): TaskNoteBody {
+    return TaskNoteBody.of(
+      `${name}, an agent of the team, answered this. If a person says something else, follow the person.\n\n${words.value}`,
+    );
+  }
+
+  static overAnAgent(name: string, words: TaskNoteBody): TaskNoteBody {
+    return TaskNoteBody.of(
+      `A person wrote this after ${name} answered. Where the two differ, follow the person.\n\n${words.value}`,
+    );
+  }
+
   static fromInput(
     raw: string,
     attachments: readonly Attachment[] = [],

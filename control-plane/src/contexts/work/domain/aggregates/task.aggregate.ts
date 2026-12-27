@@ -3550,7 +3550,35 @@ export class Task extends EventRecorder {
     const told = note.toldOn(line);
     const decision = note.form === 'decision' ? this.decisionOf(note) : null;
 
-    return decision ? TaskNoteBody.decided(decision, told) : told;
+    if (decision) {
+      return TaskNoteBody.decided(decision, told);
+    }
+
+    if (note.answeredBy) {
+      return TaskNoteBody.answeredByAgent(note.answeredBy.name, told);
+    }
+
+    const corrects = this.agentThatItFollows(note);
+
+    return corrects ? TaskNoteBody.overAnAgent(corrects.name, told) : told;
+  }
+
+  /** The agent whose answer a person's words come after, with nothing else said to the line in between. */
+  private agentThatItFollows(note: TaskNote): SpeakingAgent | null {
+    if (!note.voice.isPerson) {
+      return null;
+    }
+
+    return (
+      [...this.notes]
+        .reverse()
+        .find(
+          (each) =>
+            each.isForTheLine &&
+            !each.voice.isPerson &&
+            each.position.isAtOrBefore(note.position),
+        )?.answeredBy ?? null
+    );
   }
 
   private decisionOf(note: TaskNote): ApprovalDecision | null {
@@ -3878,11 +3906,7 @@ export class Task extends EventRecorder {
 
   get agentAnswer(): TaskNote | null {
     return (
-      [...this.notes]
-        .reverse()
-        .find(
-          (note) => note.kind === 'answered' && note.voice.agent !== null,
-        ) ?? null
+      [...this.notes].reverse().find((note) => note.answeredBy !== null) ?? null
     );
   }
 
