@@ -273,7 +273,25 @@ export const workWaiting = (world: World): WorkWaiting => {
     token: `token of ${id}`,
     workingCopies: null,
   });
+  const assertAsStored = ({
+    runId,
+    attempt,
+    key,
+    workspaceId,
+  }: SandboxForRun) => {
+    const run = stored.get(runId);
+
+    if (
+      run?.attempt.number !== attempt ||
+      run.workingCopyKey?.value !== key ||
+      run.workspaceId.value !== workspaceId
+    ) {
+      throw new Error(`a sandbox for something else than ${runId}`);
+    }
+  };
   const hold = (box: Box, run: SandboxForRun): boolean => {
+    assertAsStored(run);
+
     if (goesWrong('the sandboxes fail')) {
       throw new Error('the database is gone');
     }
@@ -305,6 +323,8 @@ export const workWaiting = (world: World): WorkWaiting => {
   });
   const sandboxes = partial<SandboxesPort>({
     holdForRun: async (run) => {
+      assertAsStored(run);
+
       if (goesWrong('the sandboxes fail')) {
         throw new Error('the database is gone');
       }
