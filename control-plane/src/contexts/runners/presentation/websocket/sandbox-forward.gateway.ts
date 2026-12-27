@@ -92,7 +92,7 @@ export class SandboxForwardGateway
 
   beforeApplicationShutdown(): void {
     for (const lease of this.leases.values()) {
-      lease.close(1001, 'Spotlight restarts. Please connect again.');
+      lease.close(1001, 'Spotlight is restarting. Reconnect in a moment.');
     }
     this.leases.clear();
     this.sockets.close();
@@ -147,11 +147,7 @@ export class SandboxForwardGateway
         { sandboxId: asked.sandboxId, error },
         'Could not read the forward lease of a sandbox',
       );
-      refuseUpgrade(
-        socket,
-        503,
-        'Sorry, the sandbox could not be opened. Please try again.',
-      );
+      refuseUpgrade(socket, 503, 'Couldn’t open the sandbox. Try again.');
       return;
     }
 
@@ -159,7 +155,7 @@ export class SandboxForwardGateway
       refuseUpgrade(
         socket,
         404,
-        `No forward ${asked.holder} of port ${asked.port} on sandbox ${asked.sandboxId}. Please forward the server again.`,
+        `Forward ${asked.holder} for port ${asked.port} not found on sandbox ${asked.sandboxId}. Forward the port again.`,
       );
       return;
     }
@@ -176,7 +172,7 @@ export class SandboxForwardGateway
       refuseUpgrade(
         socket,
         429,
-        `This forward has ${MAX_STREAMS_PER_FORWARD} open connections. Please close some and try again.`,
+        `This forward reached its connection limit (${MAX_STREAMS_PER_FORWARD}). Close some connections and try again.`,
       );
       return;
     }

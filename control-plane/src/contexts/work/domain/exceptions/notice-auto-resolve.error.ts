@@ -5,7 +5,7 @@ export class NoticeAutoResolveError extends DomainError {
 
   constructor(noticeId: string) {
     super(
-      `Notice ${noticeId} resolves itself when its cause ends. A person cannot resolve or reopen it.`,
+      `Notice ${noticeId} resolves automatically when the underlying issue is resolved. You can’t resolve or reopen it manually.`,
     );
     this.name = 'NoticeAutoResolveError';
   }

@@ -4,7 +4,7 @@ export class UnknownCorrectionError extends DomainError {
   readonly kind = 'not-found' as const;
 
   constructor(correctionId: string) {
-    super(`No correction ${correctionId} on this team.`);
+    super(`Correction ${correctionId} not found on this team.`);
     this.name = 'UnknownCorrectionError';
   }
 }

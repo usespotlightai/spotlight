@@ -157,7 +157,7 @@ describe('AgentChat', () => {
     renderChat();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Some of the agent’s replies could not be loaded.',
+      'Couldn’t load some of the agent’s replies.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(journalRefetch).toHaveBeenCalledTimes(1);
@@ -173,7 +173,7 @@ describe('AgentChat', () => {
       renderChat();
 
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The agent’s replies could not be loaded.',
+        'Couldn’t load the agent’s replies.',
       );
       expect(screen.getByText('Help me plan the retries.')).toBeInTheDocument();
       expect(
@@ -197,7 +197,7 @@ describe('AgentChat', () => {
       renderChat();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the chat' }),
+        screen.getByRole('status', { name: 'Loading chat' }),
       ).toBeInTheDocument();
       expect(screen.queryByText(/Chat not found/)).not.toBeInTheDocument();
     });
@@ -208,7 +208,7 @@ describe('AgentChat', () => {
       renderChat();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the chat' }),
+        screen.getByRole('status', { name: 'Loading chat' }),
       ).toBeInTheDocument();
       expect(
         screen.queryByText('Help me plan the retries.'),
@@ -226,9 +226,7 @@ describe('AgentChat', () => {
     journal.mockReturnValue(undefined);
     rerender(page());
 
-    expect(
-      screen.queryByRole('status', { name: 'Loading the chat' }),
-    ).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Loading chat' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Message the agent' })).toBe(
       box,
     );
@@ -246,7 +244,7 @@ describe('AgentChat', () => {
 
       expect(container.querySelector('header')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The chat could not be loaded.',
+        'Couldn’t load the chat.',
       );
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
       expect(screen.queryByText(/Chat not found/)).not.toBeInTheDocument();
@@ -269,7 +267,7 @@ describe('AgentChat', () => {
 
     expect(container.querySelector('header')).toBeInTheDocument();
     expect(
-      screen.getByText('This team has no chat at that address.'),
+      screen.getByText('Chat not found for this team.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(
@@ -351,7 +349,7 @@ describe('AgentChat', () => {
     renderChat();
 
     expect(
-      screen.getByText('Queued. The agent starts when a runner is free.'),
+      screen.getByText('Queued. Waiting for an available runner.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/is working/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();

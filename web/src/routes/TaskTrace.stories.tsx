@@ -85,7 +85,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the trace' }),
+      await canvas.findByRole('status', { name: 'Loading trace' }),
     ).toBeVisible();
   },
 };
@@ -95,7 +95,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The trace could not be loaded.'),
+      await canvas.findByText('Couldn’t load the trace.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

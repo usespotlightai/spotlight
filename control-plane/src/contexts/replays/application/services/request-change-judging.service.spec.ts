@@ -39,7 +39,9 @@ describe('RequestChangeJudging', () => {
     await requests.request(requestOf('stopped_1'));
     await requests.request(requestOf('interrupted_1'));
     await judgings.save(
-      present(await judgings.of(RunId.of('stopped_1'), 1)).stoppedAtCeiling(at),
+      present(await judgings.of(RunId.of('stopped_1'), 1)).stoppedBeforeJudging(
+        at,
+      ),
     );
     await judgings.save(
       present(await judgings.of(RunId.of('interrupted_1'), 1)).deadLetter(at),

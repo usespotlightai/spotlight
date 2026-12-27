@@ -3912,7 +3912,7 @@ export class Task extends EventRecorder {
 
     if (decision && !by) {
       throw new InvalidApprovalAnswerError(
-        'Only a person can approve or dismiss a request.',
+        'Only a person can approve or dismiss an approval request.',
       );
     }
 

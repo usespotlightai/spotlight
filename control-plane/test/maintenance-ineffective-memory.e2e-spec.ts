@@ -91,9 +91,22 @@ let memoryId: string;
 let keptId: string;
 let sharedId: string;
 const drafts: MemoryPullRequestDraft[] = [];
+let mayOpen: Promise<void> = Promise.resolve();
+
+/** Lets no pull request open while `work` looks at what comes before it, however soon the app starts to draft. */
+const beforeAnyOpens = <T>(work: () => Promise<T>): Promise<T> => {
+  const looking = work();
+  mayOpen = looking.then(
+    () => undefined,
+    () => undefined,
+  );
+
+  return looking;
+};
 
 const pullRequests: MemoryPullRequestsPort = {
   draft: async (draft) => {
+    await mayOpen;
     drafts.push(draft);
     const number = drafts.length;
 
@@ -420,35 +433,39 @@ describe('maintenance of a memory with no effect', () => {
 
     const kept = await memoryPattern(keptId);
 
-    for (const [pattern, about] of [
-      [surfaced, memoryId],
-      [kept, keptId],
-    ] as const) {
-      const filed = (await filedNow(pattern.id)).pattern;
-      const retirement = await retirementOf(about);
+    const retirement = await beforeAnyOpens(async () => {
+      for (const [pattern, about] of [
+        [surfaced, memoryId],
+        [kept, keptId],
+      ] as const) {
+        const filed = (await filedNow(pattern.id)).pattern;
+        const { id: retirementId } = await retirementOf(about);
 
-      expect(filed).toMatchObject({
-        state: 'fixing',
-        route: {
-          kind: 'memory-change',
-          revisionId: about,
-          retirementId: retirement.id,
-          pullRequest: null,
-        },
-        settling: null,
+        expect(filed).toMatchObject({
+          state: 'fixing',
+          route: {
+            kind: 'memory-change',
+            revisionId: about,
+            retirementId,
+            pullRequest: null,
+          },
+          settling: null,
+        });
+      }
+
+      const proposed = await retirementOf(memoryId);
+      expect(proposed).toMatchObject({
+        key: 'pnpm',
+        state: 'proposed',
+        repository: 'acme/handbook',
+        path: 'memory/pnpm.md',
       });
-    }
+      expect(proposed.reason).toBe(
+        'pnpm does not help runs at Implementation. Briefed: In 20 of the last 60 runs. Read during the run: In 0 of the last 60 runs.',
+      );
 
-    const retirement = await retirementOf(memoryId);
-    expect(retirement).toMatchObject({
-      key: 'pnpm',
-      state: 'proposed',
-      repository: 'acme/handbook',
-      path: 'memory/pnpm.md',
+      return proposed;
     });
-    expect(retirement.reason).toBe(
-      'pnpm does not help runs at Implementation. Briefed: In 20 of the last 60 runs. Read during the run: In 0 of the last 60 runs.',
-    );
 
     const pullRequest = await opened(memoryId);
     expect((await memoryPattern(memoryId)).route?.pullRequest).toEqual({

@@ -34,7 +34,7 @@ const subscriberOf = (raw: unknown): string | null => {
 
   if (typeof raw !== 'string' || raw.trim() === '') {
     throw new BadRequestException(
-      'Sorry, subscriber must name a subscriber, as in {"subscriber": "work.close-task-pull-request"}.',
+      'Provide a subscriber name, for example {"subscriber": "work.close-task-pull-request"}.',
     );
   }
 
@@ -78,9 +78,7 @@ export class AdminEventDeliveriesController {
     }
 
     if (!this.subscribers.named(subscriber)) {
-      throw new NotFoundException(
-        `Sorry, no event subscriber is called ${subscriber}.`,
-      );
+      throw new NotFoundException(`Event subscriber ${subscriber} not found.`);
     }
 
     return new RedeliverEventDeliveriesResponseDto(

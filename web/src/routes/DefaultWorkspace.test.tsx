@@ -90,7 +90,7 @@ describe('DefaultWorkspace', () => {
     renderIndex();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Your workspaces could not be loaded.',
+      'Couldn’t load your workspaces.',
     );
     expect(screen.queryByText('workspace setup')).not.toBeInTheDocument();
 

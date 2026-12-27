@@ -128,7 +128,7 @@ describe('WorkspaceInvite', () => {
 
   it('rejects somebody signed in as anybody else', () => {
     expect(() => acceptedBy(created(), 'someone@example.com')).toThrow(
-      /sent to ada@example.com/,
+      /Sign in as ada@example.com/,
     );
   });
 
@@ -207,7 +207,7 @@ describe('WorkspaceInvite', () => {
     ])('%s: stops, until an admin resends it', (_, workspace) => {
       expect(created().statusAt(LATER, workspace)).toBe('stopped');
       expect(() => acceptedIn(workspace, created())).toThrow(
-        'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+        'This invitation is no longer valid. Ask a workspace admin for a new one.',
       );
       expect(
         acceptedIn(workspace, resent(created())).statusAt(LATER, workspace),
@@ -241,7 +241,7 @@ describe('WorkspaceInvite', () => {
     it('is nobody to tell a person it was not sent to about', () => {
       expect(() =>
         acceptedIn(senderIs(null), created(), 'someone@example.com'),
-      ).toThrow(/sent to ada@example.com/);
+      ).toThrow(/Sign in as ada@example.com/);
     });
   });
 

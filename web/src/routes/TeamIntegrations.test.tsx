@@ -247,7 +247,7 @@ describe('TeamIntegrations', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the integrations' }),
+      screen.getByRole('status', { name: 'Loading integrations' }),
     ).toBeInTheDocument();
   });
 
@@ -257,7 +257,7 @@ describe('TeamIntegrations', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Integrations could not be loaded.',
+      'Couldn’t load integrations.',
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -448,7 +448,7 @@ describe('TeamIntegrations', () => {
     const team = fact(await opening('Honeycomb'), 'Team account');
 
     expect(team).toHaveTextContent('acme-production');
-    expect(team).toHaveTextContent('Agents’ tools act as this account.');
+    expect(team).toHaveTextContent('Agent tools use this account.');
   });
 
   it('says the team account was made through another OAuth app, and asks to connect again', async () => {
@@ -508,9 +508,9 @@ describe('TeamIntegrations', () => {
     showing();
 
     expect(
-      screen.getByRole('img', { name: 'Could not be read' }),
+      screen.getByRole('img', { name: 'Unavailable' }),
     ).toHaveAccessibleDescription(
-      'Its GraphQL schema could not be read: api.linear.app answered 401.',
+      'GraphQL schema could not be read: api.linear.app answered 401.',
     );
   });
 
@@ -555,17 +555,17 @@ describe('TeamIntegrations', () => {
 
     expect(
       head('Linear').getByRole('button', {
-        name: 'Connect your account again for Linear',
+        name: 'Reconnect your Linear account',
       }),
     ).toBeEnabled();
     const account = fact(await opening('Linear'), 'Your account');
     expect(
       within(account).getByRole('button', {
-        name: 'Connect your account again for Linear',
+        name: 'Reconnect your Linear account',
       }),
     ).toBeEnabled();
     expect(account).toHaveTextContent(
-      'Linear was changed and now also uses files.example.com. Connect again to allow it. Until then, tools that need this host wait.',
+      'Linear now uses files.example.com. Reconnect to grant access and resume tools that need it.',
     );
   });
 
@@ -582,13 +582,13 @@ describe('TeamIntegrations', () => {
         }),
       ]),
     );
-    const again = { name: 'Connect team account again for Slack' };
+    const again = { name: 'Reconnect team account for Slack' };
     const { unmount } = showing();
 
     expect(head('Slack').getByRole('button', again)).toBeEnabled();
     const account = fact(await opening('Slack'), 'Team account');
     expect(account).toHaveTextContent(
-      'The team account is not allowed for files.example.com yet. Connect it again.',
+      'Reconnect the team account to allow access to files.example.com.',
     );
     expect(within(account).getByRole('button', again)).toBeEnabled();
 
@@ -598,7 +598,7 @@ describe('TeamIntegrations', () => {
 
     expect(head('Slack').queryByRole('button', again)).not.toBeInTheDocument();
     expect(fact(await opening('Slack'), 'Team account')).toHaveTextContent(
-      'The team account is not allowed for files.example.com yet. An admin must connect it again.',
+      'An admin needs to reconnect the team account to allow access to files.example.com.',
     );
   });
 

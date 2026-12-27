@@ -5,7 +5,7 @@ export class StartingPointHoldVersionConflictError extends DomainError {
 
   constructor(holder: string) {
     super(
-      `Starting point hold for ${holder} changed since you loaded it. Please reload and try again.`,
+      `Starting point hold for ${holder} has changed. Reload and try again.`,
     );
     this.name = 'StartingPointHoldVersionConflictError';
   }

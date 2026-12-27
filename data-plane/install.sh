@@ -13,7 +13,7 @@ fi
 
 say() { printf '%s\n' "$1" >&2; }
 done_step() { printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$1" >&2; }
-die() { printf '\n%sSorry, the install stopped:%s %s\n' "$RED$BOLD" "$RESET" "$1" >&2; exit 1; }
+die() { printf '\n%sInstallation failed:%s %s\n' "$RED$BOLD" "$RESET" "$1" >&2; exit 1; }
 
 case "$VERSION" in
   latest) RELEASE="https://github.com/$REPO/releases/latest/download" ;;
@@ -128,7 +128,7 @@ main() {
   else
     next_step "To see what is set up on this computer:"
     next_step "  spotlight"
-    next_step "To open tasks in VS Code or Cursor, log in and set up ssh:"
+    next_step "To open tasks in VS Code or Cursor, sign in and configure SSH:"
     next_step "  spotlight login --url $API_BASE"
     next_step "  spotlight ssh setup"
     next_step "To run agents on this computer, set it up as a host:"

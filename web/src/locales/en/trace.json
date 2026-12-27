@@ -46,12 +46,12 @@
   "traceList": {
     "noMatches": "No traces match.",
     "showEveryTrace": "Show every trace",
-    "loadErrorSubject": "Traces",
+    "loadErrorSubject": "Couldn’t load traces.",
     "emptyTitle": "No traces",
-    "emptyDescription": "No traces in the {{range}}. Create a task to leave one."
+    "emptyDescription": "No traces in the {{range}}. Create a task to generate a trace."
   },
   "traceListSkeleton": {
-    "loading": "Loading the traces"
+    "loading": "Loading traces"
   },
   "traceRow": {
     "select": "Select {{title}}",
@@ -69,7 +69,7 @@
     "noMatches": "No matches."
   },
   "traceViewSkeleton": {
-    "loading": "Loading the trace"
+    "loading": "Loading trace"
   },
   "traceVolume": {
     "traces": "Traces",

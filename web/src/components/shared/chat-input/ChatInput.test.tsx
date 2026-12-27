@@ -235,7 +235,7 @@ describe('ChatInput', () => {
 
   it('takes typing while it waits to be able to send, and holds the send', async () => {
     const onSend = vi.fn();
-    input({ locked: 'Loading the agents…', onSend });
+    input({ locked: 'Loading agents…', onSend });
 
     box().focus();
     expect(box()).toHaveFocus();
@@ -246,7 +246,7 @@ describe('ChatInput', () => {
 
     expect(textOf(box())).toBe('plan the release');
     expect(send()).toBeDisabled();
-    expect(send()).toHaveAccessibleDescription('Loading the agents…');
+    expect(send()).toHaveAccessibleDescription('Loading agents…');
     expect(onSend).not.toHaveBeenCalled();
   });
 

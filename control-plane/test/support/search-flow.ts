@@ -125,6 +125,7 @@ const archiveStore: WorkingCopyArchiveStorePort = {
 };
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: changeRoundOf,
   judge: async (request) => {
     // A search's pattern claim, asked alone: failed where the run made the mistake.
@@ -1143,21 +1144,23 @@ export const openSearchFlow = (
     heldSearchRuns.length = 0;
     app = await openApp(
       (module) =>
-        overriding(module)
-          .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
-          .useValue(archiveStore)
-          .overrideProvider(ATTACHMENT_STORE)
-          .useValue(attachmentStore)
-          .overrideProvider(CHANGE_JUDGE_SESSIONS)
-          .useValue(judge)
-          .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
-          .useValue(tiedPairJudge)
-          .overrideProvider(REPOSITORY_CONTENTS)
-          .useValue(repositoryContents)
-          .overrideProvider(PULL_REQUESTS)
-          .useValue(pullRequests)
-          .overrideProvider(WORKSPACE_CONNECTIONS)
-          .useValue(connectedToGitHub),
+        overriding(
+          module
+            .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
+            .useValue(archiveStore)
+            .overrideProvider(ATTACHMENT_STORE)
+            .useValue(attachmentStore)
+            .overrideProvider(CHANGE_JUDGE_SESSIONS)
+            .useValue(judge)
+            .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
+            .useValue(tiedPairJudge)
+            .overrideProvider(REPOSITORY_CONTENTS)
+            .useValue(repositoryContents)
+            .overrideProvider(PULL_REQUESTS)
+            .useValue(pullRequests)
+            .overrideProvider(WORKSPACE_CONNECTIONS)
+            .useValue(connectedToGitHub),
+        ),
       { env },
     );
     db = app.get(DRIZZLE);

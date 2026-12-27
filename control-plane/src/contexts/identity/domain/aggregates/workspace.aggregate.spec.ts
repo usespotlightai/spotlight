@@ -233,7 +233,9 @@ describe('Workspace', () => {
 
     it('offers to make nobody an owner', () => {
       expect(() => spec(WorkspaceRole.owner)).toThrow(NotYoursToInviteError);
-      expect(() => spec(WorkspaceRole.owner)).toThrow(/invited as an owner/);
+      expect(() => spec(WorkspaceRole.owner)).toThrow(
+        /Invite this person as an admin first/,
+      );
     });
 
     it('offers no team of another workspace, nor one it does not know', () => {
@@ -326,7 +328,7 @@ describe('Workspace', () => {
     it('denies an admin handing out a rank they do not have', () => {
       expect(() =>
         staff().changeRole(MEMBER, WorkspaceRole.owner, ADMIN),
-      ).toThrow(/cannot assign a role above your own/);
+      ).toThrow(/can’t assign a role higher than your own/);
     });
 
     it('denies an admin who changes the role of another admin', () => {
@@ -337,32 +339,32 @@ describe('Workspace', () => {
       );
 
       expect(() => two.changeRole(MEMBER, WorkspaceRole.member, ADMIN)).toThrow(
-        /people below you/,
+        /members with a lower role than yours/,
       );
     });
 
     it('denies an admin changing their own', () => {
       expect(() =>
         staff().changeRole(ADMIN, WorkspaceRole.member, ADMIN),
-      ).toThrow(/cannot change your own role/);
+      ).toThrow(/can’t change your own role/);
     });
 
     it('denies a plain member setting anybody’s', () => {
       expect(() =>
         staff().changeRole(ADMIN, WorkspaceRole.member, MEMBER),
-      ).toThrow(/Only an owner or an admin/);
+      ).toThrow(/Only owners and admins/);
     });
 
     it('denies somebody who is not of the workspace at all', () => {
       expect(() =>
         staff().changeRole(MEMBER, WorkspaceRole.admin, UserId.of('stranger')),
-      ).toThrow(/Only an owner or an admin/);
+      ).toThrow(/Only owners and admins/);
     });
 
     it('denies a role for somebody who is not of the workspace', () => {
       expect(() =>
         staff().changeRole(UserId.of('stranger'), WorkspaceRole.admin, OWNER),
-      ).toThrow(/not a member of this workspace/);
+      ).toThrow(/isn’t a workspace member/);
     });
 
     it('keeps the last owner, who is all that can put anything right', () => {
@@ -552,25 +554,27 @@ describe('Workspace', () => {
           dependentsInWorkspace(contents({ teams: [teamAt(0, 'core')] })),
           BY,
         ),
-      ).toThrow(/It still has: team core/);
+      ).toThrow(/still has dependencies: team core/);
       expect(() =>
         stored().delete(
           dependentsInWorkspace(contents({ tokens: [handIssued('ci')] })),
           BY,
         ),
-      ).toThrow(/It still has: token ci/);
+      ).toThrow(/still has dependencies: token ci/);
       expect(() =>
         stored().delete(
           dependentsInWorkspace(contents({ trusts: [trust] })),
           BY,
         ),
-      ).toThrow(/It still has: OIDC trust github-main/);
+      ).toThrow(/still has dependencies: OIDC trust github-main/);
       expect(() =>
         stored().delete(
           dependentsInWorkspace(contents({ tokens: [issuedBy(trust)] })),
           BY,
         ),
-      ).toThrow(/It still has: tokens issued by a deleted OIDC trust$/);
+      ).toThrow(
+        /still has dependencies: tokens issued by a deleted OIDC trust$/,
+      );
       expect(() =>
         stored().delete(
           dependentsInWorkspace(
@@ -584,7 +588,7 @@ describe('Workspace', () => {
           Dependents.of([{ kind: 'secret', key: 'LINEAR_API_KEY' }]),
           BY,
         ),
-      ).toThrow(/It still has: secret LINEAR_API_KEY/);
+      ).toThrow(/still has dependencies: secret LINEAR_API_KEY/);
 
       const deleted = stored().delete(Dependents.none(), BY);
 

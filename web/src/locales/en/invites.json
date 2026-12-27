@@ -1,6 +1,6 @@
 {
   "acceptAsSignedIn": {
-    "wrongAccount": "The invitation is for {{invitedEmail}}, not {{signedInAs}}. Please sign in as {{invitedEmail}} to accept it.",
+    "wrongAccount": "This invitation is for {{invitedEmail}}. You’re signed in as {{signedInAs}}. Switch to {{invitedEmail}} to accept.",
     "pending": "Joining…",
     "accept": "Accept invitation"
   }

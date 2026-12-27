@@ -259,7 +259,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the run' }),
+        screen.getByRole('status', { name: 'Loading run' }),
       ).toBeInTheDocument();
       expect(screen.queryByText(/no such run/)).not.toBeInTheDocument();
     });
@@ -270,7 +270,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the run' }),
+        screen.getByRole('status', { name: 'Loading run' }),
       ).toBeInTheDocument();
     });
 
@@ -280,7 +280,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the run' }),
+        screen.getByRole('status', { name: 'Loading run' }),
       ).toBeInTheDocument();
       expect(
         screen.queryByText('Which queue should I drain?'),
@@ -297,7 +297,7 @@ describe('Run', () => {
 
       expect(container.querySelector('header')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The run could not be loaded.',
+        'Couldn’t load the run.',
       );
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
       expect(screen.queryByText(/no such run/)).not.toBeInTheDocument();
@@ -321,7 +321,7 @@ describe('Run', () => {
       renderRun();
 
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The run could not be loaded.',
+        'Couldn’t load the run.',
       );
 
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -364,7 +364,7 @@ describe('Run', () => {
       screen.getByRole('heading', { name: 'Run not found' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('This team has no run at that address.'),
+      screen.getByText('Run not found for this team.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the runs' })).toHaveAttribute(
       'href',
@@ -731,9 +731,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByText(
-          'Queued. Implementation starts when a runner is free.',
-        ),
+        screen.getByText('Implementation is waiting for an available runner.'),
       ).toBeInTheDocument();
       expect(screen.queryByText(/is working/)).not.toBeInTheDocument();
       expect(
@@ -760,7 +758,7 @@ describe('Run', () => {
 
       const waits = screen.getByRole('status', { name: 'Why the run waits' });
       expect(waits).toHaveTextContent(
-        'Waiting: The pools that can take this run are full or not ready for its image. It starts when one of them can take it. (5m ago)',
+        'Queued. All compatible pools are busy or waiting for the image. This run will start when a pool is ready. (5m ago)',
       );
     });
 
@@ -847,9 +845,9 @@ describe('Run', () => {
 
       expect(
         screen.getByRole('textbox', {
-          name: 'Send it back to Implementation',
+          name: 'Send back to Implementation',
         }),
-      ).toHaveAttribute('aria-placeholder', 'Say what to change…');
+      ).toHaveAttribute('aria-placeholder', 'Describe what needs to change…');
     });
 
     const left = {
@@ -872,9 +870,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByText(
-          'The task has moved to Review. Messages here reach no one.',
-        ),
+        screen.getByText('This task moved to Review. Replies are closed here.'),
       ).toBeInTheDocument();
       expect(
         screen.getByRole('textbox', { name: 'Message Implementation' }),
@@ -888,12 +884,12 @@ describe('Run', () => {
 
       renderRun();
 
-      expect(screen.queryByText(/Messages here reach no one./)).toBeNull();
+      expect(screen.queryByText(/Replies are closed here./)).toBeNull();
       expect(
         screen.queryByRole('textbox', { name: 'Message Implementation' }),
       ).toBeNull();
       expect(
-        screen.queryByRole('textbox', { name: 'Send it back to Review' }),
+        screen.queryByRole('textbox', { name: 'Send back to Review' }),
       ).toBeNull();
     });
 
@@ -910,12 +906,12 @@ describe('Run', () => {
 
       renderRun();
       await write(
-        screen.getByRole('textbox', { name: 'Send it back to Review' }),
+        screen.getByRole('textbox', { name: 'Send back to Review' }),
         'check the replay too',
       );
       await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-      expect(screen.queryByText(/Messages here reach no one\./)).toBeNull();
+      expect(screen.queryByText(/Replies are closed here\./)).toBeNull();
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
           runId: 'run_2',
@@ -942,7 +938,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByText('It waits for another person to answer.'),
+        screen.getByText('Waiting for someone else to reply.'),
       ).toBeInTheDocument();
       expect(
         screen.getByRole('textbox', { name: 'Message Review' }),
@@ -970,13 +966,13 @@ describe('Run', () => {
         expect(
           screen.getByRole('status', { name: 'The run did not start' }),
         ).toHaveTextContent(
-          'Spotlight cannot start gemini-cli at Review. Change the station’s agent, then try again.',
+          'Couldn’t start gemini-cli at Review. Change the station’s agent and try again.',
         );
         expect(startRun).toHaveBeenCalledWith({
           teamId: 'team_1',
           taskId: 'task_1',
         });
-        expect(screen.queryByText(/Messages here reach no one\./)).toBeNull();
+        expect(screen.queryByText(/Replies are closed here\./)).toBeNull();
       });
 
       it('closes the text bar with the reason the task gives for a message from you', () => {
@@ -989,7 +985,7 @@ describe('Run', () => {
 
         expect(
           screen.getByText(
-            'Your message would put the task on hold, and a hold assigns the task to you. Only members of the team can do that.',
+            'Only team members can send messages here. Sending a message puts the task on hold and assigns it to you.',
           ),
         ).toBeInTheDocument();
         expect(
@@ -1027,9 +1023,7 @@ describe('Run', () => {
 
         expect(
           screen.getByRole('status', { name: 'The run did not start' }),
-        ).toHaveTextContent(
-          'Spotlight still cannot start gemini-cli at Review.',
-        );
+        ).toHaveTextContent('Still can’t start gemini-cli at Review.');
       });
     });
 
@@ -1194,7 +1188,7 @@ describe('Run', () => {
       await user.click(screen.getByRole('button', { name: 'Resume' }));
       const dialog = await screen.findByRole('dialog');
       await user.click(
-        within(dialog).getByRole('radio', { name: /^Move it on/ }),
+        within(dialog).getByRole('radio', { name: /^Move to next station/ }),
       );
 
       expect(
@@ -1202,7 +1196,7 @@ describe('Run', () => {
       ).toBeChecked();
 
       await user.click(
-        within(dialog).getByRole('button', { name: 'Move it on' }),
+        within(dialog).getByRole('button', { name: 'Move to next station' }),
       );
 
       expect(resumption).toHaveBeenCalledWith(
@@ -1231,7 +1225,7 @@ describe('Run', () => {
 
       expect(
         within(dialog).getByText(
-          'An event asked to finish the task while it was on hold. The task moves to Completed. Spotlight does not push your commits.',
+          'A request to complete this task arrived while it was on hold. The task moves to Completed without pushing your commits.',
         ),
       ).toBeInTheDocument();
       expect(
@@ -1249,7 +1243,7 @@ describe('Run', () => {
 
       expect(
         within(dialog).getByText(
-          'A turn is in progress. You can resume the line when it ends.',
+          'Wait for the current turn to finish before resuming the line.',
         ),
       ).toBeInTheDocument();
       expect(
@@ -1305,7 +1299,7 @@ describe('Run', () => {
       expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
       expect(
         screen.getByText(
-          'You do not act on the tasks of this team, so you cannot message it.',
+          'You have view-only access to this team’s tasks and can’t send messages.',
         ),
       ).toBeInTheDocument();
     });
@@ -1334,7 +1328,7 @@ describe('Run', () => {
         screen.getByRole('textbox', { name: 'Message Implementation' }),
       ).toHaveAttribute(
         'aria-placeholder',
-        'Your message goes to the agent chat that holds the task…',
+        'Send a message to the agent chat holding this task…',
       );
     });
 
@@ -1385,7 +1379,7 @@ describe('Run', () => {
         screen.queryByRole('textbox', { name: 'Answer Implementation' }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByText('It waits for another person to answer.'),
+        screen.getByText('Waiting for someone else to reply.'),
       ).toBeInTheDocument();
     });
 
@@ -1403,7 +1397,7 @@ describe('Run', () => {
 
       expect(
         screen.getByText(
-          'You do not act on the tasks of this team, so you cannot message it.',
+          'You have view-only access to this team’s tasks and can’t send messages.',
         ),
       ).toBeInTheDocument();
     });
@@ -1415,7 +1409,7 @@ describe('Run', () => {
 
       expect(
         screen.getByText(
-          'Your message would put the task on hold, and a hold assigns the task to you. Only members of the team can do that.',
+          'Only team members can send messages here. Sending a message puts the task on hold and assigns it to you.',
         ),
       ).toBeInTheDocument();
     });

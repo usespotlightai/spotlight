@@ -5,7 +5,7 @@ export class InviteStoppedError extends DomainError {
 
   constructor() {
     super(
-      'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+      'This invitation is no longer valid. Ask a workspace admin for a new one.',
     );
     this.name = 'InviteStoppedError';
   }

@@ -4,6 +4,8 @@ import type {
   AssistOrder,
   AssistSessionsPort,
   AssistState,
+  AssistWithdrawalsPort,
+  OrderedSession,
 } from '@assist/application/ports/assist-sessions.port';
 import type {
   ResultChecksPort,
@@ -32,6 +34,8 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const SAVE_TRIES = 3;
+
+const WITHDRAWN = 'Nobody needs the result of this assist session any more.';
 
 const RETIRED = 'Spotlight no longer orders this assist session.';
 
@@ -107,7 +111,9 @@ export interface RetireFailure {
   readonly error: unknown;
 }
 
-export class AssistSessions implements AssistSessionsPort {
+export class AssistSessions
+  implements AssistSessionsPort, AssistWithdrawalsPort
+{
   constructor(
     private readonly sessions: AssistSessionRepository,
     private readonly runs: RunsPort,
@@ -154,6 +160,26 @@ export class AssistSessions implements AssistSessionsPort {
     }
 
     return raced.state;
+  }
+
+  async withdraw(ordered: OrderedSession): Promise<boolean> {
+    const session = await this.sessions.findOrdered(
+      WorkspaceId.of(ordered.workspaceId),
+      AssistPurpose.of(ordered.purpose),
+      AssistSessionKey.of(ordered.key),
+    );
+
+    // The end of a cancelled run fails its session, as any run that failed does.
+    switch (session?.progress.kind) {
+      case undefined:
+      case 'failed':
+        return true;
+      case 'submitted':
+        return false;
+      case 'ordered':
+      case 'running':
+        return this.runs.cancelUnstarted(session.run, WITHDRAWN);
+    }
   }
 
   /** Queues the run of a session ordered a moment ago, or fails the session when it cannot run. */

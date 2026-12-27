@@ -238,7 +238,7 @@ describe('InboxItem', () => {
 
       expect(container.querySelector('header')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The message could not be loaded.',
+        'Couldn’t load the message.',
       );
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
       expect(screen.queryByText(/Nothing here/)).not.toBeInTheDocument();
@@ -380,7 +380,7 @@ describe('InboxItem', () => {
       renderItem();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the conversation' }),
+        screen.getByRole('status', { name: 'Loading conversation' }),
       ).toBeInTheDocument();
       expect(screen.queryByText(/Nothing here/)).not.toBeInTheDocument();
     });
@@ -391,7 +391,7 @@ describe('InboxItem', () => {
       renderItem();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the conversation' }),
+        screen.getByRole('status', { name: 'Loading conversation' }),
       ).toBeInTheDocument();
       expect(
         screen.queryByText('Which queue should I drain?'),
@@ -669,7 +669,7 @@ describe('InboxItem', () => {
 
       const passedBack = within(
         screen.getByRole('button', { name: /Triage/ }),
-      ).getByText('Passed it back.');
+      ).getByText('Sent back.');
       expect(passedBack.closest('.hidden')).toBeNull();
     });
 
@@ -996,7 +996,7 @@ describe('InboxItem', () => {
       expect(
         screen.queryByRole('textbox', { name: /Answer/ }),
       ).not.toBeInTheDocument();
-      expect(screen.getByText(/do not act on them/)).toBeInTheDocument();
+      expect(screen.getByText(/view-only access/)).toBeInTheDocument();
     });
   });
 
@@ -1012,7 +1012,9 @@ describe('InboxItem', () => {
       expect(
         screen.queryByRole('textbox', { name: /Answer/ }),
       ).not.toBeInTheDocument();
-      expect(screen.getByText(/Its assignee answers here/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Only the assignee can reply here/),
+      ).toBeInTheDocument();
     });
   });
 
@@ -1031,7 +1033,9 @@ describe('InboxItem', () => {
         'aria-disabled',
         'true',
       );
-      expect(screen.getByText(/Its assignee answers here/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Only the assignee can reply here/),
+      ).toBeInTheDocument();
     });
 
     it('leaves it unread for its assignee', () => {
@@ -1052,9 +1056,7 @@ describe('InboxItem', () => {
       'true',
     );
     expect(
-      screen.getByText(
-        'The task moved on to Code Review. Nothing is left to answer.',
-      ),
+      screen.getByText('The task moved to Code Review. No reply needed.'),
     ).toBeInTheDocument();
   });
 
@@ -1075,7 +1077,7 @@ describe('InboxItem', () => {
 
     renderItem();
 
-    expect(screen.getByText(/closed here/)).toBeInTheDocument();
+    expect(screen.getByText(/This conversation is closed/)).toBeInTheDocument();
     expect(screen.queryByText(/moved on/)).not.toBeInTheDocument();
   });
 
@@ -1118,7 +1120,7 @@ describe('InboxItem', () => {
     renderItem();
 
     expect(
-      screen.getByText('Queued. Implementation starts when a runner is free.'),
+      screen.getByText('Implementation is waiting for an available runner.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/is working/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
