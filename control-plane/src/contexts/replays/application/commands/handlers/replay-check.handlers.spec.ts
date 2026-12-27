@@ -1758,6 +1758,26 @@ describe('EnsureCheckBaselines', () => {
       expect(baselines()).toHaveLength(2);
       expect((await read(id)).result).toBe('running');
     });
+
+    it('starts none once its own is gone, though one is there that was stopped before the check', async () => {
+      const { id: first, baseline } = await foundIts();
+      await memory.replayRepository.save(baseline.stop(NOW, BY, 'requested'));
+      await stop(first);
+      const id = idOf(
+        await start(PLAN, true, undefined, {
+          ...CLOCK,
+          now: () => new Date(NOW.getTime() + 60_000),
+        }),
+      );
+      await ensuring();
+      await ensuring();
+      expect(checkOf(id).baseline).toBe('found');
+      memory.replays.delete(present((await read(id)).baselineReplayId));
+
+      await startingBaselines();
+
+      expect(baselines().map((each) => each.id)).toEqual([baseline.id]);
+    });
   });
 
   it('starts none for a check whose baseline another server found while this one read the live config', async () => {
