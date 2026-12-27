@@ -1617,12 +1617,14 @@ export class DrizzleInboxReader implements InboxReaderPort {
     return rows
       .filter((row) =>
         Notice.shownTo({
+          form: row.notice.form,
           teamId: row.notice.teamId,
           addressee: nonEmpty(row.notice.addresseeId)
             ? UserId.of(row.notice.addresseeId)
             : null,
           person: scope.viewer,
           teamsSeen: scope.teamsSeen,
+          teamsJoined: scope.teamsJoined,
           isAdmin: scope.isAdmin,
         }),
       )

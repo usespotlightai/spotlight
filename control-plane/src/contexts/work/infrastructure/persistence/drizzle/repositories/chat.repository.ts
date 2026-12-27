@@ -74,6 +74,7 @@ import {
   and,
   asc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -498,7 +499,11 @@ export class DrizzleChatRepository implements ChatRepository {
     return found.map((each) => ChatId.of(each.id));
   }
 
-  async quietSince(at: Date, limit: number): Promise<readonly ChatId[]> {
+  async quietSince(
+    at: Date,
+    limit: number,
+    after: ChatId | null,
+  ): Promise<readonly ChatId[]> {
     const found = await this.context.db
       .select({ id: chat.id })
       .from(chat)
@@ -509,9 +514,10 @@ export class DrizzleChatRepository implements ChatRepository {
           isNull(chat.currentRunId),
           lte(chat.lastRunEndedAt, at),
           gte(chat.sessionTokens, LARGE_SESSION),
+          after ? gt(chat.id, after.value) : undefined,
         ),
       )
-      .orderBy(asc(chat.lastRunEndedAt))
+      .orderBy(asc(chat.id))
       .limit(limit);
 
     return found.map((each) => ChatId.of(each.id));
