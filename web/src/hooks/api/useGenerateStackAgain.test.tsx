@@ -7,7 +7,7 @@ import { useGenerateStackAgain } from '@/hooks/api/useGenerateStackAgain';
 import { changeStackKeys } from '@/hooks/api/useRunChangeStacks';
 import { useTaskChangeStacks } from '@/hooks/api/useTaskChangeStacks';
 import { generateChangeStackAgain, listTaskChangeStacks } from '@/lib/api';
-import type { ChangeStack } from '@/lib/change-stack';
+import type { ChangeStack, ChangeStacks } from '@/lib/change-stack';
 import { INVITATIONS } from '@/test/fixtures/change-stack';
 import { partial } from '@/test/partial';
 
@@ -36,6 +36,9 @@ const listing = (stack: ChangeStack) =>
       data: { stacks: [stack] },
     }),
   );
+
+// A read that never ends.
+const silent = () => new Promise<never>(() => {});
 
 const renderPage = async () => {
   const client = new QueryClient();
@@ -79,11 +82,12 @@ describe('useGenerateStackAgain', () => {
       }),
     );
     const { client, state, click } = await renderPage();
+    // It is read again too, and does not wait for that.
+    vi.mocked(listTaskChangeStacks).mockImplementation(silent);
 
     await click();
 
     await waitFor(() => expect(state()).toBe('generating'));
-    expect(listTaskChangeStacks).toHaveBeenCalledOnce();
     expect(client.getQueryData(changeStackKeys.forRun('run_1'))).toEqual({
       stacks: [GENERATING],
     });
@@ -103,10 +107,14 @@ describe('useGenerateStackAgain', () => {
     const read = client
       .query({
         queryKey: changeStackKeys.forTask('task_1'),
-        queryFn: async () => {
-          await arrived;
-          return { stacks: [FAILED] };
-        },
+        // Only the first read is from before the click.
+        queryFn: vi
+          .fn<() => Promise<ChangeStacks>>()
+          .mockResolvedValue({ stacks: [GENERATING] })
+          .mockImplementationOnce(async () => {
+            await arrived;
+            return { stacks: [FAILED] };
+          }),
       })
       .catch(() => {});
 
@@ -117,10 +125,38 @@ describe('useGenerateStackAgain', () => {
       await read;
     });
 
+    expect(client.isFetching()).toBe(0);
     expect(client.getQueryData(changeStackKeys.forTask('task_1'))).toEqual({
       stacks: [GENERATING],
     });
     expect(state()).toBe('generating');
+  });
+
+  it('gives a page its first answer when the click came while it still waited for that', async () => {
+    vi.mocked(generateChangeStackAgain).mockResolvedValue(
+      partial<Awaited<ReturnType<typeof generateChangeStackAgain>>>({
+        data: GENERATING,
+      }),
+    );
+    const { client, click } = await renderPage();
+    vi.mocked(listTaskChangeStacks).mockImplementationOnce(silent);
+    const { result } = renderHook(
+      () => useTaskChangeStacks('team_1', 'task_2'),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(listTaskChangeStacks).toHaveBeenCalledTimes(2));
+    expect(result.current.data).toBeUndefined();
+    listing(GENERATING);
+
+    await click();
+
+    await waitFor(() =>
+      expect(result.current.data?.stacks).toEqual([GENERATING]),
+    );
   });
 
   it('reads the stacks again when it is refused, as somebody else may have been first', async () => {

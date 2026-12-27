@@ -49,9 +49,12 @@ export function useGenerateStackAgain(): UseMutationResult<
         );
       }
 
-      await queryClient.invalidateQueries({
-        queryKey: taskChangeStackKeys.ofTasks,
-      });
+      // Also what was cancelled is read again, as a page may still wait for its first answer.
+      await Promise.all(
+        [...LISTS, taskChangeStackKeys.ofTasks].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
 
     // Somebody else may have been first, and then the page shows that it generates.
