@@ -2,6 +2,22 @@ import type { AgentAdopted } from '@agents/domain/events/agent-adopted.event';
 import type { AgentChanged } from '@agents/domain/events/agent-changed.event';
 import type { AgentCreated } from '@agents/domain/events/agent-created.event';
 import type { AgentDeleted } from '@agents/domain/events/agent-deleted.event';
+import type { AgentResumed } from '@agents/domain/events/agent-resumed.event';
+import type { CeilingLifted } from '@agents/domain/events/ceiling-lifted.event';
+import type { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
+import type { RoutineCancelled } from '@agents/domain/events/routine-cancelled.event';
+import type { RoutineIdle } from '@agents/domain/events/routine-idle.event';
+import type { RoutinePaused } from '@agents/domain/events/routine-paused.event';
+import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
+import type { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
+import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
+import type { WokenAgent } from '@agents/domain/events/wake-up-requested.event';
+import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
+import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import {
+  AGENT_ACTIVE_AGAIN,
+  type AgentActiveAgainIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-active-again.integration-event';
 import {
   AGENT_CHANGED,
   type AgentChangedIntegrationEvent,
@@ -14,6 +30,36 @@ import {
   AGENT_DELETED,
   type AgentDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
+import {
+  CEILING_REACHED,
+  type CeilingReachedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
+import {
+  ROUTINE_CANCELLED,
+  type RoutineCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/routine-cancelled.integration-event';
+import {
+  ROUTINE_IDLE,
+  type RoutineIdleIntegrationEvent,
+} from '@shared-kernel/application/integration-events/routine-idle.integration-event';
+import {
+  ROUTINE_PAUSED,
+  type RoutinePausedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/routine-paused.integration-event';
+import {
+  WAKE_UP_ADMITTED,
+  type WakeUpAdmittedIntegrationEvent,
+  type WakeUpPlaceReference,
+  type WakeUpCause as WakeUpCausePublished,
+} from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import {
+  WAKE_UP_LAPSED,
+  type WakeUpLapsedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
+import {
+  WAKE_UP_REFUSED,
+  type WakeUpRefusedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
 import {
   type IntegrationEventMapper,
   mapping,
@@ -33,6 +79,57 @@ const changed = (
   event: AgentChanged | AgentAdopted,
 ): AgentChangedIntegrationEvent => ({ kind: AGENT_CHANGED, ...about(event) });
 
+const ofAgent = (agent: WokenAgent) => ({
+  agentId: agent.id.value,
+  workspaceId: agent.workspaceId.value,
+  teamId: agent.teamId.value,
+});
+
+const placeOf = ({ kind, reference }: WakeUpPlace): WakeUpPlaceReference => ({
+  kind,
+  reference,
+});
+
+const causeOf = ({
+  kind,
+  subject,
+  instruction,
+  late,
+  happened,
+}: WakeUpCause): WakeUpCausePublished => ({
+  kind,
+  subject,
+  instruction,
+  late,
+  happened,
+});
+
+const aboutWakeUp = (event: WakeUpAdmitted | WakeUpRefused | WakeUpLapsed) => ({
+  wakeUpId: event.wakeUpId.value,
+  ...ofAgent(event.agent),
+  place: placeOf(event.place),
+  causes: event.causes.map(causeOf),
+});
+
+const aboutRoutine = (
+  event: RoutineCancelled | RoutineIdle | RoutinePaused,
+) => ({
+  routineId: event.routineId.value,
+  ...ofAgent(event.agent),
+  place: placeOf(event.place),
+  title: event.title,
+});
+
+const activeAgain = (
+  event: AgentResumed | CeilingLifted,
+): AgentActiveAgainIntegrationEvent => ({
+  kind: AGENT_ACTIVE_AGAIN,
+  agentId: event.agentId.value,
+  workspaceId: event.workspaceId.value,
+  teamId: event.teamId.value,
+  at: event.at.toISOString(),
+});
+
 export const AGENTS_EVENT_MAPPERS: readonly IntegrationEventMapper[] = [
   mapping<AgentCreated>(
     'agent.created',
@@ -48,6 +145,66 @@ export const AGENTS_EVENT_MAPPERS: readonly IntegrationEventMapper[] = [
     (event): AgentDeletedIntegrationEvent => ({
       kind: AGENT_DELETED,
       ...about(event),
+    }),
+  ),
+  mapping<AgentResumed>('agent.resumed', activeAgain),
+  mapping<CeilingLifted>('agent-spend.ceiling-lifted', activeAgain),
+  mapping<CeilingReached>(
+    'agent-spend.ceiling-reached',
+    (event): CeilingReachedIntegrationEvent => ({
+      kind: CEILING_REACHED,
+      agentId: event.agentId.value,
+      workspaceId: event.workspaceId.value,
+      teamId: event.teamId.value,
+      name: event.name,
+      month: event.month.value,
+      ceiling: event.ceiling,
+      managedBy: event.managedBy,
+    }),
+  ),
+  mapping<WakeUpAdmitted>(
+    'wake-up.admitted',
+    (event): WakeUpAdmittedIntegrationEvent => ({
+      kind: WAKE_UP_ADMITTED,
+      ...aboutWakeUp(event),
+      trust: event.place.trust,
+    }),
+  ),
+  mapping<WakeUpRefused>(
+    'wake-up.refused',
+    (event): WakeUpRefusedIntegrationEvent => ({
+      kind: WAKE_UP_REFUSED,
+      ...aboutWakeUp(event),
+      because: event.because,
+    }),
+  ),
+  mapping<WakeUpLapsed>(
+    'wake-up.lapsed',
+    (event): WakeUpLapsedIntegrationEvent => ({
+      kind: WAKE_UP_LAPSED,
+      ...aboutWakeUp(event),
+    }),
+  ),
+  mapping<RoutinePaused>(
+    'routine.paused',
+    (event): RoutinePausedIntegrationEvent => ({
+      kind: ROUTINE_PAUSED,
+      ...aboutRoutine(event),
+    }),
+  ),
+  mapping<RoutineIdle>(
+    'routine.idle',
+    (event): RoutineIdleIntegrationEvent => ({
+      kind: ROUTINE_IDLE,
+      ...aboutRoutine(event),
+    }),
+  ),
+  mapping<RoutineCancelled>(
+    'routine.cancelled',
+    (event): RoutineCancelledIntegrationEvent => ({
+      kind: ROUTINE_CANCELLED,
+      ...aboutRoutine(event),
+      by: { kind: event.by.kind, id: event.by.id },
     }),
   ),
 ];

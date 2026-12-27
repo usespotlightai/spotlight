@@ -469,9 +469,13 @@ export class Chat extends EventRecorder {
       return this.startedBy;
     }
 
-    const runId = this.currentRunId;
+    return this.currentRunId ? this.askerOf(this.currentRunId) : null;
+  }
+
+  // The one person whose messages a run read. Null when it read those of several, or of nobody.
+  askerOf(runId: RunId): UserId | null {
     const authors = this.messages.flatMap((message) =>
-      runId && message.author && message.wasAcknowledgedBy(runId)
+      message.author && message.wasAcknowledgedBy(runId)
         ? [message.author]
         : [],
     );

@@ -1,6 +1,8 @@
-import type {
-  AgentSettingsDto,
-  TeamAgentDto,
+import {
+  AGENT_STANDINGS,
+  type AgentSettingsDto,
+  type AgentStanding,
+  type TeamAgentDto,
 } from '@agents/application/dto/team-agent.dto';
 import {
   AGENT_MANAGERS,
@@ -52,6 +54,14 @@ export class TeamAgentResponseDto {
   })
   readonly paused: boolean;
 
+  @ApiProperty({
+    enum: AGENT_STANDINGS,
+    example: 'active',
+    description:
+      'At its ceiling, it still answers people but starts nothing by itself until the next month',
+  })
+  readonly standing: AgentStanding;
+
   @ApiProperty({ type: String, format: 'date-time' })
   readonly createdAt: Date;
 
@@ -64,6 +74,7 @@ export class TeamAgentResponseDto {
     this.avatar = new AgentAvatarResponseDto(agent.avatar);
     this.managedBy = agent.managedBy;
     this.paused = agent.paused;
+    this.standing = agent.standing;
     this.createdAt = agent.createdAt;
   }
 }

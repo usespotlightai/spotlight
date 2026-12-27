@@ -11,6 +11,11 @@ export type WakeUpCause = {
   readonly subject: string;
   readonly instruction: string | null;
   readonly late: boolean;
+  // What happened outside, for a routine that waits for an event. Its text may come from anybody.
+  readonly happened: {
+    readonly event: string;
+    readonly facts: Readonly<Record<string, string>>;
+  } | null;
 };
 
 /** Reference: the chat of a private place, the routine of an outside one, and null for the main chat. */

@@ -2,6 +2,7 @@ import { AgentAdopted } from '@agents/domain/events/agent-adopted.event';
 import { AgentChanged } from '@agents/domain/events/agent-changed.event';
 import { AgentCreated } from '@agents/domain/events/agent-created.event';
 import { AgentDeleted } from '@agents/domain/events/agent-deleted.event';
+import { AgentResumed } from '@agents/domain/events/agent-resumed.event';
 import { AgentVersionConflictError } from '@agents/domain/exceptions/agent-version-conflict.error';
 import { InvalidAgentError } from '@agents/domain/exceptions/invalid-agent.error';
 import {
@@ -302,7 +303,17 @@ export class Agent extends EventRecorder {
   resume(standing: TeamStanding, made: Made): Agent {
     this.rightsOf(standing).assertPauses();
 
-    return this.paused ? this.changed({ paused: false }, made) : this;
+    if (!this.paused) {
+      return this;
+    }
+
+    const resumed = this.changed({ paused: false }, made);
+
+    resumed.record(
+      new AgentResumed(this.id, this.workspaceId, this.teamId, made.at),
+    );
+
+    return resumed;
   }
 
   /** Takes the first harness its team can use, unless it has one. */

@@ -27,4 +27,5 @@ export const namedAgentsOf = (
     agentsOf(over.agents ?? []),
     partial<LineMapsPort>({ ofTeam: async () => over.lines ?? [] }),
     over.people ?? { find: async () => null, findMany: async () => new Map() },
+    { find: async () => null, inWorkspace: async () => [] },
   );

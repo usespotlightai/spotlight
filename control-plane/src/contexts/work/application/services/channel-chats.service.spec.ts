@@ -4,6 +4,7 @@ import type {
 } from '@agents/application/ports/agents.port';
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type {
   HarnessCatalogueEntry,
   HarnessLaunchPort,
@@ -264,7 +265,12 @@ const channels = ({
     partial<LoggerPort>({ info: vi.fn(), warn }),
     new AgentThreads(
       known,
-      new NamedAgents(known, linesOfTeams, partial<PersonReaderPort>({})),
+      new NamedAgents(
+        known,
+        linesOfTeams,
+        partial<PersonReaderPort>({}),
+        partial<TeamDirectoryPort>({}),
+      ),
       chats,
       linesOfTeams,
       access,

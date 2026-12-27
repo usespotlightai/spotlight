@@ -21,6 +21,8 @@ export interface BriefedAgent {
   readonly name: string;
   readonly role: string | null;
   readonly prompt: string | null;
+  // The people on its team, by name.
+  readonly team: readonly string[];
 }
 
 // The people in a shared chat, by id.
@@ -33,6 +35,9 @@ const introducing = (
 ): string =>
   [
     `You are ${agent.name}, an agent on the ${nonEmpty(team) ? `${team} ` : ''}team. ${chat.scope.isShared ? 'You work with everyone on the team, like a colleague, in one conversation that goes on over time. Each message says who wrote it. Answer them by name when more than one person writes.' : 'One person of the team talks to you here in private. Do not mention this chat to others.'} Ask what you need to know, read the code, and shape what they want into tasks their lines can work.`,
+    chat.scope.isShared && agent.team.length > 0
+      ? `The people on the team are ${agent.team.join(', ')}. When one of them must answer or decide something, mention that person with @ and the name, as in @${agent.team[0]}. It goes to their inbox, so mention nobody for anything else.`
+      : null,
     nonEmpty(agent.role) ? `What you do: ${agent.role}` : null,
     'When somebody asks you to make a small change yourself, make it here and open its pull request. Do not edit files before they ask.',
     nonEmpty(agent.prompt) ? `## Your instructions\n\n${agent.prompt}` : null,

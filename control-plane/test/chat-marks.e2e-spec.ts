@@ -22,6 +22,7 @@ import { DrizzleAgentTasks } from '@work/infrastructure/persistence/drizzle/read
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { taskMark } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -185,7 +186,6 @@ describe('chat marks, stored in the database (e2e)', () => {
         title: TaskTitle.of('Back off exponentially'),
         rank: TaskRank.between(null, null),
         createdBy: owner,
-        marks: [mark],
         proposedIn: ProposalOrigin.inChat({
           chatId: chat.id,
           position: MessagePosition.of(1),
@@ -196,6 +196,13 @@ describe('chat marks, stored in the database (e2e)', () => {
 
       await chats.add(chat);
       await tasks.add(task);
+      await database.db.insert(taskMark).values({
+        workspaceId: line.workspaceId.value,
+        taskId: task.id.value,
+        kind: mark.kind,
+        value: mark.value,
+        heldSince: new Date(),
+      });
 
       return { branch: task.branch.value, marks: [mark] };
     };

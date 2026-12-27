@@ -1,11 +1,16 @@
 import type { AgentRecord } from '@agents/application/contracts/agent-record.contract';
 
+export const AGENT_STANDINGS = ['active', 'paused', 'at-ceiling'] as const;
+
+export type AgentStanding = (typeof AGENT_STANDINGS)[number];
+
 /** An agent in the lists of the app. */
 export interface TeamAgentDto extends Pick<
   AgentRecord,
   'id' | 'teamId' | 'key' | 'name' | 'role' | 'avatar' | 'managedBy'
 > {
   readonly paused: boolean;
+  readonly standing: AgentStanding;
   readonly createdAt: Date;
 }
 

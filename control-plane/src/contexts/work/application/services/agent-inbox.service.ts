@@ -1,0 +1,204 @@
+import type { AgentsPort } from '@agents/application/ports/agents.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import type { CeilingReachedIntegrationEvent } from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { NoticesPort } from '@work/application/ports/notices.port';
+import { AgentNotices } from '@work/application/rendering/agent-notices';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { mentionedPeople } from '@work/domain/services/mentioned-people';
+import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+
+const NAME_AGENT = 'name-agent';
+
+const questionIn = (chatId: ChatId): string => `agent-asks:${chatId.value}`;
+
+const proposalIn = (chatId: ChatId, position: MessagePosition): string =>
+  `agent-proposes:${chatId.value}:${position.value}`;
+
+const ceilingOf = (agentId: string): string => `agent-ceiling:${agentId}`;
+
+const pageOf = (chat: Chat, agentId: AgentId): string =>
+  chat.scope.isMain
+    ? `agents/${agentId.value}`
+    : `agents/${agentId.value}/chats/${chat.id.value}`;
+
+// What an agent puts in the inbox of its people. In a private chat, the chat is there itself.
+export class AgentInbox {
+  constructor(
+    private readonly chats: ChatRepository,
+    private readonly agents: AgentsPort,
+    private readonly notices: NoticesPort,
+    private readonly teams: TeamDirectoryPort,
+    private readonly people: PersonReaderPort,
+    private readonly clock: ClockPort,
+  ) {}
+
+  async said(chat: Chat, words: string, at: Date): Promise<void> {
+    const agent = await this.agentIn(chat);
+
+    if (!agent) {
+      return;
+    }
+
+    const members = (await this.teams.find(chat.teamId))?.members ?? [];
+    const people = [...(await this.people.findMany(members)).values()];
+
+    for (const addressee of mentionedPeople(words, people)) {
+      await this.notices.create({
+        workspaceId: chat.workspaceId,
+        teamId: chat.teamId,
+        addressee,
+        form: 'asked',
+        subject: questionIn(chat.id),
+        link: pageOf(chat, agent.id),
+        linkLabel: AgentNotices.reply,
+        externalLink: null,
+        headline: AgentNotices.asks(agent.name),
+        points: [words],
+        autoResolve: false,
+        cameBackAt: at,
+      });
+    }
+  }
+
+  // Who replies in the chat has answered it.
+  async answered(event: ChatMessageSent): Promise<void> {
+    const chat = await this.chats.find(event.chatId);
+    const sent = chat?.messagesAt([event.position])[0];
+
+    if (chat?.scope.agent && chat.scope.isShared && sent) {
+      await this.notices.resolve({
+        teamId: chat.teamId,
+        addressee: event.by,
+        form: 'asked',
+        subject: questionIn(chat.id),
+        endedAt: sent.at,
+      });
+    }
+  }
+
+  // Also one that is open again, because it could not become a task or a person brought it back.
+  async proposed(chatId: ChatId, position: MessagePosition): Promise<void> {
+    const chat = await this.chats.find(chatId);
+    const agent = chat && (await this.agentIn(chat));
+    const proposal = chat?.messagesAt([position])[0];
+
+    if (!chat || !agent || !proposal?.proposal?.isOpen) {
+      return;
+    }
+
+    await this.notices.create({
+      workspaceId: chat.workspaceId,
+      teamId: chat.teamId,
+      addressee: proposal.runId ? chat.askerOf(proposal.runId) : null,
+      form: 'asked',
+      subject: proposalIn(chat.id, position),
+      link: pageOf(chat, agent.id),
+      linkLabel: AgentNotices.openChat,
+      externalLink: null,
+      headline: AgentNotices.asks(agent.name),
+      points: [proposal.proposal.title.value],
+      autoResolve: false,
+      cameBackAt: this.clock.now(),
+    });
+  }
+
+  async decided(
+    chatId: ChatId,
+    positions: readonly MessagePosition[],
+  ): Promise<void> {
+    const chat = await this.chats.find(chatId);
+
+    if (!chat?.scope.agent || !chat.scope.isShared) {
+      return;
+    }
+
+    for (const position of positions) {
+      const { runId } = chat.messagesAt([position])[0] ?? {};
+
+      await this.notices.resolve({
+        teamId: chat.teamId,
+        addressee: runId ? chat.askerOf(runId) : null,
+        form: 'asked',
+        subject: proposalIn(chat.id, position),
+        endedAt: null,
+      });
+    }
+  }
+
+  async reachedCeiling(event: CeilingReachedIntegrationEvent): Promise<void> {
+    const words = AgentNotices.atCeiling(event);
+
+    await this.notices.create({
+      workspaceId: WorkspaceId.of(event.workspaceId),
+      teamId: TeamId.of(event.teamId),
+      addressee: null,
+      form: 'advice',
+      subject: ceilingOf(event.agentId),
+      link: `agents/${event.agentId}/settings`,
+      linkLabel: AgentNotices.openSettings,
+      externalLink: null,
+      headline: words.headline,
+      points: words.points,
+      autoResolve: false,
+      cameBackAt: this.clock.now(),
+    });
+  }
+
+  belowCeiling(event: {
+    readonly teamId: string;
+    readonly agentId: string;
+    readonly at: string;
+  }): Promise<void> {
+    return this.notices.resolve({
+      teamId: TeamId.of(event.teamId),
+      form: 'advice',
+      subject: ceilingOf(event.agentId),
+      endedAt: new Date(event.at),
+    });
+  }
+
+  // A team hears once that it can have an agent. What its people dismiss stays away.
+  async offerNaming(workspaceId: WorkspaceId, teamId: TeamId): Promise<void> {
+    if (await this.agents.oldestOfTeam(teamId)) {
+      return;
+    }
+
+    await this.notices.create({
+      workspaceId,
+      teamId,
+      addressee: null,
+      form: 'name-agent',
+      subject: NAME_AGENT,
+      link: 'agents',
+      linkLabel: AgentNotices.nameAgent.label,
+      externalLink: null,
+      headline: AgentNotices.nameAgent.headline,
+      points: AgentNotices.nameAgent.points,
+      autoResolve: false,
+      cameBackAt: null,
+    });
+  }
+
+  named(teamId: TeamId): Promise<void> {
+    return this.notices.resolve({
+      teamId,
+      form: 'name-agent',
+      subject: NAME_AGENT,
+      endedAt: null,
+    });
+  }
+
+  private agentIn(chat: Chat) {
+    return chat.scope.agent && chat.scope.isShared
+      ? this.agents.find(chat.scope.agent)
+      : Promise.resolve(null);
+  }
+}

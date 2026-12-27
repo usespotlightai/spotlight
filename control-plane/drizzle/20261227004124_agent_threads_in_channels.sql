@@ -1,3 +1,5 @@
+ALTER TYPE "public"."notice_form" ADD VALUE 'asked';--> statement-breakpoint
+ALTER TYPE "public"."notice_form" ADD VALUE 'name-agent';--> statement-breakpoint
 DROP INDEX "chat_mark_finding_uidx";--> statement-breakpoint
 ALTER TABLE "chat_mark" ADD COLUMN "agent_id" text;--> statement-breakpoint
 ALTER TABLE "chat_mark" ADD COLUMN "via_team_id" text;--> statement-breakpoint

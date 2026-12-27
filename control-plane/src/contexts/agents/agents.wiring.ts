@@ -33,11 +33,13 @@ import { ListAgentResourcesQuery } from '@agents/application/queries/list-agent-
 import { ListAgentsQuery } from '@agents/application/queries/list-agents.query';
 import { ReadAgentResourceQuery } from '@agents/application/queries/read-agent-resource.query';
 import { ReadAgentQuery } from '@agents/application/queries/read-agent.query';
+import { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import { AgentDirectory } from '@agents/application/services/agent-directory.service';
 import { AgentRecords } from '@agents/application/services/agent-records.service';
 import { AgentResources } from '@agents/application/services/agent-resources.service';
 import { ChangeAgent } from '@agents/application/services/change-agent.service';
 import { DeleteAgents } from '@agents/application/services/delete-agents.service';
+import { SeenAgents } from '@agents/application/services/seen-agents.service';
 import { SettleHarnesses } from '@agents/application/services/settle-harnesses.service';
 import {
   AGENT_REPOSITORY,
@@ -135,9 +137,12 @@ export const AGENTS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: AGENTS,
-    inject: [AGENT_REPOSITORY, LINES],
-    useFactory: (agents: AgentRepository, lines: LinesPort) =>
-      new AgentDirectory(agents, lines),
+    inject: [AGENT_REPOSITORY, LINES, AgentCeiling],
+    useFactory: (
+      agents: AgentRepository,
+      lines: LinesPort,
+      ceiling: AgentCeiling,
+    ) => new AgentDirectory(agents, lines, ceiling),
   },
 
   {
@@ -265,10 +270,11 @@ export const AGENTS_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ListAgentsQuery, ListAgentsHandler, [
     PEOPLE,
     AGENT_REPOSITORY,
+    AgentCeiling,
   ]),
   ...bindQueryHandler(ReadAgentQuery, ReadAgentHandler, [
-    PEOPLE,
-    AGENT_REPOSITORY,
+    SeenAgents,
+    AgentCeiling,
   ]),
   ...bindQueryHandler(ReadAgentResourceQuery, ReadAgentResourceHandler, [
     WORKSPACE_ACCESS,
