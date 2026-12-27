@@ -230,6 +230,7 @@ const using = ({
     chatId: chat.id,
     teamId: TeamId.of('team_1'),
     requester: null,
+    approver: null,
   };
 
   return { tool, context, save, dispatch, copy };

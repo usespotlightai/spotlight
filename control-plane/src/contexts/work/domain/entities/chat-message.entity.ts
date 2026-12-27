@@ -3,6 +3,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { TaskProposal } from '@work/domain/entities/task-proposal.entity';
+import type { Approval } from '@work/domain/value-objects/approval.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -30,6 +31,9 @@ export const CHAT_MESSAGE_KINDS = [
   'noted',
   'wake-up',
   'renewed',
+  // The agent asks before it calls a tool, and what a person said to it.
+  'approval',
+  'decided',
 ] as const;
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
@@ -53,6 +57,7 @@ export class ChatMessage {
     readonly renewal: ChatRenewal | null = null,
     // Where its author was, as in Europe/Luxembourg.
     readonly timeZone: string | null = null,
+    readonly approval: Approval | null = null,
   ) {}
 
   static sent(input: {
@@ -292,6 +297,56 @@ export class ChatMessage {
     );
   }
 
+  static asksApproval(input: {
+    position: MessagePosition;
+    runId: RunId;
+    body: ChatMessageBody;
+    approval: Approval;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'approval',
+      input.body,
+      input.at,
+      null,
+      input.runId,
+      [],
+      [],
+      null,
+      input.at,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      input.approval,
+    );
+  }
+
+  // It starts a run, for nobody: the approval lends the access of a person to one call only.
+  static decided(input: {
+    position: MessagePosition;
+    body: ChatMessageBody;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'decided',
+      input.body,
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+    );
+  }
+
   static rehydrate(input: {
     position: MessagePosition;
     kind: ChatMessageKind;
@@ -309,7 +364,15 @@ export class ChatMessage {
     wakeUp?: ChatWakeUp | null;
     renewal?: ChatRenewal | null;
     timeZone?: string | null;
+    approval?: Approval | null;
   }): ChatMessage {
+    if ((input.kind === 'approval') !== Boolean(input.approval)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.approval ? 'with' : 'without'} an approval`,
+      );
+    }
+
     if ((input.kind === 'wake-up') !== Boolean(input.wakeUp)) {
       throw new InconsistentStateError(
         'chat message',
@@ -449,6 +512,7 @@ export class ChatMessage {
       input.wakeUp ?? null,
       input.renewal ?? null,
       input.timeZone ?? null,
+      input.approval ?? null,
     );
   }
 
@@ -459,6 +523,7 @@ export class ChatMessage {
         this.kind === 'task-ended' ||
         this.kind === 'noted' ||
         this.kind === 'greeting' ||
+        this.kind === 'decided' ||
         this.kind === 'wake-up') &&
       this.acknowledgedAt === null
     );
@@ -479,6 +544,7 @@ export class ChatMessage {
       this.kind !== 'noted' &&
       this.kind !== 'wake-up' &&
       this.kind !== 'renewed' &&
+      this.kind !== 'decided' &&
       !(person !== null && (this.taskEnding?.by?.equals(person) ?? false))
     );
   }
@@ -539,6 +605,17 @@ export class ChatMessage {
     return this.with({ proposal });
   }
 
+  withApproval(approval: Approval): ChatMessage {
+    if (!this.approval?.subject.equals(approval.subject)) {
+      throw new InconsistentStateError(
+        'chat message',
+        'cannot take an approval it did not ask for',
+      );
+    }
+
+    return this.with({ approval });
+  }
+
   equals(other: ChatMessage): boolean {
     return this.position.equals(other.position);
   }
@@ -548,6 +625,7 @@ export class ChatMessage {
     acknowledgedBy?: RunId | null;
     proposal?: TaskProposal | null;
     wakeUp?: ChatWakeUp;
+    approval?: Approval;
   }): ChatMessage {
     return new ChatMessage(
       this.position,
@@ -570,6 +648,7 @@ export class ChatMessage {
       part.wakeUp ?? this.wakeUp,
       this.renewal,
       this.timeZone,
+      part.approval ?? this.approval,
     );
   }
 }

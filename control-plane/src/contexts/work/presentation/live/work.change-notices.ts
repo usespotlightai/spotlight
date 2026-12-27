@@ -16,6 +16,8 @@ import type { AgentWoken } from '@work/domain/events/agent-woken.event';
 import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
 import type { ArtifactPublished } from '@work/domain/events/artifact-published.event';
 import type { ArtifactShared } from '@work/domain/events/artifact-shared.event';
+import type { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import type { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import type { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -102,6 +104,8 @@ import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.even
 type ChatEvent =
   | ChatDeleted
   | ChatHeardFromTask
+  | ChatApprovalAsked
+  | ChatApprovalDecided
   | AgentWoken
   | ChatMarkedRead
   | ChatReopened
@@ -187,6 +191,8 @@ type InboxEvent = NoticeRaised | NoticeReopened | NoticeResolved;
 const CHAT_KINDS = [
   'chat.deleted',
   'chat.heard-from-task',
+  'chat.approval-asked',
+  'chat.approval-decided',
   'chat.agent-woken',
   'chat.marked-read',
   'chat.reopened',

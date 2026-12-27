@@ -8,6 +8,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
@@ -49,6 +50,8 @@ const baseOf = (named: string | null | undefined): Branch | null => {
 interface Opening {
   readonly chat: Chat;
   readonly runId: RunId;
+  // Who approved it, where the run acts for nobody.
+  readonly approver: UserId | null;
   readonly repository: Repository;
   readonly branch: Branch;
   readonly base: Branch | null;
@@ -76,7 +79,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
   ) {}
 
   async call(
-    { runId, chatId }: ChatToolContext,
+    { runId, chatId, approver }: ChatToolContext,
     inputs: ToolInputs,
   ): Promise<unknown> {
     const chat = await this.found(chatId);
@@ -91,6 +94,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     const opening: Opening = {
       chat,
       runId,
+      approver,
       repository,
       branch: Branch.of(inputs.requiredText(this.tool, 'branch')),
       base,
@@ -171,12 +175,12 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     inputs: ToolInputs,
   ): Promise<{ task: Task; url: PullRequestUrl }> {
     const { chat, branch, repository } = opening;
-    const { requester, actingRefusal } = chat;
+    const by = chat.requester ?? opening.approver;
 
-    if (!requester || actingRefusal) {
+    if (!by) {
       throw new InvalidChatTransitionError(
-        actingRefusal
-          ? ChatRefused.text(actingRefusal)
+        chat.actingRefusal
+          ? ChatRefused.text(chat.actingRefusal)
           : `Chat ${chat.id.value} has nobody to act for.`,
       );
     }
@@ -213,7 +217,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
           (each) => each.rank,
         ),
       ),
-      by: requester,
+      by,
       members: (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
       chat: chat.id,
       hold: HoldId.of(this.ids.generate()),

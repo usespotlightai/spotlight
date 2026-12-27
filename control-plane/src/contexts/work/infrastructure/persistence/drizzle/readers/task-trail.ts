@@ -8,7 +8,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AttachmentSummary } from '@work/application/ports/attachment-reader.port';
 import type {
-  InboxApproval,
   InboxConnection,
   InboxFailure,
   InboxFoldedVisit,
@@ -42,10 +41,7 @@ import {
   OWNED_PULL_REQUEST_COLUMNS,
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
-import {
-  toApprovalSubject,
-  toEditedCall,
-} from '@work/infrastructure/persistence/drizzle/repositories/approval-subject.rows';
+import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   type ApprovalRow,
@@ -137,30 +133,6 @@ export const attachmentsFor = async (
   }
 
   return byTask;
-};
-
-const approvalOf = (
-  parts: ApprovalRow | null,
-  named: ReadonlyMap<string, { readonly name: string }>,
-): InboxApproval | null => {
-  if (!parts) {
-    return null;
-  }
-
-  const subject = toApprovalSubject(parts.subject);
-
-  return {
-    kind: subject.kind,
-    name: subject.name,
-    because: parts.because,
-    inputs: subject.writtenInputs,
-    status: parts.status,
-    edited: toEditedCall(parts)?.writtenInputs ?? null,
-    intent: parts.intent ?? null,
-    askedOf: nonEmpty(parts.askedOf)
-      ? { id: parts.askedOf, name: named.get(parts.askedOf)?.name ?? '' }
-      : null,
-  };
 };
 
 const failed = (parts: FailureRow | null): InboxFailure | null =>

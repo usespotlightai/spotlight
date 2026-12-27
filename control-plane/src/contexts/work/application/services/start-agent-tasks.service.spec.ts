@@ -163,6 +163,7 @@ const startIn = async (
       chatId: initial.id,
       teamId: TEAM_ID,
       requester: null,
+      approver: null,
     },
     JUNO,
     ProposalRequests.of(

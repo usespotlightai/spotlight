@@ -5,15 +5,20 @@ import type {
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import { distinct } from '@shared-kernel/domain/distinct';
+import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { ToolDeclarationMapper } from '@work/application/mappers/tool-declaration.mapper';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { TeamIntegrationsPort } from '@work/application/ports/team-integrations.port';
 import type {
   BriefedAgent,
   ChatPeople,
 } from '@work/application/rendering/chat-briefing';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import { AgentToolRights } from '@work/domain/services/agent-tool-rights';
 import { repositoriesPlacedTogether } from '@work/domain/services/chat-placement';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 
 // What a chat takes from the named agent in it.
 export class NamedAgents {
@@ -22,7 +27,30 @@ export class NamedAgents {
     private readonly lines: LineMapsPort,
     private readonly people: PersonReaderPort,
     private readonly teams: TeamDirectoryPort,
+    private readonly integrations: Pick<TeamIntegrationsPort, 'provided'>,
   ) {}
+
+  // The integration tools that its team gave it.
+  async toolsFor(chat: Chat): Promise<readonly DeclaredTool[]> {
+    const agent = await this.agentIn(chat);
+
+    return agent && agent.tools.length > 0
+      ? (
+          await this.integrations.provided(
+            chat.teamId,
+            agent.tools.map((each) => each.value),
+          )
+        )
+          .map((each) => ToolDeclarationMapper.toDeclared(each))
+          .filter((each) => AgentToolRights.allows(agent.tools, each.tool))
+      : [];
+  }
+
+  async mayUse(chat: Chat, tool: Tool): Promise<boolean> {
+    const agent = await this.agentIn(chat);
+
+    return agent !== null && AgentToolRights.allows(agent.tools, tool);
+  }
 
   // What its next run works with. Null while its agent has no harness.
   async setupFor(chat: Chat): Promise<ChatSetup | null> {

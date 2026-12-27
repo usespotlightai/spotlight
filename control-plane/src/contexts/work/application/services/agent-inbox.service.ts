@@ -3,12 +3,15 @@ import type { PersonReaderPort } from '@identity/application/ports/person-reader
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { CeilingReachedIntegrationEvent } from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { NoticesPort } from '@work/application/ports/notices.port';
 import { AgentNotices } from '@work/application/rendering/agent-notices';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { mentionedPeople } from '@work/domain/services/mentioned-people';
@@ -21,6 +24,10 @@ const questionIn = (chatId: ChatId): string => `agent-asks:${chatId.value}`;
 
 const proposalIn = (chatId: ChatId, position: MessagePosition): string =>
   `agent-proposes:${chatId.value}:${position.value}`;
+
+const addresseeOf = (chat: Chat, message: ChatMessage): UserId | null =>
+  message.approval?.askedOf ??
+  (message.runId ? chat.askerOf(message.runId) : null);
 
 const ceilingOf = (agentId: string): string => `agent-ceiling:${agentId}`;
 
@@ -97,7 +104,7 @@ export class AgentInbox {
     await this.notices.create({
       workspaceId: chat.workspaceId,
       teamId: chat.teamId,
-      addressee: proposal.runId ? chat.askerOf(proposal.runId) : null,
+      addressee: addresseeOf(chat, proposal),
       form: 'asked',
       subject: proposalIn(chat.id, position),
       link: pageOf(chat, agent.id),
@@ -105,6 +112,32 @@ export class AgentInbox {
       externalLink: null,
       headline: AgentNotices.asks(agent.name),
       points: [proposal.proposal.title.value],
+      autoResolve: false,
+      cameBackAt: this.clock.now(),
+    });
+  }
+
+  // A call that acts with the access of one person waits for them. Any other waits for who asked for the work.
+  async asksApproval(chatId: ChatId, position: MessagePosition): Promise<void> {
+    const chat = await this.chats.find(chatId);
+    const agent = chat && (await this.agentIn(chat));
+    const asked = chat?.messagesAt([position])[0];
+
+    if (!chat || !agent || !asked?.approval?.open) {
+      return;
+    }
+
+    await this.notices.create({
+      workspaceId: chat.workspaceId,
+      teamId: chat.teamId,
+      addressee: addresseeOf(chat, asked),
+      form: 'asked',
+      subject: proposalIn(chat.id, position),
+      link: pageOf(chat, agent.id),
+      linkLabel: AgentNotices.openChat,
+      externalLink: null,
+      headline: AgentNotices.asks(agent.name),
+      points: [AgentNotices.approve(asked.approval.subject.name)],
       autoResolve: false,
       cameBackAt: this.clock.now(),
     });
@@ -121,11 +154,11 @@ export class AgentInbox {
     }
 
     for (const position of positions) {
-      const { runId } = chat.messagesAt([position])[0] ?? {};
+      const decided = firstOf(chat.messagesAt([position]));
 
       await this.notices.resolve({
         teamId: chat.teamId,
-        addressee: runId ? chat.askerOf(runId) : null,
+        addressee: decided ? addresseeOf(chat, decided) : null,
         form: 'asked',
         subject: proposalIn(chat.id, position),
         endedAt: null,

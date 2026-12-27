@@ -5,6 +5,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
 import type { RunWaitingDto } from '@work/application/dto/run-waiting.dto';
+import type { InboxApproval } from '@work/application/ports/inbox-reader.port';
 import type { ProposalView } from '@work/application/ports/proposal-view';
 import type { ChatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import type { ChatOwnership } from '@work/domain/services/chat-access';
@@ -103,6 +104,11 @@ interface ChatRenewalView {
   readonly summary: string;
 }
 
+interface ChatApprovalView extends InboxApproval {
+  readonly decidedBy: ChatAuthorView | null;
+  readonly reason: string | null;
+}
+
 interface ChatMessageView {
   readonly position: number;
   readonly kind: string;
@@ -118,6 +124,8 @@ interface ChatMessageView {
   readonly taskEnding: ChatTaskEndingView | null;
   readonly wakeUp: ChatWakeUpView | null;
   readonly renewal: ChatRenewalView | null;
+  // The call that waits for a person, or what they decided.
+  readonly approval: ChatApprovalView | null;
 }
 
 export interface ChatView extends ChatSummary {

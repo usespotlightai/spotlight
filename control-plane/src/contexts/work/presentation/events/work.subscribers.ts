@@ -158,6 +158,8 @@ import type { TaskQuestions } from '@work/application/services/task-questions.se
 import type { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import type { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import type { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatReopened } from '@work/domain/events/chat-reopened.event';
@@ -412,6 +414,16 @@ export const workSubscribers = (reactions: {
       'chat.proposal-restored',
     ],
     (event) => reactions.agentInbox.proposed(event.chatId, event.position),
+  ),
+  subscribing<ChatApprovalAsked>(
+    'work.show-agent-approval-in-inbox',
+    ['chat.approval-asked'],
+    (event) => reactions.agentInbox.asksApproval(event.chatId, event.position),
+  ),
+  subscribing<ChatApprovalDecided>(
+    'work.settle-agent-approval',
+    ['chat.approval-decided'],
+    (event) => reactions.agentInbox.decided(event.chatId, [event.position]),
   ),
   subscribing<ProposalAccepted>(
     'work.settle-accepted-agent-proposal',

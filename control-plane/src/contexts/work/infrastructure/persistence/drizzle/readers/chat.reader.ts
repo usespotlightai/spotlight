@@ -42,6 +42,7 @@ import {
   chatProgress,
 } from '@work/domain/services/chat-inbox';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
 import {
   chatInboxFacts,
   chatInboxFactsOf,
@@ -278,9 +279,12 @@ export class DrizzleChatReader implements ChatReaderPort {
     const authors = await this.people.findMany(
       distinct(
         messages.flatMap((each) =>
-          [each.authorId, each.taskEnding?.by].flatMap((id) =>
-            nonEmpty(id) ? [UserId.of(id)] : [],
-          ),
+          [
+            each.authorId,
+            each.taskEnding?.by,
+            each.approval?.askedOf,
+            each.approval?.decidedBy,
+          ].flatMap((id) => (nonEmpty(id) ? [UserId.of(id)] : [])),
         ),
       ),
     );
@@ -323,7 +327,9 @@ export class DrizzleChatReader implements ChatReaderPort {
     });
 
     // Only the agent reads what it is told on the side.
-    const shown = messages.filter((each) => each.kind !== 'noted');
+    const shown = messages.filter(
+      (each) => each.kind !== 'noted' && each.kind !== 'decided',
+    );
 
     return {
       ...summaryOf(row, found, currentRunOf),
@@ -332,6 +338,7 @@ export class DrizzleChatReader implements ChatReaderPort {
       messages: shown.map((message) => {
         const proposal = message.proposal ?? null;
         const pullRequest = message.pullRequest ?? null;
+        const approval = approvalOf(message.approval, authors);
         const opened = pullRequest
           ? openedTasks.find((each) => each.id === pullRequest.taskId)
           : undefined;
@@ -415,6 +422,11 @@ export class DrizzleChatReader implements ChatReaderPort {
           renewal: message.renewal && {
             reason: message.renewal.reason,
             summary: message.renewal.summary,
+          },
+          approval: approval && {
+            ...approval,
+            decidedBy: authorOf(authors.get(message.approval?.decidedBy ?? '')),
+            reason: message.approval?.reason ?? null,
           },
         };
       }),

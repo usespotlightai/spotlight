@@ -243,7 +243,14 @@ export class RunWorks {
         const chat = await this.chats.find(subject.chatId);
 
         return chat
-          ? new ChatRunWork(run, chat, this.chats, this.tasks, this.settings)
+          ? new ChatRunWork(
+              run,
+              chat,
+              this.chats,
+              this.tasks,
+              this.settings,
+              this.clock,
+            )
           : null;
       }
       case 'trial':

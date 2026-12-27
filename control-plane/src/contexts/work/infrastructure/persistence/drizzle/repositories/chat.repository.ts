@@ -60,6 +60,7 @@ import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
+import { ApprovalMapper } from '@work/infrastructure/persistence/drizzle/mappers/approval.mapper';
 import { proposalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/task-proposal-stage.mapper';
 import {
   chat,
@@ -189,6 +190,7 @@ const toMessage = (
         })
       : null,
     timeZone: row.timeZone,
+    approval: row.approval ? ApprovalMapper.toDomain(row.approval) : null,
     acknowledgedAt: row.acknowledgedAt,
     acknowledgedBy: nonEmpty(row.acknowledgedByRunId)
       ? RunId.of(row.acknowledgedByRunId)
@@ -547,6 +549,9 @@ export class DrizzleChatRepository implements ChatRepository {
     for (const message of written.messages) {
       const position = message.position.value;
       const proposal = fromProposal(message.proposal);
+      const approval = message.approval
+        ? ApprovalMapper.toRow(message.approval)
+        : null;
 
       await this.context.db
         .insert(chatMessage)
@@ -565,6 +570,7 @@ export class DrizzleChatRepository implements ChatRepository {
           })),
           proposal,
           timeZone: message.timeZone,
+          approval,
           pullRequest: message.pullRequest
             ? {
                 taskId: message.pullRequest.task.value,
@@ -601,6 +607,7 @@ export class DrizzleChatRepository implements ChatRepository {
           target: [chatMessage.chatId, chatMessage.position],
           set: {
             proposal,
+            approval,
             wakeUp: wakeUpRowOf(message.wakeUp),
             acknowledgedAt: message.acknowledgedAt,
             acknowledgedByRunId: message.acknowledgedBy?.value ?? null,

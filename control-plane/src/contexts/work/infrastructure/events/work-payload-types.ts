@@ -3,6 +3,8 @@ import { AgentWoken } from '@work/domain/events/agent-woken.event';
 import { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
 import { ArtifactPublished } from '@work/domain/events/artifact-published.event';
 import { ArtifactShared } from '@work/domain/events/artifact-shared.event';
+import { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -334,6 +336,8 @@ export const WORK_PAYLOAD_TYPES = [
   ChatRunAssigned,
   ChatRunNotStarted,
   ChatHeardFromTask,
+  ChatApprovalAsked,
+  ChatApprovalDecided,
   AgentWoken,
   ChatPullRequestOpened,
   ChatMessageSent,

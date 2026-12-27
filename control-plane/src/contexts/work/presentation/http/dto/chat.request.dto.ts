@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AnswerInboxItemInputRequestDto } from '@work/presentation/http/dto/inbox.request.dto';
 
 export class StartChatRequestDto {
   @ApiProperty({
@@ -129,4 +130,23 @@ export class SendChatMessageRequestDto {
       'The time zone of the sender. An agent plans what the sender asks for in it',
   })
   readonly timeZone?: string;
+}
+
+export class DecideChatApprovalRequestDto {
+  @ApiProperty({ description: 'Whether the call can go ahead' })
+  readonly approve!: boolean;
+
+  @ApiPropertyOptional({
+    description: 'What to tell the agent with the decision',
+    example: 'Post it on ENG-14 instead.',
+  })
+  readonly body?: string;
+
+  @ApiPropertyOptional({
+    type: AnswerInboxItemInputRequestDto,
+    isArray: true,
+    description:
+      'With approve: true, what the call runs with instead. Names exactly the inputs it was called with.',
+  })
+  readonly inputs?: AnswerInboxItemInputRequestDto[];
 }

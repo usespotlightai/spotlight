@@ -11,12 +11,15 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
 import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
 import { AgentWoken } from '@work/domain/events/agent-woken.event';
+import { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -41,6 +44,7 @@ import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
 import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
+import { UnknownChatApprovalError } from '@work/domain/exceptions/unknown-chat-approval.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import { chatUnread } from '@work/domain/services/chat-inbox';
@@ -52,6 +56,14 @@ import {
 import { SessionRenewal } from '@work/domain/services/session-renewal';
 import { TraceAccess } from '@work/domain/services/trace-access';
 import type { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
+import type { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import type { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import {
+  Approval,
+  type ApprovalDecision,
+  type ApprovalEdits,
+} from '@work/domain/value-objects/approval.vo';
 import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
@@ -59,6 +71,7 @@ import {
   PROPOSE_TASK,
   START_TASK,
 } from '@work/domain/value-objects/built-in-tools';
+import type { ChatApprovalCheck } from '@work/domain/value-objects/chat-approval-check';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -99,6 +112,11 @@ export interface ChatRunEnding {
 export interface ChatAfterRun {
   readonly chat: Chat;
   readonly followsUp: boolean;
+}
+
+interface ChatCleared {
+  readonly chat: Chat;
+  readonly check: ChatApprovalCheck;
 }
 
 export class Chat extends EventRecorder {
@@ -671,13 +689,208 @@ export class Chat extends EventRecorder {
       return { kind: 'woken-from-outside', tool: declared.tool };
     }
 
-    return declared.approval
-      ? { kind: 'approval-needs-a-task', tool: declared.tool }
-      : null;
+    return null;
+  }
+
+  // Who approved a call of the tool that it did not make yet. A run that acts for nobody makes that one call as them.
+  approverOf(tool: Tool): UserId | null {
+    return this.approverNamed(tool.value);
+  }
+
+  private approverNamed(tool: string): UserId | null {
+    if (this.requester) {
+      return null;
+    }
+
+    const granted = this.approvals.find(
+      ({ approval }) => approval.grants && approval.subject.name === tool,
+    );
+
+    return granted?.approval.decided?.by ?? null;
+  }
+
+  clearFor(input: {
+    subject: ApprovalSubject;
+    needed: ApprovalNeeded;
+    body: ChatMessageBody;
+    intent: ApprovalIntent | null;
+    by: RunId;
+    at: Date;
+  }): ChatCleared {
+    if (!this.hasCurrentRun(input.by)) {
+      throw new InvalidChatTransitionError(
+        `Run ${input.by.value} no longer works chat ${this.id.value}.`,
+      );
+    }
+
+    const about = this.approvals.filter(({ approval }) =>
+      approval.appliesTo(input.subject, null),
+    );
+    const granted = about.find(({ approval }) =>
+      approval.grantedFor(input.needed.askedOf),
+    );
+
+    if (granted) {
+      const goesFirst = this.approverNamed(input.subject.name);
+
+      return goesFirst && !granted.approval.decided?.by.equals(goesFirst)
+        ? { chat: this, check: { kind: 'another-first' } }
+        : {
+            chat: this.withApprovalAt(
+              granted.position,
+              granted.approval.claimed(),
+            ),
+            check: {
+              kind: 'approved',
+              claimed: granted.position,
+              edited: granted.approval.goesAheadWith,
+            },
+          };
+    }
+
+    const dismissed = about.find(({ approval }) =>
+      this.toldOf(approval, input.by),
+    );
+
+    if (dismissed) {
+      return {
+        chat: this,
+        check: {
+          kind: 'dismissed',
+          reason: dismissed.approval.decided?.reason ?? '',
+        },
+      };
+    }
+
+    if (about.some(({ approval }) => approval.open)) {
+      return { chat: this, check: { kind: 'pending' } };
+    }
+
+    const position = this.nextPosition;
+    const asking = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.asksApproval({
+          position,
+          runId: input.by,
+          body: input.body,
+          approval: Approval.request(
+            input.subject,
+            null,
+            input.needed,
+            input.intent,
+          ),
+          at: input.at,
+        }),
+      ],
+    });
+
+    asking.record(
+      new ChatApprovalAsked(this.id, this.workspaceId, this.reader, position),
+    );
+
+    return { chat: asking, check: { kind: 'pending' } };
+  }
+
+  // The run does not ask again for what a person just turned down. A later one can: things change.
+  private toldOf(approval: Approval, runId: RunId): boolean {
+    return (
+      approval.dismisses &&
+      this.messages.some(
+        (message) =>
+          message.kind === 'decided' &&
+          message.at.getTime() === approval.decided?.at.getTime() &&
+          message.wasAcknowledgedBy(runId),
+      )
+    );
+  }
+
+  private get approvals(): readonly {
+    readonly position: MessagePosition;
+    readonly approval: Approval;
+  }[] {
+    return this.messages.flatMap(({ position, approval }) =>
+      approval ? [{ position, approval }] : [],
+    );
+  }
+
+  approvalAt(position: MessagePosition): Approval {
+    const found = this.approvals.find((each) => each.position.equals(position));
+
+    if (!found) {
+      throw new UnknownChatApprovalError(this.id.value, position.value);
+    }
+
+    return found.approval;
+  }
+
+  // The decision starts a run, which makes the call.
+  decideApproval(input: {
+    position: MessagePosition;
+    decision: ApprovalDecision;
+    by: UserId;
+    reason: string;
+    edits: ApprovalEdits | null;
+    told: ChatMessageBody;
+    at: Date;
+  }): Chat {
+    this.assertTakesPart(input.by);
+
+    const settled = this.withApprovalAt(
+      input.position,
+      this.approvalAt(input.position).decide(
+        input.decision,
+        { by: input.by, at: input.at, reason: input.reason },
+        input.edits,
+      ),
+    );
+    const told = settled
+      .with({
+        messages: [
+          ...settled.messages,
+          ChatMessage.decided({
+            position: settled.nextPosition,
+            body: input.told,
+            at: input.at,
+          }),
+        ],
+      })
+      .notResolvedFrom(input.at);
+
+    told.record(
+      new ChatApprovalDecided(
+        this.id,
+        this.workspaceId,
+        this.reader,
+        input.position,
+      ),
+    );
+
+    return told;
+  }
+
+  // The call did not take effect, so it can be made again.
+  returnApproval(position: MessagePosition): Chat {
+    const approval = this.approvalAt(position);
+    const returned = approval.returned();
+
+    return returned.equals(approval)
+      ? this
+      : this.withApprovalAt(position, returned);
+  }
+
+  private withApprovalAt(position: MessagePosition, approval: Approval): Chat {
+    return this.with({
+      messages: this.messages.map((message) =>
+        message.position.equals(position)
+          ? message.withApproval(approval)
+          : message,
+      ),
+    });
   }
 
   connectionAskRefusal(providedBy: string): ChatRefusal {
-    return { kind: 'connection-needs-a-task', providedBy };
+    return { kind: 'not-connected', providedBy };
   }
 
   get allAttachments(): readonly Attachment[] {
@@ -1276,7 +1489,11 @@ export class Chat extends EventRecorder {
   }
 
   private get nothingWaits(): boolean {
-    return this.openProposals.length === 0 && !this.waitsForRun;
+    return (
+      this.openProposals.length === 0 &&
+      !this.approvals.some(({ approval }) => approval.open) &&
+      !this.waitsForRun
+    );
   }
 
   private resolvedOnceAnswered(at: Date): Chat {

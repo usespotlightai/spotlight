@@ -5,12 +5,13 @@ import type { BranchPushRefusal } from '@work/domain/value-objects/branch-push-r
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 
 export type ChatRefusal =
-  | { readonly kind: 'approval-needs-a-task'; readonly tool: Tool }
   | {
-      readonly kind: 'connection-needs-a-task';
+      readonly kind: 'not-connected';
       readonly providedBy: string;
     }
   | { readonly kind: 'woken-from-outside'; readonly tool: Tool }
+  // Another person approved another call of the tool, which goes first.
+  | { readonly kind: 'another-approval-first'; readonly tool: Tool }
   // Several people wrote to the run, or it started by itself.
   | {
       readonly kind: 'acts-for-nobody';

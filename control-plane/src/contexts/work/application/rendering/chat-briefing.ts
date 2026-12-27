@@ -163,6 +163,10 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
     return TaskEndings.told(message.taskEnding);
   }
 
+  if (message.kind === 'decided') {
+    return message.body.value;
+  }
+
   return message.kind === 'happened' || message.kind === 'noted'
     ? `From the pull request's task:\n\n${message.body.value}`
     : [
@@ -174,7 +178,7 @@ const words = (message: ChatMessage, people: ChatPeople): string => {
         .join('\n\n');
 };
 
-// A greeting or a wake-up says something only to the run that it starts.
+// A greeting, a wake-up or a decision says something only to the run that it starts.
 const isForNow = (message: ChatMessage, chat: Chat): boolean =>
   message.unacknowledged ||
   (chat.currentRunId !== null && message.wasAcknowledgedBy(chat.currentRunId));
@@ -199,7 +203,9 @@ export const ChatBriefing = {
         message.kind === 'happened' ||
         message.kind === 'task-ended' ||
         message.kind === 'noted' ||
-        ((message.kind === 'greeting' || message.kind === 'wake-up') &&
+        ((message.kind === 'greeting' ||
+          message.kind === 'wake-up' ||
+          message.kind === 'decided') &&
           isForNow(message, input.chat)),
     );
     const summary = input.chat.lastRenewal?.summary;

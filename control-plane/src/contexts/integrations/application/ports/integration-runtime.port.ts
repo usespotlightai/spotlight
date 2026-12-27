@@ -273,6 +273,13 @@ export interface IntegrationRuntimePort {
     task: TaskView,
   ): Promise<ResolvedTool | null>;
 
+  // For an agent that works on no task. A default that a tool takes from its task is left out.
+  toolWithoutTask(
+    definitions: readonly DefinedIntegration[],
+    tool: ToolName,
+    teamId: TeamId,
+  ): Promise<ResolvedTool | null>;
+
   lookupTool(
     definitions: readonly DefinedIntegration[],
     tool: ToolName,

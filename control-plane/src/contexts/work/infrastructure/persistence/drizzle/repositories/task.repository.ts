@@ -37,8 +37,6 @@ import type {
   TaskShare,
 } from '@work/domain/repositories/task.repository';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
-import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
-import { Approval } from '@work/domain/value-objects/approval.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
@@ -71,7 +69,7 @@ import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
-import { approvalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/approval-stage.mapper';
+import { ApprovalMapper } from '@work/infrastructure/persistence/drizzle/mappers/approval.mapper';
 import {
   toDeferredMove,
   toDeferredMoveRow,
@@ -86,11 +84,6 @@ import {
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
 import {
-  toApprovalSubject,
-  toApprovalSubjectRow,
-} from '@work/infrastructure/persistence/drizzle/repositories/approval-subject.rows';
-import {
-  type ApprovalRow,
   type ConnectionAskRow,
   type NoteMoveRow,
   task,
@@ -169,30 +162,6 @@ const toAttachments = (
     .filter((row) => row.notePosition === at)
     .map((row) => Attachment.rehydrate(row));
 
-const toApproval = (row: ApprovalRow): Approval =>
-  Approval.rehydrate({
-    subject: toApprovalSubject(row.subject),
-    at: StationId.of(row.stationId),
-    because: row.because,
-    stage: approvalStageOf(row),
-    intent: nonEmpty(row.intent) ? ApprovalIntent.rehydrate(row.intent) : null,
-    askedOf: nonEmpty(row.askedOf) ? UserId.of(row.askedOf) : null,
-  });
-
-const toApprovalRow = (approval: Approval): ApprovalRow => ({
-  subject: toApprovalSubjectRow(approval.subject),
-  stationId: approval.at.value,
-  because: approval.because,
-  status: approval.status,
-  decidedBy: approval.decided?.by.value ?? null,
-  decidedAt: approval.decided?.at.toISOString() ?? null,
-  reason: approval.decided?.reason ?? null,
-  spent: approval.spent,
-  edited: approval.edited?.inputs.values ?? null,
-  intent: approval.intent?.value ?? null,
-  askedOf: approval.askedOf?.value ?? null,
-});
-
 const pullRequestsHeldMoveRow = (move: DeferredMove | null) => {
   const row = move ? toDeferredMoveRow(move) : null;
 
@@ -253,7 +222,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     readAt: row.readAt,
     acknowledgedAt: row.acknowledgedAt,
     form: row.form,
-    approval: row.approval ? toApproval(row.approval) : null,
+    approval: row.approval ? ApprovalMapper.toDomain(row.approval) : null,
     failure: row.failure ? TaskFailure.rehydrate(row.failure) : null,
     deferredMove: row.deferredMove ? toDeferredMove(row.deferredMove) : null,
     connectionAsk: row.connectionAsk
@@ -1382,7 +1351,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           readAt: note.readAt,
           acknowledgedAt: note.acknowledgedAt,
           form: note.form,
-          approval: note.approval ? toApprovalRow(note.approval) : null,
+          approval: note.approval ? ApprovalMapper.toRow(note.approval) : null,
           failure: note.failure
             ? {
                 source: note.failure.source,

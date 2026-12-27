@@ -4,6 +4,7 @@ import type {
 } from '@agents/application/ports/agents.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import type { ToolDeclaration } from '@work/application/contracts/tools.contract';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { NamedAgents } from '@work/application/services/named-agents.service';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -21,6 +22,7 @@ export const namedAgentsOf = (
     readonly agents?: readonly TeamAgent[];
     readonly lines?: readonly LineMap[];
     readonly people?: PersonReaderPort;
+    readonly provided?: readonly ToolDeclaration[];
   } = {},
 ): NamedAgents =>
   new NamedAgents(
@@ -28,4 +30,5 @@ export const namedAgentsOf = (
     partial<LineMapsPort>({ ofTeam: async () => over.lines ?? [] }),
     over.people ?? { find: async () => null, findMany: async () => new Map() },
     { find: async () => null, inWorkspace: async () => [] },
+    { provided: async () => over.provided ?? [] },
   );

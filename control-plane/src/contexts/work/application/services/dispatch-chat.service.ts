@@ -19,6 +19,7 @@ import {
 import type { TraceParentPort } from '@work/application/ports/trace-parent.port';
 import { Attached } from '@work/application/rendering/attached';
 import { ChatBriefing } from '@work/application/rendering/chat-briefing';
+import { IntegrationToolsBriefing } from '@work/application/rendering/integration-tools-briefing';
 import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
 import type {
   ChatToolExtensions,
@@ -40,6 +41,7 @@ import {
 } from '@work/domain/services/chat-placement';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import { builtInToolsForChat } from '@work/domain/value-objects/built-in-tools';
+import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { RunPriority } from '@work/domain/value-objects/run-priority.vo';
 
@@ -155,11 +157,15 @@ export class DispatchChat implements ChatDispatching {
         return NOTHING_REMEMBERED;
       });
     const offered = await this.extensions.offeredTo(chat);
+    const tools = (await this.agents.toolsFor(chat)).filter(
+      (each) => chat.toolRefusal(each) === null,
+    );
     const briefing = await this.briefed(
       chat,
       memories.briefed,
       memories.folder,
       offered,
+      tools,
     );
     const followUp = !resume.session
       ? null
@@ -213,6 +219,7 @@ export class DispatchChat implements ChatDispatching {
         manifest: [
           ...builtInToolsForChat().map((each) => each.declared),
           ...offered.map((each) => each.declared),
+          ...tools,
         ]
           .filter((each) => chat.toolRefusal(each) === null)
           .map(toolManifestOf),
@@ -238,6 +245,7 @@ export class DispatchChat implements ChatDispatching {
     memories: readonly BriefedMemory[],
     memoryFolder: MemoryFolder | null,
     offered: readonly OfferedChatTool[],
+    tools: readonly DeclaredTool[],
   ): Promise<string> {
     const team = await this.teams.find(chat.teamId);
     const lines = await this.lines.ofTeam(chat.teamId);
@@ -250,7 +258,10 @@ export class DispatchChat implements ChatDispatching {
       lines,
       memories,
       memoryFolder,
-      extensions: offered.flatMap((each) => each.briefing ?? []),
+      extensions: [
+        ...offered.flatMap((each) => each.briefing ?? []),
+        IntegrationToolsBriefing.section('Your team gave you', tools) ?? [],
+      ].flat(),
     });
   }
 

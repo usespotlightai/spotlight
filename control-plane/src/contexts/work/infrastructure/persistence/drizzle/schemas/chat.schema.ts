@@ -12,6 +12,7 @@ import type {
   WakeUpTrust,
 } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
+import type { ApprovalRow } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -175,6 +176,7 @@ export const chatMessage = pgTable(
     taskEnding: jsonb('task_ending').$type<TaskEndingRow>(),
     wakeUp: jsonb('wake_up').$type<WakeUpRow>(),
     renewal: jsonb('renewal').$type<RenewalRow>(),
+    approval: jsonb('approval').$type<ApprovalRow>(),
     timeZone: text('time_zone'),
     acknowledgedAt: timestamptz('acknowledged_at'),
     acknowledgedByRunId: text('acknowledged_by_run_id'),
@@ -198,6 +200,10 @@ export const chatMessage = pgTable(
     check(
       'chat_message_renewed_has_a_summary',
       sql`(${table.kind}::text = 'renewed') = (${table.renewal} is not null)`,
+    ),
+    check(
+      'chat_message_approval_has_its_request',
+      sql`(${table.kind}::text = 'approval') = (${table.approval} is not null)`,
     ),
   ],
 );

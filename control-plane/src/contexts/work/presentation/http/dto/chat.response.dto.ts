@@ -7,9 +7,13 @@ import {
   CHAT_SCOPE_NAMES,
   TASK_ENDING_STATE_NAMES,
 } from '@work/application/dto/chat.dto';
+import type { InboxApprovalDto } from '@work/application/dto/inbox.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
-import { InboxAuthorResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
+import {
+  InboxApprovalResponseDto,
+  InboxAuthorResponseDto,
+} from '@work/presentation/http/dto/inbox.response.dto';
 import { ProposalResponseDto } from '@work/presentation/http/dto/proposal.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
 import { listChangesResponseOf } from '@work/presentation/http/list-changes';
@@ -368,6 +372,32 @@ export class ChatRenewalResponseDto {
   }
 }
 
+export class ChatApprovalResponseDto extends InboxApprovalResponseDto {
+  @ApiProperty({
+    type: InboxAuthorResponseDto,
+    nullable: true,
+    description: 'Who approved or dismissed it',
+  })
+  readonly decidedBy: InboxAuthorResponseDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What they wrote with their decision',
+  })
+  readonly reason: string | null;
+
+  constructor(
+    asked: InboxApprovalDto,
+    decidedBy: InboxAuthorResponseDto | null,
+    reason: string | null,
+  ) {
+    super(asked);
+    this.decidedBy = decidedBy;
+    this.reason = reason;
+  }
+}
+
 export class ChatMessageResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -376,7 +406,7 @@ export class ChatMessageResponseDto {
     enum: CHAT_MESSAGE_KIND_NAMES,
     example: 'message',
     description:
-      'What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, or failed run. A failed message holds the reason the run gave in its body.',
+      'What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, or approval the agent asks for. A failed message holds the reason the run gave in its body.',
   })
   readonly kind: string;
 
@@ -445,6 +475,14 @@ export class ChatMessageResponseDto {
   })
   readonly renewal: ChatRenewalResponseDto | null;
 
+  @ApiProperty({
+    type: ChatApprovalResponseDto,
+    nullable: true,
+    description:
+      'The tool call the agent asked approval for, on an approval message',
+  })
+  readonly approval: ChatApprovalResponseDto | null;
+
   constructor(
     position: number,
     kind: string,
@@ -460,6 +498,7 @@ export class ChatMessageResponseDto {
     taskEnding: ChatTaskEndingResponseDto | null,
     wakeUp: ChatWakeUpResponseDto | null,
     renewal: ChatRenewalResponseDto | null,
+    approval: ChatApprovalResponseDto | null,
   ) {
     this.position = position;
     this.kind = kind;
@@ -475,6 +514,7 @@ export class ChatMessageResponseDto {
     this.taskEnding = taskEnding;
     this.wakeUp = wakeUp;
     this.renewal = renewal;
+    this.approval = approval;
   }
 }
 

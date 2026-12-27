@@ -118,6 +118,34 @@ tools:
     ).toEqual(['linear.get-issue']);
   });
 
+  it('declares every tool of an integration that is named as a whole', async () => {
+    const tool = (name: string) => `  ${name}:
+    action: get
+    description: Read an issue.
+    inputs:
+      issue:
+        required: true
+`;
+    const reader = new IntegrationReader(expressions, operationsContaining());
+    const declared = await reader.declared(
+      [
+        defined(`${WHOLE}actions:
+  get:
+    request:
+      method: GET
+      url: https://api.linear.app/issues/\${{ inputs.issue }}
+tools:
+${tool('get-issue')}${tool('get-other')}`),
+      ],
+      ['linear', 'linear.get-issue', 'sentry'],
+    );
+
+    expect(declared.map((each) => each.tool)).toEqual([
+      'linear.get-issue',
+      'linear.get-other',
+    ]);
+  });
+
   it('names the tools a planned definition would enable on marks, reading each plan afresh', () => {
     const reader = new IntegrationReader(expressions, operationsContaining());
     const planned = (enabledOnMark: string) =>

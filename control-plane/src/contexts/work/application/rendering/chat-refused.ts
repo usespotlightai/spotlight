@@ -4,10 +4,10 @@ import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
 export const ChatRefused = {
   text(refusal: ChatRefusal): string {
     switch (refusal.kind) {
-      case 'approval-needs-a-task':
-        return `${refusal.tool.value} has to be approved by a person on a task, and a chat has nobody to put it to.`;
-      case 'connection-needs-a-task':
-        return `${refusal.providedBy} acts as each person who starts a task, and a chat has no task to ask anyone to connect it on`;
+      case 'not-connected':
+        return `${refusal.providedBy} acts as the person this is for, and they have not connected it. Ask them to connect it in their settings and to reply here.`;
+      case 'another-approval-first':
+        return `Another person approved another call of ${refusal.tool.value}. Make that call first, then this one.`;
       case 'woken-from-outside':
         return `Text from outside started this run, so you can’t use ${refusal.tool.value} here. Read, propose a task, or say what you found.`;
       case 'acts-for-nobody':

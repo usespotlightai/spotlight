@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -33,6 +34,7 @@ import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import {
   AcceptProposalCommand,
+  DecideChatApprovalCommand,
   DismissProposalCommand,
   RestoreProposalCommand,
   SendChatMessageCommand,
@@ -54,6 +56,7 @@ import {
 } from '@work/application/queries/chat.queries';
 import { ReadChatChangesQuery } from '@work/application/queries/read-chat-changes.query';
 import {
+  DecideChatApprovalRequestDto,
   SendChatMessageRequestDto,
   StartChatRequestDto,
 } from '@work/presentation/http/dto/chat.request.dto';
@@ -74,6 +77,7 @@ import {
 import { ChatHttpMapper } from '@work/presentation/http/mappers/chat.http.mapper';
 import { choiceInput } from '@work/presentation/http/mappers/choice-input';
 import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
+import { editsInput } from '@work/presentation/http/mappers/edits-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { RunJournalHttpMapper } from '@work/presentation/http/mappers/run-journal.http.mapper';
 import { timeZoneInput } from '@work/presentation/http/mappers/time-zone-input';
@@ -397,6 +401,48 @@ export class ChatController {
   ): Promise<void> {
     await this.commandBus.execute(
       new AcceptProposalCommand(teamId, chatId, position, user.id),
+    );
+  }
+
+  @Post(':chatId/approvals/:position/decision')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'decideChatApproval',
+    summary: 'Approve or dismiss a tool call the agent asked about',
+  })
+  @ApiParam({ name: 'chatId', type: String })
+  @ApiParam({ name: 'position', type: Number })
+  @ApiNoContentResponse({ description: 'The agent hears the decision' })
+  @ApiBadRequestResponse({
+    description: 'The call cannot run with these inputs',
+  })
+  @ApiNotFoundResponse({ description: 'No such chat or request' })
+  @ApiConflictResponse({ description: 'The request is already decided' })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a member of the team, nor a workspace admin',
+  })
+  async decide(
+    @Param('teamId') teamId: string,
+    @Param('chatId') chatId: string,
+    @Param('position', ParseIntPipe) position: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: DecideChatApprovalRequestDto,
+  ): Promise<void> {
+    if (typeof body.approve !== 'boolean') {
+      throw new BadRequestException('Field approve is required.');
+    }
+
+    await this.commandBus.execute(
+      new DecideChatApprovalCommand(
+        teamId,
+        chatId,
+        position,
+        user.id,
+        body.approve ? 'approved' : 'dismissed',
+        body.body ?? '',
+        editsInput(body.inputs),
+      ),
     );
   }
 

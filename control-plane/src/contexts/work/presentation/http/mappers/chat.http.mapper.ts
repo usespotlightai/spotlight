@@ -2,6 +2,7 @@ import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
 import {
   ChatMessageResponseDto,
   ChatPullRequestResponseDto,
+  ChatApprovalResponseDto,
   ChatRenewalResponseDto,
   ChatTaskEndingResponseDto,
   ChatWakeUpCauseResponseDto,
@@ -113,6 +114,17 @@ export const ChatHttpMapper = {
               new ChatRenewalResponseDto(
                 message.renewal.reason,
                 message.renewal.summary,
+              ),
+            message.approval &&
+              new ChatApprovalResponseDto(
+                message.approval,
+                message.approval.decidedBy &&
+                  new InboxAuthorResponseDto(
+                    message.approval.decidedBy.id,
+                    message.approval.decidedBy.name,
+                    message.approval.decidedBy.image,
+                  ),
+                message.approval.reason,
               ),
           ),
       ),

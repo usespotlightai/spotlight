@@ -1,10 +1,13 @@
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { ConnectionMissingDto } from '@work/application/ports/integration-tool-calls.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
+import { ApprovalAsked } from '@work/application/rendering/approval-asked';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
 import type {
   ArtifactSource,
@@ -14,14 +17,21 @@ import type {
   RunWork,
 } from '@work/application/services/run-work';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ChatVersionConflictError } from '@work/domain/exceptions/chat-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatPush } from '@work/domain/services/chat-push';
+import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
+import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+
+const RETURN_ATTEMPTS = 5;
 
 export class ChatRunWork implements RunWork {
   constructor(
@@ -30,6 +40,7 @@ export class ChatRunWork implements RunWork {
     private readonly chats: ChatRepository,
     private readonly tasks: TaskRepository,
     private readonly settings: RepositorySettingsPort,
+    private readonly clock: ClockPort,
   ) {}
 
   get workspaceId(): WorkspaceId {
@@ -108,12 +119,78 @@ export class ChatRunWork implements RunWork {
 
   async pushed(): Promise<void> {}
 
-  async clearFor(declared: DeclaredTool): Promise<Cleared> {
+  async clearFor(
+    declared: DeclaredTool,
+    call: ToolCall,
+    intent: ApprovalIntent | null,
+  ): Promise<Cleared> {
     const refusal = this.chat.toolRefusal(declared);
 
-    return refusal
-      ? { kind: 'dismissed', reason: ChatRefused.text(refusal) }
-      : { kind: 'approved', edited: null, returned: async () => {} };
+    if (refusal) {
+      return { kind: 'dismissed', reason: ChatRefused.text(refusal) };
+    }
+
+    const needed = declared.approval;
+
+    if (!needed) {
+      return { kind: 'approved', edited: null, returned: async () => {} };
+    }
+
+    const { chat, check } = this.chat.clearFor({
+      subject: ApprovalSubject.toolCall(call),
+      needed,
+      body: ChatMessageBody.of(ApprovalAsked.body(declared, call, needed)),
+      intent,
+      by: this.run.runId,
+      at: this.clock.now(),
+    });
+
+    if (check.kind === 'dismissed') {
+      return check;
+    }
+
+    if (check.kind === 'another-first') {
+      return {
+        kind: 'dismissed',
+        reason: ChatRefused.text({
+          kind: 'another-approval-first',
+          tool: declared.tool,
+        }),
+      };
+    }
+
+    if (chat !== this.chat) {
+      await this.chats.save(chat);
+    }
+
+    return check.kind === 'pending'
+      ? check
+      : {
+          kind: 'approved',
+          edited: check.edited,
+          returned: () => this.returned(check.claimed),
+        };
+  }
+
+  private async returned(at: MessagePosition): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      const chat = await this.chats.find(this.chat.id);
+
+      if (!chat) {
+        return;
+      }
+
+      try {
+        return await this.chats.save(chat.returnApproval(at));
+      } catch (error) {
+        if (
+          !(error instanceof ChatVersionConflictError) ||
+          attempt >= RETURN_ATTEMPTS
+        ) {
+          throw error;
+        }
+      }
+    }
   }
 
   async askToConnect(
@@ -132,7 +209,7 @@ export class ChatRunWork implements RunWork {
     return 'dismissed';
   }
 
-  async toolContext(): Promise<ChatToolContext> {
+  async toolContext(tool: Tool): Promise<ChatToolContext> {
     return {
       kind: 'chat',
       runId: this.run.runId,
@@ -140,6 +217,7 @@ export class ChatRunWork implements RunWork {
       chatId: this.chat.id,
       teamId: this.chat.teamId,
       requester: this.chat.requester,
+      approver: this.chat.approverOf(tool),
     };
   }
 }

@@ -82,6 +82,7 @@ export class StartTaskTool extends AgentTool {
         workspaceId: WorkspaceId.of(context.workspaceId),
         chatId: ChatId.of(context.chatId),
         teamId: TeamId.of(context.teamId),
+        approver: null,
         requester:
           context.requester === null ? null : UserId.of(context.requester),
       },

@@ -55,7 +55,8 @@ export type ApprovalSubjectRow =
 
 export interface ApprovalRow {
   readonly subject: ApprovalSubjectRow;
-  readonly stationId: string;
+  // Null in a chat.
+  readonly stationId: string | null;
   readonly because: string;
   readonly status: ApprovalStatus;
   readonly decidedBy: string | null;

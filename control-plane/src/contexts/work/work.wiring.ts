@@ -243,6 +243,7 @@ import { CarryBaseGitCallCommand } from '@work/application/commands/carry-base-g
 import { CarryGitCallCommand } from '@work/application/commands/carry-git-call.command';
 import {
   AcceptProposalCommand,
+  DecideChatApprovalCommand,
   DismissProposalCommand,
   RestoreProposalCommand,
   MarkChatReadCommand,
@@ -273,6 +274,7 @@ import { BlockTaskHandler } from '@work/application/commands/handlers/block-task
 import { CarryBaseGitCallHandler } from '@work/application/commands/handlers/carry-base-git-call.handler';
 import { CarryGitCallHandler } from '@work/application/commands/handlers/carry-git-call.handler';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
+import { DecideChatApprovalHandler } from '@work/application/commands/handlers/decide-chat-approval.handler';
 import { DeleteArtifactHandler } from '@work/application/commands/handlers/delete-artifact.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
@@ -2179,13 +2181,20 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: NamedAgents,
-    inject: [AGENTS, LINE_MAPS, PERSON_READER, TEAM_DIRECTORY],
+    inject: [
+      AGENTS,
+      LINE_MAPS,
+      PERSON_READER,
+      TEAM_DIRECTORY,
+      TEAM_INTEGRATIONS,
+    ],
     useFactory: (
       agents: AgentsPort,
       lines: LineMapsPort,
       people: PersonReaderPort,
       teams: TeamDirectoryPort,
-    ) => new NamedAgents(agents, lines, people, teams),
+      integrations: TeamIntegrationsPort,
+    ) => new NamedAgents(agents, lines, people, teams, integrations),
   },
 
   {
@@ -3613,6 +3622,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       IntegrationTaskViews,
       INTEGRATION_TOOL_CALLS,
       RunWorks,
+      CHAT_REPOSITORY,
+      NamedAgents,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -3620,7 +3631,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       taskViews: IntegrationTaskViews,
       calls: IntegrationToolCallsPort,
       works: RunWorks,
-    ) => new IntegrationTools(tasks, lines, taskViews, calls, works),
+      chats: ChatRepository,
+      agents: NamedAgents,
+    ) =>
+      new IntegrationTools(
+        tasks,
+        lines,
+        taskViews,
+        calls,
+        works,
+        chats,
+        agents,
+      ),
   },
 
   ...bindCommandHandler(CarryGitCallCommand, CarryGitCallHandler, [
@@ -3728,6 +3750,16 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     RestoreTaskProposalHandler,
     [TaskProposalDecisions],
   ),
+
+  ...bindCommandHandler(DecideChatApprovalCommand, DecideChatApprovalHandler, [
+    ChatLoader,
+    CHAT_REPOSITORY,
+    WorkAccess,
+    PERSON_READER,
+    DispatchChat,
+    CLOCK,
+    TRANSACTION,
+  ]),
 
   ...bindCommandHandler(DismissProposalCommand, DismissProposalHandler, [
     ChatLoader,

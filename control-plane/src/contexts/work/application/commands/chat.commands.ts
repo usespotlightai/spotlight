@@ -1,3 +1,8 @@
+import type {
+  ApprovalDecision,
+  ApprovalEdits,
+} from '@work/domain/value-objects/approval.vo';
+
 export class StartChatCommand {
   constructor(
     readonly teamId: string,
@@ -62,6 +67,18 @@ export class RestoreProposalCommand {
     readonly chatId: string,
     readonly position: number,
     readonly restoredBy: string,
+  ) {}
+}
+
+export class DecideChatApprovalCommand {
+  constructor(
+    readonly teamId: string,
+    readonly chatId: string,
+    readonly position: number,
+    readonly decidedBy: string,
+    readonly decision: ApprovalDecision,
+    readonly reason: string,
+    readonly edits: ApprovalEdits | null,
   ) {}
 }
 

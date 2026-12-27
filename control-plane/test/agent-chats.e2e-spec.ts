@@ -7,19 +7,26 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
@@ -132,6 +139,59 @@ const agentChats = () =>
   );
 
 describe('the chats of an agent', () => {
+  it('keeps the approval an agent asks for, and shows what was decided', async () => {
+    const chat = working(main());
+    await chats.add(chat);
+
+    const call = ToolCall.of(
+      Tool.of('linear.comment'),
+      ToolInputs.of({ issue: 'ENG-1' }),
+      { issue: InputSchema.of({ type: 'string' }) },
+    );
+    const { chat: asking } = present(await chats.find(chat.id)).clearFor({
+      subject: ApprovalSubject.toolCall(call),
+      needed: ApprovalNeeded.of('linear.comment', 'It posts publicly.'),
+      body: ChatMessageBody.of('I need your approval.'),
+      intent: null,
+      by: present(chat.currentRunId),
+      at: NOW,
+    });
+    await chats.save(asking);
+    expect(await unreadFor(chat, ADA)).toBe(true);
+
+    const position = MessagePosition.of(1);
+    const waiting = answered(present(await chats.find(chat.id)));
+    await chats.save(
+      waiting.decideApproval({
+        position,
+        decision: 'approved',
+        by: BEA,
+        reason: '',
+        edits: { issue: 'ENG-2' },
+        told: ChatMessageBody.of('Bea approved your call.'),
+        at: LATER,
+      }),
+    );
+
+    const seen = present(await reader.read(TEAM, chat.id, ADA));
+
+    expect(seen.messages.map((each) => each.kind)).toEqual([
+      'greeting',
+      'approval',
+    ]);
+    expect(seen.messages[1]?.approval).toMatchObject({
+      name: 'linear.comment',
+      status: 'approved',
+      inputs: [{ name: 'issue', value: 'ENG-1' }],
+      edited: [{ name: 'issue', value: 'ENG-2' }],
+      decidedBy: { id: BEA.value },
+    });
+
+    const next = working(present(await chats.find(chat.id)));
+
+    expect(next.approverOf(Tool.of('linear.comment'))).toEqual(BEA);
+  });
+
   it('saves and loads the main chat with nobody as its starter', async () => {
     const chat = main();
     await chats.add(chat);

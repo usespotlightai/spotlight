@@ -16,6 +16,10 @@ export const AgentNotices = {
     return `${name} asks you`;
   },
 
+  approve(tool: string): string {
+    return `Approve or dismiss \`${tool}\`.`;
+  },
+
   reply: 'Reply',
 
   openChat: 'Open chat',

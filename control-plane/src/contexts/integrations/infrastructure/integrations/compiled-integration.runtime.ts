@@ -101,7 +101,10 @@ import type {
 } from '@integrations/infrastructure/outbound/http-outbound';
 import type { NetworkOutbound } from '@integrations/infrastructure/outbound/network-outbound';
 import { operationRequest } from '@integrations/infrastructure/outbound/operation-request';
-import { taskBinding } from '@integrations/infrastructure/outbound/task-binding';
+import {
+  NO_TASK,
+  taskBinding,
+} from '@integrations/infrastructure/outbound/task-binding';
 import {
   type CelVariables,
   sanitizedForCel,
@@ -705,6 +708,19 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       teamId: task.teamId,
       given: {
         task: taskBinding(task),
+      } satisfies Readonly<Record<Exclude<ToolVariable, 'inputs'>, unknown>>,
+    });
+  }
+
+  async toolWithoutTask(
+    definitions: readonly DefinedIntegration[],
+    named: ToolName,
+    teamId: TeamId,
+  ): Promise<ResolvedTool | null> {
+    return this.resolved(definitions, named, {
+      teamId,
+      given: {
+        task: NO_TASK,
       } satisfies Readonly<Record<Exclude<ToolVariable, 'inputs'>, unknown>>,
     });
   }
