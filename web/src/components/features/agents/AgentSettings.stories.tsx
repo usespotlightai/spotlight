@@ -141,7 +141,7 @@ export const UndoingWithEscape: Story = {
 export const ChoosingAnAvatar: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Change the avatar of Juno' }),
+      await canvas.findByRole('button', { name: 'Change avatar for Juno' }),
     );
     const star = await screen.findByRole('radio', { name: 'Star' });
     await userEvent.click(star);
