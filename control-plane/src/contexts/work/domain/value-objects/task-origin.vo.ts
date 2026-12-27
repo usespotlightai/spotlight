@@ -1,4 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -45,6 +46,11 @@ export class TaskOrigin {
 
   static agent(agent: SpeakingAgent, onItsOwn: boolean): TaskOrigin {
     return new TaskOrigin({ kind: 'agent', agent, onItsOwn });
+  }
+
+  // What the stored origin of each task starts with that the agent started and nobody asked for.
+  static ownedBy(agent: AgentId): string {
+    return `${AGENT_ON_ITS_OWN}${agent.value}:`;
   }
 
   static receivedFrom(happening: Happening): TaskOrigin {

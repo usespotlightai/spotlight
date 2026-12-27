@@ -166,7 +166,9 @@ const proposing = ({
   const clock = partial<ClockPort>({ now: () => NOW });
 
   return new ProposeTaskToolUse(
-    new ChatTaskProposer(chats, LINES, found, copies, clock),
+    new ChatTaskProposer(chats, LINES, found, copies, clock, {
+      inTransaction: (work) => work(),
+    }),
     new TaskRunProposer(
       proposalSets,
       LINES,

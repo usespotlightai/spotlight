@@ -8,6 +8,7 @@ import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opene
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import {
+  asksPeopleNow,
   type NoticedTaskEvent,
   notifiesOutsideTools,
 } from '@work/domain/services/outside-notices';
@@ -27,8 +28,10 @@ export class NotifyOutsideTools {
       return;
     }
 
-    await this.notified(event.taskId, (task) =>
-      this.notifier.notify(task, bindableTaskEventOf(event)),
+    await this.notified(event.taskId, async (task) =>
+      asksPeopleNow(event, task)
+        ? this.notifier.notify(task, bindableTaskEventOf(event))
+        : [],
     );
   }
 

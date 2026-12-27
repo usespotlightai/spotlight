@@ -39,6 +39,7 @@ const setup = ChatSetup.of({
 const chatsOf = (paused = false) => {
   let stored: Chat | null = null;
   let stopped = paused;
+  let exists = true;
   const request = vi.fn(async () => 'waiting' as const);
   const keep = async (chat: Chat) => {
     stored = chat;
@@ -57,7 +58,7 @@ const chatsOf = (paused = false) => {
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    { isPaused: async () => stopped },
+    { exists: async () => exists, isPaused: async () => stopped },
     partial<PersonReaderPort>({
       find: async (id) => ({ id, name: 'Ada', image: null }),
     }),
@@ -68,6 +69,9 @@ const chatsOf = (paused = false) => {
     chats,
     request,
     main: () => stored,
+    remove: () => {
+      exists = false;
+    },
     resume: () => {
       stopped = false;
     },
@@ -92,6 +96,15 @@ const cancelled = (kind: 'agent' | 'person') =>
   });
 
 describe('AgentChats', () => {
+  it('opens nothing for an agent that is gone', async () => {
+    const { chats, main, remove } = chatsOf();
+
+    remove();
+    await chats.follow(JUNO);
+
+    expect(main()).toBeNull();
+  });
+
   it('says hello at once, and once', async () => {
     const { chats, main, answer } = chatsOf();
 

@@ -56,5 +56,12 @@ export interface NoticesPort {
     readonly endedAt: Date | null;
   }): Promise<void>;
 
+  // Resolves each open notice of the team whose subject is over, whoever it was for.
+  resolveEach(notices: {
+    readonly teamId: TeamId;
+    readonly form: NoticeFormName;
+    readonly over: (subject: string) => boolean;
+  }): Promise<void>;
+
   allowsExternalLink(url: string): boolean;
 }

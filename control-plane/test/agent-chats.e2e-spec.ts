@@ -142,7 +142,7 @@ const agentChats = () =>
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => context.inTransaction(work) },
     { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-    { isPaused: async () => false },
+    { exists: async () => true, isPaused: async () => false },
     PEOPLE,
     partial<WakeUpsPort>({}),
   );
@@ -372,8 +372,10 @@ describe('the chats of an agent', () => {
     const large = present(await chats.find(chat.id));
 
     expect(large.sessionSize).toEqual(SessionSize.of(180_000, 200_000));
-    expect(await chats.quietSince(LAST, 1_000)).toContainEqual(chat.id);
-    expect(await chats.quietSince(NOW, 1_000)).not.toContainEqual(chat.id);
+    expect(await chats.quietSince(LAST, 1_000, null)).toContainEqual(chat.id);
+    expect(await chats.quietSince(NOW, 1_000, null)).not.toContainEqual(
+      chat.id,
+    );
 
     await chats.save(large.summarize(summary, 'size'));
     const summarizing = present(await chats.find(chat.id));

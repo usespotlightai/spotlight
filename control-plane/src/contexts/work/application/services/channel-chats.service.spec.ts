@@ -863,6 +863,38 @@ describe('ChannelChats', () => {
       ]);
     });
 
+    it('says before anything is kept whether a reply is taken', async () => {
+      const heardBy = (agent: TeamAgent) => ({
+        agent: agent.id,
+        speaker: ChatMark.ambient(Mark.of('slack.agent-person', 'U2')),
+      });
+      const { service } = channels({
+        agents: [JUNO, ROWAN],
+        there: [threadOf(JUNO, NOW), threadOf(ROWAN)],
+      });
+      const takes = (reply: ReceivedHappening) =>
+        service.takesReply(WORKSPACE, null, reply);
+      const outsider = replied('Me too', { email: 'outsider@example.com' });
+
+      expect(await takes({ ...replied('So?'), heardBy: heardBy(JUNO) })).toBe(
+        true,
+      );
+      expect(await takes({ ...replied('So?'), heardBy: heardBy(ROWAN) })).toBe(
+        false,
+      );
+      expect(await takes(outsider)).toBe(false);
+      expect(await takes(replied('Me too', { email: null }))).toBe(false);
+
+      const elsewhere = channels({ agents: [JUNO] }).service;
+
+      expect(await elsewhere.takesReply(WORKSPACE, null, replied('So?'))).toBe(
+        false,
+      );
+      expect(
+        await elsewhere.hasChatAt(WORKSPACE, Mark.of('slack.thread', 'C1:1')),
+      ).toBe(false);
+    });
+
     it('leaves a reply of somebody outside the team to the people there', async () => {
       const { service, saved } = channels({
         agents: [JUNO],

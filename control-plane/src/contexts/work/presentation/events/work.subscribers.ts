@@ -392,6 +392,11 @@ export const workSubscribers = (reactions: {
     (event) => reactions.taskQuestions.wakeUpOver(event.causes),
     { callsOut: true },
   ),
+  subscribing<WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent>(
+    'work.drop-wake-up-that-is-over',
+    [WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
+    (event) => reactions.agentWakeUps.over(event),
+  ),
   subscribing<ChatRunEnded | ChatRunNotStarted>(
     'work.leave-unanswered-question',
     ['chat.run-ended', 'chat.run-not-started'],
@@ -443,14 +448,19 @@ export const workSubscribers = (reactions: {
     ['chat.proposals-replaced'],
     (event) => reactions.agentInbox.decided(event.chatId, event.positions),
   ),
+  subscribing<ChatDeleted>(
+    'work.settle-questions-of-deleted-chat',
+    ['chat.deleted'],
+    (event) => reactions.agentInbox.chatGone(event),
+  ),
   subscribing<CeilingReachedIntegrationEvent>(
     'work.tell-team-of-ceiling',
     [CEILING_REACHED],
     (event) => reactions.agentInbox.reachedCeiling(event),
   ),
-  subscribing<AgentActiveAgainIntegrationEvent>(
+  subscribing<AgentActiveAgainIntegrationEvent | AgentDeletedIntegrationEvent>(
     'work.settle-ceiling-notice',
-    [AGENT_ACTIVE_AGAIN],
+    [AGENT_ACTIVE_AGAIN, AGENT_DELETED],
     (event) => reactions.agentInbox.belowCeiling(event),
   ),
   subscribing<TeamCreatedIntegrationEvent>(

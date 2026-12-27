@@ -4,6 +4,7 @@ import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/applicatio
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { lastOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
@@ -95,7 +96,7 @@ export class SessionRenewals {
   async renewQuiet(): Promise<void> {
     const before = new Date(this.clock.now().getTime() - QUIET_AFTER_MS);
 
-    for (const chatId of await this.chats.quietSince(before, AT_ONCE)) {
+    for await (const chatId of this.quietSince(before)) {
       await this.changed(chatId, async (chat) =>
         (await this.agents.worksByItself(chat))
           ? this.dispatch.renewed(chat)
@@ -107,6 +108,22 @@ export class SessionRenewals {
         );
       });
     }
+  }
+
+  // All of them: those of a paused agent stay quiet, and must not hide the others.
+  private async *quietSince(before: Date): AsyncGenerator<ChatId> {
+    let after: ChatId | null = null;
+
+    do {
+      const page: readonly ChatId[] = await this.chats.quietSince(
+        before,
+        AT_ONCE,
+        after,
+      );
+
+      yield* page;
+      after = page.length === AT_ONCE ? (lastOf(page) ?? null) : null;
+    } while (after);
   }
 
   private async changed(

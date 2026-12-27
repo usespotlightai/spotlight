@@ -1,4 +1,5 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { AttachmentCopies } from '@work/application/services/attachment-copies';
@@ -25,14 +26,16 @@ export class ChatTaskProposer {
     private readonly tasks: Pick<TaskRepository, 'blockersAmong'>,
     private readonly copies: AttachmentCopies,
     private readonly clock: ClockPort,
+    private readonly transaction: TransactionPort,
   ) {}
 
   async propose(
     { runId, chatId, teamId }: ChatToolContext,
     request: ProposalRequest,
-    // What becomes of it at once. Without it, it waits for a person.
-    then: (proposed: Chat, position: MessagePosition) => Chat = (proposed) =>
-      proposed,
+    // Decides in the same transaction what becomes of it at once. Without it, it waits for a person.
+    decided: () => Promise<
+      (proposed: Chat, position: MessagePosition) => Chat
+    > = async () => (proposed) => proposed,
   ): Promise<ProposalAnswer> {
     const [chat, lines] = await Promise.all([
       this.found(chatId),
@@ -51,7 +54,8 @@ export class ChatTaskProposer {
       chat.attachmentsOf(request.attach),
       (place) => `${chat.id.value}-${position}-${place}`,
     );
-    const propose = async (current: Chat): Promise<Chat> => {
+    const proposeIn = async (current: Chat): Promise<Chat> => {
+      const then = await decided();
       const at = this.clock.now();
       const next = then(
         current.propose({
@@ -71,6 +75,8 @@ export class ChatTaskProposer {
       await this.chats.save(next);
       return next;
     };
+    const propose = (current: Chat): Promise<Chat> =>
+      this.transaction.inTransaction(() => proposeIn(current));
     const proposed = await propose(chat).catch(async (error: unknown) => {
       if (error instanceof ChatVersionConflictError) {
         return propose(await this.found(chatId));

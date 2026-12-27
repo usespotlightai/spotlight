@@ -14,6 +14,7 @@ import { SessionRenewals } from '@work/application/services/session-renewals.ser
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -49,7 +50,11 @@ const idle = () =>
 
 const renewalsOf = (
   chat: Chat,
-  over: { summary?: string | null; active?: boolean } = {},
+  over: {
+    summary?: string | null;
+    active?: boolean;
+    page?: (after: ChatId | null) => readonly ChatId[];
+  } = {},
 ) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
   const renewed = vi.fn(async (each: Chat) =>
@@ -60,7 +65,7 @@ const renewalsOf = (
   const renewals = new SessionRenewals(
     partial<ChatRepository>({
       find: async () => chat,
-      quietSince: async () => [chat.id],
+      quietSince: async (_at, _limit, after) => over.page?.(after) ?? [chat.id],
       save,
     }),
     partial<DispatchChat>({ renewed, renewedUnlessQuiet }),
@@ -154,5 +159,23 @@ describe('SessionRenewals', () => {
 
     expect(active.save.mock.calls[0]?.[0].purpose).toBe('summarizing');
     expect(paused.save).not.toHaveBeenCalled();
+  });
+
+  it('looks past the chats of paused agents', async () => {
+    const pages: (string | null)[] = [];
+    const { renewals } = renewalsOf(idle(), {
+      active: false,
+      page: (after) => {
+        pages.push(after?.value ?? null);
+
+        return pages.length > 1
+          ? []
+          : Array.from({ length: 20 }, (_, at) => ChatId.of(`chat_${at}`));
+      },
+    });
+
+    await renewals.renewQuiet();
+
+    expect(pages).toEqual([null, 'chat_19']);
   });
 });

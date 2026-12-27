@@ -25,5 +25,7 @@ export class ProposalAccepted implements DomainEvent {
     readonly acceptedBy: UserId | null,
     readonly blockedBy: readonly TaskId[] = [],
     readonly startedByAgent: AgentStart | null = null,
+    // The one person who can read the chat it was made in. Null when its team can, and for one that a task made.
+    readonly reader: UserId | null = null,
   ) {}
 }

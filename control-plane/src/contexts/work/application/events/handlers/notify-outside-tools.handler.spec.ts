@@ -11,15 +11,19 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
+import { bindableTaskEventOf } from '@work/application/mappers/bindable-task-event.mapper';
 import type { OutboundTaskNotifier } from '@work/application/services/outside-task-notices.service';
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { asksPeopleNow } from '@work/domain/services/outside-notices';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
 import {
@@ -27,6 +31,8 @@ import {
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { Mark } from '@work/domain/value-objects/mark.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -121,6 +127,33 @@ const opened = (task: Task) =>
   );
 
 describe('NotifyOutsideTools', () => {
+  it('asks people outside only once the agent that goes first leaves them the question', () => {
+    const agent = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
+    const asked = new TaskAsked(
+      handed().id,
+      WORKSPACE,
+      STATION,
+      null,
+      new Date(),
+      null,
+      'line',
+      false,
+    );
+    const left = new TaskAskLeftToPeople(
+      handed().id,
+      WORKSPACE,
+      agent.id,
+      NotePosition.of(1),
+      new Date(),
+    );
+    const firstResponder = FirstResponder.askedAt(agent, new Date());
+
+    expect(asksPeopleNow(asked, { firstResponder })).toBe(false);
+    expect(asksPeopleNow(asked, { firstResponder: null })).toBe(true);
+    expect(asksPeopleNow(left, { firstResponder: null })).toBe(true);
+    expect(bindableTaskEventOf(left)).toBe('task.asked');
+  });
+
   it('tells outside tools a person is being asked', async () => {
     const { handler, task, notify } = notifying();
 

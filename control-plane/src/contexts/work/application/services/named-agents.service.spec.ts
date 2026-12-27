@@ -7,6 +7,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { describe, expect, it } from 'vitest';
@@ -46,6 +47,16 @@ const main = () =>
     newId: () => 'chat_1',
   });
 
+const openedFromOutside = () =>
+  Chat.openThread({
+    id: ChatId.of('chat_3'),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    agent: JUNO,
+    title: ChatTitle.of('Checks failed'),
+    now: NOW,
+  });
+
 const privateChat = (named: AgentId | null) =>
   Chat.start({
     workspaceId: WorkspaceId.of('ws_1'),
@@ -67,6 +78,15 @@ const setupOf = async (chat: Chat, agents: readonly TeamAgent[]) => {
 };
 
 describe('NamedAgents, what the next run of a chat works with', () => {
+  it('gives a thread that nobody started what the agent has', async () => {
+    const agents = namedAgentsOf({ agents: [agent()] });
+
+    expect(await agents.setupFor(openedFromOutside())).toMatchObject({
+      harness: CLAUDE,
+      model: { value: 'agent-model' },
+    });
+  });
+
   it('follows the agent in its main chat', async () => {
     expect(await setupOf(main(), [agent()])).toEqual([
       'claude-code',

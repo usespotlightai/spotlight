@@ -12,6 +12,7 @@ describe('AgentTags', () => {
     ['mail juno@example.com or see acme/@juno', []],
     ['run `@Juno` as shown', []],
     ['```\n@Juno\n``` @Rowan', ['Rowan']],
+    ['> @Juno why?\nI ask @Rowan', ['Rowan']],
   ])('reads the names in %s', (said, names) => {
     expect(AgentTags.namesIn(said)).toEqual(names);
   });

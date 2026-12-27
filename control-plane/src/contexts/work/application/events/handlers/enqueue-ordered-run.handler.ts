@@ -48,8 +48,9 @@ export class EnqueueOrderedRun {
     if (dispatch.subject.kind === 'chat') {
       const chat = await this.chats.find(dispatch.subject.chatId);
 
-      if (chat) {
-        await this.wakeUps.starting(chat, dispatch.id);
+      if (chat && !(await this.wakeUps.starting(chat, dispatch.id))) {
+        await this.dispatches.save(dispatch.refusedFor('withdrawn'));
+        return;
       }
     }
 

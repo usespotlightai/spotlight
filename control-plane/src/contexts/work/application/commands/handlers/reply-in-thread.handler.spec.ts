@@ -13,6 +13,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { ReplyInThreadCommand } from '@work/application/commands/chat.commands';
 import { ReplyInThreadHandler } from '@work/application/commands/handlers/reply-in-thread.handler';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import {
   agentsOf,
@@ -54,6 +55,7 @@ const replying = ({ member = true }: { member?: boolean } = {}) => {
     at: NOW,
   });
   const threads: Chat[] = [];
+  const taken = new Set<string>();
   const handler = new ReplyInThreadHandler(
     partial<WorkAccess>({ opensChat: async () => member }),
     partial<ChatRepository>({
@@ -87,6 +89,13 @@ const replying = ({ member = true }: { member?: boolean } = {}) => {
     },
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
+    partial<ProcessedEventsPort>({
+      markProcessed: async (_, key) => {
+        const isNew = !taken.has(key);
+        taken.add(key);
+        return isNew;
+      },
+    }),
   );
   const at = present(main.messages.find((each) => each.author !== null))
     .position.value;
@@ -94,7 +103,12 @@ const replying = ({ member = true }: { member?: boolean } = {}) => {
   return {
     threads,
     at,
-    reply: (body: string, position = at, team = 'team_1') =>
+    reply: (
+      body: string,
+      position = at,
+      team = 'team_1',
+      messageId: string | null = null,
+    ) =>
       handler.execute(
         new ReplyInThreadCommand(
           team,
@@ -102,6 +116,9 @@ const replying = ({ member = true }: { member?: boolean } = {}) => {
           position,
           'user_ada',
           body,
+          [],
+          null,
+          messageId,
         ),
       ),
   };
@@ -117,6 +134,17 @@ describe('ReplyInThreadHandler', () => {
     expect(threads[0]?.scope.kind).toBe('thread');
     expect(threads[0]?.scope.startedFrom?.value).toBe(at);
     expect(threads[0]?.harness?.equals(HarnessId.of('claude-code'))).toBe(true);
+  });
+
+  it('takes a reply that is sent again once', async () => {
+    const { reply, threads, at } = replying();
+
+    const first = await reply('Which test was it?', at, 'team_1', 'message_1');
+    const again = await reply('Which test was it?', at, 'team_1', 'message_1');
+
+    expect(again).toBe(first);
+    expect(threads).toHaveLength(1);
+    expect(threads[0]?.messages).toHaveLength(1);
   });
 
   it('writes the next reply in the same thread', async () => {

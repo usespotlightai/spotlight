@@ -65,6 +65,27 @@ export class Notices implements NoticesPort {
     return this.resolved(null, input.teamId, input);
   }
 
+  async resolveEach(input: {
+    teamId: TeamId;
+    form: NoticeFormName;
+    over: (subject: string) => boolean;
+  }): Promise<void> {
+    const open = await this.notices.openOfTeam(input.teamId, FORMS[input.form]);
+
+    for (const { id, subject } of open) {
+      if (input.over(subject.value)) {
+        await this.transaction.inTransaction(async () => {
+          const notice = await this.notices.find(id);
+          const resolved = notice?.resolve(this.clock.now(), null);
+
+          if (resolved && resolved !== notice) {
+            await this.notices.save(resolved);
+          }
+        });
+      }
+    }
+  }
+
   // Resolves the notice about the whole workspace on the subject.
   resolveInWorkspace(input: {
     workspaceId: WorkspaceId;

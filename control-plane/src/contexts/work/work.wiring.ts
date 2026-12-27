@@ -2610,6 +2610,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TASK_REPOSITORY,
       AttachmentCopies,
       CLOCK,
+      TRANSACTION,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2620,6 +2621,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tasks: TaskRepository,
       copies: AttachmentCopies,
       clock: ClockPort,
+      transaction: TransactionPort,
     ) =>
       new StartAgentTasks(
         chats,
@@ -2627,7 +2629,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         lines,
         people,
         own,
-        new ChatTaskProposer(chats, lines, tasks, copies, clock),
+        new ChatTaskProposer(chats, lines, tasks, copies, clock, transaction),
         clock,
       ),
   },
@@ -3669,7 +3671,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         new ChecksToolUse(tasks, checkRuns),
         new OpenTasksToolUse(lines, openTasks, clock),
         new ProposeTaskToolUse(
-          new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
+          new ChatTaskProposer(
+            chats,
+            lines,
+            taskRepository,
+            copies,
+            clock,
+            transaction,
+          ),
           proposer,
         ),
         new ChatPullRequestToolUse(

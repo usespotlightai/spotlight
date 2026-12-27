@@ -114,6 +114,7 @@ const startIn = async (
   let stored = initial;
   const chats = partial<ChatRepository>({
     find: async () => stored,
+    mainOf: async () => stored,
     save: async (chat: Chat) => {
       stored = chat;
     },
@@ -152,6 +153,7 @@ const startIn = async (
       partial<TaskRepository>({ blockersAmong: async () => [] }),
       partial<AttachmentCopies>({ copy: async () => [] }),
       clock,
+      { inTransaction: (work) => work() },
     ),
     clock,
   );

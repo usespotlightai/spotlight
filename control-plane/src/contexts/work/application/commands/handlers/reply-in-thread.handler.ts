@@ -15,8 +15,10 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ReplyInThreadCommand } from '@work/application/commands/chat.commands';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
+import { messageKey } from '@work/application/services/message-key';
 import type { NamedAgents } from '@work/application/services/named-agents.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -44,6 +46,7 @@ export class ReplyInThreadHandler implements CommandHandlerPort<
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly processed: ProcessedEventsPort,
   ) {}
 
   async execute(command: ReplyInThreadCommand): Promise<string> {
@@ -71,6 +74,19 @@ export class ReplyInThreadHandler implements CommandHandlerPort<
 
         const at = this.clock.now();
         const open = await this.chats.threadFrom(agent.id, from);
+
+        const repeated =
+          command.messageId !== null &&
+          !(await this.processed.markProcessed(
+            agent.workspaceId,
+            messageKey(command.by, command.messageId),
+            at,
+          ));
+
+        if (repeated && open) {
+          return open.id.value;
+        }
+
         const thread = open
           ? open.addMessage({ by, ...message, at })
           : Chat.startThread({

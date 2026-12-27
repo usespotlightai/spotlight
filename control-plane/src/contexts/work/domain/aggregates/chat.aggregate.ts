@@ -645,7 +645,7 @@ export class Chat extends EventRecorder {
 
   // What the run in progress still takes. One that reads text from outside stays closed to people.
   private get joiningRun(): readonly ChatMessage[] {
-    return this.purpose === 'summarizing' || this.currentWakeUp?.fromOutside
+    return this.purpose === 'summarizing' || this.followsTextFromOutside
       ? []
       : this.unacknowledged.filter((message) => message.takenBy('answering'));
   }
@@ -658,7 +658,7 @@ export class Chat extends EventRecorder {
     );
   }
 
-  // Whether a person waits behind a run that is not for them. A session that is full must be summarized first, also
+  // Whether the queued run in progress must make room for a person who waits behind it. A session that is full must be summarized first, also
   // for a person: then only the first who writes moves the run forward.
   get delaysAPerson(): boolean {
     const waiting = this.unacknowledged.filter(
@@ -700,10 +700,21 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for
+  // each later run too, until a person asks for something: that run works for them, with their access.
+  get followsTextFromOutside(): boolean {
+    return (
+      this.actsOnItsOwn &&
+      this.messages.some((message) => message.wakeUp?.fromOutside)
+    );
+  }
+
+  // It still makes a call that a person approved.
   toolRefusal(declared: DeclaredTool): ChatRefusal | null {
     if (
-      this.currentWakeUp?.fromOutside &&
+      this.followsTextFromOutside &&
       !declared.readOnly &&
+      !this.approverOf(declared.tool) &&
       !declared.tool.equals(PROPOSE_TASK) &&
       !declared.tool.equals(START_TASK)
     ) {
@@ -1162,6 +1173,20 @@ export class Chat extends EventRecorder {
     return woken;
   }
 
+  // The agent does not wake up for it any more, so no run takes it. One that has its run ends with that run.
+  wakeUpOver(reference: string, at: Date): Chat {
+    const waits = (message: ChatMessage) =>
+      message.wakeUp?.reference === reference && message.unacknowledged;
+
+    return this.messages.some(waits)
+      ? this.with({
+          messages: this.messages.map((message) =>
+            waits(message) ? message.leftBehind(at) : message,
+          ),
+        })
+      : this;
+  }
+
   // The agent found nothing worth saying. It may not hide that it did something or was asked something.
   staysQuiet(runId: RunId, checked: string): Chat {
     const wakeUp = this.hasCurrentRun(runId) ? this.currentWakeUp : null;
@@ -1191,7 +1216,7 @@ export class Chat extends EventRecorder {
     });
   }
 
-  // A person wrote before the run that nobody waits for began. The person goes first, and the wake-up waits again.
+  // The run that nobody waits for was cancelled before it began. Its wake-up waits again, behind the person who wrote.
   yields(runId: RunId): Chat {
     if (!this.hasCurrentRun(runId) || this.purpose === 'answering') {
       return this;
@@ -1719,7 +1744,7 @@ export class Chat extends EventRecorder {
     if (
       !this.running ||
       !this.scope.agent?.equals(start.agent.id) ||
-      this.currentWakeUp?.fromOutside ||
+      this.followsTextFromOutside ||
       start.onItsOwn !== this.actsOnItsOwn
     ) {
       throw new InvalidChatTransitionError(
@@ -1752,6 +1777,7 @@ export class Chat extends EventRecorder {
         by,
         blockedBy,
         start,
+        this.reader,
       ),
     );
 

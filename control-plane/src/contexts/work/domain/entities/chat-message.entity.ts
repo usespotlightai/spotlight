@@ -574,6 +574,11 @@ export class ChatMessage {
     return this.with({ acknowledgedAt: null, acknowledgedBy: null });
   }
 
+  // No run reads it any more.
+  leftBehind(at: Date): ChatMessage {
+    return this.unacknowledged ? this.with({ acknowledgedAt: at }) : this;
+  }
+
   // A wake-up has its one run, so another run never takes it over.
   takenBy(purpose: ChatRunPurpose): boolean {
     switch (purpose) {

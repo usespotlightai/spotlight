@@ -50,7 +50,7 @@ export class ChatRunWork implements RunWork {
   get artifactSource(): ArtifactSource {
     return {
       chatId: this.chat.id,
-      wokenFromOutside: this.chat.currentWakeUp?.fromOutside ?? false,
+      wokenFromOutside: this.chat.followsTextFromOutside,
     };
   }
 

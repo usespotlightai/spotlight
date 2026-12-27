@@ -5,6 +5,7 @@ import type {
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import { distinct } from '@shared-kernel/domain/distinct';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { ToolDeclarationMapper } from '@work/application/mappers/tool-declaration.mapper';
@@ -59,7 +60,9 @@ export class NamedAgents {
   // What its next run works with. Null while its agent has no harness.
   async setupFor(chat: Chat): Promise<ChatSetup | null> {
     const agent = await this.agentIn(chat);
-    const harness = chat.scope.isMain ? (agent?.harness ?? null) : chat.harness;
+    // A thread that nobody started has no harness of its own yet.
+    const harness =
+      (chat.scope.isMain ? null : chat.harness) ?? agent?.harness ?? null;
 
     if (!harness) {
       return null;
@@ -72,7 +75,7 @@ export class NamedAgents {
       model: agent && follows ? agent.model : chat.model,
       effort: agent && follows ? agent.effort : chat.effort,
       repositories:
-        agent && chat.scope.isMain
+        agent && (chat.scope.isMain || chat.harness === null)
           ? await this.repositoriesOf(agent)
           : chat.repositories,
     });
@@ -98,6 +101,10 @@ export class NamedAgents {
     return agent && startedFrom
       ? this.mainChats.mainMessage(agent, startedFrom)
       : null;
+  }
+
+  async exists(agent: AgentId): Promise<boolean> {
+    return (await this.agents.find(agent)) !== null;
   }
 
   async isPaused(chat: Chat): Promise<boolean> {

@@ -12,10 +12,13 @@ import type { NoticesPort } from '@work/application/ports/notices.port';
 import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -37,10 +40,12 @@ const main = () =>
 const inboxOf = (chat: Chat | null, hasAgent = true) => {
   const create = vi.fn<NoticesPort['create']>(async () => undefined);
   const resolve = vi.fn<NoticesPort['resolve']>(async () => undefined);
+  const resolveEach = vi.fn<NoticesPort['resolveEach']>(async () => undefined);
 
   return {
     create,
     resolve,
+    resolveEach,
     inbox: new AgentInbox(
       partial<ChatRepository>({ find: async () => chat }),
       agentsOf(
@@ -48,7 +53,7 @@ const inboxOf = (chat: Chat | null, hasAgent = true) => {
           ? [partial<TeamAgent>({ id: JUNO, teamId: TEAM, name: 'Juno' })]
           : [],
       ),
-      partial<NoticesPort>({ create, resolve }),
+      partial<NoticesPort>({ create, resolve, resolveEach }),
       partial<TeamDirectoryPort>({
         find: async () => ({
           id: TEAM,
@@ -130,6 +135,24 @@ describe('AgentInbox', () => {
     expect(resolve).toHaveBeenCalledWith(
       expect.objectContaining({ addressee: ADA, form: 'asked', endedAt: NOW }),
     );
+  });
+
+  it('settles what was decided or lost its chat, whoever it was for', async () => {
+    const chat = main();
+    const { inbox, resolveEach } = inboxOf(chat);
+    const toDecide = AgentQuestion.toDecide(chat.id, MessagePosition.of(3));
+    const other = AgentQuestion.toDecide(chat.id, MessagePosition.of(4));
+
+    await inbox.decided(chat.id, [MessagePosition.of(3)]);
+    await inbox.chatGone(new ChatDeleted(chat.id, WORKSPACE, null, TEAM, null));
+
+    const over = resolveEach.mock.calls.map(([each]) => each.over);
+
+    expect(over[0]?.(toDecide)).toBe(true);
+    expect(over[0]?.(other)).toBe(false);
+    expect(over[1]?.(other)).toBe(true);
+    expect(over[1]?.(AgentQuestion.in(chat.id))).toBe(true);
+    expect(over[1]?.('agent-asks:chat_2')).toBe(false);
   });
 
   it('knows who asked in a run, and nobody when several did', () => {

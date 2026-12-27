@@ -60,7 +60,7 @@ export class StartAgentTasks {
 
     const speaking = SpeakingAgent.of({ id: agent.id.value, name: agent.name });
 
-    if (chat.currentWakeUp?.fromOutside) {
+    if (chat.followsTextFromOutside) {
       return {
         answer: await this.proposer.propose(context, request),
         onlyProposed: 'woken-from-outside',
@@ -74,8 +74,11 @@ export class StartAgentTasks {
       );
 
       return {
-        answer: await this.proposer.propose(context, request, (next, at) =>
-          next.startedByAgent(at, start, this.clock.now()),
+        answer: await this.proposer.propose(
+          context,
+          request,
+          async () => (next, at) =>
+            next.startedByAgent(at, start, this.clock.now()),
         ),
         onlyProposed: null,
       };
@@ -85,30 +88,27 @@ export class StartAgentTasks {
       await this.lines.ofTeam(context.teamId),
       request.named,
     );
-    const own = await this.own.ownOf(agentId, UNTOUCHED_AT_MOST);
-    const onlyProposed = AgentInitiative.refusal(agent.taskPolicy, lineId, {
-      ...own,
-      // Those that it accepted a moment ago are no tasks yet.
-      open:
-        own.open +
-        chat.proposals.filter((each) => each.proposal.awaitsTask).length,
+    let onlyProposed: InitiativeRefusal | null = null;
+    const answer = await this.proposer.propose(context, request, async () => {
+      // Keeps the main chat, so that two runs of the agent count each other's tasks.
+      await this.chats.mainOf(agentId);
+      onlyProposed = AgentInitiative.refusal(
+        agent.taskPolicy,
+        lineId,
+        await this.own.ownOf(agentId, UNTOUCHED_AT_MOST),
+      );
+
+      return (next, at) =>
+        onlyProposed
+          ? next
+          : next.startedByAgent(
+              at,
+              AgentStart.onItsOwn(speaking),
+              this.clock.now(),
+            );
     });
 
-    return {
-      answer: await this.proposer.propose(
-        context,
-        request,
-        onlyProposed
-          ? undefined
-          : (next, at) =>
-              next.startedByAgent(
-                at,
-                AgentStart.onItsOwn(speaking),
-                this.clock.now(),
-              ),
-      ),
-      onlyProposed,
-    };
+    return { answer, onlyProposed };
   }
 
   // Only somebody whose message this run has read can have asked.

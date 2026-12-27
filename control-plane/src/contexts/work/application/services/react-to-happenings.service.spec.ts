@@ -2138,6 +2138,7 @@ describe('ReactToHappenings with a word for a chat', () => {
         taken: true as const,
         answers: [refusal],
       })),
+      takesReply: vi.fn(async () => true),
       answer: vi.fn(async () => undefined),
     };
     const ruled = line(
@@ -2230,6 +2231,24 @@ describe('ReactToHappenings with a word for a chat', () => {
         null,
       );
       expect(chatting.answer).toHaveBeenCalledWith(refusal);
+    });
+
+    it('fetches the file of a reply only once a chat takes it', async () => {
+      const { reactions, chatting } = reacting(null);
+      const fetch = vi.fn(async () => new Uint8Array([1]));
+      const withFile = {
+        ...reply(true),
+        attachments: [{ name: 'pay.pdf', contentType: null, size: 1, fetch }],
+      };
+      const react = () =>
+        reactions.react(WorkspaceId.of('ws_1'), null, [withFile], null);
+
+      chatting.takesReply.mockResolvedValueOnce(false);
+      await react();
+      expect(fetch).not.toHaveBeenCalled();
+
+      await react();
+      expect(fetch).toHaveBeenCalledOnce();
     });
 
     it('keeps it away from the chats when it does not continue them, or a task wears its marks', async () => {

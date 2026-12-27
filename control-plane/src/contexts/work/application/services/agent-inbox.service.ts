@@ -3,7 +3,6 @@ import type { PersonReaderPort } from '@identity/application/ports/person-reader
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { CeilingReachedIntegrationEvent } from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -12,6 +11,7 @@ import type { NoticesPort } from '@work/application/ports/notices.port';
 import { AgentNotices } from '@work/application/rendering/agent-notices';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { mentionedPeople } from '@work/domain/services/mentioned-people';
@@ -149,17 +149,24 @@ export class AgentInbox {
       return;
     }
 
-    for (const position of positions) {
-      const decided = firstOf(chat.messagesAt([position]));
+    const subjects = new Set(
+      positions.map((each) => AgentQuestion.toDecide(chat.id, each)),
+    );
 
-      await this.notices.resolve({
-        teamId: chat.teamId,
-        addressee: decided ? addresseeOf(chat, decided) : null,
-        form: 'asked',
-        subject: AgentQuestion.toDecide(chat.id, position),
-        endedAt: null,
-      });
-    }
+    // Whom it was for can no longer be told from the chat: others may have written since.
+    await this.notices.resolveEach({
+      teamId: chat.teamId,
+      form: 'asked',
+      over: (subject) => subjects.has(subject),
+    });
+  }
+
+  chatGone({ chatId, teamId }: ChatDeleted): Promise<void> {
+    return this.notices.resolveEach({
+      teamId,
+      form: 'asked',
+      over: (subject) => AgentQuestion.chatOf(subject) === chatId.value,
+    });
   }
 
   async reachedCeiling(event: CeilingReachedIntegrationEvent): Promise<void> {

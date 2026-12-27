@@ -16,6 +16,7 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -70,7 +71,7 @@ const admitted = (
 const wakeUpsOf = (initial: Chat | null) => {
   let stored = initial;
   const wakeUps = {
-    start: vi.fn(async () => undefined),
+    start: vi.fn(async (): Promise<'started' | 'over'> => 'started'),
     ended: vi.fn(async () => undefined),
     cancel: vi.fn(async () => undefined),
   };
@@ -110,6 +111,34 @@ describe('AgentWakeUps', () => {
 
     expect(first?.currentWakeUp?.reference).toBe('wake_1');
     expect(chat()).toBe(first);
+  });
+
+  it('drops the message of a wake-up that is over, so that no run waits for it', async () => {
+    const chat = idle().woken(
+      ChatWakeUp.of({
+        reference: 'wake_1',
+        trust: 'internal',
+        causes: admitted({ kind: 'main', reference: null }).causes,
+      }),
+      NOW,
+    );
+    const { waking, chat: stored } = wakeUpsOf(chat);
+
+    await waking.over({
+      ...admitted({ kind: 'main', reference: null }),
+      kind: 'agents.wake-up-lapsed.v1',
+    });
+
+    expect(stored()?.wantsFollowUp).toBe(false);
+  });
+
+  it('starts no run for a wake-up that is over', async () => {
+    const { waking, wakeUps, chat } = wakeUpsOf(idle());
+
+    await waking.onAdmitted(admitted({ kind: 'main', reference: null }));
+    wakeUps.start.mockResolvedValue('over');
+
+    expect(await waking.starting(present(chat()), RUN)).toBe(false);
   });
 
   it('opens a thread of its own for something outside, once', async () => {

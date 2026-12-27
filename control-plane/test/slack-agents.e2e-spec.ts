@@ -314,12 +314,15 @@ describe('agents with an app of their own in Slack (e2e)', () => {
   });
 
   it('asks for a person again once somebody removes the app in Slack', async () => {
+    slack.answers.set('auth.test', { ok: false, error: 'token_revoked' });
     await delivered(juno, { type: 'app_uninstalled' });
     await eventually(async () =>
       (await read()).agents.some(
         (each) => each.agentId === juno && each.status === 'waiting',
       ),
     );
+
+    slack.answers.delete('auth.test');
 
     const tried = await http(
       seat.owner,

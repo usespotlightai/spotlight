@@ -30,6 +30,7 @@ export class ReplyInThreadCommand {
     readonly body: string,
     readonly attachments: readonly string[] = [],
     readonly timeZone: string | null = null,
+    readonly messageId: string | null = null,
   ) {}
 }
 

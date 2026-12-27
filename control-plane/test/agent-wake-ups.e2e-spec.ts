@@ -255,6 +255,73 @@ describe('what an agent starts by itself (e2e)', () => {
     expect(await routines.ofAgent(agentId, null)).toEqual([]);
   });
 
+  it('ends what a private chat planned when that chat is gone, and lets nobody else touch it', async () => {
+    const chat = chatOf(seat.member);
+    const planned = await routines.plan({
+      agentId,
+      place: chat,
+      title: 'Check the deploy',
+      instruction: 'Look again.',
+      schedule: { cron: YEARLY },
+      timezone: null,
+      by: { kind: 'person', userId: UserId.of(seat.member) },
+    });
+    const run = { kind: 'agent', runId: RunId.of(randomUUID()) } as const;
+
+    expect(
+      await routines.cancel({
+        agentId,
+        routineId: planned.id,
+        viewer: null,
+        by: run,
+      }),
+    ).toBe(false);
+    await http(
+      seat.owner,
+      'patch',
+      `agents/${agentId.value}/routines/${planned.id}`,
+      { title: 'Mine' },
+    ).expect(404);
+
+    await db
+      .update(schema.routine)
+      .set({ nextDueAt: new Date() })
+      .where(eq(schema.routine.id, planned.id));
+    await wakeUps.cancel((await oneIn('admitted')).id);
+
+    await eventually(
+      async () =>
+        (
+          await db
+            .select()
+            .from(schema.routine)
+            .where(eq(schema.routine.id, planned.id))
+        ).length === 0,
+    );
+  });
+
+  it('plans at most 50 routines, also when several are planned at once', async () => {
+    const plan = () =>
+      routines.plan({
+        agentId,
+        place: { kind: 'main' },
+        title: 'Look back',
+        instruction: 'Look back.',
+        schedule: { cron: YEARLY },
+        timezone: null,
+        by: { kind: 'person', userId: UserId.of(seat.member) },
+      });
+
+    for (let made = 0; made < 48; made += 1) {
+      await plan();
+    }
+
+    const last = await Promise.allSettled([plan(), plan(), plan(), plan()]);
+
+    expect(last.filter((each) => each.status === 'fulfilled')).toHaveLength(2);
+    expect(await routines.ofAgent(agentId, null)).toHaveLength(50);
+  });
+
   it('wakes for a follow-up once, and late when the agent was paused', async () => {
     const chat = chatOf(seat.member);
     const planned = await routines.plan({

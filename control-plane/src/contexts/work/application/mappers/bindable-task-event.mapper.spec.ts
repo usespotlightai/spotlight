@@ -73,6 +73,7 @@ describe('bindableTaskEventOf', () => {
   it('hears exactly the events it binds', () => {
     expect([...NOTICED_TASK_EVENT_KINDS].sort()).toEqual(
       [
+        'task.ask-left-to-people',
         'task.asked',
         'task.failed',
         'task.finished',

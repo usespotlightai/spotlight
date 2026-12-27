@@ -77,6 +77,14 @@ export class StartChatRequestDto {
 }
 
 export class ReplyInThreadRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description:
+      'An id that the sender makes for this message. A message with an id that was already taken is not added again.',
+  })
+  readonly id?: string;
+
   @ApiProperty({
     example: 12,
     description: 'The position of the message in the agent’s main chat',

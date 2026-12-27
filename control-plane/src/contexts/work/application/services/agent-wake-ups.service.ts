@@ -2,6 +2,8 @@ import type { AgentSpendingPort } from '@agents/application/ports/agent-spending
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import type { WakeUpCancelledIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
+import type { WakeUpLapsedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -30,7 +32,12 @@ export class AgentWakeUps {
 
   async onAdmitted(event: WakeUpAdmittedIntegrationEvent): Promise<void> {
     const woken = await this.transaction.inTransaction(async () => {
-      const place = await this.placeOf(event);
+      const known = await this.placeOf(event);
+      const place = known
+        ? { chat: known, isNew: false }
+        : event.place.kind === 'outside'
+          ? { chat: this.threadFor(event), isNew: true }
+          : null;
 
       if (!place) {
         return false;
@@ -62,17 +69,23 @@ export class AgentWakeUps {
     }
   }
 
-  // Before the run is enqueued, so that the agent knows its cost and its end by the run.
-  async starting(chat: Chat, runId: RunId): Promise<void> {
+  // Before the run is enqueued, so that the agent knows its cost and its end by the run. False when the wake-up is
+  // over, so its run must not start.
+  async starting(chat: Chat, runId: RunId): Promise<boolean> {
     const wakeUp = chat.wakeUpOf(runId);
 
-    if (wakeUp) {
-      await this.wakeUps.start(wakeUp.reference, runId);
+    if (
+      wakeUp &&
+      (await this.wakeUps.start(wakeUp.reference, runId)) === 'over'
+    ) {
+      return false;
     }
 
     if (chat.purpose === 'summarizing' && chat.scope.agent) {
       await this.spending.charge({ agentId: chat.scope.agent, runId });
     }
+
+    return true;
   }
 
   async ended(chatId: ChatId, runId: RunId, answered: boolean): Promise<void> {
@@ -84,6 +97,20 @@ export class AgentWakeUps {
         !answered ? 'failed' : wakeUp.isQuiet ? 'quiet' : 'spoke',
       );
     }
+  }
+
+  // It waited too long, or its place is gone. Without this it would wait in the chat for a run that never starts.
+  async over(
+    event: WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent,
+  ): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const chat = await this.placeOf(event);
+      const left = chat?.wakeUpOver(event.wakeUpId, this.clock.now());
+
+      if (left && left !== chat) {
+        await this.chats.save(left);
+      }
+    });
   }
 
   async causesOf(chatId: ChatId, runId: RunId): Promise<ChatWakeUp['causes']> {
@@ -107,46 +134,37 @@ export class AgentWakeUps {
     return isNew ? this.chats.add(chat) : this.chats.save(chat);
   }
 
-  private async placeOf(
-    event: WakeUpAdmittedIntegrationEvent,
-  ): Promise<{ readonly chat: Chat; readonly isNew: boolean } | null> {
-    const { agentId, place } = event;
-
-    if (place.kind === 'outside') {
-      return this.threadOf(event);
-    }
-
-    const chat =
-      place.kind === 'main'
-        ? await this.chats.mainOf(AgentId.of(agentId))
-        : nonEmpty(place.reference)
-          ? await this.chats.find(ChatId.of(place.reference))
+  // A thread for something outside is named by its wake-up, so that hearing of it again finds the same one.
+  private async placeOf({
+    agentId,
+    wakeUpId,
+    place,
+  }: Pick<
+    WakeUpAdmittedIntegrationEvent,
+    'agentId' | 'wakeUpId' | 'place'
+  >): Promise<Chat | null> {
+    switch (place.kind) {
+      case 'main':
+        return this.chats.mainOf(AgentId.of(agentId));
+      case 'outside':
+        return this.chats.find(ChatId.of(wakeUpId));
+      case 'private':
+        return nonEmpty(place.reference)
+          ? this.chats.find(ChatId.of(place.reference))
           : null;
-
-    return chat && { chat, isNew: false };
+    }
   }
 
-  // One thread for each wake-up, named by it, so that hearing of it again finds the same one.
-  private async threadOf(
-    event: WakeUpAdmittedIntegrationEvent,
-  ): Promise<{ readonly chat: Chat; readonly isNew: boolean }> {
-    const id = ChatId.of(event.wakeUpId);
-    const known = await this.chats.find(id);
-
-    return known
-      ? { chat: known, isNew: false }
-      : {
-          chat: Chat.openThread({
-            id,
-            workspaceId: WorkspaceId.of(event.workspaceId),
-            teamId: TeamId.of(event.teamId),
-            agent: AgentId.of(event.agentId),
-            title: ChatTitle.openedWith(
-              event.causes[0]?.subject ?? 'Something happened',
-            ),
-            now: this.clock.now(),
-          }),
-          isNew: true,
-        };
+  private threadFor(event: WakeUpAdmittedIntegrationEvent): Chat {
+    return Chat.openThread({
+      id: ChatId.of(event.wakeUpId),
+      workspaceId: WorkspaceId.of(event.workspaceId),
+      teamId: TeamId.of(event.teamId),
+      agent: AgentId.of(event.agentId),
+      title: ChatTitle.openedWith(
+        event.causes[0]?.subject ?? 'Something happened',
+      ),
+      now: this.clock.now(),
+    });
   }
 }

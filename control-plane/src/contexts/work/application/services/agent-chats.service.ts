@@ -38,13 +38,17 @@ export class AgentChats {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-    private readonly agents: Pick<NamedAgents, 'isPaused'>,
+    private readonly agents: Pick<NamedAgents, 'exists' | 'isPaused'>,
     private readonly people: PersonReaderPort,
     private readonly wakeUps: WakeUpsPort,
   ) {}
 
-  // Opens its main chat, and starts what waits there. Safe to repeat.
+  // Opens its main chat, and starts what waits there. Safe to repeat, also after the agent is gone.
   async follow(agent: OwnedAgent): Promise<void> {
+    if (!(await this.agents.exists(agent.id))) {
+      return;
+    }
+
     await this.transaction.inTransaction(async () => {
       const main = await this.chats.mainOf(agent.id);
 

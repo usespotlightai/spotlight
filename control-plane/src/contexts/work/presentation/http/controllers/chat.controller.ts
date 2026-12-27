@@ -322,6 +322,7 @@ export class ChatController {
         body.body ?? '',
         idsInput(body.attachments),
         timeZoneInput(body.timeZone),
+        clientIdInput(body.id),
       ),
     );
 

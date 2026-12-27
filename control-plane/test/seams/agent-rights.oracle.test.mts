@@ -129,9 +129,9 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 const MADE = { at: new Date(0), by: ChangeActor.spotlight(WORKSPACE) };
 
 const STANDINGS = {
-  'an outsider': { actsOnTeam: false, isAdmin: false },
-  'a member': { actsOnTeam: true, isAdmin: false },
-  'an admin': { actsOnTeam: true, isAdmin: true },
+  'an outsider': { actsOnTeam: false, isAdmin: false, isMember: false },
+  'a member': { actsOnTeam: true, isAdmin: false, isMember: true },
+  'an admin': { actsOnTeam: true, isAdmin: true, isMember: false },
 } as const;
 
 const juno = () =>

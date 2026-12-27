@@ -1,3 +1,5 @@
+import { spokenIn } from '@shared-kernel/domain/services/spoken-text';
+
 const NAME = String.raw`\p{L}[\p{L}\p{M}\p{N}-]*`;
 
 // A name after an @ or after the word ask, as in @Juno or ask Juno. An address such as ada@example.com has none, and so has the code of an account, such as <@U0APP>.
@@ -13,14 +15,10 @@ const LEADING = new RegExp(
 
 const folded = (name: string): string => name.normalize('NFC').toLowerCase();
 
-// Shown code is quoted, not said.
-const spoken = (text: string): string =>
-  text.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ');
-
 export const AgentTags = {
   /** The words of a message that can name an agent, in their order. Each counts once, whatever its case. */
   namesIn(text: string): readonly string[] {
-    const named = [...spoken(text).matchAll(TAGGED)].map((each) => each[1]);
+    const named = [...spokenIn(text).matchAll(TAGGED)].map((each) => each[1]);
 
     return named.filter(
       (each, at) =>

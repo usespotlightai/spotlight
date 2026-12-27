@@ -96,9 +96,11 @@ export class ChatOutcomes implements RunEndingReactions {
   private async cancelled(event: RunEndedIntegrationEvent): Promise<void> {
     const chat = await this.waiting(event);
 
-    if (chat?.delaysAPerson) {
+    const yielded = chat?.yields(RunEndedFacts.runId(event));
+
+    if (yielded && yielded !== chat) {
       await this.chats.save(
-        await this.dispatch.takenUp(chat.yields(RunEndedFacts.runId(event))),
+        yielded.wantsFollowUp ? await this.dispatch.takenUp(yielded) : yielded,
       );
     }
   }

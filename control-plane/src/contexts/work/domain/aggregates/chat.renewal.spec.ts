@@ -3,6 +3,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -288,6 +289,48 @@ describe('a wake-up', () => {
     expect(chat.toolRefusal(tool('github.list-issues', true))).toBeNull();
     expect(chat.toolRefusal(tool(PROPOSE_TASK.value, false))).toBeNull();
     expect(awake().toolRefusal(tool('github.create-issue', false))).toBeNull();
+  });
+
+  it('stays limited in later runs that nobody asked for, and works for a person who asks', () => {
+    const issue = tool('github.create-issue', false);
+    const read = answered(awake('external'), run(2));
+    const decided = read
+      .heard({
+        task: TaskId.of('task_1'),
+        body: ChatMessageBody.of('Something else happened'),
+        wakes: true,
+        at: SOON,
+      })
+      .assignRun(run(3), SOON);
+
+    expect(decided.currentWakeUp).toBeNull();
+    expect(decided.toolRefusal(issue)).toMatchObject({
+      kind: 'woken-from-outside',
+    });
+    expect(
+      said(read, 'Open an issue').assignRun(run(3), SOON).toolRefusal(issue),
+    ).toBeNull();
+  });
+
+  it('gives way however many people write before its cancelled run is heard of', () => {
+    const summarizing = idle(SessionSize.of(195_000, 200_000)).summarize(
+      run(2),
+      'size',
+    );
+    const waiting = said(said(summarizing, 'Hi'), 'Are you there?');
+
+    expect(waiting.yields(run(2)).wantsFollowUp).toBe(true);
+  });
+
+  it('is left behind when it is over before its run', () => {
+    const waiting = idle().woken(wakeUp(), SOON);
+
+    expect(waiting.wakeUpOver('wake_1', SOON).wantsFollowUp).toBe(false);
+    expect(waiting.wakeUpOver('wake_2', SOON)).toBe(waiting);
+
+    const started = awake();
+
+    expect(started.wakeUpOver('wake_1', SOON)).toBe(started);
   });
 
   it('may stay quiet when nothing happened', () => {
