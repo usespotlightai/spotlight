@@ -30,9 +30,11 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ArtifactRepository } from '@work/domain/repositories/artifact.repository';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
+import type { ArtifactTitle } from '@work/domain/value-objects/artifact-title.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const AGENT = AgentId.of('agent_1');
@@ -46,6 +48,20 @@ const mainChat = () =>
     teamId: TeamId.of('team_1'),
     agent: AGENT,
     title: ChatTitle.of('Juno'),
+    now: PUBLISHED_AT,
+    newId: () => 'chat_1',
+  });
+
+const threadChat = () =>
+  Chat.startThread({
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    agent: AGENT,
+    startedFrom: MessagePosition.of(3),
+    startedBy: ADA,
+    harness: HarnessId.of('claude-code'),
+    body: ChatMessageBody.of('Add a line to it'),
+    lines: [],
     now: PUBLISHED_AT,
     newId: () => 'chat_1',
   });
@@ -67,7 +83,7 @@ const stored = (existing: Artifact | null = null) => ({
   add: vi.fn(async (_artifact: Artifact) => {}),
   save: vi.fn(async (_artifact: Artifact) => {}),
   remove: vi.fn(async (_artifact: Artifact) => {}),
-  titled: async () => existing,
+  titled: vi.fn(async (_chat: ChatId, _title: ArtifactTitle) => existing),
   find: async () => existing,
 });
 
@@ -100,6 +116,7 @@ const publishing = (
       findUnchanging: async () =>
         over.chat === undefined ? mainChat() : over.chat,
     }),
+    { mainOf: async () => ChatId.of('chat_main') },
     partial<ArtifactRepository>(artifacts),
     partial<FilesLoader>({
       uploadedBy: async () => [fileNamed(over.file ?? 'file_2', 'plan.md')],
@@ -143,6 +160,15 @@ describe('PublishArtifactHandler', () => {
 
     await expect(publish()).resolves.toMatchObject({ sharedWithTeam: false });
     expect(artifacts.add.mock.calls[0]?.[0].audience.person).toEqual(ADA);
+  });
+
+  it('publishes from a thread of the main chat into the main chat', async () => {
+    const { publish, artifacts } = publishing({ chat: threadChat() });
+
+    await publish();
+
+    expect(artifacts.titled.mock.calls[0]?.[0].value).toBe('chat_main');
+    expect(artifacts.add.mock.calls[0]?.[0].chatId.value).toBe('chat_main');
   });
 
   it('takes the name of the file as the title when it gets none', async () => {

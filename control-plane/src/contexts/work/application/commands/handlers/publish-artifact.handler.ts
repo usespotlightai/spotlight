@@ -7,6 +7,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { PublishArtifactCommand } from '@work/application/commands/artifact.commands';
 import type { PublishedArtifactDto } from '@work/application/dto/artifact.dto';
+import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { ArtifactSource } from '@work/application/services/run-work';
 import type { RunWorks } from '@work/application/services/run-works.service';
@@ -19,6 +20,7 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ArtifactPublishing } from '@work/domain/services/artifact-publishing';
 import { ArtifactId } from '@work/domain/value-objects/artifact-id.vo';
 import { ArtifactTitle } from '@work/domain/value-objects/artifact-title.vo';
+import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
 const publishedDtoOf = (
   artifact: Artifact,
@@ -36,6 +38,7 @@ export class PublishArtifactHandler implements CommandHandlerPort<
   constructor(
     private readonly runs: RunWorks,
     private readonly chats: ChatRepository,
+    private readonly mains: Pick<ChatReaderPort, 'mainOf'>,
     private readonly artifacts: ArtifactRepository,
     private readonly files: FilesLoader,
     private readonly ids: IdGeneratorPort,
@@ -100,12 +103,15 @@ export class PublishArtifactHandler implements CommandHandlerPort<
 
     const title = ArtifactTitle.of(command.title ?? file.name);
     const published = { file, runId, at: this.clock.now() };
-    const existing = await this.artifacts.titled(chat.id, title);
+    const home = await this.homeOf(chat);
+    const existing = await this.artifacts.titled(home, title);
     const artifact = existing
       ? existing.republish(published)
       : Artifact.publish({
           id: ArtifactId.of(this.ids.generate()),
-          ...this.belongingTo(chat),
+          workspaceId: chat.workspaceId,
+          teamId: chat.teamId,
+          chatId: home,
           agent,
           title,
           audience: ArtifactPublishing.audienceOf(place),
@@ -125,13 +131,12 @@ export class PublishArtifactHandler implements CommandHandlerPort<
     );
   }
 
-  private belongingTo(
-    chat: Chat,
-  ): Pick<Artifact, 'workspaceId' | 'teamId' | 'chatId'> {
-    return {
-      workspaceId: chat.workspaceId,
-      teamId: chat.teamId,
-      chatId: chat.id,
-    };
+  // A thread that a person started has the artifacts of the main chat, so both add versions to the same ones.
+  private async homeOf({ id, teamId, scope }: Chat): Promise<ChatId> {
+    return (
+      (scope.continuesMain && scope.agent
+        ? await this.mains.mainOf(teamId, scope.agent)
+        : null) ?? id
+    );
   }
 }

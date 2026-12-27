@@ -23,7 +23,8 @@ interface ArtifactState {
   readonly id: ArtifactId;
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
-  // The chat it was published in. A team artifact can outlive it.
+  // The chat it belongs to: the main chat, also when a thread of it published the artifact. A team artifact can outlive
+  // it.
   readonly chatId: ChatId;
   // Null once the agent is deleted and the artifact stays with its person.
   readonly agent: AgentId | null;

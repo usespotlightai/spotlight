@@ -3297,6 +3297,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(PublishArtifactCommand, PublishArtifactHandler, [
     RunWorks,
     CHAT_REPOSITORY,
+    CHAT_READER,
     ARTIFACT_REPOSITORY,
     FilesLoader,
     ID_GENERATOR,
