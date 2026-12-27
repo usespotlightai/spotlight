@@ -188,6 +188,87 @@ func TestPerformChecksTheWholeChangeThenEachLayerOnItsOwn(t *testing.T) {
 	}
 }
 
+func TestPerformStartsEachStepWithoutTheIgnoredFilesOfTheLast(t *testing.T) {
+	r := setUp(t)
+	reported := &reporter{}
+	committed := "diff --git a/deps/kept.txt b/deps/kept.txt\nnew file mode 100644\n" +
+		"--- /dev/null\n+++ b/deps/kept.txt\n@@ -0,0 +1 @@\n+kept\n"
+
+	check := r.check(
+		whole(r.whole+committed),
+		protocol.CheckStep{ID: "c1.l1", Patch: committed},
+		protocol.CheckStep{ID: "c1.l2", Patch: r.whole},
+	)
+	check.Command = "ls deps; git status --porcelain; echo installed > deps/tool.txt"
+
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	var outputs []string
+	for _, step := range reported.only().Steps {
+		if !step.Passed {
+			t.Errorf("%s failed: %s", step.Step, step.Output)
+		}
+		outputs = append(outputs, step.Output)
+	}
+	if len(outputs) != 3 {
+		t.Fatalf("outputs %q", outputs)
+	}
+	if !strings.Contains(outputs[1], "kept.txt") || strings.Contains(outputs[2], "kept.txt") {
+		t.Errorf("a step saw files that are not its own: %q", outputs)
+	}
+	if !strings.Contains(outputs[2], "tool.txt") {
+		t.Errorf("a step lost what was installed: %q", outputs)
+	}
+	if !strings.Contains(outputs[0], "?? lib.txt") {
+		t.Errorf("the check sees the patch staged: %q", outputs[0])
+	}
+}
+
+func TestPerformAppliesABinaryPatchToAFileWhoseLineEndsGitWouldChange(t *testing.T) {
+	r := setUp(t)
+	origin := filepath.Join(r.origin, "widgets")
+	write(t, filepath.Join(origin, "l.txt"), "caf\xe9\r\n")
+	git(t, origin, "add", "--all")
+	write(t, filepath.Join(origin, ".gitattributes"), "* text=auto\n")
+	git(t, origin, "add", ".gitattributes")
+	git(t, origin, "commit", "--quiet", "--message", "old file")
+	r.base = git(t, origin, "rev-parse", "HEAD")
+	git(t, origin, "update-ref", stackcheck.BaseRef, r.base)
+	write(t, filepath.Join(origin, "l.txt"), "caf\xe9\r\ntwo\r\n")
+	diff, err := r.options().Diff(context.Background(), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reported := &reporter{}
+	check := r.check(whole(diff))
+	check.Command = "grep -q two l.txt"
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	if steps := reported.only().Steps; len(steps) != 1 || !steps[0].Passed {
+		t.Fatalf("steps %+v of %q", steps, diff)
+	}
+}
+
+func TestPerformLeavesFilesAStepDoesNotChangeAsTheyWere(t *testing.T) {
+	r := setUp(t)
+	reported := &reporter{}
+	added := func(path string) string {
+		return "diff --git a/" + path + " b/" + path + "\nnew file mode 100644\n--- /dev/null\n+++ b/" + path + "\n@@ -0,0 +1 @@\n+new\n"
+	}
+
+	check := r.check(whole(added("one.txt")+added("two.txt")), protocol.CheckStep{ID: "c1.l1", Patch: added("one.txt")})
+	check.Command = `if [ -f deps/first ]; then test -z "$(find app.txt -newer deps/first)"; else mkdir -p deps && sleep 1.1 && touch deps/first && sleep 1.1; fi`
+
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	for _, step := range reported.only().Steps {
+		if !step.Passed {
+			t.Errorf("%s rewrote app.txt: %s", step.Step, step.Output)
+		}
+	}
+}
+
 func TestPerformStopsWhereAStepSaysItShould(t *testing.T) {
 	r := setUp(t)
 	reported := &reporter{}

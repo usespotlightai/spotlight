@@ -198,6 +198,8 @@ const kept = async (): Promise<void> => {
   for (const { fingerprint, parts } of Object.values(CONFIGS)) {
     const runId = randomUUID();
     const taskId = team.list.id.value;
+    // Read once: a run that started even 1 ms before it first started cannot be read.
+    const at = new Date();
 
     await db.insert(schema.run).values({
       id: runId,
@@ -207,13 +209,13 @@ const kept = async (): Promise<void> => {
       state: 'completed',
       ...outcomeOf('completed'),
       spec: SPEC,
-      createdAt: new Date(),
+      createdAt: at,
       ranIn: RAN_IN,
-      startedAt: new Date(),
-      firstStartedAt: new Date(),
+      startedAt: at,
+      firstStartedAt: at,
       queuedMs: 0,
       runningMs: 0,
-      endedAt: new Date(),
+      endedAt: at,
     });
     await db.insert(schema.dispatch).values(
       aDispatch({

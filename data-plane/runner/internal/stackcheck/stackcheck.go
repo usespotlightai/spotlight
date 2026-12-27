@@ -50,10 +50,12 @@ type Options struct {
 	RunAs   *account.User
 	Env     map[string]string
 	Log     *slog.Logger
-	Step    time.Duration
-	Setup   time.Duration
-	Total   time.Duration
-	Renew   time.Duration
+	// HoldsSecret says whether text has a secret value in it. Nil where the work has no secrets.
+	HoldsSecret func(text string) bool
+	Step        time.Duration
+	Setup       time.Duration
+	Total       time.Duration
+	Renew       time.Duration
 }
 
 func (o Options) or(value, fallback time.Duration) time.Duration {
@@ -270,9 +272,11 @@ func (o Options) step(
 	}
 
 	if strings.TrimSpace(step.Patch) != "" {
-		if output, err := o.git(ctx, tree, step.Patch, "apply", "--whitespace=nowarn", "-"); err != nil {
+		changed, output, err := o.apply(ctx, tree, step.Patch)
+		if err != nil {
 			return failed("These changes don't apply on their own.\n\n" + output), true
 		}
+		defer o.track(ctx, tree, changed)
 	}
 
 	// Run setup after the patch, so the step installs what it requests.
@@ -309,6 +313,45 @@ func (o Options) step(
 	}, true
 }
 
+// apply puts a patch in the working tree and leaves it unstaged. It goes through an index of its own: git applies a
+// binary patch there to the very content it was made from, whatever line ends the working tree has.
+func (o Options) apply(ctx context.Context, tree, patch string) (changed, output string, err error) {
+	gitDir, err := o.git(ctx, tree, "", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", gitDir, err
+	}
+	index := filepath.Join(gitDir, "spotlight-check-index")
+	defer func() { _ = os.Remove(index) }()
+	own := map[string]string{"GIT_INDEX_FILE": index, "GIT_TERMINAL_PROMPT": "0"}
+
+	if output, err := o.gitWith(ctx, tree, own, "read-tree", BaseRef); err != nil {
+		return "", output, err
+	}
+	if output, err := o.run(ctx, tree, patch, own, "git",
+		"-c", "safe.directory=*", "-C", tree, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
+		return "", output, err
+	}
+	if changed, err = o.gitWith(ctx, tree, own, "write-tree"); err != nil {
+		return "", changed, err
+	}
+	if output, err := o.git(ctx, tree, "", "read-tree", "-m", "-u", BaseRef, changed); err != nil {
+		return "", output, err
+	}
+	if output, err := o.git(ctx, tree, "", "read-tree", "-m", BaseRef); err != nil {
+		return "", output, err
+	}
+
+	return changed, "", nil
+}
+
+// track names a step's files in the index, so the next step's reset removes those it added. Clean keeps the ones the
+// repository ignores, which a run can still commit.
+func (o Options) track(ctx context.Context, tree, changed string) {
+	if output, err := o.git(ctx, tree, "", "read-tree", "-m", changed); err != nil && ctx.Err() == nil {
+		o.Log.Warn("could not track the files a check step added", "error", err, "output", output)
+	}
+}
+
 func (o Options) git(ctx context.Context, dir, stdin string, args ...string) (string, error) {
 	return o.run(ctx, dir, stdin, map[string]string{"GIT_TERMINAL_PROMPT": "0"},
 		"git", append([]string{"-c", "safe.directory=*", "-C", dir}, args...)...)
@@ -317,13 +360,17 @@ func (o Options) git(ctx context.Context, dir, stdin string, args ...string) (st
 func (o Options) run(
 	ctx context.Context, dir, stdin string, extra map[string]string, name string, args ...string,
 ) (string, error) {
+	return shell.Run(ctx, o.command(dir, stdin, extra, name, args...))
+}
+
+func (o Options) command(dir, stdin string, extra map[string]string, name string, args ...string) shell.Command {
 	env := maps.Clone(o.Env)
 	if env == nil {
 		env = map[string]string{}
 	}
 	maps.Copy(env, extra)
 
-	return shell.Run(ctx, shell.Command{Dir: dir, Stdin: stdin, Env: env, RunAs: o.RunAs, Name: name, Args: args})
+	return shell.Command{Dir: dir, Stdin: stdin, Env: env, RunAs: o.RunAs, Name: name, Args: args}
 }
 
 // makeRoom creates tree and hands it, with every directory it had to create on the way, to the user git runs as.

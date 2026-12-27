@@ -3,10 +3,12 @@ import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
+import { StationMovedOnError } from '@replays/domain/exceptions/station-moved-on.error';
 import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay-set.error';
 import { UnknownSearchScheduleError } from '@replays/domain/exceptions/unknown-search-schedule.error';
 import { UnsearchableRequestError } from '@replays/domain/exceptions/unsearchable-request.error';
@@ -56,6 +58,14 @@ export interface SearchBeginning {
   readonly aim?: PatternAim | null;
   // The held-out control tasks gate (b) needs, as readiness sized them.
   readonly control?: ControlDraw | null;
+  // The scheduled search that gives the station to this one.
+  readonly replaces?: ReplacedSearch | null;
+}
+
+export interface ReplacedSearch {
+  readonly id: SearchId;
+  // The set takes in what the new search's tasks need only as the scheduled one stops; null when it stays as it is.
+  readonly refreshed: ReplaySet | null;
 }
 
 interface RequestedCandidate {
@@ -77,6 +87,7 @@ export class StartSearch {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly judges: JudgesPort,
+    private readonly usage: Pick<SetUsage, 'of'>,
   ) {}
 
   async begin(beginning: SearchBeginning): Promise<HeldOutSplit> {
@@ -104,7 +115,9 @@ export class StartSearch {
     await this.admitted(beginning, at);
 
     try {
-      if (await this.searches.activeAtStation(stationId)) {
+      const active = await this.searches.activeAtStation(stationId);
+
+      if (active && beginning.replaces?.id.equals(active.id) !== true) {
         throw new SearchInProgressError(stationId);
       }
 
@@ -225,6 +238,10 @@ export class StartSearch {
     const { id, budget, calibrates, requested } = beginning;
 
     return this.transaction.inTransaction(async () => {
+      if (beginning.replaces) {
+        await this.givesWay(beginning.replaces, beginning.set, at);
+      }
+
       const set = await this.sets.locked(beginning.set.id);
 
       if (!set) {
@@ -262,5 +279,36 @@ export class StartSearch {
         }),
       );
     });
+  }
+
+  // It stops in the transaction in which the new search starts, so that it never stops for one that does not. The search is locked before the set, as wherever both are.
+  private async givesWay(
+    { id, refreshed }: ReplacedSearch,
+    { id: setId, station: { stationId } }: ReplaySet,
+    at: Date,
+  ): Promise<void> {
+    const search = await this.searches.locked(id);
+
+    if (search?.givesWayToPattern !== 'now') {
+      // Somebody asked something of it meanwhile, or it ended.
+      throw search?.holdsStation === true
+        ? new SearchInProgressError(stationId)
+        : new StationMovedOnError(stationId);
+    }
+
+    if (refreshed) {
+      const set = await this.sets.locked(setId);
+
+      if (
+        set?.version !== refreshed.version ||
+        (await this.usage.of(setId, id)).inUse
+      ) {
+        throw new StationMovedOnError(stationId);
+      }
+
+      await this.sets.save(refreshed);
+    }
+
+    await this.searches.save(search.supersededByPattern(at));
   }
 }

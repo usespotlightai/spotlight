@@ -14,6 +14,7 @@ import {
   stepsFor,
   TRANSACTION,
   calibrationsFor,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -231,6 +232,7 @@ const auto = () =>
       clock,
       TRANSACTION,
       judgesReading(),
+      usageFor(memory),
     ),
     suppliers.configs,
     clock,
