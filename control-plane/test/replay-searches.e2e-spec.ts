@@ -689,6 +689,46 @@ describe('a finished search whose gate reopened, as stored', () => {
   });
 });
 
+describe('the searches that Spotlight looks at again', () => {
+  const DAY_AGO = later(0);
+
+  // Its seed finished, so its agent runs and no replay is left.
+  const researching = (id: string): Search =>
+    searchAt(id)
+      .recordReplayEndState(
+        SEED,
+        'finished',
+        charged(5),
+        NOW,
+        () => RunId.of(`agent_of_${id}`),
+        true,
+      )
+      .queueRun(RunId.of(`agent_of_${id}`));
+
+  const lookedAt = async () =>
+    (await searches.advancing(DAY_AGO)).map((each) => each.id.value).sort();
+
+  it('are also those that ended since that moment while their agent run goes on, and none that ended before it or whose agent run ended', async () => {
+    await searches.add(researching('left').turnOff(later(1)));
+    await searches.add(researching('long-ago').turnOff(DAY_AGO));
+    await searches.add(
+      researching('over')
+        .turnOff(later(1))
+        .recordRunEnd(
+          RunId.of('agent_of_over'),
+          { failed: true, started: false },
+          later(2),
+          searchRunIds(),
+        ),
+    );
+
+    expect((await searches.find(SearchId.of('left')))?.unendedReplays).toEqual(
+      [],
+    );
+    expect(await lookedAt()).toEqual(['left']);
+  });
+});
+
 describe('replays, candidates and sets a search stores', () => {
   const made = {
     station: STATION,

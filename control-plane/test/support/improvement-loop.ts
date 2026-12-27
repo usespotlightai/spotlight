@@ -25,14 +25,14 @@ import {
 } from '@shared-kernel/application/ports/clock.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { and, eq, isNull } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import { TEST_USER_HEADER, usageDetectionLooked } from './support/app';
-import { bodyOf } from './support/body';
-import { eventually } from './support/eventually';
-import { posted, said, spent, toolChanged } from './support/harness-events';
-import { writtenStation } from './support/replays';
-import * as schema from './support/schema';
+import { TEST_USER_HEADER, usageDetectionLooked } from './app';
+import { bodyOf } from './body';
+import { eventually } from './eventually';
+import { posted, said, spent, toolChanged } from './harness-events';
+import { writtenStation } from './replays';
+import * as schema from './schema';
 import {
   app,
   bearing,
@@ -55,7 +55,7 @@ import {
   team,
   teamPath,
   WITHIN,
-} from './support/search-flow';
+} from './search-flow';
 
 /**
  * One station, driven through every gate of the improvement loop with nobody
@@ -83,6 +83,10 @@ class ShiftedClock implements ClockPort {
 
   shifted(ms: number): void {
     this.#shiftMs += ms;
+  }
+
+  reset(): void {
+    this.#shiftMs = 0;
   }
 }
 
@@ -135,22 +139,30 @@ const checksPass: CheckRunsPort = {
   publish: async () => {},
 };
 
-openSearchFlow(
-  (module) =>
-    module
-      .overrideProvider(CLOCK)
-      .useValue(clock)
-      .overrideProvider(HASH)
-      .useValue(splitInOrder)
-      .overrideProvider(CHECK_RUNS)
-      .useValue(checksPass)
-      .overrideProvider(JudgingPrices)
-      .useValue({
-        perSessionOf: async (_pricing: unknown, currency: string) =>
-          Money.of(JUDGE_SESSION_USD, currency),
-      }),
-  { SPOTLIGHT_REPLAY_CALIBRATION: 'refuse', SPOTLIGHT_JUDGE_PROPOSALS: 'on' },
-);
+// The test files of one worker share this module, so each starts on the right time and with a GitHub connection of its own.
+export const openImprovementLoop = (): void => {
+  beforeAll(() => {
+    clock.reset();
+    installation = null;
+  });
+
+  openSearchFlow(
+    (module) =>
+      module
+        .overrideProvider(CLOCK)
+        .useValue(clock)
+        .overrideProvider(HASH)
+        .useValue(splitInOrder)
+        .overrideProvider(CHECK_RUNS)
+        .useValue(checksPass)
+        .overrideProvider(JudgingPrices)
+        .useValue({
+          perSessionOf: async (_pricing: unknown, currency: string) =>
+            Money.of(JUDGE_SESSION_USD, currency),
+        }),
+    { SPOTLIGHT_REPLAY_CALIBRATION: 'refuse', SPOTLIGHT_JUDGE_PROPOSALS: 'on' },
+  );
+};
 
 const CLAIMS = [
   'It drains the queue in order.',
@@ -906,7 +918,7 @@ const backOnTheDefaultModel = {
   replayCost: 0.15,
 };
 
-const COST_REGRESSION: Variant = {
+export const COST_REGRESSION: Variant = {
   key: 'golden-cost',
   letter: 'a',
   title:
@@ -920,7 +932,7 @@ const COST_REGRESSION: Variant = {
   verdict: 'better',
 };
 
-const UNUSED_TOOL: Variant = {
+export const UNUSED_TOOL: Variant = {
   key: 'golden-tool',
   letter: 'b',
   title: 'an unused tool',
@@ -940,7 +952,7 @@ const UNUSED_TOOL: Variant = {
 };
 
 // The same regression and fix, but live runs after the merge cost more and come back more: the change made things worse.
-const WORSE_CHANGE: Variant = {
+export const WORSE_CHANGE: Variant = {
   ...COST_REGRESSION,
   key: 'golden-worse',
   letter: 'c',
@@ -949,7 +961,7 @@ const WORSE_CHANGE: Variant = {
   verdict: 'worse',
 };
 
-const improvementLoop = (variant: Variant): void => {
+export const improvementLoop = (variant: Variant): void => {
   describe(`(${variant.letter}) ${variant.title}`, () => {
     let line: GoldenLine;
     let pattern: PatternRead;
@@ -1449,9 +1461,3 @@ const improvementLoop = (variant: Variant): void => {
     }
   });
 };
-
-describe('improvement-golden-path', () => {
-  improvementLoop(COST_REGRESSION);
-  improvementLoop(UNUSED_TOOL);
-  improvementLoop(WORSE_CHANGE);
-});

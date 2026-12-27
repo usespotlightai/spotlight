@@ -2209,6 +2209,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchRepository,
       DrizzleReplayRepository,
       SearchRunDispatch,
+      CancelReplayRuns,
       CLOCK,
       TRANSACTION,
     ],
@@ -2216,9 +2217,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       searches: DrizzleSearchRepository,
       replays: DrizzleReplayRepository,
       searchRuns: SearchRunDispatch,
+      replayRuns: CancelReplayRuns,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new CancelSearch(searches, replays, searchRuns, clock, transaction),
+    ) =>
+      new CancelSearch(
+        searches,
+        replays,
+        searchRuns,
+        replayRuns,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: DeleteSearches,

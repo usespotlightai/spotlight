@@ -8,6 +8,7 @@ import {
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
+import { SEARCH_ITERATION_LIFECYCLE } from '@replays/domain/lifecycles/search-iteration.lifecycle';
 import { SEARCH_LIFECYCLE } from '@replays/domain/lifecycles/search.lifecycle';
 import type {
   SearchRepository,
@@ -84,6 +85,7 @@ import {
   desc,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -600,12 +602,29 @@ export class DrizzleSearchRepository implements SearchRepository {
     return this.withIterations(eq(replaySearch.teamId, teamId.value));
   }
 
-  advancing(): Promise<readonly Search[]> {
+  advancing(endedAfter: Date): Promise<readonly Search[]> {
     return this.withIterations(
       or(
         active,
         eq(replaySearch.awaitsReplays, true),
         eq(replaySearch.awaitsAgentSpend, true),
+        and(
+          gt(replaySearch.endedAt, endedAfter),
+          exists(
+            this.context.db
+              .select({ one: replaySearchIteration.number })
+              .from(replaySearchIteration)
+              .where(
+                and(
+                  eq(replaySearchIteration.searchId, replaySearch.id),
+                  isNotNull(replaySearchIteration.runId),
+                  notInArray(replaySearchIteration.state, [
+                    ...SEARCH_ITERATION_LIFECYCLE.terminal,
+                  ]),
+                ),
+              ),
+          ),
+        ),
       ),
     );
   }
