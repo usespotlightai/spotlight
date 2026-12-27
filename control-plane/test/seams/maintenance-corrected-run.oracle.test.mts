@@ -1,7 +1,8 @@
 // Which run a correction counts for when stations and lines are deleted before or after it is said: the one that did the work, or none.
 //
 //   spec runs, then build; a person says what is wrong                           // → build's run
-//   the same, but the build station is deleted before they say it                // → none, kept with why; never spec's run
+//   the same, but the build station is deleted before they say it                // → still build's run
+//   the task came from another line, which is deleted before they say it         // → none, kept with why; never another run
 //   the build station is deleted after they said it, and it is attributed again  // → still build's run
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type {
@@ -38,12 +39,14 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type {
   AgentRun,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 import { noting, saying, seen, sequences } from './histories';
 
@@ -108,6 +111,9 @@ const expectedOf = ({ runs, said, steps }: History): readonly Outcome[] => {
   // The run that did the work it is about.
   const did = said !== 'a message' && wrote >= 0 ? wrote : last;
   const deleted = new Set<Station>();
+  // The build station is on the line of the task, which can still learn from its runs.
+  const learns = (at: Station): boolean =>
+    at !== 'another line' || !deleted.has(at);
   let outcome: Outcome = { run: null, without: null };
 
   const heard = (): Outcome => {
@@ -124,9 +130,9 @@ const expectedOf = ({ runs, said, steps }: History): readonly Outcome[] => {
       return { run: last, without: null };
     }
 
-    return deleted.has(runs[did].at)
-      ? { run: null, without: 'station-deleted' }
-      : { run: did, without: null };
+    return learns(runs[did].at)
+      ? { run: did, without: null }
+      : { run: null, without: 'station-deleted' };
   };
 
   return steps.map((step) => {
@@ -191,25 +197,36 @@ const walked = async ({
   const outputs = new TaskRunOutputs(
     history,
     partial<RunFactsPort>({
-      of: async () =>
-        runs.map((_, at) =>
-          partial<RunFacts>({
-            runId: idOf(at),
-            startedFrom: {
-              attempt: 1,
-              archiveId: null,
-              archiveRestoredFrom: null,
-              at: NOW,
-              checkouts: [{ path: 'api', commit: commitOf(commitsBefore(at)) }],
-            },
-            endHeads: [
-              { path: 'api', commit: commitOf(commitsBefore(at + 1)) },
-            ],
-          }),
-        ),
+      of: async (ids) =>
+        runs
+          .map((_, at) =>
+            partial<RunFacts>({
+              runId: idOf(at),
+              line: lineOf(runs[at].at),
+              startedFrom: {
+                attempt: 1,
+                archiveId: null,
+                archiveRestoredFrom: null,
+                at: NOW,
+                checkouts: [
+                  { path: 'api', commit: commitOf(commitsBefore(at)) },
+                ],
+              },
+              endHeads: [
+                { path: 'api', commit: commitOf(commitsBefore(at + 1)) },
+              ],
+            }),
+          )
+          .filter((each) => ids.some((id) => id.equals(each.runId))),
     }),
     partial<RunJournalReaderPort>({ changesOfTask: async () => [] }),
     partial<RunJournalReadingsPort>({ workingCopyPathsIn: () => [] }),
+    partial<LineMapsPort>({
+      find: async (id) =>
+        id.equals(OTHER_LINE) && deleted.has('another line')
+          ? null
+          : partial<LineMap>({}),
+    }),
   );
   const task = {
     id: TASK,
@@ -232,7 +249,7 @@ const walked = async ({
       movedTo: null,
     }),
     producingRuns: () => outputs.ofTask(TASK),
-    agentRunBefore: (of, at) => history.agentRunBefore(of, at),
+    agentRunBefore: (of, at) => outputs.runBefore(of, at),
   });
   const store = async (correction: Correction): Promise<void> => {
     stored.set(correction.id.value, correction);
@@ -367,9 +384,9 @@ oracleProperty({
   id: 'maintenance-corrected-run',
   law: {
     statement:
-      'A correction counts for the run that did the work it is about, or for none; deleting a station or a line never makes it count for another run. Words on the task are about the last run before them, a review on GitHub about the last run that committed, or the last run when none did. When the station of that run is deleted before the correction is said, it counts for no run, and Spotlight keeps it with why, once. When the station is deleted afterwards, the correction stays with its run, also when it is attributed again or heard again. Without any run, Spotlight keeps a review and says so, and leaves words on the task.',
+      'A correction counts for the run that did the work it is about, or for none; deleting a station or a line never makes it count for another run. Words on the task are about the last run before them, a review on GitHub about the last run that committed, or the last run when none did. When the station of that run is deleted before the correction is said, it still counts for that run, on the line the run was ordered with; when that line is deleted too, it counts for no run, and Spotlight keeps it with why, once. When the station or the line is deleted afterwards, the correction stays with its run, also when it is attributed again or heard again. Without any run, Spotlight keeps a review and says so, and leaves words on the task.',
     authority:
-      "record-corrections.service.spec.ts: 'keeps a message about the run of a deleted station as one no run can take', 'gives a review to no earlier run when the station of the run that wrote the code is deleted' and 'counts a message once, though its station is deleted before Spotlight hears it again'. corrections-after-deleted-stations.e2e-spec.ts has the same with the database.",
+      "record-corrections.service.spec.ts: 'keeps a message about the run of a deleted station as one no run can take', 'gives a review to no earlier run when the station of the run that wrote the code is deleted' and 'counts a message once, though its station is deleted before Spotlight hears it again'. task-run-outputs.service.spec.ts: 'gives a run whose station is deleted %s'. corrections-after-deleted-stations.e2e-spec.ts has the same with the database.",
     limits:
       'At most two runs and four steps, in one repository. That the database still names the runs of a deleted station, and that the corrections of a deleted line are erased, is in the e2e tests. Which run a review on a commit is about is in the oracle maintenance-reviewed-run; send-backs are in maintenance-sent-back-work.',
   },
@@ -378,6 +395,8 @@ oracleProperty({
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.producingRun',
     'src/contexts/maintenance/application/services/attribute-corrections.service.ts#AttributeCorrections.attributionsOf',
     'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.ofTask',
+    'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.runBefore',
+    'src/contexts/work/application/services/task-run-outputs.service.ts#TaskRunOutputs.onItsLine',
   ],
   histories: HISTORIES,
   label: ({ runs, said, steps }) =>

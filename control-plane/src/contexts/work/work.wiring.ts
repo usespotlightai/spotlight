@@ -2354,13 +2354,20 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: TASK_RUN_OUTPUTS,
-    inject: [TASK_HISTORY, RUN_FACTS, RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    inject: [
+      TASK_HISTORY,
+      RUN_FACTS,
+      RUN_JOURNAL_READER,
+      RUN_JOURNAL_READINGS,
+      LINE_MAPS,
+    ],
     useFactory: (
       history: TaskHistoryPort,
       facts: RunFactsPort,
       journals: RunJournalReaderPort,
       readings: RunJournalReadingsPort,
-    ) => new TaskRunOutputs(history, facts, journals, readings),
+      lines: LineMapsPort,
+    ) => new TaskRunOutputs(history, facts, journals, readings, lines),
   },
 
   {

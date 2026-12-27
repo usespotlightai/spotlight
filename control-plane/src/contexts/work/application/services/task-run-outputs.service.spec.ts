@@ -8,12 +8,14 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type {
   AgentRun,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-12-03T02:24:25.000Z');
@@ -27,10 +29,14 @@ const agentRun = (id: string, station: string): AgentRun => ({
   orderedAt: AT,
 });
 
-const outputs = (runs: readonly AgentRun[]) =>
+const service = (
+  runs: readonly AgentRun[],
+  over: { orderedWith?: LineId | null; lineGone?: boolean } = {},
+) =>
   new TaskRunOutputs(
     partial<TaskHistoryPort>({
       agentRuns: async () => [...runs],
+      agentRunBefore: async () => runs[runs.length - 1] ?? null,
       pullRequestWrites: async () => [
         { runId: RunId.of('run_review'), repository: null, at: AT },
       ],
@@ -39,6 +45,7 @@ const outputs = (runs: readonly AgentRun[]) =>
       of: async () => [
         partial<RunFacts>({
           runId: RunId.of('run_build'),
+          line: over.orderedWith ?? null,
           startedFrom: {
             attempt: 1,
             archiveId: null,
@@ -65,7 +72,13 @@ const outputs = (runs: readonly AgentRun[]) =>
     partial<RunJournalReadingsPort>({
       workingCopyPathsIn: () => ['api/CHANGELOG.md'],
     }),
-  ).ofTask(TaskId.of('task_1'));
+    partial<LineMapsPort>({
+      find: async () => (over.lineGone === true ? null : partial<LineMap>({})),
+    }),
+  );
+
+const outputs = (runs: readonly AgentRun[]) =>
+  service(runs).ofTask(TaskId.of('task_1'));
 
 describe('what the agent runs of a task left behind', () => {
   it('gives each run its start and end commits by checkout, the files it changed and its writes of the pull request', async () => {
@@ -91,6 +104,36 @@ describe('what the agent runs of a task left behind', () => {
         pullRequestWrites: [{ repository: null, at: AT }],
       }),
     ]);
+  });
+
+  it.each([
+    ['the line it was ordered with', LineId.of('line_2'), false, 'line_2'],
+    ['no line once that line is deleted too', LineId.of('line_2'), true, null],
+    ['no line when none was stored with it', null, false, null],
+  ])(
+    'gives a run whose station is deleted %s',
+    async (_, orderedWith, lineGone, expected) => {
+      const gone = { ...agentRun('run_build', 'build'), lineId: null };
+      const found = service([gone], { orderedWith, lineGone });
+      const task = TaskId.of('task_1');
+
+      expect((await found.ofTask(task))[0].lineId?.value ?? null).toBe(
+        expected,
+      );
+      expect((await found.runBefore(task, AT))?.lineId?.value ?? null).toBe(
+        expected,
+      );
+    },
+  );
+
+  it('leaves a run of a living station with the line of that station', async () => {
+    const found = service([agentRun('run_build', 'build')], {
+      orderedWith: LineId.of('line_2'),
+    });
+    const task = TaskId.of('task_1');
+
+    expect((await found.ofTask(task))[0].lineId?.value).toBe('line_1');
+    expect((await found.runBefore(task, AT))?.lineId?.value).toBe('line_1');
   });
 
   it('reads nothing more for a task without runs', async () => {

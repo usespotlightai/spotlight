@@ -69,7 +69,7 @@ export interface HandoverNote {
 
 export interface CorrectedRun {
   readonly runId: RunId;
-  // Null when nothing can count against it any more: the station it worked at is deleted.
+  // Null when nothing can count against it any more: the line it worked on is deleted, or is not known since its station is.
   readonly lineId: LineId | null;
   readonly stationId: StationId;
 }

@@ -1,8 +1,14 @@
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
-import type { TaskHistoryPort } from '@work/application/ports/task-history.port';
+import type {
+  AgentRun,
+  TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
 import type {
   TaskRunOutput,
   TaskRunOutputsPort,
@@ -14,6 +20,7 @@ export class TaskRunOutputs implements TaskRunOutputsPort {
     private readonly facts: RunFactsPort,
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
+    private readonly lines: LineMapsPort,
   ) {}
 
   async ofTask(taskId: TaskId): Promise<TaskRunOutput[]> {
@@ -37,7 +44,13 @@ export class TaskRunOutputs implements TaskRunOutputsPort {
       ]),
     );
 
-    return runs.map((run) => {
+    const onLines = await Promise.all(
+      runs.map((run) =>
+        this.onItsLine(run, facts.get(run.runId.value)?.line ?? null),
+      ),
+    );
+
+    return onLines.map((run) => {
       const fact = facts.get(run.runId.value);
       const started = fact?.startedFrom?.checkouts ?? [];
 
@@ -55,5 +68,27 @@ export class TaskRunOutputs implements TaskRunOutputsPort {
           .map((each) => ({ repository: each.repository, at: each.at })),
       };
     });
+  }
+
+  async runBefore(taskId: TaskId, at: Date): Promise<AgentRun | null> {
+    const run = await this.history.agentRunBefore(taskId, at);
+
+    if (!run || run.lineId) {
+      return run;
+    }
+
+    const fact = firstOf(await this.facts.of([run.runId]));
+
+    return this.onItsLine(run, fact?.line ?? null);
+  }
+
+  // A run whose station is deleted stays with the line it was ordered with, while that line is there.
+  private async onItsLine(
+    run: AgentRun,
+    orderedWith: LineId | null,
+  ): Promise<AgentRun> {
+    return !run.lineId && orderedWith && (await this.lines.find(orderedWith))
+      ? { ...run, lineId: orderedWith }
+      : run;
   }
 }
