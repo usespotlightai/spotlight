@@ -1,5 +1,9 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import {
+  JOB_LEASE_MS,
+  PendingJob,
+  WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 
 /**
  * The job that drafts a stack, with the number of the session it works on. The number is kept from before the session
@@ -56,6 +60,29 @@ export class DraftingJob {
       this.job.attempts > this.session &&
       !this.waitedTooLong
     );
+  }
+
+  /** Whether a server has only just taken it up for a session that nobody asked for yet. */
+  get unasked(): boolean {
+    return this.session === this.job.attempts && this.job.waitingSince === null;
+  }
+
+  /** Since when the session it works on is asked for. Null when it works on none, or a lost server did not say. */
+  get askedAt(): Date | null {
+    const { nextAttemptAt, waitingSince } = this.job;
+
+    if (this.unasked && nextAttemptAt) {
+      return new Date(nextAttemptAt.getTime() - JOB_LEASE_MS);
+    }
+
+    return this.session === null ? null : waitingSince;
+  }
+
+  /** Gives its try back unused and looks again in `WAIT_MS`. Unlike waiting, this takes nothing from its day. */
+  stepBack(now: Date): DraftingJob {
+    const next = new Date(now.getTime() + WAIT_MS);
+
+    return new DraftingJob(this.job.hold(now).scheduleRetryAt(next), null);
   }
 
   /**

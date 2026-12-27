@@ -155,7 +155,13 @@ export const stacksInMemory = (): StoredStacks => {
     events.push(...stack.pullEvents());
   };
   const all = () => [...stored.values()];
-  const copies = () => all().map((each) => stackAgain(each, each.version));
+  const copy = (each: ChangeStack) => stackAgain(each, each.version);
+  // Only what is asked for is built again, which takes most of the time of an oracle.
+  const first = (wanted: (stack: ChangeStack) => boolean) => {
+    const found = all().find(wanted);
+
+    return found ? copy(found) : null;
+  };
 
   return {
     all,
@@ -168,14 +174,17 @@ export const stacksInMemory = (): StoredStacks => {
         }
         kept(stack, stack.version + 1);
       },
-      find: async (id) => copies().find((each) => each.id.equals(id)) ?? null,
+      find: async (id) => first((each) => each.id.equals(id)),
       ofTask: async (taskId) =>
-        copies().filter((each) => each.taskId?.equals(taskId) ?? false),
+        all()
+          .filter((each) => each.taskId?.equals(taskId) ?? false)
+          .map(copy),
       ofRun: async (runId) =>
-        copies().filter((each) => each.runId?.equals(runId) ?? false),
+        all()
+          .filter((each) => each.runId?.equals(runId) ?? false)
+          .map(copy),
       nextDueJob: async (now) =>
-        copies().find((each) => each.hasPendingJob && each.job.isDue(now)) ??
-        null,
+        first((each) => each.hasPendingJob && each.job.isDue(now)),
     }),
   };
 };
