@@ -3015,7 +3015,7 @@ export class Pattern extends EventRecorder {
   }
 
   // Whether a revert heard after it came back changes nothing: the task had merged another fix between the revert and the comeback, whatever it has open or merged since, a search is being asked for it, or its fixes go elsewhere by now.
-  leavesRevert(task: FixTask, revert: TimedRevert, now: Date): boolean {
+  private leavesRevert(task: FixTask, revert: TimedRevert, now: Date): boolean {
     const since = mergedSince(task, revert);
     const { surfacedAt } = this;
 

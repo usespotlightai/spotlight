@@ -1123,6 +1123,8 @@ describe('a pattern from corrections', () => {
 
   it('takes a revert that is only found recorded for one of its fix while it is sure that it undid that fix', () => {
     const forgotten = { ...TASK_REVERT, madeAt: null };
+    // As an old correction says it, without what it undid.
+    const unnamed = { ...forgotten, fix: null };
     const alone = taskWith({ 155: NOW });
     const landed = taskWith({ 155: NOW, 170: at(2) });
     const cameBack = fixedByTask().joined(member('task_fix', at(3)), true);
@@ -1136,6 +1138,8 @@ describe('a pattern from corrections', () => {
       // Still checked since the merge that was reverted.
       [fixedByTask(), landed, forgotten, false],
       [again, landed, forgotten, true],
+      [fixedByTask(), landed, unnamed, true],
+      [fixedByTask(), alone, unnamed, false],
       [fixedByTask().quiet(at(31)), landed, forgotten, true],
       [cameBack, landed, forgotten, true],
       [cameBack, landed, TASK_REVERT, true],

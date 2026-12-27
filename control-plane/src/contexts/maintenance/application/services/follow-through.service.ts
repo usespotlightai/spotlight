@@ -545,10 +545,7 @@ export class FollowThrough implements PendingJobsPort {
     workspaceId: WorkspaceId,
     taskId: TaskId,
   ): Promise<{ readonly revert: TimedRevert; readonly task: FixTask } | null> {
-    // One that the team took back says nothing, as in fixedInRevertedTasks.
-    const corrections = (await this.corrections.ofTask(taskId)).filter(
-      ({ retracted }) => !retracted,
-    );
+    const corrections = await this.corrections.ofTask(taskId);
     const reverts = corrections.flatMap(({ revert }) =>
       revert ? [revert.by] : [],
     );

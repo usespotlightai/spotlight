@@ -585,19 +585,19 @@ export class Correction extends EventRecorder {
   }
 }
 
-// The last revert that the corrections of a task record, or null when none does. madeAt: when each reverting pull request merged, by its link, when that is known. One made at no known time counts from the merge it undid, the earliest it can have been, as the time of an old revert is forgotten first. Among those that nothing sets apart, the one recorded last.
+// The last revert that the corrections of a task record and that the team did not take back, or null when none does. pullRequests: those of the task, with when each merged. madeAt: when each reverting pull request merged, by its link, when that is known. One made at no known time counts from the merge it undid, the earliest it can have been, as the time of an old revert may be forgotten. Among those that nothing sets apart, the one recorded last.
 export const lastRevertOf = (
   corrections: readonly Correction[],
   madeAt: ReadonlyMap<string, Date>,
-  pullRequests: readonly NamedFixPullRequest[] = [],
+  pullRequests: readonly NamedFixPullRequest[],
 ): TimedRevert | null => {
   const timeOf = (revert: TimedRevert): number =>
     madeNoEarlierThan(revert, pullRequests)?.getTime() ?? 0;
 
   return [...corrections]
     .sort((a, b) => a.at.getTime() - b.at.getTime())
-    .flatMap(({ revert }) =>
-      revert
+    .flatMap(({ revert, retracted }) =>
+      revert && !retracted
         ? [{ ...revert, madeAt: madeAt.get(revert.by.value) ?? null }]
         : [],
     )

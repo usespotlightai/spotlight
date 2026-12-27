@@ -229,6 +229,7 @@ describe('a correction', () => {
       lastRevertOf(
         [revertBy(162, later), noted(), revertBy(150, NOW)],
         new Map(),
+        [],
       )?.by.value,
     ).toBe('https://github.com/acme/api/pull/162');
     // Recorded later, but merged before the other one.
@@ -239,6 +240,7 @@ describe('a correction', () => {
           ['https://github.com/acme/api/pull/162', NOW],
           ['https://github.com/acme/api/pull/150', later],
         ]),
+        [],
       ),
     ).toMatchObject({
       by: PullRequestUrl.of('https://github.com/acme/api/pull/150'),
@@ -262,7 +264,15 @@ describe('a correction', () => {
         })),
       )?.by.value,
     ).toBe('https://github.com/acme/api/pull/162');
-    expect(lastRevertOf([noted()], new Map())).toBeNull();
+    expect(lastRevertOf([noted()], new Map(), [])).toBeNull();
+    // One that the team took back says nothing.
+    expect(
+      lastRevertOf(
+        [revertBy(150, NOW), revertBy(162, later).retractedBy(null, later)],
+        new Map(),
+        [],
+      )?.by.value,
+    ).toBe('https://github.com/acme/api/pull/150');
   });
 
   it('says something when it comes from a person’s words', () => {

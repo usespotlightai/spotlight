@@ -50,7 +50,7 @@ export const madeNoEarlierThan = (
 
 /**
  * What a task merged after a revert, whether or not it has another pull request open.
- * not-known: a pull request merged, and nothing says whether before or after the revert. That is no 'nothing': GitHub's pull requests are deleted half a year after they closed, or once the app is uninstalled, and the time of the revert goes with them.
+ * not-known: a pull request merged, and nothing says whether before or after the revert. That is no 'nothing': the time of an old revert may be forgotten.
  */
 export type MergedSinceRevert =
   | { readonly kind: 'merged'; readonly first: Date; readonly last: Date }

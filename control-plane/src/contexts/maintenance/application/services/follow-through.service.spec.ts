@@ -970,7 +970,8 @@ describe('following maintenance through', () => {
         fixing: async () => (fixing.state === 'fixing' ? [fixing] : []),
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
-        fixedInRevertedTasks: async () =>
+        fixedInRevertedTasks: async (since) =>
+          (fixing.fixingSince ?? fixing.surfacedAt ?? since) > since &&
           (fixing.state === 'resolved' || fixing.cameBackAfter !== null) &&
           corrections.some(({ revert }) => revert)
             ? [fixing]
@@ -1314,6 +1315,30 @@ describe('following maintenance through', () => {
       expect(saved).toEqual([]);
     },
   );
+
+  it.each([
+    { after: 'is found 179 days after the fix', days: 179, found: 1 },
+    {
+      after: 'is asked for no more 201 days after the fix',
+      days: 201,
+      found: 0,
+    },
+  ])('a revert that was never followed $after', async ({ days, found }) => {
+    const saved: Pattern[] = [];
+    const now = new Date(FIXED_AT.getTime() + days * 24 * 60 * 60_000);
+
+    await followingReverts(
+      aFixingPattern('pattern_old', FIXED_AT).quiet(LATER),
+      [revertRecorded(now, PullRequestUrl.of(FIX))],
+      saved,
+      undefined,
+      undefined,
+      new Map([[REVERT, now]]),
+      () => now,
+    ).processDue();
+
+    expect(saved.filter((each) => each.fixRevert !== null)).toHaveLength(found);
+  });
 
   it('does not name an older revert again once nothing says any more when that was made, while the pattern waits because of a later one', async () => {
     const saved: Pattern[] = [];
