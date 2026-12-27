@@ -19,4 +19,10 @@ export class AgentChangeNotAllowedError extends DomainError {
       'Only workspace admins can change an agent’s tools, lines and ceiling, or delete it.',
     );
   }
+
+  static membersOnly(): AgentChangeNotAllowedError {
+    return new AgentChangeNotAllowedError(
+      'Only members of its team can read an agent’s notebook.',
+    );
+  }
 }

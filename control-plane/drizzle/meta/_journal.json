@@ -1716,6 +1716,13 @@
       "when": 1798330852181,
       "tag": "20261227002052_agent_wake_ups_and_renewals",
       "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "7",
+      "when": 1798331674854,
+      "tag": "20261227003434_agent_routines_and_spending",
+      "breakpoints": true
     }
   ]
 }

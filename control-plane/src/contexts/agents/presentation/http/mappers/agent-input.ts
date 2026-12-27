@@ -23,7 +23,7 @@ const changes = z.object({
   monthlyCeiling: z.number().optional(),
 });
 
-const read = <T>(schema: z.ZodType<T>, body: unknown): T => {
+export const inputOf = <T>(schema: z.ZodType<T>, body: unknown): T => {
   const parsed = schema.safeParse(body);
 
   if (!parsed.success) {
@@ -38,7 +38,7 @@ const read = <T>(schema: z.ZodType<T>, body: unknown): T => {
 };
 
 export const newAgentInput = (body: unknown): z.infer<typeof newAgent> =>
-  read(newAgent, body);
+  inputOf(newAgent, body);
 
 export const agentChangesInput = (body: unknown): WrittenAgentChanges =>
-  read(changes, body);
+  inputOf(changes, body);

@@ -22,7 +22,13 @@ export interface RoutineView {
     | { readonly on: string; readonly match: Readonly<Record<string, string>> };
   readonly timezone: string;
   readonly place: WakeUpPlaceView;
+  // Paused: it stopped itself after three turns that failed.
   readonly state: 'active' | 'paused' | 'finished';
+  readonly by: {
+    readonly kind: 'agent' | 'person' | 'terraform';
+    // The run of the agent, or the person.
+    readonly id: string | null;
+  };
   readonly definedIn: 'app' | 'terraform';
   // Null for an event routine, and for one that is not active.
   readonly nextDueAt: Date | null;

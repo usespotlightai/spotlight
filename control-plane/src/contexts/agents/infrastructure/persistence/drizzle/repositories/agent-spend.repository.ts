@@ -1,0 +1,233 @@
+import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
+import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
+import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import {
+  agentCharge,
+  agentSpend,
+} from '@agents/infrastructure/persistence/drizzle/schemas/agent-spend.schema';
+import { Inject, Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import {
+  DOMAIN_EVENT_DISPATCHER,
+  type DomainEventDispatcher,
+} from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { and, asc, eq, inArray, lt, notInArray } from 'drizzle-orm';
+
+@Injectable()
+export class DrizzleAgentSpends implements AgentSpendRepository {
+  constructor(
+    private readonly context: DrizzleContext,
+    @Inject(DOMAIN_EVENT_DISPATCHER)
+    private readonly events: DomainEventDispatcher,
+  ) {}
+
+  async of(agentId: AgentId, month: SpendingMonth): Promise<AgentSpend | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(agentSpend)
+        .where(
+          and(
+            eq(agentSpend.agentId, agentId.value),
+            eq(agentSpend.month, month.value),
+          ),
+        ),
+    );
+
+    return row ? this.withCharges(row) : null;
+  }
+
+  async holding(key: string): Promise<AgentSpend | null> {
+    const held = firstOf(
+      await this.context.db
+        .select({ agentId: agentCharge.agentId, month: agentCharge.month })
+        .from(agentCharge)
+        .where(eq(agentCharge.key, key)),
+    );
+
+    return held
+      ? this.of(AgentId.of(held.agentId), SpendingMonth.rehydrate(held.month))
+      : null;
+  }
+
+  async stoppedAmong(
+    agentIds: readonly AgentId[],
+    month: SpendingMonth,
+  ): Promise<readonly AgentId[]> {
+    if (agentIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({ agentId: agentSpend.agentId })
+      .from(agentSpend)
+      .where(
+        and(
+          inArray(
+            agentSpend.agentId,
+            agentIds.map((each) => each.value),
+          ),
+          eq(agentSpend.month, month.value),
+          eq(agentSpend.stopped, true),
+        ),
+      );
+
+    return rows.map((row) => AgentId.of(row.agentId));
+  }
+
+  async stoppedBefore(
+    month: SpendingMonth,
+    max: number,
+  ): Promise<readonly AgentSpend[]> {
+    const rows = await this.context.db
+      .select()
+      .from(agentSpend)
+      .where(
+        and(eq(agentSpend.stopped, true), lt(agentSpend.month, month.value)),
+      )
+      .limit(max);
+
+    return Promise.all(rows.map((row) => this.withCharges(row)));
+  }
+
+  async reservedBefore(moment: Date, max: number): Promise<readonly string[]> {
+    const rows = await this.context.db
+      .select({ key: agentCharge.key })
+      .from(agentCharge)
+      .where(
+        and(
+          eq(agentCharge.state, 'reserved'),
+          lt(agentCharge.chargedAt, moment),
+        ),
+      )
+      .orderBy(asc(agentCharge.chargedAt))
+      .limit(max);
+
+    return rows.map((row) => row.key);
+  }
+
+  async save(saved: AgentSpend): Promise<void> {
+    await this.context.inTransaction(async () => {
+      await this.storeMonth(saved);
+      await this.storeCharges(saved);
+      await this.events.dispatch(saved.pullEvents());
+    });
+  }
+
+  async removeOf(agentId: AgentId): Promise<void> {
+    await this.context.db
+      .delete(agentSpend)
+      .where(eq(agentSpend.agentId, agentId.value));
+  }
+
+  private async storeMonth(saved: AgentSpend): Promise<void> {
+    const values = {
+      stopped: saved.stopped,
+      announced: [...saved.announced],
+    };
+    const touched = saved.isNew
+      ? await this.context.db
+          .insert(agentSpend)
+          .values({
+            agentId: saved.agentId.value,
+            month: saved.month.value,
+            workspaceId: saved.workspaceId.value,
+            teamId: saved.teamId.value,
+            version: 1,
+            ...values,
+          })
+          .onConflictDoNothing()
+          .returning({ agentId: agentSpend.agentId })
+      : await this.context.db
+          .update(agentSpend)
+          .set({ ...values, version: saved.version + 1 })
+          .where(
+            and(
+              eq(agentSpend.agentId, saved.agentId.value),
+              eq(agentSpend.month, saved.month.value),
+              eq(agentSpend.version, saved.version),
+            ),
+          )
+          .returning({ agentId: agentSpend.agentId });
+
+    if (touched.length === 0) {
+      throw new AgentSpendVersionConflictError();
+    }
+  }
+
+  private async storeCharges(saved: AgentSpend): Promise<void> {
+    const agentId = saved.agentId.value;
+    const keys = saved.charges.map((each) => each.key);
+
+    await this.context.db
+      .delete(agentCharge)
+      .where(
+        and(
+          eq(agentCharge.agentId, agentId),
+          eq(agentCharge.month, saved.month.value),
+          eq(agentCharge.state, 'reserved'),
+          ...(keys.length > 0 ? [notInArray(agentCharge.key, keys)] : []),
+        ),
+      );
+
+    for (const each of saved.charges) {
+      const price = {
+        dollars: each.dollars,
+        state: each.state,
+        estimated: each.estimated,
+      };
+
+      await this.context.db
+        .insert(agentCharge)
+        .values({
+          agentId,
+          key: each.key,
+          month: saved.month.value,
+          chargedAt: each.at,
+          ...price,
+        })
+        .onConflictDoUpdate({
+          target: [agentCharge.agentId, agentCharge.key],
+          set: price,
+          setWhere: eq(agentCharge.state, 'reserved'),
+        });
+    }
+  }
+
+  private async withCharges(
+    row: typeof agentSpend.$inferSelect,
+  ): Promise<AgentSpend> {
+    const charges = await this.context.db
+      .select()
+      .from(agentCharge)
+      .where(
+        and(
+          eq(agentCharge.agentId, row.agentId),
+          eq(agentCharge.month, row.month),
+        ),
+      )
+      .orderBy(asc(agentCharge.chargedAt), asc(agentCharge.key));
+
+    return AgentSpend.rehydrate({
+      agentId: AgentId.of(row.agentId),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+      teamId: TeamId.of(row.teamId),
+      month: SpendingMonth.rehydrate(row.month),
+      charges: charges.map(({ key, dollars, state, estimated, chargedAt }) => ({
+        key,
+        dollars,
+        state,
+        estimated,
+        at: chargedAt,
+      })),
+      stopped: row.stopped,
+      announced: row.announced,
+      version: row.version,
+    });
+  }
+}
