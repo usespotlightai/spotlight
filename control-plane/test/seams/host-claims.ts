@@ -206,8 +206,9 @@ export const workWaiting = (world: World): WorkWaiting => {
     );
   const runs = partial<RunRepository>({
     // More than may be claimed: the rules of the order leave out the rest.
-    claimCandidates: async (by, _now, { after }) => ({
-      waiting: after === null ? queuedIn(by.workspaceId) : [],
+    claimCandidates: async (_by, _now, { after }) => ({
+      waiting:
+        after === null ? all().filter((each) => each.state === 'queued') : [],
       leasedRequesters: leasedRequesters(),
     }),
     leasedAmong: async (requesters) =>

@@ -22,6 +22,7 @@ const PLAIN: RunToDo = { name: 'plain' };
 const GPU: RunToDo = { name: 'gpu', gpu: true };
 const OTHERS: RunToDo = { name: 'others', workspace: 'ws_2' };
 const FIRST: RunToDo = { name: 'first', line: 'line_1' };
+const SECOND: RunToDo = { name: 'second', line: 'line_1' };
 const LATER: RunToDo = { name: 'first', line: 'line_1', archived: true };
 
 const boxFor = (over: Partial<Box> & Pick<Box, 'id'>): Box => ({
@@ -56,7 +57,7 @@ interface History extends World {
 const either = [false, true];
 
 const WORLDS = either.flatMap((live) =>
-  [null, FIRST, LATER].flatMap((ofLine) =>
+  [[], [FIRST], [LATER], [FIRST, SECOND], [LATER, SECOND]].flatMap((ofLine) =>
     either.flatMap((plain) =>
       either.flatMap((gpu) =>
         either.flatMap((others) =>
@@ -66,13 +67,13 @@ const WORLDS = either.flatMap((live) =>
                 runs: [
                   ...(others ? [OTHERS] : []),
                   ...(live ? [LIVE] : []),
-                  ...(ofLine === null ? [] : [ofLine]),
+                  ...ofLine,
                   ...(plain ? [PLAIN] : []),
                   ...(gpu ? [GPU] : []),
                 ],
                 boxes: [
                   ...(live ? [LIVE_BOX] : []),
-                  ...(ofLine === null ? [] : [WARM_READY]),
+                  ...(ofLine.length === 0 ? [] : [WARM_READY]),
                   ...(requested ? [REQUESTED_BOX] : []),
                   ...(warm ? [WARM_REQUESTED] : []),
                 ],
@@ -231,8 +232,10 @@ const expectedOf = ({ runs, boxes, check, host, fault }: History) => {
   };
 
   // Its files are not stored yet, so a warm sandbox saves it the setup.
-  if (runs.includes(FIRST)) {
-    waits.add('first');
+  const oldest = runs.find((each) => each === FIRST || each === SECOND);
+
+  if (oldest) {
+    waits.add(oldest.name);
   }
   const said = asked(host);
 

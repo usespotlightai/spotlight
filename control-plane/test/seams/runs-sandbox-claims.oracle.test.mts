@@ -33,7 +33,7 @@ const MINE = [
 interface History {
   readonly kind: (typeof KINDS)[number];
   readonly mine: (typeof MINE)[number];
-  // A younger first run on the same line, and a run on none.
+  // A younger first run on the same line, and one on another line with the same setup.
   readonly younger: boolean;
   readonly plain: boolean;
   readonly host: Host;
@@ -94,7 +94,7 @@ const worldOf = ({ kind, mine, younger, plain, host }: History): World => {
     runs: [
       ...(mine === 'none' ? [] : [own]),
       ...(younger ? [{ name: 'younger', line }] : []),
-      ...(plain ? [{ name: 'plain' }] : []),
+      ...(plain ? [{ name: 'plain', line: 'line_2' }] : []),
     ],
     boxes: [
       kind === 'of its task'
@@ -157,7 +157,7 @@ const expectedOf = (history: History) => {
     kind === 'of its task' || mine === 'its task has a sandbox elsewhere';
   // The first runs that a warm sandbox saves the setup: another placement is another setup.
   const isFirst = ({ name, line, archived, gpu, gone }: RunToDo): boolean =>
-    line !== undefined &&
+    line === 'line_1' &&
     gpu !== true &&
     gone !== true &&
     archived !== true &&
@@ -296,7 +296,7 @@ oracleProperty({
   ],
   histories,
   label: ({ kind, mine, younger, plain, host, image, fault }) =>
-    `a sandbox ${kind} on the host of ${host}, image ${image}, its run: ${mine}${younger ? ', a younger one' : ''}${plain ? ', a plain one' : ''}; ${fault} goes wrong`,
+    `a sandbox ${kind} on the host of ${host}, image ${image}, its run: ${mine}${younger ? ', a younger one' : ''}${plain ? ', one of another line' : ''}; ${fault} goes wrong`,
   model: expectedOf,
   driver: noting(async (history: History, observe) => {
     const work = workWaiting(worldOf(history));
