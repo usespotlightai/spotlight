@@ -657,10 +657,10 @@
     },
     "pipelineDescription": "Time per stage for merged Spotlight pull requests at the selected percentile. Stages include each station, waiting for review, review and waiting for merge. The review wait ends at the first non-author review or any approval, including bot reviews. Filter by type to compare times.",
     "spotlightAndPeople": "Spotlight and human-only PRs",
-    "reviewDepthDescription": "Weekly merges by review rounds for Spotlight and human-only pull requests in repositories where Spotlight merged work. The line shows total merges. If lighter segments grow as the line rises, reviews are getting shorter.",
-    "firstReviewDescription": "Time to first human review at the selected percentile for team pull requests. Excludes pull requests opened by bots.",
+    "reviewDepthDescription": "Share of each week’s merged pull requests by review rounds, in repositories where Spotlight merged work.",
+    "firstReviewDescription": "Time from ready for review to the first review by anyone but the author, including bots.",
     "reviewBotsDescription": "Bots that reviewed team pull requests, including Spotlight review tasks. Resolved shows the share of their comments resolved before merge.",
-    "awaitingReviewDescription": "Open team pull requests awaiting their first human review at the end of each day. Excludes pull requests opened by bots.",
+    "awaitingReviewDescription": "Pull requests waiting at the end of each day for a first review by anyone but the author, including bots.",
     "humanReviewsDescription": "Daily human reviews of team pull requests. Excludes pull requests opened by bots.",
     "sevenDayRolling": "7-day rolling",
     "part": {
