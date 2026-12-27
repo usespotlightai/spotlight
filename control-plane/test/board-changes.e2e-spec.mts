@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { INestApplication } from '@nestjs/common';
 import { LiveNotices } from '@platform/live/live-notices';
@@ -10,6 +11,7 @@ import {
   livePendingNotice,
 } from '@platform/persistence/drizzle/schemas/live.schema';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import { oracleProperty } from '@tanstack/oracles';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -20,21 +22,15 @@ import type {
   BoardChangesResponseDto,
   TaskResponseDto,
 } from '@work/presentation/http/dto/task.response.dto';
-import { and, eq, lte } from 'drizzle-orm';
 import fc from 'fast-check';
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { lastOnceEqual } from './support/last-once-equal';
+import { judgedBy } from './support/laws.mjs';
 import * as schema from './support/schema';
+import { and, eq, lte } from './support/sql';
 import { createTeam } from './support/team';
 
 let app: INestApplication;
@@ -167,7 +163,7 @@ const SETTLED = { timeout: 5_000, interval: 20 };
 const at = fc.nat({ max: 5 });
 
 const step: fc.Arbitrary<Step> = fc.oneof(
-  fc.constant<Step>({ kind: 'add' }),
+  fc.record({ kind: fc.constant('add' as const) }),
   fc.record({ kind: fc.constant('assign' as const), at, take: fc.boolean() }),
   fc.record({
     kind: fc.constant('block' as const),
@@ -177,7 +173,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   fc.record({ kind: fc.constant('reorder' as const), at, after: at }),
   fc.record({ kind: fc.constant('complete' as const), at }),
   fc.record({ kind: fc.constant('delete' as const), at }),
-  fc.constant<Step>({ kind: 'read' }),
+  fc.record({ kind: fc.constant('read' as const) }),
 );
 
 const taken = async (each: Step): Promise<void> => {
@@ -229,40 +225,107 @@ const taken = async (each: Step): Promise<void> => {
   }
 };
 
+interface Shown {
+  readonly tasks: readonly TaskResponseDto[];
+  // Whether the last read got the whole board, and not only what changed.
+  readonly whole: boolean;
+}
+
+interface Read {
+  readonly fromChanges: Shown;
+  readonly fromTheBoard: readonly TaskResponseDto[];
+}
+
+const readAlong = async (steps: readonly Step[]): Promise<Read> => {
+  await added();
+  let held = applied(null, await changesSince(null));
+
+  const caughtUp = async () => {
+    const got = await changesSince(held.position);
+    held = applied(held, got);
+
+    return got.whole;
+  };
+
+  for (const each of steps) {
+    await taken(each);
+    await caughtUp();
+  }
+
+  // Subscribers write after the request ends, so the two readers agree once those writes are done.
+  const [fromChanges, fromTheBoard] = await lastOnceEqual<Shown>(async () => {
+    const whole = await caughtUp();
+
+    return [
+      { tasks: shownFrom(held), whole },
+      { tasks: await listed(), whole: false },
+    ];
+  }, SETTLED);
+
+  return { fromChanges, fromTheBoard: fromTheBoard.tasks };
+};
+
+const TWO_ADDED = 'two more tasks, and one of them done';
+
+oracleProperty({
+  id: 'board-changes',
+  law: {
+    statement:
+      'A reader that applies only the changes of a team’s board shows what a reader of the whole board shows, once what follows from the last request is written. Once nothing changes any more, it is not given the whole board again.',
+    authority:
+      "The test this replaces: 'keep a reader that applies only the changes equal to a reader of the whole board'.",
+    limits:
+      'One person, who asks after each of up to ten steps on the first six tasks. The histories of one test share a team, so its board grows. When the whole board is given again is checked by the tests below.',
+  },
+  owns: [
+    'src/contexts/work/application/queries/handlers/read-board-changes.handler.ts#ReadBoardChangesHandler.execute',
+  ],
+  histories: {
+    arbitrary: fc.array(step, { minLength: 3, maxLength: 10 }),
+    runs: 12,
+    fixedSeeds: [],
+    fixed: [
+      {
+        name: TWO_ADDED,
+        history: [
+          { kind: 'add' },
+          { kind: 'add' },
+          { kind: 'complete', at: 1 },
+        ],
+      },
+    ],
+  },
+  ...judgedBy<readonly Step[], Read>(readAlong, [
+    {
+      law: 'a reader of the changes shows the whole board',
+      holds: ({ fromChanges, fromTheBoard }) =>
+        isDeepStrictEqual(fromChanges.tasks, fromTheBoard),
+      broken: {
+        history: { fixed: TWO_ADDED },
+        shows: (outcome) => ({
+          ...outcome,
+          fromChanges: {
+            ...outcome.fromChanges,
+            tasks: outcome.fromChanges.tasks.slice(1),
+          },
+        }),
+      },
+    },
+    {
+      law: 'it is not given the whole board while nothing changes',
+      holds: ({ fromChanges }) => !fromChanges.whole,
+      broken: {
+        history: { fixed: TWO_ADDED },
+        shows: (outcome) => ({
+          ...outcome,
+          fromChanges: { ...outcome.fromChanges, whole: true },
+        }),
+      },
+    },
+  ]),
+});
+
 describe('the changes of a team’s board', () => {
-  it('keep a reader that applies only the changes equal to a reader of the whole board', async () => {
-    let onlyChanged = 0;
-
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(step, { minLength: 3, maxLength: 10 }),
-        async (steps) => {
-          await added();
-          let held = applied(null, await changesSince(null));
-
-          const caughtUp = async () => {
-            const got = await changesSince(held.position);
-            onlyChanged += got.whole ? 0 : 1;
-            held = applied(held, got);
-          };
-
-          for (const each of steps) {
-            await taken(each);
-            await caughtUp();
-          }
-
-          // Subscribers write after the request ends, so the two readers agree once those writes are done.
-          await vi.waitFor(async () => {
-            await caughtUp();
-            expect(shownFrom(held)).toEqual(await listed());
-          }, SETTLED);
-        },
-      ),
-      { numRuns: 12 },
-    );
-    expect(onlyChanged).toBeGreaterThan(10);
-  }, 120_000);
-
   it('hold only the task that changed, and nothing when none did', async () => {
     await added('Left alone');
     const task = await added();
