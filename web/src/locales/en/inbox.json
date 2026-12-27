@@ -363,5 +363,9 @@
   "failureCount": {
     "failedTimes_one": "Failed {{count}} time",
     "failedTimes_other": "Failed {{count}} times"
+  },
+  "nameAgentActions": {
+    "dismiss": "Dismiss",
+    "dismissError": "Sorry, the notice couldn’t be dismissed. Please try again."
   }
 }
