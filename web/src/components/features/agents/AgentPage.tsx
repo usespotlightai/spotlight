@@ -1,40 +1,42 @@
-import { type ReactNode, useRef } from 'react';
+import { useRef } from 'react';
 
-import {
-  AgentComposer,
-  type SendToAgent,
-} from '@/components/features/agents/AgentComposer';
-import { AgentConversation } from '@/components/features/agents/AgentConversation';
+import { AgentMain } from '@/components/features/agents/AgentMain';
 import { AgentPageHeader } from '@/components/features/agents/AgentPageHeader';
 import { AgentPanel } from '@/components/features/agents/AgentPanel';
 import { AgentPanelView } from '@/components/features/agents/AgentPanelView';
 import { FileDropZone } from '@/components/shared/attachment/FileDropZone';
+import { useAgentThreads, useMainChat } from '@/hooks/api/useAgentChats';
+import { useArtifacts } from '@/hooks/api/useArtifacts';
+import { useOpenChat } from '@/hooks/api/useOpenChat';
+import { useReadEveryPage } from '@/hooks/api/usePagedList';
 import { useAgentPane } from '@/hooks/useAgentPane';
 import { useNarrowerThan } from '@/hooks/useNarrowerThan';
 import { type AgentView, behind, DETAILS_VIEW } from '@/lib/agent-view';
+import type { ArtifactResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
+import { loading } from '@/lib/query';
 import type { Team } from '@/lib/team';
-import { type AgentPageData, NEW_CHAT } from '@/lib/team-agent';
+import { NEW_CHAT, type TeamAgent } from '@/lib/team-agent';
 
 // The width of `@4xl/pane`, from where the panel fits beside the conversation.
 const ROOM_BESIDE_PX = 896;
 
-// The panel says itself when an artifact is gone.
-const knownIn =
-  ({ entries }: AgentPageData) =>
-  (view: AgentView): boolean =>
-    view.kind !== 'thread' || entries.some((each) => each.id === view.id);
-
-const labelOf = (data: AgentPageData, view: AgentView): string => {
+const labelOf = (
+  view: AgentView,
+  agent: TeamAgent,
+  artifacts: readonly ArtifactResponseDto[],
+): string => {
   switch (view.kind) {
     case 'details':
-      return t('agents.agentPage.about', { name: data.agent.name });
+      return t('agents.agentPage.about', { name: agent.name });
+    case 'notebook':
+      return t('agents.notebook.title');
     case 'thread':
       return t('agents.threadPane.title');
     case 'artifact':
       return (
-        data.artifacts.find((each) => each.id === view.id)?.title ??
+        artifacts.find((each) => each.id === view.id)?.title ??
         t('agents.agentAside.artifacts')
       );
   }
@@ -43,34 +45,47 @@ const labelOf = (data: AgentPageData, view: AgentView): string => {
 type AgentPageProps = {
   slug: string;
   team: Team;
-  data: AgentPageData;
-  // The private chat shown in place of the team's conversation.
+  agent: TeamAgent;
+  // The private chat shown in place of the team chat.
   chatId?: string;
-  // Shown in place of a conversation.
-  settings?: ReactNode;
-  onSend: SendToAgent;
-  onReply: (entryId: string, ...sent: Parameters<SendToAgent>) => void;
+  // Whether the settings show in place of a chat.
+  inSettings: boolean;
 };
 
 export function AgentPage({
   slug,
   team,
-  data,
+  agent,
   chatId,
-  settings,
-  onSend,
-  onReply,
+  inSettings,
 }: AgentPageProps) {
-  const { agent } = data;
   const rowRef = useRef<HTMLDivElement>(null);
   const narrow = useNarrowerThan(rowRef, ROOM_BESIDE_PX);
-  const { panelRef, toggleRef, ...pane } = useAgentPane(narrow, knownIn(data));
-  const chat = data.privateChats.find((each) => each.id === chatId);
+  const mainChat = useMainChat(team.id, agent.id);
+  const onTeam = nonEmpty(mainChat.data);
   const inPrivate = nonEmpty(chatId);
-  const inSettings = settings !== undefined;
-  const message = inPrivate
-    ? t('agents.agentPage.privatePlaceholder', { name: agent.name })
-    : t('agents.agentPage.placeholder', { name: agent.name });
+  const inTeamChat = !inPrivate && !inSettings;
+  const main = useOpenChat(
+    slug,
+    team.id,
+    inTeamChat ? (mainChat.data ?? undefined) : undefined,
+  );
+  const own = useOpenChat(
+    slug,
+    team.id,
+    inPrivate && chatId !== NEW_CHAT ? chatId : undefined,
+  );
+  const threadList = useAgentThreads(team.id, agent.id, onTeam);
+  const { data: artifacts = [] } = useArtifacts(onTeam ? team.id : undefined, {
+    agent: agent.id,
+  });
+  // A reply starts a thread only where there is none yet, so all of them must be known.
+  useReadEveryPage(threadList, inTeamChat);
+  const threads = threadList.data ?? [];
+  const { panelRef, toggleRef, ...pane } = useAgentPane(
+    narrow,
+    (view) => onTeam && (view.kind !== 'thread' || inTeamChat),
+  );
   const backTo = (view: AgentView): string | null => {
     const back = behind(pane.views, view);
 
@@ -94,41 +109,32 @@ export function AgentPage({
             ? t('agents.agentAside.settings')
             : chatId === NEW_CHAT
               ? t('agents.agentAside.newChat')
-              : chat?.title
+              : own.chat?.title
         }
         inPrivate={inPrivate}
+        privateChatId={own.chat?.id}
         panelShown={pane.shown}
         toggleRef={toggleRef}
         onTogglePanel={pane.toggle}
       />
 
       <div ref={rowRef} className="relative flex min-h-0 flex-1">
-        {settings ?? (
-          <AgentConversation
-            key={chatId ?? agent.id}
-            slug={slug}
-            teamId={team.id}
-            agent={agent}
-            needsHost={data.needsHost}
-            entries={inPrivate ? (chat?.entries ?? []) : data.entries}
-            artifacts={data.artifacts}
-            threads={inPrivate ? undefined : data.threads}
-            here={!inPrivate}
-            footer={
-              <AgentComposer
-                slug={slug}
-                draftKey={`agent:${agent.id}:${chatId ?? 'team'}`}
-                label={message}
-                placeholder={message}
-                onSend={onSend}
-              />
-            }
-          />
-        )}
+        <AgentMain
+          slug={slug}
+          team={team}
+          agent={agent}
+          chatId={chatId}
+          inSettings={inSettings}
+          mainChat={mainChat}
+          main={main}
+          own={own}
+          threads={threads}
+          artifacts={artifacts}
+        />
 
         <AgentPanel
           ref={panelRef}
-          label={labelOf(data, pane.views.at(-1) ?? DETAILS_VIEW)}
+          label={labelOf(pane.views.at(-1) ?? DETAILS_VIEW, agent, artifacts)}
           views={pane.views}
           shownBeside={pane.shownBeside}
           shownOver={pane.shownOver}
@@ -137,14 +143,17 @@ export function AgentPage({
             <AgentPanelView
               slug={slug}
               teamId={team.id}
-              data={data}
+              agent={agent}
               view={view}
+              onTeam={loading(mainChat) ? undefined : onTeam}
+              main={main}
+              threads={threads}
+              artifacts={artifacts}
               chatId={chatId ?? null}
               inSettings={inSettings}
               over={narrow}
               backTo={backTo(view)}
               onLeave={pane.back}
-              onReply={onReply}
             />
           )}
         </AgentPanel>

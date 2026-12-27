@@ -23,6 +23,7 @@ const meta = {
       pullRequests: ['https://github.com/acme/web/pull/412'],
       reason: null,
       station: null,
+      by: null,
     },
   },
 } satisfies Meta<typeof ChatTaskEnding>;

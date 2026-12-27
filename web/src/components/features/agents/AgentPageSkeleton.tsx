@@ -2,14 +2,12 @@ import {
   DETAILS_PANE,
   PANEL_ROOM,
 } from '@/components/features/agents/agent-panel';
-import { ChatInputSkeleton } from '@/components/shared/chat-input/ChatInputSkeleton';
-import { ComposerFooter } from '@/components/shared/ComposerFooter';
+import { AgentConversationSkeleton } from '@/components/features/agents/AgentConversationSkeleton';
 import { PANE_CARD } from '@/components/shared/pane-card';
 import { CrumbSeparator } from '@/components/shared/skeleton/CrumbSeparator';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
-import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { DETAILS_COLLAPSED_KEY } from '@/hooks/useAgentPane';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
@@ -38,27 +36,7 @@ export function AgentPageSkeleton() {
       />
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className={cn(THREAD_COLUMN, 'flex flex-1 flex-col gap-6')}>
-            <SkeletonLine className="w-28 self-center text-xs" />
-            <Skeleton className="-mx-3 h-[42px] rounded-xl" />
-            <div className="flex flex-col gap-1.5">
-              <div className="flex h-6 items-center gap-2">
-                <Skeleton className="size-6 rounded-full" />
-                <SkeletonLine className="w-24 text-sm" />
-              </div>
-              <SkeletonLine className="w-4/5 text-sm leading-6" />
-              <SkeletonLine className="w-3/5 text-sm leading-6" />
-            </div>
-          </div>
-
-          <ComposerFooter>
-            <ChatInputSkeleton
-              plain
-              placeholder={t('agents.agentPageSkeleton.placeholder')}
-            />
-          </ComposerFooter>
-        </div>
+        <AgentConversationSkeleton />
 
         <div
           style={{ width }}

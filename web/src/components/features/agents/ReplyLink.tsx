@@ -7,27 +7,28 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { panelSearch } from '@/lib/agent-view';
+import { newThreadId, panelSearch } from '@/lib/agent-view';
 import { t } from '@/lib/i18n';
 import { timeOf } from '@/lib/team-agent';
 import { cn } from '@/lib/utils';
 
 type ReplyLinkProps = {
-  entryId: string;
+  // The message that the thread starts from.
+  position: number;
   author: string;
   at: string;
   className: string;
 };
 
 // Beside the message, so it takes no room between two of them.
-export function ReplyLink({ entryId, author, at, className }: ReplyLinkProps) {
+export function ReplyLink({ position, author, at, className }: ReplyLinkProps) {
   return (
     <Tooltip>
       <TooltipTrigger
         iconOnly
         render={
           <TrailLink
-            to={{ search: panelSearch({ thread: entryId }) }}
+            to={{ search: panelSearch({ thread: newThreadId(position) }) }}
             aria-label={t('agents.replyLink.to', {
               name: author,
               time: timeOf(at),

@@ -4,51 +4,51 @@ import { AgentChoices } from '@/components/features/agents/AgentChoices';
 import { AgentProfile } from '@/components/features/agents/AgentProfile';
 import { AgentPromptSetting } from '@/components/features/agents/AgentPromptSetting';
 import { AgentSpending } from '@/components/features/agents/AgentSpending';
+import { DeleteAgentSetting } from '@/components/features/agents/DeleteAgentSetting';
 import { IntegrationLogo } from '@/components/features/integrations/IntegrationLogo';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
-import { ConfirmPopover } from '@/components/shared/ConfirmPopover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
+import { useAgents } from '@/hooks/api/useAgents';
+import { useChangeAgent } from '@/hooks/api/useChangeAgent';
+import { useConfiguration } from '@/hooks/api/useConfiguration';
+import { useLines } from '@/hooks/api/useLines';
+import { usePauseAgent } from '@/hooks/api/usePauseAgent';
 import {
   type AgentChange,
-  type AgentLine,
   type AgentSettingsData,
-  type AgentTool,
-  rightsOver,
+  integrationsIn,
+  toolChoices,
+  toolsWith,
 } from '@/lib/agent-settings';
 import { t } from '@/lib/i18n';
-import type { TeamAgent } from '@/lib/team-agent';
 
 type AgentSettingsProps = {
-  agent: TeamAgent;
+  slug: string;
   settings: AgentSettingsData;
-  admin: boolean;
-  // The names of the other agents in the workspace.
-  takenNames: readonly string[];
-  tools: readonly AgentTool[];
-  lines: readonly AgentLine[];
-  onChange: (change: AgentChange) => void;
-  onDelete: () => void;
 };
 
-export function AgentSettings({
-  agent,
-  settings,
-  admin,
-  takenNames,
-  tools,
-  lines,
-  onChange,
-  onDelete,
-}: AgentSettingsProps) {
+const noteOn = ({ managedBy, rights }: AgentSettingsData): string | null => {
+  if (managedBy === 'terraform') {
+    return t('agents.agentSettings.fromTerraform');
+  }
+
+  return rights.limits ? null : t('agents.agentSettings.forAdmins');
+};
+
+/** How an agent works, and what it can reach and spend. Each change saves at once. */
+export function AgentSettings({ slug, settings }: AgentSettingsProps) {
   const id = useId();
-  const { describe, limit } = rightsOver(settings, admin);
-  const note = settings.fromTerraform
-    ? t('agents.agentSettings.fromTerraform')
-    : admin
-      ? null
-      : t('agents.agentSettings.forAdmins');
+  const { id: agentId, teamId, rights, tasks, tools } = settings;
+  const { data: agents = [] } = useAgents(slug);
+  const { data: lines } = useLines(teamId);
+  const { data: configuration } = useConfiguration(teamId);
+  const changing = useChangeAgent();
+  const pausing = usePauseAgent();
+  const change = (next: AgentChange) =>
+    changing.mutate({ agentId, change: next });
+  const note = noteOn(settings);
 
   return (
     <ScrollArea
@@ -58,18 +58,24 @@ export function AgentSettings({
       {note !== null && <p className="text-muted-foreground text-sm">{note}</p>}
 
       <AgentProfile
-        agent={agent}
         settings={settings}
-        takenNames={takenNames}
-        onChange={describe ? onChange : undefined}
+        takenNames={agents
+          .filter((each) => each.id !== agentId)
+          .map((each) => each.name)}
+        onChange={rights.describes ? change : undefined}
       />
 
       <SettingsSection title={t('agents.agentSettings.prompt')}>
-        {describe ? (
+        {rights.describes ? (
           <AgentPromptSetting
-            agentId={agent.id}
+            agentId={agentId}
             prompt={settings.prompt}
-            onSave={(prompt) => onChange({ prompt })}
+            onSave={(prompt, onSaved) =>
+              changing.mutate(
+                { agentId, change: { prompt } },
+                { onSuccess: onSaved },
+              )
+            }
           />
         ) : (
           <p className="whitespace-pre-wrap break-words px-4 py-3 text-foreground text-sm leading-6">
@@ -78,32 +84,47 @@ export function AgentSettings({
         )}
       </SettingsSection>
 
-      <AgentChoices
-        title={t('agents.agentSettings.tools')}
-        choices={tools.map(({ logo, ...tool }) => ({
-          ...tool,
-          leading: <IntegrationLogo logo={logo} name="" />,
-        }))}
-        chosen={settings.tools}
-        onChange={limit ? (next) => onChange({ tools: next }) : undefined}
-        empty={t('agents.agentSettings.noTools')}
-        none={t('agents.agentSettings.noToolsChosen')}
-      />
+      {configuration && (
+        <AgentChoices
+          title={t('agents.agentSettings.tools')}
+          choices={toolChoices(configuration.integrations, tools).map(
+            ({ logo, ...tool }) => ({
+              ...tool,
+              leading: <IntegrationLogo logo={logo} name="" />,
+            }),
+          )}
+          chosen={integrationsIn(tools)}
+          onChange={
+            rights.limits
+              ? (chosen) => change({ tools: toolsWith(tools, chosen) })
+              : undefined
+          }
+          empty={t('agents.agentSettings.noTools')}
+          none={t('agents.agentSettings.noToolsChosen')}
+        />
+      )}
 
-      <AgentChoices
-        title={t('agents.agentSettings.lines')}
-        description={t('agents.agentSettings.linesDescription')}
-        choices={lines}
-        chosen={settings.lines}
-        onChange={limit ? (next) => onChange({ lines: next }) : undefined}
-        empty={t('agents.agentSettings.noLines')}
-        none={t('agents.agentSettings.noLinesChosen')}
-      />
+      {lines && (
+        <AgentChoices
+          title={t('agents.agentSettings.lines')}
+          description={t('agents.agentSettings.linesDescription')}
+          choices={lines.map((line) => ({ id: line.key, name: line.name }))}
+          chosen={tasks.lines}
+          onChange={
+            rights.limits ? (next) => change({ lines: next }) : undefined
+          }
+          empty={t('agents.agentSettings.noLines')}
+          none={t('agents.agentSettings.noLinesChosen')}
+        />
+      )}
 
       <AgentSpending
-        settings={settings}
+        agentId={agentId}
+        ceiling={settings.monthlyCeiling}
         onCeiling={
-          limit ? (monthlyCeiling) => onChange({ monthlyCeiling }) : undefined
+          rights.limits
+            ? (monthlyCeiling) => change({ monthlyCeiling })
+            : undefined
         }
       />
 
@@ -116,31 +137,17 @@ export function AgentSettings({
           <Switch
             id={`${id}-pause`}
             checked={settings.paused}
-            onCheckedChange={(paused) => onChange({ paused })}
+            disabled={!rights.pauses}
+            onCheckedChange={(paused) => pausing.mutate({ agentId, paused })}
           />
         </SettingsRow>
 
-        {limit && (
-          <SettingsRow
-            label={t('agents.agentSettings.delete')}
-            description={t('agents.agentSettings.deleteDescription')}
-          >
-            <ConfirmPopover
-              label={t('agents.agentSettings.deleteConfirm')}
-              triggerAriaLabel={t('agents.agentSettings.deleteNamed', {
-                name: agent.name,
-              })}
-              pendingLabel={t('agents.agentSettings.deleting')}
-              pending={false}
-              title={t('agents.agentSettings.deleteTitle', {
-                name: agent.name,
-              })}
-              body={t('agents.agentSettings.deleteBody')}
-              confirmLabel={t('agents.agentSettings.delete')}
-              onConfirm={onDelete}
-              failure={null}
-            />
-          </SettingsRow>
+        {rights.limits && (
+          <DeleteAgentSetting
+            slug={slug}
+            agentId={agentId}
+            name={settings.name}
+          />
         )}
       </SettingsSection>
     </ScrollArea>

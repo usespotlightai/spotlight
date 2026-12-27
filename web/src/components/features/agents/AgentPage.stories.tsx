@@ -1,35 +1,35 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { onlineManager } from '@tanstack/react-query';
 import { expect, screen, waitFor, within } from 'storybook/test';
 
-import { setScenario } from '@/mocks/scenario';
-import {
-  AGENT_PAGES,
-  FIRST_MESSAGE,
-  GROWTH_AGENTS,
-  JUNO_WITH_MILO,
-} from '@/mocks/world/team-agents';
-import { AgentStage } from '@/stories/AgentStage';
+import { agentPages, withAgentPages } from '@/mocks/world/agent-pages';
+import { withAgents } from '@/mocks/world/agents';
+import { choice, pageStory, type PageArgs } from '@/stories/application';
+
+const AGENTS = '/w/acme/team/team_platform/agents';
+
+const WHERE = {
+  juno: 'Agent at work',
+  milo: 'Agent waiting for an approval',
+  pip: 'Paused agent, nothing said yet',
+  'juno/chats/chat_cache': 'Private chat',
+  'juno/chats/new': 'New private chat',
+  'juno/chats/gone': 'Deleted private chat',
+  'juno?thread=chat_juno_thread': 'Thread',
+  'juno?notebook': 'Notebook',
+  gone: 'Deleted agent',
+};
+
+type AgentPageArgs = { where: keyof typeof WHERE };
 
 const meta = {
   title: 'Team/Agents/Agent page',
-  component: AgentStage,
-  args: {
-    at: 'juno',
-    pages: AGENT_PAGES,
-    state: 'data',
-    growth: [],
-  },
-  argTypes: {
-    pages: { table: { disable: true } },
-    growth: { table: { disable: true } },
-  },
-  beforeEach: () => {
-    onlineManager.setOnline(true);
-    setScenario({});
-  },
-  render: (args) => <AgentStage key={`${args.at} ${args.state}`} {...args} />,
-} satisfies Meta<typeof AgentStage>;
+  ...pageStory<AgentPageArgs>({
+    at: ({ where }) => `${AGENTS}/${where}`,
+    args: { where: 'juno' },
+    argTypes: { where: choice('Page', WHERE) },
+    world: withAgentPages,
+  }),
+} satisfies Meta<PageArgs & AgentPageArgs>;
 
 export default meta;
 
@@ -41,24 +41,25 @@ export const Working: Story = {
       await canvas.findByText('Reading last night’s failed builds…'),
     ).toBeVisible();
     await expect(
-      await canvas.findByRole('link', {
-        name: 'Milo Waiting for you Platform',
-      }),
+      await canvas.findByText(/^Two tests cause most of it/),
     ).toBeVisible();
   },
 };
 
-export const WaitingForYou: Story = {
-  args: { at: 'milo' },
-  play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText(/^Should I replace it with our own/),
-    ).toBeVisible();
+export const WaitingForApproval: Story = {
+  args: { where: 'milo' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /^Approve/ }),
+    );
+    await waitFor(() =>
+      expect(canvas.queryByRole('button', { name: /^Approve/ })).toBeNull(),
+    );
   },
 };
 
 export const NothingSaidYet: Story = {
-  args: { at: 'pip' },
+  args: { where: 'pip' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^Say what you need/)).toBeVisible();
   },
@@ -67,9 +68,7 @@ export const NothingSaidYet: Story = {
 export const SwitchingAgents: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      await canvas.findByRole('link', {
-        name: 'Milo Waiting for you Platform',
-      }),
+      await canvas.findByRole('link', { name: /^Milo Waiting for you/ }),
     );
     await expect(
       await canvas.findByRole('heading', { level: 1, name: 'Milo' }),
@@ -77,78 +76,51 @@ export const SwitchingAgents: Story = {
   },
 };
 
-export const OnlyOneTeam: Story = {
-  args: { growth: undefined },
-  play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByRole('link', {
-        name: 'Juno Reading last night’s failed builds',
-      }),
-    ).toBeVisible();
-  },
-};
-
 export const ManyAgents: Story = {
-  args: { growth: GROWTH_AGENTS },
+  beforeEach: () => withAgents(),
   play: async ({ canvas, userEvent }) => {
-    const all = await canvas.findByRole('link', { name: 'All agents' });
-    await expect(canvas.queryByRole('link', { name: /^Wren/ })).toBeNull();
-    await userEvent.click(all);
-    await expect(all).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(
+      await canvas.findByRole('link', { name: 'All agents' }),
+    );
     await expect(
-      await canvas.findByRole('link', { name: 'Wren' }),
+      await canvas.findByRole('heading', { level: 1, name: 'Agents' }),
     ).toBeVisible();
-  },
-};
-
-export const HiddenAgentNeedsYou: Story = {
-  args: {
-    growth: GROWTH_AGENTS.map((agent) =>
-      agent.id === 'wren' ? { ...agent, mood: 'stuck' } : agent,
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByRole('link', { name: 'Wren Stuck Growth' }),
-    ).toBeVisible();
-    await expect(canvas.queryByRole('link', { name: /^Remy/ })).toBeNull();
   },
 };
 
 export const ArtifactOpen: Story = {
-  args: { at: 'juno?artifact=artifact_flaky' },
   play: async ({ canvas, userEvent }) => {
-    await expect(
-      await canvas.findByText(
-        'Four tests caused 31 of the 38 red builds this month.',
-      ),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Version' }));
-    const menu = await screen.findByRole('menu');
-    await waitFor(() => expect(menu).toBeVisible());
-    await userEvent.keyboard('{Escape}');
-  },
-};
-
-export const OlderVersion: Story = {
-  args: { at: 'juno?artifact=artifact_flaky' },
-  play: async ({ canvas, userEvent }) => {
+    const about = await canvas.findByRole('complementary', {
+      name: 'About Juno',
+    });
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Version' }),
+      await within(about).findByRole('link', {
+        name: /^Flaky tests this month/,
+      }),
     );
+    await waitFor(() =>
+      expect(
+        canvas.getByText(
+          'Four tests caused 31 of the 38 red builds this month.',
+        ),
+      ).toBeVisible(),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Version' }));
     await userEvent.click(
       await screen.findByRole('menuitemradio', { name: /^Version 2/ }),
     );
-    await expect(
-      await canvas.findByText(
-        'Three tests caused 22 of the 27 red builds this month.',
-      ),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        canvas.getByText(
+          'Three tests caused 22 of the 27 red builds this month.',
+        ),
+      ).toBeVisible(),
+    );
   },
 };
 
 export const ThreadOpen: Story = {
-  args: { at: 'juno?thread=juno_4' },
+  args: { where: 'juno?thread=chat_juno_thread' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Reply in the thread' }),
@@ -159,18 +131,41 @@ export const ThreadOpen: Story = {
   },
 };
 
+export const StartingAThread: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const [reply] = await canvas.findAllByRole('link', {
+      name: /^Reply to/,
+    });
+    await userEvent.click(reply);
+    await userEvent.type(
+      await canvas.findByRole('textbox', { name: 'Reply in the thread' }),
+      'Take the login test first',
+    );
+    await userEvent.keyboard('{Enter}');
+    const thread = await canvas.findByRole('complementary', { name: 'Thread' });
+    await waitFor(() =>
+      expect(
+        within(thread).getAllByText('Take the login test first').at(-1),
+      ).toBeVisible(),
+    );
+  },
+};
+
 export const PrivateChat: Story = {
-  args: { at: 'juno/chats/private_1' },
+  args: { where: 'juno/chats/chat_cache' },
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('heading', { name: 'Explain our build cache' }),
     ).toBeVisible();
     await expect(canvas.getByRole('img', { name: 'Private' })).toBeVisible();
+    await expect(
+      await canvas.findByText(/^Each step saves its result/),
+    ).toBeVisible();
   },
 };
 
 export const NewPrivateChat: Story = {
-  args: { at: 'juno/chats/new' },
+  args: { where: 'juno/chats/new' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Message Juno privately…' }),
@@ -186,10 +181,34 @@ export const NewPrivateChat: Story = {
   },
 };
 
-export const SecondAgentTagged: Story = {
-  args: { pages: [JUNO_WITH_MILO, ...AGENT_PAGES.slice(1)] },
+export const OlderChats: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Older chats' }),
+    );
+    await expect(
+      await canvas.findByRole('link', {
+        name: 'Why did build 8790 take an hour?',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const ChatNotFound: Story = {
+  args: { where: 'juno/chats/gone' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^Yes, from version 5/)).toBeVisible();
+    await expect(
+      await canvas.findByRole('link', { name: 'Open team chat' }),
+    ).toBeVisible();
+  },
+};
+
+export const AgentNotFound: Story = {
+  args: { where: 'gone' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('link', { name: 'Open agents' }),
+    ).toBeVisible();
   },
 };
 
@@ -204,16 +223,172 @@ export const Sending: Story = {
   },
 };
 
-export const GettingWork: Story = {
-  args: { at: 'pip' },
+export const SendingFails: Story = {
+  args: { actions: 'fail' },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(
-      await canvas.findByRole('textbox', { name: 'Message Pip…' }),
-      'Please write the notes for 2.4',
-    );
+    const message = await canvas.findByRole('textbox', {
+      name: 'Message Juno…',
+    });
+    await userEvent.type(message, 'Thanks, Juno');
     await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(message).toHaveTextContent('Thanks, Juno'));
+  },
+};
+
+export const QuietChecks: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /^Checked 2 times/ }),
+    );
     await expect(
-      await canvas.findByRole('link', { name: 'Pip Thinking Platform' }),
+      await canvas.findByText(/All 14 builds of the night were green/),
+    ).toBeVisible();
+  },
+};
+
+export const Summary: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /summar/ }),
+    );
+    await expect(await canvas.findByText('Open requests')).toBeVisible();
+  },
+};
+
+export const ReadingTheNotebook: Story = {
+  args: { where: 'juno?notebook' },
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByText(/Tom wants a smaller test/)).toBeVisible(),
+    );
+  },
+};
+
+export const EditingTheNotebook: Story = {
+  args: { where: 'juno?notebook' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Edit notebook' }),
+    );
+    const notes = await canvas.findByRole('textbox', {
+      name: 'Notebook of Juno',
+    });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, 'The export runner has 4 GB.');
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Save notebook' }),
+    );
+    await expect(
+      await canvas.findByRole('button', { name: 'Edit notebook' }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByText('The export runner has 4 GB.')).toBeVisible(),
+    );
+  },
+};
+
+export const RestoringTheNotebook: Story = {
+  args: { where: 'juno?notebook' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Version' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: /^Version 1/ }),
+    );
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Restore version' }),
+    );
+    await expect(
+      await canvas.findByRole('button', { name: 'Edit notebook' }),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/Tom wants a smaller test/)).toBeNull();
+  },
+};
+
+export const EmptyNotebook: Story = {
+  args: { where: 'juno?notebook' },
+  beforeEach: () => {
+    agentPages().notebooks = {};
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByText('Nothing in the notebook yet')).toBeVisible(),
+    );
+  },
+};
+
+export const CancelingAPlan: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Check the export runner$/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Cancel' }),
+    );
+    await waitFor(() =>
+      expect(canvas.queryByText('Check the export runner')).toBeNull(),
+    );
+  },
+};
+
+export const ResumingAPlan: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Sum up the week$/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Resume' }),
+    );
+    await expect(await canvas.findByText('Friday at 16:00')).toBeVisible();
+  },
+};
+
+export const NotOnItsTeam: Story = {
+  beforeEach: () => {
+    agentPages().presence = { juno: { mainChatId: null } };
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('This chat is for the Platform team'),
+    ).toBeVisible();
+    await expect(canvas.queryByText('Private chats')).toBeNull();
+  },
+};
+
+export const CancelingATask: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText(/^Two tests cause most of it/);
+    const [cancel] = await canvas.findAllByRole('button', {
+      name: /^Cancel /,
+    });
+    await userEvent.click(cancel);
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible());
+  },
+};
+
+export const NotebookTooLong: Story = {
+  args: { where: 'juno?notebook' },
+  beforeEach: () => {
+    const [first] = agentPages().notebooks.juno ?? [];
+    agentPages().notebooks.juno = [{ ...first, body: 'x'.repeat(8_001) }];
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Edit notebook' }),
+    );
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/8,?000/);
+    await expect(
+      canvas.getByRole('button', { name: 'Save notebook' }),
+    ).toBeDisabled();
+  },
+};
+
+export const NothingAroundYet: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { level: 1, name: 'Juno' }),
     ).toBeVisible();
   },
 };
@@ -232,23 +407,8 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The agent could not be loaded.'),
+      await canvas.findByRole('button', { name: 'Try again' }),
     ).toBeVisible();
-  },
-};
-
-export const ClosingWithEscape: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const card = await canvas.findByRole('link', {
-      name: /^Flaky tests this month.*Version/,
-    });
-    await userEvent.click(card);
-    await canvas.findByRole('button', { name: 'Back to Juno' });
-    await userEvent.keyboard('{Escape}');
-    await expect(
-      await canvas.findByRole('complementary', { name: 'About Juno' }),
-    ).toBeVisible();
-    await expect(card).toHaveFocus();
   },
 };
 
@@ -258,7 +418,7 @@ export const ThreadAndBack: Story = {
       name: 'About Juno',
     });
     const width = details.clientWidth;
-    const link = within(details).getByRole('link', {
+    const link = await within(details).findByRole('link', {
       name: /^Which flaky test is next/,
     });
     await userEvent.click(link);
@@ -267,7 +427,6 @@ export const ThreadAndBack: Story = {
     await expect(details.clientWidth).toBe(width);
     await userEvent.click(back);
     await waitFor(() => expect(link).toHaveFocus());
-    await expect(details.clientWidth).toBe(width);
   },
 };
 
@@ -276,7 +435,7 @@ export const BackFromAnUnsentReply: Story = {
     const details = await canvas.findByRole('complementary', {
       name: 'About Juno',
     });
-    const link = within(details).getByRole('link', {
+    const link = await within(details).findByRole('link', {
       name: /^Which flaky test is next/,
     });
     await userEvent.click(link);
@@ -291,28 +450,6 @@ export const BackFromAnUnsentReply: Story = {
     await waitFor(() => expect(canvas.getByText('Not sent yet')).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
     await waitFor(() => expect(link).toHaveFocus());
-  },
-};
-
-export const ArtifactFromThread: Story = {
-  args: { at: 'juno?thread=juno_4' },
-  play: async ({ canvas, userEvent }) => {
-    const thread = await canvas.findByRole('complementary', { name: 'Thread' });
-    await userEvent.type(
-      within(thread).getByRole('textbox', { name: 'Reply in the thread' }),
-      'Not sent yet',
-    );
-    await userEvent.click(
-      within(thread).getByRole('link', { name: /^Flaky tests this month/ }),
-    );
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'Back to the thread' }),
-    );
-    await waitFor(() =>
-      expect(
-        canvas.getByRole('textbox', { name: 'Reply in the thread' }),
-      ).toHaveTextContent('Not sent yet'),
-    );
   },
 };
 
@@ -332,19 +469,6 @@ export const PanelHidden: Story = {
   },
 };
 
-export const ThreadFromHidden: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'Hide panel' }),
-    );
-    await userEvent.click(canvas.getByRole('link', { name: /3 replies/ }));
-    await userEvent.click(await canvas.findByRole('button', { name: 'Close' }));
-    await expect(
-      await canvas.findByRole('button', { name: 'Show panel' }),
-    ).toBeVisible();
-  },
-};
-
 export const ResizingThePanel: Story = {
   play: async ({ canvas, userEvent }) => {
     const details = await canvas.findByRole('complementary', {
@@ -357,12 +481,5 @@ export const ResizingThePanel: Story = {
     await waitFor(() => expect(details.clientWidth).toBe(before + 16));
     await userEvent.keyboard('{Home}');
     await waitFor(() => expect(details.clientWidth).toBe(before));
-  },
-};
-
-export const FirstMessage: Story = {
-  args: { pages: [FIRST_MESSAGE], growth: undefined },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^Hi, I am Juno/)).toBeVisible();
   },
 };

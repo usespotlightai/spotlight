@@ -10,9 +10,22 @@ export const LONGEST_AGENT_NAME = 24;
 
 export const LONGEST_AGENT_ROLE = 80;
 
-// One word, so that people can tag it: @Juno.
+export const MOST_AGENTS = 10;
+
+// One word that starts with a letter, so that people can tag it: @Juno.
 export const sanitizeAgentName = (value: string): string =>
-  value.replace(/[^\p{L}\p{M}\p{N}-]/gu, '');
+  value.replace(/[^\p{L}\p{M}\p{N}-]/gu, '').replace(/^\P{L}+/u, '');
+
+// Words that already mean something in a tag.
+const RESERVED: ReadonlySet<string> = new Set([
+  'spotlight',
+  'here',
+  'channel',
+  'everyone',
+]);
+
+export const nameReserved = (name: string): boolean =>
+  RESERVED.has(name.toLowerCase());
 
 export const nameTaken = (name: string, taken: readonly string[]): boolean =>
   taken.some((each) => each.toLowerCase() === name.toLowerCase());

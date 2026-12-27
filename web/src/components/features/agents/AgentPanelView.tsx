@@ -1,86 +1,103 @@
 import { AgentAside } from '@/components/features/agents/AgentAside';
-import type { SendToAgent } from '@/components/features/agents/AgentComposer';
+import { AgentNotebook } from '@/components/features/agents/AgentNotebook';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { AgentThreadPane } from '@/components/features/agents/AgentThreadPane';
 import { ArtifactPane } from '@/components/features/agents/ArtifactPane';
+import type { OpenChat } from '@/hooks/api/useOpenChat';
 import type { AgentView } from '@/lib/agent-view';
+import type { ArtifactResponseDto, ChatSummaryResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
-import type { AgentPageData } from '@/lib/team-agent';
+import type { TeamAgent } from '@/lib/team-agent';
 
 type AgentPanelViewProps = {
   slug: string;
   teamId: string;
-  data: AgentPageData;
+  agent: TeamAgent;
   view: AgentView;
+  // Whether the viewer is on its team, and so sees more than its settings. Undefined until known.
+  onTeam: boolean | undefined;
+  main: OpenChat;
+  threads: readonly ChatSummaryResponseDto[];
+  artifacts: readonly ArtifactResponseDto[];
   chatId: string | null;
   inSettings: boolean;
   // Whether the panel lies over the conversation.
   over: boolean;
   backTo: string | null;
   onLeave: () => void;
-  onReply: (entryId: string, ...sent: Parameters<SendToAgent>) => void;
 };
 
 export function AgentPanelView({
   slug,
   teamId,
-  data,
+  agent,
   view,
+  onTeam,
+  main,
+  threads,
+  artifacts,
   chatId,
   inSettings,
   over,
   backTo,
   onLeave,
-  onReply,
 }: AgentPanelViewProps) {
-  if (view.kind === 'details') {
-    return (
-      <>
-        {over && (
-          <AgentPanelHeader
-            title={t('agents.agentPage.about', { name: data.agent.name })}
-            backTo={null}
-            onLeave={onLeave}
+  switch (view.kind) {
+    case 'details':
+      return (
+        <>
+          {over && (
+            <AgentPanelHeader
+              title={t('agents.agentPage.about', { name: agent.name })}
+              backTo={null}
+              onLeave={onLeave}
+            />
+          )}
+          <AgentAside
+            slug={slug}
+            teamId={teamId}
+            agent={agent}
+            onTeam={onTeam}
+            chatId={chatId}
+            inSettings={inSettings}
+            over={over}
           />
-        )}
-        <AgentAside
+        </>
+      );
+    case 'notebook':
+      return (
+        <AgentNotebook
+          teamId={teamId}
+          agent={agent}
+          backTo={backTo}
+          onLeave={onLeave}
+        />
+      );
+    case 'artifact':
+      return (
+        <ArtifactPane
+          key={view.id}
+          teamId={teamId}
+          artifactId={view.id}
+          known={artifacts.find((each) => each.id === view.id)}
+          backTo={backTo}
+          onLeave={onLeave}
+        />
+      );
+    case 'thread':
+      return (
+        <AgentThreadPane
+          key={view.id}
           slug={slug}
           teamId={teamId}
-          data={data}
-          chatId={chatId}
-          inSettings={inSettings}
-          over={over}
+          agent={agent}
+          id={view.id}
+          main={main}
+          threads={threads}
+          artifacts={artifacts}
+          backTo={backTo}
+          onLeave={onLeave}
         />
-      </>
-    );
+      );
   }
-
-  if (view.kind === 'artifact') {
-    return (
-      <ArtifactPane
-        key={view.id}
-        teamId={teamId}
-        artifactId={view.id}
-        known={data.artifacts.find((each) => each.id === view.id)}
-        backTo={backTo}
-        onLeave={onLeave}
-      />
-    );
-  }
-
-  const start = data.entries.find((entry) => entry.id === view.id);
-
-  return (
-    start && (
-      <AgentThreadPane
-        slug={slug}
-        teamId={teamId}
-        data={data}
-        start={start}
-        backTo={backTo}
-        onSend={(...sent) => onReply(start.id, ...sent)}
-        onLeave={onLeave}
-      />
-    )
-  );
 }

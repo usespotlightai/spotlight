@@ -2,24 +2,37 @@ import { useId } from 'react';
 
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentLookSetting } from '@/components/features/agents/AgentLookSetting';
+import { AgentModelSetting } from '@/components/features/agents/AgentModelSetting';
 import { SettingInput } from '@/components/features/agents/SettingInput';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
-import { AgentPicker } from '@/components/features/stations/AgentPicker';
 import {
   LONGEST_AGENT_NAME,
   LONGEST_AGENT_ROLE,
+  nameReserved,
   nameTaken,
   sanitizeAgentName,
 } from '@/lib/agent-draft';
-import type { AgentChange, AgentSettingsData } from '@/lib/agent-settings';
+import { avatarOf, lookOf } from '@/lib/agent-response';
+import { type AgentChange, type AgentSettingsData } from '@/lib/agent-settings';
 import { t } from '@/lib/i18n';
-import type { TeamAgent } from '@/lib/team-agent';
 
 const VALUE = 'break-words text-foreground text-sm';
 
+const problemWithName = (
+  name: string,
+  takenNames: readonly string[],
+): string | null => {
+  if (nameReserved(name)) {
+    return t('agents.agentDraftFields.reserved', { name });
+  }
+
+  return nameTaken(name, takenNames)
+    ? t('agents.agentDraftFields.taken', { name })
+    : null;
+};
+
 type AgentProfileProps = {
-  agent: TeamAgent;
   settings: AgentSettingsData;
   takenNames: readonly string[];
   // Without it, it only shows.
@@ -27,24 +40,24 @@ type AgentProfileProps = {
 };
 
 export function AgentProfile({
-  agent,
   settings,
   takenNames,
   onChange,
 }: AgentProfileProps) {
   const id = useId();
+  const look = lookOf(settings.avatar);
 
   return (
     <SettingsSection>
       <SettingsRow label={t('agents.agentDraftFields.look')}>
         {onChange ? (
           <AgentLookSetting
-            name={agent.name}
-            look={agent.look}
-            onChange={(look) => onChange({ look })}
+            name={settings.name}
+            look={look}
+            onChange={(next) => onChange({ avatar: avatarOf(next) })}
           />
         ) : (
-          <AgentAvatar look={agent.look} still className="size-8" />
+          <AgentAvatar look={look} still className="size-8" />
         )}
       </SettingsRow>
 
@@ -56,20 +69,16 @@ export function AgentProfile({
         {onChange ? (
           <SettingInput
             id={`${id}-name`}
-            value={agent.name}
+            value={settings.name}
             required
             sanitize={sanitizeAgentName}
-            problemWith={(name) =>
-              nameTaken(name, takenNames)
-                ? t('agents.agentDraftFields.taken', { name })
-                : null
-            }
+            problemWith={(name) => problemWithName(name, takenNames)}
             maxLength={LONGEST_AGENT_NAME}
             className="w-64 @max-md/pane:w-full"
             onSave={(name) => onChange({ name })}
           />
         ) : (
-          <span className={VALUE}>{agent.name}</span>
+          <span className={VALUE}>{settings.name}</span>
         )}
       </SettingsRow>
 
@@ -81,32 +90,19 @@ export function AgentProfile({
         {onChange ? (
           <SettingInput
             id={`${id}-role`}
-            value={agent.role}
+            value={settings.role}
             maxLength={LONGEST_AGENT_ROLE}
             placeholder={t('agents.newAgentDialog.rolePlaceholder')}
             className="w-64 @max-md/pane:w-full"
             onSave={(role) => onChange({ role })}
           />
         ) : (
-          <span className={VALUE}>{agent.role}</span>
+          <span className={VALUE}>{settings.role}</span>
         )}
       </SettingsRow>
 
       <SettingsRow label={t('agents.agentSettings.model')} stack>
-        <div className={onChange ? '-mx-2' : '-mx-2 @max-md/pane:mr-0'}>
-          <AgentPicker
-            harness={settings.harness}
-            model={settings.model}
-            effort={settings.effort}
-            onHarness={
-              onChange
-                ? (harness) => onChange({ harness, model: '', effort: '' })
-                : undefined
-            }
-            onModel={onChange ? (model) => onChange({ model }) : undefined}
-            onEffort={onChange ? (effort) => onChange({ effort }) : undefined}
-          />
-        </div>
+        <AgentModelSetting settings={settings} onChange={onChange} />
       </SettingsRow>
     </SettingsSection>
   );

@@ -9,6 +9,7 @@ import {
   AGENT_PANE_SLOT,
   type AgentView,
   DETAILS_VIEW,
+  openedView,
   viewKey,
   viewOf,
 } from '@/lib/agent-view';
@@ -17,7 +18,7 @@ export const DETAILS_COLLAPSED_KEY = 'spotlight.agent-details-collapsed';
 
 const ABOUT = 'about';
 
-const OPENED = ['thread', 'artifact'] as const;
+const OPENED = ['notebook', 'thread', 'artifact'] as const;
 
 const LEAVES_MS = 240;
 
@@ -48,7 +49,7 @@ export function useAgentPane(
 
   const opened = OPENED.flatMap((kind): AgentView[] => {
     const id = search.get(kind);
-    const view = id === null ? null : { kind, id };
+    const view = id === null ? null : openedView(kind, id);
     return view && knows(view) ? [view] : [];
   });
   const shownBeside = opened.length > 0 || stored !== 'true';

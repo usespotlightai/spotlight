@@ -10,7 +10,7 @@ const WRITTEN = '=';
 type AgentPromptSettingProps = {
   agentId: string;
   prompt: string;
-  onSave: (prompt: string) => void;
+  onSave: (prompt: string, onSaved: () => void) => void;
 };
 
 /** Changes how the agent works for its whole team, so it has a button to save. */
@@ -46,10 +46,8 @@ export function AgentPromptSetting({
             {t('common.action.cancel')}
           </Button>
           <Button
-            onClick={() => {
-              store('');
-              onSave(text.trim());
-            }}
+            // The text stays with the person until it is saved.
+            onClick={() => onSave(text.trim(), () => store(''))}
           >
             {t('agents.agentSettings.savePrompt')}
           </Button>

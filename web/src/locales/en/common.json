@@ -329,5 +329,8 @@
   "useEndMemberAccess": {
     "suspendError": "Sorry, the member couldn’t be suspended.",
     "changeRoleError": "Sorry, the role couldn’t be changed."
+  },
+  "useAddAgent": {
+    "error": "Sorry, the agent couldn’t be created. Please try again."
   }
 }

@@ -36,6 +36,7 @@ const note = (
   runId: over.voice === 'person' ? null : `run_long_${turn}`,
   attachments: [],
   author: null,
+  agent: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

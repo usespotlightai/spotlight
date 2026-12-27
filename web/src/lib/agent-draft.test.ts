@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
 import { AGENT_COLORS, AGENT_SHAPES } from '@/lib/agent-avatar';
-import { nameTaken, newAgentDraft, sanitizeAgentName } from '@/lib/agent-draft';
+import {
+  nameReserved,
+  nameTaken,
+  newAgentDraft,
+  sanitizeAgentName,
+} from '@/lib/agent-draft';
 
 describe('sanitizeAgentName', () => {
   it('keeps one word that people can tag', () => {
     expect(sanitizeAgentName('@Ada Love!')).toBe('AdaLove');
     expect(sanitizeAgentName('Zoë-2')).toBe('Zoë-2');
+  });
+
+  it('starts with a letter', () => {
+    expect(sanitizeAgentName('-2Juno')).toBe('Juno');
+  });
+});
+
+describe('nameReserved', () => {
+  it('refuses the words that mean something in a tag', () => {
+    expect(nameReserved('Everyone')).toBe(true);
+    expect(nameReserved('Juno')).toBe(false);
   });
 });
 

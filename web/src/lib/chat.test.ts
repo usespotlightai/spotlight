@@ -39,6 +39,9 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   proposal: null,
   pullRequest: null,
   taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  approval: null,
   ...over,
 });
 
@@ -378,6 +381,7 @@ describe('a run that failed', () => {
         key: 'message:1',
         at: '2026-09-14T09:00:09.000Z',
         reason: "Internal error: You've hit your weekly limit",
+        runId: 'run_1',
       },
     ]);
   });
@@ -521,6 +525,7 @@ describe('a run whose journal has not loaded', () => {
       {
         kind: 'pending',
         key: 'pending:run_1',
+        runId: 'run_1',
         at: '2026-09-14T09:00:00.500Z',
         count: 3,
       },
@@ -537,14 +542,20 @@ describe('a run whose journal has not loaded', () => {
     expect(moments.map((each) => each.kind)).toEqual(['message', 'worked']);
   });
 
-  it('holds no place when the run has no steps', () => {
+  it('holds no place when the run did and said nothing', () => {
     const moments = momentsOf(
       [message({})],
       [],
-      [run({ stepCount: 0, messageCount: 1 })],
+      [run({ stepCount: 0, messageCount: 0 })],
     );
 
     expect(moments.map((each) => each.kind)).toEqual(['message']);
+  });
+
+  it('holds its place when the run only said something', () => {
+    const moments = momentsOf([message({})], [], [run({ stepCount: 0 })]);
+
+    expect(moments.map((each) => each.kind)).toEqual(['message', 'pending']);
   });
 });
 

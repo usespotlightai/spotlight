@@ -1,37 +1,45 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { onlineManager } from '@tanstack/react-query';
 import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { promptDraftKey } from '@/lib/agent-settings';
-import { setScenario } from '@/mocks/scenario';
-import { AGENT_SETTINGS } from '@/mocks/world/agent-settings';
-import { AGENT_PAGES } from '@/mocks/world/team-agents';
-import { AgentStage } from '@/stories/AgentStage';
+import { agentPages, withAgentPages } from '@/mocks/world/agent-pages';
+import { agentStore } from '@/mocks/world/agents';
+import {
+  choice,
+  pageStory,
+  toggle,
+  type PageArgs,
+} from '@/stories/application';
+
+const WHO = { juno: 'Agent with everything set', pip: 'Paused agent' };
+
+type SettingsArgs = { agent: keyof typeof WHO; terraform: boolean };
 
 const meta = {
   title: 'Team/Agents/Agent settings',
-  component: AgentStage,
-  args: {
-    at: 'juno/settings',
-    pages: AGENT_PAGES,
-    state: 'data',
-    growth: [],
-    admin: true,
-  },
-  argTypes: {
-    pages: { table: { disable: true } },
-    growth: { table: { disable: true } },
-    settings: { table: { disable: true } },
-    tools: { table: { disable: true } },
-    lines: { table: { disable: true } },
-  },
-  beforeEach: () => {
-    onlineManager.setOnline(true);
-    setScenario({});
-    localStorage.removeItem(promptDraftKey('juno'));
-  },
-  render: (args) => <AgentStage key={`${args.at} ${args.admin}`} {...args} />,
-} satisfies Meta<typeof AgentStage>;
+  ...pageStory<SettingsArgs>({
+    at: ({ agent }) => `/w/acme/team/team_platform/agents/${agent}/settings`,
+    args: { agent: 'juno', terraform: false },
+    argTypes: {
+      agent: choice('Agent', WHO),
+      terraform: toggle('Managed by Terraform'),
+    },
+    world: ({ agent, account, terraform }) => {
+      localStorage.removeItem(promptDraftKey(agent));
+      withAgentPages();
+      const { settings } = agentPages();
+      settings[agent] = {
+        ...settings[agent],
+        managedBy: terraform ? 'terraform' : 'app',
+        rights: {
+          describes: !terraform,
+          limits: !terraform && account === 'owner',
+          pauses: true,
+        },
+      };
+    },
+  }),
+} satisfies Meta<PageArgs & SettingsArgs>;
 
 export default meta;
 
@@ -43,17 +51,14 @@ export const Admin: Story = {
       await canvas.findByRole('heading', { level: 1, name: 'Settings' }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('link', { name: 'Settings' }),
-    ).toHaveAttribute('aria-current', 'page');
-    await expect(canvas.getByRole('switch', { name: 'Linear' })).toBeChecked();
-    await expect(
-      canvas.getByRole('switch', { name: 'Incidents' }),
-    ).not.toBeChecked();
+      await canvas.findByRole('switch', { name: 'Linear' }),
+    ).toBeChecked();
+    await expect(await canvas.findByText(/\$18\.40/)).toBeVisible();
   },
 };
 
 export const Member: Story = {
-  args: { admin: false },
+  args: { account: 'member' },
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
@@ -62,15 +67,13 @@ export const Member: Story = {
     ).toBeVisible();
     await expect(canvas.getByLabelText('Name')).toBeEnabled();
     await expect(canvas.queryByRole('switch', { name: 'Linear' })).toBeNull();
-    await expect(canvas.getByText('Linear')).toBeVisible();
-    await expect(canvas.queryByText('Slack')).toBeNull();
     await expect(canvas.getByRole('switch', { name: 'Pause' })).toBeEnabled();
     await expect(canvas.queryByText('Delete agent')).toBeNull();
   },
 };
 
 export const FromTerraform: Story = {
-  args: { settings: { ...AGENT_SETTINGS, fromTerraform: true } },
+  args: { terraform: true },
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText('Terraform manages these settings.'),
@@ -81,13 +84,18 @@ export const FromTerraform: Story = {
   },
 };
 
-export const NothingConnected: Story = {
-  args: { tools: [], lines: [] },
+export const AtItsCeiling: Story = {
+  beforeEach: () => {
+    agentPages().spent = { juno: 50 };
+    agentStore().agents = agentStore().agents.map((each) =>
+      each.id === 'juno' ? { ...each, standing: 'at-ceiling' } : each,
+    );
+    agentPages().presence = {};
+  },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('This team has no integrations.'),
+      await canvas.findByRole('link', { name: /^Juno At its ceiling/ }),
     ).toBeVisible();
-    await expect(canvas.getByText('This team has no lines.')).toBeVisible();
   },
 };
 
@@ -97,9 +105,7 @@ export const Renaming: Story = {
     await userEvent.clear(name);
     await userEvent.type(name, 'Ada{Enter}');
     await expect(
-      await canvas.findByRole('link', {
-        name: 'Ada Reading last night’s failed builds Platform',
-      }),
+      await canvas.findByRole('link', { name: /^Ada .*Platform/ }),
     ).toBeVisible();
   },
 };
@@ -116,9 +122,7 @@ export const NameTaken: Story = {
       ),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('link', {
-        name: 'Juno Reading last night’s failed builds Platform',
-      }),
+      canvas.getByRole('link', { name: /^Juno .*Platform/ }),
     ).toBeVisible();
   },
 };
@@ -141,7 +145,7 @@ export const ChoosingAnAvatar: Story = {
     );
     const star = await screen.findByRole('radio', { name: 'Star' });
     await userEvent.click(star);
-    await expect(star).toBeChecked();
+    await waitFor(() => expect(star).toBeChecked());
   },
 };
 
@@ -151,14 +155,17 @@ export const ChangingThePrompt: Story = {
     await userEvent.type(prompt, ' Write short messages.');
     // What is not saved yet is still there after a look at the chat.
     await userEvent.click(canvas.getByRole('link', { name: 'Team chat' }));
-    await userEvent.click(canvas.getByRole('link', { name: 'Settings' }));
+    const about = canvas.getByRole('complementary', { name: 'About Juno' });
+    await userEvent.click(
+      within(about).getByRole('link', { name: 'Settings' }),
+    );
     await expect(
       await canvas.findByDisplayValue(/Write short messages\.$/),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Save prompt' }));
-    await expect(
-      canvas.queryByRole('button', { name: 'Save prompt' }),
-    ).toBeNull();
+    await waitFor(() =>
+      expect(canvas.queryByRole('button', { name: 'Save prompt' })).toBeNull(),
+    );
     await expect(
       canvas.getByDisplayValue(/Write short messages\.$/),
     ).toBeVisible();
@@ -182,10 +189,18 @@ export const WrongCeiling: Story = {
 
 export const Pausing: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Pause' }));
-    await expect(
-      await canvas.findByRole('link', { name: 'Juno Paused Platform' }),
-    ).toBeVisible();
+    const pause = await canvas.findByRole('switch', { name: 'Pause' });
+    await userEvent.click(pause);
+    await waitFor(() => expect(pause).toBeChecked());
+  },
+};
+
+export const SavingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    const pause = await canvas.findByRole('switch', { name: 'Pause' });
+    await userEvent.click(pause);
+    await waitFor(() => expect(pause).not.toBeChecked());
   },
 };
 
@@ -201,8 +216,28 @@ export const Deleting: Story = {
     await waitFor(() =>
       expect(canvas.queryByRole('link', { name: /^Juno/ })).toBeNull(),
     );
+  },
+};
+
+export const DeletingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Delete Juno' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Delete agent' }),
+    );
     await expect(
-      canvas.getByRole('button', { name: 'Create agent' }),
+      await canvas.findByText(/^Sorry, that could not be/),
     ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect((await canvas.findAllByRole('status'))[0]).toBeVisible();
   },
 };

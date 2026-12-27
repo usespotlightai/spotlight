@@ -6,7 +6,7 @@ import { SidebarHeading } from '@/components/shell/layout/SidebarHeading';
 import { SidebarLink } from '@/components/shell/layout/SidebarLink';
 import { t } from '@/lib/i18n';
 import type { Team } from '@/lib/team';
-import { agentsIn, agentsPath, needsSomeone } from '@/lib/team-agent';
+import { agentsIn, agentsPath, needsViewer } from '@/lib/team-agent';
 
 const SHOWN = 5;
 
@@ -25,9 +25,7 @@ export function AgentNav({ slug, teams }: AgentNavProps) {
   // One that waits for someone, or is open, always shows.
   const shown = agentsIn(teams).filter(
     ({ agent }, index) =>
-      index < SHOWN ||
-      needsSomeone(agent.mood) ||
-      agent.id === open?.params.agentId,
+      index < SHOWN || needsViewer(agent) || agent.id === open?.params.agentId,
   );
 
   return (

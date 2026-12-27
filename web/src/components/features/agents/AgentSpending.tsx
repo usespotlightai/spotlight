@@ -3,22 +3,35 @@ import { useId } from 'react';
 import { SettingInput } from '@/components/features/agents/SettingInput';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
-import {
-  type AgentSettingsData,
-  LONGEST_CEILING,
-  parseCeiling,
-} from '@/lib/agent-settings';
+import { useAgentSpending } from '@/hooks/api/useAgentSettings';
+import { LONGEST_CEILING, parseCeiling } from '@/lib/agent-settings';
+import type { AgentSpendingResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { spentOn } from '@/lib/inbox';
 
 type AgentSpendingProps = {
-  settings: AgentSettingsData;
+  agentId: string;
+  // In whole dollars, for a month.
+  ceiling: number;
   // Without it, the ceiling only shows.
   onCeiling?: (monthlyCeiling: number) => void;
 };
 
-export function AgentSpending({ settings, onCeiling }: AgentSpendingProps) {
+const spentText = ({ spent, estimated }: AgentSpendingResponseDto): string =>
+  t(
+    estimated
+      ? 'agents.agentSettings.spentAbout'
+      : 'agents.agentSettings.spent',
+    { amount: spentOn(spent) },
+  );
+
+export function AgentSpending({
+  agentId,
+  ceiling,
+  onCeiling,
+}: AgentSpendingProps) {
   const id = useId();
+  const { data: spending, isError } = useAgentSpending(agentId);
 
   return (
     <SettingsSection
@@ -27,15 +40,19 @@ export function AgentSpending({ settings, onCeiling }: AgentSpendingProps) {
     >
       <SettingsRow
         label={t('agents.agentSettings.ceiling')}
-        description={t('agents.agentSettings.spent', {
-          amount: spentOn(settings.spentThisMonth),
-        })}
+        description={
+          spending
+            ? spentText(spending)
+            : isError
+              ? t('agents.agentSettings.spentUnknown')
+              : '\u00A0'
+        }
         htmlFor={onCeiling ? `${id}-ceiling` : undefined}
       >
         {onCeiling ? (
           <SettingInput
             id={`${id}-ceiling`}
-            value={String(settings.monthlyCeiling)}
+            value={String(ceiling)}
             required
             prefix="$"
             inputMode="numeric"
@@ -55,7 +72,7 @@ export function AgentSpending({ settings, onCeiling }: AgentSpendingProps) {
             }}
           />
         ) : (
-          <span className="text-foreground text-sm">{`$${settings.monthlyCeiling}`}</span>
+          <span className="text-foreground text-sm">{`$${ceiling}`}</span>
         )}
       </SettingsRow>
     </SettingsSection>

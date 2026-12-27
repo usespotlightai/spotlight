@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseCeiling, rightsOver } from '@/lib/agent-settings';
-import { AGENT_SETTINGS } from '@/mocks/world/agent-settings';
+import {
+  type AgentSettingsData,
+  parseCeiling,
+  toolChoices,
+  toolsWith,
+  withChange,
+} from '@/lib/agent-settings';
+import { partial } from '@/test/partial';
 
-const inApp = { ...AGENT_SETTINGS, fromTerraform: false };
+const SETTINGS = partial<AgentSettingsData>({
+  name: 'Juno',
+  role: 'Keeps CI green',
+  avatar: { shape: 'flower', color: 'amber' },
+  tasks: { lines: ['delivery'], file: 'propose', maxOpen: 5 },
+});
 
 describe('parseCeiling', () => {
   it('takes whole dollars', () => {
@@ -15,16 +26,44 @@ describe('parseCeiling', () => {
   });
 });
 
-describe('rightsOver', () => {
-  it('lets only an admin change what the agent can reach and spend', () => {
-    expect(rightsOver(inApp, true)).toEqual({ describe: true, limit: true });
-    expect(rightsOver(inApp, false)).toEqual({ describe: true, limit: false });
+describe('withChange', () => {
+  it('changes only what was sent', () => {
+    expect(withChange(SETTINGS, { name: 'Ada' })).toEqual({
+      ...SETTINGS,
+      name: 'Ada',
+    });
   });
 
-  it('leaves an agent from Terraform to Terraform', () => {
-    expect(rightsOver({ ...inApp, fromTerraform: true }, true)).toEqual({
-      describe: false,
-      limit: false,
+  it('keeps the rest of the task settings', () => {
+    const next = withChange(SETTINGS, {
+      avatar: { shape: 'star', color: 'red' },
+      lines: [],
     });
+
+    expect(next.avatar).toEqual({ shape: 'star', color: 'red' });
+    expect(next.tasks).toEqual({ lines: [], file: 'propose', maxOpen: 5 });
+  });
+});
+
+describe('toolsWith', () => {
+  it('keeps the tools an integration was narrowed to', () => {
+    expect(toolsWith(['sentry.list-issues'], ['sentry', 'linear'])).toEqual([
+      'sentry.list-issues',
+      'linear',
+    ]);
+  });
+
+  it('drops every tool of an integration that is off', () => {
+    expect(toolsWith(['sentry.a', 'sentry.b', 'linear'], ['linear'])).toEqual([
+      'linear',
+    ]);
+  });
+});
+
+describe('toolChoices', () => {
+  it('still offers a tool that the team no longer has', () => {
+    expect(toolChoices([], ['grafana.query'])).toEqual([
+      { id: 'grafana', name: 'grafana', logo: null },
+    ]);
   });
 });

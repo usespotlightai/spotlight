@@ -157,6 +157,9 @@ export const messageBy = (
   proposal: null,
   pullRequest: null,
   taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  approval: null,
 });
 
 export const proposalAt = (
@@ -210,6 +213,9 @@ const proposed = (
   proposal,
   pullRequest: null,
   taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  approval: null,
 });
 
 const chatOf = (
@@ -225,7 +231,12 @@ const chatOf = (
   progress: null,
   waiting: null,
   waitingForYou: false,
+  scope: 'private',
+  agentId: null,
+  startedFrom: null,
+  unread: false,
   runId: null,
+  runPurpose: 'answering',
   ...over,
 });
 
@@ -617,6 +628,9 @@ const pullRequestChat = (): ChatRecord => {
             stationCount: line?.stations.length ?? null,
           },
           taskEnding: null,
+          wakeUp: null,
+          renewal: null,
+          approval: null,
         },
         {
           position: 2,
@@ -631,6 +645,9 @@ const pullRequestChat = (): ChatRecord => {
           proposal: null,
           pullRequest: null,
           taskEnding: null,
+          wakeUp: null,
+          renewal: null,
+          approval: null,
         },
       ],
     }),
@@ -836,6 +853,9 @@ const failedRunChat = (): ChatRecord => {
           proposal: null,
           pullRequest: null,
           taskEnding: null,
+          wakeUp: null,
+          renewal: null,
+          approval: null,
         },
       ],
     }),

@@ -1,0 +1,177 @@
+import type { ArtifactResponseDto } from '@/lib/api';
+import { publishedBy, type PublishedVersion } from '@/lib/artifact';
+import {
+  type Chat,
+  type ChatMessage,
+  type ChatMoment,
+  hiddenRunsOf,
+  momentsOf,
+} from '@/lib/chat';
+import type { JournalledRun, RunJournal } from '@/lib/inbox';
+
+type LineKind = 'task-ended' | 'woke' | 'checked' | 'renewed';
+
+export type AgentMoment = Exclude<
+  ChatMoment,
+  { readonly kind: 'message' | LineKind }
+>;
+
+type LineMoment = Extract<ChatMoment, { readonly kind: LineKind }>;
+
+type Entry = {
+  readonly id: string;
+  readonly at: string;
+  // The message that a thread about this entry starts from. Null where none can start.
+  readonly origin: number | null;
+};
+
+/** One thing in a conversation with a named agent. */
+export type AgentEntry =
+  | (Entry & { readonly kind: 'person'; readonly message: ChatMessage })
+  // Something outside, which nobody in the workspace wrote.
+  | (Entry & { readonly kind: 'happened'; readonly message: ChatMessage })
+  | (Entry & {
+      readonly kind: 'agent';
+      readonly runId: string | null;
+      readonly moments: readonly AgentMoment[];
+      readonly published: readonly PublishedVersion[];
+    })
+  | (Entry & { readonly kind: 'line'; readonly moment: LineMoment });
+
+const runOf = (moment: AgentMoment): string | null =>
+  'message' in moment ? moment.message.runId : moment.runId;
+
+const isLine = (moment: ChatMoment): moment is LineMoment =>
+  moment.kind === 'task-ended' ||
+  moment.kind === 'woke' ||
+  moment.kind === 'checked' ||
+  moment.kind === 'renewed';
+
+// What an agent says has no place of its own, so a thread about it starts from what it answered.
+const answeredBy = (
+  messages: readonly ChatMessage[],
+  runId: string | null,
+  at: string,
+): number | null => {
+  const taken = messages.filter(
+    (message) => runId !== null && message.takenUpBy === runId,
+  );
+  const before = taken.filter(
+    (message) => Date.parse(message.at) <= Date.parse(at),
+  );
+
+  return before.at(-1)?.position ?? taken.at(0)?.position ?? null;
+};
+
+const entryOf = (
+  moment: ChatMoment,
+  messages: readonly ChatMessage[],
+): AgentEntry => {
+  const { key: id, at } = moment;
+
+  if (moment.kind === 'message') {
+    const { message } = moment;
+
+    return {
+      kind: message.kind === 'happened' ? 'happened' : 'person',
+      id,
+      at,
+      origin: message.position,
+      message,
+    };
+  }
+
+  if (isLine(moment)) {
+    return { kind: 'line', id, at, origin: null, moment };
+  }
+
+  const runId = runOf(moment);
+
+  return {
+    kind: 'agent',
+    id,
+    at,
+    origin: answeredBy(messages, runId, at),
+    runId,
+    moments: [moment],
+    published: [],
+  };
+};
+
+// What an agent says in one run belongs together until somebody else says something.
+const joined = (entries: readonly AgentEntry[]): AgentEntry[] => {
+  const all: AgentEntry[] = [];
+
+  for (const entry of entries) {
+    const last = all.at(-1);
+
+    if (
+      last?.kind === 'agent' &&
+      entry.kind === 'agent' &&
+      (entry.runId === null || entry.runId === last.runId)
+    ) {
+      all.splice(-1, 1, {
+        ...last,
+        moments: last.moments.concat(entry.moments),
+      });
+    } else {
+      all.push(entry);
+    }
+  }
+
+  return all;
+};
+
+type EntriesOf = {
+  readonly chat: Chat;
+  readonly journals: readonly RunJournal[];
+  readonly runs: readonly JournalledRun[];
+  readonly artifacts: readonly ArtifactResponseDto[];
+  // Whether what the agent did shows as well as what it said.
+  readonly work: boolean;
+};
+
+/** What happened in a conversation with a named agent, in order. */
+export const agentEntriesOf = ({
+  chat,
+  journals,
+  runs,
+  artifacts,
+  work,
+}: EntriesOf): AgentEntry[] => {
+  const hidden = hiddenRunsOf(chat);
+  const shown = <Run extends { readonly runId: string }>(run: Run) =>
+    !hidden.has(run.runId);
+  const moments = momentsOf(
+    chat.messages,
+    journals.filter(shown),
+    runs
+      .filter(shown)
+      .filter(
+        (run) => chat.progress !== 'in-progress' || run.runId !== chat.runId,
+      ),
+  ).filter((moment) => work || moment.kind !== 'worked');
+  const entries = joined(
+    moments.map((moment) => entryOf(moment, chat.messages)),
+  );
+
+  return entries.map((entry, at) =>
+    entry.kind === 'agent' &&
+    entry.runId !== null &&
+    !entries
+      .slice(at + 1)
+      .some((later) => later.kind === 'agent' && later.runId === entry.runId)
+      ? { ...entry, published: publishedBy(artifacts, entry.runId) }
+      : entry,
+  );
+};
+
+/** The last entry of each place that a thread can start from. */
+export const threadPlacesOf = (
+  entries: readonly AgentEntry[],
+): ReadonlyMap<number, string> =>
+  new Map(
+    entries.flatMap(({ origin, id }) =>
+      origin === null ? [] : [[origin, id]],
+    ),
+  );
