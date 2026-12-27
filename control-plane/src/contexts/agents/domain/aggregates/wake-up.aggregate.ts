@@ -256,6 +256,7 @@ export class WakeUp extends EventRecorder {
     return this.props.version === 0;
   }
 
+  /** It is over for good. No run may begin for it any more. */
   get isClosed(): boolean {
     return WAKE_UP_LIFECYCLE.isTerminal(this.state);
   }

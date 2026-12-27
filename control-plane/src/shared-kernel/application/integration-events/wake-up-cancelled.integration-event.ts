@@ -5,7 +5,7 @@ import type {
 
 export const WAKE_UP_CANCELLED = 'agents.wake-up-cancelled.v1';
 
-/** Somebody cancelled a wake-up before its run ended. */
+/** The conversation that a wake-up belongs to is gone, so it does not run. */
 export type WakeUpCancelledIntegrationEvent = {
   readonly kind: typeof WAKE_UP_CANCELLED;
   readonly wakeUpId: string;

@@ -82,6 +82,22 @@ describe('WakeUp', () => {
     ]);
   });
 
+  it('is over once it was refused, ended, lapsed or cancelled', () => {
+    const started = admitted().start(FIRST, NOON);
+
+    expect(
+      [waiting(), admitted(), started].map((each) => each.isClosed),
+    ).toEqual([false, false, false]);
+    expect(
+      [
+        waiting().refuse('paused', NOON),
+        started.end('spoke', NOON),
+        admitted().lapse(NOON),
+        started.cancel(NOON),
+      ].map((each) => each.isClosed),
+    ).toEqual([true, true, true, true]);
+  });
+
   it('lapses only while it is in flight', () => {
     expect(waiting().lapse(NOON).state).toBe('waiting');
     expect(admitted().lapse(NOON).state).toBe('lapsed');

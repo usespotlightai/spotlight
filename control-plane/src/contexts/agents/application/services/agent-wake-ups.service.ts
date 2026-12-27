@@ -8,7 +8,6 @@ import type {
 } from '@agents/application/ports/wake-ups.port';
 import type { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
-import { WakeUpNotAdmittedError } from '@agents/domain/exceptions/wake-up-not-admitted.error';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
@@ -34,14 +33,16 @@ export class AgentWakeUps implements WakeUpsPort {
     );
   }
 
-  async start(wakeUpId: string, runId: RunId): Promise<void> {
+  async start(wakeUpId: string, runId: RunId): Promise<'started' | 'over'> {
     const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
 
-    if (!wakeUp) {
-      throw new WakeUpNotAdmittedError('gone');
+    if (!wakeUp || wakeUp.isClosed) {
+      return 'over';
     }
 
     await this.saved(wakeUp, wakeUp.start(runId, this.clock.now()));
+
+    return 'started';
   }
 
   async ended(runId: RunId, outcome: WakeUpOutcome): Promise<void> {
