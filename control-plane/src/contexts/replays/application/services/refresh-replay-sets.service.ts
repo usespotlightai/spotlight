@@ -1,6 +1,9 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
-import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import type {
+  AcceptedChanges,
+  ReferenceReading,
+} from '@replays/application/services/accepted-changes.service';
 import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
@@ -154,8 +157,9 @@ export class RefreshReplaySets implements PendingJobsPort {
   refreshBefore(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[] = [],
+    reading: ReferenceReading = 'fresh',
   ): Promise<boolean> {
-    return this.refresh(setId, null, patternTasks);
+    return this.refresh(setId, null, patternTasks, reading);
   }
 
   // The set as `refreshBefore` would leave it once this search gave way and its replays stopped, for whoever stops it to save; null while something else uses the set.
@@ -163,6 +167,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
     givingWay: SearchId,
+    reading: ReferenceReading = 'fresh',
   ): Promise<ReplaySet | null> {
     const set = await this.sets.find(setId);
 
@@ -176,7 +181,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       ? null
       : this.refreshedAs(
           set,
-          await this.readFor(set, patternTasks),
+          await this.readFor(set, patternTasks, reading),
           patternTasks,
           users,
         );
@@ -271,9 +276,15 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[] = [],
+    reading: ReferenceReading = 'fresh',
   ): Promise<boolean> {
-    for (let reading = 1; reading <= MOST_READINGS; reading += 1) {
-      const attempt = await this.attemptRefresh(setId, due, patternTasks);
+    for (let turn = 1; turn <= MOST_READINGS; turn += 1) {
+      const attempt = await this.attemptRefresh(
+        setId,
+        due,
+        patternTasks,
+        reading,
+      );
 
       if (attempt !== 'changed-meanwhile') {
         return attempt === 'refreshed';
@@ -284,7 +295,11 @@ export class RefreshReplaySets implements PendingJobsPort {
   }
 
   // What a refresh of the set, for these tasks of a pattern, goes by.
-  private async readFor(seen: ReplaySet, patternTasks: readonly TaskId[]) {
+  private async readFor(
+    seen: ReplaySet,
+    patternTasks: readonly TaskId[],
+    reading: ReferenceReading = 'fresh',
+  ) {
     const seenRecent = await this.trialableRuns.recentAt(
       seen.workspaceId,
       seen.station.stationId,
@@ -304,7 +319,7 @@ export class RefreshReplaySets implements PendingJobsPort {
         )
         .map((each) => each.runId),
     ];
-    const references = await this.accepted.referencesOf(runs);
+    const references = await this.accepted.referencesOf(runs, reading);
     const pinned = await this.pinnedOf(seen, references);
     const firstRuns = await this.firstRunsAmong(runs);
     const originals = {
@@ -386,6 +401,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[],
+    reading: ReferenceReading,
   ): Promise<RefreshAttempt> {
     const seen = await this.sets.find(setId);
 
@@ -393,7 +409,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       return 'not-refreshed';
     }
 
-    const read = await this.readFor(seen, patternTasks);
+    const read = await this.readFor(seen, patternTasks, reading);
 
     try {
       return await this.transaction.inTransaction(async () => {

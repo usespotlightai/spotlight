@@ -7,6 +7,8 @@ import { CancelReplayRuns } from '@replays/application/services/cancel-replay-ru
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import {
+  FakeJudgedRuns,
+  FakePulledChanges,
   FakeSuppliers,
   IDS,
   InMemoryConfigPullRequests,
@@ -161,7 +163,7 @@ const joinOf = (request: string) => ({
 let readinessOf = (readiness: CheckSearchReadiness): CheckSearchReadiness =>
   readiness;
 
-const tests = () => {
+const tests = (judged = new FakeJudgedRuns()) => {
   const healths = new SetHealths(
     suppliers.configs,
     memory.replayRepository,
@@ -184,7 +186,13 @@ const tests = () => {
     memory.searchRepository,
     memory.candidateRepository,
     pullRequests,
-    refreshingFor(memory, suppliers),
+    refreshingFor(
+      memory,
+      suppliers,
+      suppliers.insights,
+      new FakePulledChanges(),
+      judged,
+    ),
     readinessOf(
       new CheckSearchReadiness(
         memory.setRepository,
@@ -236,8 +244,9 @@ const tests = () => {
 
 const asked = (
   over: Partial<StationChangeTestRequest> = {},
+  service = tests(),
 ): Promise<StationChangeTestOutcome> =>
-  tests().request({
+  service.request({
     workspaceId: STATION.workspaceId,
     teamId: STATION.teamId,
     lineId: STATION.lineId,
@@ -1379,6 +1388,32 @@ describe('StationChangeTests', () => {
     await memory.searchRepository.add(finished('search_earlier', 0));
 
     expect(await asked()).toMatchObject({ code: 'result-pending' });
+  });
+
+  it('reads the runs people accepted once for several asks at a station in a row, also when it refuses each', async () => {
+    const judged = new FakeJudgedRuns();
+    const read: string[] = [];
+    const evidenceOf = judged.of.bind(judged);
+    judged.of = (run) => {
+      read.push(run.value);
+      return evidenceOf(run);
+    };
+    const service = tests(judged);
+
+    policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+    await memory.searchRepository.add(
+      finished('search_spent', 5).picked({
+        outcome: 'declined',
+        reason: 'no-candidate',
+      }),
+    );
+
+    expect(await asked({}, service)).toMatchObject({ code: 'monthly-ceiling' });
+    expect(read.length).toBeGreaterThan(0);
+
+    read.length = 0;
+    expect(await asked({}, service)).toMatchObject({ code: 'monthly-ceiling' });
+    expect(read).toEqual([]);
   });
 
   it('refuses once one more search could pass the monthly ceiling, and after 3 requests a day', async () => {

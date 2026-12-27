@@ -1,5 +1,6 @@
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import {
+  CLOCK,
   FakeInsights,
   FakeJudgedRuns,
   FakePulledChanges,
@@ -38,7 +39,7 @@ const changesOf = () => {
   judged.handovers.set('accepted_reviewed', REVIEWED);
   judged.uncommitted.add('accepted_reviewed');
 
-  return new AcceptedChanges(judged, pulled, insights);
+  return new AcceptedChanges(judged, pulled, insights, CLOCK);
 };
 
 describe('AcceptedChanges', () => {
@@ -49,6 +50,165 @@ describe('AcceptedChanges', () => {
 
     expect([...references.keys()]).toEqual(['pushed', 'edited', 'triaged']);
     expect(references.get('pushed')?.stacks).toEqual(['cs_push']);
+  });
+
+  it('resolves the run that several runs were accepted with once, for all of them', async () => {
+    const insights = new FakeInsights();
+    const judged = new FakeJudgedRuns();
+    const read: string[] = [];
+    const evidenceOf = judged.of.bind(judged);
+
+    judged.of = (run) => {
+      read.push(run.value);
+      return evidenceOf(run);
+    };
+    insights.acceptedLater.set('sent_back', 'accepted');
+    insights.acceptedLater.set('sent_back_again', 'accepted');
+    insights.acceptedLater.set('other', 'accepted_other');
+
+    const references = await new AcceptedChanges(
+      judged,
+      new FakePulledChanges(),
+      insights,
+      CLOCK,
+    ).referencesOf(
+      ['sent_back', 'other', 'sent_back_again'].map((run) => RunId.of(run)),
+    );
+
+    expect(
+      [...references].map(([run, reference]) => [run, reference.run.value]),
+    ).toEqual([
+      ['sent_back', 'accepted'],
+      ['other', 'accepted_other'],
+      ['sent_back_again', 'accepted'],
+    ]);
+    expect(read).toEqual(['accepted', 'accepted_other']);
+  });
+
+  it('resolves two accepted runs at a time, and gives them in the order of the runs asked for', async () => {
+    const insights = new FakeInsights();
+    const judged = new FakeJudgedRuns();
+    const runs = ['1', '2', '3', '4', '5', '6'].map((each) => `run_${each}`);
+    const evidenceOf = judged.of.bind(judged);
+    let reading = 0;
+    let most = 0;
+
+    judged.of = async (run) => {
+      reading += 1;
+      most = Math.max(most, reading);
+      // The first takes longest.
+      await new Promise((resolve) =>
+        setTimeout(resolve, run.value === 'accepted_run_1' ? 20 : 1),
+      );
+      reading -= 1;
+      return evidenceOf(run);
+    };
+    for (const run of runs) {
+      insights.acceptedLater.set(run, `accepted_${run}`);
+    }
+
+    const references = await new AcceptedChanges(
+      judged,
+      new FakePulledChanges(),
+      insights,
+      CLOCK,
+    ).referencesOf(runs.map((run) => RunId.of(run)));
+
+    expect([...references.keys()]).toEqual(runs);
+    expect(most).toBe(2);
+  });
+
+  it('reads an accepted run once in ten minutes where a recent reading will do, while one that gives nothing yet is read each time', async () => {
+    const insights = new FakeInsights();
+    const pulled = new FakePulledChanges();
+    const judged = new FakeJudgedRuns();
+    const read: string[] = [];
+    const evidenceOf = judged.of.bind(judged);
+    let now = new Date('2026-12-27T08:00:00.000Z');
+
+    judged.of = (run) => {
+      read.push(run.value);
+      return evidenceOf(run);
+    };
+    judged.unchanged.add('accepted_empty');
+    insights.acceptedLater.set('edited', 'accepted_edited');
+    insights.acceptedLater.set('empty', 'accepted_empty');
+
+    const changes = new AcceptedChanges(judged, pulled, insights, {
+      now: () => now,
+      sleep: async () => {},
+    });
+    const asked = async () => {
+      read.length = 0;
+      const references = await changes.referencesOf(
+        ['edited', 'empty'].map((run) => RunId.of(run)),
+        'recent',
+      );
+
+      return {
+        questions: [...references].map(([run, each]) => [run, each.question]),
+        read: [...read],
+      };
+    };
+    const questions = [['edited', 'change']];
+
+    expect(await asked()).toEqual({
+      questions,
+      read: ['accepted_edited', 'accepted_empty'],
+    });
+    now = new Date('2026-12-27T08:09:59.999Z');
+    expect(await asked()).toEqual({ questions, read: ['accepted_empty'] });
+    now = new Date('2026-12-27T08:10:00.000Z');
+    expect(await asked()).toEqual({
+      questions,
+      read: ['accepted_edited', 'accepted_empty'],
+    });
+  });
+
+  it('reads an accepted run afresh unless told that a recent reading will do, so a late change of its journal reaches a calibration', async () => {
+    const insights = new FakeInsights();
+    const judged = new FakeJudgedRuns();
+
+    insights.acceptedLater.set('triaged', 'accepted_triaged');
+    judged.unchanged.add('accepted_triaged');
+    judged.handovers.set('accepted_triaged', TRIAGED);
+
+    const changes = new AcceptedChanges(
+      judged,
+      new FakePulledChanges(),
+      insights,
+      CLOCK,
+    );
+    const question = async (reading?: 'recent') =>
+      (await changes.referencesOf([RunId.of('triaged')], reading)).get(
+        'triaged',
+      )?.question;
+
+    expect(await question('recent')).toBe('handover');
+    judged.unchanged.delete('accepted_triaged');
+    expect(await question('recent')).toBe('handover');
+    expect(await question()).toBe('change');
+    expect(await question('recent')).toBe('change');
+  });
+
+  it('reads an accepted run again once its stacks changed', async () => {
+    const insights = new FakeInsights();
+    const pulled = new FakePulledChanges();
+    const judged = new FakeJudgedRuns();
+
+    insights.acceptedLater.set('reviewed', 'accepted_reviewed');
+    judged.unchanged.add('accepted_reviewed');
+    judged.handovers.set('accepted_reviewed', REVIEWED);
+
+    const changes = new AcceptedChanges(judged, pulled, insights, CLOCK);
+    const questionNow = async () =>
+      (await changes.referencesOf([RunId.of('reviewed')], 'recent')).get(
+        'reviewed',
+      )?.question;
+
+    expect(await questionNow()).toBe('handover');
+    pulled.pushed.set('accepted_reviewed', ['cs_push']);
+    expect(await questionNow()).toBe('change');
   });
 
   it('pins each reference with the question the judge asks of its replays: only where the task goes, where the run people accepted changed no file (R10)', async () => {

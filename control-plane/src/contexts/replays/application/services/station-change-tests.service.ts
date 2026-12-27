@@ -1232,7 +1232,7 @@ export class StationChangeTests {
       : null;
   }
 
-  // A set in use takes no pattern tasks in, which matters only when the tasks ran. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
+  // A sweep asks a station once for each of its patterns, so a recent reading of the accepted runs will do. A set in use takes no pattern tasks in, which matters only when the tasks ran. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
   private async refreshed(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
@@ -1245,12 +1245,17 @@ export class StationChangeTests {
           setId,
           patternTasks,
           givingWay,
+          'recent',
         );
 
         return set && { kind: 'once-stopped', set };
       }
 
-      return (await this.refreshing.refreshBefore(setId, patternTasks))
+      return (await this.refreshing.refreshBefore(
+        setId,
+        patternTasks,
+        'recent',
+      ))
         ? { kind: 'refreshed' }
         : null;
     };

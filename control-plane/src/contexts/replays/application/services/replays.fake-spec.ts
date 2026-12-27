@@ -1737,7 +1737,7 @@ export const acceptedChangesFor = (
   insights: InsightsPort,
   pulled: PulledChangesPort = new FakePulledChanges(),
   judged: JudgedRunsPort = new FakeJudgedRuns(),
-): AcceptedChanges => new AcceptedChanges(judged, pulled, insights);
+): AcceptedChanges => new AcceptedChanges(judged, pulled, insights, CLOCK);
 
 export const refreshingFor = (
   memory: InMemoryReplays,
