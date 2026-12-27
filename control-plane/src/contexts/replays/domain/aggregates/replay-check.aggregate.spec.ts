@@ -640,6 +640,22 @@ describe('ReplayCheck, stopped', () => {
     expect(stopped.wantsBaselineFor(own())).toBe(false);
   });
 
+  it('needs a baseline while it waits, and after that only in place of one from before it', () => {
+    const waiting = started({ createdAt: new Date(NOW.getTime() + 60_000) });
+    const found = waiting.recordBaseline();
+    const fromBefore = [baseline()];
+
+    expect(waiting.stillNeedsBaseline(own(), [])).toBe(true);
+    expect(found.stillNeedsBaseline(own(), fromBefore)).toBe(true);
+    expect(found.stillNeedsBaseline(own(), [])).toBe(false);
+    expect(
+      started().recordBaseline().stillNeedsBaseline(own(), fromBefore),
+    ).toBe(false);
+    expect(
+      waiting.markBaselineUnavailable().stillNeedsBaseline(own(), fromBefore),
+    ).toBe(false);
+  });
+
   it('ends once a later check replaces it before its replay exists, without a person’s stop, and only once', () => {
     const check = started();
     check.pullEvents();

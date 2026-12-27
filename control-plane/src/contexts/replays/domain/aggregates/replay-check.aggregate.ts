@@ -4,6 +4,7 @@ import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.
 import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { InvalidReplayCheckError } from '@replays/domain/exceptions/invalid-replay-check.error';
 import { ReplayCheckUnstoppableError } from '@replays/domain/exceptions/replay-check-unstoppable.error';
+import { baselineFor } from '@replays/domain/services/baseline';
 import {
   SCORING_FIELDS,
   type ScoringField,
@@ -433,6 +434,29 @@ export class ReplayCheck extends EventRecorder {
 
   wantsBaselineFor(checked: Replay): boolean {
     return !this.endedEarly && !checked.wasStopped;
+  }
+
+  // Whether a baseline may still start for it, however late that was asked for. Once it found one, it takes no other, also when that one was stopped or is gone. Only one from before the check may be replaced: it can have ended without a result, and then the check would never be decided.
+  stillNeedsBaseline(checked: Replay, ofSet: readonly Replay[]): boolean {
+    if (!this.wantsBaselineFor(checked)) {
+      return false;
+    }
+    if (this.awaitsBaseline) {
+      return true;
+    }
+
+    const found = baselineFor(
+      this.baselinesAmong(ofSet, checked),
+      this.state.liveHashes.scoring,
+      checked.originals,
+      this.baselineRepeats,
+    );
+
+    return (
+      this.state.baseline === 'found' &&
+      found !== null &&
+      found.startedAt < this.createdAt
+    );
   }
 
   get stoppedAt(): Date | null {

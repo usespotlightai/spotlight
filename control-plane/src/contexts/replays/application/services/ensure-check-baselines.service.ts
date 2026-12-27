@@ -109,11 +109,18 @@ export class EnsureCheckBaselines implements PendingJobsPort {
 
     try {
       started = await this.transaction.inTransaction(async () => {
-        // Stopped, or its replay stopped, since it was read: nobody wants the baseline any more.
+        // Since it was read, it or its replay stopped, or another server found its baseline: it needs none any more.
         const asking = await this.checks.locked(check.id);
         const checked = await this.replays.find(replay.id);
 
-        if (!asking || !checked || !asking.wantsBaselineFor(checked)) {
+        if (
+          !asking ||
+          !checked ||
+          !asking.stillNeedsBaseline(
+            checked,
+            await this.replays.ofSet(check.setId),
+          )
+        ) {
           return false;
         }
 

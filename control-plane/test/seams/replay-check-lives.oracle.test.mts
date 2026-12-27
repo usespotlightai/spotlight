@@ -16,6 +16,8 @@ const STEPS = [
   'the start of the second is heard',
   'the baseline that the first asked for is due',
   'the baseline that the second asked for is due',
+  'the first asks for its baseline again',
+  'the second asks for its baseline again',
   'a newer push starts a second check',
   'the second replaces the first',
   'a person stops the first',
@@ -45,6 +47,8 @@ interface Check {
   readonly replay: Replayed;
   // Whether the start of its replay asked for a baseline that nobody has dealt with yet.
   readonly asks: boolean;
+  // Whether the job that looks for missing baselines noted that it has one, so it takes no other however late it asks.
+  readonly found: boolean;
   readonly stopped: boolean;
   readonly replaced: boolean;
   // Whether a baseline it measured against was stopped by itself, so it waits for no other.
@@ -64,6 +68,7 @@ interface State {
 const WAITING: Check = {
   replay: 'none',
   asks: false,
+  found: false,
   stopped: false,
   replaced: false,
   lost: false,
@@ -137,7 +142,10 @@ const baselineDue = (state: State, at: At): State => {
   const dealt = withCheck(state, at, { asks: false });
 
   // Without a judge none starts, and the job that looks for missing baselines starts one once there is a judge.
-  return !isOver(check) && state.baseline === 'none' && state.judge
+  return !isOver(check) &&
+    !check.found &&
+    state.baseline === 'none' &&
+    state.judge
     ? baselineStarts(dealt)
     : dealt;
 };
@@ -193,6 +201,20 @@ const personStops = (state: State, at: At): State => {
 const loses = (check: Check): Check =>
   check.replay === 'none' ? check : { ...check, lost: true };
 
+// Each check that waits for a baseline notes the one it has, or gets one.
+const looksFor = (state: State, at: At): State => {
+  const check = state.checks[at];
+
+  if (!check || check.replay === 'none' || isOver(check)) {
+    return state;
+  }
+  if (state.baseline !== 'none' || check.lost) {
+    return withCheck(state, at, { found: true });
+  }
+
+  return state.judge && !check.found ? baselineStarts(state) : state;
+};
+
 const after = (state: State, step: Step): State => {
   const [first, second] = state.checks;
 
@@ -205,6 +227,10 @@ const after = (state: State, step: Step): State => {
       return baselineDue(state, 0);
     case 'the baseline that the second asked for is due':
       return baselineDue(state, 1);
+    // It was dealt with, and is heard once more.
+    case 'the first asks for its baseline again':
+    case 'the second asks for its baseline again':
+      return state;
     case 'a newer push starts a second check':
       return second || !state.judge
         ? state
@@ -244,17 +270,7 @@ const after = (state: State, step: Step): State => {
     case 'the judge is set':
       return replayStarts(replayStarts({ ...state, judge: true }, 0), 1);
     case 'Spotlight looks for missing baselines':
-      return state.judge &&
-        state.baseline === 'none' &&
-        state.checks.some(
-          (each) =>
-            each !== null &&
-            each.replay !== 'none' &&
-            !isOver(each) &&
-            !each.lost,
-        )
-        ? baselineStarts(state)
-        : state;
+      return looksFor(looksFor(state, 0), 1);
   }
 };
 
@@ -448,6 +464,16 @@ class Lives extends CheckedStation {
     }
   }
 
+  async asksAgain(at: number): Promise<void> {
+    const replayId = this.check(at)?.replayId?.value;
+
+    for (const event of this.dealtWith) {
+      if (event.replayId.value === replayId) {
+        await this.baselineRequestHeard(event);
+      }
+    }
+  }
+
   async stopsAt(at: number): Promise<boolean | null> {
     const check = this.check(at);
 
@@ -496,11 +522,11 @@ oracleProperty({
   id: 'replay-check-lives',
   law: {
     statement:
-      'The replay of a check starts once: when its start is heard, or once the team has a judge again. It asks for a baseline if none may be measured against, and one baseline serves both checks. For a check that a person stopped, or that the check of a newer push replaced, neither starts any more, also when its own replay had ended before, and its copy of the live config goes. An earlier check that answers a push again replaces none. A request for a baseline that starts none, also for want of a judge, leaves no copy behind. A stop ends the replay of its check, and its baseline too unless the other check runs and measures against it; a check that passed, or has nothing left to stop, refuses it. A baseline that never came is started by the job that looks for it. One that was stopped before the replay of a check started is not the baseline of that check, which waits for its own; one that is stopped later leaves it undecided, and no other is looked for. A check passes once its replay and the baseline ended.',
+      'The replay of a check starts once: when its start is heard, or once the team has a judge again. It asks for a baseline if none may be measured against, and one baseline serves both checks. For a check that a person stopped, or that the check of a newer push replaced, neither starts any more, also when its own replay had ended before, and its copy of the live config goes. An earlier check that answers a push again replaces none. A request for a baseline that starts none, also for want of a judge, leaves no copy behind. A stop ends the replay of its check, and its baseline too unless the other check runs and measures against it; a check that passed, or has nothing left to stop, refuses it. A baseline that never came is started by the job that looks for it. Once that job noted that a check has a baseline, a request heard late starts no other, also when that one was stopped since; and a request heard again starts nothing. One that was stopped before the replay of a check started is not the baseline of that check, which waits for its own; one that is stopped later leaves it undecided, and no other is looked for. A check passes once its replay and the baseline ended.',
     authority:
-      "The owner decided on 26 December 2026 that a check replaced before its baseline started ends instead, and that a stopped baseline does not count for a new check. replay-check.handlers.spec.ts: 'starts nothing for a check stopped before its replay exists', 'starts no baseline for a check stopped before the baseline it asked for exists, and keeps no config for it', 'ends a check superseded before its replay exists, and starts neither a replay nor a baseline for it, also once the judge is set', 'ends a check replaced after its replay ended and before its baseline started, and starts no baseline for it', 'starts a baseline for a check that finds only one stopped before it, and waits for it meanwhile', 'starts no other baseline for a check whose own was stopped', 'stops a running check’s replay and the baseline it started, leaving it undecided because someone asked, and records who', 'keeps a baseline another running check still measures against', 'lets the baseline of a superseded check go on once it started, for a later check to measure against', 'starts the baseline a check waits for when the one it wanted never came, then notes it found one' and 'lets only those who may plan stop a check, and refuses one that has ended'. replay-checks.controller.ts: 'A stopped check stays undecided, and is never a reason to keep a baseline running.'",
+      "The owner decided on 26 December 2026 that a check replaced before its baseline started ends instead, and that a stopped baseline does not count for a new check. replay-check.handlers.spec.ts: 'starts nothing for a check stopped before its replay exists', 'starts no baseline for a check stopped before the baseline it asked for exists, and keeps no config for it', 'ends a check superseded before its replay exists, and starts neither a replay nor a baseline for it, also once the judge is set', 'ends a check replaced after its replay ended and before its baseline started, and starts no baseline for it', 'starts a baseline for a check that finds only one stopped before it, and waits for it meanwhile', 'starts no other baseline for a check whose own was stopped', 'starts no second one once the one that started for the check was stopped', 'starts none while the one that the check found runs, and none once it decided', 'stops a running check’s replay and the baseline it started, leaving it undecided because someone asked, and records who', 'keeps a baseline another running check still measures against', 'lets the baseline of a superseded check go on once it started, for a later check to measure against', 'starts the baseline a check waits for when the one it wanted never came, then notes it found one' and 'lets only those who may plan stop a check, and refuses one that has ended'. replay-checks.controller.ts: 'A stopped check stays undecided, and is never a reason to keep a baseline running.'",
     limits:
-      'Two checks of one pull request, each of another change, on one task that always passes, against a live config that never changes. Steps come one after another, each a minute later. A stop does not keep the baseline for a check whose own replay has not started, and a replaced check whose replay ended goes on with the baseline it has. A baseline that ended at its ceiling, instead of being stopped, is in no history. A push is left out where it starts a third check. The judge is removed only while something is yet to start, and no replay ends before it is set again. Each state is reached by one way only, the shortest, and two states count as the same if the model tells them apart by nothing that it expects to matter later: not by how many baselines were started before, nor by how a check that is over got there. So a fault that needs a longer way to the same state is missed. The start of a check may be heard again; a request for a baseline is heard once.',
+      'Two checks of one pull request, each of another change, on one task that always passes, against a live config that never changes. Steps come one after another, each a minute later. A stop does not keep the baseline for a check whose own replay has not started, and a replaced check whose replay ended goes on with the baseline it has. A baseline that ended at its ceiling, instead of being stopped, is in no history. A push is left out where it starts a third check. The judge is removed only while something is yet to start, and no replay ends before it is set again. Each state is reached by one way only, the shortest, and two states count as the same if the model tells them apart by nothing that it expects to matter later: not by how many baselines were started before, nor by how a check that is over got there. So a fault that needs a longer way to the same state is missed. The start of a check and a request for a baseline may be heard again. A request heard after the baseline of its check was stopped, but before the job noted that baseline, still starts another, as before.',
   },
   owns: [
     'src/contexts/replays/application/services/stop-superseded-checks.service.ts#StopSupersededChecks.answersAgain',
@@ -516,6 +542,7 @@ oracleProperty({
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.stop',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.superseded',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.wantsBaselineFor',
+    'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.stillNeedsBaseline',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.keepsRunning',
   ],
   histories: historiesFrom(START),
@@ -560,6 +587,12 @@ oracleProperty({
           break;
         case 'the baseline that the second asked for is due':
           await station.dueBaseline(1);
+          break;
+        case 'the first asks for its baseline again':
+          await station.asksAgain(0);
+          break;
+        case 'the second asks for its baseline again':
+          await station.asksAgain(1);
           break;
         case 'a newer push starts a second check':
           await station.pushes(1);

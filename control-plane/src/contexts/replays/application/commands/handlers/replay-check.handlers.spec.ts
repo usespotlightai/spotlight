@@ -1666,6 +1666,122 @@ describe('EnsureCheckBaselines', () => {
     });
   });
 
+  describe('when the request for the baseline is heard late', () => {
+    const foundIts = async () => {
+      keptAtStation();
+      const id = idOf(await start());
+
+      await ensuring();
+      await ensuring();
+      expect(checkOf(id).baseline).toBe('found');
+
+      return { id, baseline: present(baselines()[0]) };
+    };
+
+    it('starts none while the one that the check found runs, and none once it decided', async () => {
+      const { id, baseline } = await foundIts();
+
+      await startingBaselines();
+      await finished(ownReplayOf(id));
+      await finished(baseline.id);
+      await startingBaselines();
+
+      expect(baselines()).toHaveLength(1);
+      expect((await read(id)).result).toBe('passed');
+    });
+
+    it('starts none once the one that the check found is gone', async () => {
+      const { id, baseline } = await foundIts();
+      memory.replays.delete(baseline.id.value);
+      await finished(ownReplayOf(id));
+
+      await startingBaselines();
+
+      expect(baselines()).toHaveLength(0);
+      expect(await read(id)).toMatchObject({
+        result: 'undecided',
+        undecidedBecause: 'no-baseline',
+      });
+    });
+
+    it('starts no second one once the one that started for the check was stopped', async () => {
+      const { baseline } = await foundIts();
+      await memory.replayRepository.save(baseline.stop(NOW, BY, 'requested'));
+
+      await startingBaselines();
+
+      expect(baselines()).toHaveLength(1);
+    });
+
+    it('starts none once the check gave up on it, and keeps no config for it', async () => {
+      keptAtStation();
+      const id = idOf(await start());
+      const { configs } = suppliers;
+      const live = await liveFrom(configs)();
+      configs.live = async () => ({
+        ...live,
+        hashes: StationHashes.of({
+          behaviour: '7'.repeat(64),
+          scoring: '8'.repeat(64),
+        }),
+      });
+      await ensuring();
+
+      await startingBaselines();
+
+      expect(checkOf(id).baseline).toBe('unavailable');
+      expect(baselines()).toHaveLength(0);
+      expect(
+        [...memory.candidates.values()].filter((each) => each.kind === 'live'),
+      ).toHaveLength(0);
+    });
+
+    it('starts one for a check that found only one from before it, which had ended at its ceiling', async () => {
+      const { id: first, baseline } = await foundIts();
+      const { ceiling } = baseline;
+      await memory.replayRepository.save(
+        baseline.spentSoFarAt(ceiling, ceiling, NOW),
+      );
+      await stop(first);
+      const id = idOf(
+        await start(PLAN, true, undefined, {
+          ...CLOCK,
+          now: () => new Date(NOW.getTime() + 60_000),
+        }),
+      );
+      expect(id).not.toBe(first);
+      await ensuring();
+      expect(checkOf(id).baseline).toBe('found');
+
+      await startingBaselines();
+
+      expect(baselines()).toHaveLength(2);
+      expect((await read(id)).result).toBe('running');
+    });
+  });
+
+  it('starts none for a check whose baseline another server found while this one read the live config', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+    const live = await liveFrom(suppliers.configs)();
+    let isRead = false;
+    suppliers.configs.live = async () => {
+      if (!isRead) {
+        isRead = true;
+        await ensuring();
+        await ensuring();
+        memory.replays.delete(baselines()[0]?.id.value ?? '');
+      }
+
+      return live;
+    };
+
+    await ensuring();
+
+    expect(checkOf(id).baseline).toBe('found');
+    expect(baselines()).toHaveLength(0);
+  });
+
   it('is undecided once the baseline it found is gone', async () => {
     keptAtStation();
     const id = idOf(await start());
