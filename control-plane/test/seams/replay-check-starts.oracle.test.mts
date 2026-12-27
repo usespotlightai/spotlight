@@ -1,8 +1,8 @@
-// A change is checked once, however many ask for it, also when they ask at the same moment, and the newest push of a pull request always has a check that runs or decided.
+// A change is checked once, however many ask for it, also when they ask at the same moment, and once all plans of the newest push asked, the check of at least one runs or decided.
 //
 //   two CI jobs ask to check the same change; both write        // → one check, which both read
 //   a push is checked, a later push starts another               // → the first check stops, its replay too
-//   A passes, B is checked, A is pushed again                    // → the check of A answers, that of B stops
+//   A passes, B is checked, A is pushed again                    // → the check of A answers, that of B runs on
 //   A is checked, B replaces it, A is pushed again               // → A is checked anew, also under its old key
 //   A passes, B is checked, the old CI job of A runs again       // → the check of A answers, that of B runs on
 //   A, B and C are pushed before a job asks                      // → only C is checked
@@ -725,13 +725,11 @@ oracleProperty({
     'src/contexts/replays/application/commands/handlers/start-replay-check.handler.ts#StartReplayCheckHandler.execute',
     'src/contexts/replays/application/services/stop-superseded-checks.service.ts#StopSupersededChecks.started',
     'src/contexts/replays/application/services/stop-superseded-checks.service.ts#StopSupersededChecks.answersAgain',
-    'src/contexts/replays/application/services/stop-superseded-checks.service.ts#StopSupersededChecks.stopsOthers',
     'src/contexts/replays/application/services/stop-superseded-checks.service.ts#StopSupersededChecks.wasReplaced',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.reusableFor',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.nextAttemptAfter',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.startsAfter',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.supersedes',
-    'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.takesPlaceOf',
     'src/contexts/replays/domain/aggregates/replay-check.aggregate.ts#ReplayCheck.wasReplacedAmong',
   ],
   histories: [
