@@ -9,8 +9,6 @@ export const PEOPLE = Symbol('PEOPLE');
 export interface StandingOnTeam extends TeamStanding {
   readonly teamId: TeamId;
   readonly workspaceId: WorkspaceId;
-  // Belongs to the team, so an admin who only manages it does not.
-  readonly isMember: boolean;
 }
 
 export interface PeoplePort {

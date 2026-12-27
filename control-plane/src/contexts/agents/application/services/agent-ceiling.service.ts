@@ -1,3 +1,4 @@
+import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
@@ -14,15 +15,10 @@ export class AgentCeiling {
   ) {}
 
   /** Null when it may. */
-  async stopping(agent: {
-    readonly id: AgentId;
-    readonly paused: boolean;
-  }): Promise<WakeUpRefusal | null> {
-    if (agent.paused) {
-      return 'paused';
-    }
+  async stopping(agent: Agent): Promise<WakeUpRefusal | null> {
+    const standing = agent.standing(await this.isStopped(agent.id));
 
-    return (await this.isStopped(agent.id)) ? 'at-ceiling' : null;
+    return standing === 'active' ? null : standing;
   }
 
   async isStopped(agentId: AgentId): Promise<boolean> {

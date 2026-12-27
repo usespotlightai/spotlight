@@ -15,19 +15,6 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const standingOf = (
-  agent: Agent,
-  atCeiling: readonly AgentId[],
-): TeamAgent['standing'] => {
-  if (agent.paused) {
-    return 'paused';
-  }
-
-  return atCeiling.some((each) => each.equals(agent.id))
-    ? 'at-ceiling'
-    : 'active';
-};
-
 const teamAgentOf = (
   agent: Agent,
   teamLines: readonly LineView[],
@@ -53,7 +40,7 @@ const teamAgentOf = (
     maxOpen: agent.tasks.maxOpen,
   },
   paused: agent.paused,
-  standing: standingOf(agent, atCeiling),
+  standing: agent.standing(atCeiling.some((each) => each.equals(agent.id))),
   managedBy: agent.managedBy,
 });
 

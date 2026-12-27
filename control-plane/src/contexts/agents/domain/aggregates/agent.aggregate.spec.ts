@@ -21,7 +21,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
 import { describe, expect, it } from 'vitest';
 
-const ADMIN = { actsOnTeam: true, isAdmin: true };
+const ADMIN = { actsOnTeam: true, isAdmin: true, isMember: false };
 
 const CLAUDE = HarnessId.of('claude-code');
 const CODEX = HarnessId.of('codex');
@@ -77,6 +77,12 @@ const declared = (key: string, teammates: readonly Agent[]) =>
 const kinds = (agent: Agent) => agent.pullEvents().map((each) => each.kind);
 
 describe('Agent', () => {
+  it('stands still while it is paused, also at its ceiling', () => {
+    expect(added().standing(false)).toBe('active');
+    expect(added().standing(true)).toBe('at-ceiling');
+    expect(added().pause(ADMIN, MADE).standing(true)).toBe('paused');
+  });
+
   it('starts with no tools and no lines, whoever adds it', () => {
     const agent = added();
 

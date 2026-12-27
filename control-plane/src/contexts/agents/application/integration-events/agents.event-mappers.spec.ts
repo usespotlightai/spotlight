@@ -82,7 +82,9 @@ describe('AGENTS_EVENT_MAPPERS', () => {
     expect(kinds(admitted().cancel(NOON))).toContain(
       'agents.wake-up-cancelled.v1',
     );
-    expect(kinds(admitted().lapse(NOON))).toContain('agents.wake-up-lapsed.v1');
+    expect(kinds(admitted().lapse({ began: false, at: NOON }))).toContain(
+      'agents.wake-up-lapsed.v1',
+    );
     expect(kinds(admitted().end('quiet', NOON))).toEqual([
       'agents.wake-up-admitted.v1',
     ]);

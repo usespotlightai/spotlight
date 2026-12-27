@@ -1,5 +1,4 @@
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
-import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
@@ -39,12 +38,18 @@ export class AdmitWakeUps {
       return;
     }
 
-    switch (await this.reserve(agent, waiting)) {
+    const room = await this.transaction.inTransaction(() =>
+      this.reserve(agentId, waiting),
+    );
+
+    switch (room) {
       case 'yes':
         await this.turn(waiting.id, (one, at) => one.admit(at));
         return;
       case 'no':
         await this.turn(waiting.id, (one, at) => one.refuse('at-ceiling', at));
+        return;
+      case 'gone':
         return;
       case 'not-yet':
         // The price of the run in flight brings it here again.
@@ -53,9 +58,15 @@ export class AdmitWakeUps {
   }
 
   private async reserve(
-    agent: Agent,
+    agentId: AgentId,
     { id }: WakeUp,
-  ): Promise<'yes' | 'not-yet' | 'no'> {
+  ): Promise<'yes' | 'not-yet' | 'no' | 'gone'> {
+    const agent = await this.agents.locked(agentId);
+
+    if (!agent) {
+      return 'gone';
+    }
+
     if (await this.spends.holding(id.value)) {
       return 'yes';
     }

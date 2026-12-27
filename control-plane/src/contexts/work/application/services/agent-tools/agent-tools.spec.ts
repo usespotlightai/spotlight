@@ -77,7 +77,12 @@ describe('update-notebook', () => {
 });
 
 describe('plan-wake-up', () => {
-  const planning = (scope = ChatScope.main(JUNO)) => {
+  const planning = (
+    scope = ChatScope.main(JUNO),
+    startedBy = scope.isShared ? null : UserId.of('user_ada'),
+  ) => {
+    const ofAgent = vi.fn(async (): Promise<RoutineView[]> => []);
+    const cancel = vi.fn(async () => false);
     const plan = vi.fn(async (planned: PlannedRoutine) =>
       partial<RoutineView>({
         id: 'routine_1',
@@ -90,18 +95,20 @@ describe('plan-wake-up', () => {
 
     return {
       plan,
+      ofAgent,
+      cancel,
       tool: new PlanWakeUpTool(
         partial<RoutinesPort>({
           plan,
-          cancel: async () => false,
-          ofAgent: async () => [],
+          cancel,
+          ofAgent,
         }),
         partial<ChatRepository>({
           find: async () =>
             partial<Chat>({
               id: ChatId.of('chat_1'),
               scope,
-              startedBy: scope.isShared ? null : UserId.of('user_ada'),
+              startedBy,
               timeZone: 'Europe/Luxembourg',
             }),
         }),
@@ -109,6 +116,25 @@ describe('plan-wake-up', () => {
       ),
     };
   };
+
+  it.each([
+    ['its private chat', ChatScope.private(JUNO), UserId.of('user_ada')],
+    ['a thread that a person started', ChatScope.thread(JUNO), null],
+    ['the main chat', ChatScope.main(JUNO), null],
+  ])(
+    'knows what a person planned alone only in %s',
+    async (_, scope, viewer) => {
+      const { tool, ofAgent, cancel } = planning(scope, UserId.of('user_ada'));
+
+      await tool.offerFor(context());
+      await expect(
+        tool.call(context(), { cancel: 'routine_1' }),
+      ).rejects.toThrow('found no plan');
+
+      expect(ofAgent).toHaveBeenCalledWith(JUNO, viewer);
+      expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ viewer }));
+    },
+  );
 
   it('says the time where the person is', async () => {
     expect((await planning().tool.offerFor(context())).briefing).toContain(

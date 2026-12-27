@@ -38,11 +38,15 @@ export class RequestWakeUps {
       return 'refused';
     }
 
-    await this.transaction.inTransaction(async () => {
+    return this.transaction.inTransaction(async () => {
+      if (!(await this.agents.locked(agentId))) {
+        return 'refused';
+      }
+
       await this.wakeUps.lockOf(agentId);
 
       if (await this.wakeUps.withCause(agentId, cause.key)) {
-        return;
+        return 'waiting';
       }
 
       const waiting = await this.wakeUps.waitingAt(agentId, place);
@@ -61,8 +65,8 @@ export class RequestWakeUps {
             at: this.clock.now(),
           }),
       );
-    });
 
-    return 'waiting';
+      return 'waiting';
+    });
   }
 }

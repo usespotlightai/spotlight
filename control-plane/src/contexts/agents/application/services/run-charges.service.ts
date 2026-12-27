@@ -10,6 +10,7 @@ import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -23,6 +24,7 @@ export class RunCharges implements AgentSpendingPort {
     private readonly spends: AgentSpendRepository,
     private readonly wakeUps: WakeUpRepository,
     private readonly runs: RunFactsPort,
+    private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -33,29 +35,33 @@ export class RunCharges implements AgentSpendingPort {
     agentId: AgentId;
     runId: RunId;
   }): Promise<void> {
-    const agent = await this.agents.withId(agentId);
+    await this.retrying(() =>
+      this.transaction.inTransaction(() => this.reserve(agentId, runId)),
+    );
+  }
+
+  private async reserve(agentId: AgentId, runId: RunId): Promise<void> {
+    const agent = await this.agents.locked(agentId);
 
     if (!agent || (await this.spends.holding(runId.value))) {
       return;
     }
 
-    await this.retrying(async () => {
-      const now = this.clock.now();
-      const month = SpendingMonth.at(now);
-      const spend =
-        (await this.spends.of(agentId, month)) ??
-        AgentSpend.start({
-          agentId,
-          workspaceId: agent.workspaceId,
-          teamId: agent.teamId,
-          month,
-        });
-      const charged = spend.reserve(runId.value, now);
+    const now = this.clock.now();
+    const month = SpendingMonth.at(now);
+    const spend =
+      (await this.spends.of(agentId, month)) ??
+      AgentSpend.start({
+        agentId,
+        workspaceId: agent.workspaceId,
+        teamId: agent.teamId,
+        month,
+      });
+    const charged = spend.reserve(runId.value, now);
 
-      if (charged !== spend) {
-        await this.spends.save(charged);
-      }
-    });
+    if (charged !== spend) {
+      await this.spends.save(charged);
+    }
   }
 
   /** The price of a run is known, or known to be unknown. */

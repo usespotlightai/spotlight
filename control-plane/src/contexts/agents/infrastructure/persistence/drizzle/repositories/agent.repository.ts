@@ -116,6 +116,22 @@ export class DrizzleAgents implements AgentRepository {
     return this.first(eq(agent.id, id.value));
   }
 
+  async locked(id: AgentId): Promise<Agent | null> {
+    if (!this.context.transacting) {
+      throw new Error('A lock on an agent needs a transaction');
+    }
+
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(agent)
+        .where(eq(agent.id, id.value))
+        .for('no key update'),
+    );
+
+    return row ? rehydrated(row) : null;
+  }
+
   at(teamId: TeamId, key: AgentKey): Promise<Agent | null> {
     return this.first(
       and(eq(agent.teamId, teamId.value), eq(agent.key, key.value)),

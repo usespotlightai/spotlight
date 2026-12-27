@@ -8,6 +8,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   ChatToolDeclaration,
   ChatToolExtensionContext,
@@ -94,7 +95,7 @@ export class PlanWakeUpTool extends AgentTool {
     const chat = await this.chats.find(ChatId.of(context.chatId));
     const plans = await this.routines.ofAgent(
       AgentId.of(agentId),
-      chat?.startedBy ?? null,
+      readerOf(chat),
     );
     const zone = chat?.timeZone ?? 'UTC';
     const running = plans.filter((plan) => plan.state !== 'finished');
@@ -118,16 +119,24 @@ export class PlanWakeUpTool extends AgentTool {
     const agentId = AgentId.of(context.agentId);
     const by = { kind: 'agent' as const, runId: RunId.of(context.runId) };
     const cancel = textIn(inputs, 'cancel');
+    const chat = await this.chats.find(ChatId.of(context.chatId));
+    const viewer = readerOf(chat);
 
     if (cancel !== null) {
-      if (!(await this.routines.cancel({ agentId, routineId: cancel, by }))) {
+      if (
+        !(await this.routines.cancel({
+          agentId,
+          routineId: cancel,
+          viewer,
+          by,
+        }))
+      ) {
         throw this.refused(`found no plan ${cancel}`);
       }
 
       return { cancelled: cancel };
     }
 
-    const chat = await this.chats.find(ChatId.of(context.chatId));
     const timezone = textIn(inputs, 'timezone') ?? chat?.timeZone ?? null;
     const schedule = this.scheduleIn(inputs);
     const change = textIn(inputs, 'change');
@@ -138,6 +147,7 @@ export class PlanWakeUpTool extends AgentTool {
       const changed = await this.routines.change({
         agentId,
         routineId: change,
+        viewer,
         ...(title !== null && { title }),
         ...(instruction !== null && { instruction }),
         ...(schedule && { schedule }),
@@ -196,6 +206,10 @@ export class PlanWakeUpTool extends AgentTool {
     return { at: time };
   }
 }
+
+// The person of a private chat. A shared one, also a thread that somebody started, knows only the plans of the team.
+const readerOf = (chat: Chat | null): UserId | null =>
+  chat && !chat.scope.isShared ? chat.startedBy : null;
 
 // What a private chat plans stays in it. A thread plans for the main chat.
 const placeOf = (chat: Chat | null): WakeUpPlaceView =>

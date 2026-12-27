@@ -13,6 +13,7 @@ export class WakeUpLapsed implements DomainEvent {
     readonly agent: WokenAgent,
     readonly place: WakeUpPlace,
     readonly causes: readonly WakeUpCause[],
+    readonly began: boolean,
     readonly at: Date,
   ) {}
 }

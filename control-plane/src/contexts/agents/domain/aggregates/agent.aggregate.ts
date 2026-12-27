@@ -16,6 +16,7 @@ import type { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
 import type { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import type { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import type { AgentStanding } from '@agents/domain/value-objects/agent-standing';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import type { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { TaskPolicy } from '@agents/domain/value-objects/task-policy.vo';
@@ -409,6 +410,15 @@ export class Agent extends EventRecorder {
 
   get routines(): readonly RoutineDefinition[] {
     return this.state.routines;
+  }
+
+  /** Whether it starts things by itself. A pause wins over the ceiling. */
+  standing(atCeiling: boolean): AgentStanding {
+    if (this.paused) {
+      return 'paused';
+    }
+
+    return atCeiling ? 'at-ceiling' : 'active';
   }
 
   get paused(): boolean {

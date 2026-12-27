@@ -1,8 +1,13 @@
-import type { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
+import type {
+  AgentSpend,
+  Charge,
+} from '@agents/domain/aggregates/agent-spend.aggregate';
 import type { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 
 export const AGENT_SPEND_REPOSITORY = Symbol('AGENT_SPEND_REPOSITORY');
+
+export type OpenCharge = Pick<Charge, 'key' | 'at'>;
 
 export interface AgentSpendRepository {
   // Null before the first charge of the month.
@@ -26,8 +31,12 @@ export interface AgentSpendRepository {
     max: number,
   ): Promise<readonly AgentSpend[]>;
 
-  // The keys of charges reserved before this moment whose price never came.
-  reservedBefore(moment: Date, max: number): Promise<readonly string[]>;
+  // Charges reserved before this moment whose price never came, oldest first, and those after the last one that was read.
+  reservedBefore(
+    moment: Date,
+    max: number,
+    after: OpenCharge | null,
+  ): Promise<readonly OpenCharge[]>;
 
   save(spend: AgentSpend): Promise<void>;
 }

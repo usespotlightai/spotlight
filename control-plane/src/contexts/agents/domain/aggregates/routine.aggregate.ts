@@ -19,6 +19,7 @@ import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import type { WakeUpResult } from '@agents/domain/value-objects/wake-up-state';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const FAILURES_UNTIL_PAUSED = 3;
 
@@ -166,7 +167,7 @@ export class Routine extends EventRecorder {
     return this.redefined({ ...this.props, ...changes }, at, calendar);
   }
 
-  /** Takes over a newer declaration. An older one, told late, changes nothing. */
+  /** Takes over a newer declaration. An older one, told late, changes nothing. One that says the same only counts. */
   redeclare(
     definition: RoutineDefinition,
     version: number,
@@ -176,9 +177,12 @@ export class Routine extends EventRecorder {
     const task = Routine.declaredTask(definition);
     const schedule = RoutineSchedule.declared(definition.trigger);
 
-    return version <= (this.props.declaredIn ?? 0) ||
-      (task.equals(this.task) && schedule.equals(this.schedule))
-      ? this
+    if (version <= (this.props.declaredIn ?? 0)) {
+      return this;
+    }
+
+    return task.equals(this.task) && schedule.equals(this.schedule)
+      ? this.with({ declaredIn: version })
       : this.redefined(
           {
             ...this.props,
@@ -273,14 +277,29 @@ export class Routine extends EventRecorder {
     return turned;
   }
 
-  /** The agent was stopped before the turn came. A follow-up takes it again, and a repeating routine goes on. */
-  loseTurn(now: Date): Routine {
-    return this.schedule.repeats || this.state !== 'finished'
+  /**
+   * No run began for the turn that this cause names. A follow-up takes it again, and a repeating routine goes on. Told
+   * again after a later turn, it changes nothing.
+   */
+  loseTurn(cause: WakeUpCause, now: Date): Routine {
+    return this.schedule.repeats ||
+      this.state !== 'finished' ||
+      cause.key !== this.keyOfTurn(this.turns)
       ? this
       : this.with({
           state: ROUTINE_LIFECYCLE.next('retry', this.state),
           nextDueAt: new Date(now.getTime() + HELD_FOR_MS),
         });
+  }
+
+  /**
+   * The conversation that its turn belongs to is gone. What was planned in a private chat goes with that chat, and
+   * nobody has to hear of it. The team chat always comes back, so there the turn only counts as one that failed.
+   */
+  loseConversation(cause: WakeUpCause, wakeUp: WakeUpId, at: Date): Routine {
+    return this.place.kind === 'private'
+      ? this.delete()
+      : this.countTurn(wakeUp, 'failed', at).loseTurn(cause, at);
   }
 
   /** Counts how a turn went. It pauses after three failures, and asks after ten turns with nothing to say. */
@@ -333,7 +352,12 @@ export class Routine extends EventRecorder {
     });
   }
 
-  /** Its agent is gone, so nobody has to hear of it. */
+  /** Whoever reads the conversation that it belongs to sees and changes it. Without a viewer: only the whole team. */
+  isOpenTo(viewer: UserId | null): boolean {
+    return this.place.isSeenBy(viewer);
+  }
+
+  /** Its agent or chat is gone, so nobody has to hear of it. */
   delete(): Routine {
     const gone = new Routine(this.props, true);
 
@@ -414,12 +438,16 @@ export class Routine extends EventRecorder {
     return this.key !== null;
   }
 
+  private keyOfTurn(turn: number): string {
+    return `routine:${this.id.value}:${turn}`;
+  }
+
   private causeOf(turn: number, now: Date): WakeUpCause {
     const { value } = this.schedule;
 
     return WakeUpCause.of({
       kind: value.kind === 'once' ? 'follow-up' : 'routine',
-      key: `routine:${this.id.value}:${turn}`,
+      key: this.keyOfTurn(turn),
       subject: this.task.title,
       instruction: this.task.instruction,
       routine: this.id,

@@ -24,8 +24,12 @@ export interface WakeUpRepository {
 
   inFlightOf(agentId: AgentId): Promise<WakeUp | null>;
 
-  // Admitted or started last before this moment.
-  inFlightSince(before: Date, max: number): Promise<readonly WakeUp[]>;
+  // Admitted or started last before this moment, oldest first, and those after the last one that was read.
+  inFlightSince(
+    before: Date,
+    max: number,
+    after: WakeUp | null,
+  ): Promise<readonly WakeUp[]>;
 
   someOf(agentId: AgentId, max: number): Promise<readonly WakeUp[]>;
 

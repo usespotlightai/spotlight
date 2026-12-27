@@ -165,7 +165,8 @@ export class WakeUp extends EventRecorder {
     return ended;
   }
 
-  lapse(at: Date): WakeUp {
+  /** Gives up on it. Began: a run worked on it, as far as anybody knows, so nothing does its work again. */
+  lapse({ began, at }: { began: boolean; at: Date }): WakeUp {
     if (!WAKE_UP_LIFECYCLE.can('lapse', this.state)) {
       return this;
     }
@@ -176,7 +177,7 @@ export class WakeUp extends EventRecorder {
     });
 
     lapsed.record(
-      new WakeUpLapsed(this.id, this.agent, this.place, this.causes, at),
+      new WakeUpLapsed(this.id, this.agent, this.place, this.causes, began, at),
     );
 
     return lapsed;

@@ -1,10 +1,13 @@
 import type { RunCharges } from '@agents/application/services/run-charges.service';
+import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
+import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 const EVERY_MS = 60_000;
 
@@ -44,33 +47,51 @@ export class AgentsUpkeep implements PendingJobsPort {
   }
 
   private async lapse(now: Date): Promise<void> {
-    const quiet = await this.wakeUps.inFlightSince(
-      new Date(now.getTime() - LAPSES_AFTER_MS),
-      AT_ONCE,
-    );
-    const runs = await this.runs.of(
-      quiet.flatMap((each) => (each.runId ? [each.runId] : [])),
-    );
+    const before = new Date(now.getTime() - LAPSES_AFTER_MS);
+    let page = await this.wakeUps.inFlightSince(before, AT_ONCE, null);
 
-    for (const wakeUp of quiet) {
-      const run = runs.find(
-        (each) => wakeUp.runId?.equals(each.runId) ?? false,
+    while (page.length > 0) {
+      const runs = await this.runs.of(
+        page.flatMap((each) => (each.runId ? [each.runId] : [])),
       );
 
-      if (run?.ended ?? true) {
-        await this.wakeUps.save(wakeUp.lapse(now));
+      for (const wakeUp of page) {
+        const run = runs.find(
+          (each) => wakeUp.runId?.equals(each.runId) ?? false,
+        );
+
+        if (run?.ended ?? true) {
+          // A run that Spotlight no longer knows counts as begun.
+          const began = run?.started ?? wakeUp.runId !== null;
+
+          await this.unlessChanged(
+            this.wakeUps.save(wakeUp.lapse({ began, at: now })),
+          );
+        }
       }
+
+      page = await this.wakeUps.inFlightSince(
+        before,
+        AT_ONCE,
+        firstOf(page.slice(-1)) ?? null,
+      );
     }
   }
 
   private async settle(now: Date): Promise<void> {
-    const forgotten = await this.spends.reservedBefore(
-      new Date(now.getTime() - SETTLES_AFTER_MS),
-      AT_ONCE,
-    );
+    const before = new Date(now.getTime() - SETTLES_AFTER_MS);
+    let page = await this.spends.reservedBefore(before, AT_ONCE, null);
 
-    for (const key of forgotten) {
-      await this.charges.settleForgotten(key);
+    while (page.length > 0) {
+      for (const { key } of page) {
+        await this.unlessChanged(this.charges.settleForgotten(key));
+      }
+
+      page = await this.spends.reservedBefore(
+        before,
+        AT_ONCE,
+        firstOf(page.slice(-1)) ?? null,
+      );
     }
   }
 
@@ -81,7 +102,21 @@ export class AgentsUpkeep implements PendingJobsPort {
     );
 
     for (const spend of past) {
-      await this.spends.save(spend.lift(now));
+      await this.unlessChanged(this.spends.save(spend.lift(now)));
+    }
+  }
+
+  // Somebody else moved it meanwhile. The next look decides again.
+  private async unlessChanged(work: Promise<void>): Promise<void> {
+    try {
+      await work;
+    } catch (error) {
+      if (
+        !(error instanceof WakeUpVersionConflictError) &&
+        !(error instanceof AgentSpendVersionConflictError)
+      ) {
+        throw error;
+      }
     }
   }
 }

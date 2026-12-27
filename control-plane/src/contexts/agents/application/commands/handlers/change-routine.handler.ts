@@ -22,11 +22,8 @@ export class ChangeRoutineHandler implements CommandHandlerPort<
     try {
       const seen = await this.agents.actedOnBy(command.agentId, command.userId);
       const viewer = UserId.of(command.userId);
-      const shown = seen
-        ? await this.routines.ofAgent(seen.agent.id, viewer)
-        : [];
 
-      if (!seen || !shown.some((each) => each.id === command.routineId)) {
+      if (!seen) {
         return null;
       }
 
@@ -35,6 +32,7 @@ export class ChangeRoutineHandler implements CommandHandlerPort<
       return await this.routines.change({
         agentId: seen.agent.id,
         routineId: command.routineId,
+        viewer,
         ...(title !== undefined && { title }),
         ...(instruction !== undefined && { instruction }),
         ...(schedule && { schedule }),

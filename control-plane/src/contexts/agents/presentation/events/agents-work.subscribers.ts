@@ -98,7 +98,13 @@ export const agentsWorkSubscribers = (
   subscribing<WakeUpLapsed>(
     'agents.count-lapsed-turn-of-routine',
     ['wake-up.lapsed'],
-    (event) => turns.count(event.wakeUpId, event.causes, 'failed'),
+    (event) => turns.lapse(event),
+    { callsOut: true },
+  ),
+  subscribing<WakeUpCancelled>(
+    'agents.end-routine-of-gone-conversation',
+    ['wake-up.cancelled'],
+    (event) => turns.loseConversation(event),
     { callsOut: true },
   ),
   subscribing<WakeUpRefused>(

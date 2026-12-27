@@ -26,6 +26,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   inArray,
   isNull,
   lt,
@@ -132,9 +133,25 @@ export class DrizzleWakeUps implements WakeUpRepository {
     );
   }
 
-  inFlightSince(before: Date, max: number): Promise<readonly WakeUp[]> {
+  inFlightSince(
+    before: Date,
+    max: number,
+    after: WakeUp | null,
+  ): Promise<readonly WakeUp[]> {
     return this.oldestFirst(
-      and(inArray(wakeUp.state, [...IN_FLIGHT]), lt(wakeUp.movedAt, before)),
+      and(
+        inArray(wakeUp.state, [...IN_FLIGHT]),
+        lt(wakeUp.movedAt, before),
+        after
+          ? or(
+              gt(wakeUp.requestedAt, after.requestedAt),
+              and(
+                eq(wakeUp.requestedAt, after.requestedAt),
+                gt(wakeUp.id, after.id.value),
+              ),
+            )
+          : undefined,
+      ),
       max,
     );
   }

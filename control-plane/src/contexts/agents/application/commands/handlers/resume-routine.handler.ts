@@ -19,15 +19,16 @@ export class ResumeRoutineHandler implements CommandHandlerPort<
     try {
       const seen = await this.agents.actedOnBy(command.agentId, command.userId);
       const viewer = UserId.of(command.userId);
-      const shown = seen
-        ? await this.routines.ofAgent(seen.agent.id, viewer)
-        : [];
 
-      if (!seen || !shown.some((each) => each.id === command.routineId)) {
+      if (!seen) {
         return false;
       }
 
-      return await this.routines.resume(seen.agent.id, command.routineId);
+      return await this.routines.resume({
+        agentId: seen.agent.id,
+        routineId: command.routineId,
+        viewer,
+      });
     } catch (error) {
       rethrowAsApplicationError(error);
     }

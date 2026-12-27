@@ -10,20 +10,19 @@ import type {
 } from '@agents/application/ports/routines.port';
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.error';
-import { TooManyRoutinesError } from '@agents/domain/exceptions/too-many-routines.error';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { RoutinePlans } from '@agents/domain/value-objects/routine-plans.vo';
 import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-
-const MOST = 50;
 
 const authorOf = (by: RoutineActor): RoutineAuthor =>
   by.kind === 'agent'
@@ -36,6 +35,7 @@ export class AgentRoutines implements RoutinesPort {
     private readonly routines: RoutineRepository,
     private readonly calendar: RoutineCalendar,
     private readonly ids: IdGeneratorPort,
+    private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -44,20 +44,24 @@ export class AgentRoutines implements RoutinesPort {
     viewer: UserId | null,
   ): Promise<readonly RoutineView[]> {
     return (await this.routines.ofAgent(agentId))
-      .filter((each) => each.place.isSeenBy(viewer))
+      .filter((each) => each.isOpenTo(viewer))
       .map((each) => RoutineMapper.toView(each));
   }
 
-  async plan(planned: PlannedRoutine): Promise<RoutineView> {
-    const agent = await this.agents.withId(planned.agentId);
+  plan(planned: PlannedRoutine): Promise<RoutineView> {
+    return this.transaction.inTransaction(() => this.planned(planned));
+  }
+
+  private async planned(planned: PlannedRoutine): Promise<RoutineView> {
+    const agent = await this.agents.locked(planned.agentId);
 
     if (!agent) {
       throw new InvalidRoutineError('This agent is gone.');
     }
 
-    if ((await this.routines.ofAgent(agent.id)).length >= MOST) {
-      throw new TooManyRoutinesError(MOST);
-    }
+    RoutinePlans.of(
+      (await this.routines.ofAgent(agent.id)).length,
+    ).assertRoomForOne();
 
     const routine = Routine.plan({
       id: RoutineId.of(this.ids.generate()),
@@ -107,17 +111,21 @@ export class AgentRoutines implements RoutinesPort {
     return RoutineMapper.toView(changed);
   }
 
-  async resume(agentId: AgentId, routineId: string): Promise<boolean> {
-    const routine = await this.found({ agentId, routineId });
+  async resume(resumed: {
+    agentId: AgentId;
+    routineId: string;
+    viewer: UserId | null;
+  }): Promise<boolean> {
+    const routine = await this.found(resumed);
 
     if (!routine) {
       return false;
     }
 
-    const resumed = routine.resume(this.clock.now(), this.calendar);
+    const next = routine.resume(this.clock.now(), this.calendar);
 
-    if (resumed !== routine) {
-      await this.routines.save(resumed);
+    if (next !== routine) {
+      await this.routines.save(next);
     }
 
     return true;
@@ -126,6 +134,7 @@ export class AgentRoutines implements RoutinesPort {
   async cancel(cancelled: {
     agentId: AgentId;
     routineId: string;
+    viewer: UserId | null;
     by: RoutineActor;
   }): Promise<boolean> {
     const routine = await this.found(cancelled);
@@ -141,17 +150,21 @@ export class AgentRoutines implements RoutinesPort {
     return true;
   }
 
-  /** Null when the agent has no such routine. */
+  /** Null when the agent has no such routine that this viewer sees. */
   private async found({
     agentId,
     routineId,
+    viewer,
   }: {
     agentId: AgentId;
     routineId: string;
+    viewer: UserId | null;
   }): Promise<Routine | null> {
     const routine = await this.routines.withId(RoutineId.of(routineId));
 
-    return routine?.agent.id.equals(agentId) && routine.state !== 'finished'
+    return routine?.agent.id.equals(agentId) &&
+      routine.state !== 'finished' &&
+      routine.isOpenTo(viewer)
       ? routine
       : null;
   }

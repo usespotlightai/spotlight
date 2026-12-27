@@ -155,6 +155,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       AGENT_SPEND_REPOSITORY,
       WAKE_UP_REPOSITORY,
       RUN_FACTS,
+      TRANSACTION,
       CLOCK,
     ],
     useFactory: (
@@ -162,8 +163,9 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       spends: AgentSpendRepository,
       wakeUps: WakeUpRepository,
       runs: RunFactsPort,
+      transaction: TransactionPort,
       clock: ClockPort,
-    ) => new RunCharges(agents, spends, wakeUps, runs, clock),
+    ) => new RunCharges(agents, spends, wakeUps, runs, transaction, clock),
   },
 
   {
@@ -186,13 +188,21 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: DeclaredRoutines,
-    inject: [AGENT_REPOSITORY, ROUTINE_REPOSITORY, ID_GENERATOR, CLOCK],
+    inject: [
+      AGENT_REPOSITORY,
+      ROUTINE_REPOSITORY,
+      ID_GENERATOR,
+      TRANSACTION,
+      CLOCK,
+    ],
     useFactory: (
       agents: AgentRepository,
       routines: RoutineRepository,
       ids: IdGeneratorPort,
+      transaction: TransactionPort,
       clock: ClockPort,
-    ) => new DeclaredRoutines(agents, routines, CALENDAR, ids, clock),
+    ) =>
+      new DeclaredRoutines(agents, routines, CALENDAR, ids, transaction, clock),
   },
 
   {
@@ -244,23 +254,31 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: AgentRoutines,
-    inject: [AGENT_REPOSITORY, ROUTINE_REPOSITORY, ID_GENERATOR, CLOCK],
+    inject: [
+      AGENT_REPOSITORY,
+      ROUTINE_REPOSITORY,
+      ID_GENERATOR,
+      TRANSACTION,
+      CLOCK,
+    ],
     useFactory: (
       agents: AgentRepository,
       routines: RoutineRepository,
       ids: IdGeneratorPort,
+      transaction: TransactionPort,
       clock: ClockPort,
-    ) => new AgentRoutines(agents, routines, CALENDAR, ids, clock),
+    ) => new AgentRoutines(agents, routines, CALENDAR, ids, transaction, clock),
   },
 
   {
     provide: NOTEBOOKS,
-    inject: [AGENT_REPOSITORY, NOTEBOOK_REPOSITORY, CLOCK],
+    inject: [AGENT_REPOSITORY, NOTEBOOK_REPOSITORY, TRANSACTION, CLOCK],
     useFactory: (
       agents: AgentRepository,
       notebooks: NotebookRepository,
+      transaction: TransactionPort,
       clock: ClockPort,
-    ) => new AgentNotebooks(agents, notebooks, clock),
+    ) => new AgentNotebooks(agents, notebooks, transaction, clock),
   },
 
   {

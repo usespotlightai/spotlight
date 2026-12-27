@@ -1,6 +1,9 @@
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
-import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
+import type {
+  AgentSpendRepository,
+  OpenCharge,
+} from '@agents/domain/repositories/agent-spend.repository';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import {
   agentCharge,
@@ -16,7 +19,18 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, lt, notInArray } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  lt,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleAgentSpends implements AgentSpendRepository {
@@ -95,20 +109,31 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
     return Promise.all(rows.map((row) => this.withCharges(row)));
   }
 
-  async reservedBefore(moment: Date, max: number): Promise<readonly string[]> {
-    const rows = await this.context.db
-      .select({ key: agentCharge.key })
+  async reservedBefore(
+    moment: Date,
+    max: number,
+    after: OpenCharge | null,
+  ): Promise<readonly OpenCharge[]> {
+    return this.context.db
+      .select({ key: agentCharge.key, at: agentCharge.chargedAt })
       .from(agentCharge)
       .where(
         and(
           eq(agentCharge.state, 'reserved'),
           lt(agentCharge.chargedAt, moment),
+          after
+            ? or(
+                gt(agentCharge.chargedAt, after.at),
+                and(
+                  eq(agentCharge.chargedAt, after.at),
+                  gt(agentCharge.key, after.key),
+                ),
+              )
+            : undefined,
         ),
       )
-      .orderBy(asc(agentCharge.chargedAt))
+      .orderBy(asc(agentCharge.chargedAt), asc(agentCharge.key))
       .limit(max);
-
-    return rows.map((row) => row.key);
   }
 
   async allOf(agentId: AgentId): Promise<readonly AgentSpend[]> {
@@ -196,28 +221,49 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
         ),
       );
 
-    for (const each of saved.charges) {
-      const price = {
-        dollars: each.dollars,
-        state: each.state,
-        estimated: each.estimated,
-      };
+    const settled = new Set(
+      (
+        await this.context.db
+          .select({ key: agentCharge.key })
+          .from(agentCharge)
+          .where(
+            and(
+              eq(agentCharge.agentId, agentId),
+              eq(agentCharge.month, saved.month.value),
+              ne(agentCharge.state, 'reserved'),
+            ),
+          )
+      ).map((each) => each.key),
+    );
+    // A settled price stays as it is.
+    const open = saved.charges.filter((each) => !settled.has(each.key));
 
-      await this.context.db
-        .insert(agentCharge)
-        .values({
-          agentId,
-          key: each.key,
-          month: saved.month.value,
-          chargedAt: each.at,
-          ...price,
-        })
-        .onConflictDoUpdate({
-          target: [agentCharge.agentId, agentCharge.key],
-          set: price,
-          setWhere: eq(agentCharge.state, 'reserved'),
-        });
+    if (open.length === 0) {
+      return;
     }
+
+    await this.context.db
+      .insert(agentCharge)
+      .values(
+        open.map(({ key, dollars, state, estimated, at }) => ({
+          agentId,
+          key,
+          month: saved.month.value,
+          chargedAt: at,
+          dollars,
+          state,
+          estimated,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [agentCharge.agentId, agentCharge.key],
+        set: {
+          dollars: sql`excluded.dollars`,
+          state: sql`excluded.state`,
+          estimated: sql`excluded.estimated`,
+        },
+        setWhere: eq(agentCharge.state, 'reserved'),
+      });
   }
 
   private async withCharges(

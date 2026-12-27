@@ -48,6 +48,8 @@ export interface PlannedRoutine {
 export interface RoutineChange {
   readonly agentId: AgentId;
   readonly routineId: string;
+  // As in ofAgent.
+  readonly viewer: UserId | null;
   readonly title?: string;
   readonly instruction?: string;
   readonly schedule?: RoutineSchedule;
@@ -65,13 +67,14 @@ export interface RoutinesPort {
   // Refuses, with a domain error that says why, a schedule, title or instruction that a routine cannot have.
   plan(planned: PlannedRoutine): Promise<RoutineView>;
 
-  // Null when the agent has no such routine. Refuses one that Terraform declares.
+  // Null when the agent has no such routine that this viewer sees. Refuses one that Terraform declares.
   change(change: RoutineChange): Promise<RoutineView | null>;
 
-  // False when the agent has no such routine. Refuses one that Terraform declares.
+  // False when the agent has no such routine that this viewer sees. Refuses one that Terraform declares.
   cancel(cancelled: {
     readonly agentId: AgentId;
     readonly routineId: string;
+    readonly viewer: UserId | null;
     readonly by: RoutineActor;
   }): Promise<boolean>;
 }

@@ -1,8 +1,11 @@
 import type { PeoplePort } from '@agents/application/ports/people.port';
 import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import type { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
+import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
+import type { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
+import type { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import { RoutineVersionConflictError } from '@agents/domain/exceptions/routine-version-conflict.error';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
@@ -49,7 +52,7 @@ export class RoutineTurns implements PendingJobsPort {
 
     if (answer === 'refused') {
       await this.changed(due.routineId, (routine) =>
-        routine.loseTurn(this.clock.now()),
+        routine.loseTurn(due.cause, this.clock.now()),
       );
     }
   }
@@ -59,29 +62,41 @@ export class RoutineTurns implements PendingJobsPort {
     causes: readonly WakeUpCause[],
     result: WakeUpResult,
   ): Promise<void> {
-    for (const { routine: id } of causes) {
-      if (id) {
-        await this.changed(id, (routine) =>
-          routine.countTurn(wakeUp, result, this.clock.now()),
-        );
-      }
-    }
+    await this.changedBy(causes, (routine, _, now) =>
+      routine.countTurn(wakeUp, result, now),
+    );
   }
 
+  /** The wake-up closed before a run began. */
   async lose(causes: readonly WakeUpCause[]): Promise<void> {
-    for (const { routine: id } of causes) {
-      if (id) {
-        await this.changed(id, (routine) => routine.loseTurn(this.clock.now()));
-      }
-    }
+    await this.changedBy(causes, (routine, cause, now) =>
+      routine.loseTurn(cause, now),
+    );
+  }
+
+  async lapse({ wakeUpId, causes, began }: WakeUpLapsed): Promise<void> {
+    await this.changedBy(causes, (routine, cause, now) => {
+      const counted = routine.countTurn(wakeUpId, 'failed', now);
+
+      return began ? counted : counted.loseTurn(cause, now);
+    });
+  }
+
+  async loseConversation({ wakeUpId, causes }: WakeUpCancelled): Promise<void> {
+    await this.changedBy(causes, (routine, cause, now) =>
+      routine.loseConversation(cause, wakeUpId, now),
+    );
   }
 
   private async take(routine: Routine): Promise<void> {
-    const taken = routine.takeTurn(
-      await this.mayWake(routine),
-      this.clock.now(),
-      this.calendar,
-    );
+    const agent = await this.agents.withId(routine.agent.id);
+    const taken = agent
+      ? routine.takeTurn(
+          await this.mayWake(agent, routine),
+          this.clock.now(),
+          this.calendar,
+        )
+      : routine.delete();
 
     try {
       await this.routines.save(taken);
@@ -94,10 +109,8 @@ export class RoutineTurns implements PendingJobsPort {
   }
 
   // What was planned in a private chat rests while its person has no access to the team.
-  private async mayWake({ agent: { id }, place }: Routine): Promise<boolean> {
-    const agent = await this.agents.withId(id);
-
-    if (!agent || (await this.ceiling.stopping(agent)) !== null) {
+  private async mayWake(agent: Agent, { place }: Routine): Promise<boolean> {
+    if ((await this.ceiling.stopping(agent)) !== null) {
       return false;
     }
 
@@ -111,6 +124,19 @@ export class RoutineTurns implements PendingJobsPort {
       )?.actsOnTeam ??
         false)
     );
+  }
+
+  private async changedBy(
+    causes: readonly WakeUpCause[],
+    change: (routine: Routine, cause: WakeUpCause, now: Date) => Routine,
+  ): Promise<void> {
+    for (const cause of causes) {
+      if (cause.routine) {
+        await this.changed(cause.routine, (routine) =>
+          change(routine, cause, this.clock.now()),
+        );
+      }
+    }
   }
 
   private async changed(

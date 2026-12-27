@@ -3,8 +3,8 @@ import type {
   StandingOnTeam,
 } from '@agents/application/ports/people.port';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
-import { AgentChangeNotAllowedError } from '@agents/domain/exceptions/agent-change-not-allowed.error';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
+import { AgentRights } from '@agents/domain/services/agent-rights';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -38,8 +38,8 @@ export class SeenAgents {
   async actedOnBy(agentId: string, userId: string): Promise<SeenAgent | null> {
     const seen = await this.of(agentId, userId);
 
-    if (seen && !seen.standing.actsOnTeam) {
-      throw AgentChangeNotAllowedError.outsideTeam();
+    if (seen) {
+      AgentRights.assertKeepsRoutines(seen.standing);
     }
 
     return seen;
@@ -49,8 +49,8 @@ export class SeenAgents {
   async sharedWith(agentId: string, userId: string): Promise<SeenAgent | null> {
     const seen = await this.of(agentId, userId);
 
-    if (seen && !seen.standing.isMember) {
-      throw AgentChangeNotAllowedError.membersOnly();
+    if (seen) {
+      AgentRights.assertSharesNotebook(seen.standing);
     }
 
     return seen;

@@ -19,17 +19,15 @@ export class CancelRoutineHandler implements CommandHandlerPort<
     try {
       const seen = await this.agents.actedOnBy(command.agentId, command.userId);
       const viewer = UserId.of(command.userId);
-      const shown = seen
-        ? await this.routines.ofAgent(seen.agent.id, viewer)
-        : [];
 
-      if (!seen || !shown.some((each) => each.id === command.routineId)) {
+      if (!seen) {
         return false;
       }
 
       return await this.routines.cancel({
         agentId: seen.agent.id,
         routineId: command.routineId,
+        viewer,
         by: { kind: 'person', userId: viewer },
       });
     } catch (error) {

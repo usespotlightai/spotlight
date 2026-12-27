@@ -10,26 +10,37 @@ import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import type { WakeUpResult } from '@agents/domain/value-objects/wake-up-state';
 import {
+  causeOf,
   EVERY_MINUTE,
   JUNO,
   minutesAfter,
   NOON,
 } from '@agents/domain/woken-agent.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const ANN = RoutineAuthor.of({ kind: 'person', id: 'ann' });
 const ITSELF = RoutineAuthor.of({ kind: 'agent', id: 'run_1' });
 const TASK = RoutineTask.of({ title: 'Look', instruction: 'Look at main.' });
 
-const planned = (schedule: RoutineSchedule, by = ANN) =>
+const ANNS_CHAT = WakeUpPlace.privateChat('chat_1', UserId.of('ann'));
+
+const turn = (number: number) =>
+  causeOf(`routine:routine_1:${number}`, 'follow-up');
+
+const planned = (
+  schedule: RoutineSchedule,
+  by = ANN,
+  place = WakeUpPlace.main,
+) =>
   Routine.plan({
     id: RoutineId.of('routine_1'),
     agent: JUNO,
     by,
     task: TASK,
     schedule,
-    place: WakeUpPlace.main,
+    place,
     at: NOON,
     calendar: EVERY_MINUTE,
   });
@@ -121,12 +132,57 @@ describe('Routine', () => {
   it('gives a follow-up its turn back when the agent was stopped first', () => {
     const lost = followUp()
       .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
-      .loseTurn(minutesAfter(10));
+      .loseTurn(turn(1), minutesAfter(10));
 
     expect(lost.state).toBe('active');
     expect(lost.nextDueAt?.getTime()).toBeGreaterThan(
       minutesAfter(10).getTime(),
     );
+  });
+
+  it('gives no turn back twice, or after a later one', () => {
+    const again = followUp()
+      .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
+      .loseTurn(turn(1), minutesAfter(10));
+    const second = again.takeTurn(true, minutesAfter(20), EVERY_MINUTE);
+
+    expect(again.loseTurn(turn(1), minutesAfter(11))).toBe(again);
+    expect(second.state).toBe('finished');
+    expect(second.loseTurn(turn(1), minutesAfter(21))).toBe(second);
+  });
+
+  it('ends with its private chat, and tries again in the team chat', () => {
+    const cancelled = (place: WakeUpPlace) =>
+      planned(
+        RoutineSchedule.repeating('* * * * *', null, EVERY_MINUTE),
+        ANN,
+        place,
+      ).loseConversation(turn(1), WakeUpId.of('wake_1'), NOON);
+    const gone = cancelled(ANNS_CHAT);
+
+    expect(gone.isDeleted).toBe(true);
+    expect(kinds(gone)).toEqual(['routine.changed']);
+    expect(cancelled(WakeUpPlace.main)).toMatchObject({
+      isDeleted: false,
+      failures: 1,
+    });
+    expect(
+      followUp()
+        .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
+        .loseConversation(turn(1), WakeUpId.of('wake_1'), minutesAfter(10))
+        .state,
+    ).toBe('active');
+  });
+
+  it('opens what a private chat planned only to its person', () => {
+    const { schedule } = repeating();
+    const seenBy = (place: WakeUpPlace) =>
+      [UserId.of('ann'), UserId.of('ben'), null].map((viewer) =>
+        planned(schedule, ANN, place).isOpenTo(viewer),
+      );
+
+    expect(seenBy(ANNS_CHAT)).toEqual([true, false, false]);
+    expect(seenBy(WakeUpPlace.main)).toEqual([true, true, true]);
   });
 
   it('pauses after three failures in a row, and goes on when somebody resumes it', () => {
@@ -205,8 +261,18 @@ describe('Routine', () => {
       routine.redeclare(waitsFor(instruction), version, NOON, EVERY_MINUTE);
 
     expect(redeclare('Look again.', 2)).toBe(routine);
-    expect(redeclare('Look.', 4)).toBe(routine);
+    expect(redeclare('Look.', 3)).toBe(routine);
     expect(redeclare('Look again.', 4).task.instruction).toBe('Look again.');
+  });
+
+  it('counts a newer declaration that says the same, so that no older one follows it', () => {
+    const same = declared().redeclare(waitsFor('Look.'), 5, NOON, EVERY_MINUTE);
+
+    expect(same.declaredIn).toBe(5);
+    expect(kinds(same)).toEqual(['routine.changed']);
+    expect(same.redeclare(waitsFor('Look again.'), 4, NOON, EVERY_MINUTE)).toBe(
+      same,
+    );
   });
 
   it('refuses a time that has passed, and a schedule nobody can read', () => {

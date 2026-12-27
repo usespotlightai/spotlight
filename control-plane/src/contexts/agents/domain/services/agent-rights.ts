@@ -8,6 +8,8 @@ export interface TeamStanding {
   // A member of the team, or an admin of its workspace.
   readonly actsOnTeam: boolean;
   readonly isAdmin: boolean;
+  // Belongs to the team, so an admin who only manages it does not.
+  readonly isMember: boolean;
 }
 
 interface OwnedAgent {
@@ -24,6 +26,8 @@ interface OwnedAgent {
  * | Pause, resume | yes | yes | the same |
  * | Name, look, role, prompt, harness, model, effort | yes | yes | nobody |
  * | Tools, lines, ceiling, delete | no | yes | nobody |
+ * | Plan, change, cancel, resume a routine they see | yes | yes | the same |
+ * | Read and write the notebook | yes | only as a member | the same |
  *
  * Terraform changes an agent through the resource API, which asks for a token that configures the workspace.
  */
@@ -40,6 +44,16 @@ export class AgentRights {
   static assertAdds(standing: TeamStanding): void {
     if (!standing.actsOnTeam) {
       throw AgentChangeNotAllowedError.outsideTeam();
+    }
+  }
+
+  static assertKeepsRoutines(standing: TeamStanding): void {
+    AgentRights.assertAdds(standing);
+  }
+
+  static assertSharesNotebook(standing: TeamStanding): void {
+    if (!standing.isMember) {
+      throw AgentChangeNotAllowedError.membersOnly();
     }
   }
 

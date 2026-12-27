@@ -30,6 +30,7 @@ import { NotebookBody } from '@agents/domain/value-objects/notebook-body.vo';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { RoutinePlans } from '@agents/domain/value-objects/routine-plans.vo';
 import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
@@ -74,6 +75,7 @@ export const AGENTS_PAYLOAD_TYPES = [
   RoutineAuthor,
   RoutineDefinition,
   RoutineId,
+  RoutinePlans,
   RoutineSchedule,
   RoutineTask,
   RoutineTrigger,

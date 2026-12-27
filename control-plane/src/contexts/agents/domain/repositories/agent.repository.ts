@@ -11,6 +11,9 @@ export const AGENT_REPOSITORY = Symbol('AGENT_REPOSITORY');
 export interface AgentRepository {
   withId(id: AgentId): Promise<Agent | null>;
 
+  // Until the transaction ends, nobody changes or deletes it. What is stored about it meanwhile goes with it later.
+  locked(id: AgentId): Promise<Agent | null>;
+
   at(teamId: TeamId, key: AgentKey): Promise<Agent | null>;
 
   named(workspaceId: WorkspaceId, name: AgentName): Promise<Agent | null>;
