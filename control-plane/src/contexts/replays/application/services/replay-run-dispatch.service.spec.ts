@@ -466,6 +466,29 @@ describe('ReplayRunDispatch', () => {
       );
     });
 
+    it('tells a run at the next try when an error came after its decision was cancelled, and never one it is to leave as it is', async () => {
+      await dispatch.dispatch(ORDER);
+
+      const { cancelIfQueued } = runs;
+
+      runs.cancelIfQueued = async () => {
+        runs.cancelIfQueued = cancelIfQueued;
+        throw new Error('the database is busy');
+      };
+      await expect(dispatch.cancel(RUN, OWNER, false)).rejects.toThrow(
+        'the database is busy',
+      );
+      expect((await decisions.find(RUN))?.decided).toBe('cancelled');
+
+      await dispatch.cancel(RUN, OWNER, true);
+      expect(runs.queuedRuns).toEqual(new Set([RUN.value]));
+
+      expect(await dispatch.cancel(RUN, OWNER, false)).toEqual({
+        wasQueued: false,
+      });
+      expect(runs.queuedRuns).toEqual(new Set());
+    });
+
     it('leaves a run as it is when asked to, and confirms it', async () => {
       await dispatch.dispatch(ORDER);
 

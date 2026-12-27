@@ -78,7 +78,7 @@ export class StartWantedBaseline {
     });
   }
 
-  // A replay that no check started wants its baseline as it is. That of a check does only while the check does; EnsureCheckBaselines starts one for any other check left without. The check stays locked, so whatever ends it, a stop or a later check, comes either before the baseline exists, and none starts, or after.
+  // A replay that no check started wants its baseline as it is. That of a check does only while the check still needs one, as the event can be heard late, or again; EnsureCheckBaselines starts one for any other check left without. The check stays locked, so whatever ends it, a stop or a later check, comes either before the baseline exists, and none starts, or after.
   private async stillWanted(event: ReplayBaselineRequested): Promise<boolean> {
     const asking = await this.checks.ofReplay(event.setId, event.replayId);
 
@@ -89,6 +89,8 @@ export class StartWantedBaseline {
     const check = await this.checks.locked(asking.id);
     const replay = await this.replays.find(event.replayId);
 
-    return check && replay ? check.wantsBaselineFor(replay) : false;
+    return check && replay
+      ? check.stillNeedsBaseline(replay, await this.replays.ofSet(event.setId))
+      : false;
   }
 }
