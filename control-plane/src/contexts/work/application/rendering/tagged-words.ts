@@ -1,4 +1,5 @@
 import { startOf } from '@shared-kernel/domain/cut';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const LONGEST_SURROUNDINGS = 12_000;
@@ -19,7 +20,7 @@ const alsoTagged = (
   tagged: readonly string[],
 ): string | null => {
   const others = tagged.filter((each) => each !== agent);
-  const [first] = tagged;
+  const first = firstOf(tagged);
 
   if (first === undefined || others.length === 0) {
     return null;

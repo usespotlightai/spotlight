@@ -961,10 +961,7 @@ export class GitHubWebhookParser
   implements WebhookParserPort, GitHubCommentParserPort
 {
   commentIn(delivery: GitHubDelivery): GitHubComment | null {
-    return commentOf(
-      headed(delivery, 'x-github-event'),
-      (delivery.body ?? {}) as Payload,
-    );
+    return commentOf(headed(delivery, 'x-github-event'), delivery.body ?? {});
   }
 
   idOf(delivery: GitHubDelivery): string {

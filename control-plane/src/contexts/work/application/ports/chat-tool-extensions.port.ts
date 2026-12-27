@@ -19,6 +19,10 @@ export interface ChatToolExtensionContext {
   // The person the run acts for. Null when it answers nobody or several people.
   readonly requester: string | null;
   readonly target: ChatToolTarget | null;
+  // The named agent in the chat. Null when it has none.
+  readonly agentId: string | null;
+  // The run that asks. Null before it has one.
+  readonly runId: string | null;
 }
 
 interface ChatToolInputDeclaration {
@@ -32,6 +36,8 @@ interface ChatToolInputDeclaration {
 export interface ChatToolDeclaration {
   readonly tool: string;
   readonly description: string;
+  // False when it says nothing.
+  readonly readOnly?: boolean;
   readonly inputs: readonly ChatToolInputDeclaration[];
 }
 

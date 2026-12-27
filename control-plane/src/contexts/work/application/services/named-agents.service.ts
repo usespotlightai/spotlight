@@ -53,6 +53,15 @@ export class NamedAgents {
       : null;
   }
 
+  async isPaused(chat: Chat): Promise<boolean> {
+    return (await this.agentIn(chat))?.paused ?? false;
+  }
+
+  // A paused agent, and one at its ceiling, only answers people.
+  async worksByItself(chat: Chat): Promise<boolean> {
+    return (await this.agentIn(chat))?.standing === 'active';
+  }
+
   // Only a shared chat has to say who wrote each message.
   async peopleIn(
     chat: Chat,

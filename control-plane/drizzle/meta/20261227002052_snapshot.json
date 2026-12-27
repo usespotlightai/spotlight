@@ -1,5 +1,5 @@
 {
-  "id": "e129d0e6-5fd6-44ae-9630-fb04938c810e",
+  "id": "de654dc7-387b-4450-8f0f-1eec26672664",
   "prevId": "6feb6d25-5b65-4ccf-895e-667e7ee15fbe",
   "version": "7",
   "dialect": "postgresql",
@@ -24053,9 +24053,41 @@
           "primaryKey": false,
           "notNull": false
         },
+        "current_run_purpose": {
+          "name": "current_run_purpose",
+          "type": "chat_run_purpose",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "renewing_for": {
+          "name": "renewing_for",
+          "type": "chat_renewal_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "session_id": {
           "name": "session_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_tokens": {
+          "name": "session_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_window": {
+          "name": "session_window",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_run_ended_at": {
+          "name": "last_run_ended_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -24178,6 +24210,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "chat_large_session_idx": {
+          "name": "chat_large_session_idx",
+          "columns": [
+            {
+              "expression": "last_run_ended_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"chat\".\"agent_id\" is not null and \"chat\".\"session_id\" is not null and \"chat\".\"current_run_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -24348,18 +24396,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "via_team_id": {
-          "name": "via_team_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -24386,41 +24422,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"chat_mark\".\"finds\" and \"chat_mark\".\"agent_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "chat_mark_agent_finding_uidx": {
-          "name": "chat_mark_agent_finding_uidx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "value",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"chat_mark\".\"finds\" and \"chat_mark\".\"agent_id\" is not null",
+          "where": "\"chat_mark\".\"finds\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -24530,6 +24532,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "wake_up": {
+          "name": "wake_up",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "renewal": {
+          "name": "renewal",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "acknowledged_at": {
           "name": "acknowledged_at",
           "type": "timestamp (3) with time zone",
@@ -24598,6 +24618,14 @@
         "chat_message_task_ended_names_an_ending": {
           "name": "chat_message_task_ended_names_an_ending",
           "value": "(\"chat_message\".\"kind\"::text = 'task-ended') = (\"chat_message\".\"task_ending\" is not null)"
+        },
+        "chat_message_wake_up_names_a_cause": {
+          "name": "chat_message_wake_up_names_a_cause",
+          "value": "(\"chat_message\".\"kind\"::text = 'wake-up') = (\"chat_message\".\"wake_up\" is not null)"
+        },
+        "chat_message_renewed_has_a_summary": {
+          "name": "chat_message_renewed_has_a_summary",
+          "value": "(\"chat_message\".\"kind\"::text = 'renewed') = (\"chat_message\".\"renewal\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -24650,6 +24678,79 @@
           ]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.chat_reply": {
+      "name": "chat_reply",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "chat_reply_chat_idx": {
+          "name": "chat_reply_chat_idx",
+          "columns": [
+            {
+              "expression": "chat_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "chat_reply_chat_id_chat_id_fk": {
+          "name": "chat_reply_chat_id_chat_id_fk",
+          "tableFrom": "chat_reply",
+          "tableTo": "chat",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -28776,7 +28877,28 @@
         "happened",
         "failed",
         "task-ended",
-        "greeting"
+        "greeting",
+        "noted",
+        "wake-up",
+        "renewed"
+      ]
+    },
+    "public.chat_renewal_reason": {
+      "name": "chat_renewal_reason",
+      "schema": "public",
+      "values": [
+        "size",
+        "quiet",
+        "harness"
+      ]
+    },
+    "public.chat_run_purpose": {
+      "name": "chat_run_purpose",
+      "schema": "public",
+      "values": [
+        "answering",
+        "waking",
+        "summarizing"
       ]
     },
     "public.chat_scope": {

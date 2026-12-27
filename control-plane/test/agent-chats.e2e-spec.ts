@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -7,6 +8,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -15,8 +17,11 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
+import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
@@ -113,11 +118,17 @@ const unreadFor = async (chat: Chat, person: UserId) =>
 const agentChats = () =>
   new AgentChats(
     chats,
-    { takenUp: async (chat) => chat },
+    {
+      takenUp: async (chat) => chat,
+      renewedUnlessQuiet: async (chat) => chat,
+    },
     { generate: () => randomUUID() },
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => context.inTransaction(work) },
     { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+    { isPaused: async () => false },
+    PEOPLE,
+    partial<WakeUpsPort>({}),
   );
 
 describe('the chats of an agent', () => {
@@ -249,5 +260,133 @@ describe('the chats of an agent', () => {
 
     expect(await chats.find(shared.id)).toBeNull();
     expect((await chats.find(own.id))?.scope.agent).toBeNull();
+  });
+
+  it('saves and loads a wake-up, a renewal and the size of a session', async () => {
+    const wakeUp = ChatWakeUp.of({
+      reference: randomUUID(),
+      trust: 'external',
+      causes: [
+        {
+          kind: 'routine',
+          subject: 'Checks',
+          instruction: null,
+          late: true,
+          happened: {
+            event: 'github.checks.failed',
+            facts: { branch: 'main' },
+          },
+        },
+      ],
+    });
+    const chat = answered(working(main()));
+    await chats.add(chat);
+    const awake = working(
+      present(await chats.find(chat.id)).woken(wakeUp, NOW),
+    );
+    await chats.save(awake);
+    const run = present(awake.currentRunId);
+    const waking = present(await chats.find(chat.id));
+
+    expect(waking.purpose).toBe('waking');
+    expect(waking.currentWakeUp).toEqual(wakeUp);
+
+    await chats.save(waking.staysQuiet(run, 'All is well.'));
+    const quiet = present(await chats.find(chat.id));
+
+    expect(quiet.wakeUpOf(run)?.quiet).toBe('All is well.');
+
+    const summary = RunId.of(randomUUID());
+    await chats.save(
+      answered(quiet).recordSessionSize(run, SessionSize.of(180_000, 200_000)),
+    );
+    const large = present(await chats.find(chat.id));
+
+    expect(large.sessionSize).toEqual(SessionSize.of(180_000, 200_000));
+    expect(await chats.quietSince(LAST, 1_000)).toContainEqual(chat.id);
+    expect(await chats.quietSince(NOW, 1_000)).not.toContainEqual(chat.id);
+
+    await chats.save(large.summarize(summary, 'size'));
+    const summarizing = present(await chats.find(chat.id));
+
+    expect(summarizing.renewingFor).toBe('size');
+
+    await chats.save(
+      summarizing.renewed({
+        runId: summary,
+        summary: 'So far',
+        harness: HarnessId.of('claude-code'),
+        notebookRevision: 2,
+        at: LAST,
+      }),
+    );
+    const renewed = present(await chats.find(chat.id));
+
+    expect(renewed.session).toBeNull();
+    expect(renewed.sessionSize).toBeNull();
+    expect(renewed.lastRenewal).toMatchObject({
+      reason: 'size',
+      summary: 'So far',
+      notebookRevision: 2,
+    });
+  });
+
+  it('shows neither a wake-up nor a renewal as unread', async () => {
+    const chat = answered(working(main()), NOW);
+    await chats.add(chat);
+    await readings.record(chat.id, ADA, LATER);
+    const woken = present(await chats.find(chat.id)).woken(
+      ChatWakeUp.of({
+        reference: randomUUID(),
+        trust: 'internal',
+        causes: [
+          {
+            kind: 'routine',
+            subject: 'Checks',
+            instruction: null,
+            late: false,
+            happened: null,
+          },
+        ],
+      }),
+      LAST,
+    );
+    await chats.save(woken);
+
+    expect(await unreadFor(chat, ADA)).toBe(false);
+  });
+
+  it('finds what people and the agent said, newest first, and only in this chat', async () => {
+    const replies = new DrizzleChatReplies(context);
+    const chat = main().addMessage({
+      by: ADA,
+      body: ChatMessageBody.of('Please deploy on Friday'),
+      at: NOW,
+    });
+    const other = main();
+    await chats.add(chat);
+    await chats.add(other);
+    const reply = {
+      chatId: chat.id,
+      runId: RunId.of(randomUUID()),
+      body: 'I will deploy',
+      at: LATER,
+    };
+    await replies.record(reply);
+    await replies.record({ ...reply, body: 'I will deploy on Friday' });
+    await replies.record({
+      ...reply,
+      chatId: other.id,
+      runId: RunId.of(randomUUID()),
+      body: 'Friday, elsewhere',
+    });
+
+    const words = SearchWords.of('friday deploy');
+
+    expect(await replies.search(chat.id, words, null, 10)).toEqual([
+      { at: LATER, authorId: null, body: 'I will deploy on Friday' },
+      { at: NOW, authorId: ADA.value, body: 'Please deploy on Friday' },
+    ]);
+    expect(await replies.search(chat.id, words, LATER, 10)).toHaveLength(1);
   });
 });

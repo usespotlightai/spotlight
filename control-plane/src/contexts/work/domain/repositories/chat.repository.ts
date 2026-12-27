@@ -26,6 +26,9 @@ export interface ChatRepository {
 
   idsOfAgent(agentId: AgentId): Promise<readonly ChatId[]>;
 
+  // The idle chats with an agent whose large session last worked before then. Oldest first.
+  quietSince(at: Date, limit: number): Promise<readonly ChatId[]>;
+
   // Oldest first. Keeps them for this transaction. Each agent in a thread of another service has its own.
   allByCorrelation(
     workspaceId: WorkspaceId,

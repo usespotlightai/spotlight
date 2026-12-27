@@ -20,9 +20,7 @@ const spoken = (text: string): string =>
 export const AgentTags = {
   /** The words of a message that can name an agent, in their order. Each counts once, whatever its case. */
   namesIn(text: string): readonly string[] {
-    const named = [...spoken(text).matchAll(TAGGED)].flatMap(
-      (each) => each[1] ?? [],
-    );
+    const named = [...spoken(text).matchAll(TAGGED)].map((each) => each[1]);
 
     return named.filter(
       (each, at) =>

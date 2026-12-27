@@ -5,6 +5,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { distinct } from '@shared-kernel/domain/distinct';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -164,7 +165,7 @@ export class ChannelChats {
       );
     }
 
-    const [chat] = there;
+    const chat = firstOf(there);
 
     if (chat) {
       return this.continued(chat, speaker, said, happened, attachments);
@@ -394,7 +395,7 @@ export class ChannelChats {
             .map((line) => line.teamId),
         )
       : [];
-    const [teamId] = teams;
+    const teamId = firstOf(teams);
 
     return teamId && teams.length === 1 ? this.threads.oldestOf(teamId) : null;
   }

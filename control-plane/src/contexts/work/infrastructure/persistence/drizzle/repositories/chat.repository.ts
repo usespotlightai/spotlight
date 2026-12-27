@@ -40,14 +40,20 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatRenewal } from '@work/domain/value-objects/chat-renewal.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import {
+  LARGE_SESSION,
+  SessionSize,
+} from '@work/domain/value-objects/session-size.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
@@ -61,8 +67,19 @@ import {
   chatMark,
   chatMessage,
   type ProposalRow,
+  type WakeUpRow,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+} from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -119,6 +136,14 @@ const fromProposal = (proposal: TaskProposal | null): ProposalRow | null =>
       }
     : null;
 
+const wakeUpRowOf = (wakeUp: ChatWakeUp | null): WakeUpRow | null =>
+  wakeUp && {
+    reference: wakeUp.reference,
+    trust: wakeUp.trust,
+    causes: wakeUp.causes,
+    quiet: wakeUp.quiet,
+  };
+
 const toMessage = (
   row: MessageRow,
   attachments: readonly AttachmentRow[],
@@ -165,6 +190,15 @@ const toMessage = (
           by: nonEmpty(row.taskEnding.by) ? UserId.of(row.taskEnding.by) : null,
         })
       : null,
+    wakeUp: row.wakeUp ? ChatWakeUp.of(row.wakeUp) : null,
+    renewal: row.renewal
+      ? ChatRenewal.of({
+          ...row.renewal,
+          harness: HarnessId.of(row.renewal.harness),
+          kept: row.renewal.kept.map((each) => MessagePosition.of(each)),
+        })
+      : null,
+    timeZone: row.timeZone,
     acknowledgedAt: row.acknowledgedAt,
     acknowledgedBy: nonEmpty(row.acknowledgedByRunId)
       ? RunId.of(row.acknowledgedByRunId)
@@ -223,6 +257,16 @@ const toChat = (
     readAt: row.readAt,
     reopenedAt: row.reopenedAt,
     lastWordsAt: row.lastWordsAt,
+    // A run assigned before chats kept why they have one answers somebody.
+    purpose:
+      row.currentRunPurpose ??
+      (nonEmpty(row.currentRunId) ? 'answering' : null),
+    renewingFor: row.renewingFor,
+    sessionSize:
+      row.sessionTokens === null
+        ? null
+        : SessionSize.of(row.sessionTokens, row.sessionWindow),
+    lastRunEndedAt: row.lastRunEndedAt,
     version: row.version,
   });
 
@@ -265,6 +309,8 @@ export class DrizzleChatRepository implements ChatRepository {
           }
         : null,
       currentRunId: added.currentRunId?.value ?? null,
+      currentRunPurpose: added.purpose,
+      renewingFor: added.renewingFor,
       sessionId: added.session?.value ?? null,
       workingCopyReleasedAt: added.workingCopyRelease.releasedAt,
       runnerId: added.claimedBy?.value ?? null,
@@ -328,6 +374,11 @@ export class DrizzleChatRepository implements ChatRepository {
         model: saved.model?.value ?? null,
         effort: saved.effort?.value ?? null,
         currentRunId: saved.currentRunId?.value ?? null,
+        currentRunPurpose: saved.purpose,
+        renewingFor: saved.renewingFor,
+        sessionTokens: saved.sessionSize?.tokens ?? null,
+        sessionWindow: saved.sessionSize?.window ?? null,
+        lastRunEndedAt: saved.lastRunEndedAt,
         sessionId: saved.session?.value ?? null,
         workingCopyReleasedAt: saved.workingCopyRelease.releasedAt,
         runnerId: saved.claimedBy?.value ?? null,
@@ -423,6 +474,25 @@ export class DrizzleChatRepository implements ChatRepository {
     return found.map((each) => ChatId.of(each.id));
   }
 
+  async quietSince(at: Date, limit: number): Promise<readonly ChatId[]> {
+    const found = await this.context.db
+      .select({ id: chat.id })
+      .from(chat)
+      .where(
+        and(
+          isNotNull(chat.agentId),
+          isNotNull(chat.sessionId),
+          isNull(chat.currentRunId),
+          lte(chat.lastRunEndedAt, at),
+          gte(chat.sessionTokens, LARGE_SESSION),
+        ),
+      )
+      .orderBy(asc(chat.lastRunEndedAt))
+      .limit(limit);
+
+    return found.map((each) => ChatId.of(each.id));
+  }
+
   async allByCorrelation(
     workspaceId: WorkspaceId,
     correlationKeys: CorrelationKeys,
@@ -502,6 +572,7 @@ export class DrizzleChatRepository implements ChatRepository {
             teamId: each.teamId.value,
           })),
           proposal,
+          timeZone: message.timeZone,
           pullRequest: message.pullRequest
             ? {
                 taskId: message.pullRequest.task.value,
@@ -521,6 +592,16 @@ export class DrizzleChatRepository implements ChatRepository {
                 by: message.taskEnding.by?.value ?? null,
               }
             : null,
+          wakeUp: wakeUpRowOf(message.wakeUp),
+          renewal: message.renewal
+            ? {
+                reason: message.renewal.reason,
+                summary: message.renewal.summary,
+                harness: message.renewal.harness.value,
+                kept: message.renewal.kept.map((each) => each.value),
+                notebookRevision: message.renewal.notebookRevision,
+              }
+            : null,
           acknowledgedAt: message.acknowledgedAt,
           acknowledgedByRunId: message.acknowledgedBy?.value ?? null,
         })
@@ -528,6 +609,7 @@ export class DrizzleChatRepository implements ChatRepository {
           target: [chatMessage.chatId, chatMessage.position],
           set: {
             proposal,
+            wakeUp: wakeUpRowOf(message.wakeUp),
             acknowledgedAt: message.acknowledgedAt,
             acknowledgedByRunId: message.acknowledgedBy?.value ?? null,
           },

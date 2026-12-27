@@ -1,4 +1,20 @@
+import {
+  AGENT_SPENDING,
+  type AgentSpendingPort,
+} from '@agents/application/ports/agent-spending.port';
 import { AGENTS, type AgentsPort } from '@agents/application/ports/agents.port';
+import {
+  NOTEBOOKS,
+  type NotebooksPort,
+} from '@agents/application/ports/notebooks.port';
+import {
+  ROUTINES,
+  type RoutinesPort,
+} from '@agents/application/ports/routines.port';
+import {
+  WAKE_UPS,
+  type WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
 import {
   CATALOG,
   type CatalogPort,
@@ -314,6 +330,7 @@ import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-r
 import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
 import { HandOver } from '@work/application/events/handlers/hand-over.handler';
+import { KeepAgentWords } from '@work/application/events/handlers/keep-agent-words.handler';
 import { LetGoArchivesOfDeletedWork } from '@work/application/events/handlers/let-go-archives-of-deleted-work.handler';
 import { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
@@ -368,6 +385,10 @@ import {
   type ChatReaderPort,
 } from '@work/application/ports/chat-reader.port';
 import { CHAT_READINGS } from '@work/application/ports/chat-readings.port';
+import {
+  CHAT_REPLIES,
+  type ChatRepliesPort,
+} from '@work/application/ports/chat-replies.port';
 import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
@@ -696,6 +717,11 @@ import {
 } from '@work/application/queries/task-draft.queries';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AgentThreads } from '@work/application/services/agent-threads.service';
+import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
+import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
+import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
+import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
+import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { BuiltInTools } from '@work/application/services/built-in-tools.service';
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
@@ -756,6 +782,7 @@ import { RunToolUses } from '@work/application/services/run-tool-uses.service';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SentBackRuns } from '@work/application/services/sent-back-runs.service';
+import { SessionRenewals } from '@work/application/services/session-renewals.service';
 import { SetupStatus } from '@work/application/services/setup-status.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
@@ -823,6 +850,7 @@ import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
+import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/ledgers/team-welcomes.ledger';
@@ -889,6 +917,7 @@ import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices
 import { OpenHeldPullRequestsWorker } from '@work/presentation/workers/open-held-pull-requests.worker';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
 import { ReconcileTaskPullRequestsWorker } from '@work/presentation/workers/reconcile-task-pull-requests.worker';
+import { RenewQuietSessionsWorker } from '@work/presentation/workers/renew-quiet-sessions.worker';
 import { ToolUsesWorker } from '@work/presentation/workers/tool-uses.worker';
 import { TurnsWorker } from '@work/presentation/workers/turns.worker';
 
@@ -2077,6 +2106,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      NamedAgents,
+      PERSON_READER,
+      WAKE_UPS,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2085,7 +2117,21 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
-    ) => new AgentChats(chats, dispatch, ids, clock, transaction, logger),
+      agents: NamedAgents,
+      people: PersonReaderPort,
+      wakeUps: WakeUpsPort,
+    ) =>
+      new AgentChats(
+        chats,
+        dispatch,
+        ids,
+        clock,
+        transaction,
+        logger,
+        agents,
+        people,
+        wakeUps,
+      ),
   },
 
   {
@@ -2384,11 +2430,116 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ChatToolExtensions,
-    inject: [CHAT_REPOSITORY],
-    useFactory: (chats: ChatRepository) => new ChatToolExtensions(chats),
+    inject: [
+      CHAT_REPOSITORY,
+      NOTEBOOKS,
+      ROUTINES,
+      CHAT_REPLIES,
+      PERSON_READER,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      notebooks: NotebooksPort,
+      routines: RoutinesPort,
+      replies: ChatRepliesPort,
+      people: PersonReaderPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => {
+      const extensions = new ChatToolExtensions(chats);
+
+      extensions.register(new UpdateNotebookTool(notebooks));
+      extensions.register(new SearchConversationTool(replies, people));
+      extensions.register(new PlanWakeUpTool(routines, chats, clock));
+      extensions.register(new StayQuietTool(chats, transaction));
+
+      return extensions;
+    },
   },
 
   { provide: CHAT_TOOL_EXTENSIONS, useExisting: ChatToolExtensions },
+
+  { provide: CHAT_REPLIES, useClass: DrizzleChatReplies },
+
+  {
+    provide: SessionRenewals,
+    inject: [
+      CHAT_REPOSITORY,
+      DispatchChat,
+      NamedAgents,
+      NOTEBOOKS,
+      RUN_JOURNAL_READER,
+      RUN_JOURNAL_READINGS,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      dispatch: DispatchChat,
+      agents: NamedAgents,
+      notebooks: NotebooksPort,
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new SessionRenewals(
+        chats,
+        dispatch,
+        agents,
+        notebooks,
+        journals,
+        readings,
+        transaction,
+        clock,
+        logger,
+      ),
+  },
+
+  {
+    provide: RenewQuietSessionsWorker,
+    inject: [SessionRenewals, Leadership, LOGGER],
+    useFactory: (
+      renewals: SessionRenewals,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new RenewQuietSessionsWorker(renewals, leadership, logger),
+  },
+
+  {
+    provide: AgentWakeUps,
+    inject: [
+      CHAT_REPOSITORY,
+      DispatchChat,
+      WAKE_UPS,
+      AGENT_SPENDING,
+      RUNS,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      dispatch: DispatchChat,
+      wakeUps: WakeUpsPort,
+      spending: AgentSpendingPort,
+      runs: RunsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new AgentWakeUps(
+        chats,
+        dispatch,
+        wakeUps,
+        spending,
+        runs,
+        transaction,
+        clock,
+      ),
+  },
 
   {
     provide: HistoryAccesses,
@@ -2529,6 +2680,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TEAM_DIRECTORY,
       AgentChats,
       AGENTS,
+      SessionRenewals,
+      AgentWakeUps,
+      CHAT_REPLIES,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2575,6 +2729,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       teams: TeamDirectoryPort,
       agentChats: AgentChats,
       agents: AgentsPort,
+      renewals: SessionRenewals,
+      agentWakeUps: AgentWakeUps,
+      replies: ChatRepliesPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2605,7 +2762,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             clock,
           ),
           turns,
-          chatOutcomes: new ChatOutcomes(chats, chatDispatch, journals),
+          chatOutcomes: new ChatOutcomes(
+            chats,
+            chatDispatch,
+            journals,
+            renewals,
+          ),
           channel: new NotifyChannel(
             chats,
             lines,
@@ -2650,11 +2812,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             tasks,
             chats,
             runsFacade,
+            agentWakeUps,
           ),
           unorderedRuns: new DropUnorderedRun(tasks, chats),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),
           setup,
           agentChats,
+          renewals,
+          agentWakeUps,
+          agentWords: new KeepAgentWords(chats, journals, readings, replies),
           deletingChats: new DeleteTeamChats(chats),
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
           taskProposals: new TaskProposalInbox(

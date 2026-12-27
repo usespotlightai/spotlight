@@ -7,6 +7,7 @@ import {
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 
 const OWNER = 'work';
@@ -95,11 +96,12 @@ export const WorkRequesters = {
     };
   },
 
-  chatWorkingCopy(chatId: ChatId): RunWorkingCopyContract {
+  // An agent keeps its files when its session is renewed.
+  chatWorkingCopy(chatId: ChatId, scope: ChatScope): RunWorkingCopyContract {
     return {
       key: WorkRequesters.chatWorkingCopyKey(chatId),
       rejoinable: true,
-      restores: 'when-continuing',
+      restores: scope.agent ? 'always' : 'when-continuing',
     };
   },
 

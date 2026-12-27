@@ -441,6 +441,8 @@ const calling = async (
       chatId: `chat_of_${person}`,
       teamId: STATION.teamId.value,
       requester: person,
+      agentId: null,
+      runId: null,
       target: {
         teamId: STATION.teamId.value,
         lineId: STATION.lineId.value,
