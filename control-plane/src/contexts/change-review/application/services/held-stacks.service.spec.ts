@@ -22,6 +22,7 @@ const holding = (
   stacks: readonly ChangeStack[],
   over: {
     working?: boolean;
+    betweenRuns?: boolean;
     task?: boolean;
     conflicts?: number;
     reloaded?: null;
@@ -49,8 +50,15 @@ const holding = (
     task: async () =>
       over.task === false
         ? null
-        : partial<ReviewedTask>({ id: TASK, currentRunId: RunId.of('run-9') }),
-    run: async () => partial<RunForReview>({ working: over.working ?? false }),
+        : partial<ReviewedTask>({
+            id: TASK,
+            currentRunId: RunId.of('run-9'),
+            working: over.betweenRuns ?? false,
+          }),
+    run: async () =>
+      over.betweenRuns
+        ? null
+        : partial<RunForReview>({ working: over.working ?? false }),
   });
 
   return { held: new HeldStacks(repository, work), wanted };
@@ -76,6 +84,14 @@ describe('HeldStacks', () => {
     await gone.held.settled(TASK);
 
     expect([...working.wanted, ...gone.wanted]).toEqual([]);
+  });
+
+  it('drafts nothing between two stations, while the next run is assigned but not queued', async () => {
+    const { held, wanted } = holding([latest], { betweenRuns: true });
+
+    await held.settled(TASK);
+
+    expect(wanted).toEqual([]);
   });
 
   it('drafts a stack someone opens, superseded or not, and leaves alone one already drafted', async () => {

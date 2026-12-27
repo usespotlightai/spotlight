@@ -892,6 +892,19 @@ describe('change review drafting held stacks', () => {
     return { handled, settled, drafted };
   };
 
+  it.each([
+    'work.task-asked.v1',
+    'work.task-finished.v1',
+    'work.task-moved.v1',
+    'work.task-run-released.v1',
+  ])('looks for the stacks to draft on %s', async (kind) => {
+    const { handled, settled } = holding();
+
+    await handled({ kind, taskId: 'task_1' });
+
+    expect(settled.mock.calls).toEqual([[TaskId.of('task_1')]]);
+  });
+
   it('looks for the stacks to draft when a stack is held, a run ends, a person is asked, or a pull request opens', async () => {
     const { handled, settled } = holding();
 

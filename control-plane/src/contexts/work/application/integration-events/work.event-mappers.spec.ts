@@ -30,6 +30,8 @@ import { TaskHeld } from '@work/domain/events/task-held.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
+import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
@@ -316,6 +318,20 @@ describe('WORK_EVENT_MAPPERS', () => {
         runId: 'run_1',
         attempt: 2,
         handsOver: true,
+      },
+    ]);
+  });
+
+  it.each([
+    new TaskRunEnded(TASK, WORKSPACE, RUN),
+    new TaskRunDetached(TASK, WORKSPACE, RUN),
+  ])('publishes that a task let go of a run ($kind)', (event) => {
+    expect(published(event)).toEqual([
+      {
+        kind: 'work.task-run-released.v1',
+        taskId: 'task_1',
+        workspaceId: 'ws_1',
+        runId: 'run_1',
       },
     ]);
   });

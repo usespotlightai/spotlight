@@ -72,6 +72,7 @@ const recording = (
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: RunId.of(RUN),
+      working: false,
       ...over.task,
     }),
     taskWithPullRequest: async () => null,
