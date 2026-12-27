@@ -27,7 +27,10 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type Row = typeof pattern.$inferSelect;
-type MemberRow = typeof patternMember.$inferSelect;
+// With whether its correction is a revert, which the correction itself keeps.
+type MemberRow = typeof patternMember.$inferSelect & {
+  readonly revert: boolean;
+};
 
 const inconsistent = (reason: string): InconsistentStateError =>
   new InconsistentStateError('pattern', reason);
@@ -73,6 +76,7 @@ const memberOf = (row: MemberRow): PatternMember => ({
   stationId: StationId.of(row.stationId),
   at: row.at,
   by: row.byAgent ? 'agent' : 'person',
+  revert: row.revert,
 });
 
 const historyCheckOf = (row: Row): HistoryCheck | null =>
@@ -386,6 +390,10 @@ const stageOf = (row: Row): PatternStage => {
               : { mergedAt, files, unappliedAt, unappliedParts },
         fixRevert,
         handBack,
+        // Kept without a route kind, since it goes nowhere while it waits for the team.
+        cameBackAfter: nonEmpty(row.routeTaskId)
+          ? TaskId.of(row.routeTaskId)
+          : null,
       };
     case 'fixing': {
       if (route?.kind === 'search' && fixingSince === null) {

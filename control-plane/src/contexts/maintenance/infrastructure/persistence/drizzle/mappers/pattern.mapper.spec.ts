@@ -9,7 +9,9 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof pattern.$inferSelect;
-type MemberRow = typeof patternMember.$inferSelect;
+type MemberRow = typeof patternMember.$inferSelect & {
+  readonly revert: boolean;
+};
 
 const SURFACED = new Date('2026-12-01T09:00:00.000Z');
 const FIXING = new Date('2026-12-02T09:00:00.000Z');
@@ -22,6 +24,7 @@ const MEMBER: MemberRow = {
   stationId: 'station_1',
   at: SURFACED,
   byAgent: false,
+  revert: false,
 };
 
 const aRow = (over: Partial<Row> = {}): Row => ({

@@ -278,6 +278,7 @@ describe('the per-run signal of a pattern', () => {
         stationId: StationId.of('station_build'),
         at: new Date('2026-12-01T00:00:00.000Z'),
         by,
+        revert: false,
       }));
 
       expect(

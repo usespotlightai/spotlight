@@ -314,6 +314,7 @@ describe('scoring runs on a pattern signal', () => {
         stationId: partial({}),
         at: NOW,
         by: 'person' as const,
+        revert: false,
       })),
     });
     const { signals, read } = setup({

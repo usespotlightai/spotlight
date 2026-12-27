@@ -13,7 +13,7 @@ export interface FixLandedAgain {
 }
 
 /**
- * How the fix of a pattern came about when an earlier one was reverted: the last revert that the corrections of its task record, and the pull request that landed the fix again: the last that merged after the reverted one. When that one's merge has no known time, the one that merged as the fix began. Null when no fix of the task was reverted.
+ * How the fix of a pattern came about when an earlier one was reverted: the last revert that the corrections of its task record, by the merge it undid, and the pull request that landed the fix again: the last that merged after the reverted one. When that one's merge has no known time, the one that merged as the fix began. Null when no fix of the task was reverted.
  * Read from what the task keeps, so it is the same whether Spotlight followed the revert in time, late or never.
  */
 export const fixLandedAgainOf = (
@@ -22,7 +22,8 @@ export const fixLandedAgainOf = (
   merged: readonly NamedFixPullRequest[],
 ): FixLandedAgain | null => {
   const since = pattern.fixingSince;
-  const revert = pattern.fixedIn && lastRevertOf(corrections, new Map());
+  const revert =
+    pattern.fixedIn && lastRevertOf(corrections, new Map(), merged);
 
   if (!since || !revert) {
     return null;

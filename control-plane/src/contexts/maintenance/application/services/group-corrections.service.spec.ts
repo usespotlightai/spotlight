@@ -111,6 +111,7 @@ const patternOf = (
     stationId: BUILD,
     at: ago(DAY_MS - nth * MINUTE_MS),
     by: 'person' as const,
+    revert: false,
   }));
 
   return members.slice(1).reduce(
@@ -399,6 +400,7 @@ describe('sorting the corrections of a task into patterns', () => {
           stationId: BUILD,
           at,
           by: 'person',
+          revert: false,
         },
       ],
     });
@@ -827,6 +829,7 @@ describe('what the grouper is asked', () => {
         stationId: BUILD,
         at: ago(DAY_MS),
         by: 'person',
+        revert: false,
       },
     });
     const sort = sorting({
