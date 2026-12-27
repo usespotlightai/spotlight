@@ -1,11 +1,14 @@
+import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
+import { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
 import { NotifyChannel } from '@integrations/application/services/notify-channel.service';
 import { PostsOnce } from '@integrations/application/services/posts-once.service';
+import type { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import { ChannelNotices } from '@integrations/infrastructure/acl/channel-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
@@ -36,6 +39,7 @@ import {
 } from '@shared-kernel/application/ports/effects.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { ChannelNoticeDto } from '@work/application/ports/channel-notices.port';
 import type { TaskLinksPort } from '@work/application/ports/task-links.port';
 import { describe, expect, it, vi } from 'vitest';
@@ -61,6 +65,7 @@ const channelNotices = (
   callAuth: NotifyChannelArgs[3],
   links: NotifyChannelArgs[4],
   log: NotifyChannelArgs[5],
+  comment: PullRequestPort['comment'] = async () => {},
 ) =>
   new ChannelNotices(
     new NotifyChannel(
@@ -75,6 +80,8 @@ const channelNotices = (
       callAuth,
       links,
       log,
+      new CommentAsAgent({ comment }, links, log),
+      partial<SpeakAsAgent>({}),
     ),
   );
 
@@ -128,6 +135,7 @@ const notice = (input: Partial<ChannelNoticeDto> = {}): ChannelNoticeDto => ({
   proposals: [],
   chatId: 'chat_1',
   taskId: null,
+  agent: null,
   ...input,
 });
 
@@ -145,6 +153,7 @@ const notifying = (definition = SLACK) => {
     }),
   );
   const warn = vi.fn();
+  const comment = vi.fn<PullRequestPort['comment']>(async () => {});
 
   const notices = channelNotices(
     partial<DefinedIntegrationsPort>({
@@ -159,9 +168,10 @@ const notifying = (definition = SLACK) => {
       taskLinks,
     ),
     { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    comment,
   );
 
-  return { notices, run, warn };
+  return { notices, run, warn, comment };
 };
 
 const posted = (run: ReturnType<typeof notifying>['run']) =>
@@ -183,6 +193,38 @@ describe('ChannelNotices', () => {
       link: 'https://app.example/w/acme/team/team_1/agent/chat_1',
       proposals: [],
     });
+  });
+
+  it('writes what an agent says on the page on GitHub where somebody asked it', async () => {
+    const { notices, run, warn, comment } = notifying();
+    const said = notice({
+      marks: [
+        {
+          kind: 'github.thread',
+          value: 'https://github.com/acme/api/issues/3',
+        },
+      ],
+      agent: { id: 'agent_1', name: 'Juno' },
+    });
+
+    await notices.notify(said, 'chat.replied');
+    await notices.notify({ ...said, body: '' }, 'chat.run-assigned');
+
+    expect(run).not.toHaveBeenCalled();
+    expect(comment.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          repository: Repository.of('acme/api'),
+          number: 3,
+        }),
+        '**Juno**\n\nThey time out.\n\n[Open in Spotlight](https://app.example/w/acme/team/team_1/agent/chat_1)',
+      ],
+    ]);
+
+    comment.mockRejectedValueOnce(new TypeError('fetch failed'));
+    await notices.notify(said, 'chat.replied');
+
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('links the task a reply is about, over the chat', async () => {

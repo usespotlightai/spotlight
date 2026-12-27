@@ -29,8 +29,9 @@ export interface ChatRepository {
   // The idle chats with an agent whose large session last worked before then. Oldest first.
   quietSince(at: Date, limit: number): Promise<readonly ChatId[]>;
 
-  findByCorrelation(
+  // Oldest first. Keeps them for this transaction. Each agent in a thread of another service has its own.
+  allByCorrelation(
     workspaceId: WorkspaceId,
     correlationKeys: CorrelationKeys,
-  ): Promise<Chat | null>;
+  ): Promise<readonly Chat[]>;
 }

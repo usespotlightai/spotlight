@@ -466,6 +466,7 @@ export class SpotlightHearing {
       new ThreadedGitHubMarkdown(
         partial<LoggerPort>({ warn: () => undefined }),
       ),
+      { mentionIn: () => Promise.resolve(null) },
     );
     const providers = new ProviderForDelivery(WebhookProviders.of([provider]), {
       find: () => Promise.resolve(null),

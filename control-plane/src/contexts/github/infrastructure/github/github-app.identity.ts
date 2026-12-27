@@ -17,11 +17,15 @@ export class GitHubAppIdentity implements GitHubAppPort {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   async installUrl(): Promise<string | null> {
-    const slug = this.#slug ?? (await this.named());
+    const slug = await this.slug();
 
     return !nonEmpty(slug)
       ? slug
       : `https://github.com/apps/${slug}/installations/new`;
+  }
+
+  async slug(): Promise<string | null> {
+    return this.#slug ?? (await this.named());
   }
 
   private async named(): Promise<string | null> {

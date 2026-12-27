@@ -199,6 +199,9 @@ export const envSchema = databaseSchema
     ),
     VAPID_SUBJECT: unsetWhenEmpty(z.string().regex(/^(mailto:|https:\/\/).+/)),
     OAUTH_CLIENTS: z.string().default('{}'),
+    // The Slack app of this deployment that makes an app for each agent. With no value, agents have no apps of their own in Slack.
+    SLACK_MANAGER_CLIENT_ID: unsetWhenEmpty(z.string().min(1)),
+    SLACK_MANAGER_CLIENT_SECRET: unsetWhenEmpty(z.string().min(1)),
     // Lets several control-plane instances share live drafts, run streams, live changes, host tunnels, the leader lease and the sign-in rate limit.
     REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
     SPOTLIGHT_INSTANCE_URL: z.url({ protocol: /^http$/ }).optional(),
@@ -335,6 +338,15 @@ export const envSchema = databaseSchema
       path: ['VAPID_PUBLIC_KEY'],
       error:
         'goes with VAPID_PRIVATE_KEY and VAPID_SUBJECT. Set all three to send Web Push, or none; generate a key pair with: npx web-push generate-vapid-keys',
+    },
+  )
+  .refine(
+    (env) =>
+      (env.SLACK_MANAGER_CLIENT_ID === undefined) ===
+      (env.SLACK_MANAGER_CLIENT_SECRET === undefined),
+    {
+      path: ['SLACK_MANAGER_CLIENT_ID'],
+      error: 'goes with SLACK_MANAGER_CLIENT_SECRET. Set both, or none',
     },
   )
   .transform((env) => ({

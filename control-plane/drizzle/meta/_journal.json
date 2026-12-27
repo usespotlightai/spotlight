@@ -1692,71 +1692,8 @@
     {
       "idx": 241,
       "version": "7",
-      "when": 1798328513911,
-      "tag": "20261226234153_chat_task_endings",
-      "breakpoints": true
-    },
-    {
-      "idx": 242,
-      "version": "7",
-      "when": 1798329733243,
-      "tag": "20261227000213_chat_scope",
-      "breakpoints": true
-    },
-    {
-      "idx": 243,
-      "version": "7",
-      "when": 1798330222225,
-      "tag": "20261227001022_named_agents",
-      "breakpoints": true
-    },
-    {
-      "idx": 244,
-      "version": "7",
-      "when": 1798330852181,
-      "tag": "20261227002052_agent_wake_ups_and_renewals",
-      "breakpoints": true
-    },
-    {
-      "idx": 245,
-      "version": "7",
-      "when": 1798331674854,
-      "tag": "20261227003434_agent_routines_and_spending",
-      "breakpoints": true
-    },
-    {
-      "idx": 246,
-      "version": "7",
-      "when": 1798332618881,
-      "tag": "20261227005018_agent_answers_and_notices",
-      "breakpoints": true
-    },
-    {
-      "idx": 247,
-      "version": "7",
-      "when": 1798333308746,
-      "tag": "20261227010148_agent_own_tasks",
-      "breakpoints": true
-    },
-    {
-      "idx": 248,
-      "version": "7",
-      "when": 1798333465431,
-      "tag": "20261227010425_artifacts",
-      "breakpoints": true
-    },
-    {
-      "idx": 249,
-      "version": "7",
-      "when": 1798333872415,
-      "tag": "20261227011112_agent_tags",
-      "breakpoints": true
-    },
-    {
-      "idx": 250,
-      "version": "7",
-      "when": 1798334899067,
-      "tag": "20261227012819_chat_approvals",
+      "when": 1798335013721,
+      "tag": "20261227013013_named_agents",
       "breakpoints": true
     }
   ]

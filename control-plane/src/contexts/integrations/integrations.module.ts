@@ -10,6 +10,7 @@ import {
   INTEGRATIONS_CONTROLLERS,
   INTEGRATIONS_PROVIDERS,
 } from '@integrations/integrations.wiring';
+import { SLACK_CONTROLLERS, SLACK_PROVIDERS } from '@integrations/slack.wiring';
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
@@ -44,12 +45,18 @@ const BINDINGS = contextBindings([
     RunsModule,
     WorkModule,
     ConfigurationModule,
+    AgentsModule,
   ],
-  controllers: [...INTEGRATIONS_CONTROLLERS, ...HOOKS_CONTROLLERS],
+  controllers: [
+    ...INTEGRATIONS_CONTROLLERS,
+    ...HOOKS_CONTROLLERS,
+    ...SLACK_CONTROLLERS,
+  ],
   providers: [
     INTEGRATIONS_STARTUP,
     ...INTEGRATIONS_PROVIDERS,
     ...HOOKS_PROVIDERS,
+    ...SLACK_PROVIDERS,
     ...BINDINGS.exposed,
   ],
   exports: [...BINDINGS.exposedTokens],

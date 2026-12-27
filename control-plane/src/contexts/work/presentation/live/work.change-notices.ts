@@ -312,7 +312,7 @@ export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
     chatChanged({
       chatId: event.chatId,
       workspaceId: event.workspaceId,
-      reader: event.startedBy,
+      reader: event.reader,
     }),
   ),
   noticing<AgentChatOpened>(

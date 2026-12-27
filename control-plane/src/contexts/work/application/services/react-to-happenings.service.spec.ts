@@ -10,6 +10,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -79,7 +80,8 @@ const NO_REVIEW_LOCKS: PullRequestReviewLocksPort = { lock: async () => {} };
 const NO_COMMENTS = { comment: async () => {} };
 
 const channels = partial<ChannelChats>({
-  reached: async () => null,
+  addresseesOf: async () => [null],
+  reached: async () => [],
   answer: async () => {},
 });
 
@@ -87,7 +89,7 @@ const NOW = new Date('2026-08-31T12:00:00.000Z');
 const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
 const transaction: TransactionPort = { inTransaction: async (work) => work() };
 const ids: IdGeneratorPort = { generate: () => 'task_new' };
-const members: MemberDirectoryPort = {
+const members: Pick<MemberDirectoryPort, 'byEmail'> = {
   byEmail: async () => null,
 };
 
@@ -2130,8 +2132,12 @@ describe('ReactToHappenings with a word for a chat', () => {
   ) => {
     const refusal = partial<ChannelAnswer>({ body: 'Sorry.' });
     const chatting = {
-      reached: vi.fn(async () => refusal),
-      replied: vi.fn(async () => ({ taken: true as const, answer: refusal })),
+      addresseesOf: vi.fn(async (): Promise<(AgentId | null)[]> => [null]),
+      reached: vi.fn(async () => [refusal]),
+      replied: vi.fn(async () => ({
+        taken: true as const,
+        answers: [refusal],
+      })),
       answer: vi.fn(async () => undefined),
     };
     const ruled = line(
@@ -2178,6 +2184,25 @@ describe('ReactToHappenings with a word for a chat', () => {
     expect(chatting.answer).toHaveBeenCalledWith(refusal);
   });
 
+  it('lets each agent of the message hear it on its own, past the task that is there', async () => {
+    const { reactions, chatting } = reacting(taskAt());
+    const [juno, rowan] = [AgentId.of('juno'), AgentId.of('rowan')];
+    chatting.addresseesOf.mockResolvedValue([juno, rowan]);
+
+    for (let delivered = 0; delivered < 2; delivered += 1) {
+      await reactions.react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [mention()],
+        'delivery_1',
+      );
+    }
+
+    expect(
+      chatting.reached.mock.calls.map((call: unknown[]) => call[4]),
+    ).toEqual([juno, rowan]);
+  });
+
   describe('from a reply that starts no chat', () => {
     const { chat: _, ...unnamed } = mention();
     const reply = (continuesChat: boolean): Happened => ({
@@ -2202,6 +2227,7 @@ describe('ReactToHappenings with a word for a chat', () => {
         TeamId.of('team_2'),
         expect.anything(),
         [],
+        null,
       );
       expect(chatting.answer).toHaveBeenCalledWith(refusal);
     });

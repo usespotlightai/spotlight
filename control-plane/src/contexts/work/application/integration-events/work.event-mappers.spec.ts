@@ -328,6 +328,7 @@ describe('WORK_EVENT_MAPPERS', () => {
           WORKSPACE,
           TeamId.of('team_1'),
           UserId.of('user_1'),
+          UserId.of('user_1'),
           new Date('2026-09-26T09:00:00Z'),
         ),
       ),

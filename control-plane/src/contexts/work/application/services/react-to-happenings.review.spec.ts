@@ -66,13 +66,14 @@ const TEAMMATES = {
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
 
 const channels = partial<ChannelChats>({
-  reached: async () => null,
+  addresseesOf: async () => [null],
+  reached: async () => [],
 });
 
 const NOW = new Date('2026-09-18T12:00:00.000Z');
 const PULL = 'https://github.com/acme/api/pull/7';
 const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
-const members: MemberDirectoryPort = {
+const members: Pick<MemberDirectoryPort, 'byEmail'> = {
   byEmail: async () => null,
 };
 const files = {

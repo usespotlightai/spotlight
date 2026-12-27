@@ -5,13 +5,16 @@ import type {
   IntegrationRuntimePort,
 } from '@integrations/application/ports/integration-runtime.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import type { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
 import type { PostsOnce } from '@integrations/application/services/posts-once.service';
+import { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { BindableChatEvent } from '@work/application/contracts/bindable-chat-events.contract';
+import { GITHUB_THREAD_MARK } from '@work/application/contracts/happenings.contract';
 
 export interface ChannelNotice {
   readonly workspaceId: WorkspaceId;
@@ -21,6 +24,7 @@ export interface ChannelNotice {
   readonly proposals: ChatPayload['reply']['proposals'];
   readonly chatId: string | null;
   readonly taskId: TaskId | null;
+  readonly agent: ChatPayload['chat']['agent'];
 }
 
 export class NotifyChannel {
@@ -31,10 +35,26 @@ export class NotifyChannel {
     private readonly callAuthResolver: CallAuthResolver,
     private readonly links: InboxLinksPort,
     private readonly log: LoggerPort,
+    private readonly onGitHub: CommentAsAgent,
+    private readonly inSlack: SpeakAsAgent,
   ) {}
 
   async notify(notice: ChannelNotice, event: BindableChatEvent): Promise<void> {
     const { teamId } = notice;
+    const page = notice.marks[GITHUB_THREAD_MARK];
+
+    if (nonEmpty(page)) {
+      await this.onGitHub.on(page, notice);
+
+      return;
+    }
+
+    if (SpeakAsAgent.speaksIn(notice.marks)) {
+      await this.inSlack.say(notice, event);
+
+      return;
+    }
+
     const definitions = await this.defined.ofTeam(teamId);
     const posting = this.runtime
       .integrations(definitions)
@@ -46,7 +66,7 @@ export class NotifyChannel {
 
     const payload: ChatPayload = {
       kind: 'chat',
-      chat: { marks: notice.marks },
+      chat: { marks: notice.marks, agent: notice.agent },
       reply: {
         body: notice.body,
         link: await this.linkOf(notice),

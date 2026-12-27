@@ -578,7 +578,7 @@ describe('the positions an expression is written at', () => {
       raise: {
         happening,
         message: NOPE,
-        opens: { chat: { by: { email: NOPE } } },
+        opens: { chat: { by: { email: NOPE }, surroundings: NOPE } },
         marks: [{ kind: 'kitchen.thread', value: NOPE }],
       },
     });

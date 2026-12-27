@@ -10,6 +10,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -117,8 +118,8 @@ type Reply =
       readonly body: string;
     };
 
-const inChannel = (answer: ChannelAnswer | null): Reply | null =>
-  answer ? { on: 'channel', answer } : null;
+const inChannel = (answers: readonly ChannelAnswer[]): readonly Reply[] =>
+  answers.map((answer) => ({ on: 'channel', answer }));
 
 const pullRequestAt = (
   workspaceId: WorkspaceId,
@@ -156,6 +157,10 @@ const asWritten = (happened: Happened): Happened => {
     : happened;
 };
 
+// What is written around it is read again at each try, and can have grown.
+const chatOf = ({ chat }: Happened): object | null | undefined =>
+  chat && { ...chat, surroundings: undefined };
+
 const identityOf = (happened: Happened): string =>
   JSON.stringify([
     happened.happening,
@@ -164,7 +169,7 @@ const identityOf = (happened: Happened): string =>
     happened.correlationKeys,
     happened.message,
     opensOf(happened),
-    happened.chat,
+    chatOf(happened),
     (happened.attachments ?? []).map((each) => each.name),
   ]);
 
@@ -177,7 +182,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly ids: IdGeneratorPort,
-    private readonly members: MemberDirectoryPort,
+    private readonly members: Pick<MemberDirectoryPort, 'byEmail'>,
     private readonly files: AttachmentStorePort,
     private readonly processed: ProcessedEventsPort,
     private readonly logger: LoggerPort,
@@ -256,19 +261,32 @@ export class ReactToHappenings implements HappeningReactionsPort {
           happened.attachments,
         );
 
-        const reply = await this.transaction.inTransaction(async () =>
-          key === null ||
-          (await this.processed.markProcessed(
-            workspaceId,
-            key,
-            this.clock.now(),
-          ))
-            ? this.reactTo(workspaceId, teamId, happened, attachments)
-            : null,
+        const addressees = await this.channels.addresseesOf(
+          workspaceId,
+          happened,
         );
 
-        if (reply) {
-          await this.replied(reply);
+        // The key of the whole comes with the last, so another try finds the agents that did not hear it yet.
+        for (const [at, to] of addressees.entries()) {
+          const heardKey =
+            key === null || at === addressees.length - 1 || !to
+              ? key
+              : `${key}\n${to.value}`;
+
+          const replies = await this.transaction.inTransaction(async () =>
+            heardKey === null ||
+            (await this.processed.markProcessed(
+              workspaceId,
+              heardKey,
+              this.clock.now(),
+            ))
+              ? this.reactTo(workspaceId, teamId, happened, attachments, to)
+              : [],
+          );
+
+          for (const reply of replies) {
+            await this.replied(reply);
+          }
         }
       }
 
@@ -461,15 +479,31 @@ export class ReactToHappenings implements HappeningReactionsPort {
     teamId: TeamId | null,
     happened: ReceivedHappening,
     attachments: readonly Attachment[],
-  ): Promise<Reply | null> {
+    to: AgentId | null,
+  ): Promise<readonly Reply[]> {
+    if (ChannelChats.asks(happened)) {
+      const asked = await this.channels.commented(
+        workspaceId,
+        happened,
+        attachments,
+        to,
+      );
+
+      if (asked.taken) {
+        return inChannel(asked.answers);
+      }
+    }
+
     if (happened.opens?.review) {
-      return this.reviewRequested(
+      const reply = await this.reviewRequested(
         workspaceId,
         teamId,
         happened,
         happened.opens.review,
         attachments,
       );
+
+      return reply ? [reply] : [];
     }
 
     await this.lockReviewsClosedBy(workspaceId, happened);
@@ -480,19 +514,27 @@ export class ReactToHappenings implements HappeningReactionsPort {
       happened.correlationKeys,
     );
 
-    if (task && ChannelChats.reaches(happened)) {
-      return inChannel(await this.mentionedOn(task, happened, attachments));
+    if (task && !to && ChannelChats.reaches(happened)) {
+      const answer = await this.mentionedOn(task, happened, attachments);
+
+      return inChannel(answer ? [answer] : []);
     }
 
-    if (task) {
+    if (task && !(to && ChannelChats.reaches(happened))) {
       await this.receivedBy(task, happened, attachments);
 
-      return null;
+      return [];
     }
 
     if (ChannelChats.reaches(happened)) {
       return inChannel(
-        await this.channels.reached(workspaceId, teamId, happened, attachments),
+        await this.channels.reached(
+          workspaceId,
+          teamId,
+          happened,
+          attachments,
+          to,
+        ),
       );
     }
 
@@ -502,16 +544,17 @@ export class ReactToHappenings implements HappeningReactionsPort {
         teamId,
         happened,
         attachments,
+        to,
       );
 
       if (reply.taken) {
-        return inChannel(reply.answer);
+        return inChannel(reply.answers);
       }
     }
 
     await this.opened(workspaceId, teamId, happened, attachments);
 
-    return null;
+    return [];
   }
 
   private async receivedBy(
@@ -594,6 +637,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       marks: happened.chat?.marks ?? [],
       event,
       body,
+      agent: null,
     });
 
     const email = happened.chat?.email;

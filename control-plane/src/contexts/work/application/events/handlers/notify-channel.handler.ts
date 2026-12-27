@@ -1,3 +1,7 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { BindableChatEvent } from '@work/application/contracts/bindable-chat-events.contract';
@@ -23,6 +27,7 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { NumberedProposal } from '@work/domain/services/proposal-list';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { DispatchEndedBy } from '@work/domain/value-objects/dispatch-ending.vo';
+import { GITHUB_THREAD_MARK_KIND } from '@work/domain/value-objects/mark.vo';
 
 export class NotifyChannel implements RunEndingReactions {
   constructor(
@@ -31,6 +36,7 @@ export class NotifyChannel implements RunEndingReactions {
     private readonly notices: ChannelNoticesPort,
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
+    private readonly agents: AgentsPort,
   ) {}
 
   async onChatStarted(event: ChatStarted): Promise<void> {
@@ -80,6 +86,7 @@ export class NotifyChannel implements RunEndingReactions {
     const body = ChannelReplies.answered(
       (lastWords?.trim() ?? '') || null,
       proposals,
+      await this.mentionIn(chat),
     );
 
     if (body) {
@@ -151,6 +158,21 @@ export class NotifyChannel implements RunEndingReactions {
     }
   }
 
+  private async agentIn(chat: Chat): Promise<TeamAgent | null> {
+    return chat.scope.agent ? this.agents.find(chat.scope.agent) : null;
+  }
+
+  // On GitHub only a comment that mentions Spotlight reaches the agent.
+  private async mentionIn(chat: Chat): Promise<string> {
+    const agent = chat.marks.some(
+      (each) => each.mark.kind === GITHUB_THREAD_MARK_KIND,
+    )
+      ? await this.agentIn(chat)
+      : null;
+
+    return agent ? `@spotlight ask ${agent.name} ` : '';
+  }
+
   private async fromChannel(chatId: ChatId | null): Promise<Chat | null> {
     const chat = chatId ? await this.chats.find(chatId) : null;
 
@@ -184,10 +206,12 @@ export class NotifyChannel implements RunEndingReactions {
     taskId: string | null = null,
     proposals: readonly ListedProposal[] = [],
   ): Promise<void> {
+    const agent = await this.agentIn(chat);
+
     await this.notices.notify(
       {
         workspaceId: chat.workspaceId.value,
-        teamId: chat.teamId.value,
+        teamId: chat.channelTeam.value,
         marks: chat.marks.map((each) => ({
           kind: each.mark.kind,
           value: each.mark.value,
@@ -196,6 +220,7 @@ export class NotifyChannel implements RunEndingReactions {
         proposals,
         chatId: chat.id.value,
         taskId,
+        agent: agent && { id: agent.id.value, name: agent.name },
       },
       event,
     );
