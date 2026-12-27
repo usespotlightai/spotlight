@@ -44,7 +44,10 @@ const appOf = (name: string): AgentSlackApp =>
       }),
     );
 
-const hearing = (slack: Partial<SlackPlatformPort> = {}) => {
+const hearing = (
+  slack: Partial<SlackPlatformPort> = {},
+  chatsAt: readonly string[] = ['C1:1700.1'],
+) => {
   const stored = [appOf('Juno'), appOf('Rowan')];
   const save = vi.fn(async (_: AgentSlackApp) => {});
   const provider = new SlackAgentWebhookProvider(
@@ -65,6 +68,7 @@ const hearing = (slack: Partial<SlackPlatformPort> = {}) => {
       ],
       ...slack,
     }),
+    { hasChatAt: async (_, mark) => chatsAt.includes(mark.value) },
     partial<ClockPort>({ now: () => NOW }),
     partial<LoggerPort>({ warn: vi.fn() }),
   );
@@ -255,15 +259,44 @@ describe('SlackAgentWebhookProvider', () => {
 
   it('waits for a person once the app is out of Slack', async () => {
     for (const type of ['app_uninstalled', 'tokens_revoked']) {
-      const { provider, save } = hearing();
+      const { provider, save } = hearing({ isInstalled: async () => false });
 
       await provider.received(delivered(said({ type })));
-      expect(save.mock.calls[0]?.[0].status).toBe('waiting');
+      expect(save.mock.calls[0]?.[0]).toMatchObject({
+        status: 'waiting',
+        removedAt: NOW,
+      });
     }
 
     const { provider, save } = hearing();
 
     await provider.received(delivered(TAG));
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps an app that was installed again before Slack told of its removal', async () => {
+    const { provider, save } = hearing({ isInstalled: async () => true });
+
+    await provider.received(delivered(said({ type: 'app_uninstalled' })));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('leaves the threads of people alone, without a call to Slack', async () => {
+    const person = vi.fn(async () => null);
+    const { provider } = hearing({ person }, []);
+    const reply = said({ type: 'message', text: 'Hi', thread_ts: '1700.1' });
+
+    expect((await provider.read(delivered(reply))).happenings).toEqual([]);
+    expect(person).not.toHaveBeenCalled();
+  });
+
+  it('keeps nothing of a message that starts a thread without a tag', () => {
+    const { provider } = hearing();
+    const ignores = (event: object) => provider.ignores(delivered(said(event)));
+
+    expect(ignores({ type: 'message', text: 'Lunch?' })).toBe(true);
+    expect(ignores({ type: 'message', thread_ts: '1700.1' })).toBe(false);
+    expect(ignores({ type: 'app_mention' })).toBe(false);
+    expect(ignores({ type: 'app_uninstalled' })).toBe(false);
   });
 });

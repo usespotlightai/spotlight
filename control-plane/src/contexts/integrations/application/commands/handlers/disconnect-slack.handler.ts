@@ -35,11 +35,7 @@ export class DisconnectSlackHandler implements CommandHandlerPort<
           return false;
         }
 
-        if (connection.isActive) {
-          await this.connections.save(
-            connection.disconnected(this.clock.now()),
-          );
-        }
+        await this.connections.save(connection.disconnected(this.clock.now()));
 
         return true;
       });

@@ -93,6 +93,7 @@ export class DrizzleAgentSlackApps implements AgentSlackAppRepository {
       botUserId: bot?.userId ?? null,
       botToken: await this.sealed(app, 'bot-token', bot?.token),
       installUrl: app.installUrl,
+      removedAt: app.removedAt,
     };
     const saved = app.isNew
       ? await this.context.db
@@ -213,6 +214,7 @@ export class DrizzleAgentSlackApps implements AgentSlackAppRepository {
             })
           : null,
       installUrl: row.installUrl,
+      removedAt: row.removedAt,
       version: row.version,
     });
   }

@@ -13,6 +13,7 @@ import {
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
 import {
+  MAX_FILE_BYTES,
   cappedReply,
   cappedText,
 } from '@integrations/infrastructure/outbound/capped-body';
@@ -76,8 +77,6 @@ interface Dispatched {
 }
 
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
-
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 // Stands for the token while Spotlight finds out where a request goes, so that no message can hold the token.
 const PROBE = 'connection-token';

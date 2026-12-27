@@ -158,6 +158,72 @@ describe('SlackApi', () => {
     expect(await calling.person(BOT, 'T1', 'U1')).toBeNull();
   });
 
+  it('reads the end of a long thread, over all its pages', async () => {
+    const { slack, api: calling } = api();
+    const page = (from: number, count: number, next: string) => ({
+      ok: true,
+      messages: Array.from({ length: count }, (_, at) => ({
+        ts: `${from + at}`,
+        user: 'U1',
+        text: `${from + at}`,
+      })),
+      response_metadata: { next_cursor: next },
+    });
+
+    slack.pages.set('conversations.replies', {
+      '': page(0, 200, 'second'),
+      second: page(200, 20, ''),
+    });
+
+    const read = await calling.thread(BOT, PLACE);
+
+    expect(read).toHaveLength(50);
+    expect([read[0]?.at, read[49]?.at]).toEqual(['170', '219']);
+  });
+
+  it('knows an app that is out of Slack from a Slack that does not answer', async () => {
+    const { slack, api: calling } = api();
+
+    expect(await calling.isInstalled(BOT)).toBe(true);
+
+    slack.answers.set('auth.test', { ok: false, error: 'token_revoked' });
+    expect(await calling.isInstalled(BOT)).toBe(false);
+
+    slack.answers.set('auth.test', { ok: false, error: 'internal_error' });
+    await expect(calling.isInstalled(BOT)).rejects.toThrow('internal_error');
+  });
+
+  it('tells a refusal, where nothing happened, from an answer that leaves it open', async () => {
+    const { slack, api: calling } = api();
+    const refusal = (error: string): Promise<unknown> => {
+      slack.answers.set('chat.postMessage', { ok: false, error });
+
+      return calling
+        .post(BOT, PLACE, 'Hello')
+        .catch((thrown: unknown) => thrown);
+    };
+
+    expect(await refusal('msg_too_long')).toMatchObject({ status: 200 });
+    expect(await refusal('fatal_error')).toMatchObject({ status: null });
+    expect(await refusal('ratelimited')).toBeInstanceOf(UpstreamLimitError);
+  });
+
+  it('stops reading a file that is too large', async () => {
+    const { slack, api: calling } = api();
+    const url = 'https://files.slack.com/big';
+
+    slack.answers.set(
+      '/big',
+      new Response('x', { headers: { 'content-length': `${2 ** 30}` } }),
+    );
+    await expect(calling.file(BOT, url)).rejects.toMatchObject({
+      retryable: false,
+    });
+
+    slack.answers.set('/big', new Response('small'));
+    expect(await calling.file(BOT, url)).toHaveLength(5);
+  });
+
   it('sends its token for a file only to Slack', async () => {
     const { slack, api: calling } = api();
 

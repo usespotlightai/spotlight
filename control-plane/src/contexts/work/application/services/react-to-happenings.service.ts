@@ -18,6 +18,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 import type {
   Happened,
   InboundAttachment,
+  TaskMark,
 } from '@work/application/contracts/happenings.contract';
 import {
   HappenedMapper,
@@ -219,6 +220,10 @@ export class ReactToHappenings implements HappeningReactionsPort {
     }
   }
 
+  async hasChatAt(workspaceId: WorkspaceId, mark: TaskMark): Promise<boolean> {
+    return this.channels.hasChatAt(workspaceId, HappenedMapper.markOf(mark));
+  }
+
   private async reactToEach(
     workspaceId: WorkspaceId,
     teamId: TeamId | null,
@@ -256,10 +261,13 @@ export class ReactToHappenings implements HappeningReactionsPort {
           continue;
         }
 
-        const attachments = await this.storedAttachments(
+        const attachments = (await this.keepsFilesOf(
           workspaceId,
-          happened.attachments,
-        );
+          teamId,
+          happened,
+        ))
+          ? await this.storedAttachments(workspaceId, happened.attachments)
+          : [];
 
         const addressees = await this.channels.addresseesOf(
           workspaceId,
@@ -434,6 +442,27 @@ export class ReactToHappenings implements HappeningReactionsPort {
 
       return null;
     }
+  }
+
+  // The files of a reply that nobody here takes stay where people put them.
+  private async keepsFilesOf(
+    workspaceId: WorkspaceId,
+    teamId: TeamId | null,
+    happened: ReceivedHappening,
+  ): Promise<boolean> {
+    return (
+      happened.attachments.length > 0 &&
+      (!happened.continuesChat ||
+        happened.opens !== null ||
+        ChannelChats.reaches(happened) ||
+        ChannelChats.asks(happened) ||
+        (await correlatedTask(
+          this.tasks,
+          workspaceId,
+          happened.correlationKeys,
+        )) !== null ||
+        this.channels.takesReply(workspaceId, teamId, happened))
+    );
   }
 
   private async storedAttachments(

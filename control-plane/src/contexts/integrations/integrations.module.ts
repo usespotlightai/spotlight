@@ -45,7 +45,6 @@ const BINDINGS = contextBindings([
     RunsModule,
     WorkModule,
     ConfigurationModule,
-    AgentsModule,
   ],
   controllers: [
     ...INTEGRATIONS_CONTROLLERS,

@@ -5,7 +5,9 @@ import {
 } from '@integrations/application/contracts/slack-marks.contract';
 import type { InboxLinksPort } from '@integrations/application/ports/inbox-links.port';
 import type { SlackPlatformPort } from '@integrations/application/ports/slack-platform.port';
+import type { SaysOnce } from '@integrations/application/services/says-once.service';
 import type { AgentSlackAppRepository } from '@integrations/domain/repositories/agent-slack-app.repository';
+import type { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -32,6 +34,7 @@ export class SpeakAsAgent {
     private readonly apps: AgentSlackAppRepository,
     private readonly slack: SlackPlatformPort,
     private readonly links: InboxLinksPort,
+    private readonly once: SaysOnce,
     private readonly log: LoggerPort,
   ) {}
 
@@ -56,30 +59,43 @@ export class SpeakAsAgent {
     }
 
     const place = { channel, thread };
+    const { bot } = app;
 
+    if (event === 'chat.run-assigned') {
+      await this.showsWork(bot, place, said.chatId);
+
+      return;
+    }
+
+    if (!said.body.trim()) {
+      return;
+    }
+
+    const text = await this.written(said, app.agentId);
+    const person = said.marks[SLACK_AGENT_PERSON_MARK];
+
+    await this.once.say(
+      { event, place: `${channel}:${thread}`, body: said.body },
+      said.chatId,
+      () =>
+        event === 'chat.refused' && nonEmpty(person)
+          ? this.slack.whisper(bot, place, person, text)
+          : this.slack.post(bot, place, text),
+    );
+  }
+
+  // Slack takes it away by itself, and nobody misses one that did not show.
+  private async showsWork(
+    bot: SlackBot,
+    place: { readonly channel: string; readonly thread: string },
+    chat: string | null,
+  ): Promise<void> {
     try {
-      if (event === 'chat.run-assigned') {
-        await this.slack.setStatus(app.bot, place, 'is working on it…');
-
-        return;
-      }
-
-      if (!said.body.trim()) {
-        return;
-      }
-
-      const text = await this.written(said, app.agentId);
-      const person = said.marks[SLACK_AGENT_PERSON_MARK];
-
-      if (event === 'chat.refused' && nonEmpty(person)) {
-        await this.slack.whisper(app.bot, place, person, text);
-      } else {
-        await this.slack.post(app.bot, place, text);
-      }
+      await this.slack.setStatus(bot, place, 'is working on it…');
     } catch (error) {
       this.log.warn(
-        { err: error, chat: said.chatId, event },
-        'Could not write what an agent says in Slack',
+        { err: error, chat },
+        'Could not show in Slack that an agent works',
       );
     }
   }

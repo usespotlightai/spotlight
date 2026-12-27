@@ -38,13 +38,16 @@ export interface SlackPlatformPort {
 
   install(token: AccessToken, appId: SlackAppId): Promise<SlackInstall>;
 
+  // Whether Slack still takes the token of the bot.
+  isInstalled(bot: SlackBot): Promise<boolean>;
+
   person(
     bot: SlackBot,
     slackTeamId: string,
     userId: string,
   ): Promise<SlackPerson | null>;
 
-  // Oldest first.
+  // The latest messages, oldest first.
   thread(bot: SlackBot, place: SlackPlace): Promise<readonly SlackMessage[]>;
 
   file(bot: SlackBot, url: string): Promise<Uint8Array>;

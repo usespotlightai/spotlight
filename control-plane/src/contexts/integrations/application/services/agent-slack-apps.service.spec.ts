@@ -61,6 +61,7 @@ const keeping = ({
   readonly deleteApp?: SlackPlatformPort['deleteApp'];
 } = {}) => {
   const stored = new Map<string, AgentSlackApp>();
+  let present = connected;
   let agents = [JUNO, ROWAN];
   const forgotten: string[] = [];
   const platform = {
@@ -85,13 +86,16 @@ const keeping = ({
     save: async (app) => {
       stored.set(app.agentId.value, app);
     },
+    removeOfWorkspace: async () => {
+      stored.clear();
+    },
     remove: async (app) => {
       stored.delete(app.agentId.value);
     },
   });
   const service = new AgentSlackApps(
     partial<SlackConnectionRepository>({
-      of: async () => connected,
+      of: async () => present,
       removeOf: async (id) => {
         forgotten.push(id.value);
       },
@@ -114,6 +118,12 @@ const keeping = ({
     stored,
     platform,
     forgotten,
+    disconnect: () => {
+      present = null;
+    },
+    deleteAgents: () => {
+      agents = [];
+    },
     rename: (to: string) => {
       agents = [{ ...JUNO, name: to }];
     },
@@ -148,7 +158,7 @@ describe('AgentSlackApps', () => {
   });
 
   it('goes on with the others when Slack refuses one, and tries that one again', async () => {
-    const failing = new UpstreamError('creating', 'internal_error');
+    const failing = new UpstreamError('creating', 'ratelimited', 429);
     const { service, stored, platform } = keeping();
 
     platform.createApp.mockRejectedValueOnce(failing);
@@ -230,6 +240,74 @@ describe('AgentSlackApps', () => {
 
     expect(stored.size).toBe(0);
     expect(forgotten).toEqual(['ws_1']);
+  });
+
+  it('makes no second app at once where Slack may have made the first', async () => {
+    const lost = new Error('The operation timed out');
+    const { service, platform } = keeping();
+
+    platform.createApp.mockRejectedValueOnce(lost);
+    await expect(service.follow(JUNO.id)).rejects.toBe(lost);
+    await expect(service.follow(JUNO.id)).rejects.toBeInstanceOf(
+      SlackAppBeingCreatedError,
+    );
+    expect(platform.createApp).toHaveBeenCalledOnce();
+  });
+
+  it('leaves an app out that somebody removed in Slack, until a person asks for it', async () => {
+    const { service, stored, platform } = keeping();
+
+    await service.follow(JUNO.id);
+
+    const ready = stored.get(JUNOS);
+
+    if (!ready) {
+      throw new Error('Juno has no app');
+    }
+
+    const removed = ready.removedAtSlack(NOW);
+
+    stored.set(JUNOS, removed);
+    await service.follow(JUNO.id);
+    await service.followAll(WORKSPACE);
+    expect(stored.get(JUNOS)?.status).toBe('waiting');
+
+    platform.install.mockClear();
+    await service.installed(removed);
+    expect(platform.install).toHaveBeenCalledOnce();
+    expect(stored.get(JUNOS)?.status).toBe('ready');
+  });
+
+  it.each(['disconnect', 'deleteAgents'] as const)(
+    'deletes the app it just made when the other side goes meanwhile (%s)',
+    async (goes) => {
+      const deleteApp = vi.fn(async () => {});
+      const { service, stored, platform, ...world } = keeping({ deleteApp });
+      const make = platform.createApp.getMockImplementation();
+
+      platform.createApp.mockImplementationOnce(async (token, name) => {
+        world[goes]();
+
+        return (make ?? platform.createApp)(token, name);
+      });
+      await service.follow(JUNO.id);
+
+      expect(deleteApp).toHaveBeenCalledOnce();
+      expect(platform.install).not.toHaveBeenCalled();
+      expect(stored.size).toBe(0);
+    },
+  );
+
+  it('forgets a workspace without a word to Slack', async () => {
+    const deleteApp = vi.fn(async () => {});
+    const { service, stored, forgotten } = keeping({ deleteApp });
+
+    await service.followAll(WORKSPACE);
+    await service.forget(WORKSPACE);
+
+    expect(stored.size).toBe(0);
+    expect(forgotten).toEqual(['ws_1']);
+    expect(deleteApp).not.toHaveBeenCalled();
   });
 
   it('keeps an app that Slack could not delete just now', async () => {

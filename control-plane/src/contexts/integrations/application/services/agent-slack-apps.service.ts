@@ -14,6 +14,7 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { mayHaveActed } from '@shared-kernel/domain/services/may-have-acted';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -108,7 +109,14 @@ export class AgentSlackApps {
     agent: TeamAgent,
   ): Promise<void> {
     const created = await this.created(connection, agent);
-    const app = created.bot ? created : await this.withBot(connection, created);
+
+    if (!created) {
+      return;
+    }
+
+    const app = created.installsItself
+      ? await this.withBot(connection, created)
+      : created;
 
     if (app.name !== agent.name && app.credentials) {
       await this.slack.renameApp(
@@ -120,14 +128,19 @@ export class AgentSlackApps {
     }
   }
 
+  // Null when the agent or the connection went meanwhile. An app made for them then has nobody left to delete it.
   private async created(
     connection: SlackConnection,
     agent: TeamAgent,
-  ): Promise<AgentSlackApp> {
+  ): Promise<AgentSlackApp | null> {
     const existing = await this.apps.of(agent.id);
 
     if (existing?.credentials) {
       return existing;
+    }
+
+    if (!(await this.stillWanted(connection, agent))) {
+      return null;
     }
 
     const at = this.clock.now();
@@ -143,7 +156,37 @@ export class AgentSlackApps {
           }),
     );
 
-    const credentials = await this.createdAtSlack(connection, claimed);
+    const created = await this.createdAtSlack(connection, claimed);
+
+    if (await this.stillWanted(connection, agent)) {
+      return created;
+    }
+
+    await this.removed(created, connection);
+
+    return null;
+  }
+
+  // Creating an app takes long enough for both to change.
+  private async stillWanted(
+    connection: SlackConnection,
+    agent: TeamAgent,
+  ): Promise<boolean> {
+    const now = await this.connections.of(connection.workspaceId);
+
+    return (
+      now !== null &&
+      now.isActive &&
+      now.slackTeamId === connection.slackTeamId &&
+      (await this.agents.find(agent.id)) !== null
+    );
+  }
+
+  private async createdAtSlack(
+    connection: SlackConnection,
+    claimed: AgentSlackApp,
+  ): Promise<AgentSlackApp> {
+    const credentials = await this.madeAtSlack(connection, claimed);
 
     try {
       return await this.saved(claimed.created(credentials));
@@ -155,14 +198,26 @@ export class AgentSlackApps {
     }
   }
 
-  private async createdAtSlack(
+  // Where Slack may have made the app and only its answer is lost, the claim stays, so that no second app follows at once.
+  private async madeAtSlack(
     connection: SlackConnection,
     claimed: AgentSlackApp,
   ): Promise<SlackAppCredentials> {
     try {
       return await this.slack.createApp(connection.token, claimed.name);
     } catch (error) {
-      await this.saved(claimed.released());
+      if (error instanceof UpstreamError && !mayHaveActed(error.status)) {
+        await this.saved(claimed.released());
+      } else {
+        this.logger.warn(
+          {
+            err: error,
+            workspaceId: claimed.workspaceId.value,
+            agentId: claimed.agentId.value,
+          },
+          'Slack may have made an app for an agent that Spotlight does not know',
+        );
+      }
 
       throw error;
     }

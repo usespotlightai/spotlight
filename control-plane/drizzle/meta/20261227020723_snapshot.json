@@ -1,5 +1,5 @@
 {
-  "id": "b99cf02f-bb59-462d-9176-2d9c80911107",
+  "id": "c6f313a8-1a82-4fea-8204-8ecec377b03b",
   "prevId": "adea0cc0-706d-4f8b-bc86-7ad4f7f19316",
   "version": "7",
   "dialect": "postgresql",
@@ -10542,6 +10542,12 @@
         "install_url": {
           "name": "install_url",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },

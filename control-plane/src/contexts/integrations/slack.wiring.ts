@@ -32,6 +32,7 @@ import { SLACK_SIGN_IN } from '@integrations/application/ports/slack-sign-in.por
 import { ReadSlackConnectionHandler } from '@integrations/application/queries/handlers/read-slack-connection.handler';
 import { ReadSlackConnectionQuery } from '@integrations/application/queries/read-slack-connection.query';
 import { AgentSlackApps } from '@integrations/application/services/agent-slack-apps.service';
+import { SaysOnce } from '@integrations/application/services/says-once.service';
 import { SlackAdministration } from '@integrations/application/services/slack-administration.service';
 import { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import {
@@ -74,11 +75,23 @@ import {
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import {
+  EFFECT_SCOPE,
+  type EffectScopePort,
+} from '@shared-kernel/application/ports/effect-scope.port';
+import {
+  EFFECTS,
+  type EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
+import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import {
+  HAPPENING_REACTIONS,
+  type HappeningReactionsPort,
+} from '@work/application/ports/happening-reactions.port';
 
 export const SLACK_CONTROLLERS: readonly Type[] = [SlackConnectionController];
 
@@ -185,25 +198,43 @@ export const SLACK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: SaysOnce,
+    inject: [EFFECTS, EFFECT_SCOPE, LOGGER],
+    useFactory: (
+      effects: EffectsPort,
+      scope: EffectScopePort,
+      logger: LoggerPort,
+    ) => new SaysOnce(effects, scope, logger),
+  },
+
+  {
     provide: SpeakAsAgent,
-    inject: [AGENT_SLACK_APPS, SLACK_PLATFORM, INBOX_LINKS, LOGGER],
+    inject: [AGENT_SLACK_APPS, SLACK_PLATFORM, INBOX_LINKS, SaysOnce, LOGGER],
     useFactory: (
       apps: AgentSlackAppRepository,
       slack: SlackPlatformPort,
       links: InboxLinksPort,
+      once: SaysOnce,
       logger: LoggerPort,
-    ) => new SpeakAsAgent(apps, slack, links, logger),
+    ) => new SpeakAsAgent(apps, slack, links, once, logger),
   },
 
   {
     provide: SlackAgentWebhookProvider,
-    inject: [AGENT_SLACK_APPS, SLACK_PLATFORM, CLOCK, LOGGER],
+    inject: [
+      AGENT_SLACK_APPS,
+      SLACK_PLATFORM,
+      HAPPENING_REACTIONS,
+      CLOCK,
+      LOGGER,
+    ],
     useFactory: (
       apps: AgentSlackAppRepository,
       slack: SlackPlatformPort,
+      reactions: HappeningReactionsPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new SlackAgentWebhookProvider(apps, slack, clock, logger),
+    ) => new SlackAgentWebhookProvider(apps, slack, reactions, clock, logger),
   },
 
   ...bindCommandHandler(

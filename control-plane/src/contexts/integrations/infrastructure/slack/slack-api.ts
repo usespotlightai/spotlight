@@ -11,6 +11,10 @@ import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-ap
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import {
+  cappedReply,
+  MAX_FILE_BYTES,
+} from '@integrations/infrastructure/outbound/capped-body';
+import {
   type SlackAddresses,
   slackManifest,
 } from '@integrations/infrastructure/slack/slack-manifest';
@@ -30,9 +34,16 @@ const FILES = 'files.slack.com';
 
 const ANSWERS_WITHIN_MS = 15_000;
 
+const ANSWERED = 200;
+
 const TOO_MANY = 429;
 
 const THREAD_READ = 50;
+
+// Slack gives the oldest first, so the latest are on the last page.
+const THREAD_PAGE = 200;
+
+const THREAD_PAGES = 20;
 
 const WAITS_SECONDS = 30;
 
@@ -52,6 +63,23 @@ const LASTING: ReadonlySet<string> = new Set([
   'channel_not_found',
   'is_archived',
   'restricted_action',
+  'token_expired',
+  'token_revoked',
+]);
+
+// Slack stopped in the middle, so the call may have worked.
+const UNSURE: ReadonlySet<string> = new Set([
+  'fatal_error',
+  'internal_error',
+  'request_timeout',
+]);
+
+const LIMITED: ReadonlySet<string> = new Set(['ratelimited', 'rate_limited']);
+
+const NOT_INSTALLED: ReadonlySet<string> = new Set([
+  'account_inactive',
+  'invalid_auth',
+  'not_authed',
   'token_expired',
   'token_revoked',
 ]);
@@ -99,6 +127,24 @@ const atSlack = (address: string | null): string | null => {
     (hostname === 'slack.com' || hostname.endsWith('.slack.com'))
     ? address
     : null;
+};
+
+const messagesIn = (answer: unknown): readonly SlackMessage[] => {
+  const messages: unknown = fieldOf(answer, 'messages');
+
+  return (Array.isArray(messages) ? messages : []).flatMap((each: unknown) => {
+    const at = textOf(each, 'ts');
+
+    return at === null
+      ? []
+      : [
+          {
+            at,
+            author: textOf(each, 'user'),
+            text: textOf(each, 'text') ?? '',
+          },
+        ];
+  });
 };
 
 export class SlackApi implements SlackPlatformPort {
@@ -184,6 +230,22 @@ export class SlackApi implements SlackPlatformPort {
     };
   }
 
+  async isInstalled(bot: SlackBot): Promise<boolean> {
+    const method = 'auth.test';
+    const answer = await this.called(bot.token, method, {});
+    const error = textOf(answer, 'error');
+
+    if (fieldOf(answer, 'ok') === true) {
+      return true;
+    }
+
+    if (NOT_INSTALLED.has(error ?? '')) {
+      return false;
+    }
+
+    throw this.refused(method, error);
+  }
+
   async person(
     bot: SlackBot,
     slackTeamId: string,
@@ -216,28 +278,30 @@ export class SlackApi implements SlackPlatformPort {
     bot: SlackBot,
     { channel, thread }: Place,
   ): Promise<readonly SlackMessage[]> {
-    const answer = await this.asked(bot.token, 'conversations.replies', {
-      channel,
-      ts: thread,
-      limit: `${THREAD_READ}`,
-    });
-    const messages: unknown = fieldOf(answer, 'messages');
+    let latest: readonly SlackMessage[] = [];
+    let cursor: string | null = null;
 
-    return (Array.isArray(messages) ? messages : []).flatMap(
-      (each: unknown) => {
-        const at = textOf(each, 'ts');
+    for (let page = 0; page < THREAD_PAGES; page += 1) {
+      const answer: unknown = await this.asked(
+        bot.token,
+        'conversations.replies',
+        {
+          channel,
+          ts: thread,
+          limit: `${THREAD_PAGE}`,
+          ...(cursor !== null && { cursor }),
+        },
+      );
 
-        return at === null
-          ? []
-          : [
-              {
-                at,
-                author: textOf(each, 'user'),
-                text: textOf(each, 'text') ?? '',
-              },
-            ];
-      },
-    );
+      latest = [...latest, ...messagesIn(answer)].slice(-THREAD_READ);
+      cursor = textOf(answer, 'response_metadata', 'next_cursor');
+
+      if (cursor === null) {
+        break;
+      }
+    }
+
+    return latest;
   }
 
   async file(bot: SlackBot, url: string): Promise<Uint8Array> {
@@ -264,7 +328,19 @@ export class SlackApi implements SlackPlatformPort {
       );
     }
 
-    return new Uint8Array(await reply.arrayBuffer());
+    const within = cappedReply(
+      reply,
+      MAX_FILE_BYTES,
+      () =>
+        new UpstreamError(
+          'reading a file at Slack',
+          'the file is too large',
+          null,
+          false,
+        ),
+    );
+
+    return new Uint8Array(await within.arrayBuffer());
   }
 
   async post(
@@ -319,12 +395,30 @@ export class SlackApi implements SlackPlatformPort {
     return answer;
   }
 
+  // The status says whether Slack did it: none where nobody can tell.
   private refused(method: string, error: string | null): UpstreamError {
+    if (error !== null && LIMITED.has(error)) {
+      return this.limited(method, null);
+    }
+
     return new UpstreamError(
       `calling ${method} at Slack`,
       error ?? 'answered with no reason',
-      null,
+      error === null || UNSURE.has(error) ? null : ANSWERED,
       !LASTING.has(error ?? ''),
+    );
+  }
+
+  private limited(method: string, after: string | null): UpstreamLimitError {
+    const seconds = nonEmpty(after) ? Number(after) : WAITS_SECONDS;
+
+    return new UpstreamLimitError(
+      `calling ${method} at Slack`,
+      new Date(
+        this.clock.now().getTime() +
+          (Number.isFinite(seconds) ? seconds : WAITS_SECONDS) * 1000,
+      ),
+      TOO_MANY,
     );
   }
 
@@ -345,17 +439,7 @@ export class SlackApi implements SlackPlatformPort {
     });
 
     if (reply.status === TOO_MANY) {
-      const after = reply.headers.get('retry-after');
-      const seconds = nonEmpty(after) ? Number(after) : WAITS_SECONDS;
-
-      throw new UpstreamLimitError(
-        `calling ${method} at Slack`,
-        new Date(
-          this.clock.now().getTime() +
-            (Number.isFinite(seconds) ? seconds : WAITS_SECONDS) * 1000,
-        ),
-        reply.status,
-      );
+      throw this.limited(method, reply.headers.get('retry-after'));
     }
 
     if (!reply.ok) {

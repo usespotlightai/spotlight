@@ -1,4 +1,5 @@
 import { withoutHidden } from '@shared-kernel/domain/services/shown-text';
+import { spokenIn } from '@shared-kernel/domain/services/spoken-text';
 
 const ALWAYS = 'spotlight';
 
@@ -19,7 +20,7 @@ export const AppMention = {
     return new RegExp(
       String.raw`(?:^|[^\w@/])@(?:${namesOf(slug)})(?![\w-])`,
       'i',
-    ).test(withoutHidden(text));
+    ).test(spokenIn(withoutHidden(text)));
   },
 
   withoutLeading(text: string, slug: string | null): string {

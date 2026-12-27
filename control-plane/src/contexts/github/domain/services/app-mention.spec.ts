@@ -10,6 +10,10 @@ describe('AppMention', () => {
     ['@spotlight-other look', false],
     ['mail me@spotlight.dev', false],
     ['<!-- @spotlight --> nothing', false],
+    ['> Reply `@spotlight ask Juno accept 1`\n\nno thanks', false],
+    ['> @spotlight look\nI did this', false],
+    ['Write `@spotlight` in a comment', false],
+    ['> why?\n@spotlight look', true],
   ])('reads %s', (text, isIn) => {
     expect(AppMention.isIn(text, SLUG)).toBe(isIn);
   });

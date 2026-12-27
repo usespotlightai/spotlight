@@ -1,3 +1,6 @@
+/** The most that Spotlight keeps of one file. */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
 export const cappedText = async (
   reply: Response,
   max: number,

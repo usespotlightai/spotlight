@@ -1,5 +1,6 @@
 import type { InboxLinksPort } from '@integrations/application/ports/inbox-links.port';
 import type { SlackPlatformPort } from '@integrations/application/ports/slack-platform.port';
+import { SaysOnce } from '@integrations/application/services/says-once.service';
 import { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import { AgentSlackApp } from '@integrations/domain/aggregates/agent-slack-app.aggregate';
 import type { AgentSlackAppRepository } from '@integrations/domain/repositories/agent-slack-app.repository';
@@ -9,6 +10,11 @@ import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client
 import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
+import {
+  EveryScope,
+  InMemoryEffects,
+} from '@shared-kernel/application/ports/effects.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -62,6 +68,11 @@ const speaking = (app: AgentSlackApp | null = APP) => {
     partial<InboxLinksPort>({
       chat: async () => 'https://spotlight.example/chat_1',
     }),
+    new SaysOnce(
+      new InMemoryEffects(),
+      new EveryScope('delivery_1'),
+      partial<LoggerPort>({ warn }),
+    ),
     partial<LoggerPort>({ warn }),
   );
 
@@ -136,6 +147,34 @@ describe('SpeakAsAgent', () => {
     );
     expect(none.post).not.toHaveBeenCalled();
     expect(own.post).not.toHaveBeenCalled();
+  });
+
+  it('writes an answer once, however often it is told', async () => {
+    const { speaker, post } = speaking();
+
+    await speaker.say(said(), 'chat.replied');
+    await speaker.say(said(), 'chat.replied');
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it('comes back with an answer that Slack had no room for', async () => {
+    const { speaker, post } = speaking();
+    const limit = new UpstreamLimitError('posting', new Date(), 429);
+
+    post.mockRejectedValueOnce(limit);
+    await expect(speaker.say(said(), 'chat.replied')).rejects.toBe(limit);
+    await speaker.say(said(), 'chat.replied');
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not hold up anything when Slack shows no status', async () => {
+    const { speaker, setStatus, warn } = speaking();
+
+    setStatus.mockRejectedValueOnce(
+      new UpstreamLimitError('showing', new Date(), 429),
+    );
+    await speaker.say(said({ body: '' }), 'chat.run-assigned');
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('logs a refusal of Slack, and goes on', async () => {

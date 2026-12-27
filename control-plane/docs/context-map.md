@@ -16,7 +16,7 @@ A context may import another only through its public module: `application/ports/
 | github | GitHub connections, the pull request mirror (mergeability, head checks), webhooks and branch pushes. | identity |
 | identity | Workspaces, teams, members, invites, tokens and OIDC trust. | — |
 | insights | Run facts and station success, pull request records, alerts and config change outcomes. | change-review, memory, configuration |
-| integrations | Integration connections and definitions, hooks, deliveries and tool policies. | configuration |
+| integrations | Integration connections and definitions, hooks, deliveries, tool policies, and the Slack connection of a workspace with the Slack app of each named agent. | configuration |
 | lines | Lines, their stations and variants, and the line settings written in Terraform. | identity, catalog |
 | maintenance | Corrections and their outside causes, patterns, lessons and follow-through. | replays, memory |
 | memory | Team memory: memory sets, proposals and retirements. | work, lines, configuration |
@@ -25,7 +25,7 @@ A context may import another only through its public module: `application/ports/
 | runners | Runners, hosts and their outages, pools, sandboxes and egress. | identity, secrets |
 | runs | The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended. | identity, secrets, runners, lines |
 | secrets | Secrets and the grants that hand them to runs. | identity |
-| work | Tasks, their dispatch to stations, chats, inbox requests and notices. | catalog, github, runners, lines, runs, agents |
+| work | Tasks, their dispatch to stations, chats, artifacts, inbox requests and notices. | catalog, github, runners, lines, runs, agents |
 
 ## Concepts
 
@@ -38,6 +38,9 @@ Each concept has one owner. Others consume its published answer and never re-der
 | agent-routine | What does an agent do by itself, and when is its next turn? | agents | `agents/domain/aggregates/routine.aggregate.ts` Routine | port `agents/application/ports/routines.port.ts`<br>port `agents/application/ports/happenings.port.ts`<br>integration-event `shared-kernel/application/integration-events/routine-paused.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/routine-idle.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/routine-cancelled.integration-event.ts` | work, integrations |
 | agent-spending | What did an agent spend this month on work that nobody asked for, and is there room for more? | agents | `agents/domain/aggregates/agent-spend.aggregate.ts` AgentSpend | port `agents/application/ports/agent-spending.port.ts`<br>integration-event `shared-kernel/application/integration-events/ceiling-reached.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-active-again.integration-event.ts` | work |
 | agent-notebook | What did an agent note down for itself, and who wrote each revision? | agents | `agents/domain/aggregates/notebook.aggregate.ts` Notebook | port `agents/application/ports/notebooks.port.ts` | work |
+| agent-slack-app | Which Slack app does a named agent have, and may Spotlight install it by itself? | integrations | `integrations/domain/aggregates/agent-slack-app.aggregate.ts` AgentSlackApp | http `integrations/presentation/http/controllers/slack-connection.controller.ts` | — |
+| slack-connection | In which Slack workspace do the agents of a workspace have their apps? | integrations | `integrations/domain/aggregates/slack-connection.aggregate.ts` SlackConnection | http `integrations/presentation/http/controllers/slack-connection.controller.ts` | — |
+| artifact | What did an agent publish, and who may open it? | work | `work/domain/aggregates/artifact.aggregate.ts` Artifact | http `work/presentation/http/controllers/artifact.controller.ts` | — |
 | terraform-names | What does the exported Terraform call a resource? | configuration | `configuration/application/contracts/terraform-names.contract.ts` terraformNameOf | contract `configuration/application/contracts/terraform-names.contract.ts` | memory |
 | station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>port `insights/application/ports/line-hand-offs.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
 | outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |

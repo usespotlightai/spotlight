@@ -46,7 +46,11 @@ describe('SlackConnection', () => {
 
     expect(leaving.isActive).toBe(false);
     expect(kindsOf(leaving)).toEqual(['slack.disconnected']);
-    expect(leaving.disconnected(AT)).toBe(leaving);
+
+    const again = leaving.disconnected(new Date(AT.getTime() + 60_000));
+
+    expect(again.disconnectedAt).toEqual(AT);
+    expect(kindsOf(again)).toEqual(['slack.disconnected']);
     expect(() => leaving.reconnected(signedIn())).toThrow(
       SlackDisconnectingError,
     );

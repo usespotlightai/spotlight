@@ -119,12 +119,9 @@ export class SlackConnection extends EventRecorder {
     return next;
   }
 
+  // Asked for again, it tells it again, so that apps that could not be deleted are tried once more.
   disconnected(at: Date): SlackConnection {
-    if (!this.isActive) {
-      return this;
-    }
-
-    const next = this.with({ disconnectedAt: at });
+    const next = this.with({ disconnectedAt: this.disconnectedAt ?? at });
     next.record(new SlackDisconnected(this.workspaceId));
 
     return next;

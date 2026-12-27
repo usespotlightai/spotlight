@@ -197,6 +197,7 @@ export const agentSlackApp = pgTable(
     botUserId: text('bot_user_id'),
     botToken: text('bot_token'),
     installUrl: text('install_url'),
+    removedAt: timestamptz('removed_at'),
     version: integer('version').notNull().default(1),
   },
   (table) => [index('agent_slack_app_workspace').on(table.workspaceId)],

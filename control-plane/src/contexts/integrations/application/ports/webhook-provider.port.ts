@@ -60,4 +60,7 @@ export interface WebhookProviderPort {
   read(delivered: Delivered): Promise<WebhookReading>;
 
   answer?(delivered: Delivered): string | null;
+
+  // Whether nobody ever reads the delivery, so that Spotlight need not keep it. Told from the delivery alone.
+  ignores?(delivered: Delivered): boolean;
 }

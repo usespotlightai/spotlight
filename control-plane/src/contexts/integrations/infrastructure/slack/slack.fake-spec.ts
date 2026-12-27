@@ -20,6 +20,9 @@ export class FakeSlack {
 
   readonly answers = new Map<string, Answer | Response>();
 
+  // By cursor, for a method that answers in pages.
+  readonly pages = new Map<string, Readonly<Record<string, Answer>>>();
+
   #apps = 0;
 
   readonly fetch: typeof globalThis.fetch = async (to, init) => {
@@ -40,6 +43,7 @@ export class FakeSlack {
 
     const answer =
       this.answers.get(method) ??
+      this.pages.get(method)?.[form['cursor'] ?? ''] ??
       this.usual(method, form, headers.get('authorization') ?? '');
 
     return answer instanceof Response ? answer.clone() : Response.json(answer);

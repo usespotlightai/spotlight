@@ -8,6 +8,7 @@ import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-c
 import { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
 import { NotifyChannel } from '@integrations/application/services/notify-channel.service';
 import { PostsOnce } from '@integrations/application/services/posts-once.service';
+import { SaysOnce } from '@integrations/application/services/says-once.service';
 import type { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import { ChannelNotices } from '@integrations/infrastructure/acl/channel-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
@@ -80,7 +81,11 @@ const channelNotices = (
       callAuth,
       links,
       log,
-      new CommentAsAgent({ comment }, links, log),
+      new CommentAsAgent(
+        { comment },
+        links,
+        new SaysOnce(new InMemoryEffects(), new EveryScope(null), log),
+      ),
       partial<SpeakAsAgent>({}),
     ),
   );

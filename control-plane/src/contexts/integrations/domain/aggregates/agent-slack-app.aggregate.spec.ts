@@ -43,7 +43,7 @@ describe('AgentSlackApp', () => {
     expect(waiting.status).toBe('waiting');
     expect(ready.status).toBe('ready');
     expect(ready.installUrl).toBeNull();
-    expect(ready.waiting(null).status).toBe('waiting');
+    expect(ready.removedAtSlack(minutesLater(5)).status).toBe('waiting');
   });
 
   it('lets nobody else create it while somebody does', () => {
@@ -54,6 +54,20 @@ describe('AgentSlackApp', () => {
       minutesLater(2),
     );
     expect(claimed().released().claimedAgain('Juno', AT).claimedAt).toEqual(AT);
+  });
+
+  it('installs itself until somebody takes it out of Slack, and again once a person asked', () => {
+    const waiting = claimed().created(CREDENTIALS).waiting(null);
+    const removed = waiting.installed(BOT).removedAtSlack(minutesLater(5));
+
+    expect(claimed().installsItself).toBe(false);
+    expect(waiting.installsItself).toBe(true);
+    expect(waiting.installed(BOT).installsItself).toBe(false);
+    expect(removed.installsItself).toBe(false);
+    expect(removed.installUrl).toBeNull();
+    expect(removed.waiting('https://slack.com/i').installsItself).toBe(true);
+    expect(removed.installed(BOT).removedAt).toBeNull();
+    expect(waiting.removedAtSlack(minutesLater(5))).toBe(waiting);
   });
 
   it('is created once, and installed only then', () => {

@@ -154,6 +154,7 @@ CREATE TABLE "agent_slack_app" (
 	"bot_user_id" text,
 	"bot_token" text,
 	"install_url" text,
+	"removed_at" timestamp (3) with time zone,
 	"version" integer DEFAULT 1 NOT NULL,
 	CONSTRAINT "agent_slack_app_app_id_unique" UNIQUE("app_id")
 );

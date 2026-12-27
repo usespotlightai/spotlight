@@ -34,6 +34,7 @@ import type {
   Happened,
   InboundAttachment,
 } from '@work/application/contracts/happenings.contract';
+import type { HappeningReactionsPort } from '@work/application/ports/happening-reactions.port';
 import { z } from 'zod';
 
 export const SLACK_AGENT_PROVIDER = 'slackagents';
@@ -115,6 +116,7 @@ export class SlackAgentWebhookProvider implements WebhookProviderPort {
   constructor(
     private readonly apps: AgentSlackAppRepository,
     private readonly slack: SlackPlatformPort,
+    private readonly chats: Pick<HappeningReactionsPort, 'hasChatAt'>,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -174,7 +176,14 @@ export class SlackAgentWebhookProvider implements WebhookProviderPort {
     return (await this.appOf(body))?.workspaceId ?? null;
   }
 
-  // Somebody took the app out of Slack there, so it needs a person again.
+  // An app hears all that people write in its channels. What starts a thread without a tag is for people only.
+  ignores({ body }: Delivered): boolean {
+    const event = callbackSchema.safeParse(body).data?.event;
+
+    return event?.type === 'message' && !nonEmpty(event.thread_ts);
+  }
+
+  // Slack can tell late of a removal, after somebody installed the app again, so it is asked whether that is still so.
   async received({ body }: Delivered): Promise<void> {
     const type = callbackSchema.safeParse(body).data?.event.type;
 
@@ -184,8 +193,8 @@ export class SlackAgentWebhookProvider implements WebhookProviderPort {
 
     const app = await this.appOf(body);
 
-    if (app?.bot) {
-      await this.apps.save(app.waiting(null));
+    if (app?.bot && !(await this.slack.isInstalled(app.bot))) {
+      await this.apps.save(app.removedAtSlack(this.clock.now()));
     }
   }
 
@@ -198,7 +207,8 @@ export class SlackAgentWebhookProvider implements WebhookProviderPort {
       return NOTHING;
     }
 
-    const bots = await this.botsIn(said.app.workspaceId);
+    const { workspaceId } = said.app;
+    const bots = await this.botsIn(workspaceId);
     const mentioned = mentionedIn(said.text);
     const asks = callback.event.type === 'app_mention';
 
@@ -206,6 +216,14 @@ export class SlackAgentWebhookProvider implements WebhookProviderPort {
     if (
       !asks &&
       (said.thread === null || mentioned.some((each) => bots.has(each)))
+    ) {
+      return NOTHING;
+    }
+
+    // People's own threads are none of Spotlight's business, and asking Slack who writes there costs a call each time.
+    if (
+      !asks &&
+      !(await this.chats.hasChatAt(workspaceId, this.threadOf(said)))
     ) {
       return NOTHING;
     }

@@ -21,6 +21,8 @@ interface State {
   readonly credentials: SlackAppCredentials | null;
   readonly bot: SlackBot | null;
   readonly installUrl: string | null;
+  // When somebody took it out of Slack there. Only a person puts it back.
+  readonly removedAt: Date | null;
   readonly version: number;
 }
 
@@ -43,6 +45,7 @@ export class AgentSlackApp {
       credentials: null,
       bot: null,
       installUrl: null,
+      removedAt: null,
       version: 0,
     });
   }
@@ -97,6 +100,10 @@ export class AgentSlackApp {
     return this.state.installUrl;
   }
 
+  get removedAt(): Date | null {
+    return this.state.removedAt;
+  }
+
   get version(): number {
     return this.state.version;
   }
@@ -111,6 +118,11 @@ export class AgentSlackApp {
     }
 
     return this.state.credentials ? 'waiting' : 'creating';
+  }
+
+  // Whether Spotlight may install it without a person who asks for it.
+  get installsItself(): boolean {
+    return this.status === 'waiting' && this.state.removedAt === null;
   }
 
   claimedAgain(name: string, at: Date): AgentSlackApp {
@@ -150,12 +162,19 @@ export class AgentSlackApp {
       );
     }
 
-    return this.with({ bot, installUrl: null });
+    return this.with({ bot, installUrl: null, removedAt: null });
   }
 
   // Slack wants a person to install it, at this address where it gives one.
   waiting(installUrl: string | null): AgentSlackApp {
-    return this.with({ bot: null, installUrl });
+    return this.with({ bot: null, installUrl, removedAt: null });
+  }
+
+  // Somebody took it out of Slack there.
+  removedAtSlack(at: Date): AgentSlackApp {
+    return this.state.bot
+      ? this.with({ bot: null, installUrl: null, removedAt: at })
+      : this;
   }
 
   renamed(name: string): AgentSlackApp {

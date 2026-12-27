@@ -124,7 +124,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['identity', 'lines', 'runs'],
   },
   work: {
-    owns: 'Tasks, their dispatch to stations, chats, inbox requests and notices.',
+    owns: 'Tasks, their dispatch to stations, chats, artifacts, inbox requests and notices.',
     upstream: ['catalog', 'github', 'runners', 'lines', 'runs', 'agents'],
   },
   configuration: {
@@ -148,7 +148,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['change-review', 'insights', 'configuration', 'assist'],
   },
   integrations: {
-    owns: 'Integration connections and definitions, hooks, deliveries and tool policies.',
+    owns: 'Integration connections and definitions, hooks, deliveries, tool policies, and the Slack connection of a workspace with the Slack app of each named agent.',
     upstream: ['configuration'],
   },
   notifications: {
@@ -309,6 +309,59 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['work'],
     names: ['Notebook', 'NotebookRevision'],
+    rederivedIn: [],
+  },
+  'agent-slack-app': {
+    question:
+      'Which Slack app does a named agent have, and may Spotlight install it by itself?',
+    owner: 'integrations',
+    rule: {
+      at: 'contexts/integrations/domain/aggregates/agent-slack-app.aggregate.ts',
+      symbol: 'AgentSlackApp',
+    },
+    publishedAs: [
+      {
+        kind: 'http',
+        at: 'contexts/integrations/presentation/http/controllers/slack-connection.controller.ts',
+      },
+    ],
+    consumers: [],
+    names: ['AgentSlackApp', 'AgentSlackAppStatus'],
+    rederivedIn: [],
+  },
+  'slack-connection': {
+    question:
+      'In which Slack workspace do the agents of a workspace have their apps?',
+    owner: 'integrations',
+    rule: {
+      at: 'contexts/integrations/domain/aggregates/slack-connection.aggregate.ts',
+      symbol: 'SlackConnection',
+    },
+    publishedAs: [
+      {
+        kind: 'http',
+        at: 'contexts/integrations/presentation/http/controllers/slack-connection.controller.ts',
+      },
+    ],
+    consumers: [],
+    names: ['SlackConnection'],
+    rederivedIn: [],
+  },
+  artifact: {
+    question: 'What did an agent publish, and who may open it?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/domain/aggregates/artifact.aggregate.ts',
+      symbol: 'Artifact',
+    },
+    publishedAs: [
+      {
+        kind: 'http',
+        at: 'contexts/work/presentation/http/controllers/artifact.controller.ts',
+      },
+    ],
+    consumers: [],
+    names: ['Artifact', 'ArtifactAudience'],
     rederivedIn: [],
   },
   'terraform-names': {

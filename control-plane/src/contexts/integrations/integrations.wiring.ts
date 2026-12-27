@@ -245,6 +245,7 @@ import { RefusedRerunReactions } from '@integrations/application/services/refuse
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
+import { SaysOnce } from '@integrations/application/services/says-once.service';
 import { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { WakingDeliveryReactions } from '@integrations/application/services/waking-delivery-reactions.service';
@@ -1575,6 +1576,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       PULL_REQUESTS,
       SpeakAsAgent,
+      SaysOnce,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -1585,6 +1587,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       comments: PullRequestPort,
       inSlack: SpeakAsAgent,
+      once: SaysOnce,
     ) =>
       new NotifyChannel(
         defined,
@@ -1593,7 +1596,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         callAuthResolver,
         links,
         logger,
-        new CommentAsAgent(comments, links, logger),
+        new CommentAsAgent(comments, links, once),
         inSlack,
       ),
   },
