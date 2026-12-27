@@ -3,10 +3,18 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export type WakeUpTrust = 'internal' | 'external';
 
+export type WakeUpCauseKind =
+  | 'task-tagged'
+  | 'task-asked'
+  | 'task-ended'
+  | 'routine'
+  | 'follow-up'
+  | 'resumed';
+
 export interface WakeUpCause {
   // Names the occurrence. Absent on messages stored before it was kept.
   readonly key?: string;
-  readonly kind: string;
+  readonly kind: WakeUpCauseKind;
   readonly subject: string;
   readonly instruction: string | null;
   // It was due while the agent could not start work.
@@ -49,6 +57,26 @@ export class ChatWakeUp {
 
   get subject(): string {
     return this.causes.map((each) => each.subject).join(', ');
+  }
+
+  /**
+   * The causes whose words may direct the agent: the team or the agent wrote
+   * them. The title and the question of a task can hold text from anybody.
+   */
+  get plans(): readonly WakeUpCause[] {
+    return this.causes.filter(
+      ({ kind }) => kind === 'routine' || kind === 'follow-up',
+    );
+  }
+
+  /** The causes that are about a task. */
+  get overTasks(): readonly WakeUpCause[] {
+    return this.causes.filter(
+      ({ kind }) =>
+        kind === 'task-tagged' ||
+        kind === 'task-asked' ||
+        kind === 'task-ended',
+    );
   }
 
   get isQuiet(): boolean {

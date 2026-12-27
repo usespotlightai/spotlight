@@ -249,6 +249,8 @@ export const mountAvatar = (
     }
 
     stale = false;
+    // Someone can turn motion on or off while the page is open.
+    track();
 
     const reducedMotion = options.still || prefersReducedMotion();
     const { definition, color, eyeColor } = options;
