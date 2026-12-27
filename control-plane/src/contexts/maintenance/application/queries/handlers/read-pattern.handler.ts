@@ -22,7 +22,7 @@ export class ReadPatternHandler implements QueryHandlerPort<
 
       return await this.views.detail(
         pattern,
-        await this.access.mayFile(pattern.teamId, viewer.by),
+        await this.access.mayAct(pattern.teamId, viewer.by),
       );
     } catch (error) {
       rethrowAsApplicationError(error);

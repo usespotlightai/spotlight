@@ -3,7 +3,6 @@ import {
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
-import type { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import type {
   PatternFiling,
   TaskEdit,
@@ -17,16 +16,13 @@ import { describe, expect, it } from 'vitest';
 
 const PATTERN = aSurfacedPattern('pattern_1', new Date('2026-12-04T12:00:00Z'));
 
-const filingWith = (
-  refusal: Error | null = null,
-  mayFile: (teamId: string, person: string) => boolean = () => true,
-) => {
+const filingWith = (refusal: Error | null = null) => {
   const asked: unknown[] = [];
   const seen: unknown[] = [];
   const handler = new FilePatternHandler(
     partial<TeamPatterns>({
-      seen: async ({ teamId, patternId, viewerId }) => {
-        seen.push([teamId, patternId, viewerId]);
+      toChange: async ({ teamId, patternId, viewerId }, action) => {
+        seen.push([teamId, patternId, viewerId, action]);
 
         return {
           viewer: partial<Awaited<ReturnType<TeamPatterns['seen']>>['viewer']>({
@@ -50,9 +46,6 @@ const filingWith = (
         return PATTERN;
       },
     }),
-    partial<MaintenanceAccess>({
-      mayFile: async (teamId, person) => mayFile(teamId.value, person.value),
-    }),
   );
 
   return { handler, asked, seen };
@@ -72,7 +65,7 @@ describe('filing a pattern a person chose', () => {
 
     await handler.execute(command(edit));
 
-    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1']]);
+    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1', 'file']]);
     expect(asked).toEqual([['pattern_1', 'user_1', edit]]);
   });
 
@@ -100,20 +93,5 @@ describe('filing a pattern a person chose', () => {
       message:
         'The pattern cannot be filed: its cause is in the station config.',
     });
-  });
-
-  it('files nothing for a person who sees the pattern but is not on its team, and says who can', async () => {
-    const team = PATTERN.teamId.value;
-    const { handler, asked } = filingWith(
-      null,
-      (teamId, person) => !(teamId === team && person === 'user_1'),
-    );
-
-    await expect(handler.execute(command())).rejects.toMatchObject({
-      kind: 'not-allowed',
-      message:
-        'Only members of the team and workspace admins can file its patterns.',
-    });
-    expect(asked).toEqual([]);
   });
 });
