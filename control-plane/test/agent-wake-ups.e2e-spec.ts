@@ -283,7 +283,7 @@ describe('what an agent starts by itself (e2e)', () => {
         .from(schema.routine)
         .where(eq(schema.routine.id, planned.id));
 
-      return row?.nextDueAt && row.nextDueAt > longAgo && row;
+      return row.nextDueAt && row.nextDueAt > longAgo && row;
     });
 
     expect(held.state).toBe('active');
@@ -303,6 +303,7 @@ describe('what an agent starts by itself (e2e)', () => {
     await wakeUps.start(wakeUp.id, run);
     expect((await wakeUps.ofRun(run))?.causes).toEqual([
       {
+        key: `routine:${planned.id}:1`,
         kind: 'follow-up',
         subject: 'Check the deploy',
         instruction: 'Look again.',
@@ -334,7 +335,7 @@ describe('what an agent starts by itself (e2e)', () => {
         { key: 'yearly', cron: YEARLY, instruction: 'Look back.' },
       ],
     })
-      .set('If-Match', String(read.headers.etag))
+      .set('If-Match', read.headers.etag)
       .expect(200);
 
     const declared = await eventually(async () => {
