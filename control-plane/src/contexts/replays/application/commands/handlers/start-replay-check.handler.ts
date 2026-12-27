@@ -892,8 +892,12 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         ? []
         : await this.checks.ofPullRequest(gated.station.stationId, pullRequest);
 
-    // Another check started or answered since it read which push is the newest: it looks again.
-    if (push.isOutdatedBy(ofPullRequest)) {
+    const change = CheckedChange.of(validated.hashes, validated.liveHashes);
+
+    // A check of another change started or answered since it read which push is the newest: it looks again.
+    if (
+      push.isOutdatedBy(ofPullRequest.filter((each) => !each.checks(change)))
+    ) {
       throw new ReplayCheckReplacedError(made.checkId.value);
     }
 
@@ -915,7 +919,6 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       return already.value;
     }
 
-    const change = CheckedChange.of(validated.hashes, validated.liveHashes);
     const earlier = await this.checks.ofChange(gated.station.stationId, change);
     const check = ReplayCheck.start({
       id: made.checkId,

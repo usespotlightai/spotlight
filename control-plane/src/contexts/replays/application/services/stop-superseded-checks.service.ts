@@ -70,14 +70,20 @@ export class StopSupersededChecks {
 
       const ofPullRequest = await this.ofPullRequest(check, ref);
 
-      this.stillNewest(push, ofPullRequest, id);
+      if (push.isOutdatedBy(this.ofOtherChanges(check, ofPullRequest))) {
+        throw new ReplayCheckReplacedError(id.value);
+      }
       if (ofPullRequest.some((each) => each.id.equals(id))) {
-        await this.answered(id, push);
+        await this.answered(id);
       }
 
       await this.sets.locked(check.setId);
 
-      if (push.isFollowedBy(await this.ofPullRequest(check, ref))) {
+      if (
+        push.isFollowedBy(
+          this.ofOtherChanges(check, await this.ofPullRequest(check, ref)),
+        )
+      ) {
         throw new ReplayCheckReplacedError(id.value);
       }
     });
@@ -95,24 +101,19 @@ export class StopSupersededChecks {
     );
   }
 
-  private stillNewest(
-    push: AskedPush,
+  private ofOtherChanges(
+    { change }: ReplayCheck,
     checks: readonly ReplayCheck[],
-    id: ReplayCheckId,
-  ): void {
-    if (push.isOutdatedBy(checks)) {
-      throw new ReplayCheckReplacedError(id.value);
-    }
+  ): readonly ReplayCheck[] {
+    return checks.filter((each) => !each.checks(change));
   }
 
-  private async answered(id: ReplayCheckId, push: AskedPush): Promise<void> {
+  private async answered(id: ReplayCheckId): Promise<void> {
     const check = await this.checks.locked(id);
 
     if (!check) {
       return;
     }
-
-    this.stillNewest(push, [check], id);
 
     const answered = check.answeredAgain(
       standingOf(await this.evaluations.toStop(check)),

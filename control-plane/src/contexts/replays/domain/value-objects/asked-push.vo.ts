@@ -92,19 +92,19 @@ export class AskedPush {
     return this.standing === 'unknown';
   }
 
-  // Whether a check of its pull request started since, so it may be the newest push no more.
-  isFollowedBy(ofPullRequest: readonly KnownCheck[]): boolean {
+  // Whether a check of another change of its pull request started since, so it may be the newest push no more.
+  isFollowedBy(ofOtherChanges: readonly KnownCheck[]): boolean {
     return (
       this.isNewest &&
-      ofPullRequest.some((each) => !this.known.has(each.id.value))
+      ofOtherChanges.some((each) => !this.known.has(each.id.value))
     );
   }
 
   // The same, or one of them was saved since.
-  isOutdatedBy(ofPullRequest: readonly KnownCheck[]): boolean {
+  isOutdatedBy(ofOtherChanges: readonly KnownCheck[]): boolean {
     return (
       this.isNewest &&
-      ofPullRequest.some(
+      ofOtherChanges.some(
         (each) => this.known.get(each.id.value) !== each.version,
       )
     );

@@ -2008,6 +2008,28 @@ describe('StopSupersededChecks', () => {
       expect(checks.stored.size).toBe(3);
     });
 
+    it('shares the check that the same change got while it waited, also when the line raised its ceiling meanwhile', async () => {
+      const { locked } = memory.setRepository;
+      let first = '';
+      const waiting = vi
+        .spyOn(memory.setRepository, 'locked')
+        .mockImplementation(async (id) => {
+          waiting.mockRestore();
+          first = idOf(await push('A', 'push-1'));
+          suppliers.lines.threshold = ReplayThreshold.of({
+            maxRegressions: 1,
+            ceiling: 60,
+            currency: 'USD',
+            minGain: 0.05,
+          });
+
+          return locked(id);
+        });
+
+      expect(await push('A', 'push-2')).toMatchObject({ id: first });
+      expect(checks.stored.size).toBe(1);
+    });
+
     it('answers with a check of another pull request that passes while the newest push waits to start its own, and stops no other', async () => {
       const elsewhere = idOf(await job('A', 'elsewhere', 7));
       await startingBaselines();
