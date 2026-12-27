@@ -18,7 +18,6 @@ import { AppSidebar } from '@/components/shell/layout/AppSidebar';
 import { DashboardLayout } from '@/components/shell/layout/DashboardLayout';
 import { AppTabStrip } from '@/components/shell/tabs/AppTabStrip';
 import { Toaster } from '@/components/ui/toast';
-import type { AgentDraft } from '@/lib/agent-draft';
 import type {
   AgentChange,
   AgentLine,
@@ -40,12 +39,10 @@ import {
 import { PLATFORM_ID, SLUG, WORKSPACE } from '@/mocks/world';
 import {
   AGENT_SETTINGS,
-  NEW_AGENT_SETTINGS,
   TEAM_LINES,
   TEAM_TOOLS,
 } from '@/mocks/world/agent-settings';
 import { SAM } from '@/mocks/world/people';
-import { newAgentPage } from '@/mocks/world/team-agents';
 
 export type AgentStageProps = {
   // Where the app opens, below the Platform team's agents. Null is the Agents page.
@@ -195,10 +192,7 @@ function AgentStagePage({
   );
 }
 
-type Created = { readonly teamId: string; readonly page: AgentPageData };
-
 function AgentApp(props: AgentStageProps) {
-  const [created, setCreated] = useState<readonly Created[]>([]);
   const [changes, setChanges] = useState<Partial<Record<string, AgentChange>>>(
     {},
   );
@@ -224,10 +218,6 @@ function AgentApp(props: AgentStageProps) {
   };
   const kept = (agents: readonly TeamAgent[]) =>
     agents.filter((agent) => !deleted.includes(agent.id)).map(changed);
-  const createdIn = (teamId: string) =>
-    created
-      .filter((each) => each.teamId === teamId)
-      .map((each) => each.page.agent);
   const workspace = {
     ...WORKSPACE,
     teams: WORKSPACE.teams
@@ -238,20 +228,13 @@ function AgentApp(props: AgentStageProps) {
           ...(team.id === PLATFORM_ID
             ? props.pages.map((page) => page.agent)
             : (props.growth ?? [])),
-          ...createdIn(team.id),
         ]),
       })),
-  };
-  const create = (teamId: string, draft: AgentDraft) => {
-    const page = newAgentPage(draft);
-
-    setCreated((was) => [...was, { teamId, page }]);
-    void navigate(agentPath(SLUG, teamId, page.agent.id));
   };
   const pageShowing = (inSettings: boolean) => (
     <AgentStagePage
       {...props}
-      pages={[...props.pages, ...created.map((each) => each.page)]
+      pages={props.pages
         .filter((each) => !deleted.includes(each.agent.id))
         .map((each) => ({ ...each, agent: changed(each.agent) }))}
       inSettings={inSettings}
@@ -259,9 +242,7 @@ function AgentApp(props: AgentStageProps) {
         team.agents.map((agent) => agent.name),
       )}
       settingsOf={(agentId) => ({
-        ...(created.some((each) => each.page.agent.id === agentId)
-          ? NEW_AGENT_SETTINGS
-          : (props.settings ?? AGENT_SETTINGS)),
+        ...(props.settings ?? AGENT_SETTINGS),
         ...changes[agentId],
       })}
       onChange={(agentId, change) =>
@@ -309,9 +290,7 @@ function AgentApp(props: AgentStageProps) {
       <Routes>
         <Route
           path="/w/:slug/agents"
-          element={
-            <AgentsPage slug={SLUG} teams={workspace.teams} onCreate={create} />
-          }
+          element={<AgentsPage slug={SLUG} teams={workspace.teams} />}
         />
         <Route path="/w/:slug/team/:teamId/agents/:agentId">
           <Route index element={page} />

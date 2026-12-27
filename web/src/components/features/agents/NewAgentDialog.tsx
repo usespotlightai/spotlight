@@ -17,38 +17,55 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useAddAgent } from '@/hooks/api/useAddAgent';
 import {
-  type AgentDraft,
   LONGEST_AGENT_ROLE,
+  MOST_AGENTS,
+  nameReserved,
   nameTaken,
   newAgentDraft,
 } from '@/lib/agent-draft';
+import type { AgentSettingsResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
+import { nonEmpty } from '@/lib/non-empty';
 import type { Team } from '@/lib/team';
 
-export type CreateAgent = (teamId: string, draft: AgentDraft) => void;
-
 type NewAgentFormProps = {
+  // Every team of the workspace, because two agents cannot share a name.
   teams: readonly Team[];
-  onCreate: CreateAgent;
+  // The team it is for. Without one, the person chooses.
+  teamId?: string;
+  onCreated: (agent: AgentSettingsResponseDto) => void;
 };
 
-function NewAgentForm({ teams, onCreate }: NewAgentFormProps) {
+function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
   const id = useId();
+  const add = useAddAgent();
   const agents = teams.flatMap((team) => team.agents ?? []);
   const takenNames = agents.map((agent) => agent.name);
   const [draft, setDraft] = useState(() =>
     newAgentDraft(agents.map((agent) => agent.look)),
   );
-  const [chosen, setChosen] = useState(() => teams.at(0)?.id ?? null);
+  const [chosen, setChosen] = useState(() => teamId ?? teams.at(0)?.id ?? null);
+  const full =
+    (teams.find((team) => team.id === chosen)?.agents ?? []).length >=
+    MOST_AGENTS;
   const ready =
-    draft.name !== '' && chosen !== null && !nameTaken(draft.name, takenNames);
+    draft.name !== '' &&
+    chosen !== null &&
+    !full &&
+    !add.isPending &&
+    !nameReserved(draft.name) &&
+    !nameTaken(draft.name, takenNames);
+  const problem = full
+    ? t('agents.newAgentDialog.full', { most: MOST_AGENTS })
+    : add.error?.message;
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
 
     if (ready) {
-      onCreate(chosen, { ...draft, role: draft.role.trim() });
+      add.mutate({ teamId: chosen, draft }, { onSuccess: onCreated });
     }
   };
 
@@ -58,7 +75,10 @@ function NewAgentForm({ teams, onCreate }: NewAgentFormProps) {
         <AgentDraftFields
           draft={draft}
           takenNames={takenNames}
-          onChange={setDraft}
+          onChange={(next) => {
+            add.reset();
+            setDraft(next);
+          }}
         />
 
         <div className="flex flex-col gap-1.5">
@@ -85,7 +105,7 @@ function NewAgentForm({ teams, onCreate }: NewAgentFormProps) {
           />
         </div>
 
-        {teams.length > 1 && (
+        {teamId === undefined && teams.length > 1 && (
           <div className="flex items-center justify-between gap-3">
             <span className={FIELD_LABEL}>
               {t('agents.newAgentDialog.team')}
@@ -106,12 +126,20 @@ function NewAgentForm({ teams, onCreate }: NewAgentFormProps) {
         )}
       </div>
 
+      {nonEmpty(problem) && (
+        <p role="alert" className="text-destructive text-sm">
+          {problem}
+        </p>
+      )}
+
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>
           {t('common.action.cancel')}
         </DialogClose>
         <Button type="submit" disabled={!ready}>
-          {t('agents.newAgentDialog.confirm')}
+          {add.isPending
+            ? t('agents.newAgentDialog.pending')
+            : t('agents.newAgentDialog.confirm')}
         </Button>
       </DialogFooter>
     </form>
@@ -126,26 +154,25 @@ type NewAgentDialogProps = NewAgentFormProps & {
 export function NewAgentDialog({
   open,
   onOpenChange,
-  onCreate,
   ...form
 }: NewAgentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col">
         <DialogHeader>
-          <DialogTitle>{t('agents.newAgentDialog.title')}</DialogTitle>
+          <DialogTitle>
+            {form.teamId === undefined
+              ? t('agents.newAgentDialog.title')
+              : t('agents.newAgentDialog.nameTitle')}
+          </DialogTitle>
           <DialogDescription>
-            {t('agents.newAgentDialog.description')}
+            {form.teamId === undefined
+              ? t('agents.newAgentDialog.description')
+              : t('agents.newAgentDialog.nameDescription')}
           </DialogDescription>
         </DialogHeader>
 
-        <NewAgentForm
-          {...form}
-          onCreate={(...created) => {
-            onOpenChange(false);
-            onCreate(...created);
-          }}
-        />
+        <NewAgentForm {...form} />
       </DialogContent>
     </Dialog>
   );

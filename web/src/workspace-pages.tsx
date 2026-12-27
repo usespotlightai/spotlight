@@ -28,6 +28,11 @@ const Agent = lazyPage(
   (module) => module.Agent,
 );
 
+const Agents = lazyPage(
+  () => import('./routes/Agents.tsx'),
+  (module) => module.Agents,
+);
+
 const AgentChat = lazyPage(
   () => import('./routes/AgentChat.tsx'),
   (module) => module.AgentChat,
@@ -172,6 +177,7 @@ export const workspacePages = (
       <Route path="insights" element={<Insights />} />
       <Route path="memory" element={<Memory />} />
     </Route>
+    <Route path="agents" element={<Agents />} />
     <Route path="inbox" element={<Inbox />}>
       <Route index element={<InboxIndex />} />
       <Route path=":itemId" element={<InboxItem />} />

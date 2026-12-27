@@ -7,7 +7,8 @@
     "stuck": "Stuck",
     "merged": "Task merged",
     "asleep": "Asleep",
-    "paused": "Paused"
+    "paused": "Paused",
+    "atCeiling": "At its ceiling"
   },
   "agentPage": {
     "about": "About {{name}}",
@@ -121,12 +122,13 @@
   },
   "agentLookPicker": {
     "shape": "Shape",
-    "color": "Colour"
+    "color": "Color"
   },
   "agentDraftFields": {
     "name": "Name",
     "look": "Avatar",
-    "taken": "Agent {{name}} already exists. Please choose another name."
+    "taken": "Agent {{name}} already exists. Please choose another name.",
+    "reserved": "An agent can’t be called {{name}}. Please choose another name."
   },
   "newAgentDialog": {
     "title": "Create an agent",
@@ -134,7 +136,11 @@
     "role": "What it does <optional>(optional)</optional>",
     "rolePlaceholder": "Fixes flaky tests",
     "team": "Team",
-    "confirm": "Create agent"
+    "confirm": "Create agent",
+    "full": "A team can have {{most}} agents. Please delete one first.",
+    "pending": "Creating…",
+    "nameTitle": "Name your team’s agent",
+    "nameDescription": "It works with everyone on your team."
   },
   "agentsPage": {
     "name": "Name",
@@ -143,7 +149,9 @@
     "empty": "No agents yet",
     "emptyDescription": "An agent works with everyone on its team.",
     "create": "Create agent",
-    "status": "Status"
+    "status": "Status",
+    "loading": "Loading the agents",
+    "loadErrorSubject": "The agents"
   },
   "agentSettings": {
     "fromTerraform": "Terraform manages these settings.",

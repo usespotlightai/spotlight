@@ -6,6 +6,7 @@ import {
 import { useEffect, useEffectEvent } from 'react';
 
 import { taskKeys } from '@/hooks/api/taskQueries';
+import { agentKeys } from '@/hooks/api/useAgents';
 import { artifactKeys } from '@/hooks/api/useArtifacts';
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
@@ -54,6 +55,7 @@ const LIVE_POLLED: readonly QueryKey[] = [
   inboxKeys.all,
   teamRunKeys.all,
   artifactKeys.all,
+  agentKeys.all,
 ];
 
 export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
@@ -95,6 +97,7 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
     case 'artifact':
       return [artifactKeys.all];
     case 'agent':
+      return [agentKeys.all];
     case 'workspaces':
       return [];
   }

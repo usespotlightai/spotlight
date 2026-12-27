@@ -18,6 +18,8 @@ export type TeamAgent = {
   readonly doing: string | null;
   // Stopped by a person: it answers, but starts nothing by itself.
   readonly paused?: boolean;
+  // It answers, but starts nothing by itself until the next month.
+  readonly atCeiling?: boolean;
 };
 
 export type AgentArtifact = ArtifactResponseDto;
@@ -95,8 +97,15 @@ export const needsSomeone = (mood: AgentMood): boolean =>
   mood === 'waiting' || mood === 'stuck';
 
 // In one or two words.
-export const stateOf = (agent: TeamAgent): string =>
-  agent.paused === true ? t('agents.mood.paused') : MOOD_WORDS[agent.mood];
+export const stateOf = (agent: TeamAgent): string => {
+  if (agent.paused === true) {
+    return t('agents.mood.paused');
+  }
+
+  return agent.atCeiling === true
+    ? t('agents.mood.atCeiling')
+    : MOOD_WORDS[agent.mood];
+};
 
 export const doingOf = (agent: TeamAgent): string =>
   agent.doing ?? stateOf(agent);

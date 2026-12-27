@@ -6,6 +6,7 @@ import { FieldInput } from '@/components/shared/form/FieldInput';
 import {
   type AgentDraft,
   LONGEST_AGENT_NAME,
+  nameReserved,
   nameTaken,
   sanitizeAgentName,
 } from '@/lib/agent-draft';
@@ -29,7 +30,11 @@ export function AgentDraftFields({
   onChange,
 }: AgentDraftFieldsProps) {
   const id = useId();
-  const taken = nameTaken(draft.name, takenNames);
+  const refused = nameReserved(draft.name)
+    ? t('agents.agentDraftFields.reserved', { name: draft.name })
+    : nameTaken(draft.name, takenNames)
+      ? t('agents.agentDraftFields.taken', { name: draft.name })
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -53,20 +58,20 @@ export function AgentDraftFields({
           maxLength={LONGEST_AGENT_NAME}
           placeholder={'Juno'}
           value={draft.name}
-          aria-invalid={taken || undefined}
-          aria-describedby={taken ? `${id}-taken` : undefined}
+          aria-invalid={refused !== null || undefined}
+          aria-describedby={refused === null ? undefined : `${id}-refused`}
           onChange={(event) =>
             onChange({ ...draft, name: sanitizeAgentName(event.target.value) })
           }
           className={cn(large && 'h-9 bg-card')}
         />
-        {taken && (
+        {refused !== null && (
           <p
-            id={`${id}-taken`}
+            id={`${id}-refused`}
             role="alert"
             className="text-destructive text-xs"
           >
-            {t('agents.agentDraftFields.taken', { name: draft.name })}
+            {refused}
           </p>
         )}
       </div>

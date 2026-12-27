@@ -1,20 +1,17 @@
 import type { Meta, StoryContext, StoryObj } from '@storybook/react-vite';
-import { onlineManager } from '@tanstack/react-query';
 import { expect, screen, waitFor, within } from 'storybook/test';
 
-import { setScenario } from '@/mocks/scenario';
-import { AGENT_PAGES, GROWTH_AGENTS } from '@/mocks/world/team-agents';
-import { AgentStage } from '@/stories/AgentStage';
+import { agentsPath } from '@/lib/team-agent';
+import { SLUG } from '@/mocks/world';
+import { teamAgent, withAgents } from '@/mocks/world/agents';
+import { type PageArgs, pageStory } from '@/stories/application';
+
+const page = pageStory({ at: agentsPath(SLUG), world: () => withAgents() });
 
 const meta = {
   title: 'Team/Agents/Agents page',
-  component: AgentStage,
-  args: { at: null, pages: AGENT_PAGES, state: 'data', growth: GROWTH_AGENTS },
-  beforeEach: () => {
-    onlineManager.setOnline(true);
-    setScenario({});
-  },
-} satisfies Meta<typeof AgentStage>;
+  ...page,
+} satisfies Meta<PageArgs>;
 
 export default meta;
 
@@ -33,18 +30,44 @@ const openForm = async ({
 
 export const AllAgents: Story = {
   play: async ({ canvas }) => {
-    const list = within(await canvas.findByRole('list', { name: 'Agents' }));
-    await expect(list.getAllByRole('listitem')).toHaveLength(7);
+    const list = within(
+      await within(await canvas.findByRole('main')).findByRole('list', {
+        name: 'Agents',
+      }),
+    );
+    await expect(list.getAllByRole('listitem')).toHaveLength(6);
     await expect(list.getByRole('link', { name: 'Juno' })).toBeVisible();
+    await expect(list.getAllByText('At its ceiling')[0]).toBeInTheDocument();
+    await expect(
+      canvas.getByRole('link', { name: 'All agents' }),
+    ).toHaveAttribute('aria-current', 'page');
   },
 };
 
 export const NoAgentsYet: Story = {
-  args: { pages: [], growth: undefined },
+  ...pageStory({ at: agentsPath(SLUG) }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No agents yet')).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Create agent' }),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the agents' }),
+    ).toBeVisible();
+  },
+};
+
+export const CouldNotLoad: Story = {
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Try again' }),
     ).toBeVisible();
   },
 };
@@ -69,23 +92,89 @@ export const NameTaken: Story = {
   },
 };
 
+export const NameNobodyCanTag: Story = {
+  play: async (context) => {
+    const dialog = await openForm(context);
+    await context.userEvent.type(
+      dialog.getByRole('textbox', { name: 'Name' }),
+      'everyone',
+    );
+    await waitFor(() =>
+      expect(
+        dialog.getByText(
+          'An agent can’t be called everyone. Please choose another name.',
+        ),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const TeamIsFull: Story = {
+  ...pageStory({
+    at: agentsPath(SLUG),
+    world: () =>
+      withAgents(
+        [
+          'Ada',
+          'Bo',
+          'Cleo',
+          'Dex',
+          'Eli',
+          'Fay',
+          'Gus',
+          'Hal',
+          'Ivy',
+          'Jo',
+        ].map((name) => teamAgent(name)),
+      ),
+  }),
+  play: async (context) => {
+    const dialog = await openForm(context);
+    await waitFor(() =>
+      expect(
+        dialog.getByText('A team can have 10 agents. Please delete one first.'),
+      ).toBeVisible(),
+    );
+    await expect(
+      dialog.getByRole('button', { name: 'Create agent' }),
+    ).toBeDisabled();
+  },
+};
+
+export const CouldNotCreate: Story = {
+  args: { actions: 'fail' },
+  play: async (context) => {
+    const dialog = await openForm(context);
+    await context.userEvent.type(
+      dialog.getByRole('textbox', { name: 'Name' }),
+      'Wren{Enter}',
+    );
+    await expect(
+      await dialog.findByText(
+        'Sorry, that could not be saved. Please try again.',
+      ),
+    ).toBeVisible();
+  },
+};
+
 export const CreatingAnAgent: Story = {
-  args: { growth: [] },
   play: async (context) => {
     const { canvas, userEvent } = context;
     const dialog = await openForm(context);
-    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Nova');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Wren');
     await userEvent.type(
       dialog.getByRole('textbox', { name: /^What it does/ }),
-      'Watches the sign-up flow',
+      'Answers support questions',
     );
     await userEvent.click(dialog.getByRole('button', { name: /^Team:/ }));
     await userEvent.click(
       await screen.findByRole('menuitemradio', { name: 'Growth' }),
     );
     await userEvent.click(dialog.getByRole('button', { name: 'Create agent' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The sixth shows in the sidebar while its page is open.
     await expect(
-      await canvas.findByRole('heading', { level: 1, name: 'Nova' }),
-    ).toBeVisible();
+      await canvas.findByRole('link', { name: /^Wren/ }),
+    ).toHaveAttribute('aria-current', 'page');
   },
 };
