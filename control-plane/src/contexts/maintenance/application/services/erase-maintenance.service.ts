@@ -119,7 +119,7 @@ export class EraseMaintenance {
         ...(await this.patterns.allClosedIn(taskId)),
         ...(await this.patterns.cameBackAfter(taskId)),
       ]) {
-        await this.patterns.save(closed.closedTaskLeft());
+        await this.patterns.save(closed.keptTaskLeft());
       }
 
       for (const pattern of await this.patterns.withTask(taskId)) {

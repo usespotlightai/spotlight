@@ -1121,6 +1121,41 @@ describe('a pattern from corrections', () => {
     ).toMatchObject({ at: at(0.5), madeAt: null });
   });
 
+  it('takes a revert that is only found recorded for one of its fix while it is sure that it undid that fix', () => {
+    const forgotten = { ...TASK_REVERT, madeAt: null };
+    const alone = taskWith({ 155: NOW });
+    const landed = taskWith({ 155: NOW, 170: at(2) });
+    const cameBack = fixedByTask().joined(member('task_fix', at(3)), true);
+    const again = surfaced().filed(TASK_ROUTE, NOW).merged(at(2));
+
+    for (const [pattern, task, revert, left] of [
+      [fixedByTask(), alone, forgotten, false],
+      [fixedByTask(), alone, TASK_REVERT, false],
+      [cameBack, alone, forgotten, false],
+      [cameBack, alone, TASK_REVERT, false],
+      // Still checked since the merge that was reverted.
+      [fixedByTask(), landed, forgotten, false],
+      [again, landed, forgotten, true],
+      [fixedByTask().quiet(at(31)), landed, forgotten, true],
+      [cameBack, landed, forgotten, true],
+      [cameBack, landed, TASK_REVERT, true],
+    ] as const) {
+      expect(pattern.leavesRecordedRevert(task, revert, at(40))).toBe(left);
+    }
+  });
+
+  it('says a revert once, also when it is heard again without the time it was made', () => {
+    const waiting = sentBack();
+
+    expect(
+      waiting.taskFixReverted(
+        { ...TASK_REVERT, madeAt: null },
+        taskWith({ 155: NOW }),
+        at(3),
+      ),
+    ).toBe(waiting);
+  });
+
   it('counts the fix that landed again after it had come back, unless it came back after that one', () => {
     const landed = taskWith({ 155: NOW, 170: at(2) });
     const cameBackAt = (days: number) =>
@@ -1132,23 +1167,25 @@ describe('a pattern from corrections', () => {
     expect(before.fixingSince).toEqual(at(2));
     expect(before.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
     expect(after.taskFixReverted(TASK_REVERT, landed, at(4))).toBe(after);
+
+    // Whatever the task has open or merged since.
+    for (const more of [null, at(3.5)]) {
+      const task = taskWith({ 155: NOW, 170: at(2), 180: more });
+
+      expect(after.taskFixReverted(TASK_REVERT, task, at(4))).toBe(after);
+    }
   });
 
-  it('forgets the fix it came back after once it is filed again, dismissed, or its task is deleted, and leaves a search being asked for it alone', () => {
+  it('forgets the fix it came back after once it is filed again, dismissed, or its task is deleted', () => {
     const task = taskWith({ 155: NOW });
     const elsewhere = { kind: 'task', taskId: TaskId.of('task_2') } as const;
     const broke = fixedByTask().joined(member('task_fix', at(0.5)), true);
-    const claimed = Pattern.rehydrate({
-      ...fieldsOf(broke),
-      stage: { ...waitingOf(broke), searchClaimedAt: at(0.6) },
-    });
 
     for (const left of [
       broke.filed(elsewhere, at(0.6)),
       broke.filed(elsewhere, at(0.6)).merged(at(0.7)),
       broke.dismissed(UserId.of('user_1'), at(0.6)),
-      broke.closedTaskLeft(),
-      claimed,
+      broke.keptTaskLeft(),
     ]) {
       expect(left.taskFixReverted(TASK_REVERT, task, at(2))).toBe(left);
     }
@@ -1159,6 +1196,64 @@ describe('a pattern from corrections', () => {
         at(2),
       ),
     ).toBe(broke);
+  });
+
+  it('is left to the team by a revert once a search that was asked for it was cut off or refused, which a person can ask for then', () => {
+    const task = taskWith({ 155: NOW });
+    const broke = fixedByTask().joined(member('task_fix', at(0.5)), true);
+    const asStation = (over: Partial<ReturnType<typeof waitingOf>>) =>
+      Pattern.rehydrate({
+        ...fieldsOf(broke),
+        type: 'station',
+        stage: { ...waitingOf(broke), ...over },
+      });
+    const claimedAt = at(0.6);
+    const claimed = asStation({ searchClaimedAt: claimedAt });
+    const cutOff = new Date(claimedAt.getTime() + SEARCH_CLAIM_MS);
+
+    expect(
+      claimed.taskFixReverted(
+        TASK_REVERT,
+        task,
+        new Date(cutOff.getTime() - 1),
+      ),
+    ).toBe(claimed);
+
+    for (const [waiting, now] of [
+      [claimed, cutOff],
+      [
+        asStation({
+          searchRefusal: { at: claimedAt, reason: 'Not now', retryAt: at(9) },
+        }),
+        at(2),
+      ],
+      [asStation({ searchFailedAt: claimedAt }), at(2)],
+    ] as const) {
+      const reverted = waiting.taskFixReverted(TASK_REVERT, task, now);
+
+      expect(reverted.fixRevert?.fix).toEqual(TASK_REVERT.fix);
+      expect(waitingOf(reverted)).toMatchObject({
+        searchClaimedAt: null,
+        searchRefusal: null,
+        searchFailedAt: null,
+      });
+      expect(reverted.searchesAutomatically(at(20))).toBe(false);
+      expect(reverted.claimedForSearch(at(20), true).searchClaimedAt).toEqual(
+        at(20),
+      );
+    }
+  });
+
+  it('is left as it is by a revert when it is about how the team works by now, as no task fixes that', () => {
+    const broke = fixedByTask().joined(member('task_fix', at(0.5)), true);
+    const ofProcess = Pattern.rehydrate({
+      ...fieldsOf(broke),
+      type: 'process',
+    });
+
+    expect(
+      ofProcess.taskFixReverted(TASK_REVERT, taskWith({ 155: NOW }), at(2)),
+    ).toBe(ofProcess);
   });
 
   it('keeps what a pattern folded into it was made of when that is only the revert of its fix', () => {
@@ -1248,7 +1343,7 @@ describe('a pattern from corrections', () => {
       filed.dismissed(UserId.of('user_1'), at(1)),
       filed.abandoned(at(1)),
       closed.abandoned(at(2)),
-      closed.closedTaskLeft(),
+      closed.keptTaskLeft(),
     ]) {
       expect(each.followed(merged, at(3))).toBe(each);
       expect(each.state).toBe('dismissed');

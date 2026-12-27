@@ -371,12 +371,16 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  fixedInRevertedTasks(): Promise<Pattern[]> {
+  fixedInRevertedTasks(since: Date): Promise<Pattern[]> {
     return this.where(
       and(
         or(
-          and(eq(pattern.state, 'resolved'), eq(pattern.routeKind, 'task')),
-          eq(pattern.state, 'surfaced'),
+          and(
+            eq(pattern.state, 'resolved'),
+            eq(pattern.routeKind, 'task'),
+            gt(pattern.fixingSince, since),
+          ),
+          and(eq(pattern.state, 'surfaced'), gt(pattern.surfacedAt, since)),
         ),
         // The time of the correction can lie before the fix, so it says nothing: it is that of the last update of the pull request.
         exists(

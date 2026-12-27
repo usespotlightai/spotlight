@@ -48,6 +48,7 @@ import {
   type FixTask,
   landedAgainAt,
   lastMergedAt,
+  madeNoEarlierThan,
 } from '@maintenance/domain/value-objects/fix-pull-request';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -75,6 +76,9 @@ const CONFIG_FILES_RETRIED_WITHIN_MS = 3 * 60 * 1000;
 
 // How long after a fix merged the hourly sweep asks GitHub again for its files. After that it follows the fix without checking its config, since a deleted repository or a removed GitHub App never answers.
 const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
+
+// GitHub's pull requests are kept for 180 days after they closed, and Spotlight hears of no revert of one it no longer keeps. With days to spare for an event that comes late, a sweep has seen every revert of a fix by then.
+const REVERTS_HEARD_WITHIN_MS = 200 * 24 * 60 * 60 * 1000;
 
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
@@ -417,7 +421,9 @@ export class FollowThrough implements PendingJobsPort {
     // Its fix may have been reverted after it resolved or came back while nothing heard it: the correction that the revert left does not say so by itself.
     await this.each(
       'fixed',
-      await this.patterns.fixedInRevertedTasks(),
+      await this.patterns.fixedInRevertedTasks(
+        new Date(now.getTime() - REVERTS_HEARD_WITHIN_MS),
+      ),
       (pattern) => this.fixRevertedEarlier(pattern),
     );
 
@@ -502,9 +508,15 @@ export class FollowThrough implements PendingJobsPort {
       return pattern;
     }
 
-    const task = await this.fixTaskOf(taskId);
-    const last = await this.lastRevertIn(pattern.workspaceId, taskId);
-    const newer = last && revertedAfter(last, waitsOn) ? last : null;
+    const recorded = await this.lastRevertIn(pattern.workspaceId, taskId);
+    const task = recorded?.task ?? (await this.fixTaskOf(taskId));
+    const madeAt =
+      recorded && madeNoEarlierThan(recorded.revert, task.pullRequests);
+    // Only one that was surely made after it: the time of an older one may be forgotten by now, as may that of the same one.
+    const newer =
+      recorded && madeAt && revertedAfter({ madeAt }, waitsOn)
+        ? recorded.revert
+        : null;
     const configFiles = await this.configFilesLanded(
       pattern,
       task,
@@ -528,21 +540,31 @@ export class FollowThrough implements PendingJobsPort {
     };
   }
 
+  // With the task, whose merges say which revert is the last once the time of one is forgotten.
   private async lastRevertIn(
     workspaceId: WorkspaceId,
     taskId: TaskId,
-  ): Promise<TimedRevert | null> {
-    const corrections = await this.corrections.ofTask(taskId);
+  ): Promise<{ readonly revert: TimedRevert; readonly task: FixTask } | null> {
+    // One that the team took back says nothing, as in fixedInRevertedTasks.
+    const corrections = (await this.corrections.ofTask(taskId)).filter(
+      ({ retracted }) => !retracted,
+    );
     const reverts = corrections.flatMap(({ revert }) =>
       revert ? [revert.by] : [],
     );
 
-    return reverts.length === 0
-      ? null
-      : lastRevertOf(
-          corrections,
-          await this.merges.mergedAt(workspaceId, reverts),
-        );
+    if (reverts.length === 0) {
+      return null;
+    }
+
+    const task = await this.fixTaskOf(taskId);
+    const revert = lastRevertOf(
+      corrections,
+      await this.merges.mergedAt(workspaceId, reverts),
+      task.pullRequests,
+    );
+
+    return revert && { revert, task };
   }
 
   // When the revert that each of the patterns waits because of was made, by its link.
@@ -761,14 +783,14 @@ export class FollowThrough implements PendingJobsPort {
     now: Date,
   ): Promise<Pattern> {
     const taskId = pattern.fixedIn;
-    const revert =
+    const recorded =
       taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
 
-    if (!taskId || !revert || !pattern.fixedAfter(revert)) {
+    if (!recorded || !pattern.fixedAfter(recorded.revert)) {
       return pattern;
     }
 
-    const task = await this.fixTaskOf(taskId);
+    const { revert, task } = recorded;
 
     return pattern.taskFixReverted(
       revert,
@@ -1225,13 +1247,14 @@ export class FollowThrough implements PendingJobsPort {
       pattern.state === 'fixing' || pattern.state === 'resolved'
         ? pattern.fixedIn
         : pattern.cameBackAfter;
-    const revert =
+    const recorded =
       taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
 
-    if (!taskId || !revert) {
+    if (!recorded) {
       return pattern;
     }
 
+    const { revert, task } = recorded;
     const now = this.clock.now();
 
     // Its fix is a later one: only the files whose config it checks can still be those of the reverted one, and GitHub is asked for them no longer than after any merge.
@@ -1244,10 +1267,8 @@ export class FollowThrough implements PendingJobsPort {
       return pattern;
     }
 
-    const task = await this.fixTaskOf(taskId);
-
     // GitHub is not asked for files that change nothing.
-    if (pattern.cameBackAfter && pattern.leavesRevert(task, revert)) {
+    if (pattern.leavesRecordedRevert(task, revert, now)) {
       return pattern;
     }
 

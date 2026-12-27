@@ -1076,7 +1076,11 @@ describe('following maintenance through', () => {
   });
 
   // Null for a revert recorded before Spotlight kept what it undid.
-  const revertRecorded = (at: Date, reverted: PullRequestUrl | null = null) =>
+  const revertRecorded = (
+    at: Date,
+    reverted: PullRequestUrl | null = null,
+    by = REVERT,
+  ) =>
     Correction.rehydrate({
       id: CorrectionId.of('corr_revert'),
       workspaceId: WorkspaceId.of('ws_1'),
@@ -1086,8 +1090,8 @@ describe('following maintenance through', () => {
       taskId: TaskId.of('fix_pattern_old'),
       runId: RunId.of('run_1'),
       source: 'revert',
-      key: revertKeyOf(PullRequestUrl.of(REVERT)),
-      text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
+      key: revertKeyOf(PullRequestUrl.of(by)),
+      text: revertTextOf({ by: PullRequestUrl.of(by), reason: null }),
       reverted,
       place: null,
       pair: null,
@@ -1267,6 +1271,114 @@ describe('following maintenance through', () => {
       expect(pattern.history).toMatchObject({ merged: 1, closed: 0 });
       expect(pattern.pullEvents()).toEqual([]);
     }
+  });
+
+  const AFTER_LANDING = new Date(LANDED_AT.getTime() + 60_000);
+  const landedAndCameBack = () =>
+    aFixingPattern('pattern_old', LANDED_AT).joined(
+      {
+        correctionId: CorrectionId.of('corr_broke'),
+        taskId: TaskId.of('another_task'),
+        stationId: StationId.of('station_build'),
+        at: AFTER_LANDING,
+        by: 'person',
+        revert: false,
+      },
+      true,
+    );
+
+  it.each([
+    {
+      it: 'resolved',
+      pattern: () => aFixingPattern('pattern_old', LANDED_AT).quiet(LATER),
+    },
+    { it: 'came back after it', pattern: landedAndCameBack },
+    {
+      it: 'is still being checked',
+      pattern: () => aFixingPattern('pattern_old', LANDED_AT),
+    },
+  ])(
+    'never names a revert older than the fix on its sweep once nothing says any more when it was made, when the pattern $it',
+    async ({ pattern }) => {
+      const saved: Pattern[] = [];
+
+      await followingReverts(
+        pattern(),
+        [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+        saved,
+        LANDED_AGAIN,
+        undefined,
+        new Map(),
+      ).processDue();
+
+      expect(saved).toEqual([]);
+    },
+  );
+
+  it('does not name a revert that the team took back, and names the one before it', async () => {
+    const saved: Pattern[] = [];
+    const takenBack = 'https://github.com/acme/api/pull/163';
+    const recorded = [
+      revertRecorded(FIXED_AT, PullRequestUrl.of(FIX)),
+      revertRecorded(FIXED_AT, PullRequestUrl.of(FIX), takenBack).retractedBy(
+        null,
+        LATER,
+      ),
+    ];
+    const times = new Map([
+      [REVERT, REVERTED_AT],
+      [takenBack, new Date(REVERTED_AT.getTime() + 60_000)],
+    ]);
+    const following = (corrections: readonly Correction[]) =>
+      followingReverts(
+        aFixingPattern('pattern_old', FIXED_AT).quiet(LATER),
+        corrections,
+        saved,
+        undefined,
+        undefined,
+        times,
+      );
+
+    await following(recorded).processDue();
+    await following(recorded.slice(1)).processDue();
+
+    expect(saved.map((each) => each.fixRevert?.by?.value)).toEqual([REVERT]);
+  });
+
+  it('says once why a pattern waits, also when nothing says any more when that revert was made', async () => {
+    const saved: Pattern[] = [];
+
+    await followingReverts(
+      sentBack(),
+      [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+      saved,
+      undefined,
+      undefined,
+      new Map(),
+    ).processDue();
+
+    expect(saved).toEqual([]);
+  });
+
+  it('leaves a pattern that came back after the later fix as it is while its task has another pull request open or merges one, by the event and its sweep', async () => {
+    const saved: Pattern[] = [];
+
+    for (const mergedAt of [null, new Date(AFTER_LANDING.getTime() + 60_000)]) {
+      const following = followingReverts(
+        landedAndCameBack(),
+        [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+        saved,
+        [
+          ...LANDED_AGAIN,
+          { url: 'https://github.com/acme/api/pull/180', mergedAt },
+        ],
+      );
+
+      await following.processDue();
+      await following.reverted(heard);
+    }
+
+    expect(saved).toEqual([]);
   });
 
   it('takes a pattern back from the team once its task lands the reverted fix again, by the event or its sweep', async () => {

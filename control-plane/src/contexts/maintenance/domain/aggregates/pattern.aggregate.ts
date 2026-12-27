@@ -57,6 +57,8 @@ import {
   type FixPullRequest,
   type FixTask,
   landedAgainAt,
+  madeNoEarlierThan,
+  mergedSince,
   lastMergedAt,
 } from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -1731,7 +1733,7 @@ export class Pattern extends EventRecorder {
           : this;
       case 'dismissed':
         return surfaces && this.comesBack(finding, now)
-          ? this.closedTaskLeft().foundAgain(finding).surfaced('comeBack', now)
+          ? this.keptTaskLeft().foundAgain(finding).surfaced('comeBack', now)
           : this.foundAgain(finding);
     }
   }
@@ -2924,7 +2926,7 @@ export class Pattern extends EventRecorder {
       stage.kind === 'surfaced' &&
       stage.cameBackAfter?.equals(task.id) === true
     ) {
-      return this.leavesRevert(task, revert)
+      return this.leavesRevert(task, revert, now)
         ? this
         : this.revertedAfterComeback(stage, revert).landedAgain(
             task,
@@ -2944,7 +2946,9 @@ export class Pattern extends EventRecorder {
     }
 
     if (stage.kind === 'surfaced') {
-      return stage.fixRevert === null || !revertedAfter(revert, stage.fixRevert)
+      return stage.fixRevert === null ||
+        stage.fixRevert.by?.equals(revert.by) === true ||
+        !revertedAfter(revert, stage.fixRevert)
         ? this
         : this.revertedAgain(stage, stage.fixRevert, revert, now).landedAgain(
             task,
@@ -2994,21 +2998,37 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // Whether a revert heard after it came back changes nothing: it came back after a later fix of the task, a search is being asked for it, or its fixes go elsewhere by now.
-  leavesRevert(task: FixTask, revert: TimedRevert): boolean {
-    const landedAt = landedAgainAt(task, revert);
+  // Whether a revert that Spotlight only finds recorded says nothing of its fix: the task may have merged that fix after the revert, and nothing says so any more. One that is still checked since the very merge that was reverted, or an earlier one, is sure to be undone. An event says a revert that was just made, so there a time that is not known leaves the pattern with the team.
+  leavesRecordedRevert(task: FixTask, revert: TimedRevert, now: Date): boolean {
+    if (mergedSince(task, revert).kind === 'not-known') {
+      const earliest = madeNoEarlierThan(revert, task.pullRequests);
+
+      return (
+        this.state !== 'fixing' ||
+        this.fixingSince === null ||
+        earliest === null ||
+        this.fixingSince.getTime() > earliest.getTime()
+      );
+    }
+
+    return this.cameBackAfter !== null && this.leavesRevert(task, revert, now);
+  }
+
+  // Whether a revert heard after it came back changes nothing: the task had merged another fix between the revert and the comeback, whatever it has open or merged since, a search is being asked for it, or its fixes go elsewhere by now.
+  leavesRevert(task: FixTask, revert: TimedRevert, now: Date): boolean {
+    const since = mergedSince(task, revert);
     const { surfacedAt } = this;
 
     return (
-      this.searchClaimedAt !== null ||
+      this.waitingBlock(now) === 'search-asked' ||
       (this.filesTo !== 'task' && this.filesTo !== 'search') ||
-      (landedAt !== null &&
+      (since.kind === 'merged' &&
         surfacedAt !== null &&
-        landedAt.getTime() < surfacedAt.getTime())
+        since.first.getTime() < surfacedAt.getTime())
     );
   }
 
-  // It had come back after the fix already, as when a person says what broke and then reverts it: it still waits for the team since then, but because of the revert.
+  // It had come back after the fix already, as when a person says what broke and then reverts it: it still waits for the team since then, but because of the revert. What Spotlight tried by itself since then is over, as it tries no more.
   private revertedAfterComeback(
     stage: SurfacedStage,
     revert: TimedRevert,
@@ -3022,7 +3042,12 @@ export class Pattern extends EventRecorder {
     };
     const reverted = this.with({
       history: undoneOf(this.s.history, true),
-      stage: { ...stage, cameBackAfter: null, fixRevert },
+      stage: {
+        kind: stage.kind,
+        surfacedAt: stage.surfacedAt,
+        ...WAITING_AFRESH,
+        fixRevert,
+      },
     });
     reverted.recordReverted(fixRevert);
     return reverted;
@@ -3151,7 +3176,7 @@ export class Pattern extends EventRecorder {
   // Its task is deleted, so no fix is on its way.
   abandoned(now: Date): Pattern {
     if (!PATTERN_LIFECYCLE.can('abandon', this.state)) {
-      return this.closedTaskLeft();
+      return this.keptTaskLeft();
     }
 
     return this.dismissedAt('abandon', null, now);
@@ -3189,7 +3214,7 @@ export class Pattern extends EventRecorder {
   }
 
   // The task whose pull requests closed, or whose fix it came back after, is deleted: no merge or revert of it changes the pattern any more.
-  closedTaskLeft(): Pattern {
+  keptTaskLeft(): Pattern {
     const { stage } = this.s;
 
     if (stage.kind === 'surfaced' && stage.cameBackAfter !== null) {

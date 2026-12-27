@@ -4,6 +4,7 @@ import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
+import { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
@@ -13,6 +14,10 @@ import {
   type LinesPort,
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import {
+  PULL_REQUEST_MERGES,
+  type PullRequestMergesPort,
+} from '@maintenance/application/ports/pull-request-merges.port';
 import {
   type AwaitedHandBack,
   type CompletedTask,
@@ -44,6 +49,7 @@ import {
 } from '@shared-kernel/application/ports/clock.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -828,7 +834,7 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     const { surfaced, fixTask } = await patternWithMergedFix();
     const id = PatternId.of(surfaced.id);
     const found = async () =>
-      (await patterns.fixedInRevertedTasks()).some((each) =>
+      (await patterns.fixedInRevertedTasks(new Date(ago(48)))).some((each) =>
         each.id.equals(id),
       );
     const storedAs = (over: Partial<typeof schema.pattern.$inferInsert>) =>
@@ -866,8 +872,27 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     await revertOf(155);
     expect(await found()).toBe(true);
 
+    // Long fixed, or long back: no revert of that fix is heard any more.
+    await storedAs({ fixingSince: new Date(ago(49)) });
+    expect(await found()).toBe(false);
+    await storedAs({
+      state: 'surfaced',
+      routeKind: null,
+      fixingSince: null,
+      surfacedAt: new Date(ago(49)),
+    });
+    expect(await found()).toBe(false);
+    await storedAs({
+      state: 'resolved',
+      routeKind: 'task',
+      fixingSince: new Date(ago(1)),
+      surfacedAt: new Date(ago(3)),
+    });
+    expect(await found()).toBe(true);
+
     await storedAs({ state: 'fixing' });
     expect(await found()).toBe(false);
+    expect(await patterns.cameBackAfter(fixTask)).toEqual([]);
 
     await storedAs({ state: 'surfaced', routeKind: null, fixingSince: null });
     expect(await found()).toBe(true);
@@ -885,6 +910,77 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
         ),
       );
     expect(await found()).toBe(false);
+  });
+
+  it('never names a revert older than the fix once GitHub’s pull requests are deleted, unless nothing else merged', async () => {
+    const { surfaced, fixTask } = await patternWithMergedFix();
+    const clock = vi.spyOn(app.get<ClockPort>(CLOCK), 'now');
+    const storedAs = (over: Partial<typeof schema.pattern.$inferInsert>) =>
+      db
+        .update(schema.pattern)
+        .set(over)
+        .where(eq(schema.pattern.id, surfaced.id));
+    const stateAfterSweep = () =>
+      swept(clock, async () =>
+        (await linePatterns()).patterns.find((each) => each.id === surfaced.id),
+      );
+
+    try {
+      await revertLanded(162, 155, ago(0.8));
+      await drained(() => patternIn(surfaced.id, 'surfaced'));
+      await drained(async () => (await openRevertNotices(surfaced.id)).length);
+      const landedAt = ago(0.5);
+      taskMerged(fixTask, { 155: ago(1), 170: landedAt });
+      await landed(170, landedAt);
+      await drained(() => patternIn(surfaced.id, 'fixing'));
+      await drained(
+        async () => (await openRevertNotices(surfaced.id)).length === 0,
+      );
+
+      const kept = await app
+        .get<PullRequestMergesPort>(PULL_REQUEST_MERGES)
+        .mergedAt(team.workspaceId, [PullRequestUrl.of(urlOf(162))]);
+      expect(kept.size).toBe(1);
+      await app.get(PullRequestSync).uninstalled(team.workspaceId);
+      const left = await app
+        .get<PullRequestMergesPort>(PULL_REQUEST_MERGES)
+        .mergedAt(team.workspaceId, [PullRequestUrl.of(urlOf(162))]);
+      expect(left.size).toBe(0);
+
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'fixing',
+        fixRevert: null,
+      });
+      await storedAs({ state: 'resolved' });
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'resolved',
+        fixRevert: null,
+      });
+      await storedAs({
+        state: 'surfaced',
+        routeKind: null,
+        fixingSince: null,
+        surfacedAt: new Date(ago(0.1)),
+      });
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'surfaced',
+        fixRevert: null,
+      });
+      expect((await linePatterns()).measures).toMatchObject({
+        merged: 1,
+        closed: 0,
+      });
+      expect(await openRevertNotices(surfaced.id)).toEqual([]);
+
+      // The same sweep does name it when only the reverted pull request merged.
+      taskMerged(fixTask, { 155: ago(1) });
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'surfaced',
+        fixRevert: { number: 162, fixNumber: 155 },
+      });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('names the revert also when what a person said broke had opened the pattern first', async () => {

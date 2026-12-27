@@ -51,8 +51,8 @@ export interface PatternRepository {
   waitingAfterReverts(): Promise<Pattern[]>;
   // Patterns that wait for the team because they came back after the fix of the task.
   cameBackAfter(taskId: TaskId): Promise<Pattern[]>;
-  // Patterns resolved by the fix of a task, or come back after it, on which a correction that nobody retracted says that a pull request was reverted.
-  fixedInRevertedTasks(): Promise<Pattern[]>;
+  // Patterns resolved by the fix of a task since `since`, or come back after one since then, on which a correction that nobody retracted says that a pull request was reverted.
+  fixedInRevertedTasks(since: Date): Promise<Pattern[]>;
   // Patterns filed to a station search that still follow it: fixing, resolved once its config change merged since `since`, or waiting for the team after it ended since then, of one workspace.
   followingSearches(
     mergedSince: Date,
