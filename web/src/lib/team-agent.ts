@@ -1,4 +1,6 @@
 import type { AgentLook, AgentMood } from '@/lib/agent-avatar';
+import type { ArtifactResponseDto } from '@/lib/api';
+import type { PublishedVersion } from '@/lib/artifact';
 import { formatDate } from '@/lib/date-format';
 import { t } from '@/lib/i18n';
 import type { Person } from '@/lib/person';
@@ -18,21 +20,7 @@ export type TeamAgent = {
   readonly paused?: boolean;
 };
 
-type AgentArtifactVersion = {
-  readonly version: number;
-  readonly at: string;
-  readonly body: string;
-};
-
-export type AgentArtifact = {
-  readonly id: string;
-  readonly title: string;
-  // Newest first.
-  readonly versions: readonly [
-    AgentArtifactVersion,
-    ...(readonly AgentArtifactVersion[]),
-  ];
-};
+export type AgentArtifact = ArtifactResponseDto;
 
 export type AgentTask = {
   readonly id: string;
@@ -52,7 +40,7 @@ export type AgentEntry =
   | (Said & {
       readonly kind: 'agent';
       readonly agent: TeamAgent;
-      readonly artifactId?: string;
+      readonly published?: readonly PublishedVersion[];
       readonly tasks?: readonly AgentTask[];
     })
   | (Said & { readonly kind: 'happened' });

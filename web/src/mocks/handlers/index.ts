@@ -1,3 +1,4 @@
+import { artifactHandlers } from '@/mocks/handlers/artifacts';
 import { authHandlers } from '@/mocks/handlers/auth';
 import { avatarHandlers } from '@/mocks/handlers/avatars';
 import { emailsHandlers } from '@/mocks/handlers/emails';
@@ -17,6 +18,7 @@ export const handlers = [
   ...shellHandlers,
   ...inboxHandlers,
   ...workHandlers,
+  ...artifactHandlers,
   ...stationHandlers,
   ...insightsHandlers,
   ...teamHandlers,

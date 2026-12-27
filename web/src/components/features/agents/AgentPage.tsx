@@ -20,13 +20,11 @@ import { type AgentPageData, NEW_CHAT } from '@/lib/team-agent';
 // The width of `@4xl/pane`, from where the panel fits beside the conversation.
 const ROOM_BESIDE_PX = 896;
 
+// The panel says itself when an artifact is gone.
 const knownIn =
-  ({ entries, artifacts }: AgentPageData) =>
+  ({ entries }: AgentPageData) =>
   (view: AgentView): boolean =>
-    view.kind === 'details' ||
-    (view.kind === 'thread' ? entries : artifacts).some(
-      (each) => each.id === view.id,
-    );
+    view.kind !== 'thread' || entries.some((each) => each.id === view.id);
 
 const labelOf = (data: AgentPageData, view: AgentView): string => {
   switch (view.kind) {

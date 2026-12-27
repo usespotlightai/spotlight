@@ -18,6 +18,7 @@ const LIVE_TOPICS = [
   'sandbox',
   'workspaces',
   'agent',
+  'artifact',
 ] as const;
 
 type LiveTopic = (typeof LIVE_TOPICS)[number];

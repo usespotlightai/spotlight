@@ -56,12 +56,15 @@ export function AgentPanelView({
   }
 
   if (view.kind === 'artifact') {
-    const artifact = data.artifacts.find((each) => each.id === view.id);
-
     return (
-      artifact && (
-        <ArtifactPane artifact={artifact} backTo={backTo} onLeave={onLeave} />
-      )
+      <ArtifactPane
+        key={view.id}
+        teamId={teamId}
+        artifactId={view.id}
+        known={data.artifacts.find((each) => each.id === view.id)}
+        backTo={backTo}
+        onLeave={onLeave}
+      />
     );
   }
 

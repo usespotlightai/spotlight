@@ -3037,6 +3037,26 @@ export type AttachmentUploadResponseDto = {
   };
 };
 
+export type PublishArtifactRequestDto = {
+  /**
+   * The id of the file, once the run uploaded it
+   */
+  file: string;
+  /**
+   * Left out, the name of the file. The same title in the same chat makes a new version
+   */
+  title?: string;
+};
+
+export type PublishedArtifactResponseDto = {
+  title: string;
+  version: number;
+  /**
+   * False while only the person in the chat can open it
+   */
+  sharedWithTeam: boolean;
+};
+
 export type MeasuredTraceSpendResponseDto = {
   /**
    * Spotlight read what the run used
@@ -4363,6 +4383,59 @@ export type GrantAttachmentUploadRequestDto = {
   id?: string;
 };
 
+/**
+ * How it is shown. A `file` can only be downloaded
+ */
+export type ArtifactFormat = 'page' | 'markdown' | 'text' | 'image' | 'file';
+
+export type ArtifactVersionResponseDto = {
+  /**
+   * Counted from 1
+   */
+  number: number;
+  /**
+   * How it is shown. A `file` can only be downloaded
+   */
+  format: ArtifactFormat;
+  fileName: string;
+  /**
+   * In bytes
+   */
+  size: number;
+  /**
+   * The run that published it
+   */
+  runId: string;
+  publishedAt: string;
+};
+
+export type ArtifactResponseDto = {
+  id: string;
+  title: string;
+  /**
+   * The agent that published it. Null once that agent is deleted
+   */
+  agentId: string | null;
+  /**
+   * False while only the caller can open it
+   */
+  sharedWithTeam: boolean;
+  /**
+   * Newest first
+   */
+  versions: Array<ArtifactVersionResponseDto>;
+};
+
+export type ArtifactContentLinksResponseDto = {
+  format: ArtifactFormat;
+  /**
+   * Opens the content without a session, for a few minutes. Show it in a sandboxed frame
+   */
+  url: string;
+  downloadUrl: string;
+  expiresAt: string;
+};
+
 export type TaskReviewResponseDto = {
   /**
    * The inbox conversation waiting on a person
@@ -5263,7 +5336,18 @@ export type ChatTargetStationResponseDto = {
 export type ChatSummaryResponseDto = {
   id: string;
   title: string;
-  harness: string;
+  /**
+   * Who shares the chat: private is one person’s, main and thread are the team’s
+   */
+  scope: 'private' | 'main' | 'thread';
+  /**
+   * The named agent in the chat, if any
+   */
+  agentId: string | null;
+  /**
+   * Null until its agent has one
+   */
+  harness: string | null;
   model: string | null;
   effort: string | null;
   repositories: Array<string>;
@@ -5285,6 +5369,10 @@ export type ChatSummaryResponseDto = {
    * Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it.
    */
   waitingForYou: boolean;
+  /**
+   * Whether something in it is new to the caller
+   */
+  unread: boolean;
 };
 
 export type ChatSummaryPageResponseDto = {
@@ -5328,6 +5416,10 @@ export type StartChatRequestDto = {
    * The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station
    */
   targetStation?: string;
+  /**
+   * The named agent to talk to. It sets the harness, the model and the effort
+   */
+  agentId?: string;
 };
 
 export type ChatTraceResponseDto = {
@@ -5378,7 +5470,7 @@ export type ChatMessageResponseDto = {
   /**
    * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, or failed run. A failed message holds the reason the run gave in its body.
    */
-  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended';
+  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended' | 'greeting';
   body: string;
   at: string;
   author: InboxAuthorResponseDto | null;
@@ -5409,7 +5501,18 @@ export type ChatMessageResponseDto = {
 export type ChatResponseDto = {
   id: string;
   title: string;
-  harness: string;
+  /**
+   * Who shares the chat: private is one person’s, main and thread are the team’s
+   */
+  scope: 'private' | 'main' | 'thread';
+  /**
+   * The named agent in the chat, if any
+   */
+  agentId: string | null;
+  /**
+   * Null until its agent has one
+   */
+  harness: string | null;
   model: string | null;
   effort: string | null;
   repositories: Array<string>;
@@ -5431,6 +5534,10 @@ export type ChatResponseDto = {
    * Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it.
    */
   waitingForYou: boolean;
+  /**
+   * Whether something in it is new to the caller
+   */
+  unread: boolean;
   /**
    * The run answering now
    */
@@ -20466,6 +20573,40 @@ export type GrantRunAttachmentUploadResponses = {
 
 export type GrantRunAttachmentUploadResponse = GrantRunAttachmentUploadResponses[keyof GrantRunAttachmentUploadResponses];
 
+export type PublishRunArtifactData = {
+  body: PublishArtifactRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/artifacts';
+};
+
+export type PublishRunArtifactErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run, or not this runner’s run to publish from
+   */
+  404: unknown;
+  /**
+   * This run cannot publish
+   */
+  409: unknown;
+  /**
+   * No such file, or no usable title
+   */
+  422: unknown;
+};
+
+export type PublishRunArtifactResponses = {
+  201: PublishedArtifactResponseDto;
+};
+
+export type PublishRunArtifactResponse = PublishRunArtifactResponses[keyof PublishRunArtifactResponses];
+
 export type ReadRunTraceData = {
   body?: never;
   path: {
@@ -21304,6 +21445,173 @@ export type ReadAttachmentErrors = {
    * No such file for this caller
    */
   404: unknown;
+};
+
+export type ListArtifactsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    chat?: string;
+    agent?: string;
+  };
+  url: '/teams/{teamId}/artifacts';
+};
+
+export type ListArtifactsErrors = {
+  /**
+   * Not one agent or one chat
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type ListArtifactsResponses = {
+  200: Array<ArtifactResponseDto>;
+};
+
+export type ListArtifactsResponse = ListArtifactsResponses[keyof ListArtifactsResponses];
+
+export type DeleteArtifactData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}';
+};
+
+export type DeleteArtifactErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such artifact for this caller
+   */
+  404: unknown;
+};
+
+export type DeleteArtifactResponses = {
+  /**
+   * It is gone
+   */
+  204: void;
+};
+
+export type DeleteArtifactResponse = DeleteArtifactResponses[keyof DeleteArtifactResponses];
+
+export type ReadArtifactData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}';
+};
+
+export type ReadArtifactErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such artifact for this caller
+   */
+  404: unknown;
+};
+
+export type ReadArtifactResponses = {
+  200: ArtifactResponseDto;
+};
+
+export type ReadArtifactResponse = ReadArtifactResponses[keyof ReadArtifactResponses];
+
+export type LinkArtifactContentData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+    version: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}/versions/{version}/content';
+};
+
+export type LinkArtifactContentErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such version for this caller
+   */
+  404: unknown;
+};
+
+export type LinkArtifactContentResponses = {
+  200: ArtifactContentLinksResponseDto;
+};
+
+export type LinkArtifactContentResponse = LinkArtifactContentResponses[keyof LinkArtifactContentResponses];
+
+export type ShareArtifactData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}/share';
+};
+
+export type ShareArtifactErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such artifact for this caller
+   */
+  404: unknown;
+};
+
+export type ShareArtifactResponses = {
+  /**
+   * The team can open it
+   */
+  204: void;
+};
+
+export type ShareArtifactResponse = ShareArtifactResponses[keyof ShareArtifactResponses];
+
+export type OpenArtifactContentData = {
+  body?: never;
+  path: {
+    token: string;
+  };
+  query?: never;
+  url: '/artifact-content/{token}';
+};
+
+export type OpenArtifactContentErrors = {
+  /**
+   * The address expired, or its person cannot open it anymore
+   */
+  404: unknown;
+};
+
+export type OpenArtifactContentResponses = {
+  /**
+   * The file, byte for byte
+   */
+  200: unknown;
 };
 
 export type ListTasksData = {
@@ -22334,6 +22642,10 @@ export type ListChatsData = {
      */
     limit?: number;
     /**
+     * Only the chats with this agent. The team’s oldest agent also has the chats that name none
+     */
+    agent?: string;
+    /**
      * Only the chats whose title holds each word, in any case. At most 200 characters
      */
     search?: string;
@@ -22430,6 +22742,33 @@ export type ReadChatChangesResponses = {
 };
 
 export type ReadChatChangesResponse = ReadChatChangesResponses[keyof ReadChatChangesResponses];
+
+export type ReadMainChatData = {
+  body?: never;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/chats/main/{agentId}';
+};
+
+export type ReadMainChatErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent, or the caller is not on its team
+   */
+  404: unknown;
+};
+
+export type ReadMainChatResponses = {
+  200: ChatResponseDto;
+};
+
+export type ReadMainChatResponse = ReadMainChatResponses[keyof ReadMainChatResponses];
 
 export type ReadChatData = {
   body?: never;

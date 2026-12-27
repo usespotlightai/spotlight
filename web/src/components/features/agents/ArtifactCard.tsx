@@ -2,18 +2,23 @@ import { File } from 'lucide-react';
 
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { panelSearch } from '@/lib/agent-view';
+import { versionOf } from '@/lib/artifact';
 import { t } from '@/lib/i18n';
 import type { AgentArtifact } from '@/lib/team-agent';
 
 type ArtifactCardProps = {
   artifact: AgentArtifact;
+  // The version its message published. Without it, the latest.
+  version?: number;
   // The thread it is shown in, if any.
   threadId?: string;
 };
 
-export function ArtifactCard({ artifact, threadId }: ArtifactCardProps) {
-  const [latest] = artifact.versions;
-
+export function ArtifactCard({
+  artifact,
+  version,
+  threadId,
+}: ArtifactCardProps) {
   return (
     <TrailLink
       to={{
@@ -26,7 +31,9 @@ export function ArtifactCard({ artifact, threadId }: ArtifactCardProps) {
         {artifact.title}
       </span>
       <span className="shrink-0 text-muted-foreground text-xs">
-        {t('agents.artifactCard.version', { version: latest.version })}
+        {t('agents.artifactCard.version', {
+          version: versionOf(artifact, version ?? null).number,
+        })}
       </span>
     </TrailLink>
   );

@@ -149,6 +149,7 @@ describe('useLiveStream', () => {
       [{ queryKey: ['tasks'] }],
       [{ queryKey: ['inbox'] }],
       [{ queryKey: ['runs'] }],
+      [{ queryKey: ['artifacts'] }],
     ]);
   });
 
@@ -567,6 +568,15 @@ describe('queriesTouchedBy', () => {
       ['trace', 'task', 'task_1'],
       ['journal-runs', 'task', 'task_1'],
     ]);
+  });
+
+  it('refreshes the artifacts for an artifact change, not what is open', () => {
+    expect(
+      queriesTouchedBy({
+        topic: 'artifact',
+        ids: { artifactId: 'artifact_1' },
+      }),
+    ).toEqual([['artifacts']]);
   });
 
   it('refreshes run lists, the board and the chats for a run change', () => {

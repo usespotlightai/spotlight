@@ -79,7 +79,6 @@ export function AgentEntryItem({
   }
 
   const { agent } = entry;
-  const artifact = artifacts.find((each) => each.id === entry.artifactId);
 
   return (
     <article className="group/entry relative flex flex-col gap-1.5">
@@ -109,7 +108,20 @@ export function AgentEntryItem({
         <AgentTasks slug={slug} teamId={teamId} tasks={entry.tasks} />
       )}
 
-      {artifact && <ArtifactCard artifact={artifact} threadId={threadId} />}
+      {entry.published?.map(({ artifactId, version }) => {
+        const artifact = artifacts.find((each) => each.id === artifactId);
+
+        return (
+          artifact && (
+            <ArtifactCard
+              key={artifactId}
+              artifact={artifact}
+              version={version}
+              threadId={threadId}
+            />
+          )
+        );
+      })}
 
       {thread && <ThreadReplies thread={thread} />}
       {canStart && (

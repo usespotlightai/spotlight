@@ -38,7 +38,34 @@
   "artifactPane": {
     "version": "Version",
     "latest": "Version {{version}}, latest",
-    "copyLink": "Copy link"
+    "title": "Artifact",
+    "copyLink": "Copy link",
+    "share": "Share with team",
+    "more": "More actions",
+    "fullScreen": "Full screen",
+    "download": "Download",
+    "delete": "Delete artifact",
+    "notFound": "Artifact not found",
+    "notFoundDescription": "It may have been deleted.",
+    "loadErrorSubject": "The artifact"
+  },
+  "artifactContent": {
+    "loading": "Loading the artifact",
+    "noPreview": "Download this file to open it."
+  },
+  "artifactConfirmDialog": {
+    "share": {
+      "title": "Share {{title}} with the team?",
+      "description": "The team also sees later versions.",
+      "confirm": "Share with team",
+      "pending": "Sharing…"
+    },
+    "delete": {
+      "title": "Delete {{title}}?",
+      "description": "This deletes all its versions. You can’t undo this.",
+      "confirm": "Delete artifact",
+      "pending": "Deleting…"
+    }
   },
   "threadPane": {
     "title": "Thread",

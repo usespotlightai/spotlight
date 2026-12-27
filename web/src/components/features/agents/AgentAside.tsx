@@ -169,7 +169,7 @@ export function AgentAside({
                   search: panelSearch({ about: over, artifact: artifact.id }),
                 }}
                 icon={File}
-                trailing={since(artifact.versions[0].at)}
+                trailing={since(artifact.versions[0].publishedAt)}
               >
                 {artifact.title}
               </AsideLink>

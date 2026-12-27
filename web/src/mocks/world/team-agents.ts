@@ -1,11 +1,7 @@
 import type { AgentDraft } from '@/lib/agent-draft';
-import type {
-  AgentArtifact,
-  AgentEntry,
-  AgentPageData,
-  TeamAgent,
-} from '@/lib/team-agent';
-import { daysAgo, hoursAgo } from '@/mocks/clock';
+import type { AgentEntry, AgentPageData, TeamAgent } from '@/lib/team-agent';
+import { hoursAgo } from '@/mocks/clock';
+import { BUILD_TIMES, FLAKY_TESTS } from '@/mocks/world/artifacts';
 import { MAYA, PRIYA, SAM, TOM } from '@/mocks/world/people';
 
 export const JUNO: TeamAgent = {
@@ -73,64 +69,6 @@ export const GROWTH_AGENTS: readonly TeamAgent[] = [
   },
 ];
 
-const FLAKY_TESTS: AgentArtifact = {
-  id: 'artifact_flaky',
-  title: 'Flaky tests this month',
-  versions: [
-    {
-      version: 3,
-      at: hoursAgo(2),
-      body: `## Summary
-
-Four tests caused 31 of the 38 red builds this month.
-
-| Test | Cause | # |
-| --- | --- | --- |
-| \`webhook retries back off\` | Waits on the real clock | 14 |
-| \`login keeps the return path\` | Shares a user with another test | 9 |
-| \`export streams large files\` | Runs out of memory | 5 |
-| \`board keeps its order\` | Two writes in the same millisecond | 3 |
-
-## What I did
-
-- Opened a task for each of the first two.
-- Asked Tom about the export runner’s memory.
-
-## What is left
-
-The board test needs a decision: sort by position only, or by position and then id.`,
-    },
-    {
-      version: 2,
-      at: daysAgo(3),
-      body: `## Summary
-
-Three tests caused 22 of the 27 red builds this month.`,
-    },
-    {
-      version: 1,
-      at: daysAgo(9),
-      body: `## Summary
-
-Two tests fail more often than the others. I am still counting.`,
-    },
-  ],
-};
-
-const BUILD_TIMES: AgentArtifact = {
-  id: 'artifact_build_times',
-  title: 'Where build time goes',
-  versions: [
-    {
-      version: 1,
-      at: daysAgo(6),
-      body: `## Summary
-
-A build takes 11 minutes. Installing packages takes 4 of them, and most of that can be cached.`,
-    },
-  ],
-};
-
 const JUNO_ENTRIES: readonly AgentEntry[] = [
   {
     id: 'juno_1',
@@ -172,7 +110,7 @@ const JUNO_ENTRIES: readonly AgentEntry[] = [
     at: hoursAgo(2.9),
     agent: JUNO,
     body: 'That one is merged, and the last 12 builds were green. I also wrote down every flaky test of this month, so we can pick the next one together.',
-    artifactId: FLAKY_TESTS.id,
+    published: [{ artifactId: FLAKY_TESTS.id, version: 3 }],
   },
   {
     id: 'juno_5',
