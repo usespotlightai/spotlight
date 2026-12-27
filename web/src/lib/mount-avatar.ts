@@ -6,12 +6,24 @@ import {
   computePose,
   createAnimator,
   type EyeMark,
+  pointerGaze,
 } from 'open-bot-avatar';
 import {
+  type Pointer,
   prefersReducedMotion,
   requestFrame,
   subscribeFrames,
+  trackPointer,
 } from 'open-bot-avatar/dom';
+
+import {
+  attentive,
+  nextAttention,
+  NO_ATTENTION,
+  noticesCursor,
+  POKE_SECONDS,
+  squashAfter,
+} from '@/lib/agent-avatar';
 
 type AvatarOptions = {
   readonly definition: AvatarDefinition;
@@ -20,6 +32,10 @@ type AvatarOptions = {
   readonly state: AvatarStateDefinition;
   // One picture that does not move.
   readonly still: boolean;
+  // Looks at the cursor when it is close.
+  readonly follows: boolean;
+  // Gives way when someone clicks it.
+  readonly pokeable: boolean;
 };
 
 export type MountedAvatar = {
@@ -36,6 +52,12 @@ const FRAME_SECONDS = 1 / 30;
 const VIEW = 100;
 const ROOM = 25;
 const FULL = VIEW + 2 * ROOM;
+
+// Where an agent stands, so that a click presses it down and not together.
+const GROUND = 88;
+
+// The library looks fully only at a cursor that is far away.
+const KEEN = 1.7;
 
 const cachedPaths = new Map<string, Path2D>();
 
@@ -94,6 +116,7 @@ const paint = (
   frame: AvatarFrame,
   { eyes }: AvatarDefinition,
   wider: number,
+  squash: number,
 ): void => {
   const { width } = ctx.canvas;
   const scale = width / FULL;
@@ -105,6 +128,9 @@ const paint = (
 
   for (const shape of frame.shapes) {
     ctx.setTransform(scale, 0, 0, scale, ROOM * scale, ROOM * scale);
+    ctx.translate(VIEW / 2, GROUND);
+    ctx.scale(1 + 0.7 * squash, 1 - squash);
+    ctx.translate(-VIEW / 2, -GROUND);
     ctx.transform(...frame.root);
     ctx.transform(...shape.matrix);
 
@@ -148,6 +174,11 @@ export const mountAvatar = (
   let size = 0;
   let visible = true;
   let stale = true;
+  let attending = false;
+  let attention = NO_ATTENTION;
+  let drawnAt: number | null = null;
+  let pokedAt: number | null = null;
+  let releasePointer: (() => void) | null = null;
 
   host.style.position = 'relative';
   canvas.style.cssText = `position:absolute;pointer-events:none;max-width:none;left:${-ROOM}%;top:${-ROOM}%;width:${FULL}%;height:${FULL}%`;
@@ -158,7 +189,51 @@ export const mountAvatar = (
     requestFrame();
   };
 
-  const draw = (time: number): boolean | number => {
+  const track = () => {
+    if (options.follows && !releasePointer) {
+      releasePointer = trackPointer();
+    } else if (!options.follows) {
+      releasePointer?.();
+      releasePointer = null;
+    }
+  };
+
+  const poke = () => {
+    if (!options.pokeable || prefersReducedMotion()) {
+      return;
+    }
+
+    pokedAt = performance.now();
+    redraw();
+  };
+
+  const lookTarget = (cursor: Pointer | null, reducedMotion: boolean) => {
+    if (!options.follows || reducedMotion || !cursor) {
+      attending = false;
+      return null;
+    }
+
+    const box = host.getBoundingClientRect();
+    attending = noticesCursor(cursor, box, attending);
+
+    const { eyes } = options.definition;
+
+    if (!attending) {
+      return null;
+    }
+
+    const { x, y } = pointerGaze(cursor, box, {
+      x: eyes.x / VIEW,
+      y: eyes.y / VIEW,
+    });
+
+    return {
+      x: Math.min(1, Math.max(-1, x * KEEN)),
+      y: Math.min(1, Math.max(-1, y * KEEN)),
+    };
+  };
+
+  const draw = (time: number, cursor: Pointer | null): boolean | number => {
     const pixels = Math.ceil((size * window.devicePixelRatio * FULL) / VIEW);
     const resized = canvas.width !== pixels;
 
@@ -174,9 +249,26 @@ export const mountAvatar = (
     stale = false;
 
     const reducedMotion = options.still || prefersReducedMotion();
-    const { definition, color, eyeColor, state } = options;
+    const { definition, color, eyeColor } = options;
+    const now = performance.now();
+    const target = lookTarget(cursor, reducedMotion);
+
+    const sincePoke = pokedAt === null ? Infinity : (now - pokedAt) / 1000;
+    const smiles = sincePoke < POKE_SECONDS;
+
+    attention = reducedMotion
+      ? NO_ATTENTION
+      : nextAttention(
+          attention,
+          target,
+          smiles,
+          (now - (drawnAt ?? now)) / 1000,
+        );
+    drawnAt = now;
+
+    const state = attentive(options.state, () => attention);
     const { gaze, motionBlend, stateAge, moving } = animator.step({
-      now: performance.now(),
+      now,
       state,
       target: null,
       reducedMotion,
@@ -197,6 +289,7 @@ export const mountAvatar = (
       definition,
       // Smiling eyes are wide enough as they are.
       1 + (EYE_WIDTH - 1) * (1 - pose.eyes.arc),
+      smiles ? squashAfter(sincePoke) : 0,
     );
 
     return visible && (!reducedMotion || moving) ? FRAME_SECONDS : false;
@@ -215,16 +308,21 @@ export const mountAvatar = (
   );
   const unsubscribe = subscribeFrames({ draw });
 
+  track();
+  host.addEventListener('pointerdown', poke);
   resizes.observe(host);
   sightings.observe(host);
 
   return {
     update: (next) => {
       options = next;
+      track();
       redraw();
     },
     destroy: () => {
       unsubscribe();
+      releasePointer?.();
+      host.removeEventListener('pointerdown', poke);
       resizes.disconnect();
       sightings.disconnect();
       canvas.remove();

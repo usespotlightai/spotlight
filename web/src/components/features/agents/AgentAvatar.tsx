@@ -11,6 +11,8 @@ type AgentAvatarProps = {
   small?: boolean;
   // Someone points at it.
   greeting?: boolean;
+  // Looks at the cursor when it is close, and gives way to a click.
+  attentive?: boolean;
   className?: string;
 };
 
@@ -20,6 +22,7 @@ export function AgentAvatar({
   still = false,
   small = false,
   greeting = false,
+  attentive = false,
   className,
 }: AgentAvatarProps) {
   const host = useMountedAvatar<HTMLSpanElement>({
@@ -28,6 +31,7 @@ export function AgentAvatar({
     still,
     small,
     greeting,
+    attentive,
   });
 
   return (

@@ -2,6 +2,7 @@ import {
   type AvatarDefinition,
   type AvatarStateDefinition,
   BASE_YAW,
+  type Pose,
   validateAvatar,
 } from 'open-bot-avatar';
 
@@ -437,3 +438,151 @@ export const GREETING_STATE: AvatarStateDefinition = {
     eyes: { arc: 1, slit: 0 },
   }),
 };
+
+// A value on a spring: it starts and stops gently, also when it turns around halfway.
+type Spring = { readonly at: number; readonly speed: number };
+
+const RESTING: Spring = { at: 0, speed: 0 };
+
+const sprung = (
+  { at, speed }: Spring,
+  goal: number,
+  stiffness: number,
+  seconds: number,
+): Spring => {
+  const next =
+    speed + (stiffness ** 2 * (goal - at) - 2 * stiffness * speed) * seconds;
+
+  return { at: at + next * seconds, speed: next };
+};
+
+export type Attention = {
+  // Where it looks: -1 to 1, right and down.
+  readonly x: Spring;
+  readonly y: Spring;
+  // How much it looks there instead of doing what its mood says, 0 to 1.
+  readonly looking: Spring;
+  // How much it smiles after a click, 0 to 1.
+  readonly smiling: Spring;
+};
+
+export const NO_ATTENTION: Attention = {
+  x: RESTING,
+  y: RESTING,
+  looking: RESTING,
+  smiling: RESTING,
+};
+
+// How fast each spring is. It lets go more slowly than it takes notice.
+const TURNS = 9;
+const NOTICES_AT = 5;
+const LETS_GO_AT = 2.8;
+const SMILES_AT = 14;
+const STOPS_SMILING_AT = 5;
+
+const LONGEST_STEP = 0.05;
+
+export const nextAttention = (
+  last: Attention,
+  target: { readonly x: number; readonly y: number } | null,
+  poked: boolean,
+  elapsed: number,
+): Attention => {
+  const seconds = Math.min(LONGEST_STEP, Math.max(0, elapsed));
+  // It keeps looking at the last place while it lets go.
+  const goal = target ?? { x: last.x.at, y: last.y.at };
+
+  return {
+    x: sprung(last.x, goal.x, TURNS, seconds),
+    y: sprung(last.y, goal.y, TURNS, seconds),
+    looking: target
+      ? sprung(last.looking, 1, NOTICES_AT, seconds)
+      : sprung(last.looking, 0, LETS_GO_AT, seconds),
+    smiling: poked
+      ? sprung(last.smiling, 1, SMILES_AT, seconds)
+      : sprung(last.smiling, 0, STOPS_SMILING_AT, seconds),
+  };
+};
+
+const mixed = (from: Pose, to: Pose, share: number): Pose => {
+  const mix = (a: number, b: number) => a + (b - a) * share;
+
+  return {
+    ...from,
+    yaw: mix(from.yaw, to.yaw),
+    pitch: mix(from.pitch, to.pitch),
+    roll: mix(from.roll, to.roll),
+    lift: mix(from.lift, to.lift),
+    sx: mix(from.sx, to.sx),
+    sy: mix(from.sy, to.sy),
+    gazeX: mix(from.gazeX, to.gazeX),
+    gazeY: mix(from.gazeY, to.gazeY),
+    blink: mix(from.blink, to.blink),
+    squintL: mix(from.squintL, to.squintL),
+    squintR: mix(from.squintR, to.squintR),
+    eyes: {
+      arc: mix(from.eyes.arc, to.eyes.arc),
+      slit: mix(from.eyes.slit, to.eyes.slit),
+    },
+  };
+};
+
+/**
+ * A mood that gives way to who is there. It stays the same state, so taking
+ * notice and letting go is one movement and never a switch.
+ */
+export const attentive = (
+  mood: AvatarStateDefinition,
+  attention: () => Attention,
+): AvatarStateDefinition => ({
+  ...mood,
+  pose: (at) => {
+    const { x, y, looking, smiling } = attention();
+    const usual = { ...at.base, ...mood.pose(at) };
+
+    if (looking.at < 0.001 && smiling.at < 0.001) {
+      return usual;
+    }
+
+    const turned = {
+      ...at.base,
+      ...at.rest(1.2),
+      yaw: at.base.yaw + FACING + 0.72 * x.at,
+      pitch: 0.1 - 0.53 * y.at,
+      roll: 7 * x.at,
+      gazeX: 0.7 * x.at,
+      gazeY: 0.7 * y.at,
+    };
+    const smile = { ...at.base, ...GREETING_STATE.pose(at) };
+
+    return mixed(mixed(usual, turned, looking.at), smile, smiling.at);
+  },
+});
+
+// How long an agent smiles after a click.
+export const POKE_SECONDS = 1;
+
+// How flat a click presses an agent, by the seconds since: down, then it springs back.
+export const squashAfter = (seconds: number): number =>
+  0.32 * Math.exp(-5 * seconds) * Math.sin((2 * Math.PI * seconds) / 0.4);
+
+type Box = {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+// How far from its middle an agent notices the cursor, in widths of the agent.
+const NOTICES = 2.5;
+
+// It lets go a little later than it notices, so at the edge it does not flicker.
+const LETS_GO = 3;
+
+export const noticesCursor = (
+  cursor: { readonly x: number; readonly y: number },
+  { left, top, width, height }: Box,
+  already: boolean,
+): boolean =>
+  Math.hypot(cursor.x - left - width / 2, cursor.y - top - height / 2) <=
+  width * (already ? LETS_GO : NOTICES);

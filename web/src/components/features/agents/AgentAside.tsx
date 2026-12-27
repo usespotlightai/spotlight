@@ -57,6 +57,7 @@ export function AgentAside({
         <AgentAvatar
           look={agent.look}
           mood={agent.mood}
+          attentive
           className="-ml-2 size-14 shrink-0"
         />
         <div className="flex min-w-0 flex-col">

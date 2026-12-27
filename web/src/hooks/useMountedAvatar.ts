@@ -20,6 +20,7 @@ type MountedAvatarOptions = AgentLook & {
   readonly still: boolean;
   readonly small: boolean;
   readonly greeting: boolean;
+  readonly attentive: boolean;
 };
 
 export function useMountedAvatar<T extends HTMLElement>({
@@ -29,6 +30,7 @@ export function useMountedAvatar<T extends HTMLElement>({
   still,
   small,
   greeting,
+  attentive,
 }: MountedAvatarOptions): RefObject<T | null> {
   const host = useRef<T>(null);
   const avatar = useRef<MountedAvatar>(null);
@@ -48,6 +50,9 @@ export function useMountedAvatar<T extends HTMLElement>({
       eyeColor: EYE_COLOR,
       state: greeting ? GREETING_STATE : moods[mood],
       still,
+      // A paused agent sleeps: it does not look, but a click still moves it.
+      follows: attentive && !still && mood !== 'asleep',
+      pokeable: attentive && !still,
     };
 
     const getsWork = !busy(lastMood.current) && busy(mood);
@@ -63,14 +68,14 @@ export function useMountedAvatar<T extends HTMLElement>({
       return;
     }
 
-    avatar.current.update({ ...options, state: NOD_STATE });
+    avatar.current.update({ ...options, state: NOD_STATE, follows: false });
     const nodded = window.setTimeout(
       () => avatar.current?.update(options),
       NOD_SECONDS * 1000,
     );
 
     return () => window.clearTimeout(nodded);
-  }, [shape, color, mood, still, small, greeting]);
+  }, [shape, color, mood, still, small, greeting, attentive]);
 
   useEffect(
     () => () => {
