@@ -10,6 +10,7 @@ export type WakeUpPlaceView =
   | { readonly kind: 'outside'; readonly routineId: string };
 
 export type WakeUpCauseKind =
+  | 'task-tagged'
   | 'task-asked'
   | 'task-ended'
   | 'routine'

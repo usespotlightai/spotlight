@@ -2,6 +2,7 @@ import type { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { sameJson } from '@shared-kernel/domain/json-value';
 
 export const WAKE_UP_CAUSES = [
+  'task-tagged',
   'task-asked',
   'task-ended',
   'routine',
@@ -47,6 +48,11 @@ export class WakeUpCause {
       cause.routine ?? null,
       cause.happened ?? null,
     );
+  }
+
+  /** A person asked for it, so it is no work that the agent starts by itself. */
+  get isByPerson(): boolean {
+    return this.kind === 'task-tagged';
   }
 
   equals(other: WakeUpCause): boolean {

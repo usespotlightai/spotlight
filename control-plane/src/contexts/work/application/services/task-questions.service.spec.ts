@@ -217,7 +217,7 @@ describe('TaskQuestions', () => {
 
     expect(first).toMatchObject({
       agentId: MILO.id,
-      cause: { key: 'task-tagged:task_1:1:agent_milo' },
+      cause: { kind: 'task-tagged', key: 'task-tagged:task_1:1:agent_milo' },
     });
     expect(first.cause.instruction).toContain('What would you do?');
     expect(first.cause.instruction).toContain('Which table?');

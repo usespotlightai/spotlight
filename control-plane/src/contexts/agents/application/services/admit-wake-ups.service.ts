@@ -33,7 +33,7 @@ export class AdmitWakeUps {
     }
 
     // The pause is read before anything is reserved.
-    if (agent.paused) {
+    if (agent.paused && !waiting.isAnswer) {
       await this.turn(waiting.id, (one, at) => one.refuse('paused', at));
       return;
     }
@@ -59,7 +59,7 @@ export class AdmitWakeUps {
 
   private async reserve(
     agentId: AgentId,
-    { id }: WakeUp,
+    { id, isAnswer, isCharged }: WakeUp,
   ): Promise<'yes' | 'not-yet' | 'no' | 'gone'> {
     const agent = await this.agents.locked(agentId);
 
@@ -67,7 +67,7 @@ export class AdmitWakeUps {
       return 'gone';
     }
 
-    if (await this.spends.holding(id.value)) {
+    if (!isCharged || (await this.spends.holding(id.value))) {
       return 'yes';
     }
 
@@ -81,7 +81,7 @@ export class AdmitWakeUps {
         teamId: agent.teamId,
         month,
       });
-    const room = spend.roomUnder(agent.monthlyCeiling);
+    const room = isAnswer ? 'yes' : spend.roomUnder(agent.monthlyCeiling);
     const next =
       room === 'yes' ? spend.reserve(id.value, now) : spend.weigh(agent, now);
 

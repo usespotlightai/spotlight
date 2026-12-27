@@ -6207,7 +6207,7 @@ export type WakeUpPlaceResponseDto = {
 };
 
 export type WakeUpCauseResponseDto = {
-  kind: 'task-asked' | 'task-ended' | 'routine' | 'follow-up' | 'resumed';
+  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'routine' | 'follow-up' | 'resumed';
   /**
    * The title of the task or routine
    */

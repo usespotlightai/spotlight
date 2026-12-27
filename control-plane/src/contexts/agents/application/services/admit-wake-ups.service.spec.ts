@@ -6,10 +6,17 @@ import {
   SpendsInMemory,
   WakeUpsInMemory,
 } from '@agents/application/services/agents-in-memory.fake-spec';
+import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
-import { JUNO, minutesAfter, NOON } from '@agents/domain/woken-agent.fake-spec';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import {
+  causeOf,
+  JUNO,
+  minutesAfter,
+  NOON,
+} from '@agents/domain/woken-agent.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { describe, expect, it } from 'vitest';
 
@@ -27,6 +34,23 @@ const begun = (agent: Agent | null = juno()) => {
 
   return { agents, wakeUps, spends, next: () => admitting.next(JUNO.id) };
 };
+
+const spentOf = (dollars: number): AgentSpend =>
+  AgentSpend.start({
+    agentId: JUNO.id,
+    workspaceId: JUNO.workspaceId,
+    teamId: JUNO.teamId,
+    month: SpendingMonth.at(NOON),
+  })
+    .reserve('earlier', NOON)
+    .settle(
+      'earlier',
+      RunPrice.of(
+        { amount: dollars, currency: 'USD' },
+        { calls: 0, cost: null },
+      ),
+      NOON,
+    );
 
 describe('AdmitWakeUps', () => {
   it('lets the oldest go, reserves its cost once, and keeps the others waiting', async () => {
@@ -50,6 +74,33 @@ describe('AdmitWakeUps', () => {
 
     expect(wakeUps.state('wake_1')).toBe('refused');
     expect(spends.stored).toEqual([]);
+  });
+
+  it.each([
+    ['paused', juno({ paused: true })],
+    ['at its ceiling', juno({ monthlyCeiling: MonthlyCeiling.of(1) })],
+  ])(
+    'answers a person while it is %s, and charges nothing',
+    async (_, agent) => {
+      const { wakeUps, spends, next } = begun(agent);
+
+      await spends.port.save(spentOf(0.9));
+      await wakeUps.waiting('wake_1', NOON, causeOf('tag', 'task-tagged'));
+      await next();
+
+      expect(wakeUps.state('wake_1')).toBe('admitted');
+      expect(spends.charges).toEqual([['earlier', 'settled', 0.9]]);
+    },
+  );
+
+  it('charges a wake-up in full that something else caused too', async () => {
+    const { wakeUps, spends, next } = begun();
+    const waiting = await wakeUps.waiting('wake_1');
+
+    await wakeUps.port.save(waiting.join(causeOf('tag', 'task-tagged')));
+    await next();
+
+    expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
   });
 
   it('refuses without room under the ceiling, and tells the team once', async () => {

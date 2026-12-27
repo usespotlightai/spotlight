@@ -225,6 +225,16 @@ export class WakeUp extends EventRecorder {
     return this.props.causes;
   }
 
+  /** A person waits for it, so neither a pause nor the ceiling holds it back. */
+  get isAnswer(): boolean {
+    return this.causes.some((each) => each.isByPerson);
+  }
+
+  /** Something else woke the agent too, so its cost counts against the ceiling. */
+  get isCharged(): boolean {
+    return !this.causes.every((each) => each.isByPerson);
+  }
+
   get state(): WakeUpState {
     return this.props.state;
   }

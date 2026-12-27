@@ -123,7 +123,7 @@ export class TaskQuestions {
         agentId: agent.id,
         place: { kind: 'main' },
         cause: {
-          kind: 'task-asked',
+          kind: TAGGED,
           key,
           subject: task.title.value,
           instruction: [
@@ -146,7 +146,7 @@ export class TaskQuestions {
       });
 
       if (answer === 'refused') {
-        await this.wakeUpOver([{ key, kind: 'task-asked' }]);
+        await this.wakeUpOver([{ key, kind: TAGGED }]);
       }
     }
   }

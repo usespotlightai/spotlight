@@ -18948,6 +18948,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "task-tagged",
               "task-asked",
               "task-ended",
               "routine",

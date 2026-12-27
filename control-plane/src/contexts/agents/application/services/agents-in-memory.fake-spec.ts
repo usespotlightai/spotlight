@@ -19,6 +19,7 @@ import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
 import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { TaskPolicy } from '@agents/domain/value-objects/task-policy.vo';
+import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import { causeOf, JUNO, NOON } from '@agents/domain/woken-agent.fake-spec';
@@ -102,13 +103,17 @@ export class WakeUpsInMemory {
     return this.one((each) => each.id.value === id)?.state;
   }
 
-  async waiting(id: string, at: Date = NOON): Promise<WakeUp> {
+  async waiting(
+    id: string,
+    at: Date = NOON,
+    cause: WakeUpCause = causeOf(id),
+  ): Promise<WakeUp> {
     await this.port.save(
       WakeUp.request({
         id: WakeUpId.of(id),
         agent: JUNO,
         place: WakeUpPlace.main,
-        cause: causeOf(id),
+        cause,
         at,
       }),
     );

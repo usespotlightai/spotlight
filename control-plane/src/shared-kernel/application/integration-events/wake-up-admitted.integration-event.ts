@@ -3,6 +3,7 @@ export const WAKE_UP_ADMITTED = 'agents.wake-up-admitted.v1';
 /** One thing that woke the agent. Late: it fell due while the agent was paused or at its ceiling. */
 export type WakeUpCause = {
   readonly kind:
+    | 'task-tagged'
     | 'task-asked'
     | 'task-ended'
     | 'routine'

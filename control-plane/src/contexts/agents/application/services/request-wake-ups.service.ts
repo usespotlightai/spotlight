@@ -34,7 +34,10 @@ export class RequestWakeUps {
 
     const agent = await this.agents.withId(agentId);
 
-    if (!agent || (await this.ceiling.stopping(agent)) !== null) {
+    if (
+      !agent ||
+      (!cause.isByPerson && (await this.ceiling.stopping(agent)) !== null)
+    ) {
       return 'refused';
     }
 
