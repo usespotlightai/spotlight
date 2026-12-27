@@ -85,6 +85,7 @@ export const seedMemoryReviews = (): Record<
   [RUN_ID]: {
     taskId: 'task_retries',
     runId: RUN_ID,
+    mayDecide: true,
     failures: [],
     memories: [
       proposed({
@@ -149,6 +150,7 @@ export const seedMemoryReviews = (): Record<
   [DISK_RUN_ID]: {
     taskId: 'task_disk',
     runId: DISK_RUN_ID,
+    mayDecide: true,
     failures: [],
     memories: [
       proposed({

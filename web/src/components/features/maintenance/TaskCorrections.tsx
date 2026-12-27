@@ -1,4 +1,5 @@
 import { TASK_PROPERTIES_HEADING } from '@/components/features/board/task/TaskLayout';
+import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
 import {
   useRetractCorrection,
@@ -7,6 +8,7 @@ import {
 import { t } from '@/lib/i18n';
 import {
   CAUSE_UNKNOWN,
+  changeBlockOf,
   correctedOn,
   RETRACT,
   RETRACTED,
@@ -30,8 +32,34 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
     return null;
   }
 
-  const retract = (correction: TaskCorrection, retracted: boolean) =>
-    mutate({ teamId, taskId, correctionId: correction.id, retracted });
+  const retractButton = (correction: TaskCorrection) => {
+    const blocked = changeBlockOf(correction, 'retract');
+
+    return (
+      <DisabledReasonTooltip reason={blocked}>
+        {(describedBy) => (
+          <Button
+            variant={correction.retracted ? 'ghost' : 'outline'}
+            size="sm"
+            disabled={isPending || blocked !== null}
+            aria-describedby={describedBy}
+            onClick={() =>
+              mutate({
+                teamId,
+                taskId,
+                correctionId: correction.id,
+                retracted: !correction.retracted,
+              })
+            }
+          >
+            {correction.retracted
+              ? t('maintenance.taskCorrections.undo')
+              : RETRACT}
+          </Button>
+        )}
+      </DisabledReasonTooltip>
+    );
+  };
 
   return (
     <section
@@ -70,25 +98,10 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
             {correction.retracted ? (
               <span className="flex items-center justify-between gap-3 text-muted-foreground">
                 <span>{RETRACTED}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isPending}
-                  onClick={() => retract(correction, false)}
-                >
-                  {t('maintenance.taskCorrections.undo')}
-                </Button>
+                {retractButton(correction)}
               </span>
             ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={isPending}
-                onClick={() => retract(correction, true)}
-              >
-                {RETRACT}
-              </Button>
+              <span className="self-start">{retractButton(correction)}</span>
             )}
           </li>
         ))}

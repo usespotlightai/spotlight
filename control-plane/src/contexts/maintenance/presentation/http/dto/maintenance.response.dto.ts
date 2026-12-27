@@ -1671,6 +1671,11 @@ const FILING_BLOCK = {
     'What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
 };
 
+const MAY_CHANGE_PATTERN = {
+  description:
+    'The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace',
+};
+
 const FIX_LANDED_AGAIN = {
   type: PatternFixLandedAgainResponseDto,
   nullable: true,
@@ -1688,6 +1693,9 @@ export class PatternFromCorrectionsDetailResponseDto {
   @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
+  @ApiProperty(MAY_CHANGE_PATTERN)
+  readonly mayChange: boolean;
+
   @ApiProperty(FIX_LANDED_AGAIN)
   readonly fixLandedAgain: PatternFixLandedAgainResponseDto | null;
 
@@ -1697,6 +1705,7 @@ export class PatternFromCorrectionsDetailResponseDto {
   constructor(detail: PatternFromCorrectionsDetailDto) {
     this.pattern = new PatternFromCorrectionsResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
+    this.mayChange = detail.mayChange;
     this.fixLandedAgain =
       detail.fixLandedAgain &&
       new PatternFixLandedAgainResponseDto(detail.fixLandedAgain);
@@ -1716,12 +1725,16 @@ export class PatternFromUsageDetailResponseDto {
   @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
+  @ApiProperty(MAY_CHANGE_PATTERN)
+  readonly mayChange: boolean;
+
   @ApiProperty(FIX_LANDED_AGAIN)
   readonly fixLandedAgain: PatternFixLandedAgainResponseDto | null;
 
   constructor(detail: PatternFromUsageDetailDto) {
     this.pattern = new PatternFromUsageResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
+    this.mayChange = detail.mayChange;
     this.fixLandedAgain =
       detail.fixLandedAgain &&
       new PatternFixLandedAgainResponseDto(detail.fixLandedAgain);
@@ -1804,6 +1817,12 @@ export class TaskCorrectionResponseDto {
   })
   readonly causeUnknown: boolean;
 
+  @ApiProperty({
+    description:
+      'The caller may retract it, or undo that: they are a member of the team or an admin of its workspace',
+  })
+  readonly mayChange: boolean;
+
   constructor(correction: TaskCorrectionDto) {
     this.id = correction.id;
     this.source = correction.source;
@@ -1814,6 +1833,7 @@ export class TaskCorrectionResponseDto {
       correction.retraction &&
       new CorrectionRetractionResponseDto(correction.retraction);
     this.causeUnknown = correction.causeUnknown;
+    this.mayChange = correction.mayChange;
   }
 }
 

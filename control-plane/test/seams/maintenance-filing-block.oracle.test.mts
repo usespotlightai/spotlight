@@ -32,7 +32,7 @@ interface History {
   readonly openTasks: number;
   readonly most: number;
   // The person who looks may spend the team's money.
-  readonly mayFile: boolean;
+  readonly mayAct: boolean;
 }
 
 const HISTORIES: readonly History[] = (
@@ -46,7 +46,7 @@ const HISTORIES: readonly History[] = (
         [false, true].flatMap((hasStation) =>
           [0, 1, 2, 3].flatMap((openTasks) =>
             [0, 1, 2].flatMap((most) =>
-              [true, false].map((mayFile) => ({
+              [true, false].map((mayAct) => ({
                 fixIn,
                 itself,
                 refused,
@@ -54,7 +54,7 @@ const HISTORIES: readonly History[] = (
                 hasStation,
                 openTasks,
                 most,
-                mayFile,
+                mayAct,
               })),
             ),
           ),
@@ -70,7 +70,7 @@ const expectedOf = (history: History): FilingBlock | null => {
   const { fixIn, itself, refused, under, hasStation, openTasks, most } =
     history;
 
-  if (!history.mayFile) {
+  if (!history.mayAct) {
     return 'may-not-file';
   }
 
@@ -175,7 +175,7 @@ const blockOf = (history: History): FilingBlock | null => {
     { hasStation, maxOpen: most },
     [pattern, ...(under === 'no other' ? [] : [lead]), ...open],
     NOW,
-    history.mayFile,
+    history.mayAct,
   );
 };
 
@@ -201,9 +201,9 @@ oracleProperty({
     hasStation,
     openTasks,
     most,
-    mayFile,
+    mayAct,
   }) =>
-    `${mayFile ? 'one who may' : 'one who may not'}: the fix is in ${fixIn}; it ${itself}${refused ? ', and its search was refused' : ''}; it is linked under ${under}; ${hasStation ? 'a' : 'no'} work station; ${openTasks} open tasks of ${most}`,
+    `${mayAct ? 'one who may' : 'one who may not'}: the fix is in ${fixIn}; it ${itself}${refused ? ', and its search was refused' : ''}; it is linked under ${under}; ${hasStation ? 'a' : 'no'} work station; ${openTasks} open tasks of ${most}`,
   model: expectedOf,
   driver: noting((history, observe) => {
     observe('block', blockOf(history));

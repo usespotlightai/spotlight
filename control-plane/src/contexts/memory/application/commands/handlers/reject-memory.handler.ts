@@ -28,7 +28,7 @@ export class RejectMemoryHandler implements CommandHandlerPort<
 
   async execute(command: RejectMemoryCommand): Promise<void> {
     try {
-      const reviewing = await this.access.ofTask(
+      const reviewing = await this.access.toDecide(
         TeamId.of(command.teamId),
         TaskId.of(command.taskId),
         UserId.of(command.viewerId),

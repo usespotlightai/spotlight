@@ -1570,7 +1570,6 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(FilePatternCommand, FilePatternHandler, [
     TeamPatterns,
     PatternFiling,
-    MaintenanceAccess,
   ]),
   ...bindCommandHandler(UnlinkPatternCommand, UnlinkPatternHandler, [
     TeamPatterns,

@@ -59,6 +59,7 @@ import {
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { type CreatedTeam, createTeam } from './support/team';
 
@@ -440,24 +441,28 @@ const patternWithMergedFix = async () => {
         `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
       )
       .set(TEST_USER_HEADER, person);
-  // One who reads the workspace and is not on the team sees the pattern, but does not file it.
-  const reader = randomUUID();
-  await db
-    .insert(schema.user)
-    .values({ id: reader, name: 'Cy', email: `${reader}@example.com` });
-  await db.insert(schema.workspaceMember).values({
-    workspaceId: team.workspaceId.value,
-    userId: reader,
-    role: 'member',
-  });
+  // One who reads the workspace and is not on the team sees the pattern, but neither files nor dismisses it.
+  const reader = await insertReader(db, team.workspaceId);
   const seen = await served(app)
     .get(`/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}`)
     .set(TEST_USER_HEADER, reader)
     .expect(200);
-  expect(seen.body).toMatchObject({ filingBlock: 'may-not-file' });
+  expect(seen.body).toMatchObject({
+    filingBlock: 'may-not-file',
+    mayChange: false,
+  });
   const refused = await file(reader).expect(403);
   expect(JSON.stringify(refused.body)).toContain(
     'Only members of the team and workspace admins can file its patterns.',
+  );
+  const notDismissed = await served(app)
+    .post(
+      `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/dismiss`,
+    )
+    .set(TEST_USER_HEADER, reader)
+    .expect(403);
+  expect(JSON.stringify(notDismissed.body)).toContain(
+    'Only members of the team and workspace admins can dismiss its patterns.',
   );
   await file(team.owner.value).expect(200);
   const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);

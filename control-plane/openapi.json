@@ -17294,6 +17294,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
           }
@@ -17698,6 +17701,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
           },
@@ -17760,6 +17766,9 @@
           },
           "401": {
             "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
           },
           "404": {
             "description": "No such team, line, task or pattern for this caller"
@@ -17902,6 +17911,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such correction on this team"
           },
@@ -17947,6 +17959,9 @@
           },
           "401": {
             "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
           },
           "404": {
             "description": "No such correction on this team"
@@ -18245,6 +18260,9 @@
           "401": {
             "description": "No valid session"
           },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
+          },
           "404": {
             "description": "No such memory for this caller"
           },
@@ -18308,6 +18326,9 @@
           },
           "401": {
             "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is neither a member of the team nor an admin of its workspace"
           },
           "404": {
             "description": "No such memory for this caller"
@@ -44079,6 +44100,10 @@
             "example": "slots-full",
             "description": "What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
+          "mayChange": {
+            "type": "boolean",
+            "description": "The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace"
+          },
           "fixLandedAgain": {
             "nullable": true,
             "description": "How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then",
@@ -44100,6 +44125,7 @@
           "source",
           "pattern",
           "filingBlock",
+          "mayChange",
           "fixLandedAgain",
           "corrections"
         ]
@@ -44803,6 +44829,10 @@
             "example": "slots-full",
             "description": "What stops the caller filing the pattern now: may-not-file when they are neither a member of the team nor an admin of its workspace, not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
+          "mayChange": {
+            "type": "boolean",
+            "description": "The caller may dismiss the pattern and unlink it: they are a member of the team or an admin of its workspace"
+          },
           "fixLandedAgain": {
             "nullable": true,
             "description": "How the pattern was fixed again after a person reverted its fix, while that fix is checked or once it held. Null when no fix of its task was reverted, or while it waits for the team: fixRevert says so then",
@@ -44818,6 +44848,7 @@
           "source",
           "pattern",
           "filingBlock",
+          "mayChange",
           "fixLandedAgain"
         ]
       },
@@ -45556,6 +45587,10 @@
           "causeUnknown": {
             "type": "boolean",
             "description": "GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run"
+          },
+          "mayChange": {
+            "type": "boolean",
+            "description": "The caller may retract it, or undo that: they are a member of the team or an admin of its workspace"
           }
         },
         "required": [
@@ -45565,7 +45600,8 @@
           "at",
           "retracted",
           "retraction",
-          "causeUnknown"
+          "causeUnknown",
+          "mayChange"
         ]
       },
       "CheckLinesResponseDto": {
@@ -46247,13 +46283,18 @@
             "items": {
               "$ref": "#/components/schemas/MemoryDraftFailureResponseDto"
             }
+          },
+          "mayDecide": {
+            "type": "boolean",
+            "description": "The caller may accept and dismiss these memories: they are a member of the team or an admin of its workspace"
           }
         },
         "required": [
           "taskId",
           "runId",
           "memories",
-          "failures"
+          "failures",
+          "mayDecide"
         ]
       },
       "MemorySetSourceResponseDto": {
