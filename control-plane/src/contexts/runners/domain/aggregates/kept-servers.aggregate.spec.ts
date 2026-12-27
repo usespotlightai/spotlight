@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   KeptServers,
   MAX_KEPT_SERVERS,
@@ -11,6 +13,9 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
+
+const sha256 = (text: string) =>
+  createHash('sha256').update(text).digest('hex');
 
 const SANDBOX = SandboxId.of('sandbox_1');
 
@@ -82,6 +87,27 @@ describe('KeptServers', () => {
 
     expect(kept.labelOf(listening(['node', 'vite']))).toBe('Web app');
     expect(kept.labelOf(listening(['node', 'storybook']))).toBeNull();
+  });
+
+  it('labels a listening port with a very long command only while it runs that command', () => {
+    const facts = (script: string) => ({
+      port: 5173,
+      address: '127.0.0.1',
+      process: 'node',
+      command: ['node', '-e', `${'x'.repeat(100_000)}${script}`],
+      cwd: '/workspace',
+    });
+    const kept = first(
+      KeptServer.reported(
+        { ...facts('a'), label: 'Web app', sandboxId: 'sandbox_1' },
+        sha256,
+      ),
+    );
+
+    expect(kept.labelOf(ListeningPort.reported(facts('a'), sha256))).toBe(
+      'Web app',
+    );
+    expect(kept.labelOf(ListeningPort.reported(facts('b'), sha256))).toBeNull();
   });
 
   it('says the servers changed when it keeps, changes or forgets them', () => {

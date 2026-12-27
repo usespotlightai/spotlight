@@ -17,7 +17,8 @@ export class KeptServerResponseDto {
   @ApiProperty({
     type: [String],
     example: ['node', 'node_modules/.bin/vite'],
-    description: 'The arguments the process started with',
+    description:
+      'The arguments the process started with, or none when they were longer than 16384 characters together',
   })
   readonly command: string[];
 

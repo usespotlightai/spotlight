@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { CryptoIdGenerator } from '@platform/ids/crypto-id.generator';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RandomTokenIssuer } from '@platform/tokens/random-token-issuer.service';
@@ -75,6 +76,7 @@ const serversWith = (repository: KeptServersRepository): SandboxServers =>
     partial({}),
     context,
     clock,
+    new Sha256ContentHash(),
   );
 
 beforeAll(async () => {
