@@ -48,6 +48,9 @@ const chat: ChatSummary = {
   waiting: null,
   waitingForYou: false,
   targetStation: null,
+  scope: 'private',
+  agentId: null,
+  unread: false,
 };
 
 const showing = () =>

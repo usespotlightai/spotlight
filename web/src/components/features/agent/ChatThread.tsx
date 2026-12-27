@@ -265,7 +265,7 @@ export function ChatThread({
                             <div className="pt-6">
                               <AgentWorking
                                 slug={slug}
-                                harness={chat.harness}
+                                harness={chat.harness ?? ''}
                                 progress={working}
                                 waiting={chat.waiting}
                                 phase={phaseOf(journals, chat.runId)}

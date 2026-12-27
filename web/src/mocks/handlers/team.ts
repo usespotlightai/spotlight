@@ -144,6 +144,7 @@ const chatIn = (teamId: string, chatId: unknown): ChatRecord | undefined =>
 
 const summaryOfChat = ({
   runId: _runId,
+  runPurpose: _runPurpose,
   messages: _messages,
   ...summary
 }: ChatResponseDto): ChatSummaryResponseDto => summary;
@@ -289,7 +290,11 @@ const chatHandlers = [
           progress: null,
           waiting: null,
           waitingForYou: false,
+          scope: 'private',
+          agentId: null,
+          unread: false,
           runId: null,
+          runPurpose: 'answering',
           messages: [messageBy(SAM, 0, input.body, at, traces)],
         },
         journals: [],

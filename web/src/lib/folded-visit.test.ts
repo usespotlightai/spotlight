@@ -15,6 +15,7 @@ const note = (over: Partial<Note>): Note => ({
   body: 'Moved to Backlog.',
   at: '2026-11-30T22:36:04.000Z',
   author: null,
+  agent: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

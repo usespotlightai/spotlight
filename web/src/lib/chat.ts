@@ -391,6 +391,9 @@ export const sentTo = (chat: Chat, sent: SentMessage, at: string): Chat => ({
       proposal: null,
       pullRequest: null,
       taskEnding: null,
+      wakeUp: null,
+      renewal: null,
+      approval: null,
     },
   ],
 });
