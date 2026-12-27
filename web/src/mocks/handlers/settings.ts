@@ -21,6 +21,7 @@ import {
   REPOSITORIES,
   SIGNED_IN,
   settingsWorld,
+  teamIntegration,
   type TeamConnections,
   toolRules,
   WORKSPACE_ID,
@@ -267,6 +268,39 @@ const teamHandlers = [
       ? json(connectionsOf(String(params.teamId)))
       : notFound(),
   ),
+
+  api.get('/teams/:teamId/built-in-integrations', ({ params }) =>
+    isTeam(String(params.teamId))
+      ? json(
+          settingsWorld().builtIn.map(({ integration, name }) => ({
+            integration,
+            name,
+            added: configured(String(params.teamId)).some(
+              (each) => each.integration === integration,
+            ),
+          })),
+        )
+      : notFound(),
+  ),
+
+  api.put('/teams/:teamId/built-in-integrations/:integration', ({ params }) => {
+    const teamId = String(params.teamId);
+    const offered = settingsWorld().builtIn.find(
+      (each) => each.integration === params.integration,
+    );
+    if (!offered) {
+      return notFound();
+    }
+
+    settingsWorld().integrations[teamId] = [
+      ...configured(teamId),
+      teamIntegration(offered.integration, offered.name, {
+        connectionStatus: 'disconnected',
+      }),
+    ];
+
+    return noContent();
+  }),
 
   api.get(
     '/teams/:teamId/integrations/:integration/connect',

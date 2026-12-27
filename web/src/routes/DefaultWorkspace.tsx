@@ -1,13 +1,22 @@
-import { Navigate } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { useWorkspaces } from '@/hooks/api/useWorkspaces';
 import { t } from '@/lib/i18n';
+import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import { slackReturnPath } from '@/lib/slack-return';
 import { workspacePath } from '@/lib/workspace';
 
 export function DefaultWorkspace() {
   const workspaces = useWorkspaces();
+  const [params] = useSearchParams();
+  const slack = params.get('slack');
+  const back = nonEmpty(slack) ? slackReturnPath(slack) : null;
+
+  if (back !== null) {
+    return <Navigate to={back} replace />;
+  }
 
   if (failed(workspaces)) {
     return (

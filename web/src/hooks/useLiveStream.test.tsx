@@ -568,6 +568,7 @@ describe('queriesTouchedBy', () => {
       ['runs', 'task', 'task_1'],
       ['task-moves', 'task_1'],
       ['task-proposals', 'task_1'],
+      ['agent-notes', 'task_1'],
       ['trace', 'task', 'task_1'],
       ['journal-runs', 'task', 'task_1'],
     ]);
@@ -580,6 +581,10 @@ describe('queriesTouchedBy', () => {
         ids: { artifactId: 'artifact_1' },
       }),
     ).toEqual([['artifacts']]);
+  });
+
+  it('refreshes the agents for an agent change', () => {
+    expect(queriesTouchedBy({ topic: 'agent', ids: {} })).toEqual([['agents']]);
   });
 
   it('refreshes run lists, the board and the chats for a run change', () => {

@@ -3,7 +3,10 @@ import { expect, waitFor } from 'storybook/test';
 
 import { stateFor } from '@/lib/github';
 import { inboxItemPath, inboxPath } from '@/lib/inbox';
+import { api, notFound } from '@/mocks/http';
+import { useHandlers } from '@/mocks/overrides';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
+import { teamAgent, withAgents } from '@/mocks/world/agents';
 import {
   ALERT_REQUEST_ID,
   COST_ALERT_REQUEST_ID,
@@ -428,6 +431,26 @@ export const SettingUpFromNothing: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Connect GitHub')).toBeVisible();
+  },
+};
+
+export const MeetingTheAgent: Story = {
+  ...pageStory<InboxArgs>({
+    at: inboxItemPath(SLUG, SETUP_ITEM_ID),
+    args: { ...meta.args, opened: SETUP_ITEM_ID, terraformApplied: false },
+    world: () => {
+      withAgents([teamAgent('Juno')]);
+      settingsWorld().terraformApplied = false;
+      useHandlers(
+        api.get('/teams/:teamId/chats/main/:agentId', () => notFound()),
+      );
+    },
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Meet Juno')).toBeVisible();
+    await expect(
+      await canvas.findByRole('link', { name: 'Open chat' }),
+    ).toBeVisible();
   },
 };
 

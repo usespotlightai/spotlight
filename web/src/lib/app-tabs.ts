@@ -385,6 +385,7 @@ export const workspaceLinkAt = (
 
 const TAB_ICONS: readonly (readonly [string, LucideIcon])[] = [
   ['/w/:slug/inbox/*', Inbox],
+  ['/w/:slug/agents', Shapes],
   ['/w/:slug/settings/*', Settings2],
   ['/w/:slug/team/:teamId/agent/*', MousePointer2],
   ['/w/:slug/team/:teamId/agents/*', MessagesSquare],

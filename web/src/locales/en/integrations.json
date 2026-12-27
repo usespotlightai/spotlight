@@ -49,7 +49,7 @@
     "teamAccountPurpose": "Agents’ tools act as this account.",
     "someoneWhoLeft": "Someone who left",
     "newHostsForAdmin": "The team account is not allowed for {{hosts}} yet. Connect it again.",
-    "newHostsForMember": "The team account is not allowed for {{hosts}} yet. An admin must connect it again.",
+    "newHostsForMember": "The team account is not allowed for {{hosts}} yet. A workspace admin must connect it again.",
     "yourNewHosts": "{{name}} was changed and now also uses {{hosts}}. Connect again to allow it. Until then, tools that need this host wait."
   },
   "integrationAccount": {
@@ -66,7 +66,7 @@
     "yourAccountPurpose": "Its tools act as you on tasks you start."
   },
   "integrationNeed": {
-    "waitingForAdmin": "Waiting for an admin"
+    "waitingForAdmin": "Waiting for a workspace admin"
   },
   "integrationPeople": {
     "empty": "Nobody has connected yet",
@@ -105,5 +105,49 @@
   },
   "yourToolRules": {
     "label": "What may act as you in {{integration}}"
+  },
+  "slackRow": {
+    "name": "Agents in Slack",
+    "purpose": "Each agent answers under its own name",
+    "ownApp": "Connect it with a Slack app of your own.",
+    "connected": "Connected",
+    "connectedTo": "Connected to {{account}}",
+    "disconnecting": "Disconnecting",
+    "waiting_one": "{{count}} agent not installed yet",
+    "waiting_other": "{{count}} agents not installed yet"
+  },
+  "slackNeed": {
+    "openGuide": "Open the guide",
+    "connect": "Connect Slack",
+    "connecting": "Connecting"
+  },
+  "slackDetails": {
+    "workspace": "Workspace",
+    "purpose": "Agents answer where someone tags them.",
+    "agents": "Agents",
+    "disconnect": "Disconnect Slack",
+    "disconnectTitle": "Disconnect Slack?",
+    "disconnectDescription": "This deletes the Slack app of every agent in this workspace."
+  },
+  "slackAgent": {
+    "status": {
+      "creating": "Being added",
+      "waiting": "Not installed yet",
+      "ready": "In Slack"
+    },
+    "askSlackAdmin": "Please ask a Slack admin to allow it.",
+    "install": "Install",
+    "installing": "Installing",
+    "installLabel": "Install {{name}} in Slack"
+  },
+  "builtInIntegrationRows": {
+    "purpose": "Acts as the team",
+    "connect": "Connect {{name}}"
+  },
+  "slackReturn": {
+    "notAllowed": "Only a workspace admin can connect Slack.",
+    "otherWorkspace": "Your agents are in another Slack workspace. Please pick that one.",
+    "disconnecting": "Slack is still being disconnected. Please try again in a minute.",
+    "failed": "Slack could not be connected. Please try again."
   }
 }

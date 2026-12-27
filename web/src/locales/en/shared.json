@@ -22,7 +22,7 @@
       "teamAgain": "Connect the team’s {{name}} account again?"
     },
     "descriptionForRequester": "Tools act as you on tasks you start. If a new address is added, we ask you again.",
-    "descriptionForTeam": "The whole team uses this account. If a new address is added, we ask an admin again.",
+    "descriptionForTeam": "The whole team uses this account. If a new address is added, we ask a workspace admin again.",
     "loading": "Reading where the access goes…",
     "pending": "Opening…",
     "continue": "Continue to {{name}}"
@@ -165,5 +165,8 @@
   "selection": {
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected"
+  },
+  "mentionMenu": {
+    "label": "Tag somebody"
   }
 }

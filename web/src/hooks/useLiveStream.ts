@@ -6,6 +6,7 @@ import {
 import { useEffect, useEffectEvent } from 'react';
 
 import { taskKeys } from '@/hooks/api/taskQueries';
+import { agentNoteKeys } from '@/hooks/api/useAgentNotes';
 import { artifactKeys } from '@/hooks/api/useArtifacts';
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
@@ -82,6 +83,7 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
               taskRunKeys.forTask(taskId),
               taskMoveKeys.forTask(taskId),
               taskProposalKeys.forTask(taskId),
+              agentNoteKeys.onTask(taskId),
               taskTraceKeys.forTask(taskId),
               journalKeys.runsOfTask(taskId),
             ]

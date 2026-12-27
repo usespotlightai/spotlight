@@ -59,11 +59,11 @@
   },
   "queuedForOfflineHosts": {
     "addHost": "Add a host",
-    "askToAdd": "Ask an admin to add one.",
+    "askToAdd": "Ask a workspace admin to add one.",
     "startOrAdd": "Start it, or <add>add another host</add>.",
     "startOneOrAdd": "Start one, or <add>add another host</add>.",
-    "askToStart": "Ask an admin to start it.",
-    "askToStartOne": "Ask an admin to start one."
+    "askToStart": "Ask a workspace admin to start it.",
+    "askToStartOne": "Ask a workspace admin to start one."
   },
   "runner": {
     "hostRunningCount": "Running {{runners}}",

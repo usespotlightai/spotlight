@@ -332,5 +332,8 @@
   },
   "useAddAgent": {
     "error": "Sorry, the agent couldn’t be created. Please try again."
+  },
+  "useCorrectAnswer": {
+    "error": "Sorry, the correction couldn’t be sent. Please try again."
   }
 }

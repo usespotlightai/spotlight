@@ -17972,6 +17972,11 @@
       "ReplyInThreadRequestDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An id that the sender makes for this message. A message with an id that was already taken is not added again."
+          },
           "position": {
             "type": "number",
             "example": 12,

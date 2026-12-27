@@ -22,6 +22,11 @@
   },
   "nameAgentStep": {
     "title": "Name your first agent",
-    "description": "It works with everyone on your team."
+    "description": "It works with everyone on your team, and you can rename it later."
+  },
+  "meetAgentStep": {
+    "title": "Meet {{name}}",
+    "description": "{{name}} asks what your team is working on. Please reply to it.",
+    "openChat": "Open chat"
   }
 }

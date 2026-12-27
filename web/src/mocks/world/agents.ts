@@ -19,7 +19,7 @@ export const teamAgent = (
   ...over,
 });
 
-export const WORKSPACE_AGENTS: readonly TeamAgentResponseDto[] = [
+const WORKSPACE_AGENTS: readonly TeamAgentResponseDto[] = [
   teamAgent('Juno', { role: 'Keeps CI green' }),
   teamAgent('Milo', {
     role: 'Looks after dependencies',

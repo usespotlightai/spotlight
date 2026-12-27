@@ -91,7 +91,14 @@ export function AgentThreadPane({
           onStart={({ body, attachments }, restore) => {
             if (position !== null) {
               reply.mutate(
-                { teamId, agentId: agent.id, position, body, attachments },
+                {
+                  id: crypto.randomUUID(),
+                  teamId,
+                  agentId: agent.id,
+                  position,
+                  body,
+                  attachments,
+                },
                 { onError: restore },
               );
             }

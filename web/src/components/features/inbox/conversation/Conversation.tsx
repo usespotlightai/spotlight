@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 
+import { AgentNote } from '@/components/features/inbox/conversation/AgentNote';
 import { FoldedVisitNotes } from '@/components/features/inbox/conversation/FoldedVisitNotes';
 import { FoldedVisits } from '@/components/features/inbox/conversation/FoldedVisits';
 import { InboxNote } from '@/components/features/inbox/conversation/InboxNote';
@@ -17,6 +18,7 @@ import { useSession } from '@/hooks/api/useSession';
 import { useArrivals } from '@/hooks/useArrivals';
 import { useConversationScroll } from '@/hooks/useConversationScroll';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
+import { byAgent, lastAgentAnswer } from '@/lib/agent-note';
 import type { AskDecision } from '@/lib/approval';
 import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import { placeVisits } from '@/lib/folded-visit';
@@ -151,6 +153,7 @@ export function Conversation({
   const placed = placeVisits(item.folded, shownNotes);
   const { data: session } = useSession();
   const asking = latestAskPosition(item.notes);
+  const agentAnswer = lastAgentAnswer(item.notes);
   const tray = useDecisionTray(`task-${item.taskId}`, [
     ...noteDecisions(shownNotes, {
       teamId: item.teamId,
@@ -305,32 +308,47 @@ export function Conversation({
                               </li>
                             )}
 
-                          <InboxNote
-                            note={note}
-                            stationCount={item.station.count}
-                            teamId={item.teamId}
-                            about={item.about}
-                            resolved={item.resolved}
-                            deciding={
-                              note.position === asking ? deciding : undefined
-                            }
-                            outdated={
-                              (note.approval?.status === 'pending' ||
-                                note.connection?.met === false) &&
-                              asking !== null &&
-                              note.position < asking
-                            }
-                            suggestion={
-                              note.position === latest ? suggestion : undefined
-                            }
-                            arrived={arrived(note.position)}
-                            worked={workedBy.get(note.position) ?? []}
-                            prompt={
-                              note.position === promptAt
-                                ? prompt?.text
-                                : undefined
-                            }
-                          />
+                          {byAgent(note) ? (
+                            <AgentNote
+                              note={note}
+                              teamId={item.teamId}
+                              correctableOn={
+                                note.position === agentAnswer
+                                  ? item.taskId
+                                  : undefined
+                              }
+                              arrived={arrived(note.position)}
+                            />
+                          ) : (
+                            <InboxNote
+                              note={note}
+                              stationCount={item.station.count}
+                              teamId={item.teamId}
+                              about={item.about}
+                              resolved={item.resolved}
+                              deciding={
+                                note.position === asking ? deciding : undefined
+                              }
+                              outdated={
+                                (note.approval?.status === 'pending' ||
+                                  note.connection?.met === false) &&
+                                asking !== null &&
+                                note.position < asking
+                              }
+                              suggestion={
+                                note.position === latest
+                                  ? suggestion
+                                  : undefined
+                              }
+                              arrived={arrived(note.position)}
+                              worked={workedBy.get(note.position) ?? []}
+                              prompt={
+                                note.position === promptAt
+                                  ? prompt?.text
+                                  : undefined
+                              }
+                            />
+                          )}
 
                           {Boolean(closesRun) && <li>{closesRun}</li>}
                         </Fragment>

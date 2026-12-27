@@ -5683,6 +5683,10 @@ export type ChatChangesResponseDto = {
 
 export type ReplyInThreadRequestDto = {
   /**
+   * An id that the sender makes for this message. A message with an id that was already taken is not added again.
+   */
+  id?: string;
+  /**
    * The position of the message in the agent’s main chat
    */
   position: number;

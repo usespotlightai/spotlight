@@ -25,6 +25,6 @@
     "loadErrorSubject": "Members",
     "loading": "Loading the members",
     "emptyForAdmin": "No members yet. Add one to get started.",
-    "emptyForMember": "No members yet. Please ask an admin to add people."
+    "emptyForMember": "No members yet. Please ask a workspace admin to add people."
   }
 }
