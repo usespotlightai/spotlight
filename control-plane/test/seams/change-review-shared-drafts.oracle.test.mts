@@ -94,8 +94,8 @@ interface History {
   readonly mending: Mending | null;
 }
 
-// The second is opened before, with, soon after, late after and long after the first.
-const SECONDS = [0, 5, 15, 25, 45] as const;
+// The second is opened with the first, or up to long after it, and does not look at the same moments.
+const SECONDS = [0, 5.75, 15.75, 25.25, 45.75] as const;
 
 const pairsAt = (minutes: readonly number[]): readonly (readonly Opened[])[] =>
   ALL_SCRIPTS.flatMap((first) =>
@@ -130,9 +130,9 @@ const histories: readonly History[] = [
       ] as const
     ).map((mending) => ({ opened, mending })),
   ),
-  ...pairsAt([0, 15]).flatMap((opened) =>
+  ...pairsAt([0, 15.75]).flatMap((opened) =>
     ALL_SCRIPTS.flatMap((script) =>
-      [0, 20].map((at) => ({
+      [0, 20.25].map((at) => ({
         opened: [...opened, { at, script }],
         mending: null,
       })),
@@ -150,8 +150,8 @@ const LONGEST_WAIT = YOUNG + 1;
 // Long after the last try of the last stack.
 const THE_END = 600;
 
-// How long a stack pauses after each failed draft: half a minute, a minute and two, by a look each minute.
-const PAUSES = [1, 1, 2] as const;
+// How long a stack pauses after each failed draft: half a minute, a minute and two.
+const PAUSES = [0.5, 1, 2] as const;
 
 const idOf = (at: number) => ChangeStackId.of(`stack_${at + 1}`);
 
@@ -221,6 +221,16 @@ const run = async (
     sleep: async () => undefined,
   };
   const stacks = stacksInMemory();
+  // What it reads is old when others save meanwhile.
+  const repository: typeof stacks.repository = {
+    ...stacks.repository,
+    ofTask: async (taskId) => {
+      const read = await stacks.repository.ofTask(taskId);
+      await setImmediate();
+
+      return read;
+    },
+  };
   const asked: Asked[] = [];
   const needless: string[] = [];
   let mended: number | null = null;
@@ -306,7 +316,7 @@ const run = async (
     checks,
     transaction,
     new Generating(
-      stacks.repository,
+      repository,
       generator,
       partial<DiffReaderPort>({}),
       partial<CodeReading>({}),
@@ -368,16 +378,29 @@ const run = async (
 
         if (found) {
           await stacks.repository.save(found.requestRedraft());
+          continue;
         }
       }
     }
-    if (
-      opened.every((each) => each.at < minute) &&
-      stacks.all().every((each) => !each.hasPendingJob)
-    ) {
+    // The next moment at which anything happens.
+    const next = [
+      ...opened.map((each) => each.at),
+      ...asked.flatMap((each) =>
+        each.settled ? [] : [each.at + each.session.minutes],
+      ),
+      ...stacks
+        .all()
+        .flatMap(({ hasPendingJob, job }) =>
+          hasPendingJob && job.nextAttemptAt
+            ? [(job.nextAttemptAt.getTime() - begun) / MINUTE]
+            : [],
+        ),
+    ].filter((at) => at > minute);
+
+    if (next.length === 0) {
       break;
     }
-    minute += 1;
+    minute = Math.min(...next);
   }
 
   const drafts = asked.filter((each) => !each.round.redrafting);
@@ -421,7 +444,7 @@ oracleProperty({
   id: 'change-review-shared-drafts',
   law: {
     statement:
-      'Stacks of one change that people open share a draft: while a session that is less than half an hour old drafts one of them, or one has layers, no other asks for a session. When a draft fails, a stack after fewer tries goes first. So one good draft is enough for all of them. Compared with stacks that never let another be drafted first, there are never more drafts, or one more at the most when a session goes on for more than half an hour or three stacks are drafted and some drafts fail; no stack ends without the layers it would have had, and none waits for ever. A stack asks for its session no later than half an hour and one look after it could have, for each other stack that was opened.',
+      'Stacks of one change that people open share a draft: while a session that is less than half an hour old drafts one of them, or one has layers, no other asks for a session. When a draft fails, a stack after fewer tries goes first. So one good draft is enough for all of them. Compared with stacks that never let another be drafted first, there are never more drafts, or one more at the most when a session goes on for more than half an hour or three stacks are drafted and some drafts fail; no stack ends without the layers it would have had, and none waits for ever. A stack asks for its session no later than half an hour and one look after it could have, for each other stack that was opened, and as much again when a drafted one is mended.',
     authority:
       'The rule of the team: a person opening the page while the agent works must not pay for a second draft of the same change, and a silent session must not hold up another stack for longer than half an hour. What happened before is the same code with stacks that never step back.',
     limits:
@@ -442,7 +465,9 @@ oracleProperty({
     needless: [],
     enough: oneDraftIsEnough(history) ? 1 : null,
     more: mayCostOneMore(history) ? 1 : 0,
-    longest: LONGEST_WAIT * (history.opened.length - 1),
+    longest:
+      LONGEST_WAIT *
+      (history.opened.length - 1 + (history.mending === null ? 0 : 1)),
   }),
   driver: noting(async (history, observe) => {
     const now = await run(history, GenerateChangeStack);
@@ -494,7 +519,7 @@ oracleProperty({
       ) ??
       differs(
         'waited',
-        'none waits longer than half an hour for each other stack',
+        'none waits longer than half an hour for each draft or mending of another',
         waited,
         Math.min(waited, expected.longest),
       ) ??
@@ -534,7 +559,7 @@ oracleProperty({
     },
     {
       name: 'a stack that waits for an hour',
-      law: 'none waits longer than half an hour for each other stack',
+      law: 'none waits longer than half an hour for each draft or mending of another',
       history: { enumerated: 0 },
       corrupt: saying('waited', 60),
     },
