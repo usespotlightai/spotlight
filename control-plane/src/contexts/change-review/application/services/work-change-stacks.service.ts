@@ -69,9 +69,11 @@ export class WorkChangeStacks implements PendingJobsPort {
     return this.#loop.idle();
   }
 
-  private async processed(stack: ChangeStack): Promise<ChangeStack> {
+  private async processed(stack: ChangeStack): Promise<ChangeStack | null> {
     if (stack.state === 'generating') {
-      return this.generating.generated(stack);
+      return (await this.generating.steppedBack(stack))
+        ? null
+        : this.generating.generated(stack);
     }
 
     return this.redrafting.redrafted(

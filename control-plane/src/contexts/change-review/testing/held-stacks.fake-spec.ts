@@ -31,7 +31,12 @@ const file = (path: string, line: string): DiffFile => ({
 /** A task's stack of one hunk in `schema.ts`, held until someone looks, started `minute` minutes into the day. */
 export const heldStack = (
   id: string,
-  over: { line?: string; repository?: string; minute?: number } = {},
+  over: {
+    line?: string;
+    repository?: string;
+    minute?: number;
+    after?: readonly ChangeStack[];
+  } = {},
 ): ChangeStack => {
   const diff = Diff.of([file('schema.ts', over.line ?? 'invitation table')]);
 
@@ -65,6 +70,7 @@ export const heldStack = (
       imports: [],
     }),
     request: null,
+    taskStacks: over.after ?? [],
     now: new Date(Date.UTC(2026, 11, 3, 10, over.minute ?? 0)),
   });
 };

@@ -12,7 +12,10 @@ import { DiffTooLargeError } from '@change-review/domain/exceptions/diff-too-lar
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { CodeReading } from '@change-review/domain/services/code-reading';
 import { factsOf } from '@change-review/domain/services/diff-facts';
-import { readyTwinOf } from '@change-review/domain/services/held-stacks';
+import {
+  awaitsTwin,
+  readyTwinOf,
+} from '@change-review/domain/services/held-stacks';
 import { sessionRunFor } from '@change-review/domain/services/session-run';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
@@ -192,6 +195,29 @@ export class GenerateChangeStack {
       );
       return NO_INDEX;
     }
+  }
+
+  /**
+   * Whether the stack waits for the draft of another one of the same change, so that one session drafts both. Decided
+   * and saved for one stack of the task at a time: of two that start together, the first steps back for the second.
+   */
+  async steppedBack(stack: ChangeStack): Promise<boolean> {
+    const { taskId } = stack;
+
+    if (!taskId || !stack.asksForDraft || !stack.needsModel) {
+      return false;
+    }
+
+    return this.locks.stackingFor(taskId, async () => {
+      const now = this.clock.now();
+      const waits = awaitsTwin(stack, await this.stacks.ofTask(taskId), now);
+
+      if (waits) {
+        await this.stacks.save(stack.stepBack(now));
+      }
+
+      return waits;
+    });
   }
 
   async generated(stack: ChangeStack): Promise<ChangeStack> {

@@ -586,6 +586,26 @@ export class ChangeStack
       : this;
   }
 
+  /** Whether a session is about to be asked for to draft it. */
+  get asksForDraft(): boolean {
+    return this.state === 'generating' && this.drafting.unasked;
+  }
+
+  /** Whether a session is still to be asked for to draft it, once a server takes it up. */
+  get awaitsDraft(): boolean {
+    return this.state === 'generating' && !this.held && this.session === null;
+  }
+
+  /** Since when a session drafts or redrafts it, null when none does. */
+  get draftedSince(): Date | null {
+    return this.hasPendingJob ? this.drafting.askedAt : null;
+  }
+
+  /** Lets another stack be drafted first, and looks again in a while. */
+  stepBack(now: Date): ChangeStack {
+    return this.with({ drafting: this.drafting.stepBack(now) });
+  }
+
   /** The session that drafts it now: a retried job drafts in a new round, one that waits or was cut off keeps its round. */
   draftingRound(): DraftingRound {
     this.assertProposable();

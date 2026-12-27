@@ -39,6 +39,31 @@ export const readyTwinOf = (
     shownStackOf,
   )[0] ?? null;
 
+/** How long a stack lets a session draft another stack of the same change before it asks for its own. */
+export const TWIN_DRAFT_MS = 30 * 60 * 1000;
+
+/**
+ * Whether `stack` lets another stack of the same change be drafted, whose layers it may then take: one that a session
+ * drafts or redrafts, or one that waits for a session after fewer tries.
+ */
+export const awaitsTwin = (
+  stack: ChangeStack,
+  taskStacks: readonly ChangeStack[],
+  now: Date,
+): boolean =>
+  !readyTwinOf(stack, taskStacks) &&
+  taskStacks.some(
+    (each) =>
+      stack.sameChangeAs(each) &&
+      // It takes the layers of the stack it follows at once, redrafted or not.
+      !(each.state === 'ready' && stack.previous?.equals(each.id)) &&
+      // Taken up at the same time, the one after more tries lets this one go first.
+      !(each.asksForDraft && each.job.attempts > stack.job.attempts) &&
+      (each.draftedSince
+        ? now.getTime() - each.draftedSince.getTime() < TWIN_DRAFT_MS
+        : each.awaitsDraft && each.job.attempts + 1 < stack.job.attempts),
+  );
+
 /** Whether a newer stack of its task and repository came after it, so nobody looks at its layers by default. */
 export const supersededIn = (
   stack: ChangeStack,
