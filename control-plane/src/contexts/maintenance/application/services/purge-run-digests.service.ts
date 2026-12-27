@@ -21,7 +21,7 @@ export class PurgeRunDigests implements PendingJobsPort {
     private readonly clock: ClockPort,
   ) {}
 
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
 
     if (
@@ -32,10 +32,10 @@ export class PurgeRunDigests implements PendingJobsPort {
     }
 
     this.#purgedAt = now;
-    await this.purge();
+    await this.purge(stopping);
   }
 
-  async purge(): Promise<number> {
+  async purge(stopping?: AbortSignal): Promise<number> {
     const cutoff = new Date(
       this.clock.now().getTime() - RUN_DIGEST_RETENTION_MS,
     );
@@ -45,6 +45,10 @@ export class PurgeRunDigests implements PendingJobsPort {
       const expired = await this.digests.recordedBefore(cutoff, BATCH);
 
       for (const each of expired) {
+        if (stopping?.aborted) {
+          return removed;
+        }
+
         removed += (await this.removed(each)) ? 1 : 0;
       }
 

@@ -103,6 +103,8 @@ export class DigestRuns {
     readonly until?: Date;
     // Attempts left out, as they wait to be tried again.
     readonly except?: readonly RunAttempt[];
+    // Once it aborts, the page ends after the attempt it is at.
+    readonly stopping?: AbortSignal;
   }): Promise<DigestedPage> {
     const since = new Date(
       this.clock.now().getTime() - RUN_DIGEST_RETENTION_MS,
@@ -128,6 +130,10 @@ export class DigestRuns {
     );
 
     for (const attempt of page.attempts) {
+      if (input.stopping?.aborted) {
+        break;
+      }
+
       const key = runDigestKeyOf(attempt.runId, attempt.attempt);
 
       if (except.has(key)) {

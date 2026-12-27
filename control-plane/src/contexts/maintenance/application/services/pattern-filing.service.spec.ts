@@ -1093,6 +1093,8 @@ const searchFiling = (input: {
   failure?: Error;
   progress?: SearchProgress['state'];
   whileAsked?: (pattern: Pattern) => Pattern;
+  // What an ask waits for before the station answers.
+  answering?: () => Promise<void>;
   links?: true;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
@@ -1128,6 +1130,7 @@ const searchFiling = (input: {
       for (const [id, each] of stored) {
         stored.set(id, input.whileAsked?.(each) ?? each);
       }
+      await input.answering?.();
       if (input.failure) {
         throw input.failure;
       }
@@ -1420,6 +1423,39 @@ describe('filing station patterns to searches by itself', () => {
 
     expect(reverted).toEqual([change.value]);
     expect(asked).toHaveLength(1);
+  });
+
+  it('leaves the search it asks for once the process stops and files nothing after it, and asks again when the claim lapsed', async () => {
+    const stopping = new AbortController();
+    const pattern = missingBash();
+    const answers = [
+      () => {
+        stopping.abort();
+        return new Promise<void>(() => {});
+      },
+      async () => {},
+    ];
+    const { service, asked, filed, stored, clock } = searchFiling({
+      patterns: [pattern, checksPattern()],
+      answering: async () => answers.shift()?.(),
+    });
+
+    await service.fillSlots(CHECKS_LINE.id, stopping.signal);
+
+    expect([asked.length, filed.length]).toEqual([1, 0]);
+    expect(stored.get(pattern.id.value)).toMatchObject({
+      state: 'surfaced',
+      searchClaimedAt: NOW,
+    });
+
+    // The next start, before and after the claim lapsed.
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(1);
+
+    clock.at = new Date(NOW.getTime() + SEARCH_CLAIM_MS);
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(2);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
   it('files the next waiting pattern when a station refuses the search', async () => {
