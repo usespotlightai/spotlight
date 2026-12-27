@@ -138,9 +138,7 @@ export const ForAMember: Story = {
   name: 'For a member',
   args: { account: 'member' },
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('Waiting for an admin'),
-    ).toBeVisible();
+    await expect(await canvas.findByText('Waiting for an admin')).toBeVisible();
     await expect(
       canvas.queryByRole('button', {
         name: 'Actions for the team’s Linear account',
@@ -218,9 +216,7 @@ export const SlackConnected: Story = {
       await canvas.findByRole('button', { name: 'Install Milo in Slack' }),
     );
     await waitFor(() =>
-      expect(
-        canvas.getByText('Ask a Slack admin to allow it.'),
-      ).toBeVisible(),
+      expect(canvas.getByText('Ask a Slack admin to allow it.')).toBeVisible(),
     );
   },
 };

@@ -89,9 +89,7 @@ export const DismissFails: Story = {
       await canvas.findByRole('button', { name: 'Dismiss' }),
     );
     await expect(
-      await canvas.findByText(
-        'Couldn’t dismiss the notice. Try again.',
-      ),
+      await canvas.findByText('Couldn’t dismiss the notice. Try again.'),
     ).toBeVisible();
   },
 };

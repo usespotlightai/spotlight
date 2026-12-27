@@ -480,9 +480,7 @@ describe('TeamIntegrations', () => {
     );
     showing();
 
-    expect(
-      screen.getByText('Waiting for an admin'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Waiting for an admin')).toBeInTheDocument();
     expect(
       head('Grafana').queryByRole('button', { name: /Connect team account/ }),
     ).not.toBeInTheDocument();
@@ -903,9 +901,7 @@ describe('TeamIntegrations', () => {
 
       role.mockReturnValue('member');
       showing();
-      expect(
-        head(NAME).getByText('Waiting for an admin'),
-      ).toBeInTheDocument();
+      expect(head(NAME).getByText('Waiting for an admin')).toBeInTheDocument();
     });
 
     it('installs the agents that Slack wants a person for', async () => {
