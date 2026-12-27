@@ -233,6 +233,7 @@ const chatOf = (
   waitingForYou: false,
   scope: 'private',
   agentId: null,
+  startedFrom: null,
   unread: false,
   runId: null,
   runPurpose: 'answering',
