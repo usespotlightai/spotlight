@@ -35,7 +35,11 @@ interface StickyFound {
 }
 
 const COMMENTS = z.array(
-  z.object({ id: z.number(), body: z.string().nullish() }),
+  z.object({
+    id: z.number(),
+    body: z.string().nullish(),
+    user: z.object({ type: z.string() }).nullish(),
+  }),
 );
 
 const commented = (response: Response): void => {
@@ -189,7 +193,7 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
     return all;
   }
 
-  /** The comments with the marker on each page of comments, oldest first. */
+  /** The app's own comments with the marker on each page of comments, oldest first. */
   private async *pages(
     repo: string,
     number: number,
@@ -211,8 +215,10 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
 
       const comments = COMMENTS.parse(await response.json());
 
-      yield comments.flatMap(({ id, body }) =>
-        body?.startsWith(marker) === true ? [{ id, body }] : [],
+      yield comments.flatMap(({ id, body, user }) =>
+        user?.type === 'Bot' && body?.startsWith(marker) === true
+          ? [{ id, body }]
+          : [],
       );
 
       if (comments.length < 100) {

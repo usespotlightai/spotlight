@@ -35,13 +35,41 @@ type StackInViewResult = {
   readonly showNewer: () => void;
 };
 
+/** The stack the person reads, which stays until they ask for the newer one that took its place. */
+const useReadStack = (
+  newest: ChangeStack | null,
+  { teamId, catchingUp }: StackSource,
+) => {
+  const [read, setRead] = useState<ChangeStack | null>(null);
+  const replaced =
+    read !== null &&
+    newest !== null &&
+    read.id !== newest.id &&
+    read.repository === newest.repository;
+  const held = useHeldChangeStack(teamId, replaced ? read : null);
+
+  if (
+    !replaced &&
+    !catchingUp &&
+    newest?.state === 'ready' &&
+    newest !== read
+  ) {
+    setRead(newest);
+  }
+
+  return {
+    stack: held ?? newest,
+    newer: held && newest,
+    showNewer: () => setRead(null),
+  };
+};
+
 export function useStackInView(
   stacks: readonly ChangeStack[],
-  { teamId, catchingUp }: StackSource,
+  source: StackSource,
 ): StackInViewResult {
   const [params, setParams] = useSearchParams();
   const following = useNavigationType() === NavigationType.Replace;
-  const [read, setRead] = useState<ChangeStack | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
 
   const current = currentStacks(stacks);
@@ -52,22 +80,7 @@ export function useStackInView(
     current.at(0) ??
     null;
 
-  const replaced =
-    read !== null &&
-    newest !== null &&
-    read.id !== newest.id &&
-    read.repository === newest.repository;
-  const held = useHeldChangeStack(teamId, replaced ? read : null);
-  const stack = held ?? newest;
-
-  if (
-    !replaced &&
-    !catchingUp &&
-    newest?.state === 'ready' &&
-    newest !== read
-  ) {
-    setRead(newest);
-  }
+  const { stack, newer, showNewer } = useReadStack(newest, source);
 
   const asked = params.get('layer');
   const kept =
@@ -130,11 +143,11 @@ export function useStackInView(
   return {
     current,
     stack,
-    newer: held && newest,
+    newer,
     layerId,
     visit: place?.visit ?? 0,
     pick,
     switchTo,
-    showNewer: () => setRead(null),
+    showNewer,
   };
 }

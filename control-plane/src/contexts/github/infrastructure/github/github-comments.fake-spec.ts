@@ -49,7 +49,12 @@ export const githubComments = (
         return new Response('{}', { status: 201 });
       }
 
-      return new Response(JSON.stringify(kept), { status: 200 });
+      return new Response(
+        JSON.stringify(
+          kept.map((each) => ({ ...each, user: { type: 'Bot' } })),
+        ),
+        { status: 200 },
+      );
     }
 
     const holder = [...issues.values()].find((each) =>

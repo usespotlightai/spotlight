@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest';
 
 const MARKER = '<!-- spotlight:change-stack -->';
 
-const answering = (existing: { id: number; body: string }[]) => {
+const APP = { user: { type: 'Bot' } };
+
+const answering = (
+  existing: { id: number; body: string; user?: { type: string } }[],
+) => {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetch = async (
     path: string,
@@ -62,7 +66,7 @@ describe('GitHubPullRequestComments', () => {
   it('edits its own comment rather than adding another', async () => {
     const { requests, comments } = answering([
       { id: 1, body: 'LGTM' },
-      { id: 7, body: `${MARKER}\nAn older stack` },
+      { id: 7, body: `${MARKER}\nAn older stack`, ...APP },
     ]);
 
     await upsert(comments);
@@ -76,7 +80,7 @@ describe('GitHubPullRequestComments', () => {
 
   it('leaves its comment as it is when it already says the same', async () => {
     const { requests, comments } = answering([
-      { id: 7, body: `${MARKER}\nThe stack` },
+      { id: 7, body: `${MARKER}\nThe stack`, ...APP },
     ]);
 
     await upsert(comments);
@@ -87,7 +91,7 @@ describe('GitHubPullRequestComments', () => {
   it('deletes its own comment', async () => {
     const { requests, comments } = answering([
       { id: 1, body: 'LGTM' },
-      { id: 7, body: `${MARKER}\nAn older stack` },
+      { id: 7, body: `${MARKER}\nAn older stack`, ...APP },
     ]);
 
     await comments.delete({
@@ -101,6 +105,19 @@ describe('GitHubPullRequestComments', () => {
       url: 'https://api.github.com/repos/acme/widgets/issues/comments/7',
       method: 'DELETE',
     });
+  });
+
+  it('leaves a person’s own comment alone, even one that starts with its marker', async () => {
+    const { requests, comments } = answering([
+      { id: 5, body: `${MARKER}\nMy notes`, user: { type: 'User' } },
+      { id: 7, body: `${MARKER}\nAn older stack`, ...APP },
+    ]);
+
+    await upsert(comments);
+
+    expect(requests.map((each) => [each.method, each.url]).slice(1)).toEqual([
+      ['PATCH', 'https://api.github.com/repos/acme/widgets/issues/comments/7'],
+    ]);
   });
 
   it('deletes nothing where it never commented', async () => {

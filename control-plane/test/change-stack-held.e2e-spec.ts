@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -148,9 +149,12 @@ describe('a change stack held while its task works', () => {
     const before = flow.kept.length;
     const taskId = await flow.startedTask();
     await flow.until(async () => {
-      const [, newest] = await flow.stored(taskId);
-      return flow.kept.some(
-        ({ drafting }) => drafting.key === `${newest?.id}:draft:1`,
+      const newest = itemAt(await flow.stored(taskId), 1);
+      return (
+        newest &&
+        flow.kept.some(
+          ({ drafting }) => drafting.key === `${newest.id}:draft:1`,
+        )
       );
     });
     const [old, newest] = await flow.stored(taskId);
