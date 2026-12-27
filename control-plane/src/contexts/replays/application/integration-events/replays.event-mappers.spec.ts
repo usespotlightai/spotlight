@@ -217,6 +217,7 @@ describe('what replays tells other contexts', () => {
           WORKSPACE,
           LineId.of('line_1'),
           StationId.of('station_1'),
+          true,
         ),
       ].flatMap(published),
     ).toEqual([
@@ -245,5 +246,21 @@ describe('what replays tells other contexts', () => {
         stationId: 'station_1',
       },
     ]);
+  });
+
+  it('publishes nothing for a set that only took other runs in their place, but does for one recorded before its size was kept', () => {
+    const changed = (sizeChanged: boolean | null) =>
+      published(
+        new ReplaySetEntriesChanged(
+          ReplaySetId.of('set_1'),
+          WORKSPACE,
+          LineId.of('line_1'),
+          StationId.of('station_1'),
+          sizeChanged,
+        ),
+      );
+
+    expect(changed(false)).toEqual([]);
+    expect(changed(null)).toHaveLength(1);
   });
 });

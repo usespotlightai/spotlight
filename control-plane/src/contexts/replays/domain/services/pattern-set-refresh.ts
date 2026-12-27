@@ -23,7 +23,7 @@ export const MOST_PATTERN_ENTRIES = REPLAY_SET_SIZE / 2;
 // How far back a search for a pattern looks for runs of its tasks.
 export const PATTERN_TASKS_PICKED_FROM = 500;
 
-// A run the set took in this recently is not given up for a pattern's runs: the patterns' searches at a station, each asked again when the set changes, would otherwise take each other's runs out in turn.
+// A run the set took in this recently is not given up for a pattern's runs: two patterns' searches at a station, each asked again when the set changes, would otherwise take each other's runs out in turn.
 const PATTERN_ROOM_HELD_MS = 15 * 60 * 1_000;
 
 const lastIndexOf = <T>(
@@ -39,7 +39,7 @@ const lastIndexOf = <T>(
   return -1;
 };
 
-// The entries a pattern's refresh may give up, oldest first: those the set has held a while. Where it holds none that long, all the runs of a set it filled in one go. Of runs it took in lately one after another it gives up none: the first may be another pattern's, and three patterns that want more room than there is would never stop taking it from each other.
+// The entries a pattern's refresh may give up, oldest first: those the set has held a while, else, in a set it filled lately, the runs of that fill.
 const givable = <T extends { readonly addedAt: Date; readonly endedAt: Date }>(
   others: readonly T[],
   at: Date,
@@ -47,9 +47,11 @@ const givable = <T extends { readonly addedAt: Date; readonly endedAt: Date }>(
   const settled = others.filter(
     (each) => at.getTime() - each.addedAt.getTime() >= PATTERN_ROOM_HELD_MS,
   );
-  const filledInOneGo =
-    new Set(others.map((each) => each.addedAt.getTime())).size === 1;
-  const pool = filledInOneGo ? others : settled;
+  const filled = Math.min(...others.map((each) => each.addedAt.getTime()));
+  const pool =
+    settled.length > 0
+      ? settled
+      : others.filter((each) => each.addedAt.getTime() === filled);
 
   return [...pool].sort(
     (one, other) => one.endedAt.getTime() - other.endedAt.getTime(),
@@ -76,7 +78,7 @@ interface PatternRefresh {
  * refresh trades by that rule too, and the pattern takes in only as many runs
  * as a plain refresh right after would keep, so the two never undo each other.
  * It never takes room from a run the set took in lately, which may be another
- * pattern's, so patterns' searches never take each other's runs out in turn.
+ * pattern's, so two patterns' searches never take each other's runs out in turn.
  */
 export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
   const { set, changes, originals } = input;

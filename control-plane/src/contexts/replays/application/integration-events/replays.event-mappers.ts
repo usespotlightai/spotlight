@@ -69,13 +69,15 @@ export const REPLAYS_EVENT_MAPPERS = [
   mapping<StationCalibrationChanged>('station-calibration.changed', (event) =>
     termsChanged(event.workspaceId, event.lineId, event.stationId),
   ),
-  // A set that grew or shrank may now hold out enough tasks, or too few.
+  // A set that grew or shrank may now hold out enough tasks, or too few. One that only took other runs in their place is no reason to ask again at once: each search asked for may trade runs of a full set, so the station's patterns would ask in turn without end.
   mapping<ReplaySetEntriesChanged>('replay-set.entries-changed', (event) =>
-    termsChanged(
-      event.workspaceId,
-      event.lineId ?? null,
-      event.stationId ?? null,
-    ),
+    event.sizeChanged === false
+      ? null
+      : termsChanged(
+          event.workspaceId,
+          event.lineId ?? null,
+          event.stationId ?? null,
+        ),
   ),
   mapping<SearchReplaysPlanned>('search.replays-planned', (event) =>
     termsChanged(event.workspaceId, event.lineId ?? null, null),

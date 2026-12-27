@@ -294,16 +294,14 @@ describe('a refresh for a pattern search', () => {
         setOf(REPLAY_SET_SIZE, (at) => (at === 0 ? minutesAgo(1) : daysAgo(1))),
       ).remove.map((each) => each.value),
     ).toEqual(['kept_1']);
-    // A set filled in one go a minute ago still makes room.
+    // A set filled a minute ago still makes room, from the runs of that fill.
     expect(
-      refreshed(setOf(REPLAY_SET_SIZE, () => minutesAgo(1))).remove.map(
-        (each) => each.value,
-      ),
-    ).toEqual(['kept_0']);
-    // Of runs taken in lately one after another, the first may be another pattern's too.
-    expect(
-      refreshed(setOf(REPLAY_SET_SIZE, (at) => minutesAgo(at < 15 ? 2 : 1))),
-    ).toMatchObject({ add: [], remove: [] });
+      refreshed(
+        setOf(REPLAY_SET_SIZE, (at) =>
+          at === 0 ? minutesAgo(1) : minutesAgo(2),
+        ),
+      ).remove.map((each) => each.value),
+    ).toEqual(['kept_1']);
   });
 
   it('brings in a pattern task’s run though the same refresh pins another run of the pattern again', () => {
@@ -495,9 +493,10 @@ describe('the tasks a pattern search’s set could still take in', () => {
   it('are those whose room only runs taken in lately hold', () => {
     const minutesAgo = (minutes: number) =>
       new Date(NOW.getTime() - minutes * 60_000);
+    // Of runs all taken in lately, a pattern takes room only from the first fill: here one run that was sent back.
     const set = setOf(REPLAY_SET_SIZE, (at) => minutesAgo(at === 1 ? 10 : 5));
 
-    expect(taken(set).add).toEqual([]);
+    expect(taken(set).add).toHaveLength(1);
     expect(takeablePatternTasks(asked(set))).toEqual(
       tasks(...pattern.slice(0, 10)),
     );

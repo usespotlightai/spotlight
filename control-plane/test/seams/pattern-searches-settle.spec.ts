@@ -88,15 +88,22 @@ import { describe, expect, it } from 'vitest';
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-// What an ask took on the dev stack, at the least.
-const ASK_MS = 3_000;
+// What a refused ask takes on the dev stack, at the least.
+const QUICK_MS = 3_000;
+
+// So slow that a run is no longer new to the set by the time the patterns have asked.
+const SLOW_MS = 10 * MINUTE_MS;
 
 // Far more than it takes to ask each pattern again after each change of a set that settles.
 const MOST_ASKS = 300;
 
-// A station that refuses every search, with a full replay set and patterns that each came on so many tasks of their own.
+// A station that refuses every search, with patterns that each want half of its replay set for their own tasks.
 // It asks for the patterns' searches, and delivers each event the asks raise as the outbox does, until none is left.
-const aStationWith = async (patterns: number, tasks: number) => {
+const aStationWith = async (
+  patterns: number,
+  { askMs = QUICK_MS, held = REPLAY_SET_SIZE } = {},
+) => {
+  const tasks = REPLAY_SET_SIZE / 2;
   let now = new Date(NOW.getTime() + DAY_MS);
   const clock = { now: () => now, sleep: async () => {} };
   const memory = new InMemoryReplays();
@@ -167,7 +174,7 @@ const aStationWith = async (patterns: number, tasks: number) => {
       : validated;
   };
 
-  const set = withAcceptedChanges(suppliers.insights, aSet(REPLAY_SET_SIZE));
+  const set = withAcceptedChanges(suppliers.insights, aSet(held));
 
   await memory.setRepository.add(set);
   await memory.scheduleRepository.add(
@@ -277,6 +284,8 @@ const aStationWith = async (patterns: number, tasks: number) => {
     readonly name: string;
     readonly outcome: string;
     readonly changedTheSet: boolean;
+    // Whether the set held tasks of the pattern that asked, right after.
+    readonly hasTasks: boolean;
   }[] = [];
   const request = searches.request.bind(searches);
 
@@ -285,7 +294,7 @@ const aStationWith = async (patterns: number, tasks: number) => {
       throw new Error(`still asking after ${MOST_ASKS} asks`);
     }
 
-    now = new Date(now.getTime() + ASK_MS);
+    now = new Date(now.getTime() + askMs);
 
     const before = memory.sets.get(set.id.value);
     const outcome = await request(ask);
@@ -295,6 +304,12 @@ const aStationWith = async (patterns: number, tasks: number) => {
       name: ask.name,
       outcome: outcome.outcome,
       changedTheSet: !before || !after || !before.holdsSameRunsAs(after),
+      hasTasks:
+        after?.entries.some((each) =>
+          each.taskId.value.startsWith(
+            `p${ask.name.replace('pattern-pattern-', '')}_`,
+          ),
+        ) ?? false,
     });
 
     return outcome;
@@ -429,14 +444,7 @@ const aStationWith = async (patterns: number, tasks: number) => {
 
   return {
     asks,
-    // The patterns with tasks in the set.
-    held: (): readonly string[] => [
-      ...new Set(
-        (memory.sets.get(set.id.value)?.entries ?? []).flatMap(
-          ({ taskId }) => /^(p\d+)_/.exec(taskId.value)?.[1] ?? [],
-        ),
-      ),
-    ],
+    size: (): number => memory.sets.get(set.id.value)?.entries.length ?? 0,
     // The hourly sweep, and all that comes of it.
     swept: async (): Promise<void> => {
       now = new Date(now.getTime() + 60 * MINUTE_MS);
@@ -458,39 +466,50 @@ const aStationWith = async (patterns: number, tasks: number) => {
   };
 };
 
-describe('patterns that want more room than a station’s full replay set has', () => {
-  it.each([[1], [2], [3], [5], [10]])(
-    'stop asking for their searches once the set holds as many as fit: %i patterns',
-    async (patterns) => {
-      const station = await aStationWith(patterns, REPLAY_SET_SIZE / 2);
+describe('patterns that want more room than a station’s replay set has', () => {
+  describe.each([
+    ['quick', QUICK_MS],
+    ['slow', SLOW_MS],
+  ])('with %s asks', (_name, askMs) => {
+    it.each([[1], [2], [3], [5], [10]])(
+      'are each asked for once in a sweep, though they take each other’s room: %i patterns',
+      async (patterns) => {
+        const station = await aStationWith(patterns, { askMs });
 
-      await station.swept();
+        await station.swept();
 
-      const changes = station.asks.filter((each) => each.changedTheSet).length;
-
-      expect(new Set(station.asks.map((each) => each.outcome))).toEqual(
-        new Set(['refused']),
-      );
-      expect(changes).toBe(Math.min(patterns, 2));
-      // Each is asked once by the sweep, and once more after each change.
-      expect(station.asks).toHaveLength(patterns * (1 + changes));
-    },
-  );
-
-  it('each get their tasks into the set within a few sweeps', async () => {
-    const station = await aStationWith(3, REPLAY_SET_SIZE / 2);
-    const held = new Set<string>();
-
-    for (let sweep = 0; sweep < 3; sweep += 1) {
-      await station.swept();
-      station.held().forEach((each) => held.add(each));
-    }
-
-    expect([...held].sort()).toEqual(['p0', 'p1', 'p2']);
+        expect(station.asks.map((each) => each.outcome)).toEqual(
+          Array.from({ length: patterns }, () => 'refused'),
+        );
+        expect(station.asks.every((each) => each.changedTheSet)).toBe(true);
+      },
+    );
   });
 
-  it('are asked again at once when something else changes, such as the calibration', async () => {
-    const station = await aStationWith(3, REPLAY_SET_SIZE / 2);
+  it('each have tasks of their own in the set when it is their turn, sweep after sweep', async () => {
+    const station = await aStationWith(5);
+
+    for (let sweep = 0; sweep < 4; sweep += 1) {
+      await station.swept();
+
+      expect(station.asks.map((each) => each.hasTasks)).toEqual(
+        Array.from({ length: 5 }, () => true),
+      );
+    }
+  });
+
+  it('are asked for again at once when the set grew, until it is full', async () => {
+    const station = await aStationWith(3, { held: 10 });
+
+    await station.swept();
+
+    // The first ask fills the set, so each is asked for once more.
+    expect(station.asks).toHaveLength(6);
+    expect(station.size()).toBe(REPLAY_SET_SIZE);
+  });
+
+  it('are asked for again at once when something else changes, such as the calibration', async () => {
+    const station = await aStationWith(3);
 
     await station.swept();
     await station.calibrationRead();
