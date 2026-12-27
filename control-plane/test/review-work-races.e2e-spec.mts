@@ -59,10 +59,12 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy, racedPremises } from './support/laws.mjs';
 import * as schema from './support/schema';
 
 const NOW = new Date('2026-01-02T03:04:05.000Z');
@@ -70,6 +72,7 @@ const LEASE_MS = 10 * 60_000;
 const WAITED_MS = 50 * 60_000;
 const HOLDER = RunnerId.of('runner_holder');
 const OTHER = RunnerId.of('runner_other');
+const RUNNERS = { holder: HOLDER, other: OTHER };
 const OUTSIDER = RunnerId.of('runner_outsider');
 const ANY = RunnerOffer.none();
 const POOL = PoolId.of('pool_burst');
@@ -81,8 +84,6 @@ const TIMES = {
 };
 
 type When = keyof typeof TIMES;
-
-const RUNS = { numRuns: 60 };
 
 const HEADS = ['b', 'c', 'd'];
 
@@ -162,7 +163,7 @@ const sha = (digit: string): CommitSha => {
 const refused = (error: unknown): boolean =>
   error instanceof TranslatedDomainError || error instanceof DomainError;
 
-const settledAll = async <T>(
+const settledAll = async <T,>(
   all: readonly Promise<T>[],
 ): Promise<readonly PromiseSettledResult<T>[]> => {
   const settled = await Promise.allSettled(all);
@@ -441,71 +442,115 @@ describe('runners claiming review work at the same moment', () => {
     };
   };
 
-  const race = (holds: (result: Raced) => boolean) =>
-    fc.asyncProperty(queue, async (input) => holds(await raced(input)));
-
   const holderOf = (result: Raced, id: string): RunnerId | null =>
     result.storedChecks.find((each) => each.stackId.value === id)?.claim
       .claimedBy ??
     result.storedDiffs.find((each) => each.id.value === id)?.claim.claimedBy ??
     null;
 
-  it('hands each piece of work to one runner at most', async () => {
-    await fc.assert(
-      race(({ handed }) => {
-        const ids = handed.map((each) => idOf(each.work));
+  const SOME_HELD = {
+    name: 'one of each kind is free, and a runner is left over',
+    history: {
+      diffs: 2,
+      checks: 2,
+      leased: 'a diff',
+      reserved: 'a check',
+      runners: 3,
+    },
+  } as const;
 
-        return new Set(ids).size === ids.length;
-      }),
-      RUNS,
-    );
-  }, 120_000);
+  oracleProperty({
+    id: 'review-work-claims',
+    law: {
+      statement:
+        'Runners that claim review work at the same moment each get a piece of their own, and it is leased to them alone. Work that another runner leases or is reserved for is not handed out. Every other piece is, as long as there are runners.',
+      authority:
+        "The race tests this replaces (#754): 'hands each piece of work to one runner at most', 'stores the lease of the runner it handed the work to', 'never hands out work another runner leases or is reserved for', 'hands out every free piece of work while runners are left', 'lets the runner it handed the work to reach it, and no other'.",
+      limits:
+        'One workspace, up to three diffs of one pull request and three checks. Postgres decides who comes first, so a history covers one order per run.',
+    },
+    owns: [
+      'src/contexts/change-review/application/services/claim-review-work.service.ts#ClaimReviewWork.claimNext',
+      'src/contexts/change-review/application/services/review-work-access.service.ts#ReviewWorkAccess.leasedWork',
+    ],
+    histories: {
+      arbitrary: queue,
+      // As many as the five tests before it had together. Each law now judges all of them.
+      runs: 300,
+      fixedSeeds: [],
+      fixed: [SOME_HELD],
+    },
+    ...judgedBy<Queue, Raced>(raced, [
+      {
+        law: 'each piece of work goes to one runner at most',
+        holds: ({ handed }) => {
+          const ids = handed.map((each) => idOf(each.work));
 
-  it('stores the lease of the runner it handed the work to', async () => {
-    await fc.assert(
-      race((result) =>
-        result.handed.every(
-          (each) =>
-            holderOf(result, idOf(each.work))?.equals(each.runner) ?? false,
-        ),
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('never hands out work another runner leases or is reserved for', async () => {
-    await fc.assert(
-      race(({ handed, free }) =>
-        handed.every((each) => free.has(idOf(each.work))),
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('hands out every free piece of work while runners are left', async () => {
-    await fc.assert(
-      race(
-        ({ handed, free, input }) =>
+          return new Set(ids).size === ids.length;
+        },
+        broken: {
+          history: { fixed: SOME_HELD.name },
+          shows: (outcome) => ({
+            ...outcome,
+            handed: [...outcome.handed, ...outcome.handed],
+          }),
+        },
+      },
+      {
+        law: 'the lease is stored of the runner the work was handed to',
+        holds: (result) =>
+          result.handed.every(
+            (each) =>
+              holderOf(result, idOf(each.work))?.equals(each.runner) ?? false,
+          ),
+        broken: {
+          history: { fixed: SOME_HELD.name },
+          shows: (outcome) => ({
+            ...outcome,
+            handed: outcome.handed.map((each) => ({ ...each, runner: OTHER })),
+          }),
+        },
+      },
+      {
+        law: 'work that another runner leases or is reserved for is not handed out',
+        holds: ({ handed, free }) =>
+          handed.every((each) => free.has(idOf(each.work))),
+        broken: {
+          history: { fixed: SOME_HELD.name },
+          shows: (outcome) => ({ ...outcome, free: new Set() }),
+        },
+      },
+      {
+        law: 'every free piece of work is handed out while runners are left',
+        holds: ({ handed, free, input }) =>
           handed.length === Math.min(free.size, input.runners),
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('lets the runner it handed the work to reach it, and no other', async () => {
-    await fc.assert(
-      race(({ leasedTo }) =>
-        leasedTo.every(([, byHolder, byOutsider]) => byHolder && !byOutsider),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+        broken: {
+          history: { fixed: SOME_HELD.name },
+          shows: (outcome) => ({ ...outcome, handed: outcome.handed.slice(1) }),
+        },
+      },
+      {
+        law: 'the runner it was handed to reaches the work, and no other',
+        holds: ({ leasedTo }) =>
+          leasedTo.every(([, byHolder, byOutsider]) => byHolder && !byOutsider),
+        broken: {
+          history: { fixed: SOME_HELD.name },
+          shows: (outcome) => ({
+            ...outcome,
+            leasedTo: outcome.leasedTo.map(([each]) => [each, true, true]),
+          }),
+        },
+      },
+    ]),
+  });
 });
 
+type By = keyof typeof RUNNERS;
+
 type LeaseAction =
-  | { readonly kind: 'renew'; readonly by: RunnerId; readonly when: When }
-  | { readonly kind: 'report'; readonly by: RunnerId; readonly when: When }
-  | { readonly kind: 'fail'; readonly by: RunnerId; readonly when: When }
+  | { readonly kind: 'renew'; readonly by: By; readonly when: When }
+  | { readonly kind: 'report'; readonly by: By; readonly when: When }
+  | { readonly kind: 'fail'; readonly by: By; readonly when: When }
   | {
       readonly kind: 'claim';
       readonly when: When;
@@ -520,8 +565,8 @@ type FollowUp = 'renew' | 'report' | 'fail';
 const when = fc.constantFrom<When>('early', 'at expiry', 'late');
 
 const by = fc.oneof(
-  { weight: 3, arbitrary: fc.constant(HOLDER) },
-  { weight: 1, arbitrary: fc.constant(OTHER) },
+  { weight: 3, arbitrary: fc.constant<By>('holder') },
+  { weight: 1, arbitrary: fc.constant<By>('other') },
 );
 
 const byRunner = (kind: FollowUp): fc.Arbitrary<LeaseAction> =>
@@ -554,11 +599,11 @@ const claimedByOther = (outcomes: readonly Outcome[]): readonly Outcome[] =>
       each.result.value !== null,
   );
 
-const renewed = (outcomes: readonly Outcome[], runner: RunnerId) =>
+const renewed = (outcomes: readonly Outcome[], runner: By) =>
   fulfilled(outcomes).filter(
     (each) =>
       each.action.kind === 'renew' &&
-      each.action.by.equals(runner) &&
+      each.action.by === runner &&
       each.result.status === 'fulfilled' &&
       each.result.value === 'renewed',
   );
@@ -574,11 +619,11 @@ const leaseRanAt = (renewals: readonly Outcome[], at: When): boolean =>
   );
 
 const renewalsHeld = (outcomes: readonly Outcome[]): boolean => {
-  const byHolder = renewed(outcomes, HOLDER);
+  const byHolder = renewed(outcomes, 'holder');
 
   return (
     byHolder.every((each) => leaseRanAt(byHolder, each.action.when)) &&
-    (renewed(outcomes, OTHER).length === 0 ||
+    (renewed(outcomes, 'other').length === 0 ||
       claimedByOther(outcomes).length > 0)
   );
 };
@@ -600,13 +645,13 @@ const claimsWaited = (outcomes: readonly Outcome[]): boolean =>
 
 const renewing = (
   work: RenewReviewWorkLeaseCommand['work'],
-  each: { readonly by: RunnerId; readonly when: When },
+  each: { readonly by: By; readonly when: When },
 ): Promise<ReviewWorkLeaseRenewal> =>
   new RenewReviewWorkLeaseHandler(
     claims,
     claimants,
     clockAt(TIMES[each.when]),
-  ).execute(new RenewReviewWorkLeaseCommand(work, each.by.value));
+  ).execute(new RenewReviewWorkLeaseCommand(work, RUNNERS[each.by].value));
 
 const swept = (at: When): Promise<void> =>
   new ExpireWaitingReviewWork(
@@ -628,19 +673,58 @@ const tookOver = async (
   );
 
   if (claimed && each.followedBy !== 'nothing') {
-    await followUp({ kind: each.followedBy, by: OTHER, when: each.when }).catch(
-      (error: unknown) => {
-        if (!refused(error)) {
-          throw error;
-        }
-      },
-    );
+    await followUp({
+      kind: each.followedBy,
+      by: 'other',
+      when: each.when,
+    }).catch((error: unknown) => {
+      if (!refused(error)) {
+        throw error;
+      }
+    });
   }
 
   return claimed;
 };
 
 const WORKSPACE = WorkspaceId.of('ws_leased');
+
+const REPORTED = {
+  name: 'its runner reports it as the sweeper passes',
+  history: [
+    { kind: 'report', by: 'holder', when: 'early' },
+    { kind: 'sweep', when: 'early' },
+  ],
+} as const;
+
+// What the laws must turn down.
+const LET_GO = new PushDiffLeaseReleased(PushDiffId.of('diff_1'));
+const REPORT_TAKEN: Outcome = {
+  action: { kind: 'report', by: 'holder', when: 'early' },
+  result: { status: 'fulfilled', value: undefined },
+};
+const REPORT_OF_ANOTHER_TAKEN: Outcome = {
+  action: { kind: 'report', by: 'other', when: 'early' },
+  result: { status: 'fulfilled', value: undefined },
+};
+const TAKEN_TOO_SOON: Outcome = {
+  action: { kind: 'claim', when: 'early', followedBy: 'nothing' },
+  result: { status: 'fulfilled', value: 'claimed' },
+};
+const RENEWED_BY_ANOTHER: Outcome = {
+  action: { kind: 'renew', by: 'other', when: 'early' },
+  result: { status: 'fulfilled', value: 'renewed' },
+};
+
+const leasePremises = () =>
+  racedPremises<{ readonly outcomes: readonly Outcome[] }>({
+    'another runner took it over': ({ outcomes }) =>
+      claimedByOther(outcomes).length > 0,
+    'a report was taken': ({ outcomes }) =>
+      fulfilled(outcomes).some((each) => each.action.kind === 'report'),
+    'its runner renewed the lease': ({ outcomes }) =>
+      renewed(outcomes, 'holder').length > 0,
+  });
 
 describe('a leased check raced by its runner, another runner and the sweeper', () => {
   const action: fc.Arbitrary<LeaseAction> = fc.oneof(
@@ -651,7 +735,10 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
     { weight: 2, arbitrary: bare('sweep') },
   );
 
-  const actions = fc.array(action, { minLength: 2, maxLength: 5 });
+  const actions: fc.Arbitrary<readonly LeaseAction[]> = fc.array(action, {
+    minLength: 2,
+    maxLength: 5,
+  });
 
   const SKIPPED = 'checkout-failed';
 
@@ -676,7 +763,7 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
       case 'fail':
         return new RecordChangeStackCheckHandler(checks, stacks, clock).execute(
           new RecordChangeStackCheckCommand(
-            each.by.value,
+            RUNNERS[each.by].value,
             stackId,
             false,
             { code: SKIPPED, detail: null },
@@ -721,74 +808,136 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
     };
   };
 
-  const race = (holds: (result: Raced) => boolean) =>
-    fc.asyncProperty(actions, async (all) => holds(await raced(all)));
-
   const hasEnded = (check: StackCheck): boolean =>
     check.status === 'checked' || check.status === 'skipped';
 
-  it('commits its end once, and only when it has ended', async () => {
-    await fc.assert(
-      race(
-        ({ check, events }) =>
+  const PREMISES = leasePremises();
+
+  oracleProperty({
+    id: 'review-work-check-lease',
+    law: {
+      statement:
+        'A check that a runner leases is settled once, whatever the runner, another runner and the sweeper do at once. Only the runner whose lease runs reports it or renews it, and what it reported is kept. Another runner gets it only once the lease has run out and while it still waits. It holds a runner only while it waits.',
+      authority:
+        "The race tests this replaces (#754): 'commits its end once, and only when it has ended', 'keeps what a runner reported once the runner is told it was taken', 'takes a report only from the runner whose lease runs', 'hands the check to another runner only once the lease has run out and before the wait has', 'renews only the lease of the runner that holds it', 'holds a runner only while it waits, and the sweeper meets no error'.",
+      limits:
+        'Two to five actions on one piece of work, at three moments. Postgres decides who comes first, so a history covers one order per run.',
+    },
+    owns: [
+      'src/contexts/change-review/application/commands/handlers/record-change-stack-check.handler.ts#RecordChangeStackCheckHandler.execute',
+      'src/contexts/change-review/application/services/claim-review-work.service.ts#ClaimReviewWork.unclaim',
+    ],
+    histories: {
+      arbitrary: actions,
+      // As many as the six tests before it had together. Each law now judges all of them.
+      runs: 360,
+      fixedSeeds: [],
+      fixed: [REPORTED],
+    },
+    ...judgedBy<readonly LeaseAction[], Raced>(PREMISES.counted(raced), [
+      {
+        law: 'its end is committed once, and only when it has ended',
+        holds: ({ check, events }) =>
           events.filter((event) => event instanceof StackChecked).length ===
           (hasEnded(check) ? 1 : 0),
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('keeps what a runner reported once the runner is told it was taken', async () => {
-    await fc.assert(
-      race(
-        ({ check, outcomes }) =>
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            check: partial<StackCheck>({ status: 'checked' }),
+            events: [],
+          }),
+        },
+      },
+      {
+        law: 'what a runner reported is kept once the runner is told it was taken',
+        holds: ({ check, outcomes }) =>
           !fulfilled(outcomes).some((each) => each.action.kind === 'report') ||
           check.outcome?.skip?.code === SKIPPED,
-      ),
-      RUNS,
-    );
-  }, 120_000);
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            check: partial<StackCheck>({ outcome: null }),
+            outcomes: [REPORT_TAKEN],
+          }),
+        },
+      },
+      {
+        law: 'a report is taken only from the runner whose lease runs',
+        holds: ({ outcomes }) =>
+          fulfilled(outcomes).every(
+            (each) =>
+              each.action.kind !== 'report' ||
+              (each.action.by === 'holder' &&
+                leaseRanAt(renewed(outcomes, 'holder'), each.action.when)) ||
+              (each.action.by === 'other' &&
+                claimedByOther(outcomes).length > 0),
+          ),
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            outcomes: [REPORT_OF_ANOTHER_TAKEN],
+          }),
+        },
+      },
+      {
+        law: 'another runner gets it only once the lease has run out and before the wait has',
+        holds: ({ outcomes }) => claimsWaited(outcomes),
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            outcomes: [...outcome.outcomes, TAKEN_TOO_SOON],
+          }),
+        },
+      },
+      {
+        law: 'only the runner that holds the lease renews it',
+        holds: ({ outcomes }) => renewalsHeld(outcomes),
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            outcomes: [...outcome.outcomes, RENEWED_BY_ANOTHER],
+          }),
+        },
+      },
+      {
+        law: 'it holds a runner only while it waits',
+        holds: ({ check }) =>
+          check.status === 'waiting' || !check.assignment.holdsRunner,
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            check: partial<StackCheck>({
+              status: 'skipped',
+              assignment: partial<StackCheck['assignment']>({
+                holdsRunner: true,
+              }),
+            }),
+          }),
+        },
+      },
+      {
+        law: 'the sweeper meets no error',
+        holds: ({ errors }) => errors.length === 0,
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            errors: ['the sweeper failed'],
+          }),
+        },
+      },
+    ]),
+  });
 
-  it('takes a report only from the runner whose lease runs', async () => {
-    await fc.assert(
-      race(({ outcomes }) =>
-        fulfilled(outcomes).every(
-          (each) =>
-            each.action.kind !== 'report' ||
-            (each.action.by.equals(HOLDER) &&
-              leaseRanAt(renewed(outcomes, HOLDER), each.action.when)) ||
-            (each.action.by.equals(OTHER) &&
-              claimedByOther(outcomes).length > 0),
-        ),
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('hands the check to another runner only once the lease has run out and before the wait has', async () => {
-    await fc.assert(
-      race(({ outcomes }) => claimsWaited(outcomes)),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('renews only the lease of the runner that holds it', async () => {
-    await fc.assert(
-      race(({ outcomes }) => renewalsHeld(outcomes)),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('holds a runner only while it waits, and the sweeper meets no error', async () => {
-    await fc.assert(
-      race(
-        ({ check, errors }) =>
-          errors.length === 0 &&
-          (check.status === 'waiting' || !check.assignment.holdsRunner),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+  it('comes to each premise of its laws', () => {
+    expect(PREMISES.neverMet()).toEqual([]);
+  });
 });
 
 describe('a leased push diff raced by its runner, another runner, the sweeper and a newer push', () => {
@@ -802,7 +951,10 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
     { weight: 2, arbitrary: bare('supersede') },
   );
 
-  const actions = fc.array(action, { minLength: 2, maxLength: 5 });
+  const actions: fc.Arbitrary<readonly LeaseAction[]> = fc.array(action, {
+    minLength: 2,
+    maxLength: 5,
+  });
 
   const pushes = (at: When): StackPushes =>
     new StackPushes(
@@ -833,13 +985,17 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
       case 'renew':
         return renewing({ kind: 'diff', diffId }, each);
       case 'report':
-        return pushes(each.when).diffed(diffId, each.by, {
+        return pushes(each.when).diffed(diffId, RUNNERS[each.by], {
           diff: '',
           base: 'a'.repeat(40),
         });
       case 'fail':
         return new FailPushDiffHandler(pushes(each.when)).execute(
-          new FailPushDiffCommand(diffId, each.by.value, 'the stacks changed'),
+          new FailPushDiffCommand(
+            diffId,
+            RUNNERS[each.by].value,
+            'the stacks changed',
+          ),
         );
       case 'claim':
         return tookOver(each, (followUp) => performed(diff, newer, followUp));
@@ -887,69 +1043,126 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
     };
   };
 
-  const race = (holds: (result: Raced) => boolean) =>
-    fc.asyncProperty(actions, async (all) => holds(await raced(all)));
+  const PREMISES = leasePremises();
 
-  it('lets each runner go at most once for each lease it was given', async () => {
-    await fc.assert(
-      race(
-        ({ events, outcomes }) =>
+  oracleProperty({
+    id: 'review-work-diff-lease',
+    law: {
+      statement:
+        'A push diff that a runner leases is settled once, whatever the runner, another runner, the sweeper and a newer push do at once. It lets each runner go once at most for each lease. Only the runner that holds the lease renews it, and another gets it, or a newer push supersedes it, only once no lease runs. It holds a runner only while it waits.',
+      authority:
+        "The race tests this replaces (#754): 'lets each runner go at most once for each lease it was given', 'is settled once a runner is told its diff was taken', 'is superseded only once no lease runs', 'hands the diff to another runner only once the lease has run out and before the wait has', 'renews only the lease of the runner that holds it', 'holds a runner only while it waits, and the sweeper meets no error'.",
+      limits:
+        'Two to five actions on one piece of work, at three moments. Postgres decides who comes first, so a history covers one order per run.',
+    },
+    owns: [
+      'src/contexts/change-review/application/services/stack-pushes.service.ts#StackPushes.diffed',
+      'src/contexts/change-review/application/services/stack-pushes.service.ts#StackPushes.supersedeEarlier',
+      'src/contexts/change-review/application/services/claim-review-work.service.ts#ClaimReviewWork.claimNext',
+    ],
+    histories: {
+      arbitrary: actions,
+      // As many as the six tests before it had together. Each law now judges all of them.
+      runs: 360,
+      fixedSeeds: [],
+      fixed: [REPORTED],
+    },
+    ...judgedBy<readonly LeaseAction[], Raced>(PREMISES.counted(raced), [
+      {
+        law: 'it lets each runner go at most once for each lease',
+        holds: ({ events, outcomes }) =>
           events.length <= 1 + claimedByOther(outcomes).length,
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('is settled once a runner is told its diff was taken', async () => {
-    await fc.assert(
-      race(
-        ({ diff, outcomes }) =>
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({ ...outcome, events: [LET_GO, LET_GO] }),
+        },
+      },
+      {
+        law: 'it is settled once a runner is told its diff was taken',
+        holds: ({ diff, outcomes }) =>
           !fulfilled(outcomes).some((each) => each.action.kind === 'report') ||
           diff.settled,
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('is superseded only once no lease runs', async () => {
-    await fc.assert(
-      race(
-        ({ diff, outcomes }) =>
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            diff: partial<PushDiff>({ settled: false }),
+            outcomes: [REPORT_TAKEN],
+          }),
+        },
+      },
+      {
+        law: 'it is superseded only once no lease runs',
+        holds: ({ diff, outcomes }) =>
           diff.status !== 'superseded' ||
           outcomes.some(
             (each) =>
               each.action.kind === 'supersede' &&
               (each.action.when !== 'early' || handedBack(outcomes)),
           ),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            diff: partial<PushDiff>({ status: 'superseded' }),
+          }),
+        },
+      },
+      {
+        law: 'another runner gets it only once the lease has run out and before the wait has',
+        holds: ({ outcomes }) => claimsWaited(outcomes),
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            outcomes: [...outcome.outcomes, TAKEN_TOO_SOON],
+          }),
+        },
+      },
+      {
+        law: 'only the runner that holds the lease renews it',
+        holds: ({ outcomes }) => renewalsHeld(outcomes),
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            outcomes: [...outcome.outcomes, RENEWED_BY_ANOTHER],
+          }),
+        },
+      },
+      {
+        law: 'it holds a runner only while it waits',
+        holds: ({ diff }) => !diff.settled || !diff.assignment.holdsRunner,
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            diff: partial<PushDiff>({
+              settled: true,
+              assignment: partial<PushDiff['assignment']>({
+                holdsRunner: true,
+              }),
+            }),
+          }),
+        },
+      },
+      {
+        law: 'the sweeper meets no error',
+        holds: ({ errors }) => errors.length === 0,
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            errors: ['the sweeper failed'],
+          }),
+        },
+      },
+    ]),
+  });
 
-  it('hands the diff to another runner only once the lease has run out and before the wait has', async () => {
-    await fc.assert(
-      race(({ outcomes }) => claimsWaited(outcomes)),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('renews only the lease of the runner that holds it', async () => {
-    await fc.assert(
-      race(({ outcomes }) => renewalsHeld(outcomes)),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('holds a runner only while it waits, and the sweeper meets no error', async () => {
-    await fc.assert(
-      race(
-        ({ diff, errors }) =>
-          errors.length === 0 &&
-          (!diff.settled || !diff.assignment.holdsRunner),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+  it('comes to each premise of its laws', () => {
+    expect(PREMISES.neverMet()).toEqual([]);
+  });
 });
 
 describe('the workspaces with review work that waits for a runner', () => {

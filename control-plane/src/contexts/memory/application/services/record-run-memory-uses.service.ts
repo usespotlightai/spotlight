@@ -41,7 +41,7 @@ export class RecordRunMemoryUses {
       return;
     }
 
-    const runContext = await this.work.contextOfRun(run.id);
+    const runContext = await this.work.workedFor(run.id);
     const keys = keysRead((await this.work.memoryFilesRead(run.id)) ?? []);
 
     if (!runContext || keys.length === 0) {

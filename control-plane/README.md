@@ -32,7 +32,9 @@ and checks each on many histories: the same steps in other orders, repeated or a
 - **Say what is left out.** `law.limits` names what the histories don't try, and `calibrations` show that a wrong answer is
   caught.
 
-Some tests against a real database, such as most of `test/*-races.e2e-spec.ts`, use `fast-check` directly.
+Some oracles run against a real database, such as those in `test/*-races.e2e-spec.mts`, and run with `npm run test:e2e`. They use
+`judgedBy` (`test/support/laws.mts`): it runs each history once and judges what it came to by several laws. The database decides
+who comes first, so their histories come from new seeds on each run.
 
 ## Semi-live check of the improvement loop (before a release, by hand)
 
