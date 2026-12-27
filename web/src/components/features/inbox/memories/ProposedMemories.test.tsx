@@ -79,8 +79,15 @@ const RUN_TITLE = 'Add retries to the billing webhook';
 const showing = (
   memories: ProposedMemory[],
   failures: MemoryDraftFailureResponseDto[] = [],
+  mayDecide = true,
 ) => {
-  reviewState.data = { taskId: 'task_1', runId: 'run_1', memories, failures };
+  reviewState.data = {
+    taskId: 'task_1',
+    runId: 'run_1',
+    memories,
+    failures,
+    mayDecide,
+  };
   return render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
     wrapper: MemoryRouter,
   });
@@ -108,6 +115,56 @@ describe('ProposedMemories', () => {
       screen.getByRole('heading', { name: 'Forget delivery/retries?' }),
     ).toBeVisible();
     expect(screen.getByText('The code no longer does this.')).toBeVisible();
+  });
+
+  it.each([
+    ['Dismiss memory 1', {}],
+    ['Remember memory 1', {}],
+    ['Forget memory 1', { forgets: { key: 'retries', reason: 'Gone.' } }],
+    ['Dismiss memory 1', { state: 'opened' }],
+  ] as const)(
+    'tells a person who is not on the team why they cannot decide: %s (%j)',
+    (name, over) => {
+      showing([memory(over)], [], false);
+
+      expect(
+        screen.getByRole('button', {
+          name,
+          description:
+            /Only members of the team and workspace admins can decide on its memories\.$/,
+        }),
+      ).toBeDisabled();
+    },
+  );
+
+  it('lets them decide where an older server does not say whether they may', () => {
+    reviewState.data = {
+      taskId: 'task_1',
+      runId: 'run_1',
+      memories: [memory({})],
+      failures: [],
+    };
+    render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
+      wrapper: MemoryRouter,
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Remember memory 1' }),
+    ).toBeEnabled();
+  });
+
+  it('still lets a person who is not on the team copy a memory Spotlight cannot write', () => {
+    const { draft } = memory({});
+
+    showing(
+      [memory({ state: 'accepted', draft: { ...draft, writable: false } })],
+      [],
+      false,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Copy the file of memory 1' }),
+    ).toBeEnabled();
   });
 
   it('shows the pull request that writes a memory, and still takes a dismissal', () => {

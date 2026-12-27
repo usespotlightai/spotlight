@@ -7051,6 +7051,10 @@ export type MemoryReviewResponseDto = {
    * Repositories Spotlight could not write the pull requests of this task’s memories to; it tries again each hour
    */
   failures: Array<MemoryDraftFailureResponseDto>;
+  /**
+   * The caller may accept and dismiss these memories: they are a member of the team or an admin of its workspace
+   */
+  mayDecide: boolean;
 };
 
 export type MemorySetSourceResponseDto = {
@@ -23710,6 +23714,10 @@ export type AcceptMemoryErrors = {
    */
   401: unknown;
   /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
+  /**
    * No such memory for this caller
    */
   404: unknown;
@@ -23742,6 +23750,10 @@ export type RejectMemoryErrors = {
    * No valid session
    */
   401: unknown;
+  /**
+   * The caller is neither a member of the team nor an admin of its workspace
+   */
+  403: unknown;
   /**
    * No such memory for this caller
    */
