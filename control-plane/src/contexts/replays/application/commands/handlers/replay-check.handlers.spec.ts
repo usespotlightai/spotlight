@@ -1962,14 +1962,15 @@ describe('StopSupersededChecks', () => {
       ['another key', 'push-3'],
       ['the key it had', 'push-1'],
     ])(
-      'stops the check of the push in between when a check that passed answers again, asked with %s',
+      'stops no other check when one that passed answers again, asked with %s',
       async (_, key) => {
         const first = idOf(await push('A'));
         await passed(first);
         const between = idOf(await push('B'));
 
         expect(await push('A', key)).toMatchObject({ id: first });
-        expect(replayOf(between).stoppedBecause).toBe('superseded');
+        await stoppingSuperseded();
+        expect((await read(between)).result).toBe('running');
         expect((await read(first)).result).toBe('passed');
         expect(checks.stored.size).toBe(2);
       },
@@ -2007,7 +2008,7 @@ describe('StopSupersededChecks', () => {
       expect(checks.stored.size).toBe(3);
     });
 
-    it('stops the check of the push in between when a check of another pull request passes while the newest push waits to start its own', async () => {
+    it('answers with a check of another pull request that passes while the newest push waits to start its own, and stops no other', async () => {
       const elsewhere = idOf(await job('A', 'elsewhere', 7));
       await startingBaselines();
       const between = idOf(await push('B'));
@@ -2026,7 +2027,7 @@ describe('StopSupersededChecks', () => {
 
       expect(await push('A')).toMatchObject({ id: elsewhere });
       expect((await read(elsewhere)).result).toBe('passed');
-      expect(replayOf(between).stoppedBecause).toBe('superseded');
+      expect((await read(between)).result).toBe('running');
       expect(checks.stored.size).toBe(2);
     });
 
@@ -2170,6 +2171,35 @@ describe('StopSupersededChecks', () => {
           expect(newest).not.toBe(one);
           expect((await read(newest)).result).toBe('running');
           expect(checks.stored.size).toBe(3);
+        },
+      );
+
+      it.each([
+        ['the one that passed', ['A', 'B'] as const],
+        ['the one that runs', ['B', 'A'] as const],
+      ])(
+        'checks neither again for pushes that change neither, when %s is asked for first',
+        async (_, order) => {
+          const one = idOf(await plan('A'));
+          await passed(one);
+          const other = idOf(await plan('B'));
+          await stoppingSuperseded();
+          const answers = { A: one, B: other };
+
+          for (const digit of ['1', '2', '3']) {
+            const commit = digit.repeat(40);
+
+            for (const change of order) {
+              head = { commit, merged: null };
+              expect(
+                await job(change, `${digit}-${change}`, 42, commit),
+              ).toMatchObject({ id: answers[change] });
+              await stoppingSuperseded();
+            }
+          }
+
+          expect((await read(other)).result).toBe('running');
+          expect(checks.stored.size).toBe(2);
         },
       );
 

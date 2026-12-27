@@ -9,7 +9,6 @@ import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
-import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -47,12 +46,13 @@ export class StopSupersededChecks {
   }
 
   /**
-   * An earlier check answers the newest push of a pull request again, so the
-   * checks that still run for its other changes stop, all with the answer or
-   * none. Any other push it answers stops none. The set is locked last, as
-   * whoever locks both does: no check starts between the last look and the
-   * answer. If one started or answered since the head was read, nothing is
-   * stopped and the request looks again.
+   * An earlier check answers the newest push of a pull request again. It stops
+   * no other check, as only a check that starts does: the others may be of
+   * another plan. It is noted that it answered, so a request that read the
+   * head before cannot stop it with a check of an older push. The set is locked
+   * last, as whoever locks both does: no check starts between the last look and
+   * the answer. If one started since the head was read, the request looks
+   * again.
    */
   async answersAgain(id: ReplayCheckId, push: AskedPush): Promise<void> {
     if (!push.isNewest) {
@@ -62,7 +62,7 @@ export class StopSupersededChecks {
     const { ref } = push;
 
     await this.transaction.inTransaction(async () => {
-      const check = await this.standing(id, push.ref);
+      const check = await this.standing(id, ref);
 
       if (!check) {
         return;
@@ -71,47 +71,16 @@ export class StopSupersededChecks {
       const ofPullRequest = await this.ofPullRequest(check, ref);
 
       this.stillNewest(push, ofPullRequest, id);
-
-      for (const each of ofPullRequest) {
-        if (each.id.equals(id)) {
-          await this.answered(id, push);
-        }
-        if (
-          check.takesPlaceOf(each, ref.pullRequest) &&
-          !each.isOfCommit(ref)
-        ) {
-          await this.stop(each.id, push);
-        }
+      if (ofPullRequest.some((each) => each.id.equals(id))) {
+        await this.answered(id, push);
       }
 
       await this.sets.locked(check.setId);
 
-      if (
-        push.isFollowedBy(await this.ofPullRequest(check, ref)) ||
-        (await this.stopsOthers(check.change, check, ref))
-      ) {
+      if (push.isFollowedBy(await this.ofPullRequest(check, ref))) {
         throw new ReplayCheckReplacedError(id.value);
       }
     });
-  }
-
-  // Whether an answer with a check of this change would stop another of the pull request.
-  async stopsOthers(
-    change: CheckedChange,
-    at: Pick<ReplayCheck, 'station'>,
-    ref: PlannedRef,
-  ): Promise<boolean> {
-    for (const other of await this.ofPullRequest(at, ref)) {
-      if (
-        !other.checks(change) &&
-        !other.isOfCommit(ref) &&
-        other.givesWay(standingOf(await this.evaluations.toStop(other)))
-      ) {
-        return true;
-      }
-    }
-
-    return false;
   }
 
   async wasReplaced(
@@ -184,16 +153,12 @@ export class StopSupersededChecks {
   }
 
   // Locks the check before its replay, as the starts of both its replay and its baseline do, so neither starts any more unless it has by then. A baseline that has started goes on, for a later check to measure against. Each check in a transaction of its own, so it never holds one while it waits for another.
-  private stop(id: ReplayCheckId, push?: AskedPush): Promise<void> {
+  private stop(id: ReplayCheckId): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const check = await this.checks.locked(id);
 
       if (!check) {
         return;
-      }
-
-      if (push) {
-        this.stillNewest(push, [check], id);
       }
 
       await this.replays.lockedMany(check.replayId ? [check.replayId] : []);

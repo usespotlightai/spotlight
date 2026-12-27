@@ -20,8 +20,7 @@ const isNamed = (commit: string, by: string): boolean => commit.startsWith(by);
 
 /**
  * The push that a request asks for a check of. Only the newest push of a pull
- * request stops the checks of its other changes, and is checked anew once its
- * own check was replaced. An older one starts no check. One whose place is
+ * request is checked anew once its own check was replaced. An older one starts no check. One whose place is
  * unknown does neither: it is answered or checked as if nobody had asked for
  * its place. The place was read after the checks it knows: a check that
  * started since, or that was saved since as it answered again, may be of a

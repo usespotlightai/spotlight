@@ -356,18 +356,11 @@ export class ReplayCheck extends EventRecorder {
 
   supersedes(earlier: ReplayCheck): boolean {
     return (
-      this.takesPlaceOf(earlier, this.state.ref.pullRequest) &&
+      this.ref.pullRequest !== null &&
+      earlier.ref.pullRequest === this.ref.pullRequest &&
+      earlier.station.stationId.equals(this.station.stationId) &&
+      !earlier.change.equals(this.change) &&
       earlier.createdAt < this.createdAt
-    );
-  }
-
-  // Once it answers a push of this pull request, the checks of the other changes of that pull request are of earlier pushes.
-  takesPlaceOf(other: ReplayCheck, pullRequest: number | null): boolean {
-    return (
-      pullRequest !== null &&
-      other.ref.pullRequest === pullRequest &&
-      other.station.stationId.equals(this.station.stationId) &&
-      !other.change.equals(this.change)
     );
   }
 
@@ -388,8 +381,9 @@ export class ReplayCheck extends EventRecorder {
       return false;
     }
 
-    const later = ofPullRequest.filter((each) => each.supersedes(this));
-    const isOfOtherPush = later.some((each) => !each.isOfCommit(asking));
+    const isOfOtherPush = ofPullRequest.some(
+      (each) => each.supersedes(this) && !each.isOfCommit(asking),
+    );
 
     if (result === 'undecided') {
       const wasSuperseded = replay
@@ -397,8 +391,7 @@ export class ReplayCheck extends EventRecorder {
           this.wasReplacedAfter(replay)
         : this.wasSuperseded;
 
-      // An earlier check that answered a later push again leaves none that started later.
-      return wasSuperseded && (later.length === 0 || isOfOtherPush);
+      return wasSuperseded && isOfOtherPush;
     }
 
     return this.givesWay(standing) && result === 'running' && isOfOtherPush;

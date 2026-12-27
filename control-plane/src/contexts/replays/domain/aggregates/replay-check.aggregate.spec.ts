@@ -800,7 +800,8 @@ describe('ReplayCheck, stopped', () => {
         result: 'passed',
       }),
     ).toBe(false);
-    expect(check.wasReplacedAmong([check], check.ref, halted)).toBe(true);
+    expect(check.wasReplacedAmong([check, next], check.ref, halted)).toBe(true);
+    expect(check.wasReplacedAmong([check], check.ref, halted)).toBe(false);
     expect(
       check.wasReplacedAmong([check], check.ref, {
         ...halted,

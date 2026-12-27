@@ -911,20 +911,11 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       (each) => this.evaluations.toStop(each),
     );
 
-    const change = CheckedChange.of(validated.hashes, validated.liveHashes);
-
     if (already) {
-      // It holds the set, so it stops no other check here: it looks again, and finds this one before it takes the set.
-      if (
-        push.isNewest &&
-        (await this.superseding.stopsOthers(change, set, push.ref))
-      ) {
-        throw new ReplayCheckReplacedError(already.value);
-      }
-
       return already.value;
     }
 
+    const change = CheckedChange.of(validated.hashes, validated.liveHashes);
     const earlier = await this.checks.ofChange(gated.station.stationId, change);
     const check = ReplayCheck.start({
       id: made.checkId,
