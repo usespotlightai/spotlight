@@ -277,7 +277,9 @@ oracleProperty({
     limits:
       'One person, who asks after each of up to ten steps on the first six tasks. The histories of one test share a team, so its board grows. When the whole board is given again is checked by the tests below.',
   },
-  owns: ['src/contexts/work/presentation/http/controllers/tasks.controller.ts'],
+  owns: [
+    'src/contexts/work/application/queries/handlers/read-board-changes.handler.ts#ReadBoardChangesHandler.execute',
+  ],
   histories: {
     arbitrary: fc.array(step, { minLength: 3, maxLength: 10 }),
     runs: 12,

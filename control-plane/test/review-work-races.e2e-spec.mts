@@ -64,7 +64,7 @@ import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
-import { judgedBy } from './support/laws.mjs';
+import { judgedBy, racedPremises } from './support/laws.mjs';
 import * as schema from './support/schema';
 
 const NOW = new Date('2026-01-02T03:04:05.000Z');
@@ -716,6 +716,16 @@ const RENEWED_BY_ANOTHER: Outcome = {
   result: { status: 'fulfilled', value: 'renewed' },
 };
 
+const leasePremises = () =>
+  racedPremises<{ readonly outcomes: readonly Outcome[] }>({
+    'another runner took it over': ({ outcomes }) =>
+      claimedByOther(outcomes).length > 0,
+    'a report was taken': ({ outcomes }) =>
+      fulfilled(outcomes).some((each) => each.action.kind === 'report'),
+    'its runner renewed the lease': ({ outcomes }) =>
+      renewed(outcomes, 'holder').length > 0,
+  });
+
 describe('a leased check raced by its runner, another runner and the sweeper', () => {
   const action: fc.Arbitrary<LeaseAction> = fc.oneof(
     { weight: 2, arbitrary: byRunner('renew') },
@@ -801,6 +811,8 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
   const hasEnded = (check: StackCheck): boolean =>
     check.status === 'checked' || check.status === 'skipped';
 
+  const PREMISES = leasePremises();
+
   oracleProperty({
     id: 'review-work-check-lease',
     law: {
@@ -822,7 +834,7 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
       fixedSeeds: [],
       fixed: [REPORTED],
     },
-    ...judgedBy<readonly LeaseAction[], Raced>(raced, [
+    ...judgedBy<readonly LeaseAction[], Raced>(PREMISES.counted(raced), [
       {
         law: 'its end is committed once, and only when it has ended',
         holds: ({ check, events }) =>
@@ -893,16 +905,38 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
         },
       },
       {
-        law: 'it holds a runner only while it waits, and the sweeper meets no error',
-        holds: ({ check, errors }) =>
-          errors.length === 0 &&
-          (check.status === 'waiting' || !check.assignment.holdsRunner),
+        law: 'it holds a runner only while it waits',
+        holds: ({ check }) =>
+          check.status === 'waiting' || !check.assignment.holdsRunner,
         broken: {
           history: { fixed: REPORTED.name },
-          shows: (outcome) => ({ ...outcome, errors: ['the sweeper failed'] }),
+          shows: (outcome) => ({
+            ...outcome,
+            check: partial<StackCheck>({
+              status: 'skipped',
+              assignment: partial<StackCheck['assignment']>({
+                holdsRunner: true,
+              }),
+            }),
+          }),
+        },
+      },
+      {
+        law: 'the sweeper meets no error',
+        holds: ({ errors }) => errors.length === 0,
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            errors: ['the sweeper failed'],
+          }),
         },
       },
     ]),
+  });
+
+  it('comes to each premise of its laws', () => {
+    expect(PREMISES.neverMet()).toEqual([]);
   });
 });
 
@@ -1009,6 +1043,8 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
     };
   };
 
+  const PREMISES = leasePremises();
+
   oracleProperty({
     id: 'review-work-diff-lease',
     law: {
@@ -1031,7 +1067,7 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
       fixedSeeds: [],
       fixed: [REPORTED],
     },
-    ...judgedBy<readonly LeaseAction[], Raced>(raced, [
+    ...judgedBy<readonly LeaseAction[], Raced>(PREMISES.counted(raced), [
       {
         law: 'it lets each runner go at most once for each lease',
         holds: ({ events, outcomes }) =>
@@ -1095,16 +1131,37 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
         },
       },
       {
-        law: 'it holds a runner only while it waits, and the sweeper meets no error',
-        holds: ({ diff, errors }) =>
-          errors.length === 0 &&
-          (!diff.settled || !diff.assignment.holdsRunner),
+        law: 'it holds a runner only while it waits',
+        holds: ({ diff }) => !diff.settled || !diff.assignment.holdsRunner,
         broken: {
           history: { fixed: REPORTED.name },
-          shows: (outcome) => ({ ...outcome, errors: ['the sweeper failed'] }),
+          shows: (outcome) => ({
+            ...outcome,
+            diff: partial<PushDiff>({
+              settled: true,
+              assignment: partial<PushDiff['assignment']>({
+                holdsRunner: true,
+              }),
+            }),
+          }),
+        },
+      },
+      {
+        law: 'the sweeper meets no error',
+        holds: ({ errors }) => errors.length === 0,
+        broken: {
+          history: { fixed: REPORTED.name },
+          shows: (outcome) => ({
+            ...outcome,
+            errors: ['the sweeper failed'],
+          }),
         },
       },
     ]),
+  });
+
+  it('comes to each premise of its laws', () => {
+    expect(PREMISES.neverMet()).toEqual([]);
   });
 });
 

@@ -37,10 +37,10 @@ import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.p
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
-import { judgedBy } from './support/laws.mjs';
+import { judgedBy, racedPremises } from './support/laws.mjs';
 import { and, eq, isNull } from './support/sql';
 
 const START = new Date('2026-11-01T09:00:00.000Z').getTime();
@@ -747,6 +747,24 @@ const TRIED_AGAIN = {
   },
 } as const;
 
+const PREMISES = racedPremises<Raced>({
+  'a delivery is given up': ({ rows }) =>
+    rows.some((each) => each.deadLettered),
+  'a call outlasts its lease': ({ seen: { committed: markers, plans } }) =>
+    markers.some((marker) => plans.get(marker)?.style === 'stall'),
+  'an event rolls back': ({ seen: { rolledBack } }) => rolledBack.length > 0,
+});
+
+// As if the deliveries of the steady subscriber had been stored otherwise.
+const storedAs = (outcome: Raced, part: Partial<Row>): Raced => ({
+  ...outcome,
+  rows: outcome.rows.map((each) =>
+    each.kind === RANG && each.subscriber === STEADY
+      ? { ...each, ...part }
+      : each,
+  ),
+});
+
 oracleProperty({
   id: 'event-delivery-races',
   law: {
@@ -769,13 +787,11 @@ oracleProperty({
     fixedSeeds: [],
     fixed: [TRIED_AGAIN],
   },
-  timeout: 300_000,
-  ...judgedBy<History, Raced>(raced, [
+  timeout: 600_000,
+  ...judgedBy<History, Raced>(PREMISES.counted(raced), [
     {
       law: 'every committed event reaches each subscriber, unless it gave the delivery up',
       holds: (result) =>
-        result.pending === 0 &&
-        result.rows.every((each) => !(each.delivered && each.deadLettered)) &&
         result.seen.committed.every((marker) =>
           HEARING_RANG.every(
             (subscriber) =>
@@ -786,17 +802,44 @@ oracleProperty({
         ),
       broken: {
         history: { fixed: TRIED_AGAIN.name },
-        shows: (outcome) => ({ ...outcome, pending: 1 }),
+        shows: (outcome) => ({
+          ...outcome,
+          seen: { ...outcome.seen, heard: new Map() },
+        }),
       },
     },
     {
-      law: 'a delivery is given up exactly once, after its last attempt',
+      law: 'no delivery stays open, and none is both delivered and given up',
+      holds: (result) =>
+        result.pending === 0 &&
+        result.rows.every((each) => each.delivered !== each.deadLettered),
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) =>
+          storedAs(outcome, { delivered: true, deadLettered: true }),
+      },
+    },
+    {
+      law: 'a delivery is given up only after its last attempt, and is not tried after that',
       holds: (result) =>
         result.rows.every(
           (each) =>
             each.attempts <= DEFAULT_RETRY.maxAttempts &&
             (!each.deadLettered || each.attempts === DEFAULT_RETRY.maxAttempts),
-        ) &&
+        ),
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) =>
+          storedAs(outcome, {
+            delivered: false,
+            deadLettered: true,
+            attempts: DEFAULT_RETRY.maxAttempts - 1,
+          }),
+      },
+    },
+    {
+      law: 'a delivery that is given up is reported exactly once',
+      holds: (result) =>
         result.seen.committed.every((marker) =>
           HEARING_RANG.every(
             (subscriber) =>
@@ -804,7 +847,23 @@ oracleProperty({
                 (each) => each === keyOf(subscriber, `ws_${marker}`),
               ).length === (gaveUp(result, subscriber, marker) ? 1 : 0),
           ),
-        ) &&
+        ),
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          seen: {
+            ...outcome.seen,
+            reports: outcome.seen.committed.map((marker) =>
+              keyOf(STEADY, `ws_${marker}`),
+            ),
+          },
+        }),
+      },
+    },
+    {
+      law: 'a delivery that is given up is counted exactly once',
+      holds: (result) =>
         HEARING_RANG.every(
           (subscriber) =>
             (result.seen.outcomes.get(keyOf(subscriber, 'dead_lettered')) ??
@@ -819,9 +878,7 @@ oracleProperty({
           ...outcome,
           seen: {
             ...outcome.seen,
-            reports: outcome.seen.committed.map((marker) =>
-              keyOf(STEADY, `ws_${marker}`),
-            ),
+            outcomes: new Map([[keyOf(STEADY, 'dead_lettered'), 1]]),
           },
         }),
       },
@@ -941,4 +998,8 @@ oracleProperty({
       },
     },
   ]),
+});
+
+it('comes to each premise of its laws', () => {
+  expect(PREMISES.neverMet()).toEqual([]);
 });

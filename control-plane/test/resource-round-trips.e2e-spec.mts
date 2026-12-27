@@ -718,28 +718,80 @@ type Checked = Readonly<Record<string, boolean>>;
 const allSo = (checked: Checked): boolean =>
   Object.values(checked).every((each) => each);
 
-const readBack = async (
-  resource: ResourceKind,
-  { first, second }: Written,
-): Promise<Checked> => {
-  const api = await opened(resource);
-  const created = await api.create(first.body);
+// What a law makes of the answers that came, and of the same answers with one of them wrong.
+interface Tried {
+  readonly answered: Checked;
+  readonly answeredWrongly: Checked;
+}
 
-  if (created.status !== 201) {
-    return { 'it is created': false };
-  }
+interface Trial {
+  readonly law: string;
+  readonly tried: (resource: ResourceKind, written: Written) => Promise<Tried>;
+}
 
-  const readAfterCreate = await api.read(created.body.id);
-  const partsBefore = await resource.parts(db, created.body.id);
-  const changed = await api.update(
-    created.body.id,
-    created.body.version,
-    second.body,
-  );
-  const readAfterChange = await api.read(created.body.id);
-  const partsAfter = await resource.parts(db, created.body.id);
+const trial = <Answers,>(each: {
+  readonly law: string;
+  readonly answers: (
+    resource: ResourceKind,
+    written: Written,
+  ) => Promise<Answers>;
+  readonly checked: (
+    resource: ResourceKind,
+    written: Written,
+    answers: Answers,
+  ) => Checked;
+  readonly wrong: (answers: Answers, written: Written) => Answers;
+}): Trial => ({
+  law: each.law,
+  tried: async (resource, written) => {
+    const answers = await each.answers(resource, written);
 
-  return {
+    return {
+      answered: each.checked(resource, written, answers),
+      answeredWrongly: each.checked(
+        resource,
+        written,
+        each.wrong(answers, written),
+      ),
+    };
+  },
+});
+
+const READ_BACK = trial({
+  law: 'it reads back each create and change as written, but for the normalisation the API documents',
+  answers: async (resource, { first, second }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+    const readAfterCreate = await api.read(created.body.id);
+    const partsBefore = await resource.parts(db, created.body.id);
+    const changed = await api.update(
+      created.body.id,
+      created.body.version,
+      second.body,
+    );
+
+    return {
+      created,
+      readAfterCreate,
+      partsBefore,
+      changed,
+      readAfterChange: await api.read(created.body.id),
+      partsAfter: await resource.parts(db, created.body.id),
+    };
+  },
+  checked: (
+    resource,
+    { first, second },
+    {
+      created,
+      readAfterCreate,
+      partsBefore,
+      changed,
+      readAfterChange,
+      partsAfter,
+    },
+  ) => ({
+    'it is created': created.status === 201,
     'it is created as written': same(
       resource.writable(created.body),
       first.expected,
@@ -753,117 +805,164 @@ const readBack = async (
     'it is read as changed': same(readAfterChange.body, changed.body),
     'its version rose': changed.body.version > created.body.version,
     'its parts keep their ids': keptAcross(partsBefore, partsAfter),
-  };
-};
+  }),
+  // The change was answered, but not stored.
+  wrong: (answers) => ({
+    ...answers,
+    readAfterChange: answers.readAfterCreate,
+  }),
+});
 
-const appliedAgain = async (
-  resource: ResourceKind,
-  { first, again }: Written,
-): Promise<Checked> => {
-  const api = await opened(resource);
-  const created = await api.create(first.body);
-  const partsBefore = await resource.parts(db, created.body.id);
-  const reapplied = await api.update(
-    created.body.id,
-    created.body.version,
-    again === 'the same body' ? first.body : resource.writable(created.body),
-  );
-  const read = await api.read(created.body.id);
-  const partsAfter = await resource.parts(db, created.body.id);
+const APPLIED_AGAIN = trial({
+  law: 'the same definition, or the one it read back, changes nothing but its version',
+  answers: async (resource, { first, again }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+    const partsBefore = await resource.parts(db, created.body.id);
+    const reapplied = await api.update(
+      created.body.id,
+      created.body.version,
+      again === 'the same body' ? first.body : resource.writable(created.body),
+    );
 
-  return {
+    return {
+      created,
+      partsBefore,
+      reapplied,
+      read: await api.read(created.body.id),
+      partsAfter: await resource.parts(db, created.body.id),
+    };
+  },
+  checked: (
+    _resource,
+    _written,
+    { created, partsBefore, reapplied, read, partsAfter },
+  ) => ({
     'it is created': created.status === 201,
     'it is applied again': reapplied.status === 200,
     'only its version differs': sameButVersion(reapplied.body, created.body),
     'it is read as applied': same(read.body, reapplied.body),
     'its version rose': reapplied.body.version > created.body.version,
     'its parts are the same': same(partsAfter, partsBefore),
-  };
-};
+  }),
+  // It was made anew instead of kept.
+  wrong: (answers) => {
+    const body = { ...answers.reapplied.body, id: randomUUID() };
 
-const refusedAtAVersion = async (
-  resource: ResourceKind,
-  { first, second, refused, stale }: Written,
-): Promise<Checked> => {
-  const api = await opened(resource);
-  const created = await api.create(first.body);
-  const changed = await api.update(
-    created.body.id,
-    created.body.version,
-    second.body,
-  );
-  const version =
-    stale === 'its first version'
-      ? created.body.version
-      : changed.body.version + stale;
-  const attempt =
-    refused === 'change'
-      ? await api.update(created.body.id, version, first.body)
-      : await api.remove(created.body.id, version);
-  const read = await api.read(created.body.id);
+    return {
+      ...answers,
+      reapplied: { ...answers.reapplied, body },
+      read: { ...answers.read, body },
+    };
+  },
+});
 
-  return {
+const REFUSED_AT_A_VERSION = trial({
+  law: 'a change or delete at a version that is not current is refused with the current one, and changes nothing',
+  answers: async (resource, { first, second, refused, stale }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+    const changed = await api.update(
+      created.body.id,
+      created.body.version,
+      second.body,
+    );
+    const version =
+      stale === 'its first version'
+        ? created.body.version
+        : changed.body.version + stale;
+
+    return {
+      created,
+      changed,
+      attempt:
+        refused === 'change'
+          ? await api.update(created.body.id, version, first.body)
+          : await api.remove(created.body.id, version),
+      read: await api.read(created.body.id),
+    };
+  },
+  checked: (_resource, _written, { changed, attempt, read }) => ({
     'it is changed': changed.status === 200,
     'the attempt is refused': refusedAs(attempt, 409, CONFLICT),
     'the refusal names the current version':
       attempt.body.currentVersion === changed.body.version,
     'it is kept': same(read.body, changed.body),
-  };
-};
+  }),
+  // The attempt was refused, but it went through.
+  wrong: (answers) => ({ ...answers, read: answers.created }),
+});
 
-const changedAtOnce = async (
-  resource: ResourceKind,
-  { first, racing }: Written,
-): Promise<Checked> => {
-  const api = await opened(resource);
-  const created = await api.create(first.body);
-  const answers = await Promise.all(
-    racing.map((each) =>
-      api.update(created.body.id, created.body.version, each.body),
-    ),
-  );
-  const won = answers.flatMap((answer, at) =>
-    answer.status === 200 ? [{ answer, draft: racing[at] }] : [],
-  );
-  const winner = firstOf(won);
-  const read = await api.read(created.body.id);
+const CHANGED_AT_ONCE = trial({
+  law: 'one of several changes at the same version goes through, and is kept',
+  answers: async (resource, { first, racing }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
 
-  return {
-    'one change went through': won.length === 1,
-    ...(winner && {
-      'it is stored as written': same(
-        resource.writable(winner.answer.body),
-        winner.draft.expected,
-      ),
-      'every other is refused, and names its version': answers
-        .filter((answer) => answer !== winner.answer)
-        .every(
-          (answer) =>
-            refusedAs(answer, 409, CONFLICT) &&
-            answer.body.currentVersion === winner.answer.body.version,
+    return {
+      answers: await Promise.all(
+        racing.map((each) =>
+          api.update(created.body.id, created.body.version, each.body),
         ),
-      'it is kept': same(read.body, winner.answer.body),
-    }),
-  };
-};
+      ),
+      read: await api.read(created.body.id),
+    };
+  },
+  checked: (resource, { racing }, { answers, read }) => {
+    const won = answers.flatMap((answer, at) =>
+      answer.status === 200 ? [{ answer, draft: racing[at] }] : [],
+    );
+    const winner = firstOf(won);
 
-const deletedAndCreated = async (
-  resource: ResourceKind,
-  { first, second, deletes }: Written,
-): Promise<Checked> => {
-  const api = await opened(resource);
-  const created = await api.create(first.body);
-  const removed = await Promise.all(
-    Array.from({ length: deletes }, () =>
-      api.remove(created.body.id, created.body.version),
-    ),
-  );
-  const read = await api.read(created.body.id);
-  const imported = await api.imported(created.body.address);
-  const again = await api.remove(created.body.id, created.body.version);
-  const recreated = await api.create(second.body);
+    return {
+      'one change went through': won.length === 1,
+      ...(winner && {
+        'it is stored as written': same(
+          resource.writable(winner.answer.body),
+          winner.draft.expected,
+        ),
+        'every other is refused, and names its version': answers
+          .filter((answer) => answer !== winner.answer)
+          .every(
+            (answer) =>
+              refusedAs(answer, 409, CONFLICT) &&
+              answer.body.currentVersion === winner.answer.body.version,
+          ),
+        'it is kept': same(read.body, winner.answer.body),
+      }),
+    };
+  },
+  // Every one of them went through, and the last one was kept.
+  wrong: ({ answers, read }) => ({
+    answers: answers.map(() => read),
+    read,
+  }),
+});
 
-  return {
+const DELETED_AND_CREATED = trial({
+  law: 'it is gone after a delete, and can be created again at its address',
+  answers: async (resource, { first, second, deletes }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+
+    return {
+      created,
+      removed: await Promise.all(
+        Array.from({ length: deletes }, () =>
+          api.remove(created.body.id, created.body.version),
+        ),
+      ),
+      read: await api.read(created.body.id),
+      imported: await api.imported(created.body.address),
+      again: await api.remove(created.body.id, created.body.version),
+      recreated: await api.create(second.body),
+    };
+  },
+  checked: (
+    resource,
+    { second },
+    { created, removed, read, imported, again, recreated },
+  ) => ({
     'one delete removed it':
       removed.filter((each) => each.status === 204).length === 1,
     'every other found nothing': removed
@@ -879,30 +978,20 @@ const deletedAndCreated = async (
       resource.writable(recreated.body),
       second.expected,
     ),
-  };
-};
+  }),
+  // The delete was answered, but it is still there.
+  wrong: (answers) => ({
+    ...answers,
+    read: { ...answers.created, status: 200 },
+  }),
+});
 
 const LAWS = [
-  {
-    law: 'it reads back each create and change as written, but for the normalisation the API documents',
-    checked: readBack,
-  },
-  {
-    law: 'the same definition, or the one it read back, changes nothing but its version',
-    checked: appliedAgain,
-  },
-  {
-    law: 'a change or delete at a version that is not current is refused with the current one, and changes nothing',
-    checked: refusedAtAVersion,
-  },
-  {
-    law: 'one of several changes at the same version goes through, and is kept',
-    checked: changedAtOnce,
-  },
-  {
-    law: 'it is gone after a delete, and can be created again at its address',
-    checked: deletedAndCreated,
-  },
+  READ_BACK,
+  APPLIED_AGAIN,
+  REFUSED_AT_A_VERSION,
+  CHANGED_AT_ONCE,
+  DELETED_AND_CREATED,
 ] as const;
 
 for (const resource of [LINES, PROFILES]) {
@@ -924,13 +1013,20 @@ for (const resource of [LINES, PROFILES]) {
     },
     timeout: TIMEOUT,
     // The laws are tried at the same time, each on a resource of its own.
-    ...judgedBy<Written, readonly Checked[]>(
+    ...judgedBy<Written, readonly Tried[]>(
       (written) =>
-        Promise.all(LAWS.map(({ checked }) => checked(resource, written))),
+        Promise.all(LAWS.map(({ tried }) => tried(resource, written))),
       LAWS.map(({ law }, at) => ({
         law,
-        holds: (outcome) => allSo(outcome[at] ?? { 'it was tried': false }),
-        broken: { shows: (outcome) => outcome.map(() => ({ broken: false })) },
+        holds: (outcome) =>
+          allSo(outcome[at]?.answered ?? { 'it was tried': false }),
+        broken: {
+          shows: (outcome) =>
+            outcome.map(({ answeredWrongly }) => ({
+              answered: answeredWrongly,
+              answeredWrongly,
+            })),
+        },
       })),
     ),
   });

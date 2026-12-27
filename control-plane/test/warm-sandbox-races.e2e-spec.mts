@@ -36,10 +36,10 @@ import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
-import { judgedBy } from './support/laws.mjs';
+import { judgedBy, racedPremises } from './support/laws.mjs';
 
 const NOW = new Date('2026-01-02T03:04:05.000Z');
 const AT = new Date(NOW.getTime() + 1_000);
@@ -348,6 +348,26 @@ const BOTH_TAKEN = {
   ],
 } as const;
 
+const PREMISES = racedPremises<WarmRace>({
+  'two runs want one sandbox': ({ all }) =>
+    all.some(
+      (each, at) =>
+        each.kind === 'adopt' &&
+        all
+          .slice(at + 1)
+          .some(
+            (other) =>
+              other.kind === 'adopt' &&
+              other.sandbox === each.sandbox &&
+              other.run !== each.run,
+          ),
+    ),
+  'a run holds the sandbox that it adopted': ({ adopted, all }) =>
+    adopted.some((each) => !letGo(all, each.run)),
+  'a sandbox is drained': ({ stored }) =>
+    stored.some((each) => each.current === 'draining'),
+});
+
 oracleProperty({
   id: 'warm-sandbox-races',
   law: {
@@ -370,7 +390,7 @@ oracleProperty({
     fixed: [BOTH_TAKEN],
   },
   timeout: 180_000,
-  ...judgedBy<readonly Action[], WarmRace>(warmRace, [
+  ...judgedBy<readonly Action[], WarmRace>(PREMISES.counted(warmRace), [
     {
       law: 'one run at most adopts each warm sandbox',
       holds: ({ adopted, stored }) =>
@@ -484,6 +504,10 @@ oracleProperty({
       },
     },
   ]),
+});
+
+it('comes to each premise of its laws', () => {
+  expect(PREMISES.neverMet()).toEqual([]);
 });
 
 interface Crowd {
