@@ -173,7 +173,11 @@ describe('agents with an app of their own in Slack (e2e)', () => {
       `workspaces/${team}/slack/connect`,
     ).expect(200);
     const { url } = bodyOf<{ readonly url: string }>(started);
-    const cookie = String(started.headers['set-cookie']).split(';')[0] ?? '';
+    const cookie =
+      ([] as string[])
+        .concat(started.headers['set-cookie'] ?? [])
+        .join(';')
+        .split(';')[0] ?? '';
     const state = new URL(url).searchParams.get('state') ?? '';
     const back = `integrations/oauth/callback/slack?code=c&state=${state}`;
 
