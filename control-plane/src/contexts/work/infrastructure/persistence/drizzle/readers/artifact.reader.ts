@@ -65,6 +65,7 @@ export class DrizzleArtifactReader implements ArtifactReaderPort {
       id: row.id,
       workspaceId: row.workspaceId,
       teamId: row.teamId,
+      chatId: row.chatId,
       agentId: row.agentId,
       title: row.title,
       readerId: row.readerId,

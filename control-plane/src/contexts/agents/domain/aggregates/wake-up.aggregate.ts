@@ -209,7 +209,7 @@ export class WakeUp extends EventRecorder {
     return cancelled;
   }
 
-  /** Its agent is gone, so nobody has to hear of it. */
+  /** Its agent is gone. Whoever waits for an open one hears of it when it is cancelled first. */
   delete(): WakeUp {
     const gone = new WakeUp(this.props, true);
 

@@ -60,7 +60,7 @@ const introducing = (
     chat.scope.isShared && agent.team.length > 0
       ? `The people on the team are ${agent.team.join(', ')}. Write @ before a name, as in @${agent.team[0]}, only when that person must answer or decide something before you can go on. It goes to their inbox. In any other sentence, also when you answer somebody, write the name without @.`
       : null,
-    // In a channel, a tag reaches the other agent.
+    // In a channel, a person’s tag reaches the other agent.
     chat.fromChannel ? null : colleaguesOf(agent),
     nonEmpty(agent.role) ? `What you do: ${agent.role}` : null,
     'When somebody asks you to make a small change yourself, make it here and open its pull request. Do not edit files before they ask.',

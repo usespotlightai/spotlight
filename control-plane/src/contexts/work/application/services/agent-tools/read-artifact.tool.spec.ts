@@ -29,6 +29,7 @@ const record = (
   id: title,
   workspaceId: 'ws_1',
   teamId: 'team_1',
+  chatId: 'chat_1',
   agentId: JUNO.value,
   title,
   readerId,
@@ -57,15 +58,16 @@ const reading = (scope = ChatScope.main(JUNO)) => {
           scope,
         }),
     },
+    { mainOf: async () => null },
     partial<ArtifactReaderPort>({
       ofAgent: async () => [
+        { ...record('Scripts'), id: 'elsewhere', chatId: 'chat_2' },
         record('Scripts'),
         record('Notes', ADA.value),
         record('Diary', BEA.value),
         record('Logo', null, 'logo.png', 'image/png'),
         record('Dump', null, 'dump.txt', 'text/plain', 600_000),
       ],
-      ofChat: async () => [record('For the customer')],
     }),
     { open },
   );
@@ -86,26 +88,31 @@ const titles = (listed: unknown) =>
   JSON.stringify(listed).match(/(?<="title":")[^"]+/g);
 
 describe('read-artifact', () => {
-  it('reads the newest version', async () => {
-    await expect(reading().call('Scripts')).resolves.toEqual({
+  it('reads the newest version, of the one published here first', async () => {
+    await expect(reading().call(' Scripts ')).resolves.toEqual({
       title: 'Scripts',
       version: 2,
       file: 'scripts.html',
+      publishedHere: true,
       text: 'text of Scripts_2',
     });
   });
 
   it.each([
-    ['the main chat', ChatScope.main(JUNO), ['Scripts', 'Logo', 'Dump']],
+    [
+      'the main chat',
+      ChatScope.main(JUNO),
+      ['Scripts', 'Logo', 'Dump', 'Scripts'],
+    ],
     [
       'the private chat of Ada',
       ChatScope.private(JUNO),
-      ['Scripts', 'Notes', 'Logo', 'Dump'],
+      ['Scripts', 'Notes', 'Logo', 'Dump', 'Scripts'],
     ],
     [
       'a thread of another service',
       ChatScope.thread(JUNO),
-      ['For the customer'],
+      ['Scripts', 'Notes', 'Diary', 'Logo', 'Dump'],
     ],
   ])('lists in %s what its readers can open', async (_in, scope, listed) => {
     expect(titles(await reading(scope).call())).toEqual(listed);

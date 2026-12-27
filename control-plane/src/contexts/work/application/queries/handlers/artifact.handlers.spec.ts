@@ -29,6 +29,7 @@ const record = (id: string, reader: UserId | null): ArtifactRecord => ({
   id,
   workspaceId: 'ws_1',
   teamId: 'team_1',
+  chatId: 'chat_1',
   agentId: 'agent_1',
   title: id,
   readerId: reader?.value ?? null,

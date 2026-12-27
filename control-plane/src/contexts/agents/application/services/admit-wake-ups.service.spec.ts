@@ -108,6 +108,29 @@ describe('AdmitWakeUps', () => {
     expect(wakeUps.state('wake_2')).toBe('admitted');
   });
 
+  it('looks again when a person asks elsewhere after it was judged', async () => {
+    const { wakeUps, next } = begun();
+    const { lockOf } = wakeUps.port;
+    let asked = false;
+
+    await wakeUps.waiting('wake_1');
+    wakeUps.port.lockOf = async (agentId) => {
+      if (!asked) {
+        asked = true;
+        await wakeUps.waiting(
+          'wake_2',
+          minutesAfter(1),
+          causeOf('tag', 'task-tagged'),
+        );
+      }
+      await lockOf(agentId);
+    };
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+    expect(wakeUps.state('wake_2')).toBe('admitted');
+  });
+
   it('looks again when a person joined after it was judged', async () => {
     const { wakeUps, next } = begun(juno({ paused: true }));
     const { lockOf } = wakeUps.port;

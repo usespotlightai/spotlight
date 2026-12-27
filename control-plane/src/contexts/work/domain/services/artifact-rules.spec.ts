@@ -4,6 +4,7 @@ import { ArtifactNotPublishableError } from '@work/domain/exceptions/artifact-no
 import { ArtifactAccess } from '@work/domain/services/artifact-access';
 import { ArtifactPublishing } from '@work/domain/services/artifact-publishing';
 import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
@@ -62,9 +63,23 @@ describe('ArtifactAccess of the agent', () => {
   ])('uses in %s what all its readers can open', (_in, scope, usable) => {
     expect(
       ALL.map((each) =>
-        ArtifactAccess.usableIn(each, { startedBy: ADA, scope }),
+        ArtifactAccess.usableIn(
+          { audience: each, chatId: ChatId.of('chat_main') },
+          { id: ChatId.of('chat_1'), startedBy: ADA, scope },
+        ),
       ),
     ).toEqual(usable);
+  });
+
+  it('uses in a thread of another service what it published there', () => {
+    const id = ChatId.of('chat_1');
+
+    expect(
+      ArtifactAccess.usableIn(
+        { audience: ArtifactAudience.team(), chatId: id },
+        { id, startedBy: null, scope: ChatScope.thread(AGENT) },
+      ),
+    ).toBe(true);
   });
 });
 

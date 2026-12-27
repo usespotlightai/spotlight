@@ -101,25 +101,24 @@ export class AdmitWakeUps {
     return room;
   }
 
-  // Judged: as it was when it was looked at. When a cause joined it since, it is looked at again.
+  // Judged: as it was when it was looked at. When that changed, or another one goes next, it looks again.
   private async turn(
     judged: WakeUp,
     turn: (waiting: WakeUp, at: Date) => WakeUp,
   ): Promise<void> {
     const agentId = judged.agent.id;
-    const joined = await this.transaction.inTransaction(async () => {
+    const changed = await this.transaction.inTransaction(async () => {
       await this.wakeUps.lockOf(agentId);
 
-      const waiting = await this.wakeUps.withId(judged.id);
+      const waiting = WakeUpAdmission.nextOf(
+        await this.wakeUps.waitingOf(agentId),
+      );
 
-      if (
-        waiting?.state !== 'waiting' ||
-        (await this.wakeUps.inFlightOf(agentId))
-      ) {
+      if (!waiting || (await this.wakeUps.inFlightOf(agentId))) {
         return false;
       }
 
-      if (waiting.version !== judged.version) {
+      if (!waiting.id.equals(judged.id) || waiting.version !== judged.version) {
         return true;
       }
 
@@ -128,7 +127,7 @@ export class AdmitWakeUps {
       return false;
     });
 
-    if (joined) {
+    if (changed) {
       await this.next(agentId);
     }
   }

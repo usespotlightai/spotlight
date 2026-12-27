@@ -2671,7 +2671,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(
         new SearchConversationTool(chats, chatReader, replies, people),
       );
-      extensions.register(new ReadArtifactTool(chats, artifacts, files));
+      extensions.register(
+        new ReadArtifactTool(chats, chatReader, artifacts, files),
+      );
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));

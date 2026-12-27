@@ -23,6 +23,7 @@ export interface ArtifactRecord {
   readonly id: string;
   readonly workspaceId: string;
   readonly teamId: string;
+  readonly chatId: string;
   readonly agentId: string | null;
   readonly title: string;
   // The one person who can open it. Null when its team can.
