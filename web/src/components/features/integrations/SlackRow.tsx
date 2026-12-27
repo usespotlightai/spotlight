@@ -34,9 +34,17 @@ type SlackRowProps = {
   teamId: string;
   slack: SlackConnectionResponseDto;
   admin: boolean;
+  // The team connected Slack with an app of its own, as the guide says.
+  ownApp: boolean;
 };
 
-export function SlackRow({ slug, teamId, slack, admin }: SlackRowProps) {
+export function SlackRow({
+  slug,
+  teamId,
+  slack,
+  admin,
+  ownApp,
+}: SlackRowProps) {
   const statuses = new Map(
     slack.agents.map((each) => [each.agentId, each.status]),
   );
@@ -45,6 +53,10 @@ export function SlackRow({ slug, teamId, slack, admin }: SlackRowProps) {
 
     return status ? [{ agent, status }] : [];
   });
+
+  if (ownApp && !slack.available && slack.status === 'not-connected') {
+    return null;
+  }
 
   return (
     <IntegrationRowFrame

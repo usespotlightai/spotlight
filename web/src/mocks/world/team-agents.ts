@@ -262,7 +262,7 @@ export const AGENT_PAGES: readonly AgentPageData[] = [
   PIP_PAGE,
 ];
 
-export const newAgentPage = (draft: AgentDraft): AgentPageData => ({
+const newAgentPage = (draft: AgentDraft): AgentPageData => ({
   agent: { ...draft, id: draft.name.toLowerCase(), mood: 'idle', doing: null },
   entries: [],
   artifacts: [],

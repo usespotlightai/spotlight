@@ -34,13 +34,3 @@ Do not turn a test off. Ask first when a fix changes how the product works.`,
   paused: false,
   fromTerraform: false,
 };
-
-export const NEW_AGENT_SETTINGS: AgentSettingsData = {
-  ...AGENT_SETTINGS,
-  prompt: '',
-  model: '',
-  effort: '',
-  tools: [],
-  lines: [],
-  spentThisMonth: 0,
-};

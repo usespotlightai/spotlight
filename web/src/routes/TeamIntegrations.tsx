@@ -2,7 +2,7 @@ import { useParams } from 'react-router';
 
 import { BuiltInIntegrationRows } from '@/components/features/integrations/BuiltInIntegrationRows';
 import { GitHubRow } from '@/components/features/integrations/GitHubRow';
-import { IntegrationRow } from '@/components/features/integrations/IntegrationRow';
+import { IntegrationRows } from '@/components/features/integrations/IntegrationRows';
 import { SlackRow } from '@/components/features/integrations/SlackRow';
 import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
@@ -13,13 +13,11 @@ import { useBuiltInIntegrations } from '@/hooks/api/useBuiltInIntegrations';
 import { useConfiguration } from '@/hooks/api/useConfiguration';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useIntegrationConnections } from '@/hooks/api/useIntegrationConnections';
-import { useMembers } from '@/hooks/api/useMembers';
 import { useSlackConnection } from '@/hooks/api/useSlackConnection';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useClearedParam } from '@/hooks/useClearedParam';
 import { useSlackReturn } from '@/hooks/useSlackReturn';
 import { t } from '@/lib/i18n';
-import { actsAsEachPerson, joinedOf } from '@/lib/integration';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
@@ -33,8 +31,6 @@ export function TeamIntegrations() {
   const connections = useIntegrationConnections(teamId);
   const slack = useSlackConnection(slug);
   const builtIn = useBuiltInIntegrations(teamId);
-  const people = connections.data?.people ?? null;
-  const members = useMembers(people ? teamId : undefined);
 
   useClearedParam('connected');
   useSlackReturn();
@@ -47,11 +43,6 @@ export function TeamIntegrations() {
   const reads = [github, configuration, connections, slack, builtIn];
   const unread = reads.filter((query) => failed(query));
   const integrations = configuration.data?.integrations ?? [];
-  // A team may have connected Slack with an app of its own, as the guide says.
-  const ownSlack = integrations.some((each) => each.integration === 'slack');
-  const mine = new Map(
-    (connections.data?.mine ?? []).map((each) => [each.integration, each]),
-  );
 
   return (
     <SettingsPage
@@ -90,32 +81,24 @@ export function TeamIntegrations() {
             />
           )}
 
-          {slack.data &&
-            (slack.data.available ||
-              slack.data.status !== 'not-connected' ||
-              !ownSlack) && (
-              <SlackRow
-                slug={slug}
-                teamId={teamId}
-                slack={slack.data}
-                admin={admin}
-              />
-            )}
+          {slack.data && (
+            <SlackRow
+              slug={slug}
+              teamId={teamId}
+              slack={slack.data}
+              admin={admin}
+              ownApp={integrations.some((each) => each.integration === 'slack')}
+            />
+          )}
 
-          {integrations.map((each) => (
-            <IntegrationRow
-              key={each.integration}
-              integration={each}
+          {connections.data && (
+            <IntegrationRows
+              integrations={integrations}
               teamId={teamId}
               admin={admin}
-              mine={mine.get(each.integration) ?? null}
-              joined={
-                people && members.data && actsAsEachPerson(each)
-                  ? joinedOf(each.integration, people, members.data)
-                  : null
-              }
+              connections={connections.data}
             />
-          ))}
+          )}
 
           {admin && (
             <BuiltInIntegrationRows

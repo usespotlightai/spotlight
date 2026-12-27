@@ -1,5 +1,10 @@
-import { useMutation, type UseMutationResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueryClient,
+  type UseMutationResult,
+} from '@tanstack/react-query';
 
+import { slackKeys } from '@/hooks/api/useSlackConnection';
 import { connectSlack } from '@/lib/api';
 import { leaveTo } from '@/lib/leave-to';
 import { leftForSlack } from '@/lib/slack-return';
@@ -9,6 +14,8 @@ export function useConnectSlack(
   slug: string,
   teamId: string,
 ): UseMutationResult<void, Error, void> {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: async () => {
       const { data } = await connectSlack({
@@ -19,5 +26,7 @@ export function useConnectSlack(
       leftForSlack({ slug, teamId });
       leaveTo(data.url);
     },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: slackKeys.connection(slug) }),
   });
 }

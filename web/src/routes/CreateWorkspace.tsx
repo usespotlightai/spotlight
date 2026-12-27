@@ -1,13 +1,8 @@
-import {
-  type ChangeEvent,
-  type SubmitEvent,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type SubmitEvent, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { NameAgentStep } from '@/components/features/onboarding/NameAgentStep';
+import { WorkspaceFields } from '@/components/features/onboarding/WorkspaceFields';
 import { FieldInput } from '@/components/shared/form/FieldInput';
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
 import { AuthTitle } from '@/components/shell/auth/AuthTitle';
@@ -24,7 +19,6 @@ import { inboxPath } from '@/lib/inbox';
 import { markCreatedHere } from '@/lib/setup-status';
 import type { JobFunction } from '@/lib/signup-survey';
 import { sanitizeSlug, slugify } from '@/lib/slug';
-import { WORKSPACE_URL_PREFIX } from '@/lib/workspace';
 
 type Step = 'workspace' | 'team' | 'agent' | 'about';
 
@@ -34,10 +28,25 @@ const PREVIOUS: Record<Exclude<Step, 'workspace'>, Step> = {
   about: 'agent',
 };
 
+const TITLES: Record<
+  Exclude<Step, 'agent'>,
+  { title: string; description: string }
+> = {
+  workspace: {
+    title: t('pages.createWorkspace.workspaceTitle'),
+    description: t('pages.createWorkspace.workspaceDescription'),
+  },
+  team: {
+    title: t('pages.createWorkspace.teamTitle'),
+    description: t('pages.createWorkspace.teamDescription'),
+  },
+  about: {
+    title: t('pages.createWorkspace.aboutTitle'),
+    description: t('pages.createWorkspace.aboutDescription'),
+  },
+};
+
 export function CreateWorkspace() {
-  const nameId = useId();
-  const slugId = useId();
-  const prefixId = useId();
   const teamId = useId();
   const { data: session } = useSession();
   const signOut = useSignOut();
@@ -60,16 +69,15 @@ export function CreateWorkspace() {
   const [referralSource, setReferralSource] = useState('');
   const slugTakenOver = useRef(false);
 
-  const onNameChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.value;
+  const onNameChange = (next: string) => {
     setName(next);
     if (!slugTakenOver.current) {
       setSlug(slugify(next));
     }
   };
 
-  const onSlugChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const next = sanitizeSlug(event.target.value);
+  const onSlugChange = (typed: string) => {
+    const next = sanitizeSlug(typed);
     setSlug(next);
     slugTakenOver.current = next !== '';
   };
@@ -171,61 +179,19 @@ export function CreateWorkspace() {
         />
       ) : (
         <AuthScreen logo={false} className="w-72">
-          {step === 'workspace' && (
-            <AuthTitle title={t('pages.createWorkspace.workspaceTitle')} large>
-              {t('pages.createWorkspace.workspaceDescription')}
-            </AuthTitle>
-          )}
-          {step === 'team' && (
-            <AuthTitle title={t('pages.createWorkspace.teamTitle')} large>
-              {t('pages.createWorkspace.teamDescription')}
-            </AuthTitle>
-          )}
-          {step === 'about' && (
-            <AuthTitle title={t('pages.createWorkspace.aboutTitle')} large>
-              {t('pages.createWorkspace.aboutDescription')}
-            </AuthTitle>
-          )}
+          <AuthTitle title={TITLES[step].title} large>
+            {TITLES[step].description}
+          </AuthTitle>
 
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               {step === 'workspace' && (
-                <>
-                  <label htmlFor={nameId} className="sr-only">
-                    {t('pages.createWorkspace.workspaceName')}
-                  </label>
-                  <FieldInput
-                    id={nameId}
-                    name="name"
-                    type="text"
-                    required
-                    autoComplete="off"
-                    placeholder={t('pages.createWorkspace.workspaceName')}
-                    value={name}
-                    onChange={onNameChange}
-                    className="h-9 bg-card"
-                  />
-
-                  <label htmlFor={slugId} className="sr-only">
-                    {t('pages.createWorkspace.workspaceUrl')}
-                  </label>
-                  <div className="flex h-9 items-center rounded-md border-[0.5px] border-border bg-card pl-2.5 text-sm focus-within:border-input">
-                    <span id={prefixId} className="text-muted-foreground">
-                      {WORKSPACE_URL_PREFIX}
-                    </span>
-                    <input
-                      id={slugId}
-                      name="slug"
-                      type="text"
-                      required
-                      autoComplete="off"
-                      aria-describedby={prefixId}
-                      value={slug}
-                      onChange={onSlugChange}
-                      className="h-full min-w-0 flex-1 bg-transparent pr-2.5 text-foreground outline-none"
-                    />
-                  </div>
-                </>
+                <WorkspaceFields
+                  name={name}
+                  slug={slug}
+                  onNameChange={onNameChange}
+                  onSlugChange={onSlugChange}
+                />
               )}
               {step === 'team' && (
                 <>
