@@ -191,6 +191,12 @@ export const CHECKOUT_FAILED = undrafted('stack_checkout_newer', {
   failure: 'The change is too large for one change stack.',
 });
 
+export const CHECKOUT_NOT_GENERATED = undrafted('stack_checkout_newer', {
+  state: 'failed',
+  failure: 'Spotlight couldn’t generate the change stack.',
+  canGenerateAgain: true,
+});
+
 export const CHECKOUT_REDRAFTING: ChangeStackResponseDto = {
   ...CHECKOUT,
   check: {

@@ -18,6 +18,7 @@
     "takesLonger": "This is taking longer than usual. Spotlight waits up to a day for the current session to finish without starting another one.",
     "errorTitle": "Couldn’t generate the change stack",
     "errorDescription": "Generation stopped early.",
+    "generateAgain": "Generate again",
     "emptyTitle": "No change stack yet",
     "generatingDescription": "Organizing {{hunks}} across {{files}} for review."
   },
