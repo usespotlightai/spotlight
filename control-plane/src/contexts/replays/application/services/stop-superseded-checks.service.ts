@@ -77,9 +77,7 @@ export class StopSupersededChecks {
       await this.sets.locked(check.setId);
 
       if (
-        push.isFollowedBy(
-          this.ofOtherChanges(check, await this.ofPullRequest(check, ref)),
-        )
+        push.isFollowedBy(await this.ofPullRequest(check, ref), check.change)
       ) {
         throw new ReplayCheckReplacedError(id.value);
       }
@@ -96,13 +94,6 @@ export class StopSupersededChecks {
       asking,
       standingOf(evaluated),
     );
-  }
-
-  private ofOtherChanges(
-    { change }: ReplayCheck,
-    checks: readonly ReplayCheck[],
-  ): readonly ReplayCheck[] {
-    return checks.filter((each) => !each.checks(change));
   }
 
   private async answered(id: ReplayCheckId): Promise<void> {

@@ -1,3 +1,4 @@
+import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 
@@ -16,15 +17,19 @@ interface KnownCheck {
   readonly version: number;
 }
 
+interface CheckOfPullRequest extends KnownCheck {
+  checks(change: CheckedChange): boolean;
+}
+
 const isNamed = (commit: string, by: string): boolean => commit.startsWith(by);
 
 /**
  * The push that a request asks for a check of. Only the newest push of a pull
- * request is checked anew once its own check was replaced. An older one starts no check. One whose place is
- * unknown does neither: it is answered or checked as if nobody had asked for
- * its place. The place was read after the checks it knows: a check that
- * started since, or that was saved since as it answered again, may be of a
- * later push.
+ * request is checked anew once its own check was replaced. An older one starts
+ * no check. One whose place is unknown is answered or checked as if nobody had
+ * asked for its place. The place was read after the checks it knows: a check
+ * of another change that started since, or that was saved since as it answered
+ * again, may be of a later push.
  */
 export class AskedPush {
   private constructor(
@@ -93,19 +98,29 @@ export class AskedPush {
   }
 
   // Whether a check of another change of its pull request started since, so it may be the newest push no more.
-  isFollowedBy(ofOtherChanges: readonly KnownCheck[]): boolean {
+  isFollowedBy(
+    ofPullRequest: readonly CheckOfPullRequest[],
+    change: CheckedChange,
+  ): boolean {
     return (
       this.isNewest &&
-      ofOtherChanges.some((each) => !this.known.has(each.id.value))
+      ofPullRequest.some(
+        (each) => !each.checks(change) && !this.known.has(each.id.value),
+      )
     );
   }
 
   // The same, or one of them was saved since.
-  isOutdatedBy(ofOtherChanges: readonly KnownCheck[]): boolean {
+  isOutdatedBy(
+    ofPullRequest: readonly CheckOfPullRequest[],
+    change: CheckedChange,
+  ): boolean {
     return (
       this.isNewest &&
-      ofOtherChanges.some(
-        (each) => this.known.get(each.id.value) !== each.version,
+      ofPullRequest.some(
+        (each) =>
+          !each.checks(change) &&
+          this.known.get(each.id.value) !== each.version,
       )
     );
   }

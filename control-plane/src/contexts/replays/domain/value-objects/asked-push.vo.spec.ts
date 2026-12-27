@@ -1,5 +1,6 @@
-import { aCheck } from '@replays/domain/replays.fake-spec';
+import { aCheck, LIVE_HASHES } from '@replays/domain/replays.fake-spec';
 import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
+import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -31,15 +32,23 @@ describe('AskedPush', () => {
     expect(AskedPush.besideBase(false)).toBe('older');
   });
 
-  it('may be the newest no more once a check started that it did not know', () => {
+  it('may be the newest no more once a check of another change started that it did not know', () => {
     const check = aCheck();
+    const other = CheckedChange.of(LIVE_HASHES, LIVE_HASHES);
+    const newest = AskedPush.of(REF, 'newest', []);
 
-    expect(AskedPush.of(REF, 'newest', [check]).isOutdatedBy([check])).toBe(
+    expect(newest.isFollowedBy([check], other)).toBe(true);
+    expect(newest.isOutdatedBy([check], other)).toBe(true);
+    expect(newest.isFollowedBy([check], check.change)).toBe(false);
+    expect(newest.isOutdatedBy([check], check.change)).toBe(false);
+    expect(
+      AskedPush.of(REF, 'newest', [check]).isOutdatedBy([check], other),
+    ).toBe(false);
+    expect(AskedPush.of(REF, 'older', []).isOutdatedBy([check], other)).toBe(
       false,
     );
-    expect(AskedPush.of(REF, 'newest', []).isFollowedBy([check])).toBe(true);
-    expect(AskedPush.of(REF, 'newest', []).isOutdatedBy([check])).toBe(true);
-    expect(AskedPush.of(REF, 'older', []).isOutdatedBy([check])).toBe(false);
-    expect(AskedPush.of(REF, 'unknown', []).isOutdatedBy([check])).toBe(false);
+    expect(AskedPush.of(REF, 'unknown', []).isOutdatedBy([check], other)).toBe(
+      false,
+    );
   });
 });

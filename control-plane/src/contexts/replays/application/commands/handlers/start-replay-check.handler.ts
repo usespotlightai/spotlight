@@ -895,10 +895,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     const change = CheckedChange.of(validated.hashes, validated.liveHashes);
 
     // A check of another change started or answered since it read which push is the newest: it looks again.
-    if (
-      push.isOutdatedBy(ofPullRequest.filter((each) => !each.checks(change)))
-    ) {
-      throw new ReplayCheckReplacedError(made.checkId.value);
+    if (push.isOutdatedBy(ofPullRequest, change)) {
+      throw new ReplayCheckReplacedError(null);
     }
 
     const reused = await this.toReuse.for({

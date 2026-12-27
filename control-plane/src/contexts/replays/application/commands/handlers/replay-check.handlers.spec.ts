@@ -2146,6 +2146,29 @@ describe('StopSupersededChecks', () => {
       expect(checks.stored.size).toBe(1);
     });
 
+    it('asks to try again once other pushes kept coming in between, and names no check, as it has none', async () => {
+      const { locked } = memory.setRepository;
+      let isBetween = false;
+      vi.spyOn(memory.setRepository, 'locked').mockImplementation(
+        async (id) => {
+          if (!isBetween) {
+            isBetween = true;
+            await push('B');
+            head = { commit: COMMITS.A, merged: null };
+            plannedAs(PLANNED_HASHES);
+            isBetween = false;
+          }
+
+          return locked(id);
+        },
+      );
+
+      await expect(push('A')).rejects.toThrow(
+        'Another push of the pull request asked for a replay check at the same time. Please try again.',
+      );
+      expect(checks.stored.size).toBe(1);
+    });
+
     it('answers with a check of another pull request that passes while the newest push waits to start its own, and stops no other', async () => {
       const elsewhere = idOf(await job('A', 'elsewhere', 7));
       await startingBaselines();
