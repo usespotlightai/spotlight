@@ -824,6 +824,7 @@ describe('Run', () => {
       );
 
       expect(screen.getByText('queue-stats --all')).toBeInTheDocument();
+      expect(screen.getByText('The agent is working…')).toBeInTheDocument();
     });
   });
 

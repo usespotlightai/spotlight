@@ -195,6 +195,16 @@ export const threadProgress = (
     ? latest.progress
     : (conversation?.progress ?? null);
 
+// The station as the page shows it. A run whose station was deleted has none left, so its agent stands in.
+export const shownStation = (
+  station: RunNotes['station'],
+): ConversationItem['station'] => ({
+  name: station?.name ?? t('runs.runNotes.unnamedStation'),
+  color: station?.color ?? UNCOLOURED,
+  position: station?.position ?? 0,
+  count: station?.count ?? 1,
+});
+
 export const conversationItemOf = (
   conversation: RunNotes,
   teamId: string,
@@ -204,12 +214,7 @@ export const conversationItemOf = (
   taskId: conversation.taskId,
   teamId,
   createdAt: conversation.createdAt,
-  station: {
-    name: conversation.station?.name ?? '',
-    color: conversation.station?.color ?? UNCOLOURED,
-    position: conversation.station?.position ?? 0,
-    count: conversation.station?.count ?? 1,
-  },
+  station: shownStation(conversation.station),
   progress,
   notes: conversation.notes,
   folded: conversation.folded,
