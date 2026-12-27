@@ -49,6 +49,7 @@ type What =
   | 'a run starts from the first'
   | 'Ada holds that run'
   | 'Bob holds that run'
+  | 'Ada holds another run instead'
   | 'Ada lets go';
 
 interface Event {
@@ -112,6 +113,16 @@ const USES: readonly (readonly Event[])[] = [
     { at: 4, what: 'Ada holds that run' },
     { at: 4, what: 'Bob holds that run' },
     { at: 800, what: 'Ada lets go' },
+  ],
+  [
+    BEGUN,
+    { at: 3, what: 'Ada holds another run instead' },
+    { at: 4, what: 'Ada holds that run' },
+  ],
+  [
+    BEGUN,
+    { at: 4, what: 'Ada holds that run' },
+    { at: 800, what: 'Ada holds another run instead' },
   ],
   // At the moment that it would have been removed: 30 days after the start, an hour after the second, and a week after the task was closed.
   [BEGUN, { at: 722.5, what: 'Ada holds that run', amid: 'the reading' }],
@@ -199,6 +210,7 @@ const after = (facts: Facts, { at, what }: Event): Facts => {
       return heldBy(facts, 'Ada');
     case 'Bob holds that run':
       return heldBy(facts, 'Bob');
+    case 'Ada holds another run instead':
     case 'Ada lets go':
       return {
         ...facts,
@@ -379,6 +391,7 @@ const aTask = ({ kept, fails }: History) => {
   const starts: { run: RunId; archive: string; at: Date }[] = [];
   let told: readonly SnapshotRemoval[] = [];
   let isTellingFailing = fails && kept !== 'in Spotlight';
+  let notFound: readonly string[] = [];
   let afterReading: (() => Promise<void>) | null = null;
   const holders = new ArchiveHolders();
 
@@ -460,9 +473,13 @@ const aTask = ({ kept, fails }: History) => {
   const removal = new RemoveReleasedArchives(
     {
       due: async (cutoffs) => {
-        const due = [...archives.stored.values()]
-          .filter((each) => mayGo(each, cutoffs))
-          .map(referenceOf);
+        const all = [...archives.stored.values()];
+
+        // The query may find more than what goes, but no less.
+        notFound = all
+          .filter((each) => !mayGo(each, cutoffs))
+          .map((each) => each.id.value);
+        const due = all.map(referenceOf);
         const meanwhile = afterReading;
 
         afterReading = null;
@@ -549,6 +566,8 @@ const aTask = ({ kept, fails }: History) => {
         return holding.hold('Ada', 'ws_1', ['run_2']);
       case 'Bob holds that run':
         return holding.hold('Bob', 'ws_1', ['run_1', 'run_2']);
+      case 'Ada holds another run instead':
+        return holding.hold('Ada', 'ws_1', ['run_1']);
       case 'Ada lets go':
         return holding.release('Ada');
     }
@@ -578,6 +597,10 @@ const aTask = ({ kept, fails }: History) => {
       archives.beforeSaving = removing;
       await removal.processDue();
       archives.beforeSaving = null;
+
+      if (notFound.some((each) => !archives.stored.has(each))) {
+        throw new Error('the query would not have found what was removed');
+      }
       await reading();
       await removing();
     },
