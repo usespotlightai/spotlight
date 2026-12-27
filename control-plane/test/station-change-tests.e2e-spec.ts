@@ -803,7 +803,14 @@ describe('the improve-station chat testing its change', () => {
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
-      expect(await patternRow()).toMatchObject({
+      // The end of the earlier search has the station asked again in the background, which lifts the reason for a moment.
+      expect(
+        await eventually(async () => {
+          const row = await patternRow();
+
+          return nonEmpty(row?.searchRefusalReason) ? row : null;
+        }, WITHIN),
+      ).toMatchObject({
         state: 'surfaced',
         searchRefusalReason: expect.stringContaining(inUse) as unknown,
       });
