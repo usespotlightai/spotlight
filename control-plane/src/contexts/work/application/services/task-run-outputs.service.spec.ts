@@ -149,13 +149,16 @@ describe('what the agent runs of a task left behind', () => {
     expect(asked).toEqual([['line_2']]);
   });
 
-  it('leaves a run of a living station with the line of that station', async () => {
-    const found = service([agentRun('run_build', 'build')], {
+  it('leaves a run of a living station with the line of that station, also beside one whose station is deleted', async () => {
+    const living = agentRun('run_build', 'build');
+    const found = service([{ ...living, lineId: null }, living], {
       orderedWith: LineId.of('line_2'),
     });
     const task = TaskId.of('task_1');
 
-    expect((await found.ofTask(task))[0].lineId?.value).toBe('line_1');
+    expect(
+      (await found.ofTask(task)).map((each) => each.lineId?.value),
+    ).toEqual(['line_2', 'line_1']);
     expect((await found.runBefore(task, AT))?.lineId?.value).toBe('line_1');
   });
 
