@@ -90,6 +90,9 @@ export class NamedAgents {
           role: agent.role,
           prompt: agent.prompt,
           team: await this.membersOf(chat),
+          colleagues: (await this.agents.ofTeam(agent.teamId))
+            .filter((each) => !each.id.equals(agent.id))
+            .map(({ name, role }) => ({ name, role })),
         }
       : null;
   }

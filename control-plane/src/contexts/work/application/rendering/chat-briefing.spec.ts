@@ -394,6 +394,10 @@ describe('ChatBriefing, for a named agent', () => {
     role: 'Keeps the main branch green.',
     prompt: 'Ask before you change a public API.',
     team: ['Ada Lovelace'],
+    colleagues: [
+      { name: 'Milo', role: 'Keeps documentation short' },
+      { name: 'Pip', role: null },
+    ],
   };
   const briefed = (chat: Chat, people = new Map<string, string>()) =>
     ChatBriefing.brief({
@@ -477,6 +481,13 @@ describe('ChatBriefing, for a named agent', () => {
         .slice(-1)
         .map((message) => ChatBriefing.said(message, chat, people).value),
     ).toEqual([told]);
+  });
+
+  it('knows the other agents of the team, which cannot hear the chat', () => {
+    const text = briefed(main());
+
+    expect(text).toContain('They can’t hear this chat');
+    expect(text).toContain('- Milo: Keeps documentation short\n- Pip');
   });
 
   it('leaves out what only the run of a task can do', () => {

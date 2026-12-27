@@ -6,6 +6,7 @@ import {
   type Type,
 } from '@nestjs/common';
 import { QueryHandler } from '@nestjs/cqrs';
+import { allInjected } from '@platform/cqrs/all-injected';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
 export function bindQueryHandler<TQuery extends object, TResult>(
@@ -13,6 +14,8 @@ export function bindQueryHandler<TQuery extends object, TResult>(
   handler: Type<QueryHandlerPort<TQuery, TResult>>,
   inject: InjectionToken[] = [],
 ): Provider[] {
+  allInjected(handler, inject);
+
   @QueryHandler(query)
   @Injectable()
   class BoundQueryHandler {

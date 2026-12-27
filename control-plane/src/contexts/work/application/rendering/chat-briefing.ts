@@ -24,6 +24,8 @@ export interface BriefedAgent {
   readonly prompt: string | null;
   // The people on its team, by name.
   readonly team: readonly string[];
+  // The other agents on its team. A tag of one of them reaches nobody in a chat.
+  readonly colleagues: readonly Pick<BriefedAgent, 'name' | 'role'>[];
 }
 
 // The message of the main conversation that a thread is about.
@@ -35,6 +37,19 @@ export interface ThreadStart {
 // The people in a shared chat, by id.
 export type ChatPeople = ReadonlyMap<string, string>;
 
+const colleaguesOf = ({ colleagues }: BriefedAgent): string | null =>
+  colleagues.length === 0
+    ? null
+    : [
+        'These are the other agents on your team. They can’t hear this chat, and a tag here doesn’t reach them.',
+        colleagues
+          .map(({ name, role }) =>
+            nonEmpty(role) ? `- ${name}: ${role}` : `- ${name}`,
+          )
+          .join('\n'),
+        'If a person tags or asks one of them here, do your own part, then tell the person in one short sentence to ask that agent in its own chat. Don’t answer for it, and don’t say you will pass it on.',
+      ].join('\n\n');
+
 const introducing = (
   agent: BriefedAgent,
   chat: Chat,
@@ -45,6 +60,7 @@ const introducing = (
     chat.scope.isShared && agent.team.length > 0
       ? `The people on the team are ${agent.team.join(', ')}. Write @ before a name, as in @${agent.team[0]}, only when that person must answer or decide something before you can go on. It goes to their inbox. In any other sentence, also when you answer somebody, write the name without @.`
       : null,
+    colleaguesOf(agent),
     nonEmpty(agent.role) ? `What you do: ${agent.role}` : null,
     'When somebody asks you to make a small change yourself, make it here and open its pull request. Do not edit files before they ask.',
     nonEmpty(agent.prompt) ? `## Your instructions\n\n${agent.prompt}` : null,

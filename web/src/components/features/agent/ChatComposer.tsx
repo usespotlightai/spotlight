@@ -8,7 +8,6 @@ import { useSendChatMessage } from '@/hooks/api/useSendChatMessage';
 import { useSession } from '@/hooks/api/useSession';
 import { useStopChat } from '@/hooks/api/useStopChat';
 import { useChatDraft } from '@/hooks/useChatDraft';
-import { useMentions } from '@/hooks/useMentions';
 import { CHAT_KEEPS_REPOSITORIES, type Chat } from '@/lib/chat';
 import { validSettings } from '@/lib/chat-draft';
 import { t } from '@/lib/i18n';
@@ -23,11 +22,6 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
   const send = useSendChatMessage();
   const { data: session } = useSession();
   const stop = useStopChat();
-  const mentions = useMentions({
-    slug,
-    teamId,
-    withPeople: chat.scope !== 'private',
-  });
   const { data: harnesses } = useHarnesses();
   const draft = useChatDraft(slug, `chat:${chat.id}`, '');
   const [chosen, setChosen] = useState({
@@ -50,7 +44,6 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
     <ChatInput
       slug={slug}
       draft={draft}
-      mentions={mentions}
       label={t('agent.chatComposer.label')}
       placeholder={t('agent.chatComposer.placeholder')}
       pending={send.isPending}

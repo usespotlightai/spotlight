@@ -3823,6 +3823,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     ID_GENERATOR,
     CLOCK,
     TRANSACTION,
+    PROCESSED_EVENTS,
   ]),
 
   ...bindCommandHandler(SendChatMessageCommand, SendChatMessageHandler, [

@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { useStopChat } from '@/hooks/api/useStopChat';
 import { useChatDraft } from '@/hooks/useChatDraft';
-import { useMentions } from '@/hooks/useMentions';
 import { useSendToChat } from '@/hooks/useSendToChat';
 import { answersSomeone, type Chat } from '@/lib/chat';
 
@@ -36,7 +35,6 @@ export function AgentComposer({
   const draft = useChatDraft(slug, draftKey, '');
   const { pending, send } = useSendToChat(teamId);
   const stop = useStopChat();
-  const mentions = useMentions({ slug, teamId, withPeople: true });
 
   return (
     <ChatInput
@@ -47,8 +45,6 @@ export function AgentComposer({
       running={chat?.progress === 'in-progress' && answersSomeone(chat)}
       onStop={chat ? () => stop.mutate({ teamId, chatId: chat.id }) : undefined}
       settings={null}
-      // Nobody else reads a private chat.
-      mentions={chat?.scope === 'private' ? undefined : mentions}
       draft={draft}
       onSend={(...sent) => {
         if (chat) {

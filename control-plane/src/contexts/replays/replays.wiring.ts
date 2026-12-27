@@ -1564,7 +1564,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
-    [ReplaysAccess, ReplayCalibrations, JUDGES],
+    [ReplaysAccess, ReplayCalibrations],
   ),
   ...bindCommandHandler(
     StopStationCalibrationCommand,
