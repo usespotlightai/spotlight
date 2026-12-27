@@ -1809,11 +1809,11 @@ describe('AdvanceSearches', () => {
   const cancelledRuns = () =>
     suppliers.dispatch.cancelled.map((each) => each.run);
 
-  it('leaves the runs of a replay that reached its ceiling to their end when its searches are turned off, as a search that goes on does', async () => {
+  it('leaves the runs of a replay that reached its ceiling to their end when the team changes its judge, as a search that goes on does', async () => {
     const over = await atItsCeiling();
 
     await advancing().processDue();
-    await turnedOff();
+    await memory.searchRepository.save(theSearch().judgeChanged(NOW));
     await delivered();
     await advancing().processDue();
 
@@ -1821,12 +1821,21 @@ describe('AdvanceSearches', () => {
     expect(cancelledRuns()).toEqual([]);
   });
 
-  it.each(['the news', 'the next look'])(
-    'cancels the runs of a replay that reached its ceiling once a person stops its search, by %s, and the replay keeps its end',
-    async (by) => {
+  it.each([
+    ['a person stops its search', 'the news'],
+    ['a person stops its search', 'the next look'],
+    ['its searches are turned off', 'the news'],
+    ['its searches are turned off', 'the next look'],
+  ])(
+    'cancels the runs of a replay that reached its ceiling once %s, by %s, and the replay keeps its end',
+    async (why, by) => {
       const over = await atItsCeiling();
 
-      await stopping(theSearch().id.value);
+      if (why === 'a person stops its search') {
+        await stopping(theSearch().id.value);
+      } else {
+        await turnedOff();
+      }
       if (by === 'the news') {
         await delivered();
       } else {

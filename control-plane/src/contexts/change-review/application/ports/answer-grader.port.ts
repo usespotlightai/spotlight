@@ -20,16 +20,21 @@ export interface GradingRequest {
   readonly cited: readonly CitedHunk[];
 }
 
+export interface FoundGrade {
+  readonly status: 'graded';
+  readonly grade: AnswerGrade;
+  readonly usage: ModelCall | null;
+}
+
 export type GradedAnswer =
-  | {
-      readonly status: 'graded';
-      readonly grade: AnswerGrade;
-      readonly usage: ModelCall | null;
-    }
+  | FoundGrade
   | { readonly status: 'failed'; readonly failure: SessionFailure }
   | SessionWaiting;
 
 export interface AnswerGraderPort {
   /** Grades the answer in an assist session; answers waiting while the session runs. */
   grade(request: GradingRequest): Promise<GradedAnswer>;
+
+  /** The grade that the session of this round gave, or null when it gave none so far. It never orders a session. */
+  gradeOf(workspaceId: string, round: GradingRound): Promise<FoundGrade | null>;
 }

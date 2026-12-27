@@ -45,6 +45,28 @@ describe('DraftingJob', () => {
     ).toEqual(NOON);
   });
 
+  it('tells since when it asks for its session, unless a server was lost before it said so', () => {
+    expect(DraftingJob.fresh().askedAt).toBeNull();
+    expect(asking.askedAt).toEqual(NOON);
+    expect(waiting.lease(later(WAIT_MS)).askedAt).toEqual(NOON);
+    expect(asking.lease(LOST).askedAt).toBeNull();
+    expect(waiting.scheduleRetry(LOST).askedAt).toBeNull();
+    expect(waiting.scheduleRetry(NOON).lease(LOST).askedAt).toEqual(LOST);
+  });
+
+  it('gives its try back when it steps back, and nothing of its day', () => {
+    const second = asking.scheduleRetry(NOON).lease(LOST);
+    const back = second.stepBack(LOST);
+
+    expect([asking.unasked, second.unasked]).toEqual([true, true]);
+    expect([waiting.unasked, back.unasked]).toEqual([false, false]);
+    expect(back.session).toBeNull();
+    expect(back.job.attempts).toBe(1);
+    expect(back.job.waitingSince).toBeNull();
+    expect(back.job.isDue(later(JOB_LEASE_MS + WAIT_MS - 1))).toBe(false);
+    expect(back.lease(later(JOB_LEASE_MS + WAIT_MS)).round).toBe(2);
+  });
+
   it('takes over while the day to wait is not over', () => {
     const lost = waiting.lease(later(WAIT_MS));
 

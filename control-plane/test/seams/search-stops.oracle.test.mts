@@ -112,6 +112,8 @@ interface Going {
   readonly replaying: 'seed' | 'candidate' | 'gate' | null;
   // That replay reached its ceiling with its runs going: the search heard of it, or not yet.
   readonly atCeiling?: 'heard' | 'unheard';
+  // Nobody asked for it, so it gives way to the search of a pattern.
+  readonly scheduled?: true;
 }
 
 const calibrating = (): Search => patternSearch(PATTERN, null, 2, true);
@@ -128,11 +130,14 @@ const askNamed = (name: string, from: number): SearchAsk =>
     from,
   });
 
-// A search that a pattern asked for, and that others may still join.
-const joinable = (): Search =>
+const sampled = (
+  trigger: 'request' | 'schedule',
+  asks: readonly SearchAsk[],
+  calibrates = false,
+): Search =>
   Search.start({
     id: SEARCH_ID,
-    calibrates: false,
+    calibrates,
     set: SET.snapshot,
     agent: AGENT,
     budget: aBudget({ iterations: 3, ceiling: 1_000 }),
@@ -146,12 +151,30 @@ const joinable = (): Search =>
       excluding: [],
     }),
     seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
-    trigger: 'request',
+    trigger,
     requests: [],
-    asks: [askNamed('pattern', 1)],
+    asks,
     at: NOW,
     by: BY,
   });
+
+// A search that a pattern asked for, and that others may still join.
+const joinable = (): Search => sampled('request', [askNamed('pattern', 1)]);
+
+// A search nobody asked for, which gives the station to a pattern's search.
+const scheduled = (calibrates: boolean): Search =>
+  sampled('schedule', [], calibrates);
+
+const seedAtCeiling = (search: Search): Search =>
+  ended(search, SEED, 'ceiling-reached', agentRuns());
+
+const candidateAtCeiling = (search: Search): Search =>
+  ended(
+    proposed(ended(search, SEED, 'finished', agentRuns()), AGENT_RUN, 'fix'),
+    replayNamed('fix'),
+    'ceiling-reached',
+    agentRuns(),
+  );
 
 const GOING: Readonly<Record<string, Going>> = {
   'its seed is replayed': {
@@ -175,27 +198,40 @@ const GOING: Readonly<Record<string, Going>> = {
     replaying: 'candidate',
   },
   'its agent works and its seed is at its ceiling': {
-    search: () => ended(joinable(), SEED, 'ceiling-reached', agentRuns()),
+    search: () => seedAtCeiling(joinable()),
     agent: true,
     replaying: 'seed',
     atCeiling: 'heard',
   },
   'its agent works and the replay of a candidate is at its ceiling': {
-    search: () =>
-      ended(
-        proposed(
-          ended(joinable(), SEED, 'finished', agentRuns()),
-          AGENT_RUN,
-          'fix',
-        ),
-        replayNamed('fix'),
-        'ceiling-reached',
-        agentRuns(),
-      ),
+    search: () => candidateAtCeiling(joinable()),
     agent: true,
     replaying: 'candidate',
     atCeiling: 'heard',
   },
+  'nobody asked for it, its agent works and its seed is at its ceiling': {
+    search: () => seedAtCeiling(scheduled(false)),
+    agent: true,
+    replaying: 'seed',
+    atCeiling: 'heard',
+    scheduled: true,
+  },
+  'nobody asked for it, its agent works and its seed measured the station up to its ceiling':
+    {
+      search: () => seedAtCeiling(scheduled(true)),
+      agent: true,
+      replaying: 'seed',
+      atCeiling: 'heard',
+      scheduled: true,
+    },
+  'nobody asked for it, its seed measured the station, and the replay of a candidate is at its ceiling':
+    {
+      search: () => candidateAtCeiling(scheduled(true)),
+      agent: true,
+      replaying: 'candidate',
+      atCeiling: 'heard',
+      scheduled: true,
+    },
   'its seed measures the station and is at its ceiling, unheard': {
     search: calibrating,
     agent: false,
@@ -241,6 +277,8 @@ const WITHDRAWN = 'no pattern waits for it any more';
 
 const JOINED = 'its pattern waits no more, but another just started to';
 
+const REPLACED = 'the search of a pattern takes its place';
+
 const ENDS: Readonly<Record<string, (search: Search, at: Date) => Search>> = {
   'a person stops it': (search, at) => search.stop(at, BY),
   'its searches are turned off': (search, at) => search.turnOff(at),
@@ -249,6 +287,8 @@ const ENDS: Readonly<Record<string, (search: Search, at: Date) => Search>> = {
     search
       .ask(askNamed('other', search.askIteration))
       .withdrawn(['pattern'], at, BY),
+  [REPLACED]: (search, at) => search.supersededByPattern(at),
+  'its station leaves the line': (search, at) => search.stationLeft(at),
   'its seed shows too little of the pattern': (search) => read(search, 1, 6),
   'its seed measures nothing of the pattern': (search) => read(search, 0, 0),
 };
@@ -289,15 +329,31 @@ interface After {
 }
 
 // Wanted no more: only then do the runs of a replay at its ceiling stop too.
-const WANTED_NO_MORE = ['a person stops it', WITHDRAWN];
+const WANTED_NO_MORE = [
+  'a person stops it',
+  'its searches are turned off',
+  WITHDRAWN,
+  REPLACED,
+];
 
 const keepsItsSeed = ({ going, end }: History): boolean =>
   going.startsWith('its seed') &&
   going.includes('measures the station') &&
   READ_OFF_THE_SEED.includes(end);
 
-const endsOf = ({ agent, replaying, atCeiling }: Going): readonly string[] =>
+const endsOf = ({
+  agent,
+  replaying,
+  atCeiling,
+  scheduled: unasked,
+}: Going): readonly string[] =>
   Object.keys(ENDS).filter((end) => {
+    if (end === REPLACED) {
+      return unasked;
+    }
+    if (unasked && (end === WITHDRAWN || end === JOINED)) {
+      return false;
+    }
     if (READ_OFF_THE_SEED.includes(end)) {
       return !agent && replaying !== 'gate';
     }
@@ -510,9 +566,9 @@ oracleProperty({
   id: 'search-stops',
   law: {
     statement:
-      'After a search ended, no run of it goes on after the next look at it, whether the news of its end is heard before, meanwhile, later or never: a queued run of its agent or of its replays is cancelled, and one that a runner has is asked to stop. Each is cancelled once, also when two servers look while the news is heard. A run that ended already, or was asked to stop already, stays as it was, and one that was not queued yet never is. A replay that reached its ceiling lets its runs finish, and only when its search was stopped by a person or withdrawn, as no pattern waits for it any more, are they stopped the same way; that holds for the reopened gate of a finished search too. A search that another pattern just started to wait for goes on with all its runs. A seed that still measures the station runs on, all its runs as they were. When an error comes between, the news that comes again stops what is left. With one bound: a search that ended a day ago, with no replay left to end, is not looked at for its agent or for runs at a ceiling, and then only the news stops them.',
+      'After a search ended, no run of it goes on after the next look at it, whether the news of its end is heard before, meanwhile, later or never: a queued run of its agent or of its replays is cancelled, and one that a runner has is asked to stop. Each is cancelled once, also when two servers look while the news is heard. A run that ended already, or was asked to stop already, stays as it was, and one that was not queued yet never is. A replay that reached its ceiling lets its runs finish, and only when nobody wants its search any more are they stopped the same way: a person stopped it, no pattern waits for it, its searches were turned off, or the search of a pattern took its place; that holds for the reopened gate of a finished search too. The runs of a seed that measured the station are stopped too, as no judge reads a run that ends after the ceiling. A search that another pattern just started to wait for goes on with all its runs. A seed that still measures the station runs on, all its runs as they were. When an error comes between, the news that comes again stops what is left. With one bound: a search that ended a day ago, with no replay left to end, is not looked at for its agent or for runs at a ceiling, and then only the news stops them.',
     authority:
-      "cancel-search.service.ts, at stop: 'The news of the stop cancels its runs too, but may wait behind much other news.' search.aggregate.ts, at runToCancel: 'The agent run that the end of the search left going.' At wantedNoMore: 'A person stopped it, or Spotlight withdrew it as no pattern waits for it any more: both are kept as requested.' At keepsReplay: 'A calibrating seed its pattern’s reading cut short runs on as the station’s calibration.' search-reconciliation.ts, at AGENT_LEFT_MS: 'A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.'",
+      "cancel-search.service.ts, at stop: 'The news of the stop cancels its runs too, but may wait behind much other news.' search.aggregate.ts, at runToCancel: 'The agent run that the end of the search left going.' search-stop-reason.ts, at WANTED_NO_MORE: 'Nobody waits for its result any more: a person stopped it, or Spotlight withdrew it as no pattern waits for it (both are kept as requested), its searches were turned off, or the search of a pattern took its place.' At keepsReplay: 'A calibrating seed its pattern’s reading cut short runs on as the station’s calibration.' search-reconciliation.ts, at AGENT_LEFT_MS: 'A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.'",
     limits:
       'One agent run and two runs of one replay. That the query of the database finds these searches is in replay-searches.e2e-spec.ts, and two paths at once on the database in replay-search-stalls.e2e-spec.ts. An error in the middle of a cancellation is tried with one server that looks soon. At a ceiling the agent of the search is one that a runner has. That a run cancelled there still costs what it spent is in search-flow.spec.ts.',
   },

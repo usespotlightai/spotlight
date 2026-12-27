@@ -87,10 +87,10 @@ describe('WakeUnneededJudgings', () => {
   );
 
   it('loads no replays of a search that ended another way', async () => {
-    const turnedOff = aSearch().turnOff(NOW);
-    const { wake, dueAt, loaded } = await waking(turnedOff);
+    const judgedAnew = aSearch().judgeChanged(NOW);
+    const { wake, dueAt, loaded } = await waking(judgedAnew);
 
-    await wake.ofSearch(turnedOff.id);
+    await wake.ofSearch(judgedAnew.id);
 
     expect(loaded()).toBe(0);
     expect(await dueAt()).toEqual([LOOKED_AT, LOOKED_AT]);
