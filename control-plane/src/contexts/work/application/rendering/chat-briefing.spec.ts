@@ -393,6 +393,7 @@ describe('ChatBriefing, for a named agent', () => {
     name: 'Juno',
     role: 'Keeps the main branch green.',
     prompt: 'Ask before you change a public API.',
+    team: ['Ada Lovelace'],
   };
   const briefed = (chat: Chat, people = new Map<string, string>()) =>
     ChatBriefing.brief({

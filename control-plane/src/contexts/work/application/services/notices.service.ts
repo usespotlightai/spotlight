@@ -2,6 +2,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   NoticeContent,
@@ -29,6 +30,8 @@ const FORMS: Readonly<Record<NoticeFormName, NoticeForm>> = {
   ended: 'ended',
   advice: 'advice',
   pattern: 'pattern',
+  asked: 'asked',
+  'name-agent': 'name-agent',
 };
 
 export class Notices implements NoticesPort {
@@ -54,6 +57,7 @@ export class Notices implements NoticesPort {
 
   resolve(input: {
     teamId: TeamId;
+    addressee?: UserId | null;
     form: NoticeFormName;
     subject: string;
     endedAt: Date | null;
@@ -118,6 +122,7 @@ export class Notices implements NoticesPort {
     workspaceId: WorkspaceId | null,
     teamId: TeamId | null,
     input: {
+      readonly addressee?: UserId | null;
       readonly form: NoticeFormName;
       readonly subject: string;
       readonly endedAt: Date | null;
@@ -127,7 +132,7 @@ export class Notices implements NoticesPort {
       const notice = await this.notices.about({
         workspaceId,
         teamId,
-        addressee: null,
+        addressee: input.addressee ?? null,
         form: FORMS[input.form],
         subject: NoticeSubject.of(input.subject),
       });

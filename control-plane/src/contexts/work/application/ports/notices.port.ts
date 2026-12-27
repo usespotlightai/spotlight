@@ -4,7 +4,13 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const NOTICES = Symbol('NOTICES');
 
-const NOTICE_FORMS = ['ended', 'advice', 'pattern'] as const;
+const NOTICE_FORMS = [
+  'ended',
+  'advice',
+  'pattern',
+  'asked',
+  'name-agent',
+] as const;
 
 export type NoticeFormName = (typeof NOTICE_FORMS)[number];
 
@@ -43,6 +49,8 @@ export interface NoticesPort {
   // EndedAt: when the cause of the notice ended, so that an end from before its cause came back leaves it open. Null when not known.
   resolve(notice: {
     readonly teamId: TeamId;
+    // Whom it was for. Left out for one to the whole team.
+    readonly addressee?: UserId | null;
     readonly form: NoticeFormName;
     readonly subject: string;
     readonly endedAt: Date | null;

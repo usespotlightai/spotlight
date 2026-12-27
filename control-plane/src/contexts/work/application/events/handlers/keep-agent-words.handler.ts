@@ -2,6 +2,7 @@ import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type { AgentInbox } from '@work/application/services/agent-inbox.service';
 import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 
@@ -12,6 +13,7 @@ export class KeepAgentWords {
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
     private readonly replies: ChatRepliesPort,
+    private readonly inbox: Pick<AgentInbox, 'said'>,
   ) {}
 
   async on(event: ChatRunEnded): Promise<void> {
@@ -38,6 +40,7 @@ export class KeepAgentWords {
         body,
         at,
       });
+      await this.inbox.said(chat, body, at);
     }
   }
 }

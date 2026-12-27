@@ -716,6 +716,7 @@ import {
   ReadTaskDraftQuery,
 } from '@work/application/queries/task-draft.queries';
 import { AgentChats } from '@work/application/services/agent-chats.service';
+import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
@@ -2071,12 +2072,33 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: NamedAgents,
-    inject: [AGENTS, LINE_MAPS, PERSON_READER],
+    inject: [AGENTS, LINE_MAPS, PERSON_READER, TEAM_DIRECTORY],
     useFactory: (
       agents: AgentsPort,
       lines: LineMapsPort,
       people: PersonReaderPort,
-    ) => new NamedAgents(agents, lines, people),
+      teams: TeamDirectoryPort,
+    ) => new NamedAgents(agents, lines, people, teams),
+  },
+
+  {
+    provide: AgentInbox,
+    inject: [
+      CHAT_REPOSITORY,
+      AGENTS,
+      Notices,
+      TEAM_DIRECTORY,
+      PERSON_READER,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      agents: AgentsPort,
+      notices: Notices,
+      teams: TeamDirectoryPort,
+      people: PersonReaderPort,
+      clock: ClockPort,
+    ) => new AgentInbox(chats, agents, notices, teams, people, clock),
   },
 
   {
@@ -2664,6 +2686,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       SessionRenewals,
       AgentWakeUps,
       CHAT_REPLIES,
+      AgentInbox,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2712,6 +2735,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       renewals: SessionRenewals,
       agentWakeUps: AgentWakeUps,
       replies: ChatRepliesPort,
+      agentInbox: AgentInbox,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2799,7 +2823,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           agentChats,
           renewals,
           agentWakeUps,
-          agentWords: new KeepAgentWords(chats, journals, readings, replies),
+          agentInbox,
+          agentWords: new KeepAgentWords(
+            chats,
+            journals,
+            readings,
+            replies,
+            agentInbox,
+          ),
           deletingChats: new DeleteTeamChats(chats),
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
           taskProposals: new TaskProposalInbox(

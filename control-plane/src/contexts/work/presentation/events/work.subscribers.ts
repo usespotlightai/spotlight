@@ -15,6 +15,10 @@ import {
   type AgentDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
 import {
+  CEILING_REACHED,
+  type CeilingReachedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
+import {
   CONFIGURATION_CHANGED_AS_CODE,
   type ConfigurationChangedAsCodeIntegrationEvent,
 } from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
@@ -129,6 +133,7 @@ import {
 } from '@work/application/events/handlers/welcome-team.handler';
 import { NOTICED_TASK_EVENT_KINDS } from '@work/application/mappers/bindable-task-event.mapper';
 import type { AgentChats } from '@work/application/services/agent-chats.service';
+import type { AgentInbox } from '@work/application/services/agent-inbox.service';
 import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
@@ -149,8 +154,11 @@ import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event
 import type { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import type { NoticeRaised } from '@work/domain/events/notice-raised.event';
+import type { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
 import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
+import type { ProposalRestored } from '@work/domain/events/proposal-restored.event';
+import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
@@ -159,6 +167,7 @@ import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
+import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -215,6 +224,7 @@ export const workSubscribers = (reactions: {
   agentChats: AgentChats;
   renewals: SessionRenewals;
   agentWakeUps: AgentWakeUps;
+  agentInbox: AgentInbox;
   agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
   taskInboxRequests: DeleteTaskInboxRequests;
@@ -308,6 +318,62 @@ export const workSubscribers = (reactions: {
         event.kind === 'chat.run-ended' && event.keptSession,
       ),
     { callsOut: true },
+  ),
+  subscribing<ChatMessageSent>(
+    'work.answer-agent-in-inbox',
+    ['chat.message-sent'],
+    (event) => reactions.agentInbox.answered(event),
+  ),
+  subscribing<TaskProposed | ProposalAcceptanceFailed | ProposalRestored>(
+    'work.show-agent-proposal-in-inbox',
+    [
+      'chat.task-proposed',
+      'chat.proposal-acceptance-failed',
+      'chat.proposal-restored',
+    ],
+    (event) => reactions.agentInbox.proposed(event.chatId, event.position),
+  ),
+  subscribing<ProposalAccepted>(
+    'work.settle-accepted-agent-proposal',
+    ['proposal.accepted'],
+    ({ origin }) =>
+      origin.kind === 'chat'
+        ? reactions.agentInbox.decided(origin.chatId, [origin.position])
+        : Promise.resolve(),
+  ),
+  subscribing<ProposalDismissed>(
+    'work.settle-dismissed-agent-proposal',
+    ['chat.proposal-dismissed'],
+    (event) => reactions.agentInbox.decided(event.chatId, [event.position]),
+  ),
+  subscribing<ProposalsReplaced>(
+    'work.settle-replaced-agent-proposals',
+    ['chat.proposals-replaced'],
+    (event) => reactions.agentInbox.decided(event.chatId, event.positions),
+  ),
+  subscribing<CeilingReachedIntegrationEvent>(
+    'work.tell-team-of-ceiling',
+    [CEILING_REACHED],
+    (event) => reactions.agentInbox.reachedCeiling(event),
+  ),
+  subscribing<AgentActiveAgainIntegrationEvent>(
+    'work.settle-ceiling-notice',
+    [AGENT_ACTIVE_AGAIN],
+    (event) => reactions.agentInbox.belowCeiling(event),
+  ),
+  subscribing<TeamCreatedIntegrationEvent>(
+    'work.offer-naming-agent',
+    [TEAM_CREATED],
+    (event) =>
+      reactions.agentInbox.offerNaming(
+        WorkspaceId.of(event.workspaceId),
+        TeamId.of(event.teamId),
+      ),
+  ),
+  subscribing<AgentCreatedIntegrationEvent>(
+    'work.settle-naming-agent',
+    [AGENT_CREATED],
+    (event) => reactions.agentInbox.named(TeamId.of(event.teamId)),
   ),
   subscribing<ChatMessageSent>(
     'work.let-person-go-first',
