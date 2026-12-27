@@ -52,6 +52,7 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -99,6 +100,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -1779,7 +1781,8 @@ describe('AdvanceSearches', () => {
     }
   });
 
-  it('leaves the runs of a replay that reached its ceiling to their end, as a search that goes on does', async () => {
+  // A candidate's replay that reached its ceiling with two runs going.
+  const atItsCeiling = async (): Promise<Replay> => {
     await seeded();
     const proposed = await propose(activeRun(), 'firmer');
 
@@ -1787,19 +1790,116 @@ describe('AdvanceSearches', () => {
       throw new Error('the proposal was rejected');
     }
 
-    const over = present(memory.replays.get(proposed.replayId))
-      .reserving(slots(2), runIds(), NOW)
-      .spentSoFarAt(Money.of(100, 'USD'), Money.of(1, 'USD'), NOW);
+    await memory.replayRepository.save(
+      present(memory.replays.get(proposed.replayId))
+        .reserving(slots(2), runIds(), NOW)
+        .spentSoFarAt(Money.of(100, 'USD'), Money.of(1, 'USD'), NOW),
+    );
+    await delivered();
 
-    memory.replays.set(proposed.replayId, over);
+    const over = present(memory.replays.get(proposed.replayId));
+
+    expect(over.current).toBe('ceiling-reached');
+    expect(over.runsInFlight).toHaveLength(2);
+    expect(theSearch().unendedReplays).toEqual([]);
+
+    return over;
+  };
+
+  const cancelledRuns = () =>
+    suppliers.dispatch.cancelled.map((each) => each.run);
+
+  it('leaves the runs of a replay that reached its ceiling to their end when its searches are turned off, as a search that goes on does', async () => {
+    const over = await atItsCeiling();
+
+    await advancing().processDue();
     await turnedOff();
     await delivered();
     await advancing().processDue();
 
-    expect(over.current).toBe('ceiling-reached');
-    expect(over.runsInFlight).toHaveLength(2);
-    expect(memory.replays.get(proposed.replayId)).toBe(over);
-    expect(suppliers.dispatch.cancelled).toEqual([]);
+    expect(memory.replays.get(over.id.value)).toBe(over);
+    expect(cancelledRuns()).toEqual([]);
+  });
+
+  it.each(['the news', 'the next look'])(
+    'cancels the runs of a replay that reached its ceiling once a person stops its search, by %s, and the replay keeps its end',
+    async (by) => {
+      const over = await atItsCeiling();
+
+      await stopping(theSearch().id.value);
+      if (by === 'the news') {
+        await delivered();
+      } else {
+        memory.events.splice(0);
+        await advancing().processDue();
+      }
+
+      expect(cancelledRuns()).toEqual(
+        over.runsInFlight.map((each) => each.value),
+      );
+      expect(memory.replays.get(over.id.value)).toBe(over);
+      expect(over.wasStopped).toBe(false);
+    },
+  );
+
+  it('cancels the runs of a replay at its ceiling at a later look when the first cancellation failed, and looks for them no more after a day', async () => {
+    const over = await atItsCeiling();
+    const cancel = suppliers.dispatch.cancel;
+
+    await stopping(theSearch().id.value);
+    memory.events.splice(0);
+    suppliers.dispatch.cancel = async () => {
+      throw new Error('The database is busy');
+    };
+    await advancing().processDue();
+    suppliers.dispatch.cancel = cancel;
+
+    expect(cancelledRuns()).toEqual([]);
+
+    await advancing().processDue();
+
+    expect(cancelledRuns()).toEqual(
+      over.runsInFlight.map((each) => each.value),
+    );
+    expect(
+      await memory.searchRepository.advancing(
+        new Date(present(theSearch().endedAt).getTime()),
+      ),
+    ).toEqual([]);
+  });
+
+  it('still books what a run cancelled at the ceiling cost', async () => {
+    const over = await atItsCeiling();
+    const [run] = over.runsInFlight;
+
+    await stopping(theSearch().id.value);
+    await delivered();
+
+    const before = theSearch().spent;
+
+    memory.replays.set(
+      over.id.value,
+      over
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(
+          run,
+          RunEnd.of({
+            result: 'failed',
+            failure: null,
+            stopped: true,
+            asked: false,
+            next: null,
+            at: later(60_000),
+          }),
+        )
+        .measure(run, measuresOf(0.7), later(61_000)),
+    );
+    await progress().replaySpendChanged(
+      new ReplaySpendChanged(over.id, over.workspaceId, theSearch().id),
+    );
+
+    expect(memory.replays.get(over.id.value)?.current).toBe('ceiling-reached');
+    expect(theSearch().spent.amount).toBeCloseTo(before.amount + 0.7);
   });
 
   it('cancels the agent run an ended search left going, though all its replays ended, and looks for it no more after a day', async () => {

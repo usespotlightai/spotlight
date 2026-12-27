@@ -1101,6 +1101,13 @@ export class Replay extends EventRecorder {
     return this.wasStopped ? this.runsInFlight : [];
   }
 
+  // At its ceiling a run that a runner has finishes, unless the search it was for is wanted no more.
+  runsToCancelIn(search: { readonly wantedNoMore: boolean }): readonly RunId[] {
+    return search.wantedNoMore && this.current === 'ceiling-reached'
+      ? this.runsInFlight
+      : this.runsToCancel;
+  }
+
   get awaitedJudgings(): readonly RunJudging[] {
     return this.state.entries.flatMap(({ run, awaitedJudgings }) =>
       run ? awaitedJudgings.map((judging) => ({ runId: run, judging })) : [],
