@@ -14,7 +14,9 @@ const stateOf = ({
   failure,
 }: NewerStackNoticeProps['newer']) => {
   if (state === 'failed') {
-    return failure ?? t('changes.changeStackNotice.errorDescription');
+    return t('changes.newerStackNotice.failed', {
+      reason: failure ?? t('changes.changeStackNotice.errorDescription'),
+    });
   }
   if (state === 'ready') {
     return t('changes.newerStackNotice.ready');
