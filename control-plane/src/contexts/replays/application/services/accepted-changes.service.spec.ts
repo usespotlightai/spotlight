@@ -250,6 +250,34 @@ describe('AcceptedChanges', () => {
     expect(await since(asked)).toEqual([]);
   });
 
+  it('dates an answer from when its reading began, so one that began before the time is read again', async () => {
+    const insights = new FakeInsights();
+    const judged = new FakeJudgedRuns();
+    const evidenceOf = judged.of.bind(judged);
+    const asked = new Date('2026-12-27T08:01:00.000Z');
+    let now = new Date('2026-12-27T08:00:00.000Z');
+    let reads = 0;
+
+    judged.of = (run) => {
+      reads += 1;
+      now = new Date('2026-12-27T08:02:00.000Z');
+      return evidenceOf(run);
+    };
+    insights.acceptedLater.set('edited', 'accepted_edited');
+
+    const changes = new AcceptedChanges(
+      judged,
+      new FakePulledChanges(),
+      insights,
+      { now: () => now, sleep: async () => {} },
+    );
+
+    await changes.referencesOf([RunId.of('edited')]);
+    await changes.referencesOf([RunId.of('edited')], { since: asked });
+
+    expect(reads).toBe(2);
+  });
+
   it('reads an accepted run again once its stacks changed', async () => {
     const insights = new FakeInsights();
     const pulled = new FakePulledChanges();

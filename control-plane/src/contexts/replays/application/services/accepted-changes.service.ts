@@ -19,9 +19,11 @@ const RESOLVED_AT_ONCE = { inAll: 2, each: 2 };
 
 /**
  * How fresh the answer for an accepted run must be: read `now`, read since a time, or a `recent` one of the last ten
- * minutes. A recent one may only refuse: whatever starts a paid run goes by one read since it was asked for.
+ * minutes. A recent one may only refuse: it is never pinned in a stored set, as whatever starts a paid run goes by that.
  */
-export type ReferenceFreshness = 'now' | 'recent' | { readonly since: Date };
+export type ReferenceFreshness = PinnedFreshness | 'recent';
+
+export type PinnedFreshness = 'now' | { readonly since: Date };
 
 export class AcceptedChanges {
   readonly #questions = new RecentQuestions();

@@ -118,10 +118,10 @@ interface ReadinessAsk {
   readonly aim: PatternAim | null;
 }
 
-// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason. While a scheduled search still holds it: as it will be once that one stops.
+// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason. Unsaved: as a refresh would leave it, for a first look at the ask, or once the scheduled search that still holds it stops.
 type SetRefresh =
   | { readonly kind: 'before' | 'refreshed' | 'not-refreshed' }
-  | { readonly kind: 'once-stopped'; readonly set: ReplaySet }
+  | { readonly kind: 'unsaved'; readonly set: ReplaySet }
   | { readonly kind: 'held'; readonly holder: SetHolder };
 
 // How often a request tries to join a search that goes on to its next iteration each time.
@@ -565,14 +565,14 @@ export class StationChangeTests {
 
       return { refresh, checked };
     };
-    // Most asks are refused, and a sweep asks once for each pattern, so what the last minutes found is enough to refuse one.
+    // Most asks are refused, and a sweep asks once for each pattern, so what the last minutes found is enough to refuse one. It is not saved: a set in use later stays as pinned, and a search may start on it.
     const first = await decided('recent');
 
     if ('outcome' in first.checked) {
       return first.checked.outcome;
     }
 
-    // A search that starts pays for its replays: it goes by what was read since it was asked for. A set in use by now stays as last pinned, as for any search.
+    // A search that starts pays for its replays: it goes by what was read since it was asked for.
     const { refresh, checked } = await decided({ since: now });
 
     if ('outcome' in checked) {
@@ -608,7 +608,7 @@ export class StationChangeTests {
         asked: 'ask' in opening ? this.searchAskOf(opening.ask, 1) : null,
         replaces: givingWay && {
           id: givingWay.id,
-          refreshed: refresh.kind === 'once-stopped' ? refresh.set : null,
+          refreshed: refresh.kind === 'unsaved' ? refresh.set : null,
         },
       });
 
@@ -1140,8 +1140,7 @@ export class StationChangeTests {
       perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
-      refreshed:
-        input.refresh.kind === 'once-stopped' ? input.refresh.set : null,
+      refreshed: input.refresh.kind === 'unsaved' ? input.refresh.set : null,
     });
   }
 
@@ -1259,15 +1258,15 @@ export class StationChangeTests {
     freshness: ReferenceFreshness,
   ): Promise<SetRefresh> {
     const once = async (): Promise<SetRefresh | null> => {
-      if (givingWay) {
-        const set = await this.refreshing.refreshedWithout(
+      if (freshness === 'recent' || givingWay) {
+        const set = await this.refreshing.asRefreshed(
           setId,
           patternTasks,
           givingWay,
           freshness,
         );
 
-        return set && { kind: 'once-stopped', set };
+        return set && { kind: 'unsaved', set };
       }
 
       return (await this.refreshing.refreshBefore(

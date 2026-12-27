@@ -2,6 +2,7 @@ import {
   FakeJudgedRuns,
   FakePulledChanges,
   FakeSuppliers,
+  handsOver,
   InMemoryReplays,
   refreshingFor,
   withAcceptedChanges,
@@ -80,7 +81,7 @@ describe('RefreshReplaySets', () => {
       suppliers.trialableRuns.recent = [runOf(task)];
       allAccepted(suppliers);
       await memory.searchRepository.add(aSearch());
-      await refreshing.refreshedWithout(
+      await refreshing.asRefreshed(
         SET.id,
         [TaskId.of(task)],
         SEARCH_ID,
@@ -97,11 +98,7 @@ describe('RefreshReplaySets', () => {
       const [entry] = SET.entries;
       const accepted = `accepted_${entry.runId.value}`;
 
-      judged.unchanged.add(accepted);
-      judged.handovers.set(accepted, {
-        note: 'Ready for review.',
-        to: { kind: 'onward' },
-      });
+      handsOver(judged, accepted);
       await refreshing.processDue();
 
       expect(

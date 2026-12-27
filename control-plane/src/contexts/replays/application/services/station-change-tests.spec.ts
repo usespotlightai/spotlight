@@ -10,6 +10,7 @@ import {
   FakeJudgedRuns,
   FakePulledChanges,
   FakeSuppliers,
+  handsOver,
   IDS,
   InMemoryConfigPullRequests,
   InMemoryReplays,
@@ -295,15 +296,6 @@ const ranOnce = (task: string) => ({
   replyToFirstAsk: null,
   endedAt: NOW,
 });
-
-// The run people accepted for a task changes late: the judge asks where the task goes from now on.
-const handsOver = (judged: FakeJudgedRuns, run: string): void => {
-  judged.unchanged.add(run);
-  judged.handovers.set(run, {
-    note: 'Ready for review.',
-    to: { kind: 'onward' },
-  });
-};
 
 const questionPinned = () =>
   [...memory.sets.values()][0]?.referenceOf(RunId.of('original_0'))?.question;
@@ -1428,6 +1420,22 @@ describe('StationChangeTests', () => {
     expect(read).toEqual([]);
   });
 
+  it('reads each accepted run once for an ask that starts, though it looks twice', async () => {
+    const judged = new FakeJudgedRuns();
+    const read: string[] = [];
+    const evidenceOf = judged.of.bind(judged);
+
+    judged.of = (run) => {
+      read.push(run.value);
+      return evidenceOf(run);
+    };
+
+    expect(await asked({}, tests(judged))).toMatchObject({
+      outcome: 'started',
+    });
+    expect(read).toHaveLength(10);
+  });
+
   describe('asked again after a refusal, once a run people accepted changed', () => {
     const refusedBefore = async () => {
       const judged = new FakeJudgedRuns();
@@ -1443,7 +1451,7 @@ describe('StationChangeTests', () => {
       expect(await asked({}, service)).toMatchObject({
         code: 'monthly-ceiling',
       });
-      expect(questionPinned()).toBe('change');
+      expect(questionPinned()).toBeNull();
       policy = policyOf({ monthlyCeiling: 1_000 });
 
       return { judged, service };
@@ -1465,6 +1473,33 @@ describe('StationChangeTests', () => {
       expect(questionPinned()).toBe('handover');
       expect(read).toHaveLength(new Set(read).size);
       expect(read).toHaveLength(10);
+    });
+
+    it('never starts on an answer that a refused ask went by, also when the set is in use by then', async () => {
+      const judged = new FakeJudgedRuns();
+      const service = tests(judged);
+      const [stored] = memory.sets.values();
+
+      handsOver(judged, 'accepted_original_0');
+      policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+      await memory.searchRepository.add(
+        finished('search_spent', 5).picked({
+          outcome: 'declined',
+          reason: 'no-candidate',
+        }),
+      );
+      expect(await asked({}, service)).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(memory.sets.get(stored.id.value)).toBe(stored);
+
+      judged.unchanged.clear();
+      policy = policyOf({ monthlyCeiling: 1_000 });
+      now = later(60 * 60 * 1_000);
+      await memory.replayRepository.add(aReplay());
+
+      expect(await asked({}, service)).toMatchObject({ outcome: 'started' });
+      expect(questionPinned()).toBeNull();
     });
 
     it('does not start when the accepted runs no longer give the judge anything', async () => {
@@ -1806,6 +1841,53 @@ describe('StationChangeTests', () => {
       expect(search.aim?.provesOnCanary).toBe(true);
       expect(search.aim?.reproduction).toBeNull();
       expect(search.spendPool).toBe('canary');
+    });
+
+    it('starts a replay search when the set can take in the pattern’s tasks by its second look, though not by its first', async () => {
+      unchanged();
+
+      const judged = new FakeJudgedRuns();
+      const evidenceOf = judged.of.bind(judged);
+      const tasks = [0, 1, 2, 3].map((at) => `task_new_${at}`);
+      const seen = new Set<string>();
+
+      suppliers.trialableRuns.recent = tasks.map(ranOnce);
+      for (const task of tasks) {
+        suppliers.insights.acceptedLater.set(
+          `run_of_${task}`,
+          `accepted_${task}`,
+        );
+        judged.unchanged.add(`accepted_${task}`);
+      }
+      judged.of = async (run) => {
+        const evidence = await evidenceOf(run);
+
+        // Its change reaches the journal just after it was first read.
+        if (seen.has(run.value)) {
+          judged.unchanged.delete(run.value);
+          return evidenceOf(run);
+        }
+        seen.add(run.value);
+        return evidence;
+      };
+
+      expect(
+        await asked(
+          {
+            ...rareAsk,
+            pattern: PatternAim.of({
+              code: 'code',
+              shows: 'Agents polish out of order',
+              gate: 'yes',
+              tasks: tasks.map((each) => TaskId.of(each)),
+              runs: [],
+              recent: { tasks: 7, days: 30 },
+            }),
+          },
+          tests(judged),
+        ),
+      ).toMatchObject({ outcome: 'started' });
+      expect(searches()[0]?.aim?.provesOnCanary).toBe(false);
     });
 
     it('proposes a change for a canary when the set could not take in any of the pattern’s tasks', async () => {

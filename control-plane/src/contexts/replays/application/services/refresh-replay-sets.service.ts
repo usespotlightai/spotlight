@@ -2,6 +2,7 @@ import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type {
   AcceptedChanges,
+  PinnedFreshness,
   ReferenceFreshness,
 } from '@replays/application/services/accepted-changes.service';
 import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
@@ -157,17 +158,17 @@ export class RefreshReplaySets implements PendingJobsPort {
   refreshBefore(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[] = [],
-    freshness: ReferenceFreshness = 'now',
+    freshness: PinnedFreshness = 'now',
   ): Promise<boolean> {
     return this.refresh(setId, null, patternTasks, freshness);
   }
 
-  // The set as `refreshBefore` would leave it once this search gave way and its replays stopped, for whoever stops it to save; null while something else uses the set.
-  async refreshedWithout(
+  // The set as `refreshBefore` would leave it, not saved; null while something uses the set. With a search that gives way: as it would be once that one and its replays stopped, for whoever stops it to save.
+  async asRefreshed(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
-    givingWay: SearchId,
-    freshness: ReferenceFreshness = 'now',
+    givingWay: SearchId | null,
+    freshness: ReferenceFreshness,
   ): Promise<ReplaySet | null> {
     const set = await this.sets.find(setId);
 
@@ -276,7 +277,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[] = [],
-    freshness: ReferenceFreshness = 'now',
+    freshness: PinnedFreshness = 'now',
   ): Promise<boolean> {
     for (let reading = 1; reading <= MOST_READINGS; reading += 1) {
       const attempt = await this.attemptRefresh(
@@ -401,7 +402,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[],
-    freshness: ReferenceFreshness,
+    freshness: PinnedFreshness,
   ): Promise<RefreshAttempt> {
     const seen = await this.sets.find(setId);
 

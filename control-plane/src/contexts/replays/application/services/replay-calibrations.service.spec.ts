@@ -7,11 +7,10 @@ import type { ReplayCalibrations } from '@replays/application/services/replay-ca
 import {
   calibrationsFor,
   FakeJudgedRuns,
-  FakePulledChanges,
   FakeSuppliers,
   InMemoryReplays,
+  refreshingAfterRefusedAsk,
   refreshingFor,
-  withAcceptedChanges,
 } from '@replays/application/services/replays.fake-spec';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -136,33 +135,6 @@ const endedOf = (replayId: string, searchId: SearchId | null = null) =>
 
 const questionPinned = () =>
   memory.sets.get(SET.id.value)?.referenceOf(RunId.of('original_11'))?.question;
-
-// A search asked for just before, which leaves recent answers behind; one of the runs people accepted changes after it.
-const askedJustBefore = async () => {
-  const judged = new FakeJudgedRuns();
-  const refreshing = refreshingFor(
-    memory,
-    suppliers,
-    suppliers.insights,
-    new FakePulledChanges(),
-    judged,
-  );
-
-  withAcceptedChanges(suppliers.insights, SET);
-  await refreshing.refreshBefore(SET.id, [], 'recent');
-  expect(questionPinned()).toBe('change');
-
-  return {
-    refreshing,
-    changedMeanwhile: () => {
-      judged.unchanged.add('accepted_original_11');
-      judged.handovers.set('accepted_original_11', {
-        note: 'Ready for review.',
-        to: { kind: 'onward' },
-      });
-    },
-  };
-};
 
 beforeEach(async () => {
   memory = new InMemoryReplays();
@@ -842,9 +814,12 @@ describe('ReplayCalibrations', () => {
     it('decides whether to grow on what the judge asks now, though a search was asked for just before (R10)', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();
-      const { refreshing, changedMeanwhile } = await askedJustBefore();
+      const refreshing = await refreshingAfterRefusedAsk(
+        memory,
+        suppliers,
+        'original_11',
+      );
 
-      changedMeanwhile();
       await calibrationsFor(memory, suppliers, REFUSING, refreshing).grow(SET);
 
       expect(questionPinned()).toBe('handover');
@@ -1298,9 +1273,12 @@ describe('ReplayCalibrations', () => {
       for (const each of Array(6).keys()) {
         suppliers.corrections.corrected.add(`original_${each}`);
       }
-      const { refreshing, changedMeanwhile } = await askedJustBefore();
+      const refreshing = await refreshingAfterRefusedAsk(
+        memory,
+        suppliers,
+        'original_11',
+      );
 
-      changedMeanwhile();
       expect(
         await calibrationsFor(memory, suppliers, REFUSING, refreshing).start(
           SET,
