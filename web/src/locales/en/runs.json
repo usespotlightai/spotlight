@@ -181,7 +181,6 @@
     "stillCannotStart": "Spotlight still cannot start {{agent}} at {{station}}. Change the station’s agent, then try again."
   },
   "runNotes": {
-    "unnamedStation": "The agent",
     "unnamedAgent": "The agent"
   },
   "runRow": {

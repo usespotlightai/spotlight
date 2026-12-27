@@ -199,7 +199,7 @@ export const threadProgress = (
 export const shownStation = (
   station: RunNotes['station'],
 ): ConversationItem['station'] => ({
-  name: station?.name ?? t('runs.runNotes.unnamedStation'),
+  name: station?.name ?? t('runs.runNotes.unnamedAgent'),
   color: station?.color ?? UNCOLOURED,
   position: station?.position ?? 0,
   count: station?.count ?? 1,
