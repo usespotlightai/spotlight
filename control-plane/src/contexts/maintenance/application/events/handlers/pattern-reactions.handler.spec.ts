@@ -10,6 +10,7 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { SEARCH_CLAIM_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aFixingPattern,
   aSearchedPattern,
@@ -27,6 +28,7 @@ import type {
   FixProofKind,
 } from '@maintenance/domain/services/fix-proof';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -177,7 +179,7 @@ describe('filing into a freed maintenance slot', () => {
       new PatternSlotFreed(PatternId.of('pattern_1'), LineId.of('line_lab')),
     );
 
-    expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'), undefined);
   });
 
   it('asks again for refused searches and fills the slots of a line whose settings changed, once its outside changes hold the searches they made needless (R11-P2-82)', async () => {
@@ -202,8 +204,11 @@ describe('filing into a freed maintenance slot', () => {
 
     await reactions.onLineChanged(LineId.of('line_lab'));
 
-    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
-    expect(outsideChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'), undefined);
+    expect(outsideChanged).toHaveBeenCalledWith(
+      LineId.of('line_lab'),
+      undefined,
+    );
     expect(order).toEqual(['outside', 'filing']);
   });
 
@@ -228,7 +233,7 @@ describe('filing into a freed maintenance slot', () => {
 
     await reactions.onLineChanged(LineId.of('line_lab'));
 
-    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'), undefined);
     expect(warn).toHaveBeenCalledWith(
       expect.anything(),
       expect.stringContaining('next sweep'),
@@ -257,7 +262,130 @@ describe('filing into a freed maintenance slot', () => {
     expect(stationReleased).toHaveBeenCalledWith(
       LineId.of('line_lab'),
       StationId.of('station_build'),
+      undefined,
     );
+  });
+});
+
+describe('a stop while a reaction fills slots', () => {
+  const LINE = LineId.of('line_lab');
+  const STATION = StationId.of('station_build');
+
+  const filling = (during: () => void) => {
+    const asked = vi.fn(async (..._given: unknown[]) => during());
+    const warn = vi.fn();
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({
+        fillSlots: asked,
+        lineChanged: asked,
+        stationReleased: asked,
+        refusalsAskedAgain: asked,
+      }),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({}),
+      partial<OutsideChanges>({ lineChanged: async () => {} }),
+      partial<LoggerPort>({ warn }),
+    );
+
+    return { reactions, asked, warn };
+  };
+
+  const REACTIONS: readonly {
+    reaction: string;
+    react: (
+      reactions: PatternReactions,
+      stopping: AbortSignal,
+    ) => Promise<void>;
+  }[] = [
+    {
+      reaction: 'a freed slot',
+      react: (reactions, stopping) =>
+        reactions.onSlotsMayFill(
+          new PatternSlotFreed(PatternId.of('pattern_1'), LINE),
+          stopping,
+        ),
+    },
+    {
+      reaction: 'a changed line',
+      react: (reactions, stopping) => reactions.onLineChanged(LINE, stopping),
+    },
+    {
+      reaction: 'a released station',
+      react: (reactions, stopping) =>
+        reactions.onReplayLetGoOfSet(LINE, STATION, stopping),
+    },
+    {
+      reaction: 'changed search terms',
+      react: (reactions, stopping) =>
+        reactions.onSearchTermsChanged(
+          { lineId: LINE, stationId: null },
+          stopping,
+        ),
+    },
+  ];
+
+  it.each(REACTIONS)(
+    'tells the filing for $reaction of the stop, and says that it left its work',
+    async ({ react }) => {
+      const stopping = new AbortController();
+      const { reactions, asked } = filling(() => stopping.abort());
+
+      const left = await react(reactions, stopping.signal).catch(
+        (error: unknown) => error,
+      );
+
+      expect(stopping.signal.aborted).toBe(true);
+      expect(left).toEqual(new LeftAtStopError(SEARCH_CLAIM_MS));
+      expect(left).toHaveProperty('againAfterMs', SEARCH_CLAIM_MS);
+      expect(asked).toHaveBeenCalledOnce();
+      expect(asked.mock.calls.flat()).toContain(stopping.signal);
+    },
+  );
+
+  it.each(REACTIONS)(
+    'finishes the filing for $reaction where nothing stops',
+    async ({ react }) => {
+      const { reactions, asked } = filling(() => {});
+
+      await react(reactions, new AbortController().signal);
+
+      expect(asked).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('says that it left its work where the filing failed before the stop, and logs the failure', async () => {
+    const stopping = new AbortController();
+    const failure = new Error('station config unreadable');
+    const { reactions, warn } = filling(() => {
+      stopping.abort();
+      throw failure;
+    });
+
+    await expect(
+      reactions.onSearchTermsChanged(
+        { lineId: LINE, stationId: null },
+        stopping.signal,
+      ),
+    ).rejects.toBeInstanceOf(LeftAtStopError);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { err: failure },
+      expect.any(String),
+    );
+  });
+
+  it('fails where the filing fails and nothing stops', async () => {
+    const failure = new Error('station config unreadable');
+    const { reactions } = filling(() => {
+      throw failure;
+    });
+
+    await expect(
+      reactions.onLineChanged(LINE, new AbortController().signal),
+    ).rejects.toBe(failure);
   });
 });
 

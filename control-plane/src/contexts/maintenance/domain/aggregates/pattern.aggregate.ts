@@ -1329,6 +1329,11 @@ export class Pattern extends EventRecorder {
     return this.awaitsConfigChange || this.filingBlock(now) === 'search-asked';
   }
 
+  // Its last ask for a search was cut off, by a stop or a crash: the claim lapsed, and an ask that ends any other way clears it.
+  searchAskCutOff(now: Date): boolean {
+    return this.searchClaimedAt !== null && !this.waitsForSearch(now);
+  }
+
   get handBack(): PatternHandBack | null {
     return this.waitingForTheTeam?.handBack ?? null;
   }
