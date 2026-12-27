@@ -361,6 +361,62 @@ describe('a wake-up', () => {
       expect(answered(during, run(2)).wantsFollowUp).toBe(true);
     });
 
+    const at = (minute: number) => new Date(SOON.getTime() + minute * 60_000);
+
+    it('stays limited when a person wrote after it but was answered first', () => {
+      const answeredFirst = answered(
+        said(tell(idle(), true), 'Thanks').assignRun(run(2), at(1)),
+        run(2),
+      );
+      const told = answeredFirst.assignRun(run(3), at(2));
+
+      expect(
+        told.messages
+          .filter((each) => each.wasAcknowledgedBy(run(3)))
+          .map((each) => each.tellsFromOutside),
+      ).toEqual([true]);
+      expect(told.followsTextFromOutside).toBe(true);
+      expect(told.toolRefusal(issue)).not.toBeNull();
+
+      const planned = answered(told, run(3))
+        .woken(wakeUp(), at(3))
+        .assignRun(run(4), at(3));
+
+      expect(planned.toolRefusal(issue)).not.toBeNull();
+    });
+
+    it('stays limited when it gave way to a person and runs again', () => {
+      const gaveWay = said(
+        tell(idle(), true).assignRun(run(2), at(1)),
+        'Thanks',
+      ).yields(run(2));
+      const again = answered(
+        gaveWay.assignRun(run(3), at(2)),
+        run(3),
+      ).assignRun(run(4), at(3));
+
+      expect(again.followsTextFromOutside).toBe(true);
+      expect(again.toolRefusal(issue)).not.toBeNull();
+    });
+
+    it('works for nobody in a private chat until its person writes', () => {
+      const read = answered(
+        tell(idle(), true).assignRun(run(2), at(1)),
+        run(2),
+      );
+      const checks = tell(read, false).assignRun(run(3), at(2));
+
+      expect(checks.requester).toBeNull();
+
+      const asked = said(answered(checks, run(3)), 'Go on').assignRun(
+        run(4),
+        at(3),
+      );
+
+      expect(asked.followsTextFromOutside).toBe(false);
+      expect(asked.askersOf(run(4))).toEqual([ADA]);
+    });
+
     it('does not limit a plan that waits beside it', () => {
       const both = tell(idle().woken(wakeUp(), SOON), true);
       const planned = both.assignRun(run(2), SOON);
@@ -375,20 +431,103 @@ describe('a wake-up', () => {
     });
 
     it('limits later runs that nobody asked for until a person writes', () => {
-      const read = answered(tell(idle(), true).assignRun(run(2), SOON), run(2));
+      const read = answered(
+        tell(idle(), true).assignRun(run(2), at(1)),
+        run(2),
+      );
 
       expect(
-        read.woken(wakeUp(), SOON).assignRun(run(3), SOON).toolRefusal(issue),
+        read.woken(wakeUp(), at(2)).assignRun(run(3), at(2)).toolRefusal(issue),
       ).not.toBeNull();
 
       const asked = answered(
-        said(read, 'Thanks').assignRun(run(3), SOON),
+        said(read, 'Thanks').assignRun(run(3), at(2)),
         run(3),
       );
 
       expect(
-        asked.woken(wakeUp(), SOON).assignRun(run(4), SOON).toolRefusal(issue),
+        asked
+          .woken(wakeUp(), at(3))
+          .assignRun(run(4), at(3))
+          .toolRefusal(issue),
       ).toBeNull();
+    });
+
+    // Every order of up to six of these, against what each run read.
+    it('limits exactly the runs that nobody asked for whose last words read came from outside', () => {
+      const STEPS = ['person', 'outside', 'plan', 'run', 'failed run'] as const;
+      type Step = (typeof STEPS)[number];
+      const wrong: string[] = [];
+      let runs = 0;
+
+      const walk = (
+        chat: Chat,
+        read: readonly ('person' | 'outside')[],
+        steps: readonly Step[],
+      ): void => {
+        if (steps.length === 6) {
+          return;
+        }
+
+        const minute = at(steps.length + 1);
+
+        for (const step of STEPS) {
+          const told = [...steps, step];
+
+          if (step === 'person') {
+            walk(said(chat, 'Hi'), read, told);
+          } else if (step === 'outside') {
+            walk(tell(chat, true), read, told);
+          } else if (step === 'plan') {
+            walk(chat.woken(wakeUp(), minute), read, told);
+          } else if (chat.wantsFollowUp) {
+            const id = run(told.length + 1);
+            const working = chat.assignRun(id, minute);
+            const took = working.messages
+              .filter((each) => each.wasAcknowledgedBy(id))
+              .flatMap((each) =>
+                each.author
+                  ? ['person' as const]
+                  : each.tellsFromOutside
+                    ? ['outside' as const]
+                    : [],
+              );
+            const now = [...read, ...took];
+            const limited =
+              !took.includes('person') && now[now.length - 1] === 'outside';
+
+            runs += 1;
+
+            if (
+              new Set(took).size > 1 ||
+              (working.toolRefusal(issue) !== null) !== limited ||
+              (limited && working.requester !== null)
+            ) {
+              wrong.push(told.join(', '));
+            }
+
+            if (step === 'run') {
+              walk(answered(working, id), now, told);
+            } else {
+              walk(
+                working.runEnded(id, {
+                  session: null,
+                  claimedBy: null,
+                  lastWordsAt: null,
+                  endedAt: minute,
+                }).chat,
+                read,
+                told,
+              );
+            }
+          }
+        }
+      };
+
+      walk(idle(), [], []);
+
+      expect(runs).toBeGreaterThan(1_000);
+      expect(wrong).toEqual([]);
     });
   });
 

@@ -23,7 +23,7 @@ export class TellChatOfTask {
         task: event.taskId,
         body: ChatMessageBody.cut(event.body),
         wakes: event.wakes,
-        fromOutside: event.fromOutside,
+        fromOutside: event.fromOutside ?? true,
         at: event.at,
       });
 

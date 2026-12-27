@@ -291,6 +291,7 @@ describe('a task put to a person by its current run', () => {
         {
           at: new Date(NOW.getTime() + 60_000),
           voice,
+          fromOutside: false,
           attachments: [],
           ranksAtDestination: [],
           members: TeamMembers.of([]),

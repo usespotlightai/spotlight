@@ -1,3 +1,4 @@
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -10,6 +11,7 @@ export const ChatPush = {
     update: RefUpdate;
     defaultBranch: Branch;
     owner: Task | null;
+    repository: Repository;
     // Then it only goes on with a pull request that its chat opened.
     followsTextFromOutside: boolean;
   }): ChatRefusal | null {
@@ -26,15 +28,16 @@ export const ChatPush = {
       return { kind: 'push-to-default-branch', branch };
     }
 
-    if (owner?.heldFor(chat)) {
-      return null;
-    }
+    const held = owner?.heldFor(chat) ?? false;
 
-    if (input.followsTextFromOutside) {
+    if (
+      input.followsTextFromOutside &&
+      !(held && owner?.pullRequestIn(input.repository))
+    ) {
       return { kind: 'push-after-text-from-outside', branch };
     }
 
-    if (!owner) {
+    if (!owner || held) {
       return null;
     }
 

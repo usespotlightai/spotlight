@@ -73,6 +73,14 @@ const using = (chat: Chat | null) => {
 };
 
 describe('TellChatOfTask', () => {
+  it('takes an event stored before it said who wrote it as text from outside', async () => {
+    const { handler, saved } = using(idle());
+
+    await handler.on(Object.assign(word(true), { fromOutside: undefined }));
+
+    expect(saved[0]?.messages.some((each) => each.tellsFromOutside)).toBe(true);
+  });
+
   it('tells the chat what happened and hands it to a run', async () => {
     const { handler, saved, takenUp } = using(idle());
 

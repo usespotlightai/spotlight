@@ -485,9 +485,13 @@ export class Chat extends EventRecorder {
     return this.scope.isShared ? null : this.startedBy;
   }
 
-  // The person the current run acts for. Nobody, when it answers several people or none, or started by itself.
+  // The person the current run acts for. Nobody, when it answers several people or none, started by itself, or
+  // follows text from outside.
   get requester(): UserId | null {
-    if (this.running && this.purpose !== 'answering') {
+    if (
+      (this.running && this.purpose !== 'answering') ||
+      this.followsTextFromOutside
+    ) {
       return null;
     }
 
@@ -722,18 +726,23 @@ export class Chat extends EventRecorder {
   }
 
   // A plan that waits for text from outside has a chat of its own. A task tells its text in the chat that the team
-  // uses, where the agent's other work goes on as before once a person wrote.
+  // uses, where the agent's other work goes on as before once it read what a person wrote after that text. People go
+  // first, so what they wrote after it can be read before it. What no run read yet shows in the next session, so it
+  // counts too.
   private get toldFromOutsideSinceAPerson(): boolean {
-    const read = this.messages.filter(({ unacknowledged }) => !unacknowledged);
-
-    return read.some(
-      (told) =>
-        told.tellsFromOutside &&
-        !read.some(
-          (message) =>
-            message.author !== null &&
-            !message.position.isAtOrBefore(told.position),
+    const lastRead = (which: (message: ChatMessage) => boolean): number =>
+      Math.max(
+        -Infinity,
+        ...this.messages.flatMap((message) =>
+          message.acknowledgedAt && which(message)
+            ? [message.acknowledgedAt.getTime()]
+            : [],
         ),
+      );
+    const told = lastRead((message) => message.tellsFromOutside);
+
+    return (
+      told > -Infinity && lastRead((message) => message.author !== null) <= told
     );
   }
 

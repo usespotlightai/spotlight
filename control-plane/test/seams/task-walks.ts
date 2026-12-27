@@ -396,6 +396,7 @@ const reacted = async (
   const updated = task.reactTo(outcome, {
     at: world.now,
     voice: Voice.fromHappening(payload.happening),
+    fromOutside: false,
     members: TEAM,
     attachments: [],
     ranksAtDestination: [],

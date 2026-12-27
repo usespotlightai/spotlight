@@ -224,6 +224,7 @@ const happenedOn = (
     {
       at: note.at,
       voice: note.voice,
+      fromOutside: false,
       attachments: [],
       ranksAtDestination: [],
       members: TeamMembers.of([]),
@@ -1256,6 +1257,7 @@ describe('Task, what it is doing', () => {
           {
             at: NOW,
             voice: Voice.station(),
+            fromOutside: false,
             attachments: [],
             ranksAtDestination: [],
             members: MEMBERS,
@@ -1280,6 +1282,7 @@ describe('Task, what it is doing', () => {
             {
               at: NOW,
               voice: Voice.world(BEN),
+              fromOutside: false,
               attachments: [],
               ranksAtDestination: [],
               members: MEMBERS,
@@ -4471,6 +4474,7 @@ describe('Task, reacting to what happened', () => {
   const on = {
     at: NOW,
     voice: Voice.world(),
+    fromOutside: false,
     attachments: [],
     ranksAtDestination: [TaskRank.of('g'), TaskRank.of('t')],
     members: TeamMembers.of([]),

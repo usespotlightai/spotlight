@@ -256,9 +256,12 @@ export interface NewNote {
   readonly resumption?: Resumption | null;
   readonly suggestsClosing?: boolean;
   readonly tagged?: readonly SpeakingAgent[];
-  // Nobody of the workspace or with access to the repository vouches for its words.
+  // Whether anybody can have written it. Where it is not said, the world speaks from outside, and nobody else does.
   readonly fromOutside?: boolean;
 }
+
+const isFromOutside = ({ fromOutside, voice }: NewNote): boolean =>
+  fromOutside ?? voice.isWorld;
 
 export interface HandMove {
   readonly mover: UserId;
@@ -930,7 +933,7 @@ export class Task extends EventRecorder {
         hold.chat,
         newNote.body.value,
         false,
-        newNote.fromOutside === true,
+        isFromOutside(newNote),
         newNote.at,
       ),
     );
@@ -1565,6 +1568,7 @@ export class Task extends EventRecorder {
       body: TaskNoteBody.branchPullRequest(url),
       at,
       voice: Voice.world(),
+      fromOutside: false,
     });
   }
 
@@ -1918,6 +1922,7 @@ export class Task extends EventRecorder {
       released.reactTo(outcome, {
         at: on.at,
         voice: Voice.world(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: on.ranksAtHeldMove,
         members: TeamMembers.of([]),
@@ -1965,6 +1970,7 @@ export class Task extends EventRecorder {
         {
           at: on.at,
           voice: Voice.world(),
+          fromOutside: false,
           attachments: [],
           ranksAtDestination: [],
           members: TeamMembers.of([]),
@@ -2449,8 +2455,8 @@ export class Task extends EventRecorder {
     on: {
       readonly at: Date;
       readonly voice: Voice;
-      // Whether anybody can have written what happened. A member of the workspace who did vouches for it.
-      readonly textFromAnybody?: boolean;
+      // Whether anybody can have written what happened.
+      readonly fromOutside: boolean;
       readonly attachments: readonly Attachment[];
       readonly ranksAtDestination: readonly TaskRank[];
       readonly members: TeamMembers;
@@ -2467,7 +2473,7 @@ export class Task extends EventRecorder {
       voice: on.voice,
       anchor: outcome.anchor,
       attachments: on.attachments,
-      fromOutside: on.textFromAnybody === true && on.voice.author === null,
+      fromOutside: on.fromOutside,
     };
 
     switch (outcome.kind) {
@@ -3226,7 +3232,7 @@ export class Task extends EventRecorder {
           chat,
           newNote.body.value,
           true,
-          newNote.fromOutside === true,
+          isFromOutside(newNote),
           newNote.at,
         ),
       );

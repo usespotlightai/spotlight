@@ -372,6 +372,48 @@ describe('ReactToHappenings', () => {
     expect(dispatched).toHaveLength(1);
   });
 
+  it('has no second effect when a delivery is tried again after it says who wrote it', async () => {
+    const stored = tasks(taskAt());
+    const reactions = new ReactToHappenings(
+      stored,
+      stored,
+      lines(),
+      dispatch,
+      transaction,
+      clock,
+      ids,
+      members,
+      files,
+      processedEventsInMemory(),
+      logger,
+      channels,
+      NO_RUNS,
+      TEAMMATES,
+      NO_REVIEW_LOCKS,
+      NO_COMMENTS,
+    );
+    const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
+
+    await reactions.react(
+      WorkspaceId.of('ws_1'),
+      null,
+      happenings,
+      'delivery_1',
+    );
+    await reactions.react(
+      WorkspaceId.of('ws_1'),
+      null,
+      happenings.map((each) => ({
+        ...each,
+        message: each.message && { ...each.message, fromRepository: true },
+      })),
+      'delivery_1',
+    );
+
+    expect(stored.save).toHaveBeenCalledTimes(1);
+    expect(dispatched).toHaveLength(1);
+  });
+
   describe('with a text that is passed on converted', () => {
     const HTML = 'Handle the <b>empty</b> case.';
     const raw = news(CHANGES_REQUESTED, HTML);

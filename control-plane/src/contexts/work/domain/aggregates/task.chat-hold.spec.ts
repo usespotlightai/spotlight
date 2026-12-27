@@ -231,6 +231,7 @@ describe('a task a chat opens a pull request for', () => {
       {
         at: LATER,
         voice: Voice.world(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: [],
         members: TeamMembers.of([LEON, MAYA]),

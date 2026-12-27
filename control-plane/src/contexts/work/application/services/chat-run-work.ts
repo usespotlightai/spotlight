@@ -105,6 +105,7 @@ export class ChatRunWork implements RunWork {
         owner: branch
           ? await this.tasks.onBranch(this.chat.workspaceId, branch)
           : null,
+        repository,
         followsTextFromOutside: this.chat.followsTextFromOutside,
       });
 

@@ -59,6 +59,7 @@ import {
   closesReviewsOf,
   otherReviewsOf,
 } from '@work/domain/services/mark-holders';
+import { OutsideText } from '@work/domain/services/outside-text';
 import { Placement } from '@work/domain/services/placement';
 import {
   movedTo,
@@ -161,13 +162,17 @@ const asWritten = (happened: Happened): Happened => {
 const chatOf = ({ chat }: Happened): object | null | undefined =>
   chat && { ...chat, surroundings: undefined };
 
+// Who wrote it is said of the author too, and a try before it was known must find the same.
+const messageOf = ({ message }: Happened): object | null =>
+  message && { ...message, fromRepository: undefined };
+
 const identityOf = (happened: Happened): string =>
   JSON.stringify([
     happened.happening,
     happened.summary,
     happened.state,
     happened.correlationKeys,
-    happened.message,
+    messageOf(happened),
     opensOf(happened),
     chatOf(happened),
     (happened.attachments ?? []).map((each) => each.name),
@@ -626,8 +631,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       task,
       line,
       attachments,
-      happened.authorEmail,
-      happened.payload,
+      happened,
     );
 
     if (!updated) {
@@ -940,8 +944,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     task: Task,
     line: LineMap,
     attachments: readonly Attachment[],
-    authorEmail: string | null,
-    payload: ReceivedHappening['payload'],
+    { authorEmail, payload, anchor }: ReceivedHappening,
   ): Promise<Task | null> {
     if (reaction.kind === 'nothing') {
       return null;
@@ -957,7 +960,11 @@ export class ReactToHappenings implements HappeningReactionsPort {
     return task.reactTo(reaction, {
       at: this.clock.now(),
       voice: Voice.fromHappening(payload.happening, author),
-      textFromAnybody: payload.textFromAnybody === true,
+      fromOutside: OutsideText.in({
+        payload,
+        hasMessage: anchor !== null,
+        author,
+      }),
       members: members ?? TeamMembers.of([]),
       attachments,
       ranksAtDestination: destination

@@ -106,10 +106,7 @@ export const HappenedMapper = {
         summary: happened.summary,
         answers: happened.answers,
         spotlightAuthored: happened.message?.spotlightAuthored === true,
-        textFromAnybody:
-          happened.message !== null &&
-          happened.message.spotlightAuthored !== true &&
-          happened.message.fromRepository !== true,
+        fromRepository: happened.message?.fromRepository === true,
         state: happened.state,
         closedPullRequest: nonEmpty(happened.closedPullRequest)
           ? PullRequestUrl.of(happened.closedPullRequest)
