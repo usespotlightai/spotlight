@@ -169,11 +169,11 @@ export class TaskNote {
 
     if (
       form === 'correction' &&
-      (input.kind !== 'message' || !input.voice.isPerson)
+      (!['message', 'answered'].includes(input.kind) || !input.voice.isPerson)
     ) {
       throw new InconsistentStateError(
         'task note',
-        'corrects an agent but is not a message of a person',
+        'corrects an agent but is not what a person said',
       );
     }
 

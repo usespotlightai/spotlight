@@ -3905,7 +3905,7 @@ export class Task extends EventRecorder {
     );
   }
 
-  // A person puts right what an agent answered. The line works on, with the correction.
+  // A person puts right what an agent answered. The line works on, with the correction, which also answers what it asks now.
   corrected(
     newNote: NewNote,
     sender: ConversationViewer,
@@ -3925,7 +3925,11 @@ export class Task extends EventRecorder {
       throw new NotATeamMemberError();
     }
 
-    const noted = this.noted({ ...newNote, form: 'correction' }, 'message');
+    const words: NewNote = { ...newNote, form: 'correction' };
+    const asked = this.onHold ? null : this.pendingConversation;
+    const noted = asked
+      ? this.answer(asked.from, words)
+      : this.noted(words, 'message');
     const corrected = this.onHold
       ? noted
       : noted.claimedOnAnswer(sender.person, members);

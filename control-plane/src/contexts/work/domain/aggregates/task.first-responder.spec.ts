@@ -281,6 +281,24 @@ describe('Task on which a person tags an agent', () => {
       ).toEqual([`${over}\n\nNo, accounts.`, `${over}\n\nWith the old rows.`]);
     });
 
+    it('answers what the line asks now with a correction, so that it goes on', () => {
+      const asked = answered.askedAbout(
+        said('Which rows?', Voice.station()),
+        null,
+      );
+
+      expect(asked.waitsOnAQuestion).toBe(true);
+
+      const corrected = byMaya(asked, 'No, accounts. All rows.');
+
+      expect(corrected.waitsOnAQuestion).toBe(false);
+      expect(corrected.assignee).toEqual(PEOPLE.maya);
+      expect(lastOf(corrected.notes)).toMatchObject({
+        kind: 'answered',
+        form: 'correction',
+      });
+    });
+
     it('says so also when the line spoke in between', () => {
       const asked = answered.askedAbout(
         said('Which rows?', Voice.station()),

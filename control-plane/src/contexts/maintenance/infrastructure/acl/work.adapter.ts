@@ -48,15 +48,15 @@ const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
       }
     : null;
 
-// A message, or an answer in words to what an agent asked, which often asks for a change; a decision on an approval says nothing.
-const saysSomething = (note: HistoryNote): boolean =>
-  note.kind === 'message' ||
-  (note.kind === 'answered' && note.form === 'words');
-
 const TELLING: ReadonlySet<HistoryNote['form']> = new Set([
   'words',
   'correction',
 ]);
+
+// A message, or an answer in words to what an agent asked, which often asks for a change; a decision on an approval says nothing.
+const saysSomething = (note: HistoryNote): boolean =>
+  note.kind === 'message' ||
+  (note.kind === 'answered' && TELLING.has(note.form));
 
 const reasonOf = (note: HistoryNote): PersonNote | null => {
   const why = note.movedBy?.why?.trim();
