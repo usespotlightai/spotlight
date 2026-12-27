@@ -1441,10 +1441,17 @@ export const lineMaintenanceOf = (
   };
 };
 
+// Whether the person signed in may change what the team learned; a story sets it.
+export const patternViewer = perWorld(() => ({ mayChange: true }));
+
 const filingBlockOf = (
   pattern: Pattern,
   records: readonly PatternRecord[],
 ): PatternDetail['filingBlock'] => {
+  if (!patternViewer().mayChange) {
+    return 'may-not-file';
+  }
+
   const filesNow =
     pattern.state === 'watching' && pattern.source === 'corrections';
 
@@ -1475,12 +1482,14 @@ export const patternDetailOf = (
         source: 'usage',
         pattern: record.pattern,
         filingBlock,
+        mayChange: patternViewer().mayChange,
         fixLandedAgain: null,
       }
     : {
         source: 'corrections',
         pattern: record.pattern,
         filingBlock,
+        mayChange: patternViewer().mayChange,
         fixLandedAgain: null,
         corrections: record.corrections,
       };

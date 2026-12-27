@@ -15,6 +15,7 @@ import {
   usageDetectionLooked,
 } from './support/app';
 import { bodyOf } from './support/body';
+import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -182,6 +183,21 @@ describe('sweeping a line for usage patterns now (DOP-6)', () => {
     expect((await scheduleOf())?.sweepDueAt.getTime()).toBeGreaterThan(
       asked.getTime() + 5 * 60 * 60 * 1000,
     );
+  });
+
+  it('answers 403 to a person who only reads the workspace, and sweeps nothing', async () => {
+    const before = await scheduleOf();
+    const refused = await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/lines/${team.line.id.value}/maintenance/usage-sweep`,
+      )
+      .set(TEST_USER_HEADER, await insertReader(db, team.workspaceId))
+      .expect(403);
+
+    expect(JSON.stringify(refused.body)).toContain(
+      'Only members of the team and workspace admins can sweep its lines for patterns.',
+    );
+    expect((await scheduleOf())?.sweepDueAt).toEqual(before?.sweepDueAt);
   });
 
   it('sweeps a line from the admin API, and answers 404 for a line that does not exist or a team the caller is not on', async () => {

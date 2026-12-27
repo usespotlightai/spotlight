@@ -63,6 +63,12 @@ export const dismissable = (memory: ProposedMemory): boolean =>
 export const copyable = (memory: ProposedMemory): boolean =>
   memory.state === 'accepted' && !memory.draft.writable;
 
+// Why this person may not decide on proposed memories, or null when they may. A server from before this does not say; it answers the request.
+export const decisionBlockOf = (
+  mayDecide: boolean | undefined,
+): string | null =>
+  mayDecide === false ? t('inbox.proposedMemoryControls.mayNotDecide') : null;
+
 export const writing = (memory: ProposedMemory): boolean =>
   memory.state === 'accepted' && memory.draft.writable;
 

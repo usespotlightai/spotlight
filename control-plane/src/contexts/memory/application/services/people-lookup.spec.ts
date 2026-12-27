@@ -1,5 +1,6 @@
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import { lookUpOnce } from '@memory/application/services/people-lookup';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +10,7 @@ describe('lookUpOnce', () => {
       name: 'Maya Chen',
       image: null,
     }));
-    const person = lookUpOnce({ viewerOf: async () => null, find });
+    const person = lookUpOnce(partial<PeoplePort>({ find }));
 
     await Promise.all([
       person(UserId.of('user_1')),
@@ -20,10 +21,7 @@ describe('lookUpOnce', () => {
   });
 
   it('names no one it cannot find', async () => {
-    const person = lookUpOnce({
-      viewerOf: async () => null,
-      find: async () => null,
-    });
+    const person = lookUpOnce(partial<PeoplePort>({ find: async () => null }));
 
     await expect(person(UserId.of('user_9'))).resolves.toEqual({
       id: 'user_9',

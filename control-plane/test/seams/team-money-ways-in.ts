@@ -557,7 +557,7 @@ const fromRuns = (): Pattern => {
   });
 };
 
-const FROM_RUNS = fromRuns();
+export const FROM_RUNS = fromRuns();
 
 // The patterns of the line and their filing, down to the searches of the station; the tasks it files are listed.
 class Patterns {
@@ -608,7 +608,7 @@ class Patterns {
       CLOCK,
       TRANSACTION,
     );
-    this.handler = new FilePatternHandler(seen, this.filing, may);
+    this.handler = new FilePatternHandler(seen, this.filing);
     this.reader = new ReadPatternHandler(
       seen,
       new PatternViews(

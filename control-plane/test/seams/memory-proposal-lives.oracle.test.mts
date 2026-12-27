@@ -389,7 +389,7 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
   );
   const rejecting = new RejectMemoryHandler(
     partial<MemoryAccess>({
-      ofTask: async (teamId, taskId, viewerId) => {
+      toDecide: async (teamId, taskId, viewerId) => {
         if (
           !teamId.equals(TEAM) ||
           !taskId.equals(TASK) ||

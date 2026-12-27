@@ -1,13 +1,13 @@
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import { lookUpOnce } from '@memory/application/services/people-lookup';
 import { provenanceNotes } from '@memory/application/services/provenance-notes';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const people: PeoplePort = {
-  viewerOf: async () => null,
+const people = partial<PeoplePort>({
   find: async () => ({ name: 'Maya Chen', image: 'https://a/1.png' }),
-};
+});
 
 describe('provenanceNotes', () => {
   it('names the teammate behind each cited note, and no one behind words from another tool', async () => {

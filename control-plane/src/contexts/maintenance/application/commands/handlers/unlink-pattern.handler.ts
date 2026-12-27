@@ -15,7 +15,7 @@ export class UnlinkPatternHandler implements CommandHandlerPort<
 
   async execute(command: UnlinkPatternCommand): Promise<void> {
     try {
-      const { pattern } = await this.patterns.seen(command);
+      const { pattern } = await this.patterns.toChange(command, 'unlink');
 
       await this.linking.unlink(pattern.id);
     } catch (error) {

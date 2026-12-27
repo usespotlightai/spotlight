@@ -16,6 +16,7 @@ import { notFound } from '@/lib/error';
 import { t } from '@/lib/i18n';
 import {
   addressedOf,
+  changeBlockOf,
   filingBlockOf,
   filingOffered,
   refusalOf,
@@ -92,7 +93,12 @@ export function PatternReview({
         <FixLandedAgainNote landed={detail.fixLandedAgain} />
       )}
 
-      <PatternLinks slug={slug} teamId={teamId} pattern={pattern} />
+      <PatternLinks
+        slug={slug}
+        teamId={teamId}
+        pattern={pattern}
+        blocked={changeBlockOf(detail, 'unlink')}
+      />
 
       {detail.source === 'usage' ? (
         <UsageFindingDetails
@@ -120,6 +126,7 @@ export function PatternReview({
         teamId={teamId}
         pattern={pattern}
         blocked={filingBlockOf(detail)}
+        dismissBlocked={changeBlockOf(detail, 'dismiss')}
         offered={filingOffered(detail)}
         pending={decide.isPending}
         onDecide={(decision) =>

@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { expect } from 'storybook/test';
 
 import { ProposedMemoryCard } from '@/components/features/inbox/memories/ProposedMemoryCard';
-import type { ProposedMemory } from '@/lib/memory';
+import { decisionBlockOf, type ProposedMemory } from '@/lib/memory';
 
 const PULL_REQUEST: NonNullable<ProposedMemory['pullRequest']> = {
   url: 'https://github.com/acme/handbook/pull/88',
@@ -50,8 +50,8 @@ const meta = {
       </MemoryRouter>
     ),
   ],
-  args: { memory: PROPOSED },
-  render: ({ memory }) => (
+  args: { memory: PROPOSED, mayDecide: true },
+  render: ({ memory, mayDecide }) => (
     <ProposedMemoryCard
       memory={memory}
       failure={null}
@@ -61,11 +61,12 @@ const meta = {
         title: 'Add retries to the billing webhook',
       }}
       pending={false}
+      blocked={decisionBlockOf(mayDecide)}
       onAccept={() => undefined}
       onReject={() => undefined}
     />
   ),
-} satisfies Meta<{ memory: ProposedMemory }>;
+} satisfies Meta<{ memory: ProposedMemory; mayDecide: boolean }>;
 
 export default meta;
 
@@ -108,6 +109,21 @@ export const Proposed: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Remember memory 1' }),
     ).toBeEnabled();
+  },
+};
+
+export const NotOnTheTeam: Story = {
+  name: 'Not on the team',
+  args: { memory: UNDECIDED, mayDecide: false },
+  play: async ({ canvas }) => {
+    for (const name of ['Remember memory 1', 'Dismiss memory 1']) {
+      await expect(
+        await canvas.findByRole('button', {
+          name,
+          description: /can decide on its memories\.$/,
+        }),
+      ).toBeDisabled();
+    }
   },
 };
 

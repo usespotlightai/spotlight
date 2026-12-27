@@ -3,6 +3,7 @@ import type {
   RememberedTask,
   WorkPort,
 } from '@memory/application/ports/work.port';
+import { MemoryDecisionNotAllowedError } from '@memory/domain/exceptions/memory-decision-not-allowed.error';
 import { TeamAccess } from '@memory/domain/services/team-access';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -35,5 +36,24 @@ export class MemoryAccess {
     const task = await this.work.task(taskId);
 
     return task && access.reviews(task) ? { task, access } : null;
+  }
+
+  mayDecide(access: TeamAccess): Promise<boolean> {
+    return this.people.mayAct(access.teamId, access.by);
+  }
+
+  // Everybody who reads the workspace sees the memories of a task; only the team and the admins decide on them.
+  async toDecide(
+    teamId: TeamId,
+    taskId: TaskId,
+    viewerId: UserId,
+  ): Promise<Reviewing | null> {
+    const reviewing = await this.ofTask(teamId, taskId, viewerId);
+
+    if (reviewing && !(await this.mayDecide(reviewing.access))) {
+      throw new MemoryDecisionNotAllowedError();
+    }
+
+    return reviewing;
   }
 }

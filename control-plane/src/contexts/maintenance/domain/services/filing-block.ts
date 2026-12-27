@@ -26,9 +26,9 @@ export const filingBlockOf = (
   line: FilingLine,
   onLine: readonly Pattern[],
   now: Date,
-  mayFile: boolean,
+  mayAct: boolean,
 ): FilingBlock | null => {
-  if (!mayFile) {
+  if (!mayAct) {
     return 'may-not-file';
   }
 
