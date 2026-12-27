@@ -44,10 +44,10 @@ type Going = 'nothing' | 'its station' | 'its whole line';
 
 const GOING: readonly Going[] = ['nothing', 'its station', 'its whole line'];
 
-// A correction counts for the run that did the work, or for none.
+// A correction counts for the run that did the work while its line can learn from it, or for none.
 const COUNTS: Readonly<Record<Going, boolean>> = {
   nothing: true,
-  'its station': false,
+  'its station': true,
   'its whole line': false,
 };
 
