@@ -6,9 +6,7 @@ import type { Happened } from '@work/application/contracts/happenings.contract';
 import type { HappeningReactionsPort } from '@work/application/ports/happening-reactions.port';
 
 export class WorkDeliveryReactions implements DeliveryReactionsPort {
-  constructor(
-    private readonly reactions: Pick<HappeningReactionsPort, 'react'>,
-  ) {}
+  constructor(private readonly reactions: HappeningReactionsPort) {}
 
   async react(
     workspaceId: WorkspaceId,

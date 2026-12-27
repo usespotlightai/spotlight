@@ -9,6 +9,7 @@ import type {
 } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
+  CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
@@ -106,13 +107,34 @@ export class OpenTasksToolUse implements BuiltInToolUse {
       )
       .slice(0, MAX_COMPLETED)
       .map(({ line, task }) => ({
-        id: task.id.value,
-        title: task.title.value,
-        line: line.key.value,
-        completedAt: task.completedAt.toISOString(),
-        pullRequests: task.pullRequests,
+        ...this.shownCompleted(line, task),
         lastNote: excerptOf(task.lastNote, EXCERPT_LENGTH),
       }));
+  }
+
+  private shownCompleted(line: LineMap, task: CompletedTaskReading) {
+    return {
+      id: task.id.value,
+      title: task.title.value,
+      line: line.key.value,
+      completedAt: task.completedAt.toISOString(),
+      pullRequests: task.pullRequests,
+    };
+  }
+
+  // Of a chat only, as in the list.
+  private async wholeCompleted(lines: readonly LineMap[], taskId: TaskId) {
+    const task = await this.tasks.findCompleted(taskId);
+    const line =
+      task && lines.find((each) => each.stationAt(task.stationId) !== null);
+
+    return task && line
+      ? {
+          ...this.shownCompleted(line, task),
+          description: wholeOf(task.description),
+          lastNote: wholeOf(task.lastNote),
+        }
+      : null;
   }
 
   private async whole(context: ToolContext, taskId: TaskId) {
@@ -128,12 +150,21 @@ export class OpenTasksToolUse implements BuiltInToolUse {
     const station = task ? line?.stationAt(task.stationId) : null;
 
     if (!task || !line || !station) {
+      const completed =
+        context.kind === 'chat'
+          ? await this.wholeCompleted(lines, taskId)
+          : null;
+
+      if (completed) {
+        return completed;
+      }
+
       throw new InvalidToolInputError(
         this.tool.value,
-        `has no open task ${taskId.value} on ${
+        `${
           context.kind === 'task'
-            ? 'the line of this task'
-            : 'the lines of this team'
+            ? `has no open task ${taskId.value} on the line of this task`
+            : `has no task ${taskId.value} on the lines of this team`
         }. Take its id from the list: spotlight tools call open-tasks`,
       );
     }

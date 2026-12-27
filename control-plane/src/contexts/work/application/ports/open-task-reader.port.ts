@@ -22,6 +22,11 @@ export interface CompletedTaskReading {
   readonly lastNote: string | null;
 }
 
+export interface WholeCompletedTaskReading extends CompletedTaskReading {
+  readonly stationId: StationId;
+  readonly description: string | null;
+}
+
 export interface OpenTaskReaderPort {
   newest(
     lineId: LineId,
@@ -36,4 +41,6 @@ export interface OpenTaskReaderPort {
   ): Promise<readonly CompletedTaskReading[]>;
 
   find(taskId: TaskId): Promise<OpenTaskReading | null>;
+
+  findCompleted(taskId: TaskId): Promise<WholeCompletedTaskReading | null>;
 }

@@ -9,6 +9,7 @@ import type {
   CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
+  WholeCompletedTaskReading,
 } from '@work/application/ports/open-task-reader.port';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import {
@@ -17,7 +18,17 @@ import {
   taskPullRequest,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, gte, inArray, isNull, ne, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  type SQL,
+} from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
@@ -45,23 +56,51 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
     since: Date,
     limit: number,
   ): Promise<readonly CompletedTaskReading[]> {
-    const rows = await this.db
+    return this.readCompleted(
+      await this.completed(
+        and(eq(workStation.lineId, lineId.value), gte(task.finishedAt, since)),
+      )
+        .orderBy(desc(task.finishedAt), desc(task.id))
+        .limit(limit),
+    );
+  }
+
+  async findCompleted(
+    taskId: TaskId,
+  ): Promise<WholeCompletedTaskReading | null> {
+    return (
+      firstOf(
+        await this.readCompleted(
+          await this.completed(eq(task.id, taskId.value)).limit(1),
+        ),
+      ) ?? null
+    );
+  }
+
+  private completed(where: SQL | undefined) {
+    return this.db
       .select({
         id: task.id,
         title: task.title,
+        stationId: task.stationId,
+        description: task.description,
         completedAt: task.finishedAt,
       })
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))
-      .where(
-        and(
-          eq(workStation.lineId, lineId.value),
-          eq(task.isSetup, false),
-          gte(task.finishedAt, since),
-        ),
-      )
-      .orderBy(desc(task.finishedAt), desc(task.id))
-      .limit(limit);
+      .where(and(where, isNotNull(task.finishedAt), eq(task.isSetup, false)))
+      .$dynamic();
+  }
+
+  private async readCompleted(
+    rows: readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly stationId: string;
+      readonly description: string | null;
+      readonly completedAt: Date | null;
+    }[],
+  ): Promise<readonly WholeCompletedTaskReading[]> {
     const ids = rows.map((row) => row.id);
     const [lastNotes, pullRequests] = await Promise.all([
       this.lastNotes(ids),
@@ -74,6 +113,8 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
             {
               id: TaskId.of(row.id),
               title: TaskTitle.of(row.title),
+              stationId: StationId.of(row.stationId),
+              description: row.description,
               completedAt: row.completedAt,
               pullRequests: pullRequests
                 .filter((each) => each.taskId === row.id)

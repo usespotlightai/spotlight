@@ -20,6 +20,7 @@ import type {
   CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
+  WholeCompletedTaskReading,
 } from '@work/application/ports/open-task-reader.port';
 import { OpenTasksToolUse } from '@work/application/services/open-tasks.tool-use';
 import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
@@ -117,6 +118,7 @@ const using = (
   line: typeof delivery | null,
   found: readonly OpenTaskReading[],
   completed: readonly CompletedTaskReading[] = [],
+  whole: WholeCompletedTaskReading | null = null,
 ) => {
   const lines = partial<LineMapsPort>({
     findByStation: vi.fn(async () => line),
@@ -129,6 +131,9 @@ const using = (
     ),
     completedSince: vi.fn<OpenTaskReaderPort['completedSince']>(
       async () => completed,
+    ),
+    findCompleted: vi.fn<OpenTaskReaderPort['findCompleted']>(
+      async () => whole,
     ),
   } satisfies OpenTaskReaderPort;
 
@@ -306,6 +311,55 @@ describe('OpenTasksToolUse', () => {
         description: 'x'.repeat(700),
         lastNote: 'y'.repeat(5000),
       },
+    });
+  });
+
+  describe('a completed task', () => {
+    const done: WholeCompletedTaskReading = {
+      id: TaskId.of('task_9'),
+      title: TaskTitle.of('Copy a summary'),
+      stationId: StationId.of('station_completed'),
+      completedAt: new Date('2026-08-01T09:00:00.000Z'),
+      pullRequests: ['https://github.com/acme/api/pull/9'],
+      description: 'x'.repeat(700),
+      lastNote: 'Merged.',
+    };
+    const asked = ToolInputs.of({ task: 'task_9' });
+
+    it('is read whole in a chat, however long ago it was completed', async () => {
+      const { tool } = using(delivery, [], [], done);
+
+      expect(await tool.call(IN_CHAT, asked)).toEqual({
+        task: {
+          id: 'task_9',
+          title: 'Copy a summary',
+          line: 'delivery',
+          completedAt: '2026-08-01T09:00:00.000Z',
+          pullRequests: ['https://github.com/acme/api/pull/9'],
+          description: 'x'.repeat(700),
+          lastNote: 'Merged.',
+        },
+      });
+    });
+
+    it('is refused in a chat of another team', async () => {
+      const { tool } = using(delivery, [], [], {
+        ...done,
+        stationId: StationId.of('station_elsewhere'),
+      });
+
+      await expect(tool.call(IN_CHAT, asked)).rejects.toThrow(
+        'has no task task_9 on the lines of this team',
+      );
+    });
+
+    it('is refused at a station, which sees open tasks only', async () => {
+      const { tool, tasks } = using(delivery, [], [], done);
+
+      await expect(tool.call(CONTEXT, asked)).rejects.toThrow(
+        'has no open task task_9',
+      );
+      expect(tasks.findCompleted).not.toHaveBeenCalled();
     });
   });
 

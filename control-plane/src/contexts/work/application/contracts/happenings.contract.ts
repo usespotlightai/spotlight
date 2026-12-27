@@ -107,7 +107,7 @@ export interface Happened {
   readonly answers: boolean;
   // Names the happening at each try, since a text can come out converted at one and as it was written at another.
   readonly written?: WrittenTexts;
-  // Whether the message also continues the chat that has one of its marks, when the person who started that chat wrote it.
+  // Whether the message also continues the chat that has one of its marks, when somebody wrote it who can reply there: the person who started that chat, or anybody on the team of its agent.
   readonly continuesChat?: boolean;
   readonly state: HappeningState;
   readonly correlationKeys: CorrelationKeysPayload;

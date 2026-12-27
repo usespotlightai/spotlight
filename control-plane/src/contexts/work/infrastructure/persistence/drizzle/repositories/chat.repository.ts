@@ -553,7 +553,14 @@ export class DrizzleChatRepository implements ChatRepository {
       .orderBy(asc(chat.createdAt), asc(chat.id))
       .for('update');
 
-    return Promise.all(found.map((each) => this.whole(each)));
+    const chats: Chat[] = [];
+
+    // One after the other, since a transaction has one connection.
+    for (const each of found) {
+      chats.push(await this.whole(each));
+    }
+
+    return chats;
   }
 
   private async whole(found: Row): Promise<Chat> {
