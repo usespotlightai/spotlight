@@ -35,6 +35,7 @@ import {
   contentLeftOut,
   provisionFailed,
   queueTimeout,
+  secretRedacted,
   WHOLE_STEP,
 } from '@change-review/domain/value-objects/stack-check.vo';
 import type { LayerId } from '@change-review/domain/value-objects/stack-ids';
@@ -132,7 +133,7 @@ export class StackCheck extends EventRecorder {
       return null;
     }
 
-    return StackCheck.begin({
+    const begun = StackCheck.begin({
       stackId: stack.id,
       runId: stack.runId,
       taskId: stack.taskId,
@@ -144,6 +145,8 @@ export class StackCheck extends EventRecorder {
       entries: stack.entries(),
       now,
     });
+
+    return stack.diff.redacted ? begun.skippedAsRedacted(now) : begun;
   }
 
   static rehydrate(input: {
@@ -622,6 +625,22 @@ export class StackCheck extends EventRecorder {
         checkedAt: now,
       },
       stage.assignment.history,
+      now,
+    );
+  }
+
+  private skippedAsRedacted(now: Date): StackCheck {
+    return this.skipped(
+      'skip',
+      null,
+      {
+        status: 'skipped',
+        skip: secretRedacted(),
+        whole: null,
+        layers: [],
+        checkedAt: now,
+      },
+      this.assignment.history,
       now,
     );
   }

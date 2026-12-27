@@ -7,7 +7,6 @@ import {
   type CheckingPlan,
   CheckRequest,
 } from '@change-review/domain/value-objects/check-request.vo';
-import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -70,13 +69,15 @@ const generating = (
   };
 };
 
-const handed = (repository: string | null = 'widgets') =>
+const handed = (repository: string | null = 'widgets', attempt = 1) =>
   new GenerateRunChangeStackCommand(
     RUN,
     'runner_1',
+    attempt,
     'diff --git a/a.ts b/a.ts',
     repository,
     null,
+    ['spotlight-egress:KEY'],
   );
 
 const placement = RunnerPlacement.anywhere().in(
@@ -100,7 +101,8 @@ describe('GenerateRunChangeStackHandler', () => {
 
     expect(begin).toHaveBeenCalledWith(
       {
-        origin: StackOrigin.run(RunId.of(RUN)),
+        runId: RunId.of(RUN),
+        attempt: 1,
         taskId: TaskId.of('task_1'),
         teamOfRun: null,
         trial: false,
@@ -109,6 +111,7 @@ describe('GenerateRunChangeStackHandler', () => {
       },
       {
         diff: 'diff --git a/a.ts b/a.ts',
+        redacted: ['spotlight-egress:KEY'],
         owner: 'acme',
         repository: 'widgets',
         base: null,
@@ -208,6 +211,18 @@ describe('GenerateRunChangeStackHandler', () => {
     expect(begin).not.toHaveBeenCalled();
   });
 
+  it.each([0, 2, 1.5, Number.NaN])(
+    'generates nothing for attempt %s of a run attempted once',
+    async (attempt) => {
+      const { handler, begin } = generating();
+
+      await expect(handler.execute(handed('widgets', attempt))).rejects.toThrow(
+        ApplicationError,
+      );
+      expect(begin).not.toHaveBeenCalled();
+    },
+  );
+
   it('generates a trial’s change as the trial’s own, with the check its run was dispatched with', async () => {
     const { handler, begin } = generating({ checking, trial: true });
 
@@ -215,7 +230,8 @@ describe('GenerateRunChangeStackHandler', () => {
 
     expect(begin).toHaveBeenCalledWith(
       {
-        origin: StackOrigin.run(RunId.of(RUN)),
+        runId: RunId.of(RUN),
+        attempt: 1,
         taskId: null,
         teamOfRun: TeamId.of('team_1'),
         trial: true,

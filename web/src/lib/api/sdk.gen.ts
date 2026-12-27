@@ -3172,7 +3172,7 @@ export const listMergedDecisions = <ThrowOnError extends boolean = false>(option
 /**
  * Hand over what a run changed, so that Spotlight generates a change stack from it
  *
- * Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout.
+ * Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout, once per attempt of the run. A hand-over sent again answers the same and makes no second stack.
  */
 export const generateChangeStack = <ThrowOnError extends boolean = false>(options: Options<GenerateChangeStackData, ThrowOnError>): RequestResult<GenerateChangeStackResponses, GenerateChangeStackErrors, ThrowOnError> => (options.client ?? client).post<GenerateChangeStackResponses, GenerateChangeStackErrors, ThrowOnError>({
   url: '/runs/{runId}/change-stacks',

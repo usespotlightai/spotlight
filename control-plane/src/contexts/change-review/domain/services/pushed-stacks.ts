@@ -27,6 +27,7 @@ const shownOf = (stack: ChangeStack): ShownStack => ({
   startedAt: stack.startedAt,
   repository: stack.repository,
   state: stack.state,
+  failure: stack.failure,
 });
 
 export const latestStackOf = (

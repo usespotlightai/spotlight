@@ -490,9 +490,13 @@ type Message struct {
 }
 
 type ChangeStackGenerationRequest struct {
-	Diff       string `json:"diff"`
-	Repository string `json:"repository"`
-	Base       string `json:"base,omitempty"`
+	Attempt int `json:"attempt"`
+	// Diff is nil when the change is too large to hand over.
+	Diff       *string `json:"diff"`
+	Repository string  `json:"repository"`
+	Base       string  `json:"base,omitempty"`
+	// Redacted holds the stand-ins that took the place of secret values in Diff.
+	Redacted []string `json:"redacted,omitempty"`
 }
 
 const (

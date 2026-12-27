@@ -234,7 +234,6 @@ describe('ChangeStackHttpMapper for the public', () => {
     check: { command: 'npm test' },
     runId: 'run-1',
     push: { head: 'abc', pushedBy: 'octocat' },
-    failure: 'broke',
     startedAt: '2026-09-16T10:00:00.000Z',
   };
 
@@ -303,6 +302,7 @@ describe('ChangeStackHttpMapper for the public', () => {
   it('names exactly the fields of a stack that anybody may read', () => {
     expect(keysOf(stack)).toEqual([
       'cohorts',
+      'failure',
       'files',
       'id',
       'removed',

@@ -5,7 +5,6 @@ import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/n
 import { UnknownChangeStackError } from '@change-review/domain/exceptions/unknown-change-stack.error';
 import { lineRepositoryOf } from '@change-review/domain/services/line-repository';
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
-import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -40,6 +39,16 @@ export class GenerateRunChangeStackHandler implements CommandHandlerPort<
         throw new UnknownChangeStackError(`Run ${command.runId} not found.`);
       }
 
+      if (
+        !Number.isInteger(command.attempt) ||
+        command.attempt < 1 ||
+        command.attempt > run.attempt
+      ) {
+        throw new UnknownChangeStackError(
+          `Run ${command.runId} has no attempt ${command.attempt}.`,
+        );
+      }
+
       if (run.checkouts === 0) {
         throw new NoStackWithoutCheckoutsError();
       }
@@ -51,7 +60,8 @@ export class GenerateRunChangeStackHandler implements CommandHandlerPort<
 
       await this.generating.begin(
         {
-          origin: StackOrigin.run(run.id),
+          runId: run.id,
+          attempt: command.attempt,
           taskId: run.taskId,
           teamOfRun: run.taskId ? null : await this.work.teamOfRun(runId),
           trial: run.trial,
@@ -60,6 +70,7 @@ export class GenerateRunChangeStackHandler implements CommandHandlerPort<
         },
         {
           diff: command.diff,
+          redacted: command.redacted,
           owner: repository.owner,
           repository: repository.name,
           base: command.base,

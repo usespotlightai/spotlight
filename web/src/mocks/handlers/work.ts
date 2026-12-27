@@ -54,6 +54,7 @@ const publicStackOf = ({
   id,
   repository,
   state,
+  failure,
   files,
   cohorts,
   removed,
@@ -61,6 +62,7 @@ const publicStackOf = ({
   id,
   repository: repository ?? 'acme/app',
   state,
+  failure,
   files,
   removed,
   cohorts: cohorts.map((cohort) => ({

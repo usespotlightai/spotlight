@@ -1283,9 +1283,7 @@ export type ClaimedCheckStepResponseDto = {
   /**
    * The hunks to add before running
    */
-  hunks: {
-    [key: string]: unknown;
-  };
+  hunks: Array<string>;
   /**
    * Whether a failure here leaves the later steps unrun
    */
@@ -12881,6 +12879,7 @@ export type PublicChangeStackResponseDto = {
   id: string;
   repository: string;
   state: 'generating' | 'ready' | 'failed';
+  failure: string | null;
   files: Array<DiffFileResponseDto>;
   cohorts: Array<PublicStackCohortResponseDto>;
   /**
@@ -12996,9 +12995,13 @@ export type MergedDecisionListResponseDto = {
 
 export type GenerateChangeStackRequestDto = {
   /**
-   * The changes, as the output of git diff
+   * The attempt of the run that made the changes
    */
-  diff: string;
+  attempt: number;
+  /**
+   * The changes, as the output of git diff. Null when they are too large to hand over.
+   */
+  diff: string | null;
   /**
    * Which checkout the changes are from
    */
@@ -13011,6 +13014,10 @@ export type GenerateChangeStackRequestDto = {
   base: {
     [key: string]: unknown;
   } | null;
+  /**
+   * The stand-ins that took the place of secret values in the diff. Left out when there are none.
+   */
+  redacted?: Array<string>;
 };
 
 export type SkippedCheckRequestDto = {
@@ -27908,7 +27915,7 @@ export type GenerateChangeStackErrors = {
    */
   401: unknown;
   /**
-   * Not a run this runner claimed
+   * Not a run this runner claimed, or not an attempt of it
    */
   404: unknown;
   /**

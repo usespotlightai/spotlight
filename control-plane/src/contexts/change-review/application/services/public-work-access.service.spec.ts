@@ -23,6 +23,7 @@ const stackIn = (repository: string): PublicChangeStackDto => ({
   id: `stack-${repository}`,
   repository,
   state: 'ready',
+  failure: null,
   files: [],
   cohorts: [],
   removed: [],

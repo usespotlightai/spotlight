@@ -21308,6 +21308,10 @@
               "failed"
             ]
           },
+          "failure": {
+            "type": "string",
+            "nullable": true
+          },
           "files": {
             "type": "array",
             "items": {
@@ -21332,6 +21336,7 @@
           "id",
           "repository",
           "state",
+          "failure",
           "files",
           "cohorts",
           "removed"

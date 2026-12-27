@@ -1,3 +1,4 @@
+import { DiffTooLargeError } from '@change-review/domain/exceptions/diff-too-large.error';
 import { InvalidDiffError } from '@change-review/domain/exceptions/invalid-diff.error';
 import {
   Diff,
@@ -36,6 +37,60 @@ describe('Diff', () => {
     expect(() => Diff.of([file('a.ts', 'h1'), file('b.ts', 'h1')])).toThrow(
       InvalidDiffError,
     );
+  });
+
+  it('says a diff of more hunks or text than its limit is too large', () => {
+    const ids = Array.from({ length: 2_001 }, (_, at) => `h${at + 1}`);
+
+    expect(() => Diff.of([file('a.ts', ...ids)])).toThrow(DiffTooLargeError);
+    expect(Diff.of([file('a.ts', ...ids.slice(1))]).hunks).toHaveLength(2_000);
+    expect(() => Diff.readable('x'.repeat(6 * 1024 * 1024 + 1))).toThrow(
+      DiffTooLargeError,
+    );
+    expect(Diff.readable('x'.repeat(6 * 1024 * 1024))).toHaveLength(
+      6 * 1024 * 1024,
+    );
+  });
+
+  describe('with stand-ins for secret values', () => {
+    const STAND_IN = 'spotlight-egress:KEY';
+    const holding = (patch: string, path = 'a.ts'): Diff =>
+      Diff.of([
+        {
+          ...file(path, 'h1'),
+          hunks: file(path, 'h1').hunks.map((hunk) => ({ ...hunk, patch })),
+        },
+      ]).redactedWith([STAND_IN]);
+
+    it.each([' ', '+', '-'])(
+      'is redacted where a line that starts with "%s" holds one',
+      (sign) => {
+        expect(
+          holding(`@@ -1,2 +1,2 @@\n${sign}KEY=${STAND_IN}\n-a\n+b`).redacted,
+        ).toBe(true);
+      },
+    );
+
+    it('is redacted where the path of a file holds one', () => {
+      expect(holding('@@ -1 +1 @@\n-a\n+b', `${STAND_IN}.ts`).redacted).toBe(
+        true,
+      );
+    });
+
+    it('is not redacted where only the heading of a hunk holds one, which git passes over', () => {
+      expect(holding(`@@ -1 +1 @@ KEY=${STAND_IN}\n-a\n+b`).redacted).toBe(
+        false,
+      );
+    });
+
+    it('marks only the hunks that hold one', () => {
+      const diff = Diff.of([file('a.ts', 'h1'), file(STAND_IN, 'h2')]);
+
+      expect(
+        diff.redactedWith([STAND_IN]).hunks.map((hunk) => hunk.redacted),
+      ).toEqual([undefined, true]);
+      expect(diff.redactedWith([]).redacted).toBe(false);
+    });
   });
 
   it('equals a diff of the same files and hunks', () => {

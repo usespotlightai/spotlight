@@ -3002,7 +3002,7 @@
     },
     "/runs/{runId}/change-stacks": {
       "post": {
-        "description": "Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout.",
+        "description": "Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout, once per attempt of the run. A hand-over sent again answers the same and makes no second stack.",
         "operationId": "generateChangeStack",
         "parameters": [
           {
@@ -3032,7 +3032,7 @@
             "description": "Missing, no longer valid or wrong runner token"
           },
           "404": {
-            "description": "Not a run this runner claimed"
+            "description": "Not a run this runner claimed, or not an attempt of it"
           },
           "409": {
             "description": "The run has no checkouts, so it changes no repository"
@@ -3639,11 +3639,14 @@
             "description": "Whether it starts from the base again. A step that does not keeps the hunks of the step before it"
           },
           "hunks": {
-            "type": "object",
             "description": "The hunks to add before running",
             "example": [
               "h12"
-            ]
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "stopsOnFailure": {
             "type": "boolean",
@@ -8212,9 +8215,14 @@
       "GenerateChangeStackRequestDto": {
         "type": "object",
         "properties": {
+          "attempt": {
+            "type": "number",
+            "description": "The attempt of the run that made the changes"
+          },
           "diff": {
             "type": "string",
-            "description": "The changes, as the output of git diff"
+            "nullable": true,
+            "description": "The changes, as the output of git diff. Null when they are too large to hand over."
           },
           "repository": {
             "type": "object",
@@ -8225,9 +8233,17 @@
             "type": "object",
             "nullable": true,
             "description": "The commit of the checkout when the run began"
+          },
+          "redacted": {
+            "description": "The stand-ins that took the place of secret values in the diff. Left out when there are none.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
+          "attempt",
           "diff",
           "repository",
           "base"

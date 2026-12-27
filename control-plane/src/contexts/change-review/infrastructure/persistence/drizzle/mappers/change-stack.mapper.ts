@@ -57,6 +57,10 @@ export const diffOf = (
   files: readonly StoredFile[],
   binaryPatches: readonly StoredBinaryPatch[] = [],
 ): Diff => {
+  if (files.length === 0) {
+    return Diff.unread();
+  }
+
   const patches = new Map(
     binaryPatches.map((each) => [each.file, each.patch] as const),
   );

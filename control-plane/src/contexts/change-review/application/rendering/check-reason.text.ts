@@ -17,6 +17,8 @@ const SKIP_TEXT: Readonly<Record<SkipCode, string>> = {
     'Spotlight couldn’t provision a runner to check the layers.',
   'content-left-out':
     'The change failed its check, but the check ran without some binary files. Spotlight leaves out a binary file that holds a secret or is too large to send. Files:',
+  'secret-redacted':
+    'The change contains a secret value, which Spotlight removed. The layers can’t be checked without it.',
 };
 
 const WHOLE_FAILED_TEXT =

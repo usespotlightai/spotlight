@@ -162,6 +162,7 @@ const toPublicStack = (
     stack.id,
     stack.repository,
     stack.state,
+    changeStackFailureText(stack.failure),
     filesOf(stack.files),
     stack.cohorts.map(
       (cohort) =>

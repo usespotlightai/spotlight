@@ -1,8 +1,12 @@
+import {
+  MAX_DIFF_MIB,
+  MAX_HUNKS,
+} from '@change-review/domain/value-objects/diff.vo';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 
 const TEXT: Readonly<Record<StackFailure, string>> = {
   'not-generated': 'Spotlight couldn’t generate the change stack.',
-  'too-large': 'The change is too large for one change stack.',
+  'too-large': `The change is too large for one change stack. Limit: ${MAX_HUNKS.toLocaleString('en-US')} hunks and ${MAX_DIFF_MIB} MiB.`,
   'insufficient-credits':
     'The model provider had no credits left. Please add credits at your provider.',
   'no-draft-in-time':

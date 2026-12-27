@@ -22,6 +22,7 @@ import {
 import {
   latestShownPerRepository,
   newestFirst,
+  newestPerRepository,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
 import {
@@ -37,7 +38,10 @@ import { QuestionAnswerId } from '@change-review/domain/value-objects/question-a
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import type { CheckedStep } from '@change-review/domain/value-objects/stack-check.vo';
 import type { QuestionId } from '@change-review/domain/value-objects/stack-ids';
-import { isShownForTask } from '@change-review/domain/value-objects/stack-progress.vo';
+import {
+  isShownForTask,
+  type StackFailure,
+} from '@change-review/domain/value-objects/stack-progress.vo';
 import {
   type StackVisibility,
   visibilityOf,
@@ -55,7 +59,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 
 const PROGRESS = {
   state: changeStack.state,
@@ -135,11 +139,13 @@ const shownOf = (row: {
   readonly startedAt: Date;
   readonly repository: string | null;
   readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
 }): ShownStack => ({
   id: row.id,
   startedAt: row.startedAt,
   repository: RepositoryName.optional(row.repository),
   state: row.state,
+  failure: row.failure,
 });
 
 const idIn = (stacks: readonly ShownStack[]) =>
@@ -258,6 +264,7 @@ const publicStackOf = (
   id: row.id,
   repository: `${row.repositoryOwner}/${row.repository}`,
   state: row.state,
+  failure: row.failure,
   files: publicFilesOf(row.files),
   cohorts: publicCohortsOf(row.cohorts),
   removed: removedOf(row),
@@ -342,7 +349,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
     const latest = firstOf(
       await this.summariesOf(
         (await this.shownStacksOf(taskId))
-          .filter((each) => isShownForTask(each.state))
+          .filter(isShownForTask)
           .slice(0, 1),
         now,
       ),
@@ -366,6 +373,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         startedAt: changeStack.startedAt,
         repository: changeStack.repository,
         state: changeStack.state,
+        failure: changeStack.failure,
       })
       .from(changeStack)
       .where(eq(changeStack.taskId, taskId.value));
@@ -448,12 +456,13 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
     return publicStacksOf(await this.rowsOfTask(taskId));
   }
 
-  private rowsOfRun(runId: RunId): Promise<ShownRow[]> {
-    return this.context.db
+  private async rowsOfRun(runId: RunId): Promise<ShownRow[]> {
+    const rows = await this.context.db
       .select(SHOWN)
       .from(changeStack)
-      .where(eq(changeStack.runId, runId.value))
-      .orderBy(asc(changeStack.startedAt));
+      .where(eq(changeStack.runId, runId.value));
+
+    return newestPerRepository(rows, shownOf).reverse();
   }
 
   private async rowsOfTask(taskId: TaskId): Promise<ShownRow[]> {
@@ -464,7 +473,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
           .select(SHOWN)
           .from(changeStack)
           .where(idIn(latest))
-          .orderBy(asc(changeStack.startedAt), asc(changeStack.id))
+          .orderBy(changeStack.startedAt, changeStack.id)
       : [];
   }
 

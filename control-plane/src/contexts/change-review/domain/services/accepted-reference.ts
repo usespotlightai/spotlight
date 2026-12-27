@@ -12,6 +12,7 @@ const shownOf = (stack: ChangeStack): ShownStack => ({
   startedAt: stack.startedAt,
   repository: stack.repository,
   state: stack.state,
+  failure: stack.failure,
 });
 
 // When the first later run of the task that changed work of its own handed in its change: a push after it fixes that
@@ -78,7 +79,8 @@ export const laterRunsOf = (
  * change is the one they accepted, as the agent made it. A push after a later
  * run that changed work fixes up that run's work, so it is never this run's
  * reference; a person's fix after a review that only read the branch still is.
- * The judge is told which of the two it compares with.
+ * The judge is told which of the two it compares with. A change too large to
+ * stack is no reference, and neither is an older one in its place.
  */
 export const acceptedReferenceOf = (
   ran: readonly ChangeStack[],
@@ -109,5 +111,5 @@ export const acceptedReferenceOf = (
           RepositoryName.same(push.repository, each.repository),
         ),
     ),
-  ];
+  ].filter((each) => each.failure !== 'too-large');
 };

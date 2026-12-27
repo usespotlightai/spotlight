@@ -177,6 +177,7 @@ export interface PublicChangeStackDto {
   readonly id: string;
   readonly repository: string;
   readonly state: (typeof CHANGE_STACK_STATE_NAMES)[number];
+  readonly failure: StackFailure | null;
   readonly files: readonly DiffFileDto[];
   readonly cohorts: readonly PublicStackCohortDto[];
   readonly removed: readonly RemovedLayerDto[];

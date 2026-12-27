@@ -60,10 +60,13 @@ export class RunnerChangeStackController {
       'Hand over what a run changed, so that Spotlight generates a change stack from it',
     description:
       'Spotlight generates a change stack for each run of a station that asks for diffs: ' +
-      'the runner hands over the diff of each checkout.',
+      'the runner hands over the diff of each checkout, once per attempt of the run. ' +
+      'A hand-over sent again answers the same and makes no second stack.',
   })
   @ApiNoContentResponse()
-  @ApiNotFoundResponse({ description: 'Not a run this runner claimed' })
+  @ApiNotFoundResponse({
+    description: 'Not a run this runner claimed, or not an attempt of it',
+  })
   @ApiConflictResponse({
     description: 'The run has no checkouts, so it changes no repository',
   })
@@ -76,9 +79,14 @@ export class RunnerChangeStackController {
       new GenerateRunChangeStackCommand(
         runId,
         runnerId,
-        typeof body.diff === 'string' ? body.diff : '',
+        typeof body.attempt === 'number' ? body.attempt : 0,
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the request body is not validated at runtime
+        typeof body.diff === 'string' || body.diff === null ? body.diff : '',
         typeof body.repository === 'string' ? body.repository : null,
         typeof body.base === 'string' ? body.base : null,
+        (Array.isArray(body.redacted) ? body.redacted : []).filter(
+          (each) => typeof each === 'string' && each !== '',
+        ),
       ),
     );
   }

@@ -109,7 +109,12 @@ const handedOver = async (
     const { status } = await from.asRunner(
       token,
       `/api/runs/${present(work.run).id}/change-stacks`,
-      { diff: change.diff, base: change.base, repository: 'api' },
+      {
+        attempt: present(work.run).attempt,
+        diff: change.diff,
+        base: change.base,
+        repository: 'api',
+      },
     );
 
     if (status !== 503) {
@@ -290,7 +295,7 @@ describe('change stacks under load', () => {
               times.push(ms);
               await flow
                 .asRunner(token, `/api/change-stacks/${check.stackId}/checks`, {
-                  steps: check.steps.map((step) => ({
+                  steps: check.change.steps.map((step) => ({
                     step: step.id,
                     passed: true,
                     output: 'ok',

@@ -154,6 +154,31 @@ describe('the change stack of a run, from its diff to its checked layers', () =>
     expect(flow.commentsOn(url)).toHaveLength(1);
   }, 60_000);
 
+  it('checks a binary file it has the content of, and names one it does not', async () => {
+    const logo = { ...API, 'logo.png': 'PNG\0\u0001' };
+    const whole = await changed(logo);
+    const withoutContent = {
+      ...whole,
+      diff: whole.diff.replace(
+        /GIT binary patch\n[\s\S]*$/,
+        'Binary files /dev/null and b/logo.png differ\n',
+      ),
+    };
+    const checkOf = async (change: GitChange) => {
+      flow.does({ changes: async () => ({ api: change }) });
+      const stacks = await flow.checkedStacks(await flow.startedTask(), 1);
+      return only(stacks).check;
+    };
+
+    expect(await checkOf(whole)).toMatchObject({
+      status: 'checked',
+      reason: null,
+    });
+    const named = await checkOf(withoutContent);
+    expect(named?.status).toBe('checked');
+    expect(named?.reason).toContain('logo.png');
+  }, 60_000);
+
   it('makes one stack for each repository, each with its own check and its own comment', async () => {
     const api = await changed(DRAINED);
     const web = await changed(

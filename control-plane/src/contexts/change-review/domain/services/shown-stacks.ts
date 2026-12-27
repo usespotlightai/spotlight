@@ -1,6 +1,9 @@
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import { isShownForTask } from '@change-review/domain/value-objects/stack-progress.vo';
+import {
+  isShownForTask,
+  type StackFailure,
+} from '@change-review/domain/value-objects/stack-progress.vo';
 
 export interface StackStart {
   readonly id: string;
@@ -10,6 +13,7 @@ export interface StackStart {
 export interface ShownStack extends StackStart {
   readonly repository: RepositoryName | null;
   readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
 }
 
 export const newestFirst = <T>(
@@ -26,17 +30,25 @@ export const newestFirst = <T>(
     );
   });
 
+export const newestPerRepository = <T>(
+  stacks: readonly T[],
+  shownOf: (item: T) => ShownStack,
+): T[] =>
+  newestFirst(stacks, shownOf).reduce<T[]>(
+    (newest, item) =>
+      newest.some((each) =>
+        RepositoryName.same(shownOf(each).repository, shownOf(item).repository),
+      )
+        ? newest
+        : [...newest, item],
+    [],
+  );
+
 export const latestShownPerRepository = <T>(
   stacks: readonly T[],
   shownOf: (item: T) => ShownStack,
 ): T[] =>
-  newestFirst(stacks, shownOf).reduce<T[]>((latest, item) => {
-    const { repository, state } = shownOf(item);
-
-    return isShownForTask(state) &&
-      !latest.some((each) =>
-        RepositoryName.same(shownOf(each).repository, repository),
-      )
-      ? [...latest, item]
-      : latest;
-  }, []);
+  newestPerRepository(
+    stacks.filter((each) => isShownForTask(shownOf(each))),
+    shownOf,
+  );

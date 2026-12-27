@@ -393,16 +393,67 @@ func TestGenerateChangeStackHandsOverTheDiffOfOneCheckout(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := client.GenerateChangeStack(context.Background(), "run_1", "widgets", "diff --git a b", "0123456789abcdef0123456789abcdef01234567"); err != nil {
+	if err := client.GenerateChangeStack(context.Background(), "run_1", handedOver()); err != nil {
 		t.Fatalf("generate: %v", err)
 	}
 
 	if seenPath != "/api/runs/run_1/change-stacks" {
 		t.Errorf("path %q", seenPath)
 	}
-	if seen.Repository != "widgets" || seen.Diff != "diff --git a b" ||
-		seen.Base != "0123456789abcdef0123456789abcdef01234567" {
+	if !reflect.DeepEqual(seen, handedOver()) {
 		t.Errorf("seen %+v", seen)
+	}
+}
+
+func handedOver() protocol.ChangeStackGenerationRequest {
+	diff := "diff --git a b"
+	return protocol.ChangeStackGenerationRequest{
+		Attempt: 2, Diff: &diff, Repository: "widgets", Base: "0123456789abcdef0123456789abcdef01234567",
+	}
+}
+
+func TestGenerateChangeStackHandsOverAgainWhenTheAnswerIsLost(t *testing.T) {
+	lost := map[string]func(http.ResponseWriter){
+		"by a proxy": func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+		"with the connection": func(w http.ResponseWriter) {
+			conn, _, _ := http.NewResponseController(w).Hijack()
+			_ = conn.Close()
+		},
+	}
+	for how, lose := range lost {
+		t.Run(how, func(t *testing.T) {
+			control.ResendAtOnce(t)
+			var seen []protocol.ChangeStackGenerationRequest
+			client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+				var request protocol.ChangeStackGenerationRequest
+				_ = json.NewDecoder(r.Body).Decode(&request)
+				seen = append(seen, request)
+				if len(seen) == 1 {
+					lose(w)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+
+			err := client.GenerateChangeStack(context.Background(), "run_1", handedOver())
+
+			if err != nil || !reflect.DeepEqual(seen, []protocol.ChangeStackGenerationRequest{handedOver(), handedOver()}) {
+				t.Errorf("got %v after handing over %+v", err, seen)
+			}
+		})
+	}
+}
+
+func TestGenerateChangeStackHandsOverNoRefusedChangeAgain(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	})
+
+	if err := client.GenerateChangeStack(context.Background(), "run_1", handedOver()); err == nil || tries != 1 {
+		t.Errorf("got %v after %d tries", err, tries)
 	}
 }
 

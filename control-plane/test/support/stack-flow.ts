@@ -1,11 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
+import type { PatchFile } from '@change-review/application/ports/patch-writer.port';
 import { WorkAnswerGrades } from '@change-review/application/services/work-answer-grades.service';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
 import {
   DRAFTING_PURPOSE,
   GRADING_PURPOSE,
 } from '@change-review/infrastructure/assist/assist-rounds';
+import { addedUp } from '@change-review/infrastructure/change-stacks/added-up.fake-spec';
 import { CHANGE_STACK_MARKER } from '@change-review/infrastructure/rendering/change-stack-comment';
 import type { ChangeStackResponseDto } from '@change-review/presentation/http/dto/change-stack.response.dto';
 import {
@@ -61,12 +63,16 @@ export interface Check {
   readonly base: string | null;
   readonly setup: string | null;
   readonly command: string;
-  readonly steps: readonly {
-    readonly id: string;
-    readonly patch: string;
-    readonly stopsOnFailure: boolean;
-    readonly runsSetup: boolean;
-  }[];
+  readonly change: {
+    readonly files: readonly PatchFile[];
+    readonly steps: readonly {
+      readonly id: string;
+      readonly startsOver: boolean;
+      readonly hunks: readonly string[];
+      readonly stopsOnFailure: boolean;
+      readonly runsSetup: boolean;
+    }[];
+  };
 }
 
 interface PushDiffWork {
@@ -82,6 +88,7 @@ export interface Assignment {
   readonly work: {
     readonly run: {
       readonly id: string;
+      readonly attempt: number;
       readonly spec: {
         readonly assist?: {
           readonly purpose: string;
@@ -618,11 +625,11 @@ export class StackFlow {
         .send(body);
 
     if (work.run) {
-      const { id, spec } = work.run;
+      const { id, attempt, spec } = work.run;
 
       await (spec.assist
         ? this.assisted(id, spec.assist, post)
-        : this.built(id, token, post));
+        : this.built({ id, attempt }, token, post));
     } else if (work.check) {
       await this.checkedBy(work.check, post);
     } else if (work.diff) {
@@ -636,7 +643,7 @@ export class StackFlow {
   }
 
   private async built(
-    runId: string,
+    { id: runId, attempt }: { readonly id: string; readonly attempt: number },
     token: string,
     post: (path: string, body: object) => ReturnType<typeof this.posting>,
   ): Promise<void> {
@@ -670,7 +677,12 @@ export class StackFlow {
     const handingOver = Object.entries(changes).map(
       ([repository, { diff, base }]) =>
         () =>
-          post(`/api/runs/${runId}/change-stacks`, { diff, base, repository }),
+          post(`/api/runs/${runId}/change-stacks`, {
+            attempt,
+            diff,
+            base,
+            repository,
+          }),
     );
 
     if (endsEarly) {
@@ -753,8 +765,13 @@ export class StackFlow {
     const trees: Record<string, string> = {};
     const steps = [];
 
-    for (const step of check.steps) {
-      const tree = await repository.treeWith(step.patch);
+    let chosen: ReadonlySet<string> = new Set();
+
+    for (const step of check.change.steps) {
+      chosen = new Set([...(step.startsOver ? [] : chosen), ...step.hunks]);
+      const tree = await repository.treeWith(
+        addedUp(check.change.files, chosen),
+      );
       const passed = await this.hands.passes(
         await repository.filesOf(tree),
         step.id,

@@ -64,6 +64,19 @@ describe('checkReasonText', () => {
     );
   });
 
+  it('says that a removed secret value keeps the layers from being checked', () => {
+    expect(
+      checkReasonText({
+        status: 'skipped',
+        unchecked: ALL_CHECKED,
+        skip: { code: 'secret-redacted', detail: null, attempts: null },
+        wholeFailed: false,
+      }),
+    ).toBe(
+      'The change contains a secret value, which Spotlight removed. The layers can’t be checked without it.',
+    );
+  });
+
   it('says nothing about a check that passed', () => {
     expect(
       checkReasonText({
@@ -83,8 +96,15 @@ describe('checkReasonText', () => {
     expect(checkReasonText({ ...checked, wholeFailed: false, unchecked })).toBe(
       without,
     );
-    expect(checkReasonText({ ...checked, wholeFailed: true, unchecked })).toBe(
-      `The finished change fails the check. Spotlight didn’t check its layers one by one.\n\n${without}`,
+    expect(
+      checkReasonText({
+        ...checked,
+        wholeFailed: true,
+        unchecked: { contents: [], submodules: ['vendor'] },
+      }),
+    ).toBe(
+      'The finished change fails the check. Spotlight didn’t check its layers one by one.\n\n' +
+        'The check ran without these submodules: vendor. A check does not fetch submodules.',
     );
   });
 
