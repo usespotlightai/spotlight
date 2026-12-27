@@ -278,7 +278,9 @@ export class DrizzleChatReader implements ChatReaderPort {
     const authors = await this.people.findMany(
       distinct(
         messages.flatMap((each) =>
-          nonEmpty(each.authorId) ? [UserId.of(each.authorId)] : [],
+          [each.authorId, each.taskEnding?.by].flatMap((id) =>
+            nonEmpty(id) ? [UserId.of(id)] : [],
+          ),
         ),
       ),
     );
@@ -320,10 +322,14 @@ export class DrizzleChatReader implements ChatReaderPort {
       ),
     });
 
+    // Only the agent reads what it is told on the side.
+    const shown = messages.filter((each) => each.kind !== 'noted');
+
     return {
       ...summaryOf(row, found, currentRunOf),
       runId: row.currentRunId,
-      messages: messages.map((message) => {
+      runPurpose: row.currentRunPurpose,
+      messages: shown.map((message) => {
         const proposal = message.proposal ?? null;
         const pullRequest = message.pullRequest ?? null;
         const opened = pullRequest
@@ -396,6 +402,19 @@ export class DrizzleChatReader implements ChatReaderPort {
             pullRequests: message.taskEnding.pullRequests,
             reason: message.taskEnding.reason,
             station: message.taskEnding.station,
+            by: authorOf(authors.get(message.taskEnding.by ?? '')),
+          },
+          wakeUp: message.wakeUp && {
+            causes: message.wakeUp.causes.map(({ kind, subject, late }) => ({
+              kind,
+              subject,
+              late,
+            })),
+            quiet: message.wakeUp.quiet,
+          },
+          renewal: message.renewal && {
+            reason: message.renewal.reason,
+            summary: message.renewal.summary,
           },
         };
       }),

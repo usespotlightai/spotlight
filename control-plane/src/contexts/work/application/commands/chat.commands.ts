@@ -11,6 +11,7 @@ export class StartChatCommand {
     readonly traces: readonly string[] = [],
     readonly targetStation: string | null = null,
     readonly agentId: string | null = null,
+    readonly timeZone: string | null = null,
   ) {}
 }
 
@@ -25,6 +26,7 @@ export class SendChatMessageCommand {
     readonly model?: string | null,
     readonly effort?: string | null,
     readonly messageId: string | null = null,
+    readonly timeZone: string | null = null,
   ) {}
 }
 

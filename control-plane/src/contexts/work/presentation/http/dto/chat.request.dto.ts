@@ -65,6 +65,14 @@ export class StartChatRequestDto {
       'The named agent to talk to. It sets the harness, the model and the effort',
   })
   readonly agentId?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'Europe/Berlin',
+    description:
+      'The time zone of the sender. An agent plans what the sender asks for in it',
+  })
+  readonly timeZone?: string;
 }
 
 export class SendChatMessageRequestDto {
@@ -113,4 +121,12 @@ export class SendChatMessageRequestDto {
       'The effort the agent answers this and later messages with; null for the harness default, left out to keep the chat’s',
   })
   readonly effort?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'Europe/Berlin',
+    description:
+      'The time zone of the sender. An agent plans what the sender asks for in it',
+  })
+  readonly timeZone?: string;
 }

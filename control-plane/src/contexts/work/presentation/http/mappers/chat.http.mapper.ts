@@ -2,7 +2,10 @@ import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
 import {
   ChatMessageResponseDto,
   ChatPullRequestResponseDto,
+  ChatRenewalResponseDto,
   ChatTaskEndingResponseDto,
+  ChatWakeUpCauseResponseDto,
+  ChatWakeUpResponseDto,
   ChatResponseDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
@@ -40,6 +43,7 @@ export const ChatHttpMapper = {
     return new ChatResponseDto(
       ChatHttpMapper.summaryToResponse(dto),
       dto.runId,
+      dto.runPurpose,
       dto.messages.map(
         (message) =>
           new ChatMessageResponseDto(
@@ -85,8 +89,31 @@ export const ChatHttpMapper = {
                   message.taskEnding.pullRequests,
                   message.taskEnding.reason,
                   message.taskEnding.station,
+                  message.taskEnding.by &&
+                    new InboxAuthorResponseDto(
+                      message.taskEnding.by.id,
+                      message.taskEnding.by.name,
+                      message.taskEnding.by.image,
+                    ),
                 )
               : null,
+            message.wakeUp &&
+              new ChatWakeUpResponseDto(
+                message.wakeUp.causes.map(
+                  (each) =>
+                    new ChatWakeUpCauseResponseDto(
+                      each.kind,
+                      each.subject,
+                      each.late,
+                    ),
+                ),
+                message.wakeUp.quiet,
+              ),
+            message.renewal &&
+              new ChatRenewalResponseDto(
+                message.renewal.reason,
+                message.renewal.summary,
+              ),
           ),
       ),
     );

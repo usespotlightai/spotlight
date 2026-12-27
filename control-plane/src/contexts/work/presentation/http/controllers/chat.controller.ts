@@ -76,6 +76,7 @@ import { choiceInput } from '@work/presentation/http/mappers/choice-input';
 import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { RunJournalHttpMapper } from '@work/presentation/http/mappers/run-journal.http.mapper';
+import { timeZoneInput } from '@work/presentation/http/mappers/time-zone-input';
 import { ApiPageQuery, pageRequestOf } from '@work/presentation/http/paging';
 
 @ApiTags('chats')
@@ -181,6 +182,7 @@ export class ChatController {
         typeof body.agentId === 'string' && body.agentId.trim()
           ? body.agentId.trim()
           : null,
+        timeZoneInput(body.timeZone),
       ),
     );
 
@@ -349,6 +351,7 @@ export class ChatController {
         choiceInput(body.model, 'model'),
         choiceInput(body.effort, 'effort'),
         clientIdInput(body.id),
+        timeZoneInput(body.timeZone),
       ),
     );
   }

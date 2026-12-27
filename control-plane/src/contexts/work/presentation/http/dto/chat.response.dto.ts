@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   CHAT_MESSAGE_KIND_NAMES,
+  CHAT_RENEWAL_REASON_NAMES,
+  CHAT_RUN_PURPOSE_NAMES,
   CHAT_PULL_REQUEST_STATE_NAMES,
   CHAT_SCOPE_NAMES,
   TASK_ENDING_STATE_NAMES,
@@ -262,6 +264,13 @@ export class ChatTaskEndingResponseDto {
   })
   readonly station: string | null;
 
+  @ApiProperty({
+    type: InboxAuthorResponseDto,
+    nullable: true,
+    description: 'The person who completed or deleted it by hand',
+  })
+  readonly by: InboxAuthorResponseDto | null;
+
   constructor(
     taskId: string,
     title: string,
@@ -269,7 +278,9 @@ export class ChatTaskEndingResponseDto {
     pullRequests: readonly string[],
     reason: string | null,
     station: string | null,
+    by: InboxAuthorResponseDto | null,
   ) {
+    this.by = by;
     this.taskId = taskId;
     this.title = title;
     this.state = state;
@@ -289,6 +300,71 @@ export class ChatTraceResponseDto {
   constructor(taskId: string, title: string) {
     this.taskId = taskId;
     this.title = title;
+  }
+}
+
+export class ChatWakeUpCauseResponseDto {
+  @ApiProperty({
+    example: 'routine',
+    description:
+      'Why the agent woke up: a question of a task, an ended task, a routine, a follow-up it planned, or because a person resumed it',
+  })
+  readonly kind: string;
+
+  @ApiProperty({ example: 'Check main' })
+  readonly subject: string;
+
+  @ApiProperty({
+    example: false,
+    description: 'Whether it was due while the agent could not start work',
+  })
+  readonly late: boolean;
+
+  constructor(kind: string, subject: string, late: boolean) {
+    this.kind = kind;
+    this.subject = subject;
+    this.late = late;
+  }
+}
+
+export class ChatWakeUpResponseDto {
+  @ApiProperty({ type: ChatWakeUpCauseResponseDto, isArray: true })
+  readonly causes: readonly ChatWakeUpCauseResponseDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'main',
+    description: 'What it checked, when it found nothing worth saying',
+  })
+  readonly quiet: string | null;
+
+  constructor(
+    causes: readonly ChatWakeUpCauseResponseDto[],
+    quiet: string | null,
+  ) {
+    this.causes = causes;
+    this.quiet = quiet;
+  }
+}
+
+export class ChatRenewalResponseDto {
+  @ApiProperty({
+    enum: CHAT_RENEWAL_REASON_NAMES,
+    example: 'size',
+    description:
+      'Why the chat went on in a new session: it was full, it was quiet, or its harness changed',
+  })
+  readonly reason: string;
+
+  @ApiProperty({
+    description: 'What the agent wrote down before it, as Markdown',
+  })
+  readonly summary: string;
+
+  constructor(reason: string, summary: string) {
+    this.reason = reason;
+    this.summary = summary;
   }
 }
 
@@ -355,6 +431,20 @@ export class ChatMessageResponseDto {
   })
   readonly taskEnding: ChatTaskEndingResponseDto | null;
 
+  @ApiProperty({
+    type: ChatWakeUpResponseDto,
+    nullable: true,
+    description: 'Why its agent started by itself, on a wake-up message',
+  })
+  readonly wakeUp: ChatWakeUpResponseDto | null;
+
+  @ApiProperty({
+    type: ChatRenewalResponseDto,
+    nullable: true,
+    description: 'The summary the chat went on from, on a renewed message',
+  })
+  readonly renewal: ChatRenewalResponseDto | null;
+
   constructor(
     position: number,
     kind: string,
@@ -368,6 +458,8 @@ export class ChatMessageResponseDto {
     proposal: ProposalResponseDto | null,
     pullRequest: ChatPullRequestResponseDto | null,
     taskEnding: ChatTaskEndingResponseDto | null,
+    wakeUp: ChatWakeUpResponseDto | null,
+    renewal: ChatRenewalResponseDto | null,
   ) {
     this.position = position;
     this.kind = kind;
@@ -381,6 +473,8 @@ export class ChatMessageResponseDto {
     this.proposal = proposal;
     this.pullRequest = pullRequest;
     this.taskEnding = taskEnding;
+    this.wakeUp = wakeUp;
+    this.renewal = renewal;
   }
 }
 
@@ -392,12 +486,21 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
   })
   readonly runId: string | null;
 
+  @ApiProperty({
+    enum: CHAT_RUN_PURPOSE_NAMES,
+    nullable: true,
+    description:
+      'What the run answering now does: it answers people, it works by itself, or it writes a summary',
+  })
+  readonly runPurpose: string | null;
+
   @ApiProperty({ type: ChatMessageResponseDto, isArray: true })
   readonly messages: readonly ChatMessageResponseDto[];
 
   constructor(
     summary: ChatSummaryResponseDto,
     runId: string | null,
+    runPurpose: string | null,
     messages: readonly ChatMessageResponseDto[],
   ) {
     super(
@@ -418,6 +521,7 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
       summary.unread,
     );
     this.runId = runId;
+    this.runPurpose = runPurpose;
     this.messages = messages;
   }
 }

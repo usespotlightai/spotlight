@@ -9,6 +9,8 @@ import type { ProposalView } from '@work/application/ports/proposal-view';
 import type { ChatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import type { ChatOwnership } from '@work/domain/services/chat-access';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { RenewalReason } from '@work/domain/value-objects/chat-renewal.vo';
+import type { ChatRunPurpose } from '@work/domain/value-objects/chat-run-purpose';
 import type { ChatScopeKind } from '@work/domain/value-objects/chat-scope.vo';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
@@ -82,6 +84,23 @@ interface ChatTaskEndingView {
   readonly pullRequests: readonly string[];
   readonly reason: string | null;
   readonly station: string | null;
+  // The person who completed or deleted it by hand.
+  readonly by: ChatAuthorView | null;
+}
+
+interface ChatWakeUpView {
+  readonly causes: readonly {
+    readonly kind: string;
+    readonly subject: string;
+    readonly late: boolean;
+  }[];
+  // What it checked, when it found nothing worth saying.
+  readonly quiet: string | null;
+}
+
+interface ChatRenewalView {
+  readonly reason: RenewalReason;
+  readonly summary: string;
 }
 
 interface ChatMessageView {
@@ -97,10 +116,14 @@ interface ChatMessageView {
   readonly proposal: ProposalView | null;
   readonly pullRequest: ChatPullRequestView | null;
   readonly taskEnding: ChatTaskEndingView | null;
+  readonly wakeUp: ChatWakeUpView | null;
+  readonly renewal: ChatRenewalView | null;
 }
 
 export interface ChatView extends ChatSummary {
   readonly runId: string | null;
+  // Why the run in progress runs.
+  readonly runPurpose: ChatRunPurpose | null;
   readonly messages: readonly ChatMessageView[];
 }
 

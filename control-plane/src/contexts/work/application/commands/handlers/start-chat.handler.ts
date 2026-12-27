@@ -104,6 +104,7 @@ export class StartChatHandler implements CommandHandlerPort<
         attachments,
         traces,
         targetStation,
+        timeZone: command.timeZone,
         now: this.clock.now(),
         newId: () => this.ids.generate(),
       });
