@@ -190,9 +190,11 @@ export const mountAvatar = (
   };
 
   const track = () => {
-    if (options.follows && !releasePointer) {
+    const follows = options.follows && !prefersReducedMotion();
+
+    if (follows && !releasePointer) {
       releasePointer = trackPointer();
-    } else if (!options.follows) {
+    } else if (!follows) {
       releasePointer?.();
       releasePointer = null;
     }
@@ -254,7 +256,7 @@ export const mountAvatar = (
     const target = lookTarget(cursor, reducedMotion);
 
     const sincePoke = pokedAt === null ? Infinity : (now - pokedAt) / 1000;
-    const smiles = sincePoke < POKE_SECONDS;
+    const smiles = !reducedMotion && sincePoke < POKE_SECONDS;
 
     attention = reducedMotion
       ? NO_ATTENTION
