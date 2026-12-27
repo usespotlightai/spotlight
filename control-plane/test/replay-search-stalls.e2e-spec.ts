@@ -24,6 +24,7 @@ import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { eq, inArray } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -82,16 +83,30 @@ const freshTasks = async () => {
 const stoppedUnheard = async (
   id: string,
   stop = (search: Search) => search.turnOff(new Date()),
+  alongside: (
+    replays: DrizzleReplayRepository,
+  ) => Promise<void> = async () => {},
 ): Promise<void> => {
   const context = new DrizzleContext(db);
+  const unheard = { dispatch: async () => {} };
   const searches = new DrizzleSearchRepository(
     context,
-    { dispatch: async () => {} },
+    unheard,
     new DrizzleSearchJudgeSpends(context),
   );
-  const found = present(await searches.find(SearchId.of(id)));
+  const replays = new DrizzleReplayRepository(
+    context,
+    unheard,
+    new DrizzleReplayOutcomes(context),
+    QUIET,
+  );
 
-  await searches.save(stop(found));
+  await context.inTransaction(async () => {
+    const found = present(await searches.locked(SearchId.of(id)));
+
+    await searches.save(stop(found));
+    await alongside(replays);
+  });
 };
 
 const runsNamed = async (ids: readonly string[]) =>
@@ -103,6 +118,16 @@ const runsNamed = async (ids: readonly string[]) =>
     })
     .from(schema.run)
     .where(inArray(schema.run.id, [...ids]));
+
+const severalQueuedOf = (replayId: ReplayId): Promise<readonly RunId[]> =>
+  eventually(async () => {
+    await app.get(DispatchReplayRuns).processDue();
+    const replay = await app.get(DrizzleReplayRepository).find(replayId);
+    const runs = replay?.runsInFlight ?? [];
+    const queued = await runsNamed(runs.map((each) => each.value));
+
+    return runs.length > 1 && queued.length === runs.length ? runs : null;
+  }, WITHIN);
 
 // The cancellations that Spotlight records of its runs while the work is done, by run.
 const cancelsRecordedIn = async (
@@ -422,9 +447,8 @@ describe('a search for a better station config, when it stalls or loses its stat
 
     const agent = await leasedSearchRun(id, 1);
 
-    await stoppedUnheard(id);
-
     const cancels = await cancelsRecordedIn(async () => {
+      await stoppedUnheard(id);
       await app.get(AdvanceSearches).processDue();
       await app.get(AdvanceSearches).processDue();
     });
@@ -446,17 +470,11 @@ describe('a search for a better station config, when it stalls or loses its stat
     });
     const seed = ReplayId.of(seedReplayId);
     const replays = app.get(DrizzleReplayRepository);
-    const inFlight = await eventually(async () => {
-      await app.get(DispatchReplayRuns).processDue();
-      const runs = (await replays.find(seed))?.runsInFlight ?? [];
-
-      return runs.length > 1 ? runs : null;
-    }, WITHIN);
+    const inFlight = await severalQueuedOf(seed);
     const names = inFlight.map((each) => each.value);
     const running = present(await claimed());
 
     expect(names).toContain(running.runId);
-    await stoppedUnheard(id);
 
     const replay = present(await replays.find(seed));
     const stopped = new ReplayStopped(
@@ -466,13 +484,14 @@ describe('a search for a better station config, when it stalls or loses its stat
       inFlight,
     );
 
-    const cancels = await cancelsRecordedIn(() =>
-      Promise.all([
+    const cancels = await cancelsRecordedIn(async () => {
+      await stoppedUnheard(id);
+      await Promise.all([
         app.get(AdvanceSearches).processDue(),
         app.get(CancelReplayRuns).stopped(stopped),
         app.get(CancelReplayRuns).stopped(stopped),
-      ]),
-    );
+      ]);
+    });
 
     for (const run of await runsNamed(names)) {
       const claimedRun = run.id === running.runId;
@@ -496,52 +515,52 @@ describe('a search for a better station config, when it stalls or loses its stat
     });
     const seed = ReplayId.of(seedReplayId);
     const replays = app.get(DrizzleReplayRepository);
-    const inFlight = await eventually(async () => {
-      await app.get(DispatchReplayRuns).processDue();
-      const runs = (await replays.find(seed))?.runsInFlight ?? [];
-
-      return runs.length > 1 ? runs : null;
-    }, WITHIN);
+    const inFlight = await severalQueuedOf(seed);
     const names = inFlight.map((each) => each.value);
     const running = present(await claimed());
 
     expect(names).toContain(running.runId);
 
-    // Nobody hears that it reached its ceiling, nor that its search stopped.
-    const context = new DrizzleContext(db);
-    const unheard = new DrizzleReplayRepository(
-      context,
-      { dispatch: async () => {} },
-      new DrizzleReplayOutcomes(context),
-      QUIET,
-    );
-
-    await context.inTransaction(async () =>
-      unheard.save(
-        present(await unheard.locked(seed)).spentSoFarAt(
-          Money.of(20, 'USD'),
-          Money.of(20, 'USD'),
-          new Date(),
-        ),
-      ),
-    );
-    await stoppedUnheard(id, (search) => search.stop(new Date(), BY));
-
+    const cancelling = app.get(CancelReplayRuns);
+    const ofReplay = cancelling.ofReplay.bind(cancelling);
+    let failed = false;
     const failing = vi
-      .spyOn(app.get(CancelReplayRuns), 'ofReplay')
-      .mockRejectedValueOnce(new Error('The database is busy'));
+      .spyOn(cancelling, 'ofReplay')
+      .mockImplementation(async (replay, runs) => {
+        if (!failed && replay.id.equals(seed)) {
+          failed = true;
+          throw new Error('The database is busy');
+        }
 
-    await app.get(AdvanceSearches).processDue();
-    expect(failing).toHaveBeenCalled();
-    failing.mockRestore();
+        await ofReplay(replay, runs);
+      });
 
     const cancels = await cancelsRecordedIn(async () => {
+      // Nobody hears that it reached its ceiling, nor that its search stopped.
+      await stoppedUnheard(
+        id,
+        (search) => search.stop(new Date(), BY),
+        async (unheard) =>
+          unheard.save(
+            present(await unheard.locked(seed)).spentSoFarAt(
+              Money.of(20, 'USD'),
+              Money.of(20, 'USD'),
+              new Date(),
+            ),
+          ),
+      );
+
+      await app.get(AdvanceSearches).processDue();
+      expect(failed).toBe(true);
+
       await Promise.all([
         app.get(AdvanceSearches).processDue(),
         app.get(AdvanceSearches).processDue(),
       ]);
       await app.get(AdvanceSearches).processDue();
     });
+
+    failing.mockRestore();
 
     for (const run of await runsNamed(names)) {
       const claimedRun = run.id === running.runId;
