@@ -103,7 +103,7 @@ export default defineConfig({
           name: 'e2e',
           environment: 'node',
           execArgv: NODE_FLAGS,
-          include: ['test/**/*.e2e-spec.ts'],
+          include: ['test/**/*.e2e-spec.{ts,mts}'],
           restoreMocks: true,
           isolate: false,
           env: E2E_ENV,
