@@ -103,14 +103,20 @@ interface Queued {
 const queued = async (input: Queue): Promise<Queued> => {
   const workspaceId = `ws_${randomUUID()}`;
   const taskId = randomUUID();
+  let queuedBefore = 0;
   const inserted = async (
     state: 'queued' | 'claimed',
     harness: string,
     requested: ReturnType<typeof requestedBySpec>,
     id = randomUUID(),
   ) => {
+    // Each a second after the one before: two queued in the same millisecond would be handed out in the order of their random ids.
+    const queuedAt = new Date(NOW.getTime() - 60_000 + 1_000 * queuedBefore++);
+
     await db.insert(schema.run).values({
       id,
+      createdAt: queuedAt,
+      queuedAt,
       workspaceId,
       harness,
       state,
