@@ -3,6 +3,7 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
@@ -90,6 +91,7 @@ export interface RunFacts {
   readonly requester: RunRequesterContract;
   readonly policy: RunPolicyContract;
   readonly team: TeamId | null;
+  readonly line: LineId | null;
   readonly checkouts: readonly string[];
   readonly check: string | null;
   readonly setups: ReadonlyMap<string, string>;

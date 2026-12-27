@@ -65,7 +65,7 @@ export class Work implements WorkPort {
   }
 
   async contextOfRun(runId: RunId): Promise<RunContext | null> {
-    const runContext = await this.work.contextOfRun(runId);
+    const runContext = await this.work.workedFor(runId);
 
     return (
       runContext && {
