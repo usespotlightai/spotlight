@@ -2,6 +2,7 @@ import { type SubmitEvent, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { NameAgentStep } from '@/components/features/onboarding/NameAgentStep';
+import { SignedInHeader } from '@/components/features/onboarding/SignedInHeader';
 import { WorkspaceFields } from '@/components/features/onboarding/WorkspaceFields';
 import { FieldInput } from '@/components/shared/form/FieldInput';
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
@@ -10,8 +11,6 @@ import { SignupSurveyFields } from '@/components/shell/auth/SignupSurveyFields';
 import { Button } from '@/components/ui/button';
 import { useAddAgent } from '@/hooks/api/useAddAgent';
 import { useCreateWorkspace } from '@/hooks/api/useCreateWorkspace';
-import { useSession } from '@/hooks/api/useSession';
-import { useSignOut } from '@/hooks/api/useSignOut';
 import { newAgentDraft } from '@/lib/agent-draft';
 import type { CreatedWorkspaceResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
@@ -48,8 +47,6 @@ const TITLES: Record<
 
 export function CreateWorkspace() {
   const teamId = useId();
-  const { data: session } = useSession();
-  const signOut = useSignOut();
   const navigate = useNavigate();
   const createWorkspace = useCreateWorkspace();
   const addAgent = useAddAgent();
@@ -143,27 +140,7 @@ export function CreateWorkspace() {
 
   return (
     <>
-      <header className="absolute inset-x-0 top-0 flex items-start justify-between gap-4 p-4">
-        <button
-          type="button"
-          onClick={() => signOut.mutate()}
-          disabled={signOut.isPending}
-          className="text-foreground text-sm outline-none transition-opacity hover:opacity-70 disabled:opacity-60"
-        >
-          {signOut.isPending
-            ? t('pages.createWorkspace.logOutPending')
-            : t('pages.createWorkspace.logOut')}
-        </button>
-
-        <p className="text-right text-sm leading-5">
-          <span className="block text-muted-foreground">
-            {t('pages.createWorkspace.loggedInAs')}
-          </span>
-          <span className="font-[450] text-foreground">
-            {session?.user.email}
-          </span>
-        </p>
-      </header>
+      <SignedInHeader />
 
       {step === 'agent' ? (
         <NameAgentStep
