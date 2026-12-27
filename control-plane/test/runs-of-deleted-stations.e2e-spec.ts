@@ -15,6 +15,8 @@ import { EventDelivery } from '@platform/events/event-delivery';
 import { EventOutbox } from '@platform/events/event-outbox';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { RUN_FACTS } from '@runs/application/ports/run-facts.port';
+import { RUN_JOURNALS } from '@runs/application/ports/run-journals.port';
 import {
   DISPATCH_ENDED,
   type DispatchEndedIntegrationEvent,
@@ -25,12 +27,14 @@ import {
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq, inArray, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openApp } from './support/app';
 import { eventually } from './support/eventually';
+import { silentLogger } from './support/logger';
 import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
@@ -41,20 +45,116 @@ const NOW = Date.now();
 
 const ago = (minutes: number) => new Date(NOW - minutes * MINUTE);
 
+type Team = Awaited<ReturnType<typeof createTeam>>;
+
+interface Ran {
+  readonly team: Team;
+  readonly stationId: string;
+  readonly cost: number;
+  readonly lineId?: string | null;
+  readonly orderedFor?: string | null;
+}
+
+// Whoever hears of an ended run on the way to the figures, the alerts and the replays.
+const HEARERS = [
+  'insights.record-ended-run',
+  'insights.watch-station-after-run',
+  'replays.keep-replay-set-of-station',
+];
+
+// Fires on the first run that costs more than half a dollar.
+const DEAR_RUN = {
+  measure: 'cost_per_run' as const,
+  risesBy: null,
+  above: 0.5,
+  fallsBy: null,
+  below: null,
+  over: 1,
+};
+
 describe('the runs of a station that is deleted (e2e)', () => {
   let app: INestApplication;
   let db: DrizzleDatabase;
-  let team: Awaited<ReturnType<typeof createTeam>>;
+
+  const aTeam = (): Promise<Team> =>
+    createTeam(
+      db,
+      app.get(DrizzleTaskRepository),
+      `deleted-${randomUUID().slice(0, 8)}`,
+    );
+
+  // As a saved line has them: positions without a gap, the completed station last.
+  const renumbered = async (): Promise<void> => {
+    await db.execute(sql`
+      update station set position = placed.at - 1
+      from (
+        select id, row_number() over (
+          partition by line_id order by kind = 'completed', position
+        ) as at from station
+      ) as placed
+      where placed.id = station.id
+    `);
+  };
+
+  const stationsOn = async (
+    team: Team,
+    lineId: string,
+    count: number,
+  ): Promise<string[]> => {
+    const ids = Array.from({ length: count }, () => randomUUID());
+
+    await insertStations(
+      db,
+      ids.map((id, at) => ({
+        id,
+        workspaceId: team.workspaceId.value,
+        lineId,
+        key: `build-${at}`,
+        name: `Build ${at}`,
+        position: 10 + at,
+        alerts: [DEAR_RUN],
+      })),
+    );
+    await renumbered();
+
+    return ids;
+  };
+
+  const secondLineOf = async (team: Team): Promise<string> => {
+    const id = randomUUID();
+
+    await db.insert(schema.line).values({
+      id,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      key: 'second',
+      name: 'Second',
+    });
+
+    return id;
+  };
+
+  // As a person deletes it: no task is at the station, and both rows go in one step.
+  const deleted = async (...stationIds: string[]): Promise<void> => {
+    await app
+      .get<StationDeletionGuardPort>(STATION_DELETION_GUARD)
+      .release(stationIds.map((each) => StationId.of(each)));
+    await db
+      .delete(schema.station)
+      .where(inArray(schema.station.id, stationIds));
+    await renumbered();
+  };
 
   // A run of the station that cost this much and has ended. Nobody has heard of its end yet.
-  const ranAt = async (stationId: string, cost: number): Promise<string> => {
+  const ranAt = async (ran: Ran): Promise<string> => {
+    const { team, stationId, cost } = ran;
     const runId = randomUUID();
 
     await db.insert(schema.run).values({
       id: runId,
       workspaceId: team.workspaceId.value,
       harness: 'dev',
-      lineId: team.line.id.value,
+      lineId: ran.lineId === undefined ? team.line.id.value : ran.lineId,
       ...requestedByTask(team.list.id.value, { teamId: team.teamId.value }),
       state: 'completed',
       ...outcomeOf('completed'),
@@ -72,8 +172,8 @@ describe('the runs of a station that is deleted (e2e)', () => {
       runningMs: 4 * MINUTE,
       endedAt: ago(10),
     });
-    await db.insert(schema.dispatch).values(
-      aDispatch({
+    await db.insert(schema.dispatch).values({
+      ...aDispatch({
         runId,
         workspaceId: team.workspaceId.value,
         teamId: team.teamId.value,
@@ -82,7 +182,8 @@ describe('the runs of a station that is deleted (e2e)', () => {
         orderedAt: ago(15),
         endedAt: ago(10),
       }),
-    );
+      ...(ran.orderedFor === undefined ? {} : { teamId: ran.orderedFor }),
+    });
 
     const used: RunUsageRecordedIntegrationEvent = {
       kind: RUN_USAGE_RECORDED,
@@ -125,7 +226,11 @@ describe('the runs of a station that is deleted (e2e)', () => {
     return runId;
   };
 
-  const hearsOfTheEnd = async (runId: string, stationId: string) => {
+  const hearsOfTheEnd = async (
+    team: Team,
+    runId: string,
+    stationId: string,
+  ): Promise<void> => {
     const ended: DispatchEndedIntegrationEvent = {
       kind: DISPATCH_ENDED,
       runId,
@@ -143,60 +248,25 @@ describe('the runs of a station that is deleted (e2e)', () => {
     await eventually(async () => {
       await app.get(EventDelivery).drain(2_000);
 
-      const open = await db
+      const heard = await db
         .select()
         .from(schema.eventDelivery)
-        .innerJoin(
-          schema.eventOutbox,
-          eq(schema.eventOutbox.id, schema.eventDelivery.eventId),
-        )
-        .where(
-          eq(schema.eventDelivery.subscriber, 'insights.record-ended-run'),
-        );
+        .where(inArray(schema.eventDelivery.subscriber, HEARERS));
+      const records = await db.select().from(schema.runRecord);
 
-      return open.every(({ event_delivery }) => event_delivery.deliveredAt);
+      // The watch hears of each recorded end only after it is recorded.
+      return (
+        heard.every((each) => each.deliveredAt) &&
+        heard.filter((each) => each.subscriber === HEARERS[1]).length >=
+          records.filter((each) => each.endedAt).length
+      );
     }, 30_000);
   };
 
-  beforeAll(async () => {
-    app = await openApp();
-    db = app.get(DRIZZLE);
-    team = await createTeam(
-      db,
-      app.get(DrizzleTaskRepository),
-      `deleted-${randomUUID().slice(0, 8)}`,
-    );
-  }, 60_000);
-
-  afterAll(async () => {
-    await app.close();
-  });
-
-  it('count for the team and the line, also when the station went before their end was heard', async () => {
-    const [kept, deleted] = [randomUUID(), randomUUID()];
-    await insertStations(
-      db,
-      [kept, deleted].map((id, at) => ({
-        id,
-        workspaceId: team.workspaceId.value,
-        lineId: team.line.id.value,
-        key: `build-${at}`,
-        name: `Build ${at}`,
-        position: 2 + at,
-      })),
-    );
-    const atKept = await ranAt(kept, 1);
-    const atDeleted = await ranAt(deleted, 2);
-
-    // No task is at the station, so a person may delete it.
-    await app
-      .get<StationDeletionGuardPort>(STATION_DELETION_GUARD)
-      .release([StationId.of(deleted)]);
-    await db.delete(schema.station).where(eq(schema.station.id, deleted));
-
-    await hearsOfTheEnd(atKept, kept);
-    await hearsOfTheEnd(atDeleted, deleted);
-
+  const spentBy = async (
+    team: Team,
+    lineId = team.line.id.value,
+  ): Promise<{ team: number | undefined; line: number | undefined }> => {
     const { current } = await costCountsIn(db, {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -204,32 +274,206 @@ describe('the runs of a station that is deleted (e2e)', () => {
     });
     const ofLine = await app
       .get<LineRunSpendPort>(LINE_RUN_SPEND)
-      .between(team.line.id.value, ago(60), new Date());
+      .between(lineId, ago(60), new Date());
+
+    return { team: current.spend?.amount, line: firstOf(ofLine)?.amount };
+  };
+
+  const recordOf = async (runId: string) => {
     const record = firstOf(
       await db
         .select()
         .from(schema.runRecord)
-        .where(eq(schema.runRecord.runId, atDeleted)),
+        .where(eq(schema.runRecord.runId, runId)),
     );
 
+    return {
+      cost: Number(record?.harnessCost),
+      line: record?.lineId,
+      station: record?.stationId,
+      ending: record?.ending,
+    };
+  };
+
+  beforeAll(async () => {
+    app = await openApp();
+    db = app.get(DRIZZLE);
+  }, 60_000);
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('count for the team and the line, also when the station went before their end was heard', async () => {
+    const team = await aTeam();
+    const [kept = '', gone = ''] = await stationsOn(
+      team,
+      team.line.id.value,
+      2,
+    );
+    const atKept = await ranAt({ team, stationId: kept, cost: 1 });
+    const atGone = await ranAt({ team, stationId: gone, cost: 2 });
+
+    await deleted(gone);
+    await hearsOfTheEnd(team, atKept, kept);
+    await hearsOfTheEnd(team, atGone, gone);
+
     expect({
-      team: current.spend?.amount,
-      line: firstOf(ofLine)?.amount,
-      record: {
-        cost: Number(record?.harnessCost),
-        line: record?.lineId,
-        station: record?.stationId,
-        ending: record?.ending,
-      },
+      ...(await spentBy(team)),
+      record: await recordOf(atGone),
     }).toEqual({
       team: 3,
       line: 3,
       record: {
         cost: 2,
         line: team.line.id.value,
-        station: deleted,
+        station: gone,
         ending: 'completed',
       },
     });
   }, 60_000);
+
+  it('count for the team and the line that is deleted whole', async () => {
+    const team = await aTeam();
+    const lineId = await secondLineOf(team);
+    const stations = await stationsOn(team, lineId, 2);
+    const [one = '', other = ''] = stations;
+    const atOne = await ranAt({ team, stationId: one, cost: 1, lineId });
+    const atOther = await ranAt({ team, stationId: other, cost: 2, lineId });
+
+    await deleted(...stations);
+    await db.delete(schema.line).where(eq(schema.line.id, lineId));
+    await hearsOfTheEnd(team, atOne, one);
+    await hearsOfTheEnd(team, atOther, other);
+
+    expect(await spentBy(team, lineId)).toEqual({ team: 3, line: 3 });
+    expect((await spentBy(team)).line).toBeUndefined();
+  }, 60_000);
+
+  it('count once when their end is heard twice, before and after the station went or only after', async () => {
+    const team = await aTeam();
+    const [before = '', after = ''] = await stationsOn(
+      team,
+      team.line.id.value,
+      2,
+    );
+    const heardBefore = await ranAt({ team, stationId: before, cost: 1 });
+    const heardAfter = await ranAt({ team, stationId: after, cost: 2 });
+
+    await hearsOfTheEnd(team, heardBefore, before);
+    const first = await recordOf(heardBefore);
+
+    await deleted(before, after);
+    await hearsOfTheEnd(team, heardBefore, before);
+    await hearsOfTheEnd(team, heardAfter, after);
+    await hearsOfTheEnd(team, heardAfter, after);
+
+    expect(await spentBy(team)).toEqual({ team: 3, line: 3 });
+    expect(await recordOf(heardBefore)).toEqual(first);
+  }, 90_000);
+
+  it('raise no alert and start no replay set at the station that went, while one still there does both', async () => {
+    const team = await aTeam();
+    const [kept = '', gone = ''] = await stationsOn(
+      team,
+      team.line.id.value,
+      2,
+    );
+    const atKept = await ranAt({ team, stationId: kept, cost: 1 });
+    const atGone = await ranAt({ team, stationId: gone, cost: 2 });
+
+    await deleted(gone);
+    await hearsOfTheEnd(team, atKept, kept);
+    await hearsOfTheEnd(team, atGone, gone);
+
+    const alerts = await db
+      .select()
+      .from(schema.stationAlert)
+      .where(inArray(schema.stationAlert.stationId, [kept, gone]));
+    const sets = await db
+      .select()
+      .from(schema.replaySet)
+      .where(inArray(schema.replaySet.stationId, [kept, gone]));
+
+    expect((await recordOf(atGone)).ending).toBe('completed');
+    expect(alerts.map((each) => each.stationId)).toEqual([kept]);
+    expect(sets.map((each) => each.stationId)).toEqual([kept]);
+  }, 60_000);
+
+  describe('as Work reads them', () => {
+    const warn = vi.fn();
+    const read = (runId: string) => {
+      warn.mockClear();
+
+      return new DrizzleStationRunReader(
+        db,
+        app.get(RUN_FACTS),
+        app.get(RUN_JOURNALS),
+        { ...silentLogger, warn },
+      ).endedRun(runId);
+    };
+
+    it('are where their station is while it is there, whatever they were ordered with', async () => {
+      const team = await aTeam();
+      const [kept = ''] = await stationsOn(team, team.line.id.value, 1);
+      const elsewhere = await ranAt({
+        team,
+        stationId: kept,
+        cost: 1,
+        lineId: randomUUID(),
+        orderedFor: randomUUID(),
+      });
+      const unnamed = await ranAt({
+        team,
+        stationId: kept,
+        cost: 1,
+        lineId: null,
+        orderedFor: null,
+      });
+
+      for (const runId of [elsewhere, unnamed]) {
+        expect(await read(runId)).toMatchObject({
+          teamId: team.teamId.value,
+          lineId: team.line.id.value,
+          stationId: kept,
+        });
+        expect(warn).not.toHaveBeenCalled();
+      }
+    });
+
+    it('are left out with a warning when their station went and they name no team or no line', async () => {
+      const team = await aTeam();
+      const [gone = ''] = await stationsOn(team, team.line.id.value, 1);
+      const noLine = await ranAt({
+        team,
+        stationId: gone,
+        cost: 1,
+        lineId: null,
+      });
+      const noTeam = await ranAt({
+        team,
+        stationId: gone,
+        cost: 1,
+        orderedFor: null,
+      });
+      const both = await ranAt({ team, stationId: gone, cost: 1 });
+
+      await deleted(gone);
+
+      for (const runId of [noLine, noTeam]) {
+        expect(await read(runId)).toBeNull();
+        expect(warn).toHaveBeenCalledExactlyOnceWith(
+          { runId, stationId: gone },
+          expect.stringContaining('no team or no line'),
+        );
+      }
+
+      expect(await read(both)).toMatchObject({
+        teamId: team.teamId.value,
+        lineId: team.line.id.value,
+        stationId: gone,
+      });
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
 });

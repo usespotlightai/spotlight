@@ -79,6 +79,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
       waitsOutHolds: false,
     },
     team: TEAM,
+    line: null,
     checkouts: ['api', 'web'],
     check: 'npm run verify',
     setups: new Map([['api', 'npm ci']]),

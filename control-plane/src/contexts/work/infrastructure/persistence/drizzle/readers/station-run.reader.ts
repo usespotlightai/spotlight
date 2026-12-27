@@ -11,6 +11,10 @@ import {
   RUN_JOURNALS,
   type RunJournalsPort,
 } from '@runs/application/ports/run-journals.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -68,8 +72,10 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
     @Inject(DRIZZLE) private readonly db: DrizzleDatabase,
     @Inject(RUN_FACTS) private readonly facts: RunFactsPort,
     @Inject(RUN_JOURNALS) private readonly journals: RunJournalsPort,
+    @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
+  // A station deleted after the run was ordered leaves no row; the run then keeps the team and the line it was ordered with.
   async endedRun(runId: string): Promise<EndedRunRow | null> {
     const row = firstOf(
       await this.db
@@ -78,7 +84,8 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
           workspaceId: dispatch.workspaceId,
           teamId: workStation.teamId,
           lineId: workStation.lineId,
-          stationId: workStation.stationId,
+          orderedFor: dispatch.teamId,
+          stationId: dispatch.stationId,
           taskId: dispatch.taskId,
           fingerprint: dispatch.stationFingerprint,
           config: dispatch.stationConfig,
@@ -87,7 +94,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
           orderedAt: dispatch.orderedAt,
         })
         .from(dispatch)
-        .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
+        .leftJoin(workStation, eq(workStation.stationId, dispatch.stationId))
         .where(
           and(
             eq(dispatch.id, runId),
@@ -99,7 +106,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
         .limit(1),
     );
 
-    if (row === undefined || row.taskId === null || row.taskId === '') {
+    if (!row || !nonEmpty(row.taskId) || !nonEmpty(row.stationId)) {
       return null;
     }
 
@@ -126,11 +133,24 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
       return null;
     }
 
-    const { orderedAt, ...ran } = row;
+    const { orderedAt, orderedFor, ...ran } = row;
+    const teamId = row.teamId ?? orderedFor;
+    const lineId = row.lineId ?? run.line?.value;
+
+    if (!nonEmpty(teamId) || !nonEmpty(lineId)) {
+      this.logger.warn(
+        { runId: row.runId, stationId: row.stationId },
+        'The station of this ended run is deleted and the run names no team or no line, so no figure counts it.',
+      );
+      return null;
+    }
 
     return {
       ...ran,
+      teamId,
+      lineId,
       config: storedStationConfigPartsOf(row.config),
+      stationId: row.stationId,
       taskId: row.taskId,
       repositories: row.repositories.map((each) => Repository.of(each)),
       earlier: earlier.flatMap((each) => {

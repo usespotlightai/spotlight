@@ -30,6 +30,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { insertRuns } from './support/ended-runs';
+import { silentLogger } from './support/logger';
 import { runFactsOver, runJournalsOver } from './support/run-facts';
 import { aDispatch, aTurn, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -49,7 +50,12 @@ beforeAll(async () => {
     dispatch: async () => {},
   });
   const facts = runFactsOver(db);
-  stationRuns = new DrizzleStationRunReader(db, facts, runJournalsOver(db));
+  stationRuns = new DrizzleStationRunReader(
+    db,
+    facts,
+    runJournalsOver(db),
+    silentLogger,
+  );
   runReader = new DrizzleRunReader(
     db,
     partial<PersonReaderPort>({}),
