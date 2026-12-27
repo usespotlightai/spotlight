@@ -46,6 +46,9 @@ openSearchFlow((module) =>
   }),
 );
 
+// The news of the stop wakes the judging, which would be looked at again only a minute after it was.
+const SOONER_THAN_A_LOOK = 45_000;
+
 const sessionsJudging = async (runs: readonly string[]) =>
   db
     .select()
@@ -122,7 +125,7 @@ it('cancels a judging whose judge no runner took yet when a person stops the sea
   await eventually(async () => {
     await judged();
     return !(await judgingOf(judgedRunOf(waiting))).pending;
-  }, 90_000);
+  }, SOONER_THAN_A_LOOK);
 
   expect((await runNamed(waiting.runId)).state).toBe('cancelled');
   expect((await runNamed(judge.runId)).state).toBe('claimed');

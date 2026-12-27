@@ -370,6 +370,7 @@ import { StopSupersededChecks } from '@replays/application/services/stop-superse
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
+import { WakeUnneededJudgings } from '@replays/application/services/wake-unneeded-judgings.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -1179,6 +1180,23 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       replays: DrizzleReplayRepository,
       searches: DrizzleSearchRepository,
     ) => new JudgingsNeeded(replays, searches),
+  },
+  {
+    provide: WakeUnneededJudgings,
+    inject: [
+      DrizzleReplayRepository,
+      DrizzleSearchRepository,
+      DrizzleChangeJudgingRepository,
+      JudgingsNeeded,
+      CLOCK,
+    ],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      searches: DrizzleSearchRepository,
+      judgings: DrizzleChangeJudgingRepository,
+      needs: JudgingsNeeded,
+      clock: ClockPort,
+    ) => new WakeUnneededJudgings(replays, searches, judgings, needs, clock),
   },
   {
     provide: WorkChangeJudgings,
@@ -3391,6 +3409,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TurnOffSearches,
       FollowConfigPullRequests,
       WorkChangeJudgings,
+      WakeUnneededJudgings,
       WorkSideBySideJudgings,
       RecordJudgeSpend,
       JudgedCeilings,
@@ -3447,6 +3466,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       turningOff: TurnOffSearches,
       following: FollowConfigPullRequests,
       wakingChangeJudgings: WorkChangeJudgings,
+      wakingUnneededJudgings: WakeUnneededJudgings,
       wakingSideBySideJudgings: WorkSideBySideJudgings,
       judgeSpend: RecordJudgeSpend,
       judgedCeilings: JudgedCeilings,
@@ -3503,6 +3523,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           turningOff,
           following,
           wakingChangeJudgings,
+          wakingUnneededJudgings,
           wakingSideBySideJudgings,
           judgeSpend,
           judgedCeilings,

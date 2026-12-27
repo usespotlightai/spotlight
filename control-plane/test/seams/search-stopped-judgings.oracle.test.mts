@@ -27,6 +27,7 @@ import {
   FakeInsights,
   FakeJudgedRuns,
 } from '@replays/application/services/replays.fake-spec';
+import { WakeUnneededJudgings } from '@replays/application/services/wake-unneeded-judgings.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -228,6 +229,7 @@ const isStanding = (name: string): name is Standing => name in STANDINGS;
 const LOOKS = [
   'one server looks',
   'two servers look at once',
+  'one server looks while the news of the stop wakes the judging',
   'the server that looks dies before it saves',
 ] as const;
 
@@ -259,6 +261,9 @@ const isUnneeded = ({ attempt, stop }: History): boolean =>
     ? READ_BY_NO_CALIBRATION
     : READ_BY_THE_REPLAY_ALONE
   ).includes(attempt);
+
+const WAKES: History['looks'] =
+  'one server looks while the news of the stop wakes the judging';
 
 const DIES: History['looks'] = 'the server that looks dies before it saves';
 
@@ -477,6 +482,9 @@ const oneJudging = async (attempt: JudgingAttempt) => {
     { generate: () => `judge_${(ids += 1)}` },
     clock,
   );
+  // The replay as it waits for this judging.
+  const awaiting = (): Replay =>
+    partial<Replay>({ awaitedJudgings: [{ runId: RUN, judging: attempt }] });
   const judgings = new DyingJudgings();
   const judge = new ChangeJudge(
     new FakeJudgedRuns(),
@@ -492,6 +500,16 @@ const oneJudging = async (attempt: JudgingAttempt) => {
       find: async (id) =>
         id.equals(stopped.search.id) ? stopped.search : null,
     },
+  );
+  const wake = new WakeUnneededJudgings(
+    {
+      find: async () => awaiting(),
+      ofSearch: async () => [awaiting()],
+    },
+    { find: async () => stopped.search },
+    judgings,
+    needs,
+    clock,
   );
   const servers = [1, 2].map(
     () =>
@@ -586,6 +604,10 @@ const oneJudging = async (attempt: JudgingAttempt) => {
   const bench = {
     passes: (ms: number) => {
       at += ms;
+    },
+    wakes: async () => {
+      await wake.ofReplay(stopped.replay.id);
+      await wake.ofSearch(stopped.search.id);
     },
     // Each server of these looks at what is due.
     looks: async (how: History['looks'] = 'one server looks') => {
@@ -720,9 +742,10 @@ oracleProperty({
     authority:
       "judging-needed.ts: 'Nobody reads a replay that the stop of its search cut short, or one at its ceiling once its search is wanted no more, so its judgings that have not started are not needed. One at its ceiling that measured the station still stands as its calibration, which reads its judgings but not its marks of the pattern claim.' And: 'a second judging also reads the judge, a proposal’s marks prove the proposal, and own work is read by the next calibration too.' runs.port.ts of assist, at cancelUnstarted: 'Cancels the run while no runner ever took it; one that lost its runner and is queued again goes on.' work-change-judgings.service.ts, at withdrawn: 'a server that died after it asked for a session left that one behind.'",
     limits:
-      'One judging of one run, and a runner that takes a judge only between two looks; one that takes it at the same moment is held off by the version of the run, as search-stops tries. A judge whose server dies while it looks has its answer lost, as before: here the judging then ends unjudged and asks no judge again. Two servers that both work one judging cannot be: the first leases it. The path through the database, the inbox and the money is in replay-stopped-judgings.e2e-spec.ts.',
+      'One judging of one run, and a runner that takes a judge only between two looks; one that takes it at the same moment is held off by the version of the run, as search-stops tries. A judge whose server dies while it looks has its answer lost, as before: here the judging then ends unjudged and asks no judge again. Two servers that both work one judging cannot be: the first leases it. That the wake comes sooner than the next look is in its own spec and the database test. The path through the database, the inbox and the money is in replay-stopped-judgings.e2e-spec.ts.',
   },
   owns: [
+    'src/contexts/replays/application/services/wake-unneeded-judgings.service.ts#WakeUnneededJudgings',
     'src/contexts/replays/domain/services/judging-needed.ts',
     'src/contexts/replays/application/services/judgings-needed.service.ts#JudgingsNeeded',
     'src/contexts/assist/application/services/assist-sessions.service.ts#AssistSessions.withdraw',
@@ -764,7 +787,10 @@ oracleProperty({
       await REACHED[standing](bench);
       bench.stop(stop);
 
-      await bench.looks(looks);
+      await Promise.all([
+        bench.looks(looks),
+        ...(looks === WAKES ? [bench.wakes()] : []),
+      ]);
       await bench.newsComes();
       bench.passes(looks === DIES ? LEASE_MS : MINUTE_MS);
       await bench.looks();
