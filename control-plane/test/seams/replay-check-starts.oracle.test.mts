@@ -436,7 +436,7 @@ const followed = (history: History): { said: Said; onTop: number } => {
   const looks = new Map<number, Look>();
   let ceiling = 30;
   let onTop = 0;
-  let wasRefused = false;
+  const refused = new Set<Change>();
 
   const isOfOtherPush = (each: Checked, commit: string) =>
     each.commit !== commit;
@@ -552,20 +552,19 @@ const followed = (history: History): { said: Said; onTop: number } => {
     const request = requests[at];
     const { change, pullRequest, key } = request;
     const { standing } = look;
-    const mayStop = standing === 'newest';
-    const isOutdated = mayStop && checksOf(request) > look.known;
+    const isNewest = standing === 'newest';
+    const isOutdated = isNewest && checksOf(request) > look.known;
 
     const answer = (check: number, how: string): boolean => {
-      if (mayStop && (isOutdated || isReplaced(check, request))) {
+      if (isNewest && (isOutdated || isReplaced(check, request))) {
         return false;
       }
-      if (mayStop) {
-        if (
-          checks[check].result === 'running' &&
-          checks[check].pullRequest === pullRequest
-        ) {
-          checks[check].answered += 1;
-        }
+      if (
+        isNewest &&
+        checks[check].result === 'running' &&
+        checks[check].pullRequest === pullRequest
+      ) {
+        checks[check].answered += 1;
       }
 
       answers[at] = `check ${check}, ${how}`;
@@ -580,7 +579,7 @@ const followed = (history: History): { said: Said; onTop: number } => {
       return answer(look.before, 'as before');
     }
     if (standing === 'older' && look.has === null) {
-      wasRefused = true;
+      refused.add(change);
       answers[at] = OVERTAKEN;
 
       return true;
@@ -606,9 +605,9 @@ const followed = (history: History): { said: Said; onTop: number } => {
       return true;
     }
 
-    // Its key or its change had a check, which stopped or is about to; or a check that came on top stopped it; or an overtaken push left none that this one could use.
+    // Its key or its change had a check, which stopped or is about to; or a check that came on top stopped it; or an overtaken push of its change was refused, and left none that this one could use.
     const isOnTop =
-      wasRefused ||
+      refused.has(change) ||
       hadAnswer ||
       checks.some((each) => each.change === change && each.wasStoppedOnTop);
 
@@ -715,11 +714,11 @@ oracleProperty({
   id: 'replay-check-starts',
   law: {
     statement:
-      'A change that already has a check, under the same ceiling and decided or still running for the same pull request or for none, is answered that check, also when both were asked for at the same moment; any other change of the newest push starts one. A running check that a later push of its pull request replaced, or is about to, answers the newest push no more: the change is checked anew, once, also for a request with the key of the replaced check. A request sent again is otherwise answered as the first time. Two plans of one commit are no pushes that replace each other: a new check of one still stops that of the other, but the stopped one stays the answer to its plan as long as that commit asks. Only a check that starts stops the running checks of the other changes of its pull request; one that answers again stops none. The newest push is the one that GitHub names at the head: once all its plans asked, the check of at least one of them runs on or has decided. An older push starts no check, however many there are: it is answered the check that its key or its change has, if that runs or decided, and otherwise is told that a newer push is there; if GitHub names it at the head by the time it asks again, it is the newest. Where GitHub does not name the head, and for a commit that the base branch holds, which is no push of the pull request, a request is answered as if nobody had asked for it: with the check of its key, also one that was replaced, or with one of its change that runs or decided, and only a change without any starts one, which stops the others. So a push that is not known to be the newest never starts a check while its change has an answer, however often and under however many keys it asks. In all, no more checks start than under the rules before this one, which are those for a push of an unknown place, but for three cases: a check in place of one that a later push stopped or is about to stop; one in place of a check that such an extra one stopped; and one for a push after an overtaken one was refused, as that left no check to use. Each check is replayed once, the live config is replayed once for all of them, and only the configs of these checks are kept.',
+      'A change that already has a check, under the same ceiling and decided or still running for the same pull request or for none, is answered that check, also when both were asked for at the same moment; any other change of the newest push starts one. A running check that a later push of its pull request replaced, or is about to, answers the newest push no more: the change is checked anew, once, also for a request with the key of the replaced check. A request sent again is otherwise answered as the first time. Two plans of one commit are no pushes that replace each other: a new check of one still stops that of the other, but the stopped one stays the answer to its plan as long as that commit asks. Only a check that starts stops the running checks of the other changes of its pull request; one that answers again stops none. The newest push is the one that GitHub names at the head: once all its plans asked, the check of at least one of them runs on or has decided. An older push starts no check, however many there are: it is answered the check that its key or its change has, if that runs or decided, and otherwise is told that a newer push is there; if GitHub names it at the head by the time it asks again, it is the newest. Where GitHub does not name the head, and for a commit that the base branch holds, which is no push of the pull request, a request is answered as if nobody had asked for it: with the check of its key, also one that was replaced, or with one of its change that runs or decided, and only a change without any starts one, which stops the others. So a push that is not known to be the newest never starts a check while its change has an answer, however often and under however many keys it asks. In all, no more checks start than under the rules before this one, which are those for a push of an unknown place, but for three cases: a check in place of one that a later push stopped or is about to stop; one in place of a check that such an extra one stopped; and one for a change that an overtaken push was refused, as that left no check to use. Each check is replayed once, the live config is replayed once for all of them, and only the configs of these checks are kept.',
     authority:
       "The owner decided on 26 December 2026 that a replaced check answers no more; the coordinator of this work that an answer stops no other check, that only the newest push gets such a new check, that an older one starts none, that one whose place is unknown is checked as before, also a commit of the base branch, and that a stopped check stays the answer when the one that replaced it is of the same commit. replay-checks.controller.ts: 'a change already checked against the same live config answers its check', and 'a retry with the same key and body answers the check the first attempt started, and starts nothing more'. replay-check.handlers.spec.ts: 'answers the check a change already has while it runs, passed or failed on the same set runs and threshold, even once the set was renamed', 'stops the replay of an earlier check of the same pull request once a later change of it starts a check', 'stops no other check when one that passed answers again, asked with %s', 'checks neither again for pushes that change neither, when %s is asked for first', 'shares the check that the same change got while it waited, also when the line raised its ceiling meanwhile', 'starts a check of its own while the first runs, once a later push has one that will stop the first', 'is checked anew under the key of a check that was replaced, and answers that one from then on', 'starts no check and stops none when its commit has none, and says that a newer push is there', 'starts no check for the first of two quick pushes, when the second is there before it asks', 'is checked under the same key once GitHub shows that it was the newest push after all', 'answers the check that a later push replaced to its key, and starts nothing', 'answers each its own check when their jobs run again, and starts nothing', 'leaves the check of the other plan alone when one that passed answers again', 'checks a commit of the base branch, which some CI jobs name, as before', 'starts one check for a replaced change however many keys ask, and stops those before it' and 'never points two checks at a baseline that will not exist: the second waits for the first one’s, and both compare against it'. That a running check is shared only by its own pull request, or by all when it names none, is the code’s own, at mayBeSharedWith.",
     limits:
-      'One station with one task, four changes, two pull requests and, when only two ask, requests by none; four and more requests are all for one pull request, and come one after the other. The histories of two plans that several pushes change or leave alone are 800 seeded ones, not all. Requests take turns to write, as the lock of the replay set makes them, and may write in another order than they were pushed in. The head is read when a request asks, and again when it looks again; no other push comes in between. That the CLI asks a second time is tested there. A push that GitHub does not show yet always looks older, as after a force push: after another push it holds the head and its place is unknown. No commit is a try merge. All running replays end at the same moment, and GitHub names the head always or never. If GitHub is silent, the newest push can be left with a stopped check, as before this rule. Everyone hears of a new check before the next writes, or only after all wrote. The set and its prices stay as they are: a threshold is sized before a request waits for the lock, so if they change in between, two requests can still start a check each. When a commit with two plans is pushed again and only one of them asks, that one can be answered a stopped check. An old key can answer a stopped check though one of the same change and commit runs under a newer key, as before. The bound on the checks lets every check after a refusal count as extra. A check for a commit of the base branch stops that of the newest push and is stopped by it, as before. No check fails, so that one that failed answers like one that passed is only in the specs; no person stops one, no baseline runs on alone, and no search has replays to reuse. A request that is refused for another reason, or fails after it kept its config, is in no history.',
+      'One station with one task, four changes, two pull requests and, when only two ask, requests by none; four and more requests are all for one pull request, and come one after the other. The histories of two plans that several pushes change or leave alone are 800 seeded ones, not all. Requests take turns to write, as the lock of the replay set makes them, and may write in another order than they were pushed in. The head is read when a request asks, and again when it looks again; no other push comes in between. That the CLI asks a second time is tested there. A push that GitHub does not show yet always looks older, as after a force push: after another push it holds the head and its place is unknown. No commit is a try merge. All running replays end at the same moment, and GitHub names the head always or never. If GitHub is silent, the newest push can be left with a stopped check, as before this rule. Everyone hears of a new check before the next writes, or only after all wrote. The set and its prices stay as they are: a threshold is sized before a request waits for the lock, so if they change in between, two requests can still start a check each. When a commit with two plans is pushed again and only one of them asks, that one can be answered a stopped check. An old key can answer a stopped check though one of the same change and commit runs under a newer key, as before. A check for a commit of the base branch stops that of the newest push and is stopped by it, as before. No check fails, so that one that failed answers like one that passed is only in the specs; no person stops one, no baseline runs on alone, and no search has replays to reuse. A request that is refused for another reason, or fails after it kept its config, is in no history.',
   },
   owns: [
     'src/contexts/replays/application/commands/handlers/start-replay-check.handler.ts#StartReplayCheckHandler.execute',
