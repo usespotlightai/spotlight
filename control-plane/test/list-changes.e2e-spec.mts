@@ -210,28 +210,19 @@ const holds = async (task: TaskResponseDto, run: RunId): Promise<boolean> =>
       .returning({ id: schema.task.id })
   ).length > 0;
 
-const taskHolding = async (
-  run: RunId,
+const runOrdered = async (
   at: number,
-): Promise<TaskResponseDto> => {
-  const started = (await boardTasks()).filter(
-    (each) => each.stationId === build,
-  );
-  const chosen = itemAt(started, at % Math.max(started.length, 1));
-
-  if (chosen && (await holds(chosen, run))) {
-    return chosen;
-  }
-
-  const fresh = await taskAt(build);
-  await holds(fresh, run);
-
-  return fresh;
-};
-
-const runOrdered = async (at: number): Promise<string> => {
+  holding: readonly string[],
+): Promise<{ readonly run: string; readonly task: string }> => {
   const id = RunId.of(randomUUID());
-  const task = await taskHolding(id, at);
+  const free = (await boardTasks()).filter(
+    (each) => each.stationId === build && !holding.includes(each.id),
+  );
+  const task =
+    itemAt(free, at % Math.max(free.length, 1)) ?? (await taskAt(build));
+
+  // The line gives a task there a run by itself, and takes it back as no runner of the team can take it.
+  await eventually(() => holds(task, id));
 
   await app.get(DrizzleRunRepository).add(
     Run.enqueue({
@@ -272,7 +263,7 @@ const runOrdered = async (at: number): Promise<string> => {
     }).enqueuedAsRun(),
   );
 
-  return id.value;
+  return { run: id.value, task: task.id };
 };
 
 // A queued run is told each time, as why it waits changes without a notice. One that has ended is not.
@@ -391,6 +382,8 @@ const step: fc.Arbitrary<Step> = fc.record({
 
 interface Made {
   readonly runs: string[];
+  // The tasks that got one of those runs.
+  readonly holding: string[];
   readonly chats: string[];
   readonly notices: string[];
 }
@@ -408,7 +401,11 @@ const taken = async ({ kind, at }: Step, made: Made): Promise<void> => {
       await taskAt(build);
       return;
     case 'order run':
-      made.runs.push(await runOrdered(at));
+      {
+        const ordered = await runOrdered(at, made.holding);
+        made.runs.push(ordered.run);
+        made.holding.push(ordered.task);
+      }
       return;
     case 'stop run':
       if (run !== undefined) {
@@ -497,7 +494,12 @@ interface Read {
 
 const readAlong = async (steps: readonly Step[]): Promise<Read> => {
   await newTeam();
-  const made: Made = { runs: [], chats: [], notices: [] };
+  const made: Made = {
+    runs: [],
+    holding: [],
+    chats: [],
+    notices: [],
+  };
   const [runs, chats, inbox] = [runsOf(), chatsOf(), inboxOf()];
   const wholeLists = async (): Promise<Lists> => {
     const [ofRuns, ofChats, ofInbox] = await Promise.all([
