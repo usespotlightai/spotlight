@@ -92,12 +92,14 @@ const placeOf = ({ kind, reference }: WakeUpPlace): WakeUpPlaceReference => ({
 
 const causeOf = ({
   kind,
+  key,
   subject,
   instruction,
   late,
   happened,
 }: WakeUpCause): WakeUpCausePublished => ({
   kind,
+  key,
   subject,
   instruction,
   late,

@@ -1,0 +1,536 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  AGENT_SPENDING,
+  type AgentSpendingPort,
+} from '@agents/application/ports/agent-spending.port';
+import {
+  HAPPENINGS,
+  type HappeningsPort,
+} from '@agents/application/ports/happenings.port';
+import {
+  ROUTINES,
+  type RoutinesPort,
+} from '@agents/application/ports/routines.port';
+import {
+  WAKE_UPS,
+  type WakeUpRequest,
+  type WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
+import type { INestApplication } from '@nestjs/common';
+import { EventSubscribers } from '@platform/events/event-subscribers';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import type { DomainEventSubscriber } from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { and, eq } from 'drizzle-orm';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
+import * as schema from './support/schema';
+import { seatTeam } from './support/team';
+
+const YEAR_MS = 365 * 24 * 60 * 60_000;
+
+// Work starts a run for each wake-up that is let go, and these tests take its part.
+class WithoutWork extends EventSubscribers {
+  override register(subscribers: readonly DomainEventSubscriber[]): void {
+    super.register(
+      subscribers.filter((each) => !each.name.startsWith('work.')),
+    );
+  }
+}
+
+// No turn of its own comes due while the tests run.
+const YEARLY = '0 4 1 1 *';
+
+describe('what an agent starts by itself (e2e)', () => {
+  let app: INestApplication;
+  let db: DrizzleDatabase;
+  let team: string;
+  let seat: Awaited<ReturnType<typeof seatTeam>>;
+  let agentId: AgentId;
+  let wakeUps: WakeUpsPort;
+  let routines: RoutinesPort;
+  let happenings: HappeningsPort;
+  let spending: AgentSpendingPort;
+
+  const http = (
+    user: string,
+    method: 'get' | 'post' | 'patch' | 'put' | 'delete',
+    path: string,
+    body?: object,
+  ) =>
+    served(app)[method](`/api/${path}`).set(TEST_USER_HEADER, user).send(body);
+
+  const chatOf = (person: string) =>
+    ({ kind: 'private', chatId: randomUUID(), personId: person }) as const;
+
+  const wakeFor = (
+    key: string,
+    place: WakeUpRequest['place'],
+    kind: WakeUpRequest['cause']['kind'] = 'task-ended',
+  ) =>
+    wakeUps.request({
+      agentId,
+      place,
+      cause: { kind, key, subject: key, instruction: null },
+    });
+
+  const inState = (state: (typeof schema.wakeUp.$inferSelect)['state']) =>
+    db
+      .select()
+      .from(schema.wakeUp)
+      .where(
+        and(
+          eq(schema.wakeUp.agentId, agentId.value),
+          eq(schema.wakeUp.state, state),
+        ),
+      );
+
+  const oneIn = (state: (typeof schema.wakeUp.$inferSelect)['state']) =>
+    eventually(async () => (await inState(state))[0]);
+
+  const spentSoFar = async (dollars: number): Promise<void> => {
+    const month = new Date().toISOString().slice(0, 7);
+
+    await db.insert(schema.agentSpend).values({
+      agentId: agentId.value,
+      month,
+      workspaceId: team,
+      teamId: team,
+      stopped: false,
+      announced: [],
+    });
+    await db.insert(schema.agentCharge).values({
+      agentId: agentId.value,
+      key: randomUUID(),
+      month,
+      dollars,
+      state: 'settled',
+      estimated: false,
+      chargedAt: new Date(),
+    });
+  };
+
+  beforeAll(async () => {
+    app = await openApp((module) =>
+      module.overrideProvider(EventSubscribers).useValue(new WithoutWork()),
+    );
+    db = app.get<DrizzleDatabase>(DRIZZLE);
+    wakeUps = app.get<WakeUpsPort>(WAKE_UPS);
+    routines = app.get<RoutinesPort>(ROUTINES);
+    happenings = app.get<HappeningsPort>(HAPPENINGS);
+    spending = app.get<AgentSpendingPort>(AGENT_SPENDING);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    team = `awake-${randomUUID().slice(0, 8)}`;
+    seat = await seatTeam(db, team);
+
+    const added = bodyOf<{ id: string }>(
+      await http(seat.member, 'post', `teams/${team}/agents`, {
+        name: 'Juno',
+      }).expect(201),
+    );
+
+    agentId = AgentId.of(added.id);
+  });
+
+  afterEach(async () => {
+    for (const table of [
+      schema.wakeUp,
+      schema.routine,
+      schema.agentSpend,
+      schema.notebook,
+    ]) {
+      await db.delete(table).where(eq(table.workspaceId, team));
+    }
+
+    await db.delete(schema.agent).where(eq(schema.agent.workspaceId, team));
+    await db
+      .delete(schema.configurationChange)
+      .where(eq(schema.configurationChange.workspaceId, team));
+    await seat.unseat();
+  });
+
+  it('lets one go at a time, and gathers what comes meanwhile in the next', async () => {
+    const chat = chatOf(seat.member);
+
+    expect(await wakeFor('first', chat)).toBe('waiting');
+    const first = await oneIn('admitted');
+
+    await Promise.all(['a', 'b', 'c', 'c'].map((key) => wakeFor(key, chat)));
+    expect(await inState('waiting')).toHaveLength(1);
+
+    const run = RunId.of(randomUUID());
+    await wakeUps.start(first.id, run);
+    await wakeUps.ended(run, 'spoke');
+
+    const second = await eventually(async () =>
+      (await inState('admitted')).find((each) => each.id !== first.id),
+    );
+    const next = RunId.of(randomUUID());
+
+    await wakeUps.start(second.id, next);
+
+    const started = await wakeUps.ofRun(next);
+
+    expect(started?.trust).toBe('internal');
+    expect(started?.causes.map((each) => each.subject).sort()).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    // The occurrence that woke it before does not wake it again.
+    expect(await wakeFor('first', chat)).toBe('waiting');
+    expect(await inState('waiting')).toHaveLength(0);
+  });
+
+  it('takes a newer run for a wake-up, and does not end with the run it replaced', async () => {
+    await wakeFor('one', chatOf(seat.member));
+    const wakeUp = await oneIn('admitted');
+    const overtaken = RunId.of(randomUUID());
+    const run = RunId.of(randomUUID());
+
+    await wakeUps.start(wakeUp.id, overtaken);
+    await wakeUps.start(wakeUp.id, run);
+    await wakeUps.ended(overtaken, 'failed');
+    expect(await inState('started')).toHaveLength(1);
+
+    await wakeUps.ended(run, 'quiet');
+    expect((await inState('ended'))[0]?.outcome).toBe('quiet');
+  });
+
+  it('shows what was planned in a private chat only to its person', async () => {
+    const chat = chatOf(seat.member);
+
+    await wakeFor('mine', chat, 'follow-up');
+    await wakeFor('theirs', chatOf(seat.owner), 'follow-up');
+    await routines.plan({
+      agentId,
+      place: chat,
+      title: 'Check the deploy',
+      instruction: 'Look again.',
+      schedule: { at: new Date(Date.now() + YEAR_MS) },
+      timezone: 'Europe/Luxembourg',
+      by: { kind: 'person', userId: UserId.of(seat.member) },
+    });
+
+    const seenBy = async (user: string) => ({
+      wakeUps: bodyOf<{ causes: { subject: string }[] }[]>(
+        await http(user, 'get', `agents/${agentId.value}/wake-ups`).expect(200),
+      ).flatMap((each) => each.causes.map((cause) => cause.subject)),
+      routines: bodyOf<object[]>(
+        await http(user, 'get', `agents/${agentId.value}/routines`).expect(200),
+      ).length,
+    });
+
+    expect(await seenBy(seat.member)).toEqual({
+      wakeUps: ['mine'],
+      routines: 1,
+    });
+    expect(await seenBy(seat.owner)).toEqual({
+      wakeUps: ['theirs'],
+      routines: 0,
+    });
+    expect(await routines.ofAgent(agentId, null)).toEqual([]);
+  });
+
+  it('wakes for a follow-up once, and late when the agent was paused', async () => {
+    const chat = chatOf(seat.member);
+    const planned = await routines.plan({
+      agentId,
+      place: chat,
+      title: 'Check the deploy',
+      instruction: 'Look again.',
+      schedule: { at: new Date(Date.now() + YEAR_MS) },
+      timezone: null,
+      by: { kind: 'person', userId: UserId.of(seat.member) },
+    });
+    const longAgo = new Date(Date.now() - 60 * 60_000);
+
+    await http(seat.member, 'put', `agents/${agentId.value}/pause`).expect(204);
+    await db
+      .update(schema.routine)
+      .set({
+        nextDueAt: longAgo,
+        schedule: { kind: 'once', at: longAgo.toISOString(), timezone: 'UTC' },
+      })
+      .where(eq(schema.routine.id, planned.id));
+
+    const held = await eventually(async () => {
+      const [row] = await db
+        .select()
+        .from(schema.routine)
+        .where(eq(schema.routine.id, planned.id));
+
+      return row?.nextDueAt && row.nextDueAt > longAgo && row;
+    });
+
+    expect(held.state).toBe('active');
+    expect(await wakeFor('meanwhile', chat)).toBe('refused');
+
+    await http(seat.member, 'delete', `agents/${agentId.value}/pause`).expect(
+      204,
+    );
+    await db
+      .update(schema.routine)
+      .set({ nextDueAt: new Date() })
+      .where(eq(schema.routine.id, planned.id));
+
+    const wakeUp = await oneIn('admitted');
+    const run = RunId.of(randomUUID());
+
+    await wakeUps.start(wakeUp.id, run);
+    expect((await wakeUps.ofRun(run))?.causes).toEqual([
+      {
+        kind: 'follow-up',
+        subject: 'Check the deploy',
+        instruction: 'Look again.',
+        late: true,
+        happened: null,
+      },
+    ]);
+    expect(await routines.ofAgent(agentId, UserId.of(seat.member))).toEqual([]);
+  });
+
+  it('wakes for an event that matches, twice at most for a burst, and marks it as from outside', async () => {
+    const read = await http(
+      seat.owner,
+      'get',
+      `v1/resources/workspaces/${team}/agents/import?address=team/juno`,
+    ).expect(200);
+
+    await http(seat.owner, 'put', `v1/resources/agents/${agentId.value}`, {
+      key: 'juno',
+      name: 'Juno',
+      harness: 'claude-code',
+      routines: [
+        {
+          key: 'red-main',
+          on: 'github.checks.failed',
+          match: { branch: 'main' },
+          instruction: 'Find the change that broke it.',
+        },
+        { key: 'yearly', cron: YEARLY, instruction: 'Look back.' },
+      ],
+    })
+      .set('If-Match', String(read.headers.etag))
+      .expect(200);
+
+    const declared = await eventually(async () => {
+      const listed = await routines.ofAgent(agentId, null);
+
+      return listed.length === 2 && listed;
+    });
+
+    expect(declared.map((each) => each.title).sort()).toEqual([
+      'Red main',
+      'Yearly',
+    ]);
+    expect(declared.every((each) => each.definedIn === 'terraform')).toBe(true);
+    await http(
+      seat.member,
+      'delete',
+      `agents/${agentId.value}/routines/${declared[0]?.id}`,
+    ).expect(403);
+
+    const arrived = (key: string, branch: string, causedByTask = false) =>
+      happenings.arrived({
+        workspaceId: WorkspaceId.of(team),
+        teamIds: [TeamId.of(team)],
+        event: 'github.checks.failed',
+        facts: { branch, check: 'build' },
+        key,
+        causedByTask,
+      });
+    const all = () =>
+      db
+        .select()
+        .from(schema.wakeUp)
+        .where(eq(schema.wakeUp.agentId, agentId.value));
+
+    await arrived('other', 'topic');
+    await arrived('own', 'main', true);
+    expect(await all()).toEqual([]);
+
+    await Promise.all(
+      Array.from({ length: 50 }, (_, at) => arrived(String(at), 'main')),
+    );
+
+    const woken = await all();
+
+    expect(woken.length).toBeLessThanOrEqual(2);
+    expect(woken.every((each) => each.placeKind === 'outside')).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.wakeUpCause)
+        .where(eq(schema.wakeUpCause.agentId, agentId.value)),
+    ).toHaveLength(50);
+  });
+
+  it('stops at the ceiling, and goes on when an admin raises it', async () => {
+    const chat = chatOf(seat.member);
+
+    await spentSoFar(49.8);
+    expect(await wakeFor('too much', chat)).toBe('waiting');
+    await oneIn('refused');
+
+    const settings = async () =>
+      bodyOf<{ standing: string }>(
+        await http(seat.member, 'get', `agents/${agentId.value}`).expect(200),
+      );
+
+    expect((await settings()).standing).toBe('at-ceiling');
+    expect(await wakeFor('still', chat)).toBe('refused');
+    expect(
+      bodyOf<object>(
+        await http(
+          seat.member,
+          'get',
+          `agents/${agentId.value}/spending`,
+        ).expect(200),
+      ),
+    ).toMatchObject({ spent: 49.8, ceiling: 50, atCeiling: true });
+
+    await http(seat.owner, 'patch', `agents/${agentId.value}`, {
+      monthlyCeiling: 60,
+    }).expect(200);
+    await eventually(async () => (await settings()).standing === 'active');
+    expect(await wakeFor('again', chat)).toBe('waiting');
+    await oneIn('admitted');
+  });
+
+  it('charges a renewal once, and gives back what a cancelled wake-up reserved', async () => {
+    const run = RunId.of(randomUUID());
+
+    await Promise.all([
+      spending.charge({ agentId, runId: run }),
+      spending.charge({ agentId, runId: run }),
+    ]);
+    await wakeFor('one', chatOf(seat.member));
+
+    const wakeUp = await oneIn('admitted');
+    const charges = () =>
+      db
+        .select()
+        .from(schema.agentCharge)
+        .where(eq(schema.agentCharge.agentId, agentId.value));
+
+    expect(await charges()).toHaveLength(2);
+    await wakeUps.cancel(wakeUp.id);
+    await eventually(async () => (await charges()).length === 1);
+  });
+
+  it('keeps every revision of the notebook, and refuses an edit of an older one', async () => {
+    const path = `agents/${agentId.value}/notebook`;
+    const revise = (base: number, body: string) =>
+      http(seat.member, 'put', path, { base, body });
+
+    expect(
+      bodyOf<object>(await http(seat.member, 'get', path).expect(200)),
+    ).toEqual({ revision: 0, body: '', by: null, at: null });
+
+    await revise(0, 'One').expect(200);
+    await revise(1, 'Two').expect(200);
+    await revise(1, 'Three').expect(409);
+    await revise(2, 'x'.repeat(8_001)).expect(422);
+
+    const restored = await http(
+      seat.member,
+      'post',
+      `${path}/revisions/1/restore`,
+      { base: 2 },
+    ).expect(200);
+
+    expect(bodyOf<object>(restored)).toMatchObject({
+      revision: 3,
+      body: 'One',
+      by: { kind: 'person', id: seat.member },
+    });
+    expect(
+      bodyOf<object[]>(
+        await http(seat.member, 'get', `${path}/revisions`).expect(200),
+      ),
+    ).toHaveLength(3);
+  });
+
+  it('plans, changes and cancels a routine in the app', async () => {
+    const path = `agents/${agentId.value}/routines`;
+
+    await http(seat.member, 'post', path, {
+      title: 'Often',
+      instruction: 'Look.',
+      cron: 'soon',
+    }).expect(422);
+    await http(seat.member, 'post', path, {
+      title: 'Never',
+      instruction: 'Look.',
+    }).expect(400);
+
+    const planned = bodyOf<{ id: string; nextDueAt: string }>(
+      await http(seat.member, 'post', path, {
+        title: 'Yearly',
+        instruction: 'Look back.',
+        cron: YEARLY,
+        timezone: 'Europe/Luxembourg',
+      }).expect(201),
+    );
+
+    // Four o'clock in Luxembourg is three in UTC in winter.
+    expect(new Date(planned.nextDueAt).getUTCHours()).toBe(3);
+
+    const changed = await http(seat.owner, 'patch', `${path}/${planned.id}`, {
+      title: 'Each year',
+    }).expect(200);
+
+    expect(bodyOf<object>(changed)).toMatchObject({
+      title: 'Each year',
+      cron: YEARLY,
+      by: { kind: 'person', id: seat.member },
+    });
+
+    await http(seat.member, 'delete', `${path}/${planned.id}`).expect(204);
+    await http(seat.member, 'delete', `${path}/${planned.id}`).expect(404);
+  });
+
+  it('forgets everything about an agent that is deleted', async () => {
+    await wakeFor('one', chatOf(seat.member));
+    await oneIn('admitted');
+    await http(seat.member, 'put', `agents/${agentId.value}/notebook`, {
+      base: 0,
+      body: 'One',
+    }).expect(200);
+    await http(seat.owner, 'delete', `agents/${agentId.value}`).expect(204);
+
+    await eventually(async () => {
+      const left = await Promise.all(
+        [schema.wakeUp, schema.agentSpend, schema.notebook].map((table) =>
+          db.select().from(table).where(eq(table.workspaceId, team)),
+        ),
+      );
+
+      return left.every((rows) => rows.length === 0);
+    });
+  });
+});

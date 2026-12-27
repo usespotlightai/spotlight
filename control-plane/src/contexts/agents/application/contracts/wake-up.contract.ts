@@ -18,6 +18,8 @@ export type WakeUpCauseKind =
 
 export interface WakeUpCauseView {
   readonly kind: WakeUpCauseKind;
+  // Names the occurrence, as in the request.
+  readonly key: string;
   // The title of the task or routine.
   readonly subject: string;
   readonly instruction: string | null;
