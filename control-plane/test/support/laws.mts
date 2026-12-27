@@ -21,6 +21,42 @@ export interface Law<Outcome> {
   };
 }
 
+// What must have happened in a history for a law to say something about it, by name. The oracle counts how many
+// histories came to it. A history must come to the same premises each time; for others see `racedPremises`.
+export type Premises<Outcome> = Readonly<
+  Record<string, (outcome: Outcome) => boolean>
+>;
+
+interface RacedPremises<Outcome> {
+  readonly counted: <History, Came extends Outcome>(
+    cameTo: (history: History) => Promise<Came>,
+  ) => (history: History) => Promise<Came>;
+  readonly neverMet: () => readonly string[];
+}
+
+// Premises that the outcome of a race decides. They differ from run to run, so they are no part of a trace: they are
+// counted over the whole file instead.
+export const racedPremises = <Outcome,>(
+  premises: Premises<Outcome>,
+): RacedPremises<Outcome> => {
+  const met = new Set<string>();
+
+  return {
+    counted: (cameTo) => async (history) => {
+      const outcome = await cameTo(history);
+
+      for (const [premise, isMet] of Object.entries(premises)) {
+        if (isMet(outcome)) {
+          met.add(premise);
+        }
+      }
+
+      return outcome;
+    },
+    neverMet: () => Object.keys(premises).filter((each) => !met.has(each)),
+  };
+};
+
 type Observe = (checkpoint: string, value: unknown) => void;
 
 interface Judged<History> {
@@ -48,11 +84,18 @@ const MOST_SHOWN = 6_000;
 export const judgedBy = <History, Outcome>(
   cameTo: (history: History) => Promise<Outcome>,
   laws: readonly Law<Outcome>[],
+  premises: Premises<Outcome> = {},
 ): Judged<History> => {
   const judging =
     (wrong?: Law<Outcome>) =>
     async (history: History, observe: Observe): Promise<void> => {
       const outcome = await cameTo(history);
+
+      for (const [premise, met] of Object.entries(premises)) {
+        if (met(outcome)) {
+          observe('reach', premise);
+        }
+      }
 
       for (const each of laws) {
         const shown = each === wrong ? each.broken.shows(outcome) : outcome;

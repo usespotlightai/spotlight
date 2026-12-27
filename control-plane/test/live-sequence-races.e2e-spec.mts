@@ -46,7 +46,7 @@ import type { Subscription } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
-import { judgedBy } from './support/laws.mjs';
+import { judgedBy, type Premises } from './support/laws.mjs';
 import { and, eq, inArray, sql } from './support/sql';
 
 const TOUCHED = 'live-race.touched';
@@ -144,6 +144,8 @@ type Ending = 'commit' | 'rollback' | 'savepoint';
 
 interface Writer {
   readonly on: readonly (0 | 1)[];
+  // How many changes it records in its transaction.
+  readonly changes: number;
   readonly ending: Ending;
 }
 
@@ -157,6 +159,7 @@ interface Race {
 
 const writer: fc.Arbitrary<Writer> = fc.record({
   on: fc.array(fc.constantFrom<0 | 1>(0, 1), { minLength: 1, maxLength: 3 }),
+  changes: fc.integer({ min: 1, max: 4 }),
   ending: fc.oneof(
     { weight: 3, arbitrary: fc.constant<Ending>('commit') },
     { weight: 1, arbitrary: fc.constant<Ending>('rollback') },
@@ -235,19 +238,19 @@ const writing = async (
       marker,
       [...new Set(each.on)].map((at) => workspaceIds[at]),
     );
-  const first = randomUUID();
+  const first = Array.from({ length: each.changes }, () => randomUUID());
   const second = randomUUID();
 
   await LiveWrites.within(published, async () => {
     if (each.ending === 'commit') {
-      await outbox.record([touched(first)]);
+      await outbox.record(first.map(touched));
       return;
     }
 
     if (each.ending === 'rollback') {
       await context
         .inTransaction(async () => {
-          await outbox.record([touched(first)]);
+          await outbox.record(first.map(touched));
           throw new RolledBack();
         })
         .catch((error: unknown) => {
@@ -259,7 +262,7 @@ const writing = async (
     }
 
     await context.inTransaction(async () => {
-      await outbox.record([touched(first)]);
+      await outbox.record(first.map(touched));
       await context
         .inSavepoint(async () => {
           await outbox.record([touched(second)]);
@@ -275,7 +278,10 @@ const writing = async (
 
   return {
     written: [
-      { marker: first, kept: each.ending !== 'rollback' },
+      ...first.map((marker) => ({
+        marker,
+        kept: each.ending !== 'rollback',
+      })),
       ...(each.ending === 'savepoint' ? [{ marker: second, kept: false }] : []),
     ],
     sequenced: await Promise.all(published),
@@ -293,7 +299,11 @@ const raced = async (input: Race): Promise<Raced> => {
   const outbox = wiredTo(feed);
 
   for (let each = 0; each < input.before; each++) {
-    await writing(outbox, workspaceIds, { on: [0], ending: 'commit' });
+    await writing(outbox, workspaceIds, {
+      on: [0],
+      changes: 1,
+      ending: 'commit',
+    });
   }
 
   feed.published.length = 0;
@@ -377,18 +387,34 @@ const raceSequences = (result: Raced, channel: LiveChannel) =>
     .map((notice) => notice.sequence);
 
 const TWO_WRITERS = {
-  name: 'two writers on two channels, one with a savepoint that rolls back',
+  name: 'two writers of several changes on two channels, one with a savepoint that rolls back',
   history: {
     before: 2,
     resumeBack: 1,
     writers: [
-      { on: [0, 1], ending: 'commit' },
-      { on: [0], ending: 'savepoint' },
+      { on: [0, 1], changes: 3, ending: 'commit' },
+      { on: [0], changes: 2, ending: 'savepoint' },
     ],
     opensAfterMs: 0,
     trimsAfterMs: null,
   },
 } as const;
+
+const PREMISES: Premises<Raced> = {
+  'two writers record several changes on one channel': ({ input }) =>
+    ([0, 1] as const).some(
+      (channel) =>
+        input.writers.filter(
+          (each) =>
+            each.changes > 1 &&
+            each.ending !== 'rollback' &&
+            each.on.includes(channel),
+        ).length > 1,
+    ),
+  'a transaction rolls back': ({ input }) =>
+    input.writers.some((each) => each.ending !== 'commit'),
+  'retention trims the log': ({ input }) => input.trimsAfterMs !== null,
+};
 
 oracleProperty({
   id: 'live-sequence-races',
@@ -398,7 +424,7 @@ oracleProperty({
     authority:
       "The race tests this replaces (#754): 'gives every committed notice its own sequence, so a channel counts up by one with no gap', 'gives the notices of one write on one channel a block of sequences no other write breaks into', 'never numbers or sends a notice of a rolled-back transaction, and sends each committed one once', 'stores a notice for every sequence it hands out, unless retention trimmed it', 'tells each write the last sequence of its own notices on each channel, and nothing of the others', 'brings a stream opened during the race up to every head, after a full replay or a told reload'.",
     limits:
-      'Two channels, two to five writers, one stream and at most one trim. Postgres decides who comes first, so a history covers one order per run.',
+      'Two channels, two to five writers of one to four changes, one stream and at most one trim. Postgres decides who comes first, so a history covers one order per run.',
   },
   owns: [
     'src/platform/live/drizzle-live-notice-log.ts#DrizzleLiveNoticeLog',
@@ -411,205 +437,213 @@ oracleProperty({
     // As many as the six tests before it had together. Each law now judges all of them.
     runs: 360,
     fixedSeeds: [],
+    measured: Object.keys(PREMISES),
     fixed: [TWO_WRITERS],
   },
   timeout: 180_000,
-  ...judgedBy<Race, Raced>(raced, [
-    {
-      law: 'a channel counts its committed notices up by one, with no gap',
-      holds: (result) =>
-        result.channels.every((channel, at) => {
-          const before = at === 0 ? result.input.before : 0;
-          const sequences = raceSequences(result, channel);
-          const head = result.heads.get(channel) ?? 0;
-
-          return (
-            sequences.every((sequence) => sequence !== null) &&
-            new Set(sequences).size === sequences.length &&
-            head === before + sequences.length &&
-            sequences.every((sequence) => sequence > before && sequence <= head)
-          );
-        }),
-      broken: {
-        history: { fixed: TWO_WRITERS.name },
-        shows: (outcome) => ({
-          ...outcome,
-          done: outcome.done.map((each) => ({
-            ...each,
-            sequenced: each.sequenced.map((notices) =>
-              notices.map((notice) => ({ ...notice, sequence: null })),
-            ),
-          })),
-        }),
-      },
-    },
-    {
-      law: 'no other write breaks into the block of sequences of one write',
-      holds: (result) =>
-        result.done.every((each) =>
-          each.sequenced.every((notices) =>
-            result.channels.every((channel) => {
-              const sequences = notices
-                .filter((notice) => notice.channel === channel)
-                .map((notice) => notice.sequence ?? 0);
-
-              return sequences.every(
-                (sequence, at) => sequence === (sequences[0] ?? 0) + at,
-              );
-            }),
-          ),
-        ),
-      broken: {
-        history: { fixed: TWO_WRITERS.name },
-        shows: (outcome) => ({
-          ...outcome,
-          done: outcome.done.map((each) => ({
-            ...each,
-            sequenced: each.sequenced.map((notices) =>
-              notices.flatMap((notice) => [notice, notice]),
-            ),
-          })),
-        }),
-      },
-    },
-    {
-      law: 'each committed notice is numbered and sent once, and none of a rolled-back transaction',
-      holds: (result) => {
-        const sent = result.feed.published.map((each) =>
-          markerOf(each.message.data),
-        );
-        const numbered = result.done.flatMap((each) =>
-          each.sequenced.flat().map((notice) => notice.ids.marker),
-        );
-
-        return result.done.every((each) =>
-          each.written.every(({ marker, kept }) => {
-            const channels = kept
-              ? new Set(
-                  result.input.writers[result.done.indexOf(each)]?.on ?? [],
-                ).size
-              : 0;
+  ...judgedBy<Race, Raced>(
+    raced,
+    [
+      {
+        law: 'a channel counts its committed notices up by one, with no gap',
+        holds: (result) =>
+          result.channels.every((channel, at) => {
+            const before = at === 0 ? result.input.before : 0;
+            const sequences = raceSequences(result, channel);
+            const head = result.heads.get(channel) ?? 0;
 
             return (
-              sent.filter((one) => one === marker).length === channels &&
-              numbered.filter((one) => one === marker).length === channels
+              sequences.every((sequence) => sequence !== null) &&
+              new Set(sequences).size === sequences.length &&
+              head === before + sequences.length &&
+              sequences.every(
+                (sequence) => sequence > before && sequence <= head,
+              )
             );
           }),
-        );
+        broken: {
+          history: { fixed: TWO_WRITERS.name },
+          shows: (outcome) => ({
+            ...outcome,
+            done: outcome.done.map((each) => ({
+              ...each,
+              sequenced: each.sequenced.map((notices) =>
+                notices.map((notice) => ({ ...notice, sequence: null })),
+              ),
+            })),
+          }),
+        },
       },
-      broken: {
-        history: { fixed: TWO_WRITERS.name },
-        shows: (outcome) => ({
-          ...outcome,
-          done: outcome.done.map((each) => ({
-            ...each,
-            written: each.written.map((one) => ({ ...one, kept: false })),
-          })),
-        }),
-      },
-    },
-    {
-      law: 'a notice is stored for every sequence, unless retention trimmed it',
-      holds: (result) =>
-        result.input.trimsAfterMs !== null ||
-        result.channels.every((channel) => {
-          const stored = result.stored
-            .filter((row) => row.channel === channel)
-            .map((row) => row.sequence)
-            .sort((one, other) => one - other);
+      {
+        law: 'no other write breaks into the block of sequences of one write',
+        holds: (result) =>
+          result.done.every((each) =>
+            each.sequenced.every((notices) =>
+              result.channels.every((channel) => {
+                const sequences = notices
+                  .filter((notice) => notice.channel === channel)
+                  .map((notice) => notice.sequence ?? 0);
 
-          return (
-            stored.length === (result.heads.get(channel) ?? 0) &&
-            stored.every((sequence, at) => sequence === at + 1)
+                return sequences.every(
+                  (sequence, at) => sequence === (sequences[0] ?? 0) + at,
+                );
+              }),
+            ),
+          ),
+        broken: {
+          history: { fixed: TWO_WRITERS.name },
+          shows: (outcome) => ({
+            ...outcome,
+            done: outcome.done.map((each) => ({
+              ...each,
+              sequenced: each.sequenced.map((notices) =>
+                notices.flatMap((notice) => [notice, notice]),
+              ),
+            })),
+          }),
+        },
+      },
+      {
+        law: 'each committed notice is numbered and sent once, and none of a rolled-back transaction',
+        holds: (result) => {
+          const sent = result.feed.published.map((each) =>
+            markerOf(each.message.data),
           );
-        }),
-      broken: {
-        history: { fixed: TWO_WRITERS.name },
-        shows: (outcome) => ({ ...outcome, stored: outcome.stored.slice(1) }),
-      },
-    },
-    {
-      law: 'each write is told the last sequence of its own notices, and nothing of the others',
-      holds: (result) =>
-        result.done.every((each) => {
-          const last = new Map<string, number>();
+          const numbered = result.done.flatMap((each) =>
+            each.sequenced.flat().map((notice) => notice.ids.marker),
+          );
 
-          for (const notice of each.sequenced.flat()) {
-            last.set(
-              notice.channel,
-              Math.max(last.get(notice.channel) ?? 0, notice.sequence ?? 0),
+          return result.done.every((each) =>
+            each.written.every(({ marker, kept }) => {
+              const channels = kept
+                ? new Set(
+                    result.input.writers[result.done.indexOf(each)]?.on ?? [],
+                  ).size
+                : 0;
+
+              return (
+                sent.filter((one) => one === marker).length === channels &&
+                numbered.filter((one) => one === marker).length === channels
+              );
+            }),
+          );
+        },
+        broken: {
+          history: { fixed: TWO_WRITERS.name },
+          shows: (outcome) => ({
+            ...outcome,
+            done: outcome.done.map((each) => ({
+              ...each,
+              written: each.written.map((one) => ({ ...one, kept: false })),
+            })),
+          }),
+        },
+      },
+      {
+        law: 'a notice is stored for every sequence, unless retention trimmed it',
+        holds: (result) =>
+          result.input.trimsAfterMs !== null ||
+          result.channels.every((channel) => {
+            const stored = result.stored
+              .filter((row) => row.channel === channel)
+              .map((row) => row.sequence)
+              .sort((one, other) => one - other);
+
+            return (
+              stored.length === (result.heads.get(channel) ?? 0) &&
+              stored.every((sequence, at) => sequence === at + 1)
             );
+          }),
+        broken: {
+          history: { fixed: TWO_WRITERS.name },
+          shows: (outcome) => ({ ...outcome, stored: outcome.stored.slice(1) }),
+        },
+      },
+      {
+        law: 'each write is told the last sequence of its own notices, and nothing of the others',
+        holds: (result) =>
+          result.done.every((each) => {
+            const last = new Map<string, number>();
+
+            for (const notice of each.sequenced.flat()) {
+              last.set(
+                notice.channel,
+                Math.max(last.get(notice.channel) ?? 0, notice.sequence ?? 0),
+              );
+            }
+
+            const expected =
+              last.size === 0
+                ? null
+                : [...last]
+                    .map(([channel, sequence]) => `${channel}@${sequence}`)
+                    .sort()
+                    .join(',');
+
+            return (
+              (each.header?.split(',').sort().join(',') ?? null) === expected
+            );
+          }),
+        broken: {
+          history: { fixed: TWO_WRITERS.name },
+          shows: (outcome) => ({
+            ...outcome,
+            done: outcome.done.map((each) => ({ ...each, header: null })),
+          }),
+        },
+      },
+      {
+        law: 'a stream opened during the race comes up to every head, after a full replay or a told reload',
+        holds: (result) => {
+          const at = result.heard.findIndex((event) => event.type === 'ready');
+          const ready = itemAt(result.heard, at);
+          const data =
+            ready && typeof ready.data === 'object' ? ready.data : undefined;
+          const complete =
+            data && 'complete' in data ? data.complete : undefined;
+          const heads = data && 'heads' in data ? data.heads : undefined;
+
+          if (typeof heads !== 'object' || heads === null) {
+            return false;
           }
 
-          const expected =
-            last.size === 0
-              ? null
-              : [...last]
-                  .map(([channel, sequence]) => `${channel}@${sequence}`)
-                  .sort()
-                  .join(',');
+          const reported = new Map(
+            Object.entries(heads).flatMap(([channel, head]) =>
+              typeof head === 'number' ? [[channel, head] as const] : [],
+            ),
+          );
+          const known = new Set(
+            result.heard
+              .map(positionIn)
+              .flatMap((position) =>
+                position ? [`${position.channel}@${position.sequence}`] : [],
+              ),
+          );
 
           return (
-            (each.header?.split(',').sort().join(',') ?? null) === expected
+            (complete === true || result.input.trimsAfterMs !== null) &&
+            result.channels.every((channel) => {
+              const head = result.heads.get(channel) ?? 0;
+              const from =
+                complete === true
+                  ? (result.since.get(channel) ?? 0)
+                  : (reported.get(channel) ?? 0);
+
+              return Array.from(
+                { length: Math.max(0, head - from) },
+                (_, each) => from + each + 1,
+              ).every((sequence) => known.has(`${channel}@${sequence}`));
+            })
           );
-        }),
-      broken: {
-        history: { fixed: TWO_WRITERS.name },
-        shows: (outcome) => ({
-          ...outcome,
-          done: outcome.done.map((each) => ({ ...each, header: null })),
-        }),
+        },
+        broken: {
+          history: { fixed: TWO_WRITERS.name },
+          shows: (outcome) => ({ ...outcome, heard: [] }),
+        },
       },
-    },
-    {
-      law: 'a stream opened during the race comes up to every head, after a full replay or a told reload',
-      holds: (result) => {
-        const at = result.heard.findIndex((event) => event.type === 'ready');
-        const ready = itemAt(result.heard, at);
-        const data =
-          ready && typeof ready.data === 'object' ? ready.data : undefined;
-        const complete = data && 'complete' in data ? data.complete : undefined;
-        const heads = data && 'heads' in data ? data.heads : undefined;
-
-        if (typeof heads !== 'object' || heads === null) {
-          return false;
-        }
-
-        const reported = new Map(
-          Object.entries(heads).flatMap(([channel, head]) =>
-            typeof head === 'number' ? [[channel, head] as const] : [],
-          ),
-        );
-        const known = new Set(
-          result.heard
-            .map(positionIn)
-            .flatMap((position) =>
-              position ? [`${position.channel}@${position.sequence}`] : [],
-            ),
-        );
-
-        return (
-          (complete === true || result.input.trimsAfterMs !== null) &&
-          result.channels.every((channel) => {
-            const head = result.heads.get(channel) ?? 0;
-            const from =
-              complete === true
-                ? (result.since.get(channel) ?? 0)
-                : (reported.get(channel) ?? 0);
-
-            return Array.from(
-              { length: Math.max(0, head - from) },
-              (_, each) => from + each + 1,
-            ).every((sequence) => known.has(`${channel}@${sequence}`));
-          })
-        );
-      },
-      broken: {
-        history: { fixed: TWO_WRITERS.name },
-        shows: (outcome) => ({ ...outcome, heard: [] }),
-      },
-    },
-  ]),
+    ],
+    PREMISES,
+  ),
 });
 
 interface Left {
@@ -643,7 +677,11 @@ const swept = async ({ left, writers, sweeps }: Left): Promise<Swept> => {
   const soon = new Date(Date.now() + 60_000);
   const done = await Promise.all([
     ...Array.from({ length: writers }, () =>
-      writing(outbox, workspaceIds, { on: [0], ending: 'commit' }),
+      writing(outbox, workspaceIds, {
+        on: [0],
+        changes: 1,
+        ending: 'commit',
+      }),
     ),
     ...Array.from({ length: sweeps }, async () => {
       await notices.publishLeft(soon, 100);

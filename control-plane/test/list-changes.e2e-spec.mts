@@ -36,10 +36,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { agentStationOn } from './support/agent-station';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { lastOnceEqual } from './support/last-once-equal';
-import { judgedBy } from './support/laws.mjs';
+import { judgedBy, type Premises } from './support/laws.mjs';
+import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
+import { and, eq, isNull } from './support/sql';
 import { createTeam } from './support/team';
 
 interface Identified {
@@ -94,6 +97,15 @@ const read = async <T,>(path: string, query: object = {}): Promise<T> =>
 
 const post = (path: string, body: object = {}) =>
   served(app).post(path).set(TEST_USER_HEADER, owner()).send(body);
+
+// A step may be refused, as when a task has moved on, but it must not fail.
+const answered = async (request: ReturnType<typeof post>): Promise<void> => {
+  const { status, text } = await request;
+
+  if (status >= 500) {
+    throw new Error(`A step was answered with ${status}: ${text}`);
+  }
+};
 
 const changesAt = <T,>(path: string, since: string | null) =>
   read<Changes<T>>(path, since === null ? {} : { since });
@@ -188,8 +200,38 @@ const chatStarted = async (): Promise<string> =>
     }).expect(201),
   ).id;
 
-const runOrdered = async (task: TaskResponseDto): Promise<string> => {
+// A task holds its run from before the run is ordered, and has one at a time.
+const holds = async (task: TaskResponseDto, run: RunId): Promise<boolean> =>
+  (
+    await db
+      .update(schema.task)
+      .set({ currentRunId: run.value })
+      .where(and(eq(schema.task.id, task.id), isNull(schema.task.currentRunId)))
+      .returning({ id: schema.task.id })
+  ).length > 0;
+
+const taskHolding = async (
+  run: RunId,
+  at: number,
+): Promise<TaskResponseDto> => {
+  const started = (await boardTasks()).filter(
+    (each) => each.stationId === build,
+  );
+  const chosen = itemAt(started, at % Math.max(started.length, 1));
+
+  if (chosen && (await holds(chosen, run))) {
+    return chosen;
+  }
+
+  const fresh = await taskAt(build);
+  await holds(fresh, run);
+
+  return fresh;
+};
+
+const runOrdered = async (at: number): Promise<string> => {
   const id = RunId.of(randomUUID());
+  const task = await taskHolding(id, at);
 
   await app.get(DrizzleRunRepository).add(
     Run.enqueue({
@@ -231,6 +273,41 @@ const runOrdered = async (task: TaskResponseDto): Promise<string> => {
   );
 
   return id.value;
+};
+
+// A queued run is told each time, as why it waits changes without a notice. One that has ended is not.
+const runEndedOn = async (task: TaskResponseDto): Promise<string> => {
+  const runId = randomUUID();
+  const endedAt = new Date();
+
+  await insertRuns(db, {
+    id: runId,
+    workspaceId: team.workspaceId.value,
+    harness: 'claude-code',
+    state: 'completed',
+    placement: [],
+    exitCode: 0,
+    endedAt,
+    ...requestedByTask(task.id, { teamId: team.teamId.value }),
+    spec: {
+      command: { executable: 'claude', args: [] },
+      briefing: 'Drain the queue.',
+      handover: { options: [], noteLimit: 0 },
+      resume: {},
+    },
+  });
+  await db.insert(schema.dispatch).values(
+    aDispatch({
+      runId,
+      taskId: task.id,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      stationId: task.stationId,
+      endedAt,
+    }),
+  );
+
+  return runId;
 };
 
 const noticeRaised = async (): Promise<string> => {
@@ -331,9 +408,7 @@ const taken = async ({ kind, at }: Step, made: Made): Promise<void> => {
       await taskAt(build);
       return;
     case 'order run':
-      made.runs.push(
-        await runOrdered(picked(await boardTasks()) ?? (await taskAt(build))),
-      );
+      made.runs.push(await runOrdered(at));
       return;
     case 'stop run':
       if (run !== undefined) {
@@ -350,46 +425,56 @@ const taken = async ({ kind, at }: Step, made: Made): Promise<void> => {
       return;
     case 'park task':
       if (task) {
-        await post(`${linePath()}/tasks/${task.id}/move`, {
-          stationId: team.stationId.value,
-          afterTaskId: null,
-          revision: task.revision,
-        });
+        await answered(
+          post(`${linePath()}/tasks/${task.id}/move`, {
+            stationId: team.stationId.value,
+            afterTaskId: null,
+            revision: task.revision,
+          }),
+        );
       }
       return;
     case 'assign task':
       if (task) {
-        await served(app)
-          .put(`${teamPath()}/tasks/${task.id}/assignee`)
-          .set(TEST_USER_HEADER, owner())
-          .send({ assigneeId: at % 2 === 0 ? null : owner() });
+        await answered(
+          served(app)
+            .put(`${teamPath()}/tasks/${task.id}/assignee`)
+            .set(TEST_USER_HEADER, owner())
+            .send({ assigneeId: at % 2 === 0 ? null : owner() }),
+        );
       }
       return;
     case 'delete task':
       if (task) {
-        await served(app)
-          .delete(`${teamPath()}/tasks/${task.id}`)
-          .set(TEST_USER_HEADER, owner());
+        await answered(
+          served(app)
+            .delete(`${teamPath()}/tasks/${task.id}`)
+            .set(TEST_USER_HEADER, owner()),
+        );
       }
       return;
     case 'write in chat':
       if (chat !== undefined) {
-        await post(`${teamPath()}/chats/${chat}/messages`, {
-          body: 'Any news?',
-        });
+        await answered(
+          post(`${teamPath()}/chats/${chat}/messages`, { body: 'Any news?' }),
+        );
       }
       return;
     case 'read chat':
     case 'resolve chat':
     case 'reopen chat':
       if (chat !== undefined) {
-        await post(`${inboxPath()}/chats/${chat}/${kind.split(' ')[0]}`);
+        await answered(
+          post(`${inboxPath()}/chats/${chat}/${kind.split(' ')[0]}`),
+        );
       }
       return;
     case 'resolve notice':
     case 'reopen notice':
       if (notice !== undefined) {
-        await post(`${inboxPath()}/notices/${notice}/${kind.split(' ')[0]}`);
+        await answered(
+          post(`${inboxPath()}/notices/${notice}/${kind.split(' ')[0]}`),
+        );
       }
   }
 };
@@ -459,6 +544,13 @@ const readAlong = async (steps: readonly Step[]): Promise<Read> => {
   return { fromChanges, fromTheLists: fromTheLists.lists };
 };
 
+const PREMISES: Premises<Read> = {
+  'a run is listed': ({ fromTheLists }) => fromTheLists.runs.length > 0,
+  'a chat is listed': ({ fromTheLists }) => fromTheLists.chats.length > 0,
+  'the inbox holds something': ({ fromTheLists }) =>
+    fromTheLists.inbox.length > 0,
+};
+
 const ONE_OF_EACH = 'a run, a chat and a notice';
 
 oracleProperty({
@@ -480,6 +572,7 @@ oracleProperty({
     arbitrary: fc.array(step, { minLength: 4, maxLength: 10 }),
     runs: 20,
     fixedSeeds: [],
+    measured: Object.keys(PREMISES),
     fixed: [
       {
         name: ONE_OF_EACH,
@@ -490,38 +583,57 @@ oracleProperty({
           { kind: 'resolve notice', at: 0 },
           { kind: 'stop run', at: 0 },
         ],
+        enters: Object.keys(PREMISES),
+      },
+      {
+        // Only the deletion of its task takes a run out of the list. Nothing takes out a chat while its team is there.
+        name: 'the task of a run is deleted',
+        history: [
+          { kind: 'order run', at: 0 },
+          { kind: 'stop run', at: 0 },
+          { kind: 'delete task', at: 0 },
+          { kind: 'raise notice', at: 0 },
+        ],
       },
     ],
   },
-  ...judgedBy<readonly Step[], Read>(readAlong, [
-    // The wrong answer of each is an empty list, which is caught only where the list holds something.
-    ...(['runs', 'chats', 'inbox'] as const).map((list) => ({
-      law: `a reader of the changes shows the whole list: ${list}`,
-      holds: ({ fromChanges, fromTheLists }: Read) =>
-        isDeepStrictEqual(fromChanges.lists[list], fromTheLists[list]),
-      broken: {
-        history: { fixed: ONE_OF_EACH },
-        shows: (outcome: Read) => ({
-          ...outcome,
-          fromChanges: {
-            ...outcome.fromChanges,
-            lists: { ...outcome.fromChanges.lists, [list]: [] },
-          },
-        }),
+  timeout: 180_000,
+  ...judgedBy<readonly Step[], Read>(
+    readAlong,
+    [
+      // The wrong answer of each is an empty list, which is caught only where the list holds something.
+      ...(['runs', 'chats', 'inbox'] as const).map((list) => ({
+        law: `a reader of the changes shows the whole list: ${list}`,
+        holds: ({ fromChanges, fromTheLists }: Read) =>
+          isDeepStrictEqual(fromChanges.lists[list], fromTheLists[list]),
+        broken: {
+          history: { fixed: ONE_OF_EACH },
+          shows: (outcome: Read) => ({
+            ...outcome,
+            fromChanges: {
+              ...outcome.fromChanges,
+              lists: { ...outcome.fromChanges.lists, [list]: [] },
+            },
+          }),
+        },
+      })),
+      {
+        law: 'they are not given a whole list while nothing changes',
+        holds: ({ fromChanges }) => !fromChanges.whole.includes(true),
+        broken: {
+          history: { fixed: ONE_OF_EACH },
+          shows: (outcome) => ({
+            ...outcome,
+            fromChanges: {
+              ...outcome.fromChanges,
+              whole: [true, false, false],
+            },
+          }),
+        },
       },
-    })),
-    {
-      law: 'they are not given a whole list while nothing changes',
-      holds: ({ fromChanges }) => !fromChanges.whole.includes(true),
-      broken: {
-        history: { fixed: ONE_OF_EACH },
-        shows: (outcome) => ({
-          ...outcome,
-          fromChanges: { ...outcome.fromChanges, whole: [true, false, false] },
-        }),
-      },
-    },
-  ]),
+    ],
+    PREMISES,
+  ),
 });
 
 describe('the changes of the inbox, the runs and the chats', () => {
@@ -533,6 +645,50 @@ describe('the changes of the inbox, the runs and the chats', () => {
     expect(
       await changesAt(`${inboxPath()}/changes`, start.position),
     ).toMatchObject({ whole: false, items: [], removed: [] });
+  });
+
+  it('hold only the run that changed', async () => {
+    const [left, changed] = [
+      await taskAt(build),
+      await taskAt(build, 'Fill the queue'),
+    ];
+    await runEndedOn(left);
+    const runId = await runEndedOn(changed);
+    await changesNumbered();
+    const start = await changesAt<Identified>(
+      `${teamPath()}/run-changes`,
+      null,
+    );
+    expect(start.items).toHaveLength(2);
+
+    await served(app)
+      .put(`${teamPath()}/tasks/${changed.id}/assignee`)
+      .set(TEST_USER_HEADER, owner())
+      .send({ assigneeId: null })
+      .expect(200);
+
+    expect(
+      await changesAt(`${teamPath()}/run-changes`, start.position),
+    ).toMatchObject({ whole: false, items: [{ id: runId }], removed: [] });
+  });
+
+  it('hold only the chat that changed', async () => {
+    await chatStarted();
+    const changed = await chatStarted();
+    await changesNumbered();
+    const start = await changesAt<Identified>(
+      `${teamPath()}/chats/changes`,
+      null,
+    );
+    expect(start.items).toHaveLength(2);
+
+    await post(`${inboxPath()}/chats/${changed}/resolve`).expect((response) =>
+      expect(response.status).toBeLessThan(300),
+    );
+
+    expect(
+      await changesAt(`${teamPath()}/chats/changes`, start.position),
+    ).toMatchObject({ whole: false, items: [{ id: changed }], removed: [] });
   });
 
   it('take a resolved notice out of the inbox', async () => {
