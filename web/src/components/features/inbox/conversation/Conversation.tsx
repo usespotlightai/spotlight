@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 
 import { AgentNote } from '@/components/features/inbox/conversation/AgentNote';
+import { AgentNoteTag } from '@/components/features/inbox/conversation/AgentNoteTag';
 import { FoldedVisitNotes } from '@/components/features/inbox/conversation/FoldedVisitNotes';
 import { FoldedVisits } from '@/components/features/inbox/conversation/FoldedVisits';
 import { InboxNote } from '@/components/features/inbox/conversation/InboxNote';
@@ -18,7 +19,7 @@ import { useSession } from '@/hooks/api/useSession';
 import { useArrivals } from '@/hooks/useArrivals';
 import { useConversationScroll } from '@/hooks/useConversationScroll';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
-import { byAgent, lastAgentAnswer } from '@/lib/agent-note';
+import { byAgent, lastAgentAnswer, taggedAtWork } from '@/lib/agent-note';
 import type { AskDecision } from '@/lib/approval';
 import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import { placeVisits } from '@/lib/folded-visit';
@@ -154,6 +155,7 @@ export function Conversation({
   const { data: session } = useSession();
   const asking = latestAskPosition(item.notes);
   const agentAnswer = lastAgentAnswer(item.notes);
+  const atWork = item.resolved ? [] : taggedAtWork(item.notes);
   const tray = useDecisionTray(`task-${item.taskId}`, [
     ...noteDecisions(shownNotes, {
       teamId: item.teamId,
@@ -354,6 +356,17 @@ export function Conversation({
                         </Fragment>
                       );
                     })}
+
+                    {at === all.length - 1 &&
+                      atWork.map((agent) => (
+                        <li key={agent.id} role="status">
+                          <AgentNoteTag
+                            agent={agent}
+                            working
+                            teamId={item.teamId}
+                          />
+                        </li>
+                      ))}
 
                     {at === all.length - 1 &&
                       (liveShown ? (

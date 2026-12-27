@@ -16,6 +16,7 @@ type Place = 'inbox' | 'task';
 
 type AgentNoteArgs = {
   readonly place: Place;
+  readonly answered: boolean;
 };
 
 const PATHS: Record<Place, string> = {
@@ -28,11 +29,12 @@ const meta = {
   ...pageStory<AgentNoteArgs>({
     states: ['data'],
     at: ({ place }) => PATHS[place],
-    args: { place: 'inbox' },
+    args: { place: 'inbox', answered: true },
     argTypes: {
       place: choice<Place>('Page', { inbox: 'Inbox', task: 'Task' }),
+      answered: { name: 'Answered', control: 'boolean' },
     },
-    world: withAgentNotes,
+    world: ({ answered }) => withAgentNotes(answered),
   }),
 } satisfies Meta<PageArgs & AgentNoteArgs>;
 
@@ -121,5 +123,12 @@ export const CorrectionRefused: Story = {
     await expect(
       context.canvas.getByText('Use a limit per team.'),
     ).toBeVisible();
+  },
+};
+
+export const StillAtWork: Story = {
+  args: { answered: false },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/is working on this/)).toBeVisible();
   },
 };

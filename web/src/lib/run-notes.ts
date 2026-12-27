@@ -125,6 +125,7 @@ const notesOnTheirWay = (
     at: new Date(message.sentAt).toISOString(),
     author: me,
     agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,

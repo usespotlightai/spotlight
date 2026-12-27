@@ -38,6 +38,7 @@ export const NoteHttpMapper = {
         (each) => new InboxAuthorResponseDto(each.id, each.name, each.image),
       ),
       note.agent && new NoteAgentResponseDto(note.agent.id, note.agent.name),
+      note.tagged.map(({ id, name }) => new NoteAgentResponseDto(id, name)),
       note.source,
       note.deferredTo,
       note.approval ? new InboxApprovalResponseDto(note.approval) : null,

@@ -578,6 +578,14 @@ export class NoteResponseDto {
   })
   readonly agent: NoteAgentResponseDto | null;
 
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    isArray: true,
+    description:
+      'The named agents that a person tagged in it. Each writes a note below it, also when it cannot answer',
+  })
+  readonly tagged: readonly NoteAgentResponseDto[];
+
   constructor(
     position: number,
     kind: string,
@@ -593,6 +601,7 @@ export class NoteResponseDto {
     author: InboxAuthorResponseDto | null,
     coAuthors: readonly InboxAuthorResponseDto[],
     agent: NoteAgentResponseDto | null,
+    tagged: readonly NoteAgentResponseDto[],
     source: string | null,
     deferredTo: string | null,
     approval: InboxApprovalResponseDto | null,
@@ -616,6 +625,7 @@ export class NoteResponseDto {
     this.author = author;
     this.coAuthors = coAuthors;
     this.agent = agent;
+    this.tagged = tagged;
     this.source = source;
     this.deferredTo = deferredTo;
     this.approval = approval;

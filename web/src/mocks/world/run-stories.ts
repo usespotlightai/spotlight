@@ -915,6 +915,7 @@ export const storyNoteOf = (
     at: new Date(at).toISOString(),
     author: script.author ?? null,
     agent: null,
+    tagged: [],
     coAuthors: [],
     source: script.source ?? null,
     deferredTo: script.deferredTo ?? null,

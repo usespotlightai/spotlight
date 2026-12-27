@@ -13514,6 +13514,13 @@
                 "$ref": "#/components/schemas/NoteAgentResponseDto"
               }
             ]
+          },
+          "tagged": {
+            "description": "The named agents that a person tagged in it. Each writes a note below it, also when it cannot answer",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteAgentResponseDto"
+            }
           }
         },
         "required": [
@@ -13538,7 +13545,8 @@
           "resumption",
           "move",
           "suggestsClosing",
-          "agent"
+          "agent",
+          "tagged"
         ]
       },
       "InboxItemResponseDto": {

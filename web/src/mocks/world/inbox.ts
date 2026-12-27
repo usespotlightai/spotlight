@@ -637,6 +637,7 @@ const setupItem = (createdAt: string, resolved: boolean): InboxConversation => {
         at: createdAt,
         author: null,
         agent: null,
+        tagged: [],
         coAuthors: [],
         source: null,
         deferredTo: null,

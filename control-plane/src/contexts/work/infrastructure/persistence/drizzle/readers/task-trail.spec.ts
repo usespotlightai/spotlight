@@ -21,6 +21,7 @@ const note = (position: number, failure: InboxNote['failure']): InboxNote => ({
   author: null,
   coAuthors: [],
   agent: null,
+  tagged: [],
   source: null,
   deferredTo: null,
   readAt: null,

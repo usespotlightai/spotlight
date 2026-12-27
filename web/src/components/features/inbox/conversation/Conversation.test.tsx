@@ -57,6 +57,7 @@ const note = (position: number, at: string, station = 'Backlog'): Note => ({
   at,
   author: null,
   agent: null,
+  tagged: [],
   coAuthors: [],
   source: null,
   deferredTo: null,

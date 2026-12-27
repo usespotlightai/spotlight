@@ -184,6 +184,7 @@ const NOTE_COLUMNS = {
   authorId: taskNote.authorId,
   agentId: taskNote.agentId,
   agentName: taskNote.agentName,
+  tagged: taskNote.tagged,
   source: taskNote.source,
   deferredTo: deferredStation.name,
   coAuthorIds: taskNote.coAuthorIds,
@@ -212,6 +213,7 @@ type NoteRow = Pick<
   | 'authorId'
   | 'agentId'
   | 'agentName'
+  | 'tagged'
   | 'source'
   | 'coAuthorIds'
   | 'approval'
@@ -389,6 +391,7 @@ const inboxNotesOf = async (
         image: authors.get(id)?.image ?? null,
       })),
       agent: agentOf(row),
+      tagged: row.tagged,
       source: row.source,
       deferredTo:
         waiting.get(row.taskId) === row.position ? row.deferredTo : null,

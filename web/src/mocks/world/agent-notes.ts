@@ -9,8 +9,8 @@ export const ANSWERED_BY_AGENT_ID = 'task_rate_limits:0';
 
 const JUNO = { id: 'juno', name: 'Juno' };
 
-/** A question of a station that Juno answered. */
-export const withAgentNotes = (): void => {
+/** A question of a station that a person gave to Juno: answered, or still in Juno’s hands. */
+export const withAgentNotes = (answered = true): void => {
   withAgents();
 
   for (const entry of inboxStore().entries) {
@@ -32,6 +32,7 @@ export const withAgentNotes = (): void => {
       position: last.position + nth,
       voice: 'agent',
       agent: JUNO,
+      tagged: [],
       runId: null,
       attachments: [],
       approval: null,
@@ -46,6 +47,7 @@ export const withAgentNotes = (): void => {
         form: 'agent-talk',
         voice: 'person',
         agent: null,
+        tagged: [JUNO],
         author: { id: 'ada', name: 'Ada Lovelace', image: null },
         body: '@Juno can you answer this?',
       }),
@@ -61,7 +63,7 @@ export const withAgentNotes = (): void => {
         form: 'words',
         body: 'Keep the limit per API key. Two customers share one address, so a limit per address would block both.',
       }),
-    ];
+    ].slice(0, answered ? undefined : 1);
 
     entry.notes.push(...notes);
     useHandlers(

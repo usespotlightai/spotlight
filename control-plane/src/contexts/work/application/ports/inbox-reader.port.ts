@@ -96,6 +96,8 @@ export interface InboxNote {
   readonly author: InboxAuthor | null;
   readonly coAuthors: readonly InboxAuthor[];
   readonly agent: { readonly id: string; readonly name: string } | null;
+  // The named agents that a person tagged in it.
+  readonly tagged: readonly { readonly id: string; readonly name: string }[];
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly readAt: Date | null;

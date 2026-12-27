@@ -141,6 +141,8 @@ export interface NoteDto {
   readonly coAuthors: readonly InboxAuthorDto[];
   // The named agent that wrote it, when an agent did.
   readonly agent: NoteAgentDto | null;
+  // The named agents that a person tagged in it.
+  readonly tagged: readonly NoteAgentDto[];
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly approval: InboxApprovalDto | null;

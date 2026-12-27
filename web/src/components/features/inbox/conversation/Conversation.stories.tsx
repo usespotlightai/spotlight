@@ -37,6 +37,7 @@ const note = (
   attachments: [],
   author: null,
   agent: null,
+  tagged: [],
   coAuthors: [],
   source: null,
   deferredTo: null,

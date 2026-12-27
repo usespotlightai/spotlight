@@ -3826,6 +3826,10 @@ export type NoteResponseDto = {
    * The named agent that wrote it, when an agent did
    */
   agent: NoteAgentResponseDto | null;
+  /**
+   * The named agents that a person tagged in it. Each writes a note below it, also when it cannot answer
+   */
+  tagged: Array<NoteAgentResponseDto>;
 };
 
 export type InboxItemResponseDto = {

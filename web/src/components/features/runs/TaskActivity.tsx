@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { AgentNote } from '@/components/features/inbox/conversation/AgentNote';
+import { AgentNoteTag } from '@/components/features/inbox/conversation/AgentNoteTag';
 import { WordsToAgent } from '@/components/features/inbox/conversation/WordsToAgent';
 import { MoveMarker } from '@/components/features/runs/MoveMarker';
 import { ReviewMarker } from '@/components/features/runs/ReviewMarker';
@@ -12,7 +13,12 @@ import { useTaskMoves } from '@/hooks/api/useTaskMoves';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import { useProposalWaits } from '@/hooks/useProposalWaits';
-import { byAgent, lastAgentAnswer, toAgent } from '@/lib/agent-note';
+import {
+  byAgent,
+  lastAgentAnswer,
+  taggedAtWork,
+  toAgent,
+} from '@/lib/agent-note';
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -158,6 +164,12 @@ export function TaskActivity({
       </h2>
 
       <ul className="flex flex-col gap-0.5">
+        {taggedAtWork(agentNotes).map((agent) => (
+          <li key={agent.id} role="status" className="px-2 pt-1 pb-3">
+            <AgentNoteTag agent={agent} working teamId={teamId} />
+          </li>
+        ))}
+
         {entries.flatMap((entry) => entry.rows)}
       </ul>
     </section>

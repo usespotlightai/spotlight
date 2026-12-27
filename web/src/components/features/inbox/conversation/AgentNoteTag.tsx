@@ -11,10 +11,17 @@ type AgentNoteTagProps = {
   agent: NonNullable<Note['agent']>;
   /** The station it answered. Absent for words to the team only. */
   answered?: string;
+  /** It was tagged and has not replied yet. */
+  working?: boolean;
   teamId: string | undefined;
 };
 
-export function AgentNoteTag({ agent, answered, teamId }: AgentNoteTagProps) {
+export function AgentNoteTag({
+  agent,
+  answered,
+  working = false,
+  teamId,
+}: AgentNoteTagProps) {
   const { slug } = useParams();
   const known = useAgentsOfTeam(slug, teamId).find(
     (each) => each.id === agent.id,
@@ -34,8 +41,8 @@ export function AgentNoteTag({ agent, answered, teamId }: AgentNoteTagProps) {
       {known && (
         <AgentAvatar
           look={known.look}
-          mood="idle"
-          still
+          mood={working ? 'working' : 'idle'}
+          still={!working}
           small
           className="-my-1 -ml-0.5 size-5"
         />
@@ -49,7 +56,9 @@ export function AgentNoteTag({ agent, answered, teamId }: AgentNoteTagProps) {
           />
         ) : (
           <Translated
-            message="inbox.agentNote.toTeam"
+            message={
+              working ? 'inbox.agentNote.working' : 'inbox.agentNote.toTeam'
+            }
             values={{ name: agent.name }}
             parts={{ agent: name }}
           />
