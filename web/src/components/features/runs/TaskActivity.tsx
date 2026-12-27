@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { AgentNote } from '@/components/features/inbox/conversation/AgentNote';
+import { WordsToAgent } from '@/components/features/inbox/conversation/WordsToAgent';
 import { MoveMarker } from '@/components/features/runs/MoveMarker';
 import { ReviewMarker } from '@/components/features/runs/ReviewMarker';
 import { ReviewNote } from '@/components/features/runs/ReviewNote';
@@ -11,7 +12,7 @@ import { useTaskMoves } from '@/hooks/api/useTaskMoves';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import { useProposalWaits } from '@/hooks/useProposalWaits';
-import { byAgent, lastAgentAnswer } from '@/lib/agent-note';
+import { byAgent, lastAgentAnswer, toAgent } from '@/lib/agent-note';
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -134,6 +135,10 @@ export function TaskActivity({
             className="px-2 pt-1 pb-3"
           />,
         ],
+      })),
+      ...agentNotes.filter(toAgent).map((note) => ({
+        at: note.at,
+        rows: [<WordsToAgent key={`words-${note.position}`} note={note} />],
       })),
       ...proposals.map((entry) => ({
         at: entry.proposedAt,

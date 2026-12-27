@@ -12,6 +12,7 @@ import { partial } from '@/test/partial';
 
 const runs = vi.fn<() => Run[]>();
 const moves = vi.fn<() => TaskMoveResponseDto[]>(() => []);
+const agentNotes = vi.fn<() => Note[]>(() => []);
 const proposals = vi.fn<() => TaskProposal[]>(() => []);
 
 const inboxItem = vi.fn<() => InboxItemView | undefined>(() => undefined);
@@ -44,7 +45,7 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
 }));
 
 vi.mock('@/hooks/api/useAgentNotes', () => ({
-  useAgentNotes: () => ({ data: [] }),
+  useAgentNotes: () => ({ data: agentNotes() }),
 }));
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: moves() }),
@@ -353,5 +354,27 @@ describe('TaskActivity', () => {
     shown();
 
     expect(screen.queryByLabelText('What Review said')).not.toBeInTheDocument();
+  });
+
+  it('shows what a person wrote to an agent', () => {
+    runs.mockReturnValue([]);
+    agentNotes.mockReturnValueOnce([
+      partial<Note>({
+        position: 1,
+        form: 'agent-talk',
+        kind: 'message',
+        voice: 'person',
+        author: { id: 'user_maya', name: 'Maya Chen', image: null },
+        agent: null,
+        body: '@Juno do you know the table?',
+        attachments: [],
+        at: '2026-12-27T09:00:00.000Z',
+      }),
+    ]);
+    shown();
+
+    expect(screen.getByLabelText('Maya Chen’s message')).toHaveTextContent(
+      '@Juno do you know the table?',
+    );
   });
 });

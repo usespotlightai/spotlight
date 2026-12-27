@@ -66,7 +66,12 @@ export const InTheInbox: Story = {
 
 export const OnTheTask: Story = {
   args: { place: 'task' },
-  play: InTheInbox.play,
+  play: async (context) => {
+    await InTheInbox.play?.(context);
+    await expect(
+      await context.canvas.findByText('@Juno can you answer this?'),
+    ).toBeVisible();
+  },
 };
 
 let sent: SendTaskMessageRequestDto | null = null;

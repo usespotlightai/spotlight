@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import { byAgent } from '@/lib/agent-note';
+import { byAgent, toAgent } from '@/lib/agent-note';
 import { listTaskNotes, type NoteResponseDto } from '@/lib/api';
 import { useLivePoll } from '@/lib/live';
 import { nonEmpty } from '@/lib/non-empty';
@@ -13,7 +13,7 @@ export const agentNoteKeys = {
   onTask: (taskId: string) => ['agent-notes', taskId] as const,
 };
 
-/** What the named agents wrote on a task, oldest first. */
+/** What people and the named agents wrote to each other on a task, oldest first. */
 export function useAgentNotes(
   teamId: string | undefined,
   taskId: string,
@@ -31,7 +31,7 @@ export function useAgentNotes(
         signal,
         throwOnError: true,
       });
-      return data.filter(byAgent);
+      return data.filter((note) => byAgent(note) || toAgent(note));
     },
   });
 }
