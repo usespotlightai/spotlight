@@ -575,25 +575,17 @@ const patternIn = async (id: string, state: string) =>
 // How far ahead of now the last sweep of this file ran. The app keeps that time, also once the clock is right again, so each sweep has to be later than all before it.
 let sweptAhead = HOUR;
 
-const SWEPT_WITHIN = 15_000;
-// Each try moves the clock on by an hour, so a shorter pause would take the pattern days further ahead before the other writer is done.
-const SWEEP_PAUSE_MS = 200;
-
 // Sweeps until the check holds. A sweep leaves a pattern that another writer changes meanwhile, as the grouping of the revert's correction does, to the next one, which is due an hour later: so each try is one sweep further on.
 const swept = <T>(
   clock: MockInstance<ClockPort['now']>,
   check: () => Promise<T | null | undefined | false>,
 ) =>
-  eventually(
-    async () => {
-      sweptAhead += HOUR + 60_000;
-      clock.mockReturnValue(new Date(Date.now() + sweptAhead));
-      await app.get(FollowThrough).processDue();
-      return check();
-    },
-    SWEPT_WITHIN,
-    SWEEP_PAUSE_MS,
-  );
+  eventually(async () => {
+    sweptAhead += HOUR + 60_000;
+    clock.mockReturnValue(new Date(Date.now() + sweptAhead));
+    await app.get(FollowThrough).processDue();
+    return check();
+  });
 
 const landedAgain = async (id: string) =>
   bodyOf<{

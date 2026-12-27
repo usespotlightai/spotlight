@@ -826,7 +826,7 @@ type Plan = (
   original: string,
 ) => Planned | Promise<Planned>;
 
-const SETTLE_PAUSE_MS = 50;
+const SETTLE_PAUSE_MS = 200;
 
 const SETTLE_PATIENCE = { still: 20_000, atMost: 120_000 };
 
