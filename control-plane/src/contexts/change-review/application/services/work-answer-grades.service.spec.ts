@@ -1,5 +1,6 @@
 import type {
   AnswerGraderPort,
+  FoundGrade,
   GradedAnswer,
   GradingRequest,
 } from '@change-review/application/ports/answer-grader.port';
@@ -28,7 +29,10 @@ import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
-import { MAX_JOB_ATTEMPTS } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import {
+  JOB_LEASE_MS,
+  MAX_JOB_ATTEMPTS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -129,6 +133,8 @@ const grading = (
   initial: QuestionAnswer,
   answer: (request: GradingRequest) => Promise<GradedAnswer | SessionWaiting>,
   stacks: readonly ChangeStack[] = [RUN_STACK],
+  gradeOf: (round: GradingRound) => Promise<FoundGrade | null> = async () =>
+    null,
 ) => {
   let stored = initial;
   const grade = vi.fn(answer);
@@ -146,7 +152,10 @@ const grading = (
       stacks.find((each) => each.id.equals(id)) ?? null,
     ofTask: async () => stacks,
   });
-  const grader: AnswerGraderPort = { grade };
+  const grader: AnswerGraderPort = {
+    grade,
+    gradeOf: (_, round) => gradeOf(round),
+  };
   let now = NOW;
 
   const service = new WorkAnswerGrades(
@@ -169,11 +178,13 @@ const grading = (
   return { tick, grade, stored: () => stored };
 };
 
-const GRADED = async (): Promise<GradedAnswer> => ({
+const FOUND: FoundGrade = {
   status: 'graded',
   grade: { verdict: 'partly-right', feedback: 'Not the bot.' },
   usage: { inputTokens: 300, outputTokens: 40, cost: null },
-});
+};
+
+const GRADED = async (): Promise<GradedAnswer> => FOUND;
 
 describe('WorkAnswerGrades', () => {
   it('grades a pending answer in a session based on the stack’s run, against the hunks that show the answer', async () => {
@@ -276,6 +287,76 @@ describe('WorkAnswerGrades', () => {
       expect(worked.grade).toHaveBeenCalledTimes(1);
       expect(worked.stored().grading).toBe('failed');
     }
+  });
+
+  describe('after a server stopped', () => {
+    const at = (stops: number) =>
+      new Date(NOW.getTime() + stops * JOB_LEASE_MS);
+    // Servers that order a session each and stop before they save.
+    const leftBy = (servers: number) =>
+      Array.from({ length: servers }).reduce<QuestionAnswer>(
+        (answer, _, stops) => answer.leaseJob(at(stops)),
+        answered(RUN_STACK),
+      );
+    const next = (servers: number, grades: readonly number[]) =>
+      grading(
+        leftBy(servers),
+        async () => SESSION_WAITING,
+        [RUN_STACK],
+        async ({ attempt }) => (grades.includes(attempt) ? FOUND : null),
+      );
+
+    it('takes the grade that its session gave, and orders no other one', async () => {
+      const worked = next(1, [1]);
+
+      await worked.tick(at(1));
+
+      expect(worked.grade).not.toHaveBeenCalled();
+      expect(worked.stored().verdict).toBe('partly-right');
+      expect(worked.stored().usage.calls).toBe(1);
+    });
+
+    it('orders another one when that session gave none so far, and takes the first grade there is', async () => {
+      const grades: number[] = [];
+      const worked = next(1, grades);
+
+      await worked.tick(at(1));
+      expect(
+        worked.grade.mock.calls.map(([request]) => request.round.attempt),
+      ).toEqual([2]);
+
+      grades.push(1);
+      await worked.tick(at(2));
+      expect(worked.grade).toHaveBeenCalledTimes(1);
+      expect(worked.stored().grading).toBe('graded');
+    });
+
+    it('looks once more before it gives up after the fourth try', async () => {
+      const found = next(MAX_JOB_ATTEMPTS, [MAX_JOB_ATTEMPTS]);
+      await found.tick(at(MAX_JOB_ATTEMPTS));
+
+      expect(found.grade).not.toHaveBeenCalled();
+      expect(found.stored().grading).toBe('graded');
+
+      const nothing = next(MAX_JOB_ATTEMPTS, []);
+      await nothing.tick(at(MAX_JOB_ATTEMPTS));
+
+      expect(nothing.grade).not.toHaveBeenCalled();
+      expect(nothing.stored().grading).toBe('failed');
+    });
+
+    it('takes a grade also when no run can host another session', async () => {
+      const worked = grading(
+        leftBy(1),
+        async () => SESSION_WAITING,
+        [],
+        async () => FOUND,
+      );
+
+      await worked.tick(at(1));
+
+      expect(worked.stored().grading).toBe('graded');
+    });
   });
 
   it('has nothing to grade for an answer of “I don’t know”', async () => {

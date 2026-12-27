@@ -10,6 +10,7 @@ import type { ChangeStackRepository } from '@change-review/domain/repositories/c
 import type { QuestionAnswerRepository } from '@change-review/domain/repositories/question-answer.repository';
 import { sessionRunFor } from '@change-review/domain/services/session-run';
 import { answersQuestion } from '@change-review/domain/services/shown-answer';
+import type { GradingRound } from '@change-review/domain/value-objects/grading-round.vo';
 import type { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -69,6 +70,7 @@ export class WorkAnswerGrades implements PendingJobsPort {
           attempts: answer.job.attempts,
         }),
         process: (answer) => this.graded(answer),
+        lastLook: (answer) => this.leftIn(answer, answer.orderedRounds),
         stale: (error) => error instanceof QuestionAnswerVersionConflictError,
       },
       transaction,
@@ -87,7 +89,29 @@ export class WorkAnswerGrades implements PendingJobsPort {
     return this.#loop.idle();
   }
 
+  /** The answer with the grade that one of its sessions gave, or null when none did. */
+  private async leftIn(
+    answer: QuestionAnswer,
+    rounds: readonly GradingRound[],
+  ): Promise<QuestionAnswer | null> {
+    for (const round of rounds) {
+      const found = await this.grader.gradeOf(answer.workspaceId.value, round);
+
+      if (found) {
+        return answer.graded(found);
+      }
+    }
+
+    return null;
+  }
+
   private async graded(answer: QuestionAnswer): Promise<QuestionAnswer> {
+    const left = await this.leftIn(answer, answer.earlierRounds);
+
+    if (left) {
+      return left;
+    }
+
     const stack = await this.stacks.find(answer.stackId);
     const basis =
       stack &&

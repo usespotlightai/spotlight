@@ -4,6 +4,7 @@ import {
 } from '@assist/application/ports/assist-session-labels.port';
 import {
   ASSIST_SESSIONS,
+  type AssistSessionStatesPort,
   type AssistSessionsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
@@ -460,7 +461,7 @@ const adapters: Provider[] = [
   {
     provide: ANSWER_GRADER,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistSessionStatesPort) =>
       new AssistAnswerGrader(sessions),
   },
   {

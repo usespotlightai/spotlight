@@ -58,6 +58,7 @@ const looping = (
   start: Item,
   processed: (item: Item, save: (item: Item) => void) => Promise<Item | null>,
   leased: () => Promise<void> = async () => {},
+  lastLook?: (item: Item) => Promise<Item | null>,
 ) => {
   let stored = start;
   const save = (item: Item) => {
@@ -87,6 +88,7 @@ const looping = (
       about: (item) => ({ attempts: item.attempts }),
       process: (item) => processed(item, save),
       stale: () => false,
+      ...(lastLook && { lastLook }),
     },
     {
       inTransaction: async <T>(work: () => Promise<T>) => {
@@ -208,6 +210,31 @@ describe('JobLoop', () => {
         runId: 'run-1',
       },
     );
+  });
+
+  it('keeps what settles a job at the last look, and gives it up when nothing does', async () => {
+    const settled = async (item: Item) =>
+      new Item(item.attempts, 'done', false);
+    const failing = async () => {
+      throw new Error('The database did not answer.');
+    };
+    const interrupted = new Item(MAX_TRIES, 'pending', false);
+    const onItsLast = new Item(0, 'pending', true);
+
+    for (const [start, last, state, reports] of [
+      [interrupted, settled, 'done', 0],
+      [interrupted, async () => null, 'dead-lettered', 1],
+      [onItsLast, settled, 'done', 0],
+      [onItsLast, async () => null, 'dead-lettered', 1],
+      [onItsLast, failing, 'dead-lettered', 1],
+    ] as const) {
+      const looped = looping(start, failing, async () => {}, last);
+
+      await looped.processOnce();
+
+      expect(looped.stored().state).toBe(state);
+      expect(looped.report).toHaveBeenCalledTimes(reports);
+    }
   });
 
   it('counts each outcome by source, without ids', async () => {

@@ -2,6 +2,7 @@ import type { AssistResultSubmitted } from '@assist/application/dto/assist-resul
 import type {
   AssistRunsOn,
   AssistOrder,
+  AssistSessionStatesPort,
   AssistSessionsPort,
   AssistState,
 } from '@assist/application/ports/assist-sessions.port';
@@ -107,7 +108,9 @@ export interface RetireFailure {
   readonly error: unknown;
 }
 
-export class AssistSessions implements AssistSessionsPort {
+export class AssistSessions
+  implements AssistSessionsPort, AssistSessionStatesPort
+{
   constructor(
     private readonly sessions: AssistSessionRepository,
     private readonly runs: RunsPort,
@@ -154,6 +157,18 @@ export class AssistSessions implements AssistSessionsPort {
     }
 
     return raced.state;
+  }
+
+  async stateOf(
+    session: Pick<AssistOrder, 'workspaceId' | 'purpose' | 'key'>,
+  ): Promise<AssistState | null> {
+    const known = await this.sessions.findOrdered(
+      WorkspaceId.of(session.workspaceId),
+      AssistPurpose.of(session.purpose),
+      AssistSessionKey.of(session.key),
+    );
+
+    return known?.state ?? null;
   }
 
   /** Queues the run of a session ordered a moment ago, or fails the session when it cannot run. */

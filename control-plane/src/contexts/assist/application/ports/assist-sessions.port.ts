@@ -57,6 +57,13 @@ export interface AssistOrder {
   readonly resultSchema: JsonObject;
 }
 
+export interface AssistSessionStatesPort {
+  /** What became of a session ordered under this key, or null when none was. It never orders one. */
+  stateOf(
+    session: Pick<AssistOrder, 'workspaceId' | 'purpose' | 'key'>,
+  ): Promise<AssistState | null>;
+}
+
 export interface AssistSessionsPort {
   /** Orders the session the first time a (workspace, purpose, key) is seen; afterwards reports its state. */
   request(order: AssistOrder): Promise<AssistState>;

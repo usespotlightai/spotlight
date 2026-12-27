@@ -26,6 +26,8 @@ export interface JobSource<Job extends HasPendingJob<Job>, Key> {
   about(job: Job): Record<string, unknown>;
   // The job to save, or null when it was saved with what was done for it.
   process(job: Job): Promise<Job | null>;
+  // What settles a job that is about to be given up, or null when nothing does.
+  lastLook?(job: Job): Promise<Job | null>;
   stale(error: unknown): boolean;
 }
 
@@ -99,6 +101,17 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
       }
 
       if (due.jobExhausted) {
+        const settled = await this.lastLook(due);
+
+        if (settled) {
+          await this.source.save(settled);
+          return {
+            key: this.source.keyOf(due),
+            ids: this.source.ids(due),
+            deadLettered: null,
+          };
+        }
+
         this.logger.warn(
           this.described(due),
           `${this.source.name}: dead-lettering a job that kept being interrupted`,
@@ -158,7 +171,9 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
         return;
       }
 
-      const later = (await this.latest(job)).scheduleRetry(this.clock.now());
+      const { later, outcome } = await this.retriedOrSettled(
+        await this.latest(job),
+      );
 
       await this.source
         .save(later)
@@ -169,12 +184,41 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
           ),
         );
 
-      this.counted(later.hasPendingJob ? 'retried' : 'dead_lettered');
+      this.counted(outcome);
 
-      if (!later.hasPendingJob) {
+      if (outcome === 'dead_lettered') {
         this.reports.report(error, this.aboutError(job));
       }
     }
+  }
+
+  private async retriedOrSettled(
+    job: Job,
+  ): Promise<{ later: Job; outcome: Outcome }> {
+    const later = job.scheduleRetry(this.clock.now());
+
+    if (later.hasPendingJob) {
+      return { later, outcome: 'retried' };
+    }
+
+    try {
+      const settled = await this.lastLook(job);
+
+      if (settled) {
+        return { later: settled, outcome: 'processed' };
+      }
+    } catch (error) {
+      this.logger.error(
+        { ...this.described(job), err: error },
+        `${this.source.name}: looking at a job for the last time`,
+      );
+    }
+
+    return { later, outcome: 'dead_lettered' };
+  }
+
+  private async lastLook(job: Job): Promise<Job | null> {
+    return (await this.source.lastLook?.(job)) ?? null;
   }
 
   private async latest(job: Job): Promise<Job> {
