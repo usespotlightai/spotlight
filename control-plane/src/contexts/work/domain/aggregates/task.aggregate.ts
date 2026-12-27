@@ -298,6 +298,13 @@ export interface HoldStart {
   readonly at: Date;
 }
 
+// Services write the same markup in different ways.
+const wordsOnly = (text: string): string =>
+  text
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase();
+
 export class Task extends EventRecorder {
   private constructor(
     readonly id: TaskId,
@@ -3892,18 +3899,15 @@ export class Task extends EventRecorder {
       : null;
   }
 
-  // Another service can send back what an agent said here. A tag in it is the agent's, not a person's.
-  withoutWordsOfAgents(text: string): string {
-    const said = this.notes
-      .filter((note) => note.voice.isAgent)
-      .flatMap((note) => note.body.value.split('\n'))
-      .map((line) => line.trim())
-      .filter((line) => line.includes('@'));
+  // Another service can send back what an agent said here, under the agent's name. Nobody else said it then.
+  isEchoOfAgent(text: string): boolean {
+    const heard = wordsOnly(text);
 
-    return text
-      .split('\n')
-      .filter((line) => !said.some((each) => line.trimEnd().endsWith(each)))
-      .join('\n');
+    return this.notes.some(
+      (note) =>
+        note.voice.agent !== null &&
+        heard === wordsOnly(`${note.voice.agent.name} ${note.body.value}`),
+    );
   }
 
   // The wake-up for its tag is over. People see it when it said nothing.

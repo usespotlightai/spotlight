@@ -929,20 +929,38 @@ describe('ReactToHappenings', () => {
       expect(saved?.notes[1]?.form).toBe('words');
     });
 
-    it('tags nobody with what an agent said and the service sent back', async () => {
-      await commented('@Juno who knows?');
-      await commented(
-        '**Juno**\n\nI am not sure. @Milo knows.',
-        'ada@example.com',
-        (saved ?? asked()).passedToPeople({
+    describe('after an agent spoke', () => {
+      const WORDS = 'I am not sure:\n\n- ask @Milo';
+      const spoken = async () => {
+        await commented('@Juno who knows?');
+
+        return (saved ?? asked()).passedToPeople({
           voice: Voice.agent(JUNO),
           line: null,
-          body: TaskNoteBody.of('I am not sure. @Milo knows.'),
+          body: TaskNoteBody.of(WORDS),
           at: NOW,
-        }),
-      );
+        });
+      };
 
-      expect(saved?.notes[3]?.tagged).toEqual([]);
+      it('does nothing with those words when the service sends them back', async () => {
+        const stored = await commented(
+          '**Juno**\n\nI am not sure:\n\n* ask @Milo',
+          'ada@example.com',
+          await spoken(),
+        );
+
+        expect(stored.save).not.toHaveBeenCalled();
+      });
+
+      it('takes the tag of a person who repeats them', async () => {
+        await commented(
+          'I am not sure:\n\n- ask @Milo',
+          'ada@example.com',
+          await spoken(),
+        );
+
+        expect(saved?.notes[3]?.tagged).toEqual([MILO]);
+      });
     });
 
     it.each([

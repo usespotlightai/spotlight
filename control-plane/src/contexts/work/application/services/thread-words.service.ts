@@ -20,6 +20,17 @@ import {
 
 const LATEST = 20;
 
+// Each chat keeps the message at its own moment.
+const SAME_MESSAGE_MS = 60_000;
+
+const isSameMessage = (
+  one: Omit<SaidWords, 'chatId'>,
+  other: Omit<SaidWords, 'chatId'>,
+): boolean =>
+  one.authorId === other.authorId &&
+  one.body === other.body &&
+  Math.abs(one.at.getTime() - other.at.getTime()) < SAME_MESSAGE_MS;
+
 /** What other agents of its team, and the people who asked them, said in a thread where somebody tags an agent. */
 export class ThreadWords {
   constructor(
@@ -47,24 +58,31 @@ export class ThreadWords {
       LATEST,
     );
     // A message that tags several agents is in the chat of each.
-    const known = new Set([
-      said,
-      ...(own?.messages ?? [])
-        .filter((each) => each.author !== null)
-        .map((each) => TaggedWords.spokenIn(each.body.value)),
-    ]);
-    const missed = words
-      .map((each) => ({ ...each, body: TaggedWords.spokenIn(each.body) }))
-      .filter((each) => {
-        if (!nonEmpty(each.authorId)) {
-          return true;
+    const known: Omit<SaidWords, 'chatId'>[] = (own?.messages ?? []).map(
+      (each) => ({
+        at: each.at,
+        authorId: each.author?.value ?? null,
+        body: TaggedWords.spokenIn(each.body.value),
+      }),
+    );
+    const missed: SaidWords[] = [];
+
+    for (const word of words) {
+      const heard = { ...word, body: TaggedWords.spokenIn(word.body) };
+
+      if (nonEmpty(heard.authorId)) {
+        if (
+          heard.body === said ||
+          known.some((each) => isSameMessage(each, heard))
+        ) {
+          continue;
         }
 
-        const isNew = !known.has(each.body);
-        known.add(each.body);
+        known.push(heard);
+      }
 
-        return isNew;
-      });
+      missed.push(heard);
+    }
 
     return missed.length === 0 ? null : this.named(missed, agent, others);
   }

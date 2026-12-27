@@ -614,6 +614,16 @@ export class ReactToHappenings implements HappeningReactionsPort {
       return;
     }
 
+    if (happened.anchor && task.isEchoOfAgent(happened.anchor.body)) {
+      this.skipped('said-by-an-agent', happened, {
+        workspaceId: task.workspaceId.value,
+        teamId: line.teamId.value,
+        taskId: task.id.value,
+      });
+
+      return;
+    }
+
     const tagged = await this.taggedOn(task, line, happened, attachments);
 
     if (tagged) {

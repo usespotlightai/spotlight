@@ -863,6 +863,28 @@ describe('ChannelChats', () => {
         );
       });
 
+      it('names the file of a reply without words', async () => {
+        const juno = threadOf(JUNO, NOW);
+        const { service, saved } = channels({
+          agents: [JUNO, ROWAN],
+          there: [juno, threadOf(ROWAN, LATER)],
+          words: [wrote(juno, 'Node 24.', LATER)],
+        });
+
+        await service.replied(WORKSPACE, TEAM, replied(''), [
+          Attachment.of({
+            id: 'file_1',
+            name: 'a.png',
+            contentType: 'image/png',
+            size: 1,
+          }),
+        ]);
+
+        expect(lastOf(saved[0]?.messages ?? [])?.body.value).toMatch(
+          /^Attached a\.png\.\n\nWhat was said/,
+        );
+      });
+
       it('keeps the question whole, however much was said before', async () => {
         const juno = threadOf(JUNO, NOW);
         const { service, added } = channels({

@@ -128,7 +128,10 @@ export class AgentThreads {
           {
             said: question.said,
             body: TaggedWords.read({
-              said: question.said,
+              said: ChatMessageBody.fromInput(
+                question.said,
+                question.attachments,
+              ).value,
               agent: agent.name,
               tagged: [],
               surroundings: null,
