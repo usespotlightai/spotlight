@@ -111,6 +111,8 @@ export interface Happened {
   readonly continuesChat?: boolean;
   readonly state: HappeningState;
   readonly correlationKeys: CorrelationKeysPayload;
+  // What a routine of an agent can match beside the branch and the marks, by field.
+  readonly facts?: Readonly<Record<string, string>>;
   readonly message: MessagePayload | null;
   readonly authorEmail?: string | null;
   readonly ourOwn: boolean;

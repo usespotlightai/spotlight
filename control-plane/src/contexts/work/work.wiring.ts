@@ -351,6 +351,7 @@ import { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-t
 import { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import { WelcomeTeam } from '@work/application/events/handlers/welcome-team.handler';
 import { WORK_EVENT_MAPPERS } from '@work/application/integration-events/work.event-mappers';
+import type { AgentTasksPort } from '@work/application/ports/agent-tasks.port';
 import {
   ATTACHMENT_READER,
   type AttachmentReaderPort,
@@ -401,6 +402,7 @@ import {
   type DispatchedRunsPort,
 } from '@work/application/ports/dispatched-runs.port';
 import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
+import { HAPPENING_ORIGINS } from '@work/application/ports/happening-origins.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import {
   INBOX_READER,
@@ -744,6 +746,7 @@ import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { HappeningOrigins } from '@work/application/services/happening-origins.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
 import { InboxRequestLoader } from '@work/application/services/inbox-request-loader.service';
 import { InboxRequests } from '@work/application/services/inbox-requests.service';
@@ -858,6 +861,7 @@ import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledger
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
 import { DrizzleWorkStations } from '@work/infrastructure/persistence/drizzle/projections/work-stations.projection';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
+import { DrizzleAgentTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzle/readers/attachment.reader';
 import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/readers/board-changes.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
@@ -1803,6 +1807,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         processed,
       ),
   },
+
+  {
+    provide: HAPPENING_ORIGINS,
+    inject: [DrizzleAgentTasks, LINE_MAPS],
+    useFactory: (tasks: AgentTasksPort, lines: LineMapsPort) =>
+      new HappeningOrigins(tasks, lines),
+  },
+
+  DrizzleAgentTasks,
 
   {
     provide: HAPPENING_REACTIONS,

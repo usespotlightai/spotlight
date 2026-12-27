@@ -138,6 +138,40 @@ const messageOf = (
       }
     : null;
 
+// What a routine of an agent can match.
+const statedOf = (said: {
+  pullRequest: string | null;
+  branch: string | null;
+  repository?: string | null;
+  label?: string | null;
+  author?: string | null;
+}): NonNullable<Happened['facts']> => {
+  const repository =
+    said.repository ??
+    (nonEmpty(said.pullRequest)
+      ? PullRequestUrl.of(said.pullRequest).repository?.value
+      : null);
+
+  return Object.fromEntries(
+    Object.entries({
+      repository,
+      branch: said.branch,
+      pull_request: said.pullRequest,
+      label: said.label,
+      author: said.author,
+    }).flatMap(([field, value]) => (nonEmpty(value) ? [[field, value]] : [])),
+  );
+};
+
+const statedIn = (event: PullRequestActivity): NonNullable<Happened['facts']> =>
+  statedOf({
+    pullRequest: event.pullRequest,
+    branch: event.branch,
+    repository: event.checkSuite?.repository ?? null,
+    label: event.label,
+    author: event.details?.author ?? null,
+  });
+
 const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
   activity: event.activity,
   pullRequest: nonEmpty(event.pullRequest)
@@ -164,6 +198,7 @@ interface Report {
   readonly closedByBot?: boolean;
   readonly closedAt?: Date | null;
   readonly occurrence: string | null;
+  readonly facts: NonNullable<Happened['facts']>;
 }
 
 const reviewRequested = (
@@ -182,6 +217,7 @@ const reviewRequested = (
     answers: raising.answers,
     state: 'raised',
     correlationKeys: { branch: null, marks },
+    facts: statedIn(event),
     message: happening.carriesComment ? messageOf(event) : null,
     ourOwn: event.ignoredAsBot,
     opens: {
@@ -240,6 +276,7 @@ const reported = (
     answers: raising.answers,
     state: 'raised',
     correlationKeys,
+    facts: report.facts,
     message: report.message,
     ourOwn: report.ourOwn,
     opens: null,
@@ -274,6 +311,7 @@ const happenedFrom = (
     closedByBot: closes(activity) && event.sentByBot,
     closedAt: closes(activity) ? event.closedAt : null,
     occurrence: happening.occurrence,
+    facts: statedIn(event),
   });
 };
 
@@ -472,6 +510,7 @@ export class GitHubWebhookProvider
         ? [
             reported(happening.activity, correlationOf(happening), {
               message: conflictOf(conflict),
+              facts: statedOf(conflict),
               ourOwn: false,
               closedPullRequest: null,
               occurrence: happening.occurrence,
@@ -515,6 +554,7 @@ export class GitHubWebhookProvider
         ? [
             reported(happening.activity, correlationOf(happening), {
               message: nonEmpty(message) ? { body: message } : null,
+              facts: statedOf(refused),
               ourOwn: false,
               closedPullRequest: null,
               occurrence: happening.occurrence,
@@ -542,6 +582,7 @@ export class GitHubWebhookProvider
         ? [
             reported(happening.activity, correlationOf(happening), {
               message: null,
+              facts: statedOf({ pullRequest: close.pullRequest, branch: null }),
               ourOwn: false,
               closedPullRequest: close.pullRequest,
               closedAt: close.closedAt,

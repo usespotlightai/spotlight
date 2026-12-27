@@ -1,3 +1,7 @@
+import {
+  HAPPENINGS,
+  type HappeningsPort,
+} from '@agents/application/ports/happenings.port';
 import { INTEGRATION_CONFIGS } from '@configuration/application/ports/integration-configs.port';
 import {
   GITHUB_MENTIONS,
@@ -231,6 +235,7 @@ import { RelistServers } from '@integrations/application/services/relist-servers
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
+import { WakingDeliveryReactions } from '@integrations/application/services/waking-delivery-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import {
   HOOK_DEFINITIONS,
@@ -437,6 +442,10 @@ import {
   CONNECTION_ASKS,
   type ConnectionAsksPort,
 } from '@work/application/ports/connection-asks.port';
+import {
+  HAPPENING_ORIGINS,
+  type HappeningOriginsPort,
+} from '@work/application/ports/happening-origins.port';
 import {
   HAPPENING_REACTIONS,
   HappeningReactionsPort,
@@ -1734,9 +1743,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: DELIVERY_REACTIONS,
-    inject: [HAPPENING_REACTIONS],
-    useFactory: (reactions: HappeningReactionsPort) =>
-      new WorkDeliveryReactions(reactions),
+    inject: [HAPPENING_REACTIONS, HAPPENINGS, HAPPENING_ORIGINS, LOGGER],
+    useFactory: (
+      reactions: HappeningReactionsPort,
+      agents: HappeningsPort,
+      origins: HappeningOriginsPort,
+      logger: LoggerPort,
+    ) =>
+      new WakingDeliveryReactions(
+        new WorkDeliveryReactions(reactions),
+        agents,
+        origins,
+        logger,
+      ),
   },
 
   ...bindCommandHandler(ReadDeliveryCommand, ReadDeliveryHandler, [

@@ -18,6 +18,7 @@ import { MessagePosition } from '@work/domain/value-objects/message-position.vo'
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { DrizzleAgentTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
@@ -167,6 +168,65 @@ describe('chat marks, stored in the database (e2e)', () => {
     await tasks.add(task);
 
     expect((await tasks.find(task.id))?.proposedIn).toEqual(proposedIn);
+  });
+
+  it('knows a task of an agent by its branch and by its marks', async () => {
+    const { owner, stationId, line } = await createTeam(
+      database.db,
+      tasks,
+      `chat-marks-${randomUUID()}`,
+    );
+    const own = new DrizzleAgentTasks(database.db);
+    const added = async (chat: Chat) => {
+      const mark = Mark.of('slack.thread', `C1:${randomUUID()}`);
+      const task = Task.add({
+        line,
+        at: stationId,
+        title: TaskTitle.of('Back off exponentially'),
+        rank: TaskRank.between(null, null),
+        createdBy: owner,
+        marks: [mark],
+        proposedIn: ProposalOrigin.inChat({
+          chatId: chat.id,
+          position: MessagePosition.of(1),
+        }),
+        now: new Date(),
+        newId: () => randomUUID(),
+      });
+
+      await chats.add(chat);
+      await tasks.add(task);
+
+      return { branch: task.branch.value, marks: [mark] };
+    };
+    const ofAgent = await added(
+      Chat.startThread({
+        lines: [],
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        agent: AgentId.of(randomUUID()),
+        startedBy: owner,
+        harness: HarnessId.of('dev'),
+        body: ChatMessageBody.fromInput('@Juno why do retries fail?'),
+        marks: [],
+        now: new Date(),
+        newId: () => randomUUID(),
+      }),
+    );
+    const ofPerson = await added(
+      startedIn(
+        Mark.of('slack.thread', `C1:${randomUUID()}`),
+        line.workspaceId,
+      ),
+    );
+
+    expect(await own.anyWith(line.workspaceId, ofAgent.branch, [])).toBe(true);
+    expect(await own.anyWith(line.workspaceId, null, ofAgent.marks)).toBe(true);
+    expect(await own.anyWith(line.workspaceId, ofPerson.branch, [])).toBe(
+      false,
+    );
+    expect(await own.anyWith(line.workspaceId, null, [])).toBe(false);
+    expect(await own.anyWith(WORKSPACE, ofAgent.branch, [])).toBe(false);
   });
 
   it('finds no chat by an ambient mark that many chats share', async () => {

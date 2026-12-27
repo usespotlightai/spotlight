@@ -154,6 +154,11 @@ describe('GitHubWebhookProvider', () => {
           },
         ],
       },
+      facts: {
+        repository: 'acme/api',
+        branch: 'spotlight/task_1',
+        pull_request: 'https://github.com/acme/api/pull/7',
+      },
       message: null,
       ourOwn: false,
       opens: null,
@@ -610,6 +615,12 @@ describe('GitHubWebhookProvider', () => {
         marks: [
           { kind: REVIEW_MARK, value: 'https://github.com/acme/api/pull/7' },
         ],
+      },
+      facts: {
+        repository: 'acme/api',
+        branch: 'fix-uploads',
+        pull_request: 'https://github.com/acme/api/pull/7',
+        author: 'octocat',
       },
       message: null,
       ourOwn: false,
