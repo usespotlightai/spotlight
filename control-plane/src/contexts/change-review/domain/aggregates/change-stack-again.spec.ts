@@ -1,6 +1,7 @@
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import { GenerationRefusedError } from '@change-review/domain/exceptions/generation-refused.error';
+import { heldTwinsOf } from '@change-review/domain/services/held-stacks';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
@@ -9,6 +10,7 @@ import {
   draftedStack,
   heldStack,
 } from '@change-review/testing/held-stacks.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import {
   JOB_LEASE_MS,
   MAX_JOB_ATTEMPTS,
@@ -109,6 +111,31 @@ describe('a change stack a person generates again', () => {
     expect(ready.mayLeadToSessions).toBe(false);
     expect(ready.requestRedraft()).toBe(ready);
     expect(draftedStack(heldStack('other')).mayLeadToSessions).toBe(true);
+  });
+
+  it('passes on with its layers that they lead to no more sessions, through every copy', () => {
+    const copyOf = (twin: ChangeStack, id: string) =>
+      heldStack(id).want().leaseJob(NOON).copiedFrom(twin, NOON);
+    const asPerson = draftedStack(failed().generateAgain());
+    const copy = present(copyOf(asPerson, 'copy'));
+    const next = present(copyOf(copy, 'next'));
+
+    for (const each of [copy, next]) {
+      expect(each.state).toBe('ready');
+      expect(each.mayLeadToSessions).toBe(false);
+      expect(each.requestRedraft()).toBe(each);
+      expect(heldTwinsOf(each, [heldStack('held')])).toEqual([]);
+    }
+    expect(
+      copyOf(draftedStack(heldStack('own')), 'other')?.mayLeadToSessions,
+    ).toBe(true);
+  });
+
+  it('passes it on to the next change stack that keeps its layers', () => {
+    const previous = draftedStack(failed().generateAgain());
+    const next = heldStack('next', { after: [previous] }).want();
+
+    expect(next.reusedFrom(previous, NOON)?.mayLeadToSessions).toBe(false);
   });
 
   it('is refused unless it failed, and when the change is too large or belongs to a replay', () => {

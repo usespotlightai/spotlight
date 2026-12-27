@@ -473,7 +473,8 @@ export class ChangeStack
 
   /**
    * Whether Spotlight may go on from its layers by itself with more sessions: mend them, or release held stacks of the
-   * same change, which may be drafted and mended in turn. Not when a person asked for it: they agreed to one session.
+   * same change, which may be drafted and mended in turn. Not when a person asked for them, here or for the stack they
+   * are copied from: that person agreed to one session.
    */
   get mayLeadToSessions(): boolean {
     return !this.drafting.byPerson;
@@ -877,7 +878,7 @@ export class ChangeStack
     const basis = this.previousStack(previous);
 
     return basis?.diffUnchanged
-      ? this.proposedFrom(basis, now, previous)
+      ? this.proposedFrom(previous, basis, now, previous)
       : null;
   }
 
@@ -894,6 +895,7 @@ export class ChangeStack
     }
 
     return this.proposedFrom(
+      twin,
       PreviousStack.of(twin, this),
       now,
       options.previous,
@@ -901,12 +903,17 @@ export class ChangeStack
   }
 
   private proposedFrom(
+    source: ChangeStack,
     basis: PreviousStack,
     now: Date,
     previous: ChangeStack | null | undefined,
   ): ChangeStack | null {
+    const copying = source.mayLeadToSessions
+      ? this
+      : this.with({ drafting: this.drafting.takesFromPerson() });
+
     try {
-      return this.propose(PreviousStack.reusedCohorts(basis), now, {
+      return copying.propose(PreviousStack.reusedCohorts(basis), now, {
         previous,
       });
     } catch (error) {

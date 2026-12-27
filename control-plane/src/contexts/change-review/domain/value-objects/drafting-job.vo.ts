@@ -38,6 +38,14 @@ export class DraftingJob {
     );
   }
 
+  /**
+   * For layers that another stack got in the session a person asked for, so they count as that person's here too. It asks
+   * for no session, so the number is no other stack's: it only is one of those kept for people.
+   */
+  takesFromPerson(): DraftingJob {
+    return this.byPerson ? this : this.again();
+  }
+
   /** Nothing is left to draft. The number a person's session had is kept, so that the next one gets another. */
   finish(): DraftingJob {
     return new DraftingJob(PendingJob.fresh(), this.kept);
