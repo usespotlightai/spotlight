@@ -367,5 +367,15 @@
   "nameAgentActions": {
     "dismiss": "Dismiss",
     "dismissError": "Sorry, the notice couldn’t be dismissed. Please try again."
+  },
+  "agentNote": {
+    "answered": "<agent>{{name}}</agent> answered {{station}}",
+    "toTeam": "<agent>{{name}}</agent> to the team",
+    "bodyLabel": "{{name}}’s message"
+  },
+  "correctAnswer": {
+    "correct": "Correct",
+    "label": "Correct {{name}}’s answer",
+    "placeholder": "What is the right answer?"
   }
 }

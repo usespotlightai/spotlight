@@ -166,6 +166,9 @@ const authorOf = (note: Note): string => {
   if (note.voice === 'world') {
     return ANOTHER_TOOL;
   }
+  if (note.agent) {
+    return note.agent.name;
+  }
   return note.station;
 };
 

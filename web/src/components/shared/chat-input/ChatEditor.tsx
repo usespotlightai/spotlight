@@ -1,5 +1,6 @@
 import { HistoryExtension } from '@lexical/history';
 import { PlainTextExtension } from '@lexical/plain-text';
+import { AutoFocusPlugin } from '@lexical/react/LexicalAutoFocusPlugin';
 import { LexicalCollaboration } from '@lexical/react/LexicalCollaborationContext';
 import { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -35,6 +36,7 @@ type ChatEditorProps = {
   disabled: boolean;
   onEnter: () => void;
   blank?: boolean;
+  focusOnOpen?: boolean;
   onWritten: (written: Written) => void;
   shared?: SharedDraft | null;
   cursors?: RefObject<HTMLDivElement | null>;
@@ -50,6 +52,7 @@ export function ChatEditor({
   disabled,
   onEnter,
   blank = false,
+  focusOnOpen = false,
   onWritten,
   shared,
   cursors,
@@ -113,6 +116,7 @@ export function ChatEditor({
             <SharedWriting onWrote={shared.wrote} />
           </>
         ) : null}
+        {focusOnOpen && <AutoFocusPlugin />}
         <EditorHandle editorRef={handle} editable={editable} />
         <SendOnEnter send={onEnter} blank={blank} />
         <WatchMessage onChange={onWritten} />

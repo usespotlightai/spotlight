@@ -43,6 +43,9 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: runs() }),
 }));
 
+vi.mock('@/hooks/api/useAgentNotes', () => ({
+  useAgentNotes: () => ({ data: [] }),
+}));
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: moves() }),
 }));

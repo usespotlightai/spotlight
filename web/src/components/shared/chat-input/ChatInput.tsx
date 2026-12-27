@@ -47,6 +47,9 @@ type ChatInputProps = Sending & {
   shared?: SharedDraft | null;
   draft?: DraftHandle;
   focusOnReply?: boolean;
+  /** Opened by a button beside another input: takes the keyboard at once and
+   * leaves files dropped on the page to the other input. */
+  inline?: boolean;
 };
 
 const NO_REFERENCES: readonly Reference[] = [];
@@ -68,6 +71,7 @@ export function ChatInput({
   shared = null,
   draft,
   focusOnReply = false,
+  inline = false,
 }: ChatInputProps) {
   const cursors = useRef<HTMLDivElement>(null);
   const message = useChatMessage(
@@ -77,7 +81,7 @@ export function ChatInput({
     shared,
     draft,
   );
-  useFileDropTarget(message.attach, { disabled });
+  useFileDropTarget(message.attach, { disabled: disabled || inline });
   useReplyKey(message.editor, focusOnReply && !disabled);
   const lifted = message.images.length > 0;
   const { inner, writing, height, expanded, snaps } = useOneLineFit(
@@ -145,6 +149,7 @@ export function ChatInput({
                 disabled={disabled}
                 onEnter={send}
                 blank={message.blank}
+                focusOnOpen={inline}
                 onWritten={message.setWritten}
               />
             </ReferenceStates>
