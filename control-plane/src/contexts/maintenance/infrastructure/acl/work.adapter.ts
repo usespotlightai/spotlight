@@ -189,7 +189,7 @@ export class Work implements WorkPort {
   }
 
   async agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null> {
-    return correctedRunOf(await this.history.agentRunBefore(taskId, at));
+    return correctedRunOf(await this.outputs.runBefore(taskId, at));
   }
 
   async producingRuns(taskId: TaskId): Promise<ProducingRun[]> {

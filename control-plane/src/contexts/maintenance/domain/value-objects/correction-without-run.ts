@@ -4,8 +4,12 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// Why a correction found no run: no run ended at the agent commit it was on, or none came before it.
-export const WITHOUT_RUN_REASONS = ['unknown-commit', 'no-run-before'] as const;
+// Why a correction counts for no run: no run ended at the agent commit it was on, none came before it, or the station of the run that did the work is deleted and its line is deleted too or was not stored with the run.
+export const WITHOUT_RUN_REASONS = [
+  'unknown-commit',
+  'no-run-before',
+  'line-gone',
+] as const;
 
 export type WithoutRunReason = (typeof WITHOUT_RUN_REASONS)[number];
 

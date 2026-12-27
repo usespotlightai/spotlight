@@ -16,7 +16,11 @@ type AnswerStackQuestionInput = {
   reply: string | null;
 };
 
-const LISTS = [changeStackKeys.ofRuns, changeStackKeys.ofTasks];
+const LISTS = [
+  changeStackKeys.ofRuns,
+  changeStackKeys.ofTasks,
+  changeStackKeys.ofHeld,
+];
 
 export function useAnswerStackQuestion(): UseMutationResult<
   QuestionAnswerResponseDto,

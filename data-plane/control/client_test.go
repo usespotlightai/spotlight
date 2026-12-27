@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -267,7 +268,7 @@ func TestClaimReadsAChangeStackCheck(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(protocol.RegisterResponse{RunnerID: "runner_1"})
 			return
 		}
-		_, _ = w.Write([]byte(`{"kind":"check","run":null,"check":{"stackId":"s1","repository":"widgets","base":"abc","setup":"npm ci","command":"npm test","steps":[{"id":"whole","patch":"diff","stopsOnFailure":true}]}}`))
+		_, _ = w.Write([]byte(`{"kind":"check","run":null,"check":{"stackId":"s1","repository":"widgets","base":"abc","setup":"npm ci","command":"npm test","change":{"files":[{"header":"diff","hunks":[{"id":"h1","oldStart":3,"oldLines":1,"newLines":2,"lines":" a"}]}],"steps":[{"id":"whole","startsOver":true,"hunks":["h1"],"stopsOnFailure":true}]}}}`))
 	})
 
 	if err := client.Register(context.Background(), protocol.Registration{}); err != nil {
@@ -286,8 +287,15 @@ func TestClaimReadsAChangeStackCheck(t *testing.T) {
 	if check.StackID != "s1" || check.Repository != "widgets" || check.Base != "abc" || check.Setup != "npm ci" {
 		t.Errorf("check %+v", check)
 	}
-	if len(check.Steps) != 1 || !check.Steps[0].StopsOnFailure {
-		t.Errorf("steps %+v", check.Steps)
+	want := protocol.StackChange{
+		Files: []protocol.ChangedFile{{
+			Header: "diff",
+			Hunks:  []protocol.ChangedHunk{{ID: "h1", OldStart: 3, OldLines: 1, NewLines: 2, Lines: " a"}},
+		}},
+		Steps: []protocol.CheckStep{{ID: "whole", StartsOver: true, Hunks: []string{"h1"}, StopsOnFailure: true}},
+	}
+	if !reflect.DeepEqual(check.Change, want) {
+		t.Errorf("change %+v, want %+v", check.Change, want)
 	}
 }
 
@@ -385,16 +393,67 @@ func TestGenerateChangeStackHandsOverTheDiffOfOneCheckout(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := client.GenerateChangeStack(context.Background(), "run_1", "widgets", "diff --git a b", "0123456789abcdef0123456789abcdef01234567"); err != nil {
+	if err := client.GenerateChangeStack(context.Background(), "run_1", handedOver()); err != nil {
 		t.Fatalf("generate: %v", err)
 	}
 
 	if seenPath != "/api/runs/run_1/change-stacks" {
 		t.Errorf("path %q", seenPath)
 	}
-	if seen.Repository != "widgets" || seen.Diff != "diff --git a b" ||
-		seen.Base != "0123456789abcdef0123456789abcdef01234567" {
+	if !reflect.DeepEqual(seen, handedOver()) {
 		t.Errorf("seen %+v", seen)
+	}
+}
+
+func handedOver() protocol.ChangeStackGenerationRequest {
+	diff := "diff --git a b"
+	return protocol.ChangeStackGenerationRequest{
+		Attempt: 2, Diff: &diff, Repository: "widgets", Base: "0123456789abcdef0123456789abcdef01234567",
+	}
+}
+
+func TestGenerateChangeStackHandsOverAgainWhenTheAnswerIsLost(t *testing.T) {
+	lost := map[string]func(http.ResponseWriter){
+		"by a proxy": func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+		"with the connection": func(w http.ResponseWriter) {
+			conn, _, _ := http.NewResponseController(w).Hijack()
+			_ = conn.Close()
+		},
+	}
+	for how, lose := range lost {
+		t.Run(how, func(t *testing.T) {
+			control.ResendAtOnce(t)
+			var seen []protocol.ChangeStackGenerationRequest
+			client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+				var request protocol.ChangeStackGenerationRequest
+				_ = json.NewDecoder(r.Body).Decode(&request)
+				seen = append(seen, request)
+				if len(seen) == 1 {
+					lose(w)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+
+			err := client.GenerateChangeStack(context.Background(), "run_1", handedOver())
+
+			if err != nil || !reflect.DeepEqual(seen, []protocol.ChangeStackGenerationRequest{handedOver(), handedOver()}) {
+				t.Errorf("got %v after handing over %+v", err, seen)
+			}
+		})
+	}
+}
+
+func TestGenerateChangeStackHandsOverNoRefusedChangeAgain(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	})
+
+	if err := client.GenerateChangeStack(context.Background(), "run_1", handedOver()); err == nil || tries != 1 {
+		t.Errorf("got %v after %d tries", err, tries)
 	}
 }
 

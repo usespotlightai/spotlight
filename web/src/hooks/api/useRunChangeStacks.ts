@@ -12,6 +12,9 @@ export const changeStackKeys = {
   ofTasks: ['change-stacks', 'task-stacks'] as const,
   forTask: (taskId?: string) =>
     ['change-stacks', 'task-stacks', taskId ?? null] as const,
+  ofHeld: ['change-stacks', 'held'] as const,
+  held: (stackId?: string) =>
+    ['change-stacks', 'held', stackId ?? null] as const,
   publicRun: (runId?: string) =>
     ['change-stacks', 'public-run', runId ?? null] as const,
   publicTask: (taskId?: string) =>

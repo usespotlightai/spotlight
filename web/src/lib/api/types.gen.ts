@@ -1243,15 +1243,47 @@ export type ClaimedRunResponseDto = {
   };
 };
 
+export type ClaimedHunkResponseDto = {
+  id: string;
+  /**
+   * The line of the base file it starts on
+   */
+  oldStart: number;
+  /**
+   * How many lines of the base file it covers
+   */
+  oldLines: number;
+  /**
+   * How many lines it leaves there
+   */
+  newLines: number;
+  /**
+   * Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all
+   */
+  lines: string;
+};
+
+export type ClaimedFileResponseDto = {
+  /**
+   * The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode
+   */
+  header: string;
+  hunks: Array<ClaimedHunkResponseDto>;
+};
+
 export type ClaimedCheckStepResponseDto = {
   /**
    * The whole change, or the layer this step covers
    */
   id: string;
   /**
-   * What to apply on the base before running
+   * Whether it starts from the base again. A step that does not keeps the hunks of the step before it
    */
-  patch: string;
+  startsOver: boolean;
+  /**
+   * The hunks to add before running
+   */
+  hunks: Array<string>;
   /**
    * Whether a failure here leaves the later steps unrun
    */
@@ -1260,6 +1292,14 @@ export type ClaimedCheckStepResponseDto = {
    * Whether the checkout must be made ready again once this step applies, because it installs something the step before it did not
    */
   runsSetup: boolean;
+};
+
+export type ClaimedChangeResponseDto = {
+  /**
+   * Every file of the change, in the order to apply them
+   */
+  files: Array<ClaimedFileResponseDto>;
+  steps: Array<ClaimedCheckStepResponseDto>;
 };
 
 export type ClaimedCheckResponseDto = {
@@ -1287,7 +1327,7 @@ export type ClaimedCheckResponseDto = {
     [key: string]: unknown;
   } | null;
   command: string;
-  steps: Array<ClaimedCheckStepResponseDto>;
+  change: ClaimedChangeResponseDto;
 };
 
 export type ClaimedPushDiffResponseDto = {
@@ -12718,7 +12758,7 @@ export type StackCheckResponseDto = {
   command: string;
   status: 'waiting' | 'checked' | 'skipped';
   /**
-   * Why it was skipped, where it was
+   * Why it was skipped, or what it ran without. Null where there is nothing to say
    */
   reason: string | null;
   whole: CheckedStepResponseDto | null;
@@ -12839,6 +12879,7 @@ export type PublicChangeStackResponseDto = {
   id: string;
   repository: string;
   state: 'generating' | 'ready' | 'failed';
+  failure: string | null;
   files: Array<DiffFileResponseDto>;
   cohorts: Array<PublicStackCohortResponseDto>;
   /**
@@ -12954,9 +12995,13 @@ export type MergedDecisionListResponseDto = {
 
 export type GenerateChangeStackRequestDto = {
   /**
-   * The changes, as the output of git diff
+   * The attempt of the run that made the changes
    */
-  diff: string;
+  attempt: number;
+  /**
+   * The changes, as the output of git diff. Null when they are too large to hand over.
+   */
+  diff: string | null;
   /**
    * Which checkout the changes are from
    */
@@ -12969,6 +13014,10 @@ export type GenerateChangeStackRequestDto = {
   base: {
     [key: string]: unknown;
   } | null;
+  /**
+   * The stand-ins that took the place of secret values in the diff. Left out when there are none.
+   */
+  redacted?: Array<string>;
 };
 
 export type SkippedCheckRequestDto = {
@@ -26395,7 +26444,11 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check
+     * The newer problem types the client knows, separated by commas. Without not-newest-push here, that problem comes as no-runs-to-replay with the same detail
+     */
+    'Spotlight-Known-Problems'?: string;
+    /**
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest push again: it then starts one new check
      */
     'Idempotency-Key': string;
   };
@@ -26424,7 +26477,7 @@ export type StartReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), the commit is not the newest push of its pull request and has no check that runs, passed or failed, so none starts (not-newest-push, which GitHub’s delay after a force push can cause: ask once more after about 30 seconds), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
    */
   409: CeilingTooLowProblemResponseDto;
   /**
@@ -27637,6 +27690,33 @@ export type ListTaskChangeStacksResponses = {
 
 export type ListTaskChangeStacksResponse = ListTaskChangeStacksResponses[keyof ListTaskChangeStacksResponses];
 
+export type ReadChangeStackData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}';
+};
+
+export type ReadChangeStackErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+};
+
+export type ReadChangeStackResponses = {
+  200: ChangeStackResponseDto;
+};
+
+export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;
   path: {
@@ -27866,7 +27946,7 @@ export type GenerateChangeStackErrors = {
    */
   401: unknown;
   /**
-   * Not a run this runner claimed
+   * Not a run this runner claimed, or not an attempt of it
    */
   404: unknown;
   /**

@@ -101,6 +101,14 @@ const repository = (over: { open?: boolean; taken?: boolean } = {}) =>
         head: { sha: 'abc1234' },
       });
     }
+    if (url.endsWith('/pulls/9')) {
+      return answering(200, {
+        state: 'open',
+        merged: false,
+        head: { ref: 'main', sha: 'd'.repeat(40), repo: { id: 2 } },
+        base: { ref: 'main', repo: { id: 1 } },
+      });
+    }
     if (url.endsWith('/pulls/8')) {
       return answering(200, {
         state: 'open',
@@ -456,6 +464,14 @@ describe('GitHubPullRequests', () => {
         mergeCommit: 'a'.repeat(40),
         head: null,
       });
+    });
+
+    it('names no branch for a pull request from a fork, whose main is not that of the repository', async () => {
+      repository();
+
+      expect(
+        await new GitHubPullRequests(access).mergeabilityOf(at(9)),
+      ).toMatchObject({ branch: null, base: 'main' });
     });
 
     it('says whether GitHub can merge it into its base, or does not know yet', async () => {

@@ -77,9 +77,18 @@ const aCheck: ClaimedCheck = {
   base: '0123456789abcdef0123456789abcdef01234567',
   setup: 'npm ci',
   command: 'npm test',
-  steps: [
-    { id: 'whole', patch: 'diff', stopsOnFailure: true, runsSetup: true },
-  ],
+  change: {
+    files: [],
+    steps: [
+      {
+        id: 'whole',
+        startsOver: true,
+        hunks: [],
+        stopsOnFailure: true,
+        runsSetup: true,
+      },
+    ],
+  },
 };
 
 const seenAs = (

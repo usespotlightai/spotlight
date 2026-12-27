@@ -21,15 +21,27 @@ import {
 } from '@change-review/domain/services/shown-answer';
 import {
   latestShownPerRepository,
+  newestFirst,
+  newestPerRepository,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
+import {
+  type UncheckedFiles,
+  uncheckedFilesOf,
+} from '@change-review/domain/services/unchecked-files';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
-import { tallyOf } from '@change-review/domain/value-objects/diff.vo';
+import {
+  contentKept,
+  tallyOf,
+} from '@change-review/domain/value-objects/diff.vo';
 import { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import type { CheckedStep } from '@change-review/domain/value-objects/stack-check.vo';
 import type { QuestionId } from '@change-review/domain/value-objects/stack-ids';
-import { isShownForTask } from '@change-review/domain/value-objects/stack-progress.vo';
+import {
+  isShownForTask,
+  type StackFailure,
+} from '@change-review/domain/value-objects/stack-progress.vo';
 import {
   type StackVisibility,
   visibilityOf,
@@ -47,7 +59,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 
 const PROGRESS = {
   state: changeStack.state,
@@ -64,7 +76,28 @@ const stepOf = (step: CheckedStep): CheckedStepDto => ({
   durationMs: step.durationMs,
 });
 
-const checkOf = (check: StackCheck | null, now: Date): StackCheckDto | null => {
+/** Which files have a binary patch, by their place, without reading the patches themselves. */
+const WITH_BINARY_PATCH = sql<
+  number[]
+>`jsonb_path_query_array(${changeStack.binaryPatches}, '$[*].file')`;
+
+const uncheckedIn = ({
+  files,
+  withBinaryPatch,
+}: Pick<ShownRow, 'files' | 'withBinaryPatch'>): UncheckedFiles =>
+  uncheckedFilesOf(
+    files.map(({ path, modes, binary }, at) => ({
+      path,
+      ...(modes && { modes }),
+      hasContent: contentKept(binary, withBinaryPatch.includes(at)),
+    })),
+  );
+
+const checkOf = (
+  check: StackCheck | null,
+  row: Pick<ShownRow, 'files' | 'withBinaryPatch'>,
+  now: Date,
+): StackCheckDto | null => {
   if (!check) {
     return null;
   }
@@ -80,6 +113,7 @@ const checkOf = (check: StackCheck | null, now: Date): StackCheckDto | null => {
       attempts: skip.attempts ?? null,
     },
     wholeFailed: check.wholeFailed,
+    unchecked: uncheckedIn(row),
     whole: check.outcome?.whole ? stepOf(check.outcome.whole) : null,
     layers: check.outcome?.layers.map(stepOf) ?? [],
   };
@@ -94,6 +128,7 @@ const SHOWN = {
   repositoryOwner: changeStack.repositoryOwner,
   repository: changeStack.repository,
   files: changeStack.files,
+  withBinaryPatch: WITH_BINARY_PATCH,
   cohorts: changeStack.cohorts,
   removedLayers: changeStack.removedLayers,
   ...PROGRESS,
@@ -104,14 +139,25 @@ const shownOf = (row: {
   readonly startedAt: Date;
   readonly repository: string | null;
   readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
 }): ShownStack => ({
   id: row.id,
   startedAt: row.startedAt,
   repository: RepositoryName.optional(row.repository),
   state: row.state,
+  failure: row.failure,
 });
 
-type ShownRow = Pick<typeof changeStack.$inferSelect, keyof typeof SHOWN>;
+const idIn = (stacks: readonly ShownStack[]) =>
+  inArray(
+    changeStack.id,
+    stacks.map((each) => each.id),
+  );
+
+type ShownRow = Pick<
+  typeof changeStack.$inferSelect,
+  Exclude<keyof typeof SHOWN, 'withBinaryPatch'>
+> & { readonly withBinaryPatch: readonly number[] };
 
 const ANSWER = {
   id: questionAnswer.id,
@@ -218,6 +264,7 @@ const publicStackOf = (
   id: row.id,
   repository: `${row.repositoryOwner}/${row.repository}`,
   state: row.state,
+  failure: row.failure,
   files: publicFilesOf(row.files),
   cohorts: publicCohortsOf(row.cohorts),
   removed: removedOf(row),
@@ -300,69 +347,100 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
     now: Date,
   ): Promise<ChangeStackSummary | null> {
     const latest = firstOf(
-      await this.shownForTask(taskId, now, (rows) => rows.slice(0, 1)),
+      await this.summariesOf(
+        (await this.shownStacksOf(taskId)).filter(isShownForTask).slice(0, 1),
+        now,
+      ),
     );
 
     return latest ?? null;
   }
 
-  latestPerRepository(
+  async latestPerRepository(
     taskId: TaskId,
     now: Date,
   ): Promise<ChangeStackSummary[]> {
-    return this.shownForTask(taskId, now, (rows) =>
-      latestShownPerRepository(rows, shownOf),
+    return this.summariesOf(await this.latestStacksOf(taskId), now);
+  }
+
+  /** The task's stacks, newest first, without their diffs: a task can have many, and few of them are shown. */
+  private async shownStacksOf(taskId: TaskId): Promise<ShownStack[]> {
+    const rows = await this.context.db
+      .select({
+        id: changeStack.id,
+        startedAt: changeStack.startedAt,
+        repository: changeStack.repository,
+        state: changeStack.state,
+        failure: changeStack.failure,
+      })
+      .from(changeStack)
+      .where(eq(changeStack.taskId, taskId.value));
+
+    return newestFirst(rows.map(shownOf), (each) => each);
+  }
+
+  private async latestStacksOf(taskId: TaskId): Promise<ShownStack[]> {
+    return latestShownPerRepository(
+      await this.shownStacksOf(taskId),
+      (each) => each,
     );
   }
 
-  private async shownForTask(
-    taskId: TaskId,
+  private async summariesOf(
+    stacks: readonly ShownStack[],
     now: Date,
-    pick: <
-      R extends {
-        id: string;
-        startedAt: Date;
-        repository: string | null;
-        state: ChangeStackState;
-      },
-    >(
-      newestFirst: R[],
-    ) => R[],
   ): Promise<ChangeStackSummary[]> {
+    if (stacks.length === 0) {
+      return [];
+    }
+
     const rows = await this.context.db
       .select({
         id: changeStack.id,
         repository: changeStack.repository,
         cohorts: changeStack.cohorts,
         files: changeStack.files,
+        withBinaryPatch: WITH_BINARY_PATCH,
         ...PROGRESS,
       })
       .from(changeStack)
-      .where(eq(changeStack.taskId, taskId.value))
+      .where(idIn(stacks))
       .orderBy(desc(changeStack.startedAt), desc(changeStack.id));
 
     return Promise.all(
-      pick(rows.filter((each) => isShownForTask(each.state))).map(
-        async (row): Promise<ChangeStackSummary> => {
-          const tally = tallyOf(diffOf(row.files).files);
+      rows.map(async (row): Promise<ChangeStackSummary> => {
+        const tally = tallyOf(diffOf(row.files).files);
 
-          return {
-            id: row.id,
-            repository: row.repository,
-            state: row.state,
-            cohorts: row.cohorts.map((cohort) =>
-              outlinedCohortOf(cohort, outlinedLayerOf),
-            ),
-            check: checkOf(
-              StackCheck.latestOf(await this.checksOf([row.id])),
-              now,
-            ),
-            added: tally.added,
-            removed: tally.removed,
-          };
-        },
-      ),
+        return {
+          id: row.id,
+          repository: row.repository,
+          state: row.state,
+          cohorts: row.cohorts.map((cohort) =>
+            outlinedCohortOf(cohort, outlinedLayerOf),
+          ),
+          check: checkOf(
+            StackCheck.latestOf(await this.checksOf([row.id])),
+            row,
+            now,
+          ),
+          added: tally.added,
+          removed: tally.removed,
+        };
+      }),
     );
+  }
+
+  async ofId(
+    stackId: ChangeStackId,
+    viewerId: UserId,
+    now: Date,
+  ): Promise<ChangeStackDto | null> {
+    const rows = await this.context.db
+      .select(SHOWN)
+      .from(changeStack)
+      .where(eq(changeStack.id, stackId.value));
+
+    return firstOf(await this.shown(rows, viewerId, now)) ?? null;
   }
 
   async ofRun(
@@ -389,25 +467,25 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
     return publicStacksOf(await this.rowsOfTask(taskId));
   }
 
-  private rowsOfRun(runId: RunId): Promise<ShownRow[]> {
-    return this.context.db
+  private async rowsOfRun(runId: RunId): Promise<ShownRow[]> {
+    const rows = await this.context.db
       .select(SHOWN)
       .from(changeStack)
-      .where(eq(changeStack.runId, runId.value))
-      .orderBy(asc(changeStack.startedAt));
+      .where(eq(changeStack.runId, runId.value));
+
+    return newestPerRepository(rows, shownOf).reverse();
   }
 
   private async rowsOfTask(taskId: TaskId): Promise<ShownRow[]> {
-    const latest = latestShownPerRepository(
-      await this.context.db
-        .select(SHOWN)
-        .from(changeStack)
-        .where(eq(changeStack.taskId, taskId.value))
-        .orderBy(desc(changeStack.startedAt), desc(changeStack.id)),
-      shownOf,
-    );
+    const latest = await this.latestStacksOf(taskId);
 
-    return [...latest].reverse();
+    return latest.length > 0
+      ? this.context.db
+          .select(SHOWN)
+          .from(changeStack)
+          .where(idIn(latest))
+          .orderBy(changeStack.startedAt, changeStack.id)
+      : [];
   }
 
   private async shown(
@@ -441,6 +519,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         StackCheck.latestOf(
           checks.filter((each) => each.stackId.value === row.id),
         ),
+        row,
         now,
       ),
       runId: row.runId,

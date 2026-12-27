@@ -1,4 +1,5 @@
 import {
+  bindsTogether,
   connectedGroups,
   type DiffFacts,
   type HunkLink,
@@ -101,13 +102,13 @@ const testsProblems = (
   });
 };
 
-const movesProblems = (
+const togetherProblems = (
   links: readonly HunkLink[],
   assignments: ReadonlyMap<string, Assignment>,
 ): StackProblem[] =>
-  links.flatMap(({ from, to }): StackProblem[] => {
-    const added = assignments.get(from);
-    const removed = assignments.get(to);
+  links.flatMap((link): StackProblem[] => {
+    const added = assignments.get(link.from);
+    const removed = assignments.get(link.to);
 
     return added &&
       removed &&
@@ -115,7 +116,7 @@ const movesProblems = (
       ? [
           StackProblem.of(
             'moves',
-            `${from} is code moved from ${to}, so they belong in the same layer`,
+            `${link.from} ${linkFact(link)}, so they belong in the same layer`,
           ),
         ]
       : [];
@@ -192,7 +193,7 @@ export const factProblems = (
     ...orderProblems('uses', of('uses'), assignments),
     ...orderProblems('removes', of('removes'), assignments),
     ...testsProblems(of('tests'), assignments),
-    ...movesProblems(of('moves'), assignments),
+    ...togetherProblems(facts.links.filter(bindsTogether), assignments),
     ...migrationProblems(cohorts, facts, assignments),
     ...unconnectedProblems(cohorts, facts),
   ];
@@ -205,12 +206,13 @@ export const derivedDependencies = (
   const assignments = assignmentsOf(cohorts);
   const derived = new Map<string, Map<number, Set<string>>>();
 
-  for (const { kind, from, to, because } of links) {
+  for (const link of links) {
+    const { from, to, because } = link;
     const later = assignments.get(from);
     const earlier = assignments.get(to);
 
     if (
-      kind === 'moves' ||
+      bindsTogether(link) ||
       !later ||
       !earlier ||
       later.cohort !== earlier.cohort ||

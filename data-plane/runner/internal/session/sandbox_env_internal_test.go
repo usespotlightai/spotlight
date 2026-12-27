@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -59,7 +63,8 @@ func TestWhatGoesToSpotlightBesideTheJournalIsRedacted(t *testing.T) {
 		Station: "secret-value", Line: "secret-value", Fingerprint: "secret-value", Outcome: "secret-value", Since: "secret-value",
 	})
 	_, _ = journal.UseTool(t.Context(), "run_1", "pull-request", json.RawMessage(`{"body":"secret-value"}`))
-	_ = journal.GenerateChangeStack(t.Context(), "run_1", "web", "+KEY=secret-value", "main")
+	diff := "+KEY=secret-value"
+	_ = journal.GenerateChangeStack(t.Context(), "run_1", protocol.ChangeStackGenerationRequest{Diff: &diff, Repository: "web"})
 	_, _ = journal.ProposeCandidate(t.Context(), "run_1", protocol.CandidateProposal{
 		Name: "secret-value", Hypothesis: "secret-value", Station: json.RawMessage(`{"briefing":"secret-value"}`),
 	})
@@ -112,8 +117,10 @@ func (s *sentToSpotlight) UseTool(_ context.Context, _, _ string, input json.Raw
 	return nil, nil
 }
 
-func (s *sentToSpotlight) GenerateChangeStack(_ context.Context, _, _, diff, _ string) error {
-	s.Diff = diff
+func (s *sentToSpotlight) GenerateChangeStack(
+	_ context.Context, _ string, request protocol.ChangeStackGenerationRequest,
+) error {
+	s.Diff = *request.Diff
 	return nil
 }
 
@@ -145,6 +152,70 @@ func (s *sentToSpotlight) Remember(_ context.Context, _ string, remembered proto
 func (s *sentToSpotlight) ReplyToReviewComment(_ context.Context, _ string, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 	s.Replied = reply
 	return protocol.ReviewCommentReplied{}, nil
+}
+
+func TestAChangeWithASecretNamesTheStandInsInItsDiff(t *testing.T) {
+	redactor := inject.NewRedactor(map[string]string{"KEY": "secret-value", "OTHER": "elsewhere"})
+	sent := &handedToSpotlight{}
+	journal := redactingJournal{Journal: sent, redactor: redactor}
+	named, clean := "+a=secret-value\n+b=secret-value\n", "+a=spotlight-egress:KEY\n"
+
+	for _, diff := range []*string{&named, &clean, nil} {
+		_ = journal.GenerateChangeStack(t.Context(), "run_1", protocol.ChangeStackGenerationRequest{Attempt: 1, Diff: diff})
+	}
+
+	redacted := "+a=spotlight-egress:KEY\n+b=spotlight-egress:KEY\n"
+	want := []protocol.ChangeStackGenerationRequest{
+		{Attempt: 1, Diff: &redacted, Redacted: []string{"spotlight-egress:KEY"}},
+		{Attempt: 1, Diff: &clean},
+		{Attempt: 1},
+	}
+	if !reflect.DeepEqual(sent.handed, want) {
+		t.Errorf("handed over %+v", sent.handed)
+	}
+}
+
+type handedToSpotlight struct {
+	Journal
+	handed []protocol.ChangeStackGenerationRequest
+}
+
+func (h *handedToSpotlight) GenerateChangeStack(
+	_ context.Context, _ string, request protocol.ChangeStackGenerationRequest,
+) error {
+	h.handed = append(h.handed, request)
+	return nil
+}
+
+func TestARedactedChangeNoLongerAppliesWhereASecretIsInItsContext(t *testing.T) {
+	dir := t.TempDir()
+	git := func(input string, args ...string) (string, error) {
+		command := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+		command.Stdin = strings.NewReader(input)
+		output, err := command.CombinedOutput()
+		return string(output), err
+	}
+	write := func(text string) {
+		if err := os.WriteFile(filepath.Join(dir, "config.env"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	redactor := inject.NewRedactor(map[string]string{"KEY": "secret-value"})
+
+	_, _ = git("", "init", "--quiet")
+	write("KEY=secret-value\nRETRIES=1\n")
+	_, _ = git("", "add", ".")
+	write("KEY=secret-value\nRETRIES=2\n")
+	diff, _ := git("", "diff")
+	_, _ = git("", "checkout", "--", ".")
+
+	if output, err := git(diff, "apply", "--check"); err != nil {
+		t.Fatalf("the change itself does not apply: %s", output)
+	}
+	redacted, _ := redactor.Swapped(diff)
+	if output, err := git(redacted, "apply", "--check"); err == nil || !strings.Contains(output, "patch does not apply") {
+		t.Errorf("applied the redacted change: %v, %s", err, output)
+	}
 }
 
 func TestARedactedErrorStillSaysTheRunWasLost(t *testing.T) {

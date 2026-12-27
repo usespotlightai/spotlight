@@ -92,7 +92,7 @@ const aCheck: ClaimedCheck = {
   base: null,
   setup: null,
   command: 'npm test',
-  steps: [],
+  change: { files: [], steps: [] },
 };
 
 const pulling = (

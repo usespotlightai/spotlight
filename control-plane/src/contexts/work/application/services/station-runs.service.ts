@@ -1,3 +1,4 @@
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -31,6 +32,7 @@ export class StationRuns implements StationRunsPort {
     private readonly reader: StationRunReaderPort,
     private readonly dispatches: DispatchRepository,
     private readonly hash: ContentHashPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async taskRunOf(runId: string): Promise<StationTaskRun | null> {
@@ -63,7 +65,19 @@ export class StationRuns implements StationRunsPort {
       return null;
     }
 
-    const { earlier, config, variantArm, ...ran } = found;
+    const { earlier, config, variantArm, station, ordered, ...rest } = found;
+    // A deleted station is on no line any more; its run stays with the team and the line it was ordered with.
+    const { teamId, lineId } = station ?? ordered;
+
+    if (!nonEmpty(teamId) || !nonEmpty(lineId)) {
+      this.logger.warn(
+        { runId: found.runId, stationId: found.stationId },
+        'Did not tell of the end of this run: its station is deleted, and it was ordered with no team or no line',
+      );
+      return null;
+    }
+
+    const ran = { ...rest, teamId, lineId };
     // A run on its station's variant does not speak for the station's config.
     const run = variantArm === 'variant' ? { ...ran, fingerprint: null } : ran;
 

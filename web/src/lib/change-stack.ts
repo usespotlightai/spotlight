@@ -36,7 +36,6 @@ export const stackOfPublic = (
   stack: PublicChangeStackResponseDto,
 ): ChangeStack => ({
   ...stack,
-  failure: null,
   check: null,
   runId: null,
   push: null,

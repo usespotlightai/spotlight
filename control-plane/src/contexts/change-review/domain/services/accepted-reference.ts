@@ -1,18 +1,11 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import {
   latestShownPerRepository,
-  type ShownStack,
+  shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-
-const shownOf = (stack: ChangeStack): ShownStack => ({
-  id: stack.id.value,
-  startedAt: stack.startedAt,
-  repository: stack.repository,
-  state: stack.state,
-});
 
 // When the first later run of the task that changed work of its own handed in its change: a push after it fixes that
 // run's work, not this one's. A run that only read the branch, as a review, leaves the window open.
@@ -78,7 +71,8 @@ export const laterRunsOf = (
  * change is the one they accepted, as the agent made it. A push after a later
  * run that changed work fixes up that run's work, so it is never this run's
  * reference; a person's fix after a review that only read the branch still is.
- * The judge is told which of the two it compares with.
+ * The judge is told which of the two it compares with. A change too large to
+ * stack is no reference, and neither is an older one in its place.
  */
 export const acceptedReferenceOf = (
   ran: readonly ChangeStack[],
@@ -98,16 +92,16 @@ export const acceptedReferenceOf = (
         each.startedAt.getTime() > ranAt &&
         each.startedAt.getTime() < nextAt,
     ),
-    shownOf,
+    shownStackOf,
   );
 
   return [
     ...pushed,
-    ...latestShownPerRepository(ran, shownOf).filter(
+    ...latestShownPerRepository(ran, shownStackOf).filter(
       (each) =>
         !pushed.some((push) =>
           RepositoryName.same(push.repository, each.repository),
         ),
     ),
-  ];
+  ].filter((each) => each.failure !== 'too-large');
 };

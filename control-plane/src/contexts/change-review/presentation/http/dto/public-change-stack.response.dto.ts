@@ -117,6 +117,9 @@ export class PublicChangeStackResponseDto {
   @ApiProperty({ enum: CHANGE_STACK_STATE_NAMES })
   readonly state: (typeof CHANGE_STACK_STATE_NAMES)[number];
 
+  @ApiProperty({ nullable: true, type: String })
+  readonly failure: string | null;
+
   @ApiProperty({ type: DiffFileResponseDto, isArray: true })
   readonly files: readonly DiffFileResponseDto[];
 
@@ -134,6 +137,7 @@ export class PublicChangeStackResponseDto {
     id: string,
     repository: string,
     state: (typeof CHANGE_STACK_STATE_NAMES)[number],
+    failure: string | null,
     files: readonly DiffFileResponseDto[],
     cohorts: readonly PublicStackCohortResponseDto[],
     removed: readonly RemovedLayerResponseDto[],
@@ -141,6 +145,7 @@ export class PublicChangeStackResponseDto {
     this.id = id;
     this.repository = repository;
     this.state = state;
+    this.failure = failure;
     this.files = files;
     this.cohorts = cohorts;
     this.removed = removed;
