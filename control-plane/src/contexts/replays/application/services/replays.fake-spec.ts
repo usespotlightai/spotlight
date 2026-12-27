@@ -1157,7 +1157,16 @@ export class InMemoryReplays {
           each.unendedReplays.length > 0 ||
           (each.runToCancel !== null &&
             each.endedAt !== null &&
-            each.endedAt.getTime() > endedAfter.getTime()),
+            each.endedAt.getTime() > endedAfter.getTime()) ||
+          ([...this.replays.values()].some(
+            (replay) =>
+              replay.searchId?.equals(each.id) === true &&
+              replay.entries.some((entry) => entry.holdsARunner),
+          ) &&
+            Math.max(
+              each.endedAt?.getTime() ?? 0,
+              each.pick?.decidedAt?.getTime() ?? 0,
+            ) > endedAfter.getTime()),
       ),
     add: async (search) => {
       const raised = search.pullEvents();

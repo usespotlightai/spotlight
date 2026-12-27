@@ -58,7 +58,11 @@ import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { ATTEMPTS_PER_PROPOSAL } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
-import { isWithoutAVerdict } from '@replays/domain/value-objects/search-stop-reason';
+import {
+  isWithoutAVerdict,
+  SEARCH_STOP_REASONS,
+  type SearchStopReason,
+} from '@replays/domain/value-objects/search-stop-reason';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
@@ -112,6 +116,9 @@ const proposing = (
     (built, name) => built.acceptProposal(run(number), proposal(name), null),
     search,
   );
+
+const stageStopped = ({ stage }: Search) =>
+  stage.kind === 'stopped' ? stage : null;
 
 const endingReplays = (
   search: Search,
@@ -2413,6 +2420,36 @@ describe('Search', () => {
     });
   });
 
+  it('is wanted no more only once it was stopped as requested, for no other reason to end', () => {
+    const search = aSearch();
+    const stopped = search.stop(NOW, BY);
+    const endedFor = (stopReason: SearchStopReason): Search =>
+      Search.rehydrate({
+        id: search.id,
+        station: search.station,
+        setId: search.setId,
+        agent: search.agent,
+        budget: search.budget,
+        objective: search.objective,
+        aim: null,
+        split: search.split,
+        calibrates: false,
+        seed: search.seed,
+        stage: { ...present(stageStopped(stopped)), stopReason },
+        iterations: [],
+        asks: [],
+        trigger: 'schedule',
+        startedAt: NOW,
+        version: 1,
+        judgeSpends: [],
+      });
+
+    expect(search.wantedNoMore).toBe(false);
+    expect(
+      SEARCH_STOP_REASONS.filter((reason) => endedFor(reason).wantedNoMore),
+    ).toEqual(['requested']);
+  });
+
   it('rejects a stored search whose iterations skip a number', () => {
     const runIds = searchRunIds();
     const search = iterated(searching(aSearch(), runIds), 1, ['one'], runIds);
@@ -4515,6 +4552,7 @@ describe('a pattern search that gates on new tasks', () => {
           expect(stopped.stopReason).toBe(search.stopReason);
           expect(stopped.endedAt).toEqual(search.endedAt);
           expect(stopped.gateStoppedFor).toBe(why);
+          expect(stopped.wantedNoMore).toBe(why === 'requested');
           expect(stopped.pick).toEqual({
             outcome: 'declined',
             reason: 'inconclusive',

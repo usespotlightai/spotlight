@@ -50,6 +50,8 @@ import {
   storedAim,
 } from '@replays/infrastructure/persistence/drizzle/pattern-aim.mapper';
 import {
+  replay,
+  replayEntry,
   replaySearch,
   replaySearchIteration,
   type StoredFailureCause,
@@ -397,6 +399,12 @@ const toSearch = (
     version: row.version,
   });
 
+// The end of a search, or of the gate it reopened later.
+const LAST_ENDED_AT =
+  sql<Date>`greatest(${replaySearch.endedAt}, (${replaySearch.pick}->>'decidedAt')::timestamptz)`.mapWith(
+    replaySearch.endedAt,
+  );
+
 // A pick that waits for another config pull request, one ended as superseded before R11-P1-105, or one made again whose config pull request is to open.
 const REPICK = sql`(${replaySearch.pick}->>'reason' = 'pull-request-open' or (${replaySearch.pick}->>'reason' = 'superseded' and ${replaySearch.pick}->>'decidedAt' is null) or (${replaySearch.pick}->>'outcome' = 'picked' and ${replaySearch.pick}->>'repicked' = 'true'))`;
 
@@ -623,6 +631,18 @@ export class DrizzleSearchRepository implements SearchRepository {
                   ]),
                 ),
               ),
+          ),
+        ),
+        // Its replays still have runs; whether they are to be cancelled, the search says.
+        and(
+          gt(LAST_ENDED_AT, endedAfter),
+          inArray(
+            replaySearch.id,
+            this.context.db
+              .select({ id: replay.searchId })
+              .from(replay)
+              .innerJoin(replayEntry, eq(replayEntry.replayId, replay.id))
+              .where(eq(replayEntry.occupying, true)),
           ),
         ),
       ),

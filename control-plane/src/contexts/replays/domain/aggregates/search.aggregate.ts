@@ -1044,6 +1044,11 @@ export class Search extends EventRecorder {
     return this.isActive ? null : this.activeRun;
   }
 
+  // A person stopped it, or Spotlight withdrew it as no pattern waits for it any more: both are kept as requested.
+  get wantedNoMore(): boolean {
+    return [this.stopReason, this.gateStoppedFor].includes('requested');
+  }
+
   get budgetLeft(): Money {
     return this.spentWithJudging.leftUnder(this.state.budget.ceiling);
   }
