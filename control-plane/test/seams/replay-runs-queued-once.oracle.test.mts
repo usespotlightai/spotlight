@@ -15,6 +15,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
 import {
+  type Going,
   RUN_POINTS,
   SharedReplayRuns,
   TURN_POINTS,
@@ -73,6 +74,9 @@ const INCIDENTS: readonly Incident[] = KINDS.flatMap((kind) =>
 
 const isEnd = ({ kind }: Incident): boolean =>
   ENDS.some((each) => each === kind);
+
+const isGoing = (each: Going): boolean =>
+  each === 'queued' || each === 'claimed';
 
 const calm = { news: 'at once', quickRunners: false } as const;
 
@@ -139,11 +143,41 @@ const servers = (shared: SharedReplayRuns) => {
 const givenUp = ({ failures, stored }: History): boolean =>
   failures >= MAX_QUEUE_ATTEMPTS && !stored;
 
+const DECIDED = RUN_POINTS.slice(RUN_POINTS.indexOf('once it is decided'));
+
+// What goes once the turn is over and before any news is heard, where all that comes between is one end.
+const beforeTheNews = ({
+  incidents,
+  news,
+}: History): {
+  readonly going: readonly string[];
+  readonly paid: number | null;
+} | null => {
+  const [end] = incidents;
+
+  if (
+    incidents.length !== 1 ||
+    !isEnd(end) ||
+    news !== 'late' ||
+    // A replay deleted once its run was decided leaves that run to the news.
+    (end.kind === 'it is deleted' && DECIDED.some((each) => each === end.point))
+  ) {
+    return null;
+  }
+
+  return end.original === null
+    ? { going: [], paid: 0 }
+    : {
+        going: TASKS.filter((each) => each < (end.original ?? '')),
+        paid: null,
+      };
+};
+
 oracleProperty({
   id: 'replay-runs-queued-once',
   law: {
     statement:
-      'Each task of a replay is run once: when a server dies at any point between reserving a run and confirming it, when two servers look at once, or when queueing fails, the next look goes on with the same run and never pays for another. No more than two of its runs go at once. A task whose run could not be queued ten times is given up, but only when no run of it exists; one that exists is kept. Once a person stops the replay, or it is deleted, or it spends its ceiling, none of its queued runs goes on, also one that was being queued at that moment, whenever the news is heard, and no task of it is run any more. A run never loses its trial while it goes. When its two runs ended, the third task is run, once.',
+      'Each task of a replay is run once: when a server dies at any point between reserving a run and confirming it, when two servers look at once, or when queueing fails, the next look goes on with the same run and never pays for another. No more than two of its runs go at once. A task whose run could not be queued ten times is given up, but only when no run of it exists; one that exists is kept. Once a person stops the replay, or it is deleted, or it spends its ceiling, none of its queued runs goes on, also one that was being queued at that moment, whenever the news is heard, and no task of it is run any more. The run that was in doubt then is stopped by its own server, before any news, unless the replay was deleted once the run was decided; one reserved but not looked at yet is never queued, nor is one whose cancellation was heard first. A run never loses its trial while it goes. When its two runs ended, the third task is run, once.',
     authority:
       "replay-run-dispatch.service.ts, where a decision per run is kept, and dispatch-replay-runs.service.ts; replay-reactions.spec.ts: 'requests Work to cancel a run reserved for a replay stopped before it was queued', 'gives up on a run Work failed to queue 10 times only once Work says it never queued it, and keeps one it queued', 'cancels a run it queued for a replay stopped meanwhile'. replay-dispatch.ts, at REPLAY_RUNS_AT_ONCE: 'The fewest replay runs a team's replays outside a search take at once, and all they take when the workspace's runner capacity is unknown.'",
     limits:
@@ -176,6 +210,7 @@ oracleProperty({
     const lost = givenUp(history);
 
     return {
+      beforeTheNews: beforeTheNews(history),
       going: over ? [] : lost ? TASKS.slice(1) : TASKS.slice(0, AT_ONCE),
       after: over ? [] : lost ? [] : TASKS.slice(AT_ONCE),
     };
@@ -256,6 +291,16 @@ oracleProperty({
     for (const each of left.splice(0)) {
       await happens(each.kind);
     }
+
+    const known = beforeTheNews(history);
+
+    observe(
+      'before the news',
+      known && {
+        going: TASKS.filter((task) => shared.runsOf(task).some(isGoing)),
+        paid: known.paid === null ? null : shared.runs.size,
+      },
+    );
     await heard();
     // As often as queueing fails, and twice more.
     for (let turn = 0; turn < history.failures + 2; turn += 1) {
@@ -264,11 +309,7 @@ oracleProperty({
     await shared.heard(shared.events);
 
     const goingNow = (): readonly string[] =>
-      TASKS.filter((task) =>
-        shared
-          .runsOf(task)
-          .some((each) => each === 'queued' || each === 'claimed'),
-      );
+      TASKS.filter((task) => shared.runsOf(task).some(isGoing));
     const going = goingNow();
 
     observe('going', going);
@@ -285,6 +326,7 @@ oracleProperty({
       TASKS.filter((task) => shared.runsOf(task).length > 1),
     );
     observe('most at once', Math.max(AT_ONCE, shared.mostAtOnce));
+    observe('queued after all', shared.queuedAfterAll);
     observe('lost their trial', shared.lostTheirTrial);
   }),
   check: (_history, observations, expected): Verdict =>
@@ -300,6 +342,18 @@ oracleProperty({
       'two runs at once',
       seen(observations, 'most at once'),
       AT_ONCE,
+    ) ??
+    differs(
+      'queued after all',
+      'no run is queued once its cancellation is heard',
+      seen(observations, 'queued after all'),
+      [],
+    ) ??
+    differs(
+      'before the news',
+      'a run in doubt stops without the news',
+      seen(observations, 'before the news'),
+      expected.beforeTheNews,
     ) ??
     differs(
       'going',

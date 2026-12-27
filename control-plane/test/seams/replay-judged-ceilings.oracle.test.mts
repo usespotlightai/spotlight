@@ -109,7 +109,10 @@ const histories: readonly History[] = KINDS.flatMap((kind) =>
             (settled) => settled !== 'own work' || kind === 'calibration',
           ).flatMap((settled) =>
             MEANWHILE.filter(
-              (each) => each !== 'a person stops it' || kind === 'calibration',
+              (each) =>
+                each !== 'a person stops it' ||
+                kind === 'calibration' ||
+                more.searchEnded !== null,
             ).map((meanwhile) => ({
               kind,
               run,
@@ -163,7 +166,7 @@ oracleProperty({
     authority:
       "judged-ceilings.service.ts, at its class: 'Once a replay's run is judged, stops the replay when its runs and judging, with whatever shares its ceiling, reached that ceiling: a replay outside a search its own, a search's the whole search's (R10-21).' At judgingAtCeiling: 'a paused calibration holds it; a judge proposal's marks spend their own budget.' And: 'A calibration stopped while paused stays bound by the ceiling it paused at.' spent-so-far.ts, at ceilingStopsJudging: 'A replay that reached its ceiling, or whose search did or spent it so far, starts no new judge session; one already asked for may finish (R11-P1-78).'",
     limits:
-      'What the search recorded and what its judging cost are given, not read from its runs: search-ceilings holds those. Replays with a part of their ceiling kept for judging are not here. Whether a replay outside a search and other than a calibration still judges after a person stopped it is not said by any rule, so it is left out. That the session is not started when the answer says so is in the specs of WorkChangeJudgings.',
+      'What the search recorded and what its judging cost are given, not read from its runs: search-ceilings holds those. Replays with a part of their ceiling kept for judging are not here. Whether a replay other than a calibration still judges after a person stopped it, while its search did not end at its ceiling, is not said by any rule, so it is left out. That the session is not started when the answer says so is in the specs of WorkChangeJudgings.',
   },
   owns: [
     'src/contexts/replays/application/services/judged-ceilings.service.ts#JudgedCeilings.judged',

@@ -44,7 +44,7 @@ import { replayAt } from './second-judgings-in-memory';
 
 export type Going = 'queued' | 'claimed' | 'cancelled' | 'stopped' | 'ended';
 
-// Each point of a server's turn where something can come between; the last five are of one run.
+// Each point of a server's turn where something can come between; the last six are of one run.
 export const TURN_POINTS = [
   'once the replays are read',
   'once the runs are reserved',
@@ -52,6 +52,7 @@ export const TURN_POINTS = [
 
 export const RUN_POINTS = [
   'before it is decided',
+  'before its decision is kept',
   'once it is decided',
   'before it is queued',
   'once it is queued',
@@ -75,6 +76,9 @@ export class SharedReplayRuns {
   mostAtOnce = 0;
   // Runs that lost their trial while they went.
   readonly lostTheirTrial: string[] = [];
+  // Runs that were queued though their cancellation had been heard.
+  readonly queuedAfterAll: string[] = [];
+  private readonly cancelHeard = new Set<string>();
   // How many runs the workspace's hosts take at once.
   hostCapacity: number | null = null;
   // Called at each point, with the past run where the point is one of a run.
@@ -213,6 +217,9 @@ export class SharedReplayRuns {
   private readonly runsPort = partial<RunsPort>({
     // A run that was queued before is not queued twice, whatever became of it.
     enqueueTrial: async ({ run }) => {
+      if (this.cancelHeard.has(run.value)) {
+        this.queuedAfterAll.push(run.value);
+      }
       await this.at('before it is queued', run);
       if (!this.runs.has(run.value)) {
         this.runs.set(run.value, this.quickRunners ? 'claimed' : 'queued');
@@ -279,7 +286,15 @@ export class SharedReplayRuns {
   });
 
   private readonly dispatch = new ReplayRunDispatch(
-    this.decisions,
+    {
+      ...this.decisions,
+      add: async (decision) => {
+        if (decision.mayQueue) {
+          await this.at('before its decision is kept', decision.runId);
+        }
+        await this.decisions.add(decision);
+      },
+    },
     this.repository,
     this.trials,
     this.runsPort,
@@ -349,6 +364,9 @@ export class SharedReplayRuns {
     for (const event of events) {
       if (event instanceof ReplayStopped || event instanceof ReplayDeleted) {
         await cancelling.stopped(event);
+        for (const run of event.runs) {
+          this.cancelHeard.add(run.value);
+        }
       }
       if (event instanceof ReplayCeilingReached) {
         await cancelling.ceilingReached(event.runs);
