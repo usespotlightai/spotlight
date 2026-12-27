@@ -28,8 +28,7 @@ export function LayerQuestions({
 
       {layer.questions.map((question) => (
         <LayerQuestionThread
-          // A new draft may ask another question in this place: what was typed for the old one goes with it.
-          key={`${question.id} ${question.question}`}
+          key={question.question}
           stack={stack}
           question={question}
           onReveal={onReveal}

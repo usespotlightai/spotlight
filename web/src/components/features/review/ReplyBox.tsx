@@ -9,6 +9,7 @@ const PROMPT = t('review.replyBox.placeholder');
 
 type ReplyBoxProps = {
   label: string;
+  keepAs: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pending: boolean;
@@ -17,6 +18,7 @@ type ReplyBoxProps = {
 
 export function ReplyBox({
   label,
+  keepAs,
   open,
   onOpenChange,
   pending,
@@ -34,6 +36,7 @@ export function ReplyBox({
         {open ? (
           <Composer
             label={label}
+            keepAs={keepAs}
             placeholder={PROMPT}
             submitLabel={t('review.replyBox.submit')}
             avatar={<ReviewerAvatar />}
