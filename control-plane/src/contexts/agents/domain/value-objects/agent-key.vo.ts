@@ -8,6 +8,10 @@ import {
 // For a name that no key can be made of, such as one in Japanese.
 const WITHOUT_LETTERS = 'agent';
 
+// Zoë becomes zoe, not zo.
+const withoutMarks = (name: string): string =>
+  name.normalize('NFKD').replace(/\p{M}/gu, '');
+
 /** What Terraform calls an agent in its team. It never changes, also when the agent gets another name. */
 export class AgentKey {
   private readonly kind = 'agent-key';
@@ -26,7 +30,7 @@ export class AgentKey {
 
   /** A key made of the name, with a number when an agent of the team has it already. */
   static from(name: AgentName, taken: readonly AgentKey[]): AgentKey {
-    const made = slugify(name.value) || WITHOUT_LETTERS;
+    const made = slugify(withoutMarks(name.value)) || WITHOUT_LETTERS;
 
     for (let count = 1; ; count += 1) {
       const key = new AgentKey(count === 1 ? made : `${made}-${count}`);
