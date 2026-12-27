@@ -1,5 +1,6 @@
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
+import type { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import type { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
@@ -11,6 +12,7 @@ export type NoticedTaskEvent =
   | PullRequestOpened
   | TaskAsked
   | TaskAskLeftToPeople
+  | TaskAgentSpoke
   | TaskFinished
   | TaskFailed;
 

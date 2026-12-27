@@ -10,6 +10,7 @@ import {
   START,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
@@ -120,6 +121,25 @@ describe('Task with an agent that follows it', () => {
           .find((event) => event instanceof TaskAskLeftToPeople),
       ).ask,
     ).toEqual(NotePosition.of(0));
+  });
+
+  it('says that its agent spoke, whatever it said', () => {
+    const task = asking(taskOf(JUNO));
+    const words = said('Users.', Voice.agent(JUNO));
+
+    for (const spoken of [
+      task.answeredByAgent(words),
+      task.passedToPeople(words),
+      task.takenOver(words),
+    ]) {
+      expect(
+        spoken
+          .pullEvents()
+          .flatMap((event) =>
+            event instanceof TaskAgentSpoke ? [event.said] : [],
+          ),
+      ).toEqual([NotePosition.of(1)]);
+    }
   });
 
   it('leaves only the question it is told to leave, and only once', () => {

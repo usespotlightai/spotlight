@@ -27,6 +27,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -108,9 +109,13 @@ const reactions = (): ReactToHappenings =>
       answer: async () => {},
     }),
     { of: async () => [] },
-    { membersOf: async () => TeamMembers.of([owner]) },
+    {
+      membersOf: async () => TeamMembers.of([owner]),
+      standingOn: async () => TeamStanding.outside(),
+    },
     new DrizzlePullRequestReviewLocks(context),
     { comment: async () => {} },
+    { tagged: async () => null },
   );
 
 const requested = (

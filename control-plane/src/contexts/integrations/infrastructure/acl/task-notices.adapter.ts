@@ -4,6 +4,7 @@ import type { BindableTaskEvent } from '@work/application/contracts/bindable-tas
 import type { TaskMark } from '@work/application/contracts/happenings.contract';
 import type { IntegrationTaskViewDto } from '@work/application/dto/integration-task-view.dto';
 import type {
+  AgentWordsDto,
   InboxRequestNoticeDto,
   TaskNoticesPort,
 } from '@work/application/ports/task-notices.port';
@@ -14,8 +15,13 @@ export class TaskNotices implements TaskNoticesPort {
   notify(
     task: IntegrationTaskViewDto,
     event: BindableTaskEvent,
+    said: AgentWordsDto | null = null,
   ): Promise<readonly TaskMark[]> {
-    return this.notices.notify(IntegrationTaskViewMapper.toView(task), event);
+    return this.notices.notify(
+      IntegrationTaskViewMapper.toView(task),
+      event,
+      said,
+    );
   }
 
   notifyRequest(

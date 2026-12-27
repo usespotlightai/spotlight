@@ -40,6 +40,7 @@ import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event'
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
@@ -394,6 +395,7 @@ export const WORK_PAYLOAD_TYPES = [
   HoldId,
   TurnHeads,
   TaskAnswered,
+  TaskAgentSpoke,
   TaskAsked,
   TaskAskedAgent,
   TaskAskLeftToPeople,

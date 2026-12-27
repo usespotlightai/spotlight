@@ -231,6 +231,38 @@ describe('TaskNotices', () => {
     expect(valueAt(action, 'ask', 'link')).toContain('/w/acme/inbox/task_1:');
   });
 
+  it('gives the action what a named agent said', async () => {
+    const { notifier, run } = notifying(
+      undefined,
+      `
+integration: linear
+actions:
+  comment:
+    request:
+      method: POST
+      url: https://api.linear.app/graphql
+      body: '\${{ {"text": target.text} }}'
+      expect:
+        success: '\${{ response.ok }}'
+on:
+  task.agent-replied:
+    - action: comment
+      to:
+        thread: '\${{ dyn("issue_1") }}'
+        text: '\${{ said.agent + ": " + said.body }}'
+`,
+    );
+
+    await notifier.notify(asked(), 'task.agent-replied', {
+      agent: 'Juno',
+      body: 'On Thursday.',
+    });
+
+    expect(valueAt(run.mock.calls[0]?.[1], 'target', 'text')).toBe(
+      'Juno: On Thursday.',
+    );
+  });
+
   it('gives the action the task’s title, address and pull requests', async () => {
     const { notifier, run } = notifying();
 

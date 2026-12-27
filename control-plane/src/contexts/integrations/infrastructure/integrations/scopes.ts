@@ -30,6 +30,8 @@ const ASK: Declared = {
   },
 };
 
+const SAID: Declared = { schema: { agent: 'string', body: 'string' } };
+
 const CHAT: Declared = {
   schema: {
     marks: 'map<string, string>',
@@ -64,7 +66,7 @@ const NOTICE: Declared = {
 };
 
 const SUBJECT_VARIABLES = {
-  task: ['ask', 'task'],
+  task: ['ask', 'said', 'task'],
   chat: ['chat', 'reply'],
   'inbox-request': ['request', 'task'],
   notice: ['notice'],
@@ -139,6 +141,7 @@ const GIVEN_BY_SUBJECTS: Readonly<
 > = {
   task: TASK,
   ask: ASK,
+  said: SAID,
   chat: CHAT,
   reply: REPLY,
   request: REQUEST,

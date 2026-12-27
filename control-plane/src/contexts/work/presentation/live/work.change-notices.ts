@@ -53,6 +53,7 @@ import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.e
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
@@ -155,6 +156,7 @@ type TaskEvent =
   | TaskAsked
   | TaskAskedAgent
   | TaskAskLeftToPeople
+  | TaskAgentSpoke
   | TaskAgentsTagged
   | TaskToldAgent
   | TaskAssigned
@@ -238,6 +240,7 @@ const TASK_KINDS = [
   'task.asked',
   'task.asked-agent',
   'task.ask-left-to-people',
+  'task.agent-spoke',
   'task.agents-tagged',
   'task.told-agent',
   'task.assigned',

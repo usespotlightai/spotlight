@@ -56,11 +56,16 @@ import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
+const NO_TAGS = { tagged: async () => null };
+
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
+  standingOn: async () =>
+    TeamStanding.of({ seesTeam: true, actsOnTeam: true, memberOfTeam: true }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
@@ -364,6 +369,7 @@ const world = (input: {
     TEAMMATES,
     reviewLocks,
     pullRequests,
+    NO_TAGS,
   );
 
   let deliveries = 0;

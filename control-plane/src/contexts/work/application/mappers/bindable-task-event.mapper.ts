@@ -7,6 +7,7 @@ const BOUND_AS: Readonly<Record<NoticedTaskEvent['kind'], BindableTaskEvent>> =
     'task.pull-request-opened': 'task.pull-request-opened',
     'task.asked': 'task.asked',
     'task.ask-left-to-people': 'task.asked',
+    'task.agent-spoke': 'task.agent-replied',
     'task.finished': 'task.finished',
     'task.failed': 'task.failed',
   };

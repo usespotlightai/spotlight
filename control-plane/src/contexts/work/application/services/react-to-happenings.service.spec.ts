@@ -1,3 +1,4 @@
+import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type {
   RunFacts,
@@ -32,6 +33,7 @@ import { processedEventsInMemory } from '@work/application/ports/processed-event
 import type { PullRequestReviewLocksPort } from '@work/application/ports/pull-request-review-locks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import type {
   ChannelAnswer,
   ChannelChats,
@@ -60,18 +62,24 @@ import { Mark } from '@work/domain/value-objects/mark.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const NO_TAGS = { tagged: async () => null };
+
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
+  standingOn: async () =>
+    TeamStanding.of({ seesTeam: true, actsOnTeam: true, memberOfTeam: true }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
@@ -312,6 +320,7 @@ const receive = (
     TEAMMATES,
     NO_REVIEW_LOCKS,
     NO_COMMENTS,
+    NO_TAGS,
   ).react(
     WorkspaceId.of('ws_1'),
     null,
@@ -352,6 +361,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -391,6 +401,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -447,6 +458,7 @@ describe('ReactToHappenings', () => {
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       );
 
       for (const happened of [first, second]) {
@@ -482,6 +494,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -510,6 +523,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -548,6 +562,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happened = {
       ...news(COMMENTED, 'Still retries.'),
@@ -670,6 +685,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     expect(saved?.notes.map((each) => each.kind)).toEqual([
@@ -713,6 +729,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -778,6 +795,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -801,6 +819,116 @@ describe('ReactToHappenings', () => {
     );
 
     expect(saved?.assignee?.value).toBe('user_9');
+  });
+
+  describe('a comment that tags a named agent', () => {
+    const JUNO = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
+    const MILO = SpeakingAgent.of({ id: 'agent_2', name: 'Milo' });
+    const asked = () =>
+      taskAt().askedAbout(
+        {
+          voice: Voice.station(),
+          line: null,
+          body: TaskNoteBody.of('Which weekday do we deploy?'),
+          at: NOW,
+        },
+        null,
+      );
+    const commented = async (body: string, authorEmail = 'ada@example.com') => {
+      const addresseesOf = vi.fn(async () => [
+        AgentId.of(JUNO.id.value),
+        AgentId.of(MILO.id.value),
+      ]);
+      const stored = tasks(asked());
+
+      await new ReactToHappenings(
+        stored,
+        stored,
+        lines(),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        {
+          byEmail: async (_: WorkspaceId, email: string) =>
+            email === 'ada@example.com'
+              ? UserId.of('user_9')
+              : email === 'guest@example.com'
+                ? UserId.of('user_guest')
+                : null,
+        },
+        files,
+        processedEventsInMemory(),
+        logger,
+        partial<ChannelChats>({ addresseesOf }),
+        NO_RUNS,
+        TEAMMATES,
+        NO_REVIEW_LOCKS,
+        NO_COMMENTS,
+        new AgentTags(
+          {
+            ofTeam: async () =>
+              [JUNO, MILO].map(({ id, name }) =>
+                partial<TeamAgent>({ id: AgentId.of(id.value), name }),
+              ),
+          },
+          TEAMMATES,
+        ),
+      ).react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [
+          {
+            happening: 'linear.comment.created',
+            summary: 'Commented on the Linear issue.',
+            answers: true,
+            state: 'raised',
+            correlationKeys: {
+              branch: null,
+              marks: [{ kind: 'linear.issue', value: 'issue_1' }],
+            },
+            message: { body },
+            authorEmail,
+            continuesChat: true,
+            ourOwn: false,
+            opens: null,
+          },
+        ],
+        'received-as',
+      );
+
+      return stored;
+    };
+
+    it('goes to the agent, and the task still waits for its answer', async () => {
+      await commented('@Juno can you check this?');
+
+      expect(saved?.waitsOnAQuestion).toBe(true);
+      expect(saved?.notes[1]).toMatchObject({
+        kind: 'message',
+        form: 'agent-talk',
+        tagged: [JUNO],
+      });
+      expect(dispatched).toHaveLength(0);
+    });
+
+    it('is one note, however many agents it tags', async () => {
+      const stored = await commented('@Juno @Milo what do you think?');
+
+      expect(stored.save).toHaveBeenCalledTimes(1);
+      expect(saved?.notes[1]?.tagged).toEqual([JUNO, MILO]);
+    });
+
+    it.each([
+      ['names nobody on the team', '@Nobody knows, Thursday', undefined],
+      ['is by somebody who is not on it', '@Juno?', 'guest@example.com'],
+      ['is by a stranger', '@Juno?', 'stranger@example.com'],
+    ])('reaches the line when it %s', async (_, body, email) => {
+      await commented(body, email);
+
+      expect(saved?.notes[1]?.tagged).toEqual([]);
+      expect(saved?.notes[1]?.form).toBe('words');
+    });
   });
 
   it('takes a Slack thread reply as the answer a paused run waits for, so that same run is taken up', async () => {
@@ -831,6 +959,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -915,6 +1044,7 @@ describe('ReactToHappenings', () => {
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     it('takes a reply that is only a file as the answer, and keeps the file', async () => {
@@ -983,6 +1113,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1021,6 +1152,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1082,6 +1214,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1136,6 +1269,7 @@ describe('ReactToHappenings', () => {
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ).react(WorkspaceId.of('ws_1'), null, [happened], 'received-as');
 
     const closedUnmerged: Happened = {
@@ -1225,6 +1359,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1527,6 +1662,7 @@ describe('ReactToHappenings', () => {
             TEAMMATES,
             NO_REVIEW_LOCKS,
             NO_COMMENTS,
+            NO_TAGS,
           ).react(
             WorkspaceId.of('ws_1'),
             null,
@@ -1597,6 +1733,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [news(MERGED, null)], 'received-as');
 
     expect(stored.findByCorrelation).toHaveBeenCalledWith(
@@ -1689,6 +1826,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1786,6 +1924,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1877,9 +2016,13 @@ describe('ReactToHappenings', () => {
       logger,
       channels,
       NO_RUNS,
-      { membersOf: async () => TeamMembers.of([]) },
+      {
+        membersOf: async () => TeamMembers.of([]),
+        standingOn: async () => TeamStanding.outside(),
+      },
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1972,6 +2115,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(added?.assignee).toBeNull();
@@ -2067,6 +2211,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -2173,9 +2318,11 @@ describe('ReactToHappenings assigning a task it opens', () => {
         {
           membersOf: async () =>
             TeamMembers.of([UserId.of('user_dev'), UserId.of('user_lead')]),
+          standingOn: async () => TeamStanding.outside(),
         },
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
       return added?.assignee?.value ?? null;
@@ -2286,6 +2433,7 @@ describe('ReactToHappenings with a word for a chat', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
 
     return { reactions, chatting, refusal };
@@ -2522,6 +2670,7 @@ describe('a happening for a task whose run’s turn is still being decided (R18)
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ),
     };
   };

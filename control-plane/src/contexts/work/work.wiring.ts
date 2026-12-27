@@ -1983,6 +1983,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       NamedAgents,
       CHAT_REPLIES,
       PERSON_READER,
+      AgentTags,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2008,6 +2009,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       namedAgents: NamedAgents,
       chatReplies: ChatRepliesPort,
       people: PersonReaderPort,
+      tags: AgentTags,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -2051,6 +2053,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         access,
         reviewLocks,
         pullRequests,
+        tags,
       ),
   },
 

@@ -34,6 +34,7 @@ import type { ProcessedEventsPort } from '@work/application/ports/processed-even
 import type { PullRequestReviewLocksPort } from '@work/application/ports/pull-request-review-locks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
+import type { AgentTags } from '@work/application/services/agent-tags.service';
 import {
   type ChannelAnswer,
   ChannelChats,
@@ -193,9 +194,10 @@ export class ReactToHappenings implements HappeningReactionsPort {
     private readonly logger: LoggerPort,
     private readonly channels: ChannelChats,
     private readonly runs: RunFactsPort,
-    private readonly teams: Pick<WorkAccess, 'membersOf'>,
+    private readonly teams: Pick<WorkAccess, 'membersOf' | 'standingOn'>,
     private readonly reviewLocks: PullRequestReviewLocksPort,
     private readonly pullRequests: Pick<PullRequestPort, 'comment'>,
+    private readonly tags: Pick<AgentTags, 'tagged'>,
   ) {}
 
   async react(
@@ -273,10 +275,17 @@ export class ReactToHappenings implements HappeningReactionsPort {
           ? await this.storedAttachments(workspaceId, happened.attachments)
           : [];
 
-        const addressees = await this.channels.addresseesOf(
-          workspaceId,
-          happened,
-        );
+        // On a task, one note tells every agent that it tags.
+        const addressees =
+          !ChannelChats.reaches(happened) &&
+          !ChannelChats.asks(happened) &&
+          (await correlatedTask(
+            this.tasks,
+            workspaceId,
+            happened.correlationKeys,
+          ))
+            ? [null]
+            : await this.channels.addresseesOf(workspaceId, happened);
 
         // The key of the whole comes with the last, so another try finds the agents that did not hear it yet.
         for (const [at, to] of addressees.entries()) {
@@ -605,6 +614,14 @@ export class ReactToHappenings implements HappeningReactionsPort {
       return;
     }
 
+    const tagged = await this.taggedOn(task, line, happened, attachments);
+
+    if (tagged) {
+      await this.tasks.save(tagged);
+
+      return;
+    }
+
     await this.reacted(
       ReactionFor.happened({
         task,
@@ -616,6 +633,43 @@ export class ReactToHappenings implements HappeningReactionsPort {
       line,
       happened,
       attachments,
+    );
+  }
+
+  // Somebody on the team says it to a named agent, not to the line. Null when they do not.
+  private async taggedOn(
+    task: Task,
+    line: LineMap,
+    happened: ReceivedHappening,
+    attachments: readonly Attachment[],
+  ): Promise<Task | null> {
+    const { anchor, authorEmail, payload } = happened;
+
+    if (!payload.answers || !anchor || !nonEmpty(authorEmail)) {
+      return null;
+    }
+
+    const author = await this.members.byEmail(task.workspaceId, authorEmail);
+    const members = author ? await this.teams.membersOf(line.teamId) : null;
+
+    if (!author || !members?.includes(author)) {
+      return null;
+    }
+
+    return this.tags.tagged(
+      task,
+      line,
+      {
+        line,
+        body: TaskNoteBody.fromInput(anchor.body, attachments),
+        at: this.clock.now(),
+        voice: Voice.person(author),
+        attachments,
+      },
+      {
+        person: author,
+        team: await this.teams.standingOn(line.teamId, author),
+      },
     );
   }
 

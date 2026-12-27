@@ -134,6 +134,8 @@ export interface TaskPayload {
     readonly station: string;
     readonly attachments: readonly NoticeFileView[];
   };
+  // What a named agent said. Empty for every other event.
+  readonly said: { readonly agent: string; readonly body: string };
 }
 
 interface ProposalView {

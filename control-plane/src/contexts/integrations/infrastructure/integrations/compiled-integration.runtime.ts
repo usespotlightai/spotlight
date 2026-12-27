@@ -150,6 +150,7 @@ const bindingsOf = (payload: PostPayload): Bindings => {
       return {
         task: taskBinding(payload.task),
         ask: payload.ask,
+        said: payload.said,
       } satisfies GivenBy<'task'>;
     case 'inbox-request':
       return {

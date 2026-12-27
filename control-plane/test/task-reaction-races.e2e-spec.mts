@@ -44,6 +44,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -195,9 +196,13 @@ const reactions = (): ReactToHappenings =>
       answer: async () => {},
     }),
     { of: async () => [] },
-    { membersOf: async () => TeamMembers.of([owner]) },
+    {
+      membersOf: async () => TeamMembers.of([owner]),
+      standingOn: async () => TeamStanding.outside(),
+    },
     new DrizzlePullRequestReviewLocks(context),
     { comment: async () => {} },
+    { tagged: async () => null },
   );
 
 const stationAt = (key: string): Station => {

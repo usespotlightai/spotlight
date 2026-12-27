@@ -51,6 +51,7 @@ import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 import {
   type Constructed,
@@ -689,9 +690,13 @@ export class SpotlightHearing {
               : [],
           ),
       }),
-      { membersOf: () => Promise.resolve(TeamMembers.of([])) },
+      {
+        membersOf: () => Promise.resolve(TeamMembers.of([])),
+        standingOn: () => Promise.resolve(TeamStanding.outside()),
+      },
       { lock: () => Promise.resolve() },
       { comment: () => Promise.resolve() },
+      { tagged: () => Promise.resolve(null) },
     );
   }
 }

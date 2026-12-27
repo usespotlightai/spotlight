@@ -23,6 +23,7 @@ import { LineResumed } from '@work/domain/events/line-resumed.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
@@ -3803,7 +3804,21 @@ export class Task extends EventRecorder {
       );
     }
 
-    return this.answer(from, newNote);
+    return this.answer(from, newNote).toldBy(this, newNote.at);
+  }
+
+  // What an agent just said, as the note after those of `before`.
+  private toldBy(before: Task, at: Date): Task {
+    this.record(
+      new TaskAgentSpoke(
+        this.id,
+        this.workspaceId,
+        NotePosition.nextIn(before.notes),
+        at,
+      ),
+    );
+
+    return this;
   }
 
   // The agent cannot answer, or should not. People get the question with what it found.
@@ -3811,10 +3826,9 @@ export class Task extends EventRecorder {
   passedToPeople(newNote: NewNote): Task {
     this.assertAsked(newNote.voice);
 
-    return this.noted(
-      { ...newNote, form: 'agent-talk' },
-      'message',
-    ).leftToPeople(null, newNote.at);
+    return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
+      .toldBy(this, newNote.at)
+      .leftToPeople(null, newNote.at);
   }
 
   // It goes first on every later question.
@@ -3827,10 +3841,9 @@ export class Task extends EventRecorder {
       );
     }
 
-    return this.noted({ ...newNote, form: 'agent-talk' }, 'message').handedTo(
-      agent,
-      newNote.at,
-    );
+    return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
+      .toldBy(this, newNote.at)
+      .handedTo(agent, newNote.at);
   }
 
   // A person asks agents instead of the line. The task keeps waiting, and anybody can still answer it.
@@ -3887,7 +3900,7 @@ export class Task extends EventRecorder {
             form: 'agent-talk',
           },
           'message',
-        );
+        ).toldBy(this, at);
   }
 
   get agentAnswer(): TaskNote | null {
