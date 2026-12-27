@@ -33,9 +33,11 @@ const LANDS_ON: Record<PullRequestRoute, (count: number) => string> = {
 type SubmitReviewButtonProps = {
   /** Whether the change on the page can be reviewed yet. A dialog that is open stays open while a newer one is prepared. */
   ready: boolean;
+  /** Whether a newer change is there while the page still shows the one the person reads. */
+  newer: boolean;
 };
 
-export function SubmitReviewButton({ ready }: SubmitReviewButtonProps) {
+export function SubmitReviewButton({ ready, newer }: SubmitReviewButtonProps) {
   const reviewing = useReviewing();
   // The change that was on the page when the dialog opened. The page can show a newer one before the person submits.
   const [openedOn, setOpenedOn] = useState<ReviewedChange | null>(null);
@@ -108,7 +110,7 @@ export function SubmitReviewButton({ ready }: SubmitReviewButtonProps) {
             {LANDS_ON[routeOf(reviewing.review, repository)](pending)}
           </p>
           <p role="status" className="text-foreground text-xs">
-            {changeStack !== reviewing.changeStack &&
+            {(newer || changeStack !== reviewing.changeStack) &&
               t('review.submitReviewButton.newerChange')}
           </p>
         </div>

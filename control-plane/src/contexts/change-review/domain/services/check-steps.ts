@@ -25,9 +25,10 @@ const readying = (
   let installed: ReadonlySet<string> = new Set();
 
   return steps.map((step, at) => {
-    const locks = new Set(
-      step.hunks.filter((hunk) => facts.classOf(hunk) === 'lockfile'),
-    );
+    const locks = new Set([
+      ...(step.startsOver ? [] : installed),
+      ...step.hunks.filter((hunk) => facts.classOf(hunk) === 'lockfile'),
+    ]);
     const again = at === 0 || !sameSet(locks, installed);
     installed = locks;
 
@@ -51,9 +52,13 @@ export const checkStepsOf = (input: {
   for (const { hunk, layer } of input.entries) {
     entering.set(layer, [...(entering.get(layer) ?? []), hunk]);
   }
-  const whole = [...input.hunks];
   const steps: Omit<CheckStep, 'runsSetup'>[] = [
-    { id: WHOLE_STEP, hunks: whole, stopsOnFailure: true },
+    {
+      id: WHOLE_STEP,
+      startsOver: true,
+      hunks: input.hunks,
+      stopsOnFailure: true,
+    },
   ];
 
   for (const cohort of input.cohorts) {
@@ -61,20 +66,21 @@ export const checkStepsOf = (input: {
       continue;
     }
 
-    const assigned: HunkId[] = [...incidental];
+    const assigned = new Set<HunkId>();
 
-    for (const layer of cohort.layers) {
-      assigned.push(
+    for (const [at, layer] of cohort.layers.entries()) {
+      const startsOver = at === 0;
+      const hunks = [
+        ...(startsOver ? incidental : []),
         ...(entering.get(layer.id) ?? []),
         ...layer.hunks.map((entry) => entry.hunk),
-      );
+      ].filter((hunk) => !assigned.has(hunk));
 
-      if (assigned.length < whole.length) {
-        steps.push({
-          id: layer.id,
-          hunks: [...assigned],
-          stopsOnFailure: false,
-        });
+      for (const hunk of hunks) {
+        assigned.add(hunk);
+      }
+      if (assigned.size < input.hunks.length) {
+        steps.push({ id: layer.id, startsOver, hunks, stopsOnFailure: false });
       }
     }
   }

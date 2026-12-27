@@ -3,6 +3,7 @@ import type {
   ChangeStackGeneratorPort,
   GeneratedChangeStack,
 } from '@change-review/application/ports/change-stack-generator.port';
+import type { StackedFor } from '@change-review/application/ports/change-stack-locks.port';
 import type {
   DiffReaderPort,
   DiffSource,
@@ -27,6 +28,7 @@ import {
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
+import { RunAttempt } from '@change-review/domain/value-objects/run-attempt.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import { WHOLE_STEP } from '@change-review/domain/value-objects/stack-check.vo';
 import type { ProposedCohort } from '@change-review/domain/value-objects/stack-cohort.vo';
@@ -116,8 +118,13 @@ const DIFF = written(
   changed('api.ts', ['before'], ['POST /invitations']),
 );
 
+const RUN_ID = RunId.of('run-1');
+
+const attempted = (number: number, id = RUN_ID): RunAttempt =>
+  RunAttempt.of({ id, attempt: 3 }, number);
+
 const RUN = {
-  origin: StackOrigin.run(RunId.of('run-1')),
+  attempt: attempted(1),
   taskId: null,
   teamOfRun: TeamId.of('team_1'),
   trial: false,
@@ -235,11 +242,11 @@ const generating = (
     { index: over.index ?? (async () => NO_INDEX) },
     {
       stackingFor: async <T>(
-        taskId: TaskId,
+        owner: StackedFor,
         work: () => Promise<T>,
       ): Promise<T> => {
         transacting = true;
-        steps.push(`lock ${taskId.value} in transaction`);
+        steps.push(`lock ${owner.value} in transaction`);
         try {
           return await work();
         } finally {
@@ -335,7 +342,7 @@ describe('GenerateChangeStack', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
       workspaceId: 'workspace-1',
-      round: DraftingRound.draft(ChangeStackId.of('stack-1'), 0),
+      round: DraftingRound.draft(ChangeStackId.of('run-1-1-web'), 0),
       basedOnRun: RunId.of('run-1'),
       repository: { value: 'web' },
       problems: [],
@@ -355,7 +362,7 @@ describe('GenerateChangeStack', () => {
     const stack = await service.begin(RUN, {
       diff: DIFF,
       owner: 'acme',
-      repository: null,
+      repository: 'web',
       base: null,
       request: null,
     });
@@ -386,7 +393,7 @@ describe('GenerateChangeStack', () => {
     let stack = await service.begin(RUN, {
       diff: DIFF,
       owner: 'acme',
-      repository: null,
+      repository: 'web',
       base: null,
       request: null,
     });
@@ -411,7 +418,7 @@ describe('GenerateChangeStack', () => {
       const stack = await service.begin(RUN, {
         diff: DIFF,
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       });
@@ -430,7 +437,7 @@ describe('GenerateChangeStack', () => {
     const stack = await service.begin(RUN, {
       diff: DIFF,
       owner: 'acme',
-      repository: null,
+      repository: 'web',
       base: null,
       request: null,
     });
@@ -447,7 +454,7 @@ describe('GenerateChangeStack', () => {
     const stack = await service.begin(RUN, {
       diff: DIFF,
       owner: 'acme',
-      repository: null,
+      repository: 'web',
       base: null,
       request: null,
     });
@@ -487,6 +494,76 @@ describe('GenerateChangeStack', () => {
     ]);
   });
 
+  describe('handed over again', () => {
+    const input = {
+      diff: DIFF,
+      owner: 'acme',
+      repository: 'web',
+      base: null,
+      request: null,
+    };
+
+    it('answers with the stack it has, even where its layers are ready, and stores nothing', async () => {
+      const { service, saved, stacks } = generating();
+      await stacks.save(
+        await service.generated(await service.begin(RUN, input)),
+      );
+      const stored = saved.length;
+
+      const again = await service.begin(RUN, input);
+
+      expect(again.state).toBe('ready');
+      expect(saved).toHaveLength(stored);
+    });
+
+    it('makes one stack each for another repository, attempt or run', async () => {
+      const { service, saved } = generating();
+
+      await service.begin(RUN, input);
+      await service.begin(RUN, { ...input, repository: 'api' });
+      await service.begin({ ...RUN, attempt: attempted(2) }, input);
+      await service.begin(
+        { ...RUN, attempt: attempted(1, RunId.of('run-2')) },
+        input,
+      );
+
+      expect(new Set(saved.map((each) => each.id.value)).size).toBe(4);
+    });
+  });
+
+  describe('for a change too large to stack', () => {
+    const TOO_LARGE = {
+      diff: null,
+      owner: 'acme',
+      repository: 'web',
+      base: null,
+      request: CheckRequest.of('npm test', null),
+    };
+
+    it('stores a stack that failed for that reason, calling no model', async () => {
+      const { service, saved, requests } = generating();
+
+      const stack = await service.begin(RUN, TOO_LARGE);
+
+      expect(stack.state).toBe('failed');
+      expect(stack.failure).toBe('too-large');
+      expect(stack.hasPendingJob).toBe(false);
+      expect(stack.diff.files).toEqual([]);
+      expect(saved).toHaveLength(1);
+      expect(requests).toEqual([]);
+    });
+
+    it('settles a trial, which waits for its stack', async () => {
+      const { service, dispatched } = generating();
+
+      await service.begin({ ...RUN, trial: true }, TOO_LARGE);
+
+      expect(dispatched.map((each) => each.kind)).toContain(
+        'change-stack.trial-settled',
+      );
+    });
+  });
+
   it('rejects text that is not a diff, storing nothing', async () => {
     const { service, saved } = generating();
 
@@ -494,7 +571,7 @@ describe('GenerateChangeStack', () => {
       service.begin(RUN, {
         diff: 'nothing changed',
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       }),
@@ -532,7 +609,7 @@ describe('GenerateChangeStack', () => {
       await generated({
         diff: LINKED,
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       });
@@ -562,7 +639,7 @@ describe('GenerateChangeStack', () => {
       const stack = await service.begin(RUN, {
         diff: LINKED,
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       });
@@ -629,7 +706,7 @@ describe('GenerateChangeStack', () => {
       await generated({
         diff: DIFF,
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       });
@@ -661,7 +738,7 @@ describe('GenerateChangeStack', () => {
       await generated({
         diff: LINKED,
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       });
@@ -677,7 +754,7 @@ describe('GenerateChangeStack', () => {
       await generated({
         diff: lockfileOnly,
         owner: 'acme',
-        repository: null,
+        repository: 'web',
         base: null,
         request: null,
       });
@@ -716,7 +793,7 @@ describe('RedraftChangeStack', () => {
     await generated.generated({
       diff: DIFF,
       owner: 'acme',
-      repository: null,
+      repository: 'web',
       base: null,
       request: CheckRequest.of('npx tsc --noEmit', null),
     });
@@ -885,6 +962,9 @@ describe('for a task that had a stack before', () => {
       return `stack-${made}`;
     };
   };
+  const PREPARED = { ...TASK_RUN, origin: StackOrigin.run(RUN_ID) };
+  const LATER_RUN = { ...TASK_RUN, attempt: attempted(2) };
+  const FIRST = 'run-1-1-web';
   const twice = async (second: string, answers: Answer[]) => {
     const generation = generating({ ids: counted(), answers });
     const input = {
@@ -899,7 +979,7 @@ describe('for a task that had a stack before', () => {
       diff: DIFF,
     });
     await generation.stacks.save(await generation.service.generated(first));
-    const next = await generation.service.begin(TASK_RUN, {
+    const next = await generation.service.begin(LATER_RUN, {
       ...input,
       diff: second,
     });
@@ -924,7 +1004,7 @@ describe('for a task that had a stack before', () => {
     );
     await generation.stacks.save(first);
 
-    const prepared = await generation.service.prepare(TASK_RUN, {
+    const prepared = await generation.service.prepare(PREPARED, {
       ...input,
       diff: DIFF,
     });
@@ -964,7 +1044,7 @@ describe('for a task that had a stack before', () => {
     ]);
   });
 
-  it('starts a stack of no task without a lock', async () => {
+  it('locks the run where the stack is of no task, so that the same hand-over at the same time finds it', async () => {
     const generation = generating({ answers: [[cohort(['h1', 'h2'])]] });
 
     await generation.service.begin(RUN, {
@@ -975,7 +1055,10 @@ describe('for a task that had a stack before', () => {
       request: null,
     });
 
-    expect(generation.steps).toEqual(['add']);
+    expect(generation.steps).toEqual([
+      'lock run-1 in transaction',
+      'add in transaction',
+    ]);
   });
 
   it('starts a prepared stack after none when it is given no task stacks', async () => {
@@ -996,7 +1079,7 @@ describe('for a task that had a stack before', () => {
     );
 
     const started = await generation.service.start(
-      await generation.service.prepare(TASK_RUN, { ...input, diff: DIFF }),
+      await generation.service.prepare(PREPARED, { ...input, diff: DIFF }),
       [],
     );
 
@@ -1008,7 +1091,7 @@ describe('for a task that had a stack before', () => {
       [cohort(['h1', 'h2'])],
     ]);
 
-    expect(next.previous?.value).toBe('stack-1');
+    expect(next.previous?.value).toBe(FIRST);
     expect(requests).toHaveLength(1);
     expect(done.state).toBe('ready');
     expect(done.cohorts[0]?.layers[0]?.revision).toEqual({
@@ -1024,7 +1107,7 @@ describe('for a task that had a stack before', () => {
     ]);
 
     expect(requests[1]?.previous).toMatchObject({
-      stackId: { value: 'stack-1' },
+      stackId: { value: FIRST },
       addedHunks: ['h2', 'h3'],
       diffUnchanged: false,
     });
@@ -1048,19 +1131,22 @@ describe('for a task that had a stack before', () => {
       base: null,
       request: null,
     };
-    const begun = (diff: string) =>
-      generation.service.begin(TASK_RUN, { ...input, diff });
+    const begun = (attempt: number, diff: string) =>
+      generation.service.begin(
+        { ...TASK_RUN, attempt: attempted(attempt) },
+        { ...input, diff },
+      );
 
     await generation.stacks.save(
-      await generation.service.generated(await begun(DIFF)),
+      await generation.service.generated(await begun(1, DIFF)),
     );
-    const superseded = await begun(CHANGED);
+    const superseded = await begun(2, CHANGED);
     await generation.stacks.save(
-      await generation.service.generated(await begun(CHANGED)),
+      await generation.service.generated(await begun(3, CHANGED)),
     );
     const copied = await generation.service.generated(superseded);
 
-    expect(superseded.previous?.value).toBe('stack-1');
+    expect(superseded.previous?.value).toBe(FIRST);
     expect(generation.requests).toHaveLength(2);
     expect(copied.state).toBe('ready');
     expect(copied.cohorts[0]?.layers[0]?.revision).toEqual({
@@ -1082,7 +1168,10 @@ describe('for a task that had a stack before', () => {
     await team.stacks.save(
       await team.service.generated(await team.service.begin(RUN, input)),
     );
-    const stack = await team.service.begin(RUN, input);
+    const stack = await team.service.begin(
+      { ...RUN, attempt: attempted(2) },
+      input,
+    );
 
     expect(stack.previous).toBeNull();
   });
@@ -1114,7 +1203,13 @@ describe('for a task that had a stack before', () => {
       );
 
       const pushed = await generation.service.generated(
-        await generation.service.begin(PUSHED, { ...input, diff: CHANGED }),
+        await generation.service.start(
+          await generation.service.prepare(PUSHED, {
+            ...input,
+            diff: CHANGED,
+          }),
+          await generation.stacks.ofTask(TASK_RUN.taskId),
+        ),
       );
 
       expect(generation.requests[1]?.basedOnRun).toEqual(RunId.of('run-1'));
@@ -1125,13 +1220,16 @@ describe('for a task that had a stack before', () => {
       const generation = generating();
 
       const pushed = await generation.service.generated(
-        await generation.service.begin(PUSHED, {
-          diff: DIFF,
-          owner: 'acme',
-          repository: 'web',
-          base: null,
-          request: null,
-        }),
+        await generation.service.start(
+          await generation.service.prepare(PUSHED, {
+            diff: DIFF,
+            owner: 'acme',
+            repository: 'web',
+            base: null,
+            request: null,
+          }),
+          [],
+        ),
       );
 
       expect(generation.requests).toEqual([]);

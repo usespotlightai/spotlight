@@ -8,6 +8,7 @@ import type {
 import type { SymbolIndexerPort } from '@change-review/application/ports/symbol-indexer.port';
 import { drafted } from '@change-review/application/services/stack-drafting';
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
+import { DiffTooLargeError } from '@change-review/domain/exceptions/diff-too-large.error';
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { CodeReading } from '@change-review/domain/services/code-reading';
 import { factsOf } from '@change-review/domain/services/diff-facts';
@@ -15,8 +16,10 @@ import { readyTwinOf } from '@change-review/domain/services/held-stacks';
 import { sessionRunFor } from '@change-review/domain/services/session-run';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
+import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import type { RunAttempt } from '@change-review/domain/value-objects/run-attempt.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
-import type { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
+import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import {
   NO_INDEX,
   type SymbolIndex,
@@ -37,16 +40,27 @@ export interface StackSource {
   readonly workspaceId: WorkspaceId;
 }
 
+export interface HandOver extends Omit<StackSource, 'origin'> {
+  readonly attempt: RunAttempt;
+}
+
 export interface PreparedStack {
   readonly id: ChangeStackId;
   readonly source: StackSource;
   readonly input: StackInput;
+  readonly change: ReadChange | null;
+}
+
+interface ReadChange {
   readonly diff: ReadDiff['diff'];
   readonly index: SymbolIndex;
 }
 
 export interface StackInput {
-  readonly diff: string;
+  /** The output of git diff, or null for a change too large to hand over. */
+  readonly diff: string | null;
+  /** The stand-ins that took the place of secret values in the diff. */
+  readonly redacted?: readonly string[];
   readonly owner: string;
   readonly repository: string | null;
   readonly base: string | null;
@@ -66,36 +80,76 @@ export class GenerateChangeStack {
     private readonly logger: LoggerPort,
   ) {}
 
-  async begin(source: StackSource, input: StackInput): Promise<ChangeStack> {
-    const prepared = await this.prepare(source, input);
-    const { taskId } = source;
+  /** Makes the stack of one hand-over once: a runner that lost the answer hands the same change over again. */
+  async begin(
+    handOver: HandOver,
+    input: StackInput & { readonly repository: string },
+  ): Promise<ChangeStack> {
+    const id = ChangeStackId.ofHandOver(
+      handOver.attempt,
+      RepositoryName.of(input.repository),
+    );
+    const made = await this.stacks.find(id);
 
-    if (!taskId) {
-      return this.start(prepared, []);
+    if (made) {
+      return made;
     }
 
-    return this.locks.stackingFor(taskId, async () =>
-      this.start(prepared, await this.stacks.ofTask(taskId)),
+    const { taskId } = handOver;
+    const { runId } = handOver.attempt;
+    const prepared = await this.prepare(
+      { ...handOver, origin: StackOrigin.run(runId) },
+      input,
+      id,
+    );
+
+    return this.locks.stackingFor(
+      taskId ?? runId,
+      async () =>
+        (await this.stacks.find(id)) ??
+        this.start(prepared, taskId ? await this.stacks.ofTask(taskId) : []),
     );
   }
 
   async prepare(
     source: StackSource,
     input: StackInput,
+    id = ChangeStackId.of(this.ids.generate()),
   ): Promise<PreparedStack> {
-    const id = ChangeStackId.of(this.ids.generate());
-    const { diff, sources } = this.reader.read(input.diff);
-    const index = await this.indexOf(id, sources);
+    const read = this.read(input.diff);
 
-    return { id, source, input, diff, index };
+    return {
+      id,
+      source,
+      input,
+      change: read && {
+        diff: read.diff.redactedWith(input.redacted ?? []),
+        index: await this.indexOf(id, read.sources),
+      },
+    };
+  }
+
+  private read(diff: string | null): ReadDiff | null {
+    if (diff === null) {
+      return null;
+    }
+
+    try {
+      return this.reader.read(diff);
+    } catch (error) {
+      if (error instanceof DiffTooLargeError) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async start(
     prepared: PreparedStack,
     taskStacks: readonly ChangeStack[],
   ): Promise<ChangeStack> {
-    const { source, input } = prepared;
-    const stack = ChangeStack.startGeneration({
+    const { source, input, change } = prepared;
+    const started = {
       id: prepared.id,
       origin: source.origin,
       taskId: source.taskId,
@@ -106,14 +160,19 @@ export class GenerateChangeStack {
       owner: input.owner,
       repository: input.repository,
       base: input.base,
-      diff: prepared.diff,
-      facts: StackFacts.of(
-        factsOf(prepared.diff, this.reading, prepared.index),
-      ),
       request: input.request,
-      taskStacks,
       now: this.clock.now(),
-    });
+    };
+    const stack = change
+      ? ChangeStack.startGeneration({
+          ...started,
+          diff: change.diff,
+          facts: StackFacts.of(
+            factsOf(change.diff, this.reading, change.index),
+          ),
+          taskStacks,
+        })
+      : ChangeStack.tooLarge(started);
 
     await this.stacks.add(stack);
 

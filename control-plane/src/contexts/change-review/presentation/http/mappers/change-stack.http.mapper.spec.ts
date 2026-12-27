@@ -144,6 +144,7 @@ describe('ChangeStackHttpMapper', () => {
             status: 'checked',
             skip: null,
             wholeFailed: true,
+            unchecked: { contents: [], submodules: [] },
             whole: step,
             layers: [step],
           },
@@ -233,7 +234,6 @@ describe('ChangeStackHttpMapper for the public', () => {
     check: { command: 'npm test' },
     runId: 'run-1',
     push: { head: 'abc', pushedBy: 'octocat' },
-    failure: 'broke',
     startedAt: '2026-09-16T10:00:00.000Z',
   };
 
@@ -302,6 +302,7 @@ describe('ChangeStackHttpMapper for the public', () => {
   it('names exactly the fields of a stack that anybody may read', () => {
     expect(keysOf(stack)).toEqual([
       'cohorts',
+      'failure',
       'files',
       'id',
       'removed',
@@ -309,6 +310,28 @@ describe('ChangeStackHttpMapper for the public', () => {
       'state',
     ]);
   });
+
+  it.each([
+    ['too-large', 'The change is too large for one change stack.'],
+    ['insufficient-credits', 'Spotlight couldn’t generate the change stack.'],
+  ] as const)(
+    'says why a stack failed (%s), but nothing about the workspace’s model provider',
+    (failure, text) => {
+      const failed = ChangeStackHttpMapper.toPublicResponse({
+        stacks: [
+          partial<PublicChangeStackDto>({
+            state: 'failed',
+            failure,
+            files: [],
+            cohorts: [],
+            removed: [],
+          }),
+        ],
+      });
+
+      expect(firstOf(failed.stacks)?.failure).toContain(text);
+    },
+  );
 
   it('names exactly the fields of a layer', () => {
     expect(keysOf(layer)).toEqual([

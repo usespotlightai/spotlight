@@ -42,6 +42,7 @@ import { ErrorReportingController } from '@platform/http/controllers/error-repor
 import { HealthController } from '@platform/http/controllers/health.controller';
 import { ApplicationErrorFilter } from '@platform/http/filters/application-error.filter';
 import { InternalErrorFilter } from '@platform/http/filters/internal-error.filter';
+import { UnexpectedErrorFilter } from '@platform/http/filters/unexpected-error.filter';
 import { AdminGuard } from '@platform/http/guards/admin.guard';
 import { RateLimitGuard } from '@platform/http/guards/rate-limit.guard';
 import { ForbiddenActs } from '@platform/http/resources/forbidden-acts';
@@ -80,7 +81,6 @@ import { TelemetryShutdown } from '@platform/telemetry/telemetry-shutdown';
 import { SystemClock } from '@platform/time/system-clock';
 import { RandomTokenIssuer } from '@platform/tokens/random-token-issuer.service';
 import { JoseWorkloadTokens } from '@platform/workload/jose-workload-tokens';
-import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 import {
   CLOCK,
   type ClockPort,
@@ -173,7 +173,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     },
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: AdminGuard },
-    { provide: APP_FILTER, useClass: SentryGlobalFilter },
+    { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
     { provide: APP_FILTER, useClass: InternalErrorFilter },
     { provide: APP_FILTER, useClass: ApplicationErrorFilter },
     AccessRechecks,

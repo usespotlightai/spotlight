@@ -104,9 +104,9 @@ const sourcesOf = (
     return [];
   }
 
-  const sides: [SourceSide, string | null, Map<number, string>][] = [
-    ['before', before, new Map()],
-    ['after', after, new Map()],
+  const sides: [SourceSide, string | null, string[]][] = [
+    ['before', before, []],
+    ['after', after, []],
   ];
 
   for (const hunk of file.hunks) {
@@ -114,31 +114,19 @@ const sourcesOf = (
       const text = (row.lines[0]?.slice(1) ?? '').replace(/\r$/, '');
 
       if (row.sign !== '+') {
-        sides[0][2].set(row.old + 1, text);
+        sides[0][2][row.old] = text;
       }
       if (row.sign !== '-') {
-        sides[1][2].set(row.new + 1, text);
+        sides[1][2][row.new] = text;
       }
     }
   }
 
-  return sides.flatMap(([side, path, lines]) => {
-    if (!nonEmpty(path) || lines.size === 0) {
-      return [];
-    }
-
-    const length = Math.max(...lines.keys());
-
-    return [
-      {
-        path,
-        side,
-        text: Array.from({ length }, (_, at) => lines.get(at + 1) ?? '').join(
-          '\n',
-        ),
-      },
-    ];
-  });
+  return sides.flatMap(([side, path, lines]) =>
+    nonEmpty(path) && lines.length > 0
+      ? [{ path, side, text: lines.join('\n') }]
+      : [],
+  );
 };
 
 const opened = (line: string): OpenFile => ({

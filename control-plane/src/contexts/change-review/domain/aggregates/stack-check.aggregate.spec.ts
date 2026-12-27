@@ -116,7 +116,7 @@ const cohort = (
   })),
 });
 
-const stack = () =>
+const stack = (diff = DIFF) =>
   ChangeStack.startGeneration({
     id: ChangeStackId.of('stack-1'),
     origin: StackOrigin.run(RunId.of('run-1')),
@@ -128,7 +128,7 @@ const stack = () =>
     owner: 'acme',
     repository: null,
     base: null,
-    diff: DIFF,
+    diff,
     facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
     request: CheckRequest.of('npx tsc --noEmit', null),
     now: NOW,
@@ -255,6 +255,21 @@ describe('StackCheck', () => {
         LATER,
       ),
     ).toBeNull();
+  });
+
+  it('is skipped at once for a change whose secret values were removed', () => {
+    const begun = StackCheck.beginFor(
+      stack(DIFF.redactedWith(['schema.ts'])),
+      LATER,
+    );
+
+    expect(begun?.status).toBe('skipped');
+    expect(begun?.skippedAt(LATER)).toEqual({
+      code: 'secret-redacted',
+      detail: null,
+    });
+    expect(begun?.claimableAt(LATER)).toBe(false);
+    expect(begun && kinds(begun)).toEqual(['stack-check.checked']);
   });
 
   it('plans its steps from its own stack only', () => {

@@ -26752,6 +26752,51 @@
         ]
       }
     },
+    "/teams/{teamId}/change-stacks/{stackId}": {
+      "get": {
+        "operationId": "readChangeStack",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          }
+        },
+        "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
     "/teams/{teamId}/change-stacks/{stackId}/questions/{questionId}/answers": {
       "post": {
         "operationId": "answerStackQuestion",
@@ -27129,7 +27174,7 @@
     },
     "/runs/{runId}/change-stacks": {
       "post": {
-        "description": "Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout.",
+        "description": "Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout, once per attempt of the run. A hand-over sent again answers the same and makes no second stack.",
         "operationId": "generateChangeStack",
         "parameters": [
           {
@@ -27159,7 +27204,7 @@
             "description": "Missing, no longer valid or wrong runner token"
           },
           "404": {
-            "description": "Not a run this runner claimed"
+            "description": "Not a run this runner claimed, or not an attempt of it"
           },
           "409": {
             "description": "The run has no checkouts, so it changes no repository"
@@ -32773,6 +32818,57 @@
           "spec"
         ]
       },
+      "ClaimedHunkResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "h12"
+          },
+          "oldStart": {
+            "type": "number",
+            "description": "The line of the base file it starts on"
+          },
+          "oldLines": {
+            "type": "number",
+            "description": "How many lines of the base file it covers"
+          },
+          "newLines": {
+            "type": "number",
+            "description": "How many lines it leaves there"
+          },
+          "lines": {
+            "type": "string",
+            "description": "Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all"
+          }
+        },
+        "required": [
+          "id",
+          "oldStart",
+          "oldLines",
+          "newLines",
+          "lines"
+        ]
+      },
+      "ClaimedFileResponseDto": {
+        "type": "object",
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode"
+          },
+          "hunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimedHunkResponseDto"
+            }
+          }
+        },
+        "required": [
+          "header",
+          "hunks"
+        ]
+      },
       "ClaimedCheckStepResponseDto": {
         "type": "object",
         "properties": {
@@ -32781,9 +32877,19 @@
             "description": "The whole change, or the layer this step covers",
             "example": "whole"
           },
-          "patch": {
-            "type": "string",
-            "description": "What to apply on the base before running"
+          "startsOver": {
+            "type": "boolean",
+            "description": "Whether it starts from the base again. A step that does not keeps the hunks of the step before it"
+          },
+          "hunks": {
+            "description": "The hunks to add before running",
+            "example": [
+              "h12"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "stopsOnFailure": {
             "type": "boolean",
@@ -32796,9 +32902,32 @@
         },
         "required": [
           "id",
-          "patch",
+          "startsOver",
+          "hunks",
           "stopsOnFailure",
           "runsSetup"
+        ]
+      },
+      "ClaimedChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "description": "Every file of the change, in the order to apply them",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimedFileResponseDto"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimedCheckStepResponseDto"
+            }
+          }
+        },
+        "required": [
+          "files",
+          "steps"
         ]
       },
       "ClaimedCheckResponseDto": {
@@ -32831,11 +32960,8 @@
             "type": "string",
             "example": "npm test"
           },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClaimedCheckStepResponseDto"
-            }
+          "change": {
+            "$ref": "#/components/schemas/ClaimedChangeResponseDto"
           }
         },
         "required": [
@@ -32845,7 +32971,7 @@
           "base",
           "setup",
           "command",
-          "steps"
+          "change"
         ]
       },
       "ClaimedPushDiffResponseDto": {
@@ -59126,7 +59252,7 @@
           "reason": {
             "type": "string",
             "nullable": true,
-            "description": "Why it was skipped, where it was"
+            "description": "Why it was skipped, or what it ran without. Null where there is nothing to say"
           },
           "whole": {
             "nullable": true,
@@ -59493,6 +59619,10 @@
               "failed"
             ]
           },
+          "failure": {
+            "type": "string",
+            "nullable": true
+          },
           "files": {
             "type": "array",
             "items": {
@@ -59517,6 +59647,7 @@
           "id",
           "repository",
           "state",
+          "failure",
           "files",
           "cohorts",
           "removed"
@@ -59769,9 +59900,14 @@
       "GenerateChangeStackRequestDto": {
         "type": "object",
         "properties": {
+          "attempt": {
+            "type": "number",
+            "description": "The attempt of the run that made the changes"
+          },
           "diff": {
             "type": "string",
-            "description": "The changes, as the output of git diff"
+            "nullable": true,
+            "description": "The changes, as the output of git diff. Null when they are too large to hand over."
           },
           "repository": {
             "type": "object",
@@ -59782,9 +59918,17 @@
             "type": "object",
             "nullable": true,
             "description": "The commit of the checkout when the run began"
+          },
+          "redacted": {
+            "description": "The stand-ins that took the place of secret values in the diff. Left out when there are none.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
+          "attempt",
           "diff",
           "repository",
           "base"

@@ -4,6 +4,7 @@ import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-
 import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
+import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { TrialStackSettled } from '@change-review/domain/events/trial-stack-settled.event';
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
@@ -31,7 +32,7 @@ import { actsOutsideSpotlight } from '@change-review/domain/services/trial-isola
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
-import type { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -49,7 +50,7 @@ import type {
   RemovedLayer,
   StackCohort,
 } from '@change-review/domain/value-objects/stack-cohort.vo';
-import type { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
+import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import type {
   LayerId,
   QuestionId,
@@ -119,6 +120,21 @@ const assertRevisedOnlyWithPrevious = (stack: {
   }
 };
 
+const assertUnreadOnlyTooLarge = (
+  stage: ChangeStackStage,
+  diff: Diff,
+): void => {
+  if (
+    diff.isUnread &&
+    !(stage.kind === 'failed' && stage.failure === 'too-large')
+  ) {
+    throw new InconsistentStateError(
+      'change stack',
+      'has no diff, yet did not fail as too large',
+    );
+  }
+};
+
 const PUSHED_OUTSIDE_TASK = 'comes from a push, yet belongs to no task';
 
 const pushedOutsideTask = (
@@ -182,6 +198,24 @@ const assertComplete = (stage: ChangeStackStage, diff: Diff): void => {
   }
 };
 
+interface StartedStack {
+  readonly id: ChangeStackId;
+  readonly origin: StackOrigin;
+  readonly taskId: TaskId | null;
+  readonly teamOfRun: TeamId | null;
+  readonly trial: boolean;
+  readonly checkouts: number;
+  readonly workspaceId: WorkspaceId;
+  readonly owner: string;
+  readonly repository: string | null;
+  readonly base: string | null;
+  readonly diff: Diff;
+  readonly facts: StackFacts;
+  readonly request: CheckRequest | null;
+  readonly taskStacks?: readonly ChangeStack[];
+  readonly now: Date;
+}
+
 interface Drafting {
   readonly previous?: ChangeStack | null;
 }
@@ -214,23 +248,15 @@ export class ChangeStack
     super();
   }
 
-  static startGeneration(input: {
-    id: ChangeStackId;
-    origin: StackOrigin;
-    taskId: TaskId | null;
-    teamOfRun: TeamId | null;
-    trial: boolean;
-    checkouts: number;
-    workspaceId: WorkspaceId;
-    owner: string;
-    repository: string | null;
-    base: string | null;
-    diff: Diff;
-    facts: StackFacts;
-    request: CheckRequest | null;
-    taskStacks?: readonly ChangeStack[];
-    now: Date;
-  }): ChangeStack {
+  static startGeneration(input: StartedStack): ChangeStack {
+    if (input.diff.isUnread) {
+      throw InvalidChangeStackError.because('needs a diff to be drafted from');
+    }
+
+    return ChangeStack.started(input);
+  }
+
+  private static started(input: StartedStack): ChangeStack {
     if (input.checkouts === 0) {
       throw new NoStackWithoutCheckoutsError();
     }
@@ -293,6 +319,27 @@ export class ChangeStack
     return started;
   }
 
+  static tooLarge(
+    input: Omit<StartedStack, 'diff' | 'facts' | 'taskStacks'>,
+  ): ChangeStack {
+    const failed = ChangeStack.started({
+      ...input,
+      diff: Diff.unread(),
+      facts: StackFacts.none(),
+    }).fail('too-large', input.now);
+
+    failed.record(
+      new ChangeStackTooLarge(
+        failed.id,
+        failed.runId,
+        failed.taskId,
+        failed.trial,
+      ),
+    );
+
+    return failed;
+  }
+
   static rehydrate(input: {
     id: ChangeStackId;
     origin: StackOrigin;
@@ -316,6 +363,7 @@ export class ChangeStack
     version: number;
   }): ChangeStack {
     assertComplete(input.stage, input.diff);
+    assertUnreadOnlyTooLarge(input.stage, input.diff);
     assertOneOwner('change stack', input);
     if (pushedOutsideTask(input.origin, input)) {
       throw new InconsistentStateError('change stack', PUSHED_OUTSIDE_TASK);

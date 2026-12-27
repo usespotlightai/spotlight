@@ -7,6 +7,7 @@ import { FileDecisions } from '@/components/features/decisions/FileDecisions';
 import { COLLAPSE_MS, Collapsible } from '@/components/shared/Collapsible';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { type LayerFile, tallyOf } from '@/lib/change-stack';
+import { commentText, useKeptTexts } from '@/lib/kept-texts';
 import { useReviewing } from '@/lib/review-context';
 
 type LayerFileCardProps = {
@@ -18,8 +19,11 @@ type LayerFileCardProps = {
 export function LayerFileCard({ placed, open, onToggle }: LayerFileCardProps) {
   const { file, hunks, note } = placed;
   const tally = tallyOf(hunks);
-  const [replying, setReplying] = useState(false);
   const reviewing = useReviewing();
+  const kept = useKeptTexts();
+  const [replying, setReplying] = useState(
+    () => kept?.has(commentText(reviewing?.repository ?? null, file)) ?? false,
+  );
   const mounted = useDelayedValue(open || null, COLLAPSE_MS) !== null;
 
   const comment = () => {
