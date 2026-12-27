@@ -1,0 +1,23 @@
+import { useMutation, type UseMutationResult } from '@tanstack/react-query';
+
+import { connectSlack } from '@/lib/api';
+import { leaveTo } from '@/lib/leave-to';
+import { leftForSlack } from '@/lib/slack-return';
+
+/** Sends a workspace admin to Slack, to let Spotlight make an app for each agent. */
+export function useConnectSlack(
+  slug: string,
+  teamId: string,
+): UseMutationResult<void, Error, void> {
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await connectSlack({
+        path: { slug },
+        throwOnError: true,
+      });
+
+      leftForSlack({ slug, teamId });
+      leaveTo(data.url);
+    },
+  });
+}

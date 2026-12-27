@@ -1,25 +1,66 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { teamSettingsPath } from '@/lib/settings';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
 import { settingsWorld } from '@/mocks/world/settings';
-import { type PageArgs, pageStory, toggle } from '@/stories/application';
+import { IN_SLACK, withSlack } from '@/mocks/world/slack';
+import {
+  choice,
+  type PageArgs,
+  pageStory,
+  toggle,
+} from '@/stories/application';
+
+const SLACK = {
+  'own-app': 'The team’s own app',
+  guide: 'No Slack app on this Spotlight',
+  'not-connected': 'Not connected',
+  connected: 'Connected',
+  disconnecting: 'Disconnecting',
+  refused: 'Back from Slack with a problem',
+};
 
 type IntegrationsArgs = {
   readonly gitHubInstalled: boolean;
+  readonly linearAdded: boolean;
+  readonly slack: keyof typeof SLACK;
 };
 
 const meta = {
   title: 'Settings/Team/Integrations',
   ...pageStory<IntegrationsArgs>({
-    at: teamSettingsPath(SLUG, PLATFORM_ID, 'integrations'),
-    args: { gitHubInstalled: true },
+    at: ({ slack }) =>
+      `${teamSettingsPath(SLUG, PLATFORM_ID, 'integrations')}${slack === 'refused' ? '?slack=other-workspace' : ''}`,
+    args: { gitHubInstalled: true, linearAdded: true, slack: 'own-app' },
     argTypes: {
       gitHubInstalled: toggle('GitHub App installed'),
+      linearAdded: toggle('Linear added'),
+      slack: choice('Agents in Slack', SLACK),
     },
-    world: ({ gitHubInstalled }) => {
-      settingsWorld().gitHubConnected = gitHubInstalled;
+    world: ({ gitHubInstalled, linearAdded, slack }) => {
+      const settings = settingsWorld();
+      settings.gitHubConnected = gitHubInstalled;
+
+      if (!linearAdded) {
+        settings.integrations[PLATFORM_ID] = settings.integrations[
+          PLATFORM_ID
+        ]?.filter((each) => each.integration !== 'linear');
+      }
+      if (slack === 'guide') {
+        settings.integrations[PLATFORM_ID] = settings.integrations[
+          PLATFORM_ID
+        ]?.filter((each) => each.integration !== 'slack');
+      }
+      if (slack === 'not-connected' || slack === 'refused') {
+        withSlack();
+      }
+      if (slack === 'connected') {
+        withSlack(IN_SLACK);
+      }
+      if (slack === 'disconnecting') {
+        withSlack({ ...IN_SLACK, status: 'disconnecting' });
+      }
     },
   }),
 } satisfies Meta<PageArgs & IntegrationsArgs>;
@@ -32,6 +73,13 @@ const detailsOf = (id: string | null): HTMLElement => {
   const found = id === null ? null : document.getElementById(id);
   if (!found) throw new Error(`No details for ${id}`);
   return found;
+};
+
+// The part of a row that shows while it is closed.
+const headOf = (row: HTMLElement) => {
+  const head = row.closest<HTMLElement>('[data-slot="integration-head"]');
+  if (!head) throw new Error('The row has no head');
+  return within(head);
 };
 
 const opens = (name: string, detail: string | RegExp): Story => ({
@@ -90,7 +138,9 @@ export const ForAMember: Story = {
   name: 'For a member',
   args: { account: 'member' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Waiting for an admin')).toBeVisible();
+    await expect(
+      await canvas.findByText('Waiting for a workspace admin'),
+    ).toBeVisible();
     await expect(
       canvas.queryByRole('button', {
         name: 'Actions for the team’s Linear account',
@@ -132,3 +182,83 @@ export const StatuspageToolsUnreadable = opens(
   'Statuspage',
   /status\.acme\.dev answered 401/,
 );
+
+export const SlackGuide: Story = {
+  name: 'Slack with an app of your own',
+  args: { slack: 'guide' },
+  play: async ({ canvas }) => {
+    await expect(
+      headOf(
+        await canvas.findByRole('button', { name: 'Agents in Slack' }),
+      ).getByRole('link', { name: 'Open the guide' }),
+    ).toBeVisible();
+  },
+};
+
+export const SlackNotConnected: Story = {
+  name: 'Slack not connected',
+  args: { slack: 'not-connected' },
+  play: async ({ canvas }) => {
+    await expect(
+      headOf(
+        await canvas.findByRole('button', { name: 'Agents in Slack' }),
+      ).getByRole('button', { name: 'Connect Slack' }),
+    ).toBeVisible();
+  },
+};
+
+export const SlackConnected: Story = {
+  name: 'Slack connected',
+  args: { slack: 'connected' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Agents in Slack' }),
+    );
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Install Milo in Slack' }),
+    );
+    await waitFor(() =>
+      expect(
+        canvas.getByText('Please ask a Slack admin to allow it.'),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const SlackDisconnecting: Story = {
+  name: 'Slack disconnecting',
+  args: { slack: 'disconnecting' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Disconnecting')).toBeVisible();
+  },
+};
+
+export const BackFromSlackWithAProblem: Story = {
+  name: 'Back from Slack with a problem',
+  args: { slack: 'refused' },
+  play: async () => {
+    await expect(
+      await screen.findByText(
+        'Your agents are in another Slack workspace. Please pick that one.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const LinearNotAdded: Story = {
+  name: 'Linear not added',
+  args: { linearAdded: false },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      headOf(await canvas.findByRole('button', { name: 'Linear' })).getByRole(
+        'button',
+        { name: 'Connect Linear' },
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Continue to Linear' }),
+      ).toBeEnabled(),
+    );
+  },
+};

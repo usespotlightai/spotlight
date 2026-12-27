@@ -3,7 +3,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { readConfiguration, type ConfigurationResponseDto } from '@/lib/api';
 import { required } from '@/lib/required';
 
-const configurationKeys = {
+export const configurationKeys = {
   forTeam: (teamId?: string) => ['configuration', teamId ?? null] as const,
 };
 

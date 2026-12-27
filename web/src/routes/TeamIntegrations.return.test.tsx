@@ -41,6 +41,17 @@ const now = vi.fn<() => ReturnType<typeof answers>>();
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<object>()),
   readConfiguration: () => Promise.resolve({ data: now().configuration }),
+  readSlackConnection: () =>
+    Promise.resolve({
+      data: {
+        available: false,
+        status: 'not-connected',
+        account: null,
+        agents: [],
+      },
+    }),
+  listBuiltInIntegrations: () => Promise.resolve({ data: [] }),
+  listTeamAgents: () => Promise.resolve({ data: [] }),
   listIntegrationConnections: () =>
     Promise.resolve({ data: now().connections }),
 }));
