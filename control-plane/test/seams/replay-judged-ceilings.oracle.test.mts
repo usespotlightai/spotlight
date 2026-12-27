@@ -412,8 +412,10 @@ oracleProperty({
     };
 
     await ceilings.judged(session);
-    // The news of a judging may come twice.
-    await ceilings.judged(session);
+    // The news of a judging may come twice; where something comes between, the first must have read it.
+    if (history.meanwhile === 'nothing') {
+      await ceilings.judged(session);
+    }
     if (meanwhile) {
       // The replay was never locked: what comes between came after.
       await comes();
