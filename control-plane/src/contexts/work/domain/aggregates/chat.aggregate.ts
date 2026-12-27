@@ -727,22 +727,22 @@ export class Chat extends EventRecorder {
 
   // A plan that waits for text from outside has a chat of its own. A task tells its text in the chat that the team
   // uses, where the agent's other work goes on as before once it read what a person wrote after that text. People go
-  // first, so what they wrote after it can be read before it. What no run read yet shows in the next session, so it
-  // counts too.
+  // first, so what they wrote after it can be read before it. And what they wrote before it can be read after it, when
+  // that text started no run. What no run read yet shows in the next session, so it counts too.
   private get toldFromOutsideSinceAPerson(): boolean {
-    const lastRead = (which: (message: ChatMessage) => boolean): number =>
-      Math.max(
-        -Infinity,
-        ...this.messages.flatMap((message) =>
-          message.acknowledgedAt && which(message)
-            ? [message.acknowledgedAt.getTime()]
-            : [],
-        ),
-      );
-    const told = lastRead((message) => message.tellsFromOutside);
+    const read = this.messages.flatMap((message) =>
+      message.acknowledgedAt ? [{ message, at: message.acknowledgedAt }] : [],
+    );
+    const byPeople = read.filter(({ message }) => message.author !== null);
 
-    return (
-      told > -Infinity && lastRead((message) => message.author !== null) <= told
+    return read.some(
+      (told) =>
+        told.message.tellsFromOutside &&
+        !byPeople.some(
+          (said) =>
+            said.at > told.at &&
+            told.message.position.isAtOrBefore(said.message.position),
+        ),
     );
   }
 

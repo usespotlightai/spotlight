@@ -53,6 +53,11 @@ const saysSomething = (note: HistoryNote): boolean =>
   note.kind === 'message' ||
   (note.kind === 'answered' && note.form === 'words');
 
+const TELLING: ReadonlySet<HistoryNote['form']> = new Set([
+  'words',
+  'correction',
+]);
+
 const reasonOf = (note: HistoryNote): PersonNote | null => {
   const why = note.movedBy?.why?.trim();
 
@@ -82,7 +87,7 @@ const triggerOf = (note: OrderingNote): RunTrigger => {
     };
   }
 
-  return note.voice === 'person' && note.form === 'words'
+  return note.voice === 'person' && TELLING.has(note.form)
     ? { kind: 'said', notePosition: note.position }
     : { kind: 'request' };
 };
@@ -172,7 +177,7 @@ export class Work implements WorkPort {
       return null;
     }
 
-    return note.voice === 'person' && note.form === 'words'
+    return note.voice === 'person' && TELLING.has(note.form)
       ? personNoteOf(note)
       : reasonOf(note);
   }

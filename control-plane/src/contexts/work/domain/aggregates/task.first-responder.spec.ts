@@ -16,6 +16,7 @@ import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -269,10 +270,10 @@ describe('Task on which a person tags an agent', () => {
       ]);
     });
 
-    it('says that a correction goes over the answer, also a second one', () => {
-      const over =
-        'A person wrote this after Juno answered. Where the two differ, follow the person.';
+    const over =
+      'A person corrected the answer of Juno. Where the two differ, follow the person.';
 
+    it('says that a correction goes over the answer, also a second one', () => {
       expect(
         heard(
           byMaya(byMaya(answered, 'No, accounts.'), 'With the old rows.'),
@@ -280,19 +281,43 @@ describe('Task on which a person tags an agent', () => {
       ).toEqual([`${over}\n\nNo, accounts.`, `${over}\n\nWith the old rows.`]);
     });
 
-    it('leaves the words of a person as they are once the line spoke again', () => {
+    it('says so also when the line spoke in between', () => {
       const asked = answered.askedAbout(
         said('Which rows?', Voice.station()),
         null,
       );
 
-      expect(lastOf(heard(byMaya(asked, 'All of them.')))).toBe('All of them.');
+      expect(lastOf(heard(byMaya(asked, 'No, accounts.')))).toBe(
+        `${over}\n\nNo, accounts.`,
+      );
     });
 
-    it('leaves the words of a person as they are when no agent answered', () => {
-      const tagged = tagging(asking(taskOf(null)), MILO);
+    it('keeps a correction among what a person told the run', () => {
+      expect(lastOf(byMaya(answered, 'No, accounts.').notes)).toMatchObject({
+        form: 'correction',
+        tellsInWords: true,
+      });
+    });
 
-      expect(lastOf(heard(tagged))).not.toContain('follow the person');
+    it('leaves alone other words, and what Spotlight writes for a person', () => {
+      const held = answered.heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: MEMBERS,
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        said('Take your time.', Voice.person(PEOPLE.maya)),
+        answered.stationId,
+        actingAs(PEOPLE.maya),
+      );
+
+      expect(held.notes.length).toBeGreaterThan(answered.notes.length);
+      expect(
+        heard(held).filter((words) => words.includes('corrected the answer')),
+      ).toEqual([]);
     });
   });
 

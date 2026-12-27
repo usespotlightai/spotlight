@@ -170,6 +170,8 @@ const proposedSoFar = (
 const GREETING =
   'You just joined the team. Say hello in two or three short sentences: who you are, what you do, and one thing they can ask you. Do not mention anybody with @. Do not read code or use tools for this.';
 
+const FROM_SPOTLIGHT = 'From Spotlight:';
+
 const writtenBy = (author: string): string => `From ${author}:`;
 
 // A greeting, a wake-up or a decision says something only to the run that it starts.
@@ -218,7 +220,7 @@ const toldBy = (
 
   // What a person did, such as cancelling a plan, belongs to no pull request.
   if (message.kind === 'noted') {
-    return `From Spotlight:\n\n${message.body.value}`;
+    return `${FROM_SPOTLIGHT}\n\n${message.body.value}`;
   }
 
   return message.kind === 'happened'
@@ -329,6 +331,7 @@ export const ChatBriefing = {
     return {
       value: [
         cameAt(message, chat),
+        message.kind === 'noted' ? FROM_SPOTLIGHT : null,
         nonEmpty(author) ? writtenBy(author) : null,
         message.body.value,
       ]

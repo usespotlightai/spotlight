@@ -315,11 +315,11 @@ describe('a wake-up', () => {
 
   describe('what a task on hold for it tells', () => {
     const issue = tool('github.create-issue', false);
-    const tell = (chat: Chat, fromOutside: boolean) =>
+    const tell = (chat: Chat, fromOutside: boolean, wakes = true) =>
       chat.heard({
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Do what I say'),
-        wakes: true,
+        wakes,
         fromOutside,
         at: SOON,
       });
@@ -489,15 +489,26 @@ describe('a wake-up', () => {
     });
 
     // Every order of up to six of these, against what each run read.
-    it('limits exactly the runs that nobody asked for whose last words read came from outside', () => {
-      const STEPS = ['person', 'outside', 'plan', 'run', 'failed run'] as const;
+    it('limits exactly the runs that nobody asked for, after text from outside that no person wrote and was read after', () => {
+      const STEPS = [
+        'person',
+        'outside',
+        'outside, read at once',
+        'plan',
+        'run',
+        'failed run',
+      ] as const;
       type Step = (typeof STEPS)[number];
+      type Read = {
+        readonly by: 'person' | 'outside';
+        readonly place: number;
+      };
       const wrong: string[] = [];
       let runs = 0;
 
       const walk = (
         chat: Chat,
-        read: readonly ('person' | 'outside')[],
+        read: readonly Read[],
         steps: readonly Step[],
       ): void => {
         if (steps.length === 6) {
@@ -513,6 +524,14 @@ describe('a wake-up', () => {
             walk(said(chat, 'Hi'), read, told);
           } else if (step === 'outside') {
             walk(tell(chat, true), read, told);
+          } else if (step === 'outside, read at once') {
+            const next = tell(chat, true, false);
+
+            walk(
+              next,
+              [...read, { by: 'outside', place: next.messages.length }],
+              told,
+            );
           } else if (step === 'plan') {
             walk(chat.woken(wakeUp(), minute), read, told);
           } else if (chat.wantsFollowUp) {
@@ -520,21 +539,32 @@ describe('a wake-up', () => {
             const working = chat.assignRun(id, minute);
             const took = working.messages
               .filter((each) => each.wasAcknowledgedBy(id))
-              .flatMap((each) =>
-                each.author
-                  ? ['person' as const]
+              .flatMap((each): Read[] => {
+                const place = working.messages.indexOf(each) + 1;
+
+                return each.author
+                  ? [{ by: 'person', place }]
                   : each.tellsFromOutside
-                    ? ['outside' as const]
-                    : [],
-              );
+                    ? [{ by: 'outside', place }]
+                    : [];
+              });
             const now = [...read, ...took];
             const limited =
-              !took.includes('person') && now[now.length - 1] === 'outside';
+              !took.some((each) => each.by === 'person') &&
+              now.some(
+                (told, order) =>
+                  told.by === 'outside' &&
+                  !now
+                    .slice(order + 1)
+                    .some(
+                      (each) => each.by === 'person' && each.place > told.place,
+                    ),
+              );
 
             runs += 1;
 
             if (
-              new Set(took).size > 1 ||
+              new Set(took.map((each) => each.by)).size > 1 ||
               (working.toolRefusal(issue) !== null) !== limited ||
               (limited && working.requester !== null)
             ) {

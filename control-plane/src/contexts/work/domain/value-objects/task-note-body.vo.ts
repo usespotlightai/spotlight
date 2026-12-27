@@ -235,9 +235,9 @@ export class TaskNoteBody {
     );
   }
 
-  static overAnAgent(name: string, words: TaskNoteBody): TaskNoteBody {
+  static corrects(name: string, words: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
-      `A person wrote this after ${name} answered. Where the two differ, follow the person.\n\n${words.value}`,
+      `A person corrected the answer of ${name}. Where the two differ, follow the person.\n\n${words.value}`,
     );
   }
 

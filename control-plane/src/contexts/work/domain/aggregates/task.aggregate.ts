@@ -3175,7 +3175,7 @@ export class Task extends EventRecorder {
 
   private hasMessageToDrive(hold: Hold): boolean {
     return this.unacknowledged.some(
-      (note) => note.form === 'words' && hold.takesTurnsFrom(note.voice),
+      (note) => note.tellsInWords && hold.takesTurnsFrom(note.voice),
     );
   }
 
@@ -3558,24 +3558,19 @@ export class Task extends EventRecorder {
       return TaskNoteBody.answeredByAgent(note.answeredBy.name, told);
     }
 
-    const corrects = this.agentThatItFollows(note);
+    const corrected =
+      note.form === 'correction' ? this.agentAnsweredUntil(note) : null;
 
-    return corrects ? TaskNoteBody.overAnAgent(corrects.name, told) : told;
+    return corrected ? TaskNoteBody.corrects(corrected.name, told) : told;
   }
 
-  /** The agent whose answer a person's words come after, with nothing else said to the line in between. */
-  private agentThatItFollows(note: TaskNote): SpeakingAgent | null {
-    if (!note.voice.isPerson) {
-      return null;
-    }
-
+  private agentAnsweredUntil(note: TaskNote): SpeakingAgent | null {
     return (
       [...this.notes]
         .reverse()
         .find(
           (each) =>
-            each.isForTheLine &&
-            !each.voice.isPerson &&
+            each.answeredBy !== null &&
             each.position.isAtOrBefore(note.position),
         )?.answeredBy ?? null
     );
@@ -3930,7 +3925,7 @@ export class Task extends EventRecorder {
       throw new NotATeamMemberError();
     }
 
-    const noted = this.noted(newNote, 'message');
+    const noted = this.noted({ ...newNote, form: 'correction' }, 'message');
     const corrected = this.onHold
       ? noted
       : noted.claimedOnAnswer(sender.person, members);

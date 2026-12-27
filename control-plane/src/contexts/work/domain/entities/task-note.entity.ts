@@ -46,7 +46,12 @@ export const TASK_NOTE_FORMS = [
   'reported',
   // Between people and a named agent. The line does not get it.
   'agent-talk',
+  // A person puts right what an agent answered.
+  'correction',
 ] as const;
+
+/** The forms in which a person tells the line something in their own words. */
+const TELLING: readonly TaskNoteForm[] = ['words', 'correction'];
 
 const FOR_THE_AGENT: readonly TaskNoteForm[] = ['held', 'resumed'];
 
@@ -163,6 +168,16 @@ export class TaskNote {
     }
 
     if (
+      form === 'correction' &&
+      (input.kind !== 'message' || !input.voice.isPerson)
+    ) {
+      throw new InconsistentStateError(
+        'task note',
+        'corrects an agent but is not a message of a person',
+      );
+    }
+
+    if (
       form === 'reported' &&
       (input.kind !== 'message' || !input.voice.isStation)
     ) {
@@ -262,6 +277,10 @@ export class TaskNote {
 
   get isForTheLine(): boolean {
     return this.form !== 'agent-talk';
+  }
+
+  get tellsInWords(): boolean {
+    return TELLING.includes(this.form);
   }
 
   /** The agent that answered the line with it, instead of a person. */

@@ -112,6 +112,15 @@ const asking = async (agent = JUNO, now = NOW): Promise<Task> => {
   return present(await tasks.find(task.id));
 };
 
+const asMember = () => ({
+  person: member,
+  team: TeamStanding.of({
+    seesTeam: true,
+    actsOnTeam: true,
+    memberOfTeam: true,
+  }),
+});
+
 const inboxHas = async (task: Task): Promise<boolean> => {
   const teams = new Set([line.teamId.value]);
   const scope: InboxScope = {
@@ -199,14 +208,7 @@ describe('a question that an agent gets first', () => {
       task.tagAgents(
         [milo],
         said('@Milo what would you do?', Voice.person(member)),
-        {
-          person: member,
-          team: TeamStanding.of({
-            seesTeam: true,
-            actsOnTeam: true,
-            memberOfTeam: true,
-          }),
-        },
+        asMember(),
         TeamMembers.of([member]),
       ),
     );
@@ -218,6 +220,28 @@ describe('a question that an agent gets first', () => {
       tagged: [milo],
     });
     expect(tagged.unacknowledged).toEqual([]);
+  });
+
+  it('keeps that a person corrected the answer, and tells the line', async () => {
+    const task = (await asking()).answeredByAgent(
+      said('The users table.', Voice.agent(JUNO)),
+    );
+
+    await tasks.save(
+      task.corrected(
+        said('No, accounts.', Voice.person(member)),
+        asMember(),
+        TeamMembers.of([member]),
+      ),
+    );
+
+    const saved = present(await tasks.find(task.id));
+    const correction = present(saved.notes[2]);
+
+    expect(correction.form).toBe('correction');
+    expect(saved.tells(correction, line).value).toBe(
+      'A person corrected the answer of Juno. Where the two differ, follow the person.\n\nNo, accounts.',
+    );
   });
 
   it('is found when its agent is overdue, and not before', async () => {

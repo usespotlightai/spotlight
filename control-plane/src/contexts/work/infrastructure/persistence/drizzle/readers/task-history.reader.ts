@@ -275,7 +275,7 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
             eq(taskNote.taskId, taskId.value),
             eq(taskNote.voice, 'person'),
             eq(taskNote.authorId, by.value),
-            eq(taskNote.form, 'words'),
+            inArray(taskNote.form, ['words', 'correction']),
             eq(taskNote.at, at),
           ),
         )
