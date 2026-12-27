@@ -1,5 +1,5 @@
 {
-  "id": "cd53eb6e-f552-4bce-a74a-2f1cb73c5709",
+  "id": "b99cf02f-bb59-462d-9176-2d9c80911107",
   "prevId": "adea0cc0-706d-4f8b-bc86-7ad4f7f19316",
   "version": "7",
   "dialect": "postgresql",
@@ -25288,6 +25288,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "started_from": {
+          "name": "started_from",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "title": {
           "name": "title",
           "type": "text",
@@ -25492,6 +25498,28 @@
           "method": "btree",
           "with": {}
         },
+        "chat_thread_started_from_uidx": {
+          "name": "chat_thread_started_from_uidx",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_from",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"chat\".\"started_from\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "chat_large_session_idx": {
           "name": "chat_large_session_idx",
           "columns": [
@@ -25526,6 +25554,10 @@
         "chat_private_is_somebodys": {
           "name": "chat_private_is_somebodys",
           "value": "\"chat\".\"scope\" <> 'private' or \"chat\".\"started_by_id\" is not null"
+        },
+        "chat_only_a_thread_starts_from_a_message": {
+          "name": "chat_only_a_thread_starts_from_a_message",
+          "value": "\"chat\".\"started_from\" is null or \"chat\".\"scope\" = 'thread'"
         },
         "chat_shared_names_an_agent": {
           "name": "chat_shared_names_an_agent",

@@ -5358,6 +5358,10 @@ export type ChatSummaryResponseDto = {
    */
   agentId: string | null;
   /**
+   * The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat
+   */
+  startedFrom: number | null;
+  /**
    * Null until its agent has one
    */
   harness: string | null;
@@ -5614,6 +5618,10 @@ export type ChatResponseDto = {
    */
   agentId: string | null;
   /**
+   * The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat
+   */
+  startedFrom: number | null;
+  /**
    * Null until its agent has one
    */
   harness: string | null;
@@ -5671,6 +5679,25 @@ export type ChatChangesResponseDto = {
    * The value to give as `since` in the next request
    */
   position: string;
+};
+
+export type ReplyInThreadRequestDto = {
+  /**
+   * The position of the message in the agent’s main chat
+   */
+  position: number;
+  /**
+   * May be empty where files are attached.
+   */
+  body: string;
+  /**
+   * Uploads to attach, by the id each was granted
+   */
+  attachments?: Array<string>;
+  /**
+   * The time zone of the sender. An agent plans what the sender asks for in it
+   */
+  timeZone?: string;
 };
 
 export type SendChatMessageRequestDto = {
@@ -5812,6 +5839,32 @@ export type OnboardingResponseDto = {
    * The list itself, in the order it is worked through
    */
   steps: Array<SetupStepResponseDto>;
+};
+
+export type AgentWaitsForResponseDto = {
+  kind: 'you' | 'person' | 'team';
+  /**
+   * Only for a person other than the caller
+   */
+  name: string | null;
+};
+
+export type AgentPresenceResponseDto = {
+  agentId: string;
+  /**
+   * Its chat with its whole team. Null when the caller is not on the team
+   */
+  mainChatId: string | null;
+  mood: 'idle' | 'thinking' | 'working' | 'waiting' | 'stuck' | 'merged' | 'asleep';
+  /**
+   * What it works on right now, where Spotlight can say it
+   */
+  doing: string | null;
+  waitsFor: AgentWaitsForResponseDto | null;
+  /**
+   * Whether something in its main chat is new to the caller
+   */
+  unread: boolean;
 };
 
 export type RepositoryResponseDto = {
@@ -23410,6 +23463,81 @@ export type ReadMainChatResponses = {
 
 export type ReadMainChatResponse = ReadMainChatResponses[keyof ReadMainChatResponses];
 
+export type ListThreadsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: {
+    /**
+     * The `next` cursor of the page before
+     */
+    before?: string;
+    /**
+     * At most this many, 50 by default, up to 200
+     */
+    limit?: number;
+  };
+  url: '/teams/{teamId}/chats/main/{agentId}/threads';
+};
+
+export type ListThreadsErrors = {
+  /**
+   * A page limit that is not a whole number above 0
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent, or the caller is not on its team
+   */
+  404: unknown;
+  /**
+   * A page cursor that this list did not give
+   */
+  422: unknown;
+};
+
+export type ListThreadsResponses = {
+  200: ChatSummaryPageResponseDto;
+};
+
+export type ListThreadsResponse = ListThreadsResponses[keyof ListThreadsResponses];
+
+export type ReplyInThreadData = {
+  body: ReplyInThreadRequestDto;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/chats/main/{agentId}/threads';
+};
+
+export type ReplyInThreadErrors = {
+  /**
+   * A position that is not a number
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent or message, or the caller is not on its team
+   */
+  404: unknown;
+};
+
+export type ReplyInThreadResponses = {
+  201: ChatResponseDto;
+};
+
+export type ReplyInThreadResponse = ReplyInThreadResponses[keyof ReplyInThreadResponses];
+
 export type ReadChatData = {
   body?: never;
   path: {
@@ -23886,6 +24014,32 @@ export type ReadOnboardingResponses = {
 };
 
 export type ReadOnboardingResponse = ReadOnboardingResponses[keyof ReadOnboardingResponses];
+
+export type ListAgentPresenceData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/agents/presence';
+};
+
+export type ListAgentPresenceErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+};
+
+export type ListAgentPresenceResponses = {
+  200: Array<AgentPresenceResponseDto>;
+};
+
+export type ListAgentPresenceResponse = ListAgentPresenceResponses[keyof ListAgentPresenceResponses];
 
 export type ListRepositoriesData = {
   body?: never;

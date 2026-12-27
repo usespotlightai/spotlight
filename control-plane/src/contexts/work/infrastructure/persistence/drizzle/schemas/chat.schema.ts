@@ -104,6 +104,8 @@ export const chat = pgTable(
     startedById: text('started_by_id'),
     scope: chatScope('scope').notNull().default('private'),
     agentId: text('agent_id'),
+    // The message of the main chat that a person started the thread from.
+    startedFrom: integer('started_from'),
     title: text('title').notNull(),
     harness: text('harness'),
     model: text('model'),
@@ -142,6 +144,9 @@ export const chat = pgTable(
       .on(table.agentId)
       .where(sql`${table.scope} = 'main'`),
     index('chat_agent_idx').on(table.agentId),
+    uniqueIndex('chat_thread_started_from_uidx')
+      .on(table.agentId, table.startedFrom)
+      .where(sql`${table.startedFrom} is not null`),
     index('chat_large_session_idx')
       .on(table.lastRunEndedAt)
       .where(
@@ -150,6 +155,10 @@ export const chat = pgTable(
     check(
       'chat_private_is_somebodys',
       sql`${table.scope} <> 'private' or ${table.startedById} is not null`,
+    ),
+    check(
+      'chat_only_a_thread_starts_from_a_message',
+      sql`${table.startedFrom} is null or ${table.scope} = 'thread'`,
     ),
     check(
       'chat_shared_names_an_agent',

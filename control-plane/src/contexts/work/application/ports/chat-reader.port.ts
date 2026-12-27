@@ -13,6 +13,7 @@ import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { RenewalReason } from '@work/domain/value-objects/chat-renewal.vo';
 import type { ChatRunPurpose } from '@work/domain/value-objects/chat-run-purpose';
 import type { ChatScopeKind } from '@work/domain/value-objects/chat-scope.vo';
+import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 
@@ -33,6 +34,8 @@ export interface ChatSummary {
   readonly scope: ChatScopeKind;
   // The named agent in the chat, if any.
   readonly agentId: string | null;
+  // The message of the main chat that a person started the thread from.
+  readonly startedFrom: number | null;
   // Null until its agent has one.
   readonly harness: string | null;
   readonly model: string | null;
@@ -165,6 +168,20 @@ export interface ChatReaderPort {
   ): Promise<Page<ChatSummary>>;
 
   mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null>;
+
+  // The threads of the agent with its team, latest first.
+  threadsOf(
+    teamId: TeamId,
+    agentId: AgentId,
+    viewer: UserId,
+    page: PageRequest,
+  ): Promise<Page<ChatSummary>>;
+
+  // What a message of the agent's main chat says, and who wrote it.
+  mainMessage(
+    agentId: AgentId,
+    position: MessagePosition,
+  ): Promise<{ readonly author: string | null; readonly body: string } | null>;
 
   // As the viewer sees it: what waits for one person does not wait for another.
   read(

@@ -77,6 +77,14 @@ export class ChatSummaryResponseDto {
   readonly agentId: string | null;
 
   @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat',
+  })
+  readonly startedFrom: number | null;
+
+  @ApiProperty({
     type: String,
     nullable: true,
     example: 'claude-code',
@@ -153,7 +161,9 @@ export class ChatSummaryResponseDto {
     waiting: RunWaitingResponseDto | null,
     waitingForYou: boolean,
     unread: boolean,
+    startedFrom: number | null,
   ) {
+    this.startedFrom = startedFrom;
     this.id = id;
     this.title = title;
     this.scope = scope;
@@ -559,6 +569,7 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
       summary.waiting,
       summary.waitingForYou,
       summary.unread,
+      summary.startedFrom,
     );
     this.runId = runId;
     this.runPurpose = runPurpose;

@@ -37,6 +37,7 @@ export const ChatHttpMapper = {
       RunWaitingResponseDto.of(dto.waiting),
       dto.waitingForYou,
       dto.unread,
+      dto.startedFrom,
     );
   },
 

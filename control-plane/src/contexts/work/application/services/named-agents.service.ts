@@ -8,11 +8,13 @@ import { distinct } from '@shared-kernel/domain/distinct';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { ToolDeclarationMapper } from '@work/application/mappers/tool-declaration.mapper';
+import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TeamIntegrationsPort } from '@work/application/ports/team-integrations.port';
 import type {
   BriefedAgent,
   ChatPeople,
+  ThreadStart,
 } from '@work/application/rendering/chat-briefing';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
@@ -29,6 +31,7 @@ export class NamedAgents {
     private readonly people: PersonReaderPort,
     private readonly teams: TeamDirectoryPort,
     private readonly integrations: Pick<TeamIntegrationsPort, 'provided'>,
+    private readonly mainChats: Pick<ChatReaderPort, 'mainMessage'>,
   ) {}
 
   // The integration tools that its team gave it.
@@ -85,6 +88,15 @@ export class NamedAgents {
           prompt: agent.prompt,
           team: await this.membersOf(chat),
         }
+      : null;
+  }
+
+  // The message that a thread is about. Null for a chat that did not start from one.
+  async startOf(chat: Chat): Promise<ThreadStart | null> {
+    const { agent, startedFrom } = chat.scope;
+
+    return agent && startedFrom
+      ? this.mainChats.mainMessage(agent, startedFrom)
       : null;
   }
 

@@ -4,6 +4,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
+import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
 export const CHAT_REPOSITORY = Symbol('CHAT_REPOSITORY');
 
@@ -23,6 +24,9 @@ export interface ChatRepository {
 
   // Keeps it for this transaction.
   mainOf(agentId: AgentId): Promise<Chat | null>;
+
+  // The thread that a person started from the message of the main chat. Keeps it for this transaction.
+  threadFrom(agentId: AgentId, position: MessagePosition): Promise<Chat | null>;
 
   idsOfAgent(agentId: AgentId): Promise<readonly ChatId[]>;
 

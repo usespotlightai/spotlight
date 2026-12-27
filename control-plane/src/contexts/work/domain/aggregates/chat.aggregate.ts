@@ -177,13 +177,17 @@ export class Chat extends EventRecorder {
     return Chat.begun(ChatScope.private(input.agent ?? null), input);
   }
 
-  // A chat of an agent with its team, about one thing that somebody asked it in another service.
+  // A chat of an agent with its team about one thing: a message of its main chat, or what somebody asked it in another service.
   static startThread(
     input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
       agent: AgentId;
+      startedFrom?: MessagePosition | null;
     },
   ): Chat {
-    return Chat.begun(ChatScope.thread(input.agent), input);
+    return Chat.begun(
+      ChatScope.thread(input.agent, input.startedFrom ?? null),
+      input,
+    );
   }
 
   private static begun(

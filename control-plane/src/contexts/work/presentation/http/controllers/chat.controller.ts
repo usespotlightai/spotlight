@@ -38,6 +38,7 @@ import {
   DismissProposalCommand,
   RestoreProposalCommand,
   SendChatMessageCommand,
+  ReplyInThreadCommand,
   StartChatCommand,
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
@@ -52,12 +53,14 @@ import {
   ListChatsQuery,
   ReadChatJournalQuery,
   ReadChatQuery,
+  ListThreadsQuery,
   ReadMainChatQuery,
 } from '@work/application/queries/chat.queries';
 import { ReadChatChangesQuery } from '@work/application/queries/read-chat-changes.query';
 import {
   DecideChatApprovalRequestDto,
   SendChatMessageRequestDto,
+  ReplyInThreadRequestDto,
   StartChatRequestDto,
 } from '@work/presentation/http/dto/chat.request.dto';
 import {
@@ -249,6 +252,80 @@ export class ChatController {
     }
 
     return ChatHttpMapper.toResponse(chat);
+  }
+
+  @Get('main/:agentId/threads')
+  @ApiOperation({
+    operationId: 'listThreads',
+    summary: 'The threads of an agent with its team, latest first',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiPageQuery()
+  @ApiOkResponse({ type: ChatSummaryPageResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such agent, or the caller is not on its team',
+  })
+  async threads(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @Query('before') before: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<Page<ChatSummaryResponseDto>> {
+    const threads = await this.queryBus.execute<
+      ListThreadsQuery,
+      Page<ChatSummaryDto> | null
+    >(
+      new ListThreadsQuery(
+        teamId,
+        agentId,
+        user.id,
+        pageRequestOf(before, limit),
+      ),
+    );
+
+    if (!threads) {
+      throw new NotFoundException();
+    }
+
+    return mapPage(threads, (each) => ChatHttpMapper.summaryToResponse(each));
+  }
+
+  @Post('main/:agentId/threads')
+  @ApiOperation({
+    operationId: 'replyInThread',
+    summary:
+      'Reply to a message of an agent’s main chat. The first reply starts its thread',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiCreatedResponse({ type: ChatResponseDto })
+  @ApiBadRequestResponse({ description: 'A position that is not a number' })
+  @ApiNotFoundResponse({
+    description: 'No such agent or message, or the caller is not on its team',
+  })
+  async replyInThread(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @Body() body: ReplyInThreadRequestDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChatResponseDto> {
+    if (!Number.isInteger(body.position)) {
+      throw new BadRequestException('position must be a whole number');
+    }
+
+    const chatId = await this.commandBus.execute<ReplyInThreadCommand, string>(
+      new ReplyInThreadCommand(
+        teamId,
+        agentId,
+        body.position,
+        user.id,
+        body.body ?? '',
+        idsInput(body.attachments),
+        timeZoneInput(body.timeZone),
+      ),
+    );
+
+    return this.read(teamId, chatId, user);
   }
 
   @Get(':chatId')

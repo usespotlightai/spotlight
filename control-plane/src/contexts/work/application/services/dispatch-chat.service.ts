@@ -253,6 +253,7 @@ export class DispatchChat implements ChatDispatching {
     return ChatBriefing.brief({
       chat,
       agent: await this.agents.briefed(chat),
+      startedFrom: await this.agents.startOf(chat),
       people: await this.agents.peopleIn(chat),
       team: team?.name ?? null,
       lines,
