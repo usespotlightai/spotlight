@@ -16,7 +16,7 @@ import {
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
 import { audienceOf } from '@work/application/services/artifact-viewing.service';
-import { continuedMainChat } from '@work/application/services/continued-main-chat';
+import { artifactHomeOf } from '@work/application/services/continued-main-chat';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ArtifactAccess } from '@work/domain/services/artifact-access';
@@ -89,7 +89,7 @@ export class ReadArtifactTool extends AgentTool {
       return [];
     }
 
-    const home = (await continuedMainChat(chat, this.mains)) ?? chat.id;
+    const home = await artifactHomeOf(chat, this.mains);
     const all = await this.artifacts.ofAgent(chat.teamId, chat.scope.agent);
     const found = all
       .filter((each) =>

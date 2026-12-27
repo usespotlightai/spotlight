@@ -2,7 +2,7 @@ import { ChatVersionConflictError } from '@work/domain/exceptions/chat-version-c
 
 const MAX_ATTEMPTS = 5;
 
-/** Does it again when something else changed the chat meanwhile. Each attempt reads the chat itself. */
+/** Does it again when something else changed the chat meanwhile. Each attempt reads the chat itself, and changes nothing outside before it saves. */
 export const rereadingChatOnConflict = async <T>(
   work: () => Promise<T>,
 ): Promise<T> => {

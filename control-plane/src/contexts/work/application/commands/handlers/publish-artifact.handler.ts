@@ -8,12 +8,11 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { PublishArtifactCommand } from '@work/application/commands/artifact.commands';
 import type { PublishedArtifactDto } from '@work/application/dto/artifact.dto';
 import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
-import { continuedMainChat } from '@work/application/services/continued-main-chat';
+import { artifactHomeOf } from '@work/application/services/continued-main-chat';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { ArtifactSource } from '@work/application/services/run-work';
 import type { RunWorks } from '@work/application/services/run-works.service';
 import { Artifact } from '@work/domain/aggregates/artifact.aggregate';
-import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ArtifactNotPublishableError } from '@work/domain/exceptions/artifact-not-publishable.error';
 import { InvalidArtifactError } from '@work/domain/exceptions/invalid-artifact.error';
 import type { ArtifactRepository } from '@work/domain/repositories/artifact.repository';
@@ -21,7 +20,6 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ArtifactPublishing } from '@work/domain/services/artifact-publishing';
 import { ArtifactId } from '@work/domain/value-objects/artifact-id.vo';
 import { ArtifactTitle } from '@work/domain/value-objects/artifact-title.vo';
-import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
 const publishedDtoOf = (
   artifact: Artifact,
@@ -104,7 +102,7 @@ export class PublishArtifactHandler implements CommandHandlerPort<
 
     const title = ArtifactTitle.of(command.title ?? file.name);
     const published = { file, runId, at: this.clock.now() };
-    const home = await this.homeOf(chat);
+    const home = await artifactHomeOf(chat, this.mains);
     const existing = await this.artifacts.titled(home, title);
     const artifact = existing
       ? existing.republish(published)
@@ -130,10 +128,5 @@ export class PublishArtifactHandler implements CommandHandlerPort<
       artifact,
       (artifact.versionOf(file.id) ?? artifact.latest).number.value,
     );
-  }
-
-  // A thread that a person started has the artifacts of the main chat, so both add versions to the same ones.
-  private async homeOf(chat: Chat): Promise<ChatId> {
-    return (await continuedMainChat(chat, this.mains)) ?? chat.id;
   }
 }

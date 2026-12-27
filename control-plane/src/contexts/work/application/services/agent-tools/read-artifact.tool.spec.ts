@@ -15,9 +15,11 @@ import {
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const JUNO = AgentId.of('agent_juno');
+const CONTINUING = ChatScope.thread(JUNO, MessagePosition.of(1));
 
 const record = (
   title: string,
@@ -41,7 +43,7 @@ const record = (
   })),
 });
 
-const reading = (scope = ChatScope.main(JUNO)) => {
+const reading = (scope = ChatScope.main(JUNO), main: string | null = null) => {
   const open = vi.fn(
     async (_workspace: unknown, file: { id: { value: string } }) => ({
       bytes: new TextEncoder().encode(`text of ${file.id.value}`),
@@ -58,10 +60,10 @@ const reading = (scope = ChatScope.main(JUNO)) => {
           scope,
         }),
     },
-    { mainOf: async () => null },
+    { mainOf: async () => (main === null ? null : ChatId.of(main)) },
     partial<ArtifactReaderPort>({
       ofAgent: async () => [
-        { ...record('Scripts'), id: 'elsewhere', chatId: 'chat_2' },
+        { ...record('Scripts', null, 'elsewhere.html'), chatId: 'chat_2' },
         record('Scripts'),
         record('Notes', ADA.value),
         record('Diary', BEA.value),
@@ -95,6 +97,15 @@ describe('read-artifact', () => {
       file: 'scripts.html',
       publishedHere: true,
       text: 'text of Scripts_2',
+    });
+  });
+
+  it('reads that of the main chat first, in a thread that continues it', async () => {
+    await expect(
+      reading(CONTINUING, 'chat_2').call('Scripts'),
+    ).resolves.toMatchObject({
+      publishedHere: true,
+      file: 'elsewhere.html',
     });
   });
 
