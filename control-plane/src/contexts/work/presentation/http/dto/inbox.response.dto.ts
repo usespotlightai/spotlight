@@ -582,7 +582,7 @@ export class NoteResponseDto {
     type: NoteAgentResponseDto,
     isArray: true,
     description:
-      'The named agents that a person tagged in it. Each writes a note below it, also when it cannot answer',
+      'The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer',
   })
   readonly tagged: readonly NoteAgentResponseDto[];
 

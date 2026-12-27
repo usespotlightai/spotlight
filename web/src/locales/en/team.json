@@ -3,6 +3,6 @@
     "createTask": "Create a task"
   },
   "membersOnly": {
-    "description": "Please ask a team member or workspace admin to add you."
+    "description": "Ask a team member or workspace admin to add you."
   }
 }

@@ -5,7 +5,7 @@ export class PullRequestRecordVersionConflictError extends DomainError {
 
   constructor(pullRequest: string) {
     super(
-      `Record of pull request ${pullRequest} changed since you loaded it. Please reload and try again.`,
+      `Record of pull request ${pullRequest} has changed. Reload and try again.`,
     );
     this.name = 'PullRequestRecordVersionConflictError';
   }

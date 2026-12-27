@@ -68,7 +68,7 @@ export class RoutineSchedule {
       calendar,
       written,
       zone,
-      `${written} is not a valid schedule. Please use five cron fields, as in 0 8 * * 1-5.`,
+      `${written} isn’t a valid schedule. Use five cron fields, as in 0 8 * * 1-5.`,
     );
 
     return new RoutineSchedule({
@@ -96,7 +96,7 @@ export class RoutineSchedule {
       calendar,
       EVERY_DAY,
       zone,
-      `${zone} is not a known time zone. Please use a name such as Europe/Luxembourg.`,
+      `${zone} isn’t a known time zone. Use a name such as Europe/Luxembourg.`,
     );
 
     return zone;

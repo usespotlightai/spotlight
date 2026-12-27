@@ -119,7 +119,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the integrations' }),
+      await canvas.findByRole('status', { name: 'Loading integrations' }),
     ).toBeVisible();
   },
 };
@@ -129,7 +129,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Integrations could not be loaded.'),
+      await canvas.findByText('Couldn’t load integrations.'),
     ).toBeVisible();
   },
 };
@@ -139,7 +139,7 @@ export const ForAMember: Story = {
   args: { account: 'member' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Waiting for a workspace admin'),
+      await canvas.findByText('Waiting for an admin'),
     ).toBeVisible();
     await expect(
       canvas.queryByRole('button', {
@@ -161,7 +161,7 @@ export const GitHubNotInstalled: Story = {
 
 export const GitHub = opens(
   'GitHub',
-  'Agents read code and open pull requests through it.',
+  'Agents use the app to read code and open pull requests.',
 );
 
 export const Linear = opens('Linear', '@acme-bot');
@@ -219,7 +219,7 @@ export const SlackConnected: Story = {
     );
     await waitFor(() =>
       expect(
-        canvas.getByText('Please ask a Slack admin to allow it.'),
+        canvas.getByText('Ask a Slack admin to allow it.'),
       ).toBeVisible(),
     );
   },
@@ -229,7 +229,7 @@ export const SlackDisconnecting: Story = {
   name: 'Slack disconnecting',
   args: { slack: 'disconnecting' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Disconnecting')).toBeVisible();
+    await expect(await canvas.findByText('Disconnecting…')).toBeVisible();
   },
 };
 
@@ -239,7 +239,7 @@ export const BackFromSlackWithAProblem: Story = {
   play: async () => {
     await expect(
       await screen.findByText(
-        'Your agents are in another Slack workspace. Please pick that one.',
+        'Your agents are in another Slack workspace. Choose that one.',
       ),
     ).toBeVisible();
   },

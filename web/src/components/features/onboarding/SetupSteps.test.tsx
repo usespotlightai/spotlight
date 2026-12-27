@@ -136,7 +136,7 @@ describe('SetupSteps', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the setup steps' }),
+      screen.getByRole('status', { name: 'Loading setup steps' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Set up your team')).toBeInTheDocument();
     expect(screen.queryByText(BODY)).not.toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('SetupSteps', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the setup steps' }),
+      screen.getByRole('status', { name: 'Loading setup steps' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: 'Install on GitHub' }),
@@ -274,7 +274,7 @@ describe('SetupSteps', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The setup steps could not be loaded.',
+      'Couldn’t load the setup steps.',
     );
     expect(screen.getByText('Set up your team')).toBeInTheDocument();
     expect(screen.queryByText(BODY)).not.toBeInTheDocument();

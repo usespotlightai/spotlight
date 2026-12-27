@@ -368,6 +368,7 @@ describe('AnswerQuestionHandler', () => {
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: null,
+      working: false,
     };
     const accessTo = (task: ReviewedTask | null, actsOnTeam = true) => {
       const run = vi.fn(async () => null);

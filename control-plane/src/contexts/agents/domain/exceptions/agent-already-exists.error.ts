@@ -5,7 +5,7 @@ export class AgentAlreadyExistsError extends DomainError {
 
   constructor(key: string) {
     super(
-      `The team already has an agent with the key ${key}. Please import it instead.`,
+      `This team already has an agent with the key ${key}. Import the existing agent.`,
     );
     this.name = 'AgentAlreadyExistsError';
   }

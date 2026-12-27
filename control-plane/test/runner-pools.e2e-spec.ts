@@ -559,7 +559,7 @@ describe('runner pools (e2e)', () => {
           expect.objectContaining({
             path: 'token',
             message: expect.stringContaining(
-              'Each pool token is single-use',
+              'Provide a new single-use pool token',
             ) as unknown,
           }),
         ]);
@@ -586,7 +586,7 @@ describe('runner pools (e2e)', () => {
         expect.objectContaining({
           path: 'token',
           message: expect.stringContaining(
-            'Each pool token is single-use',
+            'Provide a new single-use pool token',
           ) as unknown,
         }),
       ]);
@@ -619,7 +619,7 @@ describe('runner pools (e2e)', () => {
           expect.objectContaining({
             path: 'token',
             message: expect.stringContaining(
-              'is in use by another pool',
+              'is already in use. Use a separate token for each pool',
             ) as unknown,
           }),
         ]);
@@ -647,7 +647,7 @@ describe('runner pools (e2e)', () => {
         expect.objectContaining({
           path: 'token',
           message: expect.stringContaining(
-            'is in use by another pool',
+            'is already in use. Use a separate token for each pool',
           ) as unknown,
         }),
       ]);

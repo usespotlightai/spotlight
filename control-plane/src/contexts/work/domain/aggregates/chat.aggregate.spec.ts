@@ -1099,7 +1099,7 @@ describe('Chat', () => {
       const planned = waiting(proposing(), [1]);
 
       expect(() => planned.accept(THIRD, LEON, LATER)).toThrow(
-        'This proposal waits for proposal 1. Create that task first.',
+        'Create the task for proposal 1 first.',
       );
 
       const first = planned

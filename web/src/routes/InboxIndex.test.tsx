@@ -54,9 +54,7 @@ describe('InboxIndex', () => {
     const { container } = renderIndex();
 
     expect(container.querySelector('header')).toBeInTheDocument();
-    expect(
-      screen.getByText('Choose an item in the list to open it.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Select an item to open it.')).toBeInTheDocument();
   });
 
   describe('when nothing is waiting', () => {
@@ -87,7 +85,7 @@ describe('InboxIndex', () => {
 
     expect(container.querySelector('header')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The inbox could not be loaded.',
+      'Couldn’t load the inbox.',
     );
     expect(screen.queryByText('Inbox empty')).not.toBeInTheDocument();
 

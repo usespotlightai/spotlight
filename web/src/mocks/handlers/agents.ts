@@ -78,7 +78,7 @@ const revised = (agentId: string, base: number, body: string) => {
   const latest = revisions.at(-1) ?? NO_NOTEBOOK;
 
   if (latest.revision !== base) {
-    return problem(409, 'Someone else changed the notebook. Please try again.');
+    return problem(409, 'The notebook has changed. Reload and try again.');
   }
 
   const next: NotebookResponseDto = {
@@ -325,7 +325,7 @@ export const agentHandlers: readonly RequestHandler[] = [
       ) {
         return problem(
           409,
-          `This workspace already has an agent called ${name}. Please choose another name.`,
+          `This workspace already has an agent called ${name}. Choose another name.`,
         );
       }
 
@@ -334,7 +334,7 @@ export const agentHandlers: readonly RequestHandler[] = [
       ) {
         return problem(
           409,
-          `A team can have ${MOST} agents. Please delete one first.`,
+          `A team can have ${MOST} agents. Delete one first.`,
         );
       }
 

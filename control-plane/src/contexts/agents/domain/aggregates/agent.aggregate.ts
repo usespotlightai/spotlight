@@ -106,10 +106,7 @@ const namedOnce = (field: string, names: readonly string[]): void => {
 
 const assertSettings = (settings: AgentSettings): void => {
   if (!settings.harness && (settings.model ?? settings.effort)) {
-    throw new InvalidAgentError(
-      ['model'],
-      'needs a harness. Please choose one first',
-    );
+    throw new InvalidAgentError(['model'], 'needs a harness. Choose one first');
   }
 
   namedOnce(
@@ -449,7 +446,7 @@ export class Agent extends EventRecorder {
     const { key, look, harness, ...settings } = definition;
 
     if (!key.equals(this.key)) {
-      const because = `cannot change from ${this.key.value} to ${key.value}. Please replace the agent instead`;
+      const because = `can’t change from ${this.key.value} to ${key.value}. Replace the agent instead`;
 
       throw new ImmutableFieldError(
         'key',

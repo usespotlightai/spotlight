@@ -5,7 +5,7 @@ export class OtherSlackWorkspaceError extends DomainError {
 
   constructor(connected: string) {
     super(
-      `Your workspace is connected to ${connected} in Slack. Please disconnect it first.`,
+      `Your workspace is connected to ${connected} in Slack. Disconnect it first.`,
     );
     this.name = 'OtherSlackWorkspaceError';
   }

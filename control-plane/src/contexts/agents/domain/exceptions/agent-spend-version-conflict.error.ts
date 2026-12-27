@@ -4,9 +4,7 @@ export class AgentSpendVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'What the agent spent was changed at the same time. Please try again.',
-    );
+    super('The agent’s spend changed while saving. Try again.');
     this.name = 'AgentSpendVersionConflictError';
   }
 }

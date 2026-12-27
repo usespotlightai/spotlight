@@ -36,7 +36,7 @@ export class RoutineTrigger {
     } catch (error) {
       throw new InvalidAgentError(
         ['cron'],
-        `is not a valid schedule (${reasoned(error)})`,
+        `isn’t a valid schedule (${reasoned(error)})`,
       );
     }
 

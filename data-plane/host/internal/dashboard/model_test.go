@@ -294,7 +294,7 @@ func TestInitWaitsForTheFirstCheck(t *testing.T) {
 
 func TestLogsInWhenThereIsNoLogin(t *testing.T) {
 	m := started(&fakeHost{status: notInstalled(), editors: EditorSetup{Configured: true}})
-	if !strings.Contains(screenText(m), "account     ○ not logged in") || !slices.Contains(footerKeys(m), "a") {
+	if !strings.Contains(screenText(m), "account     ○ not signed in") || !slices.Contains(footerKeys(m), "a") {
 		t.Fatalf("view:\n%s", screenText(m))
 	}
 	m, _ = press(m, "a")
@@ -311,12 +311,12 @@ func TestLogsInInsideTheDashboard(t *testing.T) {
 	}
 
 	m, cmd := press(m, "enter")
-	if m.login.step != startingStep || !strings.Contains(screenText(m), "Asking Spotlight for a login code") {
+	if m.login.step != startingStep || !strings.Contains(screenText(m), "Requesting a sign-in code") {
 		t.Fatalf("view:\n%s", screenText(m))
 	}
 	m, wait := loginStarted(t, m, cmd)
 	view := screenText(m)
-	for _, want := range []string{"page        https://staging.usespotlight.ai/device?user_code=ABCDEFGH", "code        ABCD-EFGH", "The page is open in your browser.", "o open the page", "esc stop"} {
+	for _, want := range []string{"page        https://staging.usespotlight.ai/device?user_code=ABCDEFGH", "code        ABCD-EFGH", "Approve the sign-in request in your browser.", "o open the page", "esc stop"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view lacks %q:\n%s", want, view)
 		}
@@ -327,7 +327,7 @@ func TestLogsInInsideTheDashboard(t *testing.T) {
 	if m.mode != browsing || !m.loggedIn("https://staging.usespotlight.ai") {
 		t.Fatalf("mode %v logins %v", m.mode, m.logins.all)
 	}
-	if view := screenText(m); !strings.Contains(view, "✓ spotlight login   Logged in to staging.usespotlight.ai as leon@example.com.") || !strings.Contains(view, "● leon@example.com") {
+	if view := screenText(m); !strings.Contains(view, "✓ spotlight login   Signed in to staging.usespotlight.ai as leon@example.com.") || !strings.Contains(view, "● leon@example.com") {
 		t.Errorf("view:\n%s", view)
 	}
 }
@@ -349,7 +349,7 @@ func TestAFailedLoginKeepsTheAddressToCorrect(t *testing.T) {
 	m, cmd = press(m, "s", "t", "a", "g", "i", "n", "g", "enter")
 	m = settle(m, cmd)
 	if got := host.loginsAt[len(host.loginsAt)-1]; got != "staging" || m.mode != browsing {
-		t.Fatalf("logged in at %q, mode %v", got, m.mode)
+		t.Fatalf("signed in at %q, mode %v", got, m.mode)
 	}
 }
 
@@ -375,7 +375,7 @@ func TestAsksBeforeItLogsOut(t *testing.T) {
 	}
 
 	m, _ = press(m, "a")
-	if m.mode != asking || m.question.text != "Log out of app.usespotlight.tech?" {
+	if m.mode != asking || m.question.text != "Sign out of app.usespotlight.tech?" {
 		t.Fatalf("mode %v question %+v", m.mode, m.question)
 	}
 	m, cmd := press(m, "y")
@@ -391,7 +391,7 @@ func TestAsksBeforeItLogsOut(t *testing.T) {
 func TestChoosesWhichLoginToEnd(t *testing.T) {
 	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.tech"}, {Address: "http://localhost:3000", User: "dev"}}}
 	m, _ := press(started(host), "a")
-	if m.mode != commanding || m.palette.input.Value() != "log out of " {
+	if m.mode != commanding || m.palette.input.Value() != "sign out of " {
 		t.Fatalf("mode %v query %q", m.mode, m.palette.input.Value())
 	}
 	var names []string
@@ -399,7 +399,7 @@ func TestChoosesWhichLoginToEnd(t *testing.T) {
 		names = append(names, each.name)
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"log out of app.usespotlight.tech", "log out of localhost:3000"}) {
+	if !slices.Equal(names, []string{"sign out of app.usespotlight.tech", "sign out of localhost:3000"}) {
 		t.Fatalf("found %v", names)
 	}
 	m, _ = press(m, "enter", "y")
@@ -862,7 +862,7 @@ func TestEditorsShowWhatSshSetupSetUp(t *testing.T) {
 
 	m, _ = press(m, "e")
 	if m.mode != loggingIn {
-		t.Fatalf("e does not log in first: mode %v", m.mode)
+		t.Fatalf("e does not sign in first: mode %v", m.mode)
 	}
 }
 
@@ -1071,10 +1071,10 @@ func TestOneLoginCanLogInToAnotherAddress(t *testing.T) {
 	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.tech", User: "leon@example.com"}}}
 	m, _ := press(started(host), ":")
 	var names []string
-	for _, each := range search(m.paletteActions(), "log in") {
+	for _, each := range search(m.paletteActions(), "sign in") {
 		names = append(names, each.name)
 	}
-	if !slices.Contains(names, "log in") {
+	if !slices.Contains(names, "sign in") {
 		t.Fatalf("found %v", names)
 	}
 }

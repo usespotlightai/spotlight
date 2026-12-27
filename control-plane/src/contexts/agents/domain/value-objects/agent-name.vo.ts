@@ -35,8 +35,8 @@ export class AgentName {
     if (RESERVED.has(value.toLowerCase())) {
       throw new InvalidAgentError(
         ['name'],
-        `can’t be ${value}. Please choose another name`,
-        `An agent can’t be called ${value}. Please choose another name.`,
+        `can’t be ${value}. Choose another name`,
+        `An agent can’t be called ${value}. Choose another name.`,
       );
     }
 

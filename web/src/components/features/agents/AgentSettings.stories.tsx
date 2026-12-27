@@ -62,7 +62,7 @@ export const Member: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'Only a workspace admin can change its tools, lines and ceiling.',
+        'Only workspace admins can change its tools, lines and ceiling.',
       ),
     ).toBeVisible();
     await expect(canvas.getByLabelText('Name')).toBeEnabled();
@@ -118,7 +118,7 @@ export const NameTaken: Story = {
     await userEvent.tab();
     await expect(
       await canvas.findByText(
-        'Agent milo already exists. Please choose another name.',
+        'Agent milo already exists. Choose another name.',
       ),
     ).toBeVisible();
     await expect(
@@ -178,7 +178,7 @@ export const WrongCeiling: Story = {
     await userEvent.clear(ceiling);
     await userEvent.type(ceiling, '0');
     await expect(
-      await canvas.findByText('Please enter a whole number of dollars.'),
+      await canvas.findByText('Enter a whole number of dollars.'),
     ).toBeVisible();
     await userEvent.clear(ceiling);
     await userEvent.type(ceiling, '80{Enter}');

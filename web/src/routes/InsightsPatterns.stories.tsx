@@ -168,7 +168,7 @@ export const Empty: Story = {
     await waitFor(() =>
       expect(
         canvas.getAllByText(
-          'No repeated correction and no usage pattern in the runs.',
+          'No recurring corrections or usage patterns found.',
         ),
       ).toHaveLength(2),
     );
@@ -180,7 +180,7 @@ export const Loading: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('status', {
-        name: /^Loading the patterns on Delivery/,
+        name: /^Loading patterns on Delivery/,
       }),
     ).toBeVisible();
   },
@@ -191,7 +191,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The patterns on Delivery could not be loaded.'),
+      await canvas.findByText('Couldn’t load the patterns on Delivery.'),
     ).toBeVisible();
   },
 };

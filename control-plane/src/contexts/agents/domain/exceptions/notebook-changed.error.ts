@@ -5,7 +5,7 @@ export class NotebookChangedError extends DomainError {
 
   constructor(revision: number) {
     super(
-      `Somebody else changed the notebook meanwhile. Its newest revision is ${revision}. Please read it again and add your change to it.`,
+      `The notebook has changed. The latest revision is ${revision}. Read it again and add your change.`,
     );
     this.name = 'NotebookChangedError';
   }

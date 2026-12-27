@@ -188,7 +188,7 @@ export const Waiting: Story = {
 };
 
 export const InTheBackground: Story = {
-  play: showsWork('Implementation waits for background work…'),
+  play: showsWork('Implementation is waiting for background work to finish…'),
   render: render(
     [
       journal(started, true, {
@@ -209,7 +209,7 @@ export const InTheBackground: Story = {
 };
 
 export const NeedsAPermission: Story = {
-  play: showsWork('Implementation needs a permission…'),
+  play: showsWork('Implementation needs permission…'),
   render: render(
     [journal(started, true, { activity: 'needs-action', background: [] })],
     note('I am looking for the cause.', 72),
@@ -218,7 +218,7 @@ export const NeedsAPermission: Story = {
 };
 
 export const WokeAndHandedOver: Story = {
-  play: showsWork('Continued on its own'),
+  play: showsWork('Continued automatically'),
   render: render(
     [
       journal(

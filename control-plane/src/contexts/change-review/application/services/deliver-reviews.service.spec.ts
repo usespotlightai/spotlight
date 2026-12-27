@@ -123,6 +123,7 @@ const delivering = (over: {
     reviewedPullRequest: null,
     reviewing: false,
     currentRunId: null,
+    working: false,
   };
 
   const conflicts = new Set<string>();

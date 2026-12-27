@@ -149,7 +149,7 @@ export class ArtifactController {
   @ApiOperation({
     operationId: 'shareArtifact',
     summary: 'Share a private artifact and its later versions with the team',
-    description: 'Final: a shared artifact cannot be made private again.',
+    description: 'You can’t make a shared artifact private again.',
   })
   @ApiNoContentResponse({ description: 'The team can open it' })
   @ApiNotFoundResponse({ description: 'No such artifact for this caller' })

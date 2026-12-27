@@ -21,23 +21,23 @@
     "hidePanel": "Hide panel",
     "showPanel": "Show panel",
     "notOnTeam": "This chat is for the {{team}} team",
-    "notOnTeamDescription": "To talk to {{name}}, join the team.",
-    "chatLoadErrorSubject": "The chat",
+    "notOnTeamDescription": "Join the team to talk to {{name}}.",
+    "chatLoadErrorSubject": "Couldn’t load the chat.",
     "chatNotFound": "Chat not found",
     "chatNotFoundDescription": "It may be private to someone else.",
     "openTeamChat": "Open team chat",
     "notFound": "Agent not found",
     "notFoundDescription": "It may have been deleted.",
     "openAgents": "Open agents",
-    "loadingChat": "Loading the chat"
+    "loadingChat": "Loading chat"
   },
   "agentPageSkeleton": {
-    "loading": "Loading the agent",
+    "loading": "Loading agent",
     "placeholder": "Message…"
   },
   "agentHello": {
     "description": "Say what you need, or tag @{{name}} in Slack, GitHub or an inbox question.",
-    "needsHost": "To start {{name}}, connect a host."
+    "needsHost": "Connect a host to start {{name}}."
   },
   "agentNav": {
     "title": "Agents",
@@ -61,11 +61,12 @@
     "delete": "Delete artifact",
     "notFound": "Artifact not found",
     "notFoundDescription": "It may have been deleted.",
-    "loadErrorSubject": "The artifact"
+    "loadErrorSubject": "Couldn’t load the artifact."
   },
   "artifactContent": {
-    "loading": "Loading the artifact",
-    "noPreview": "Download this file to open it."
+    "loading": "Loading artifact",
+    "noPreview": "Download this file to open it.",
+    "loadError": "Couldn’t load {{title}}."
   },
   "artifactConfirmDialog": {
     "share": {
@@ -98,14 +99,14 @@
     "settings": "Settings",
     "notebook": "Notebook",
     "olderChats": "Older chats",
-    "threadsLoadErrorSubject": "The threads",
-    "chatsLoadErrorSubject": "The chats",
-    "artifactsLoadErrorSubject": "The artifacts",
-    "plansLoadErrorSubject": "The plans",
+    "threadsLoadErrorSubject": "Couldn’t load threads.",
+    "chatsLoadErrorSubject": "Couldn’t load chats.",
+    "artifactsLoadErrorSubject": "Couldn’t load artifacts.",
+    "plansLoadErrorSubject": "Couldn’t load plans.",
     "loading": "Loading",
     "newChat": "New chat"
   },
-  "loadErrorSubject": "The agent",
+  "loadErrorSubject": "Couldn’t load the agent.",
   "threadReplies": {
     "open": "Open thread: {{title}}"
   },
@@ -147,8 +148,8 @@
   "agentDraftFields": {
     "name": "Name",
     "look": "Avatar",
-    "taken": "Agent {{name}} already exists. Please choose another name.",
-    "reserved": "An agent can’t be called {{name}}. Please choose another name."
+    "taken": "Agent {{name}} already exists. Choose another name.",
+    "reserved": "An agent can’t be called {{name}}. Choose another name."
   },
   "newAgentDialog": {
     "title": "Create an agent",
@@ -157,7 +158,7 @@
     "rolePlaceholder": "Fixes flaky tests",
     "team": "Team",
     "confirm": "Create agent",
-    "full": "A team can have {{most}} agents. Please delete one first.",
+    "full": "A team can have {{most}} agents. Delete one first.",
     "pending": "Creating…",
     "nameTitle": "Name your team’s agent",
     "nameDescription": "It works with everyone on your team."
@@ -170,12 +171,12 @@
     "emptyDescription": "An agent works with everyone on its team.",
     "create": "Create agent",
     "status": "Status",
-    "loading": "Loading the agents",
-    "loadErrorSubject": "The agents"
+    "loading": "Loading agents",
+    "loadErrorSubject": "Couldn’t load agents."
   },
   "agentSettings": {
     "fromTerraform": "Terraform manages these settings.",
-    "forAdmins": "Only a workspace admin can change its tools, lines and ceiling.",
+    "forAdmins": "Only workspace admins can change its tools, lines and ceiling.",
     "model": "Model",
     "prompt": "Prompt",
     "promptPlaceholder": "Say how it must work, and when it must ask first.",
@@ -191,22 +192,22 @@
     "spendingDescription": "Counts what it does by itself, not the tasks it starts or its answers to people.",
     "ceiling": "Monthly ceiling",
     "spent": "{{amount}} spent this month",
-    "ceilingProblem": "Please enter a whole number of dollars.",
+    "ceilingProblem": "Enter a whole number of dollars.",
     "pause": "Pause",
-    "pauseDescription": "A paused agent answers people but does not start work.",
+    "pauseDescription": "A paused agent answers people but doesn’t start work.",
     "delete": "Delete agent",
     "deleteDescription": "This also deletes its team chat, notebook and artifacts.",
     "deleteNamed": "Delete {{name}}",
     "deleteTitle": "Delete {{name}}?",
     "deleteBody": "This also deletes its team chat, notebook and artifacts. You can’t undo this.",
-    "deleteConfirm": "Delete",
+    "deleteConfirm": "Delete agent",
     "deleting": "Deleting…",
     "spentAbout": "About {{amount}} spent this month",
-    "spentUnknown": "What it spent could not be loaded.",
+    "spentUnknown": "Couldn’t load what it spent.",
     "modelLater": "Chosen when a host connects",
-    "deleteError": "The agent could not be deleted. Please try again.",
-    "loading": "Loading the settings",
-    "loadErrorSubject": "The settings"
+    "deleteError": "Couldn’t delete the agent. Try again.",
+    "loading": "Loading settings",
+    "loadErrorSubject": "Couldn’t load settings."
   },
   "plan": {
     "daily": "Every day at {{time}}",
@@ -230,8 +231,8 @@
     "label": "Notebook of {{name}}",
     "empty": "Nothing in the notebook yet",
     "emptyDescription": "{{name}} keeps its working notes here.",
-    "loadErrorSubject": "The notebook",
-    "loading": "Loading the notebook",
+    "loadErrorSubject": "Couldn’t load the notebook.",
+    "loading": "Loading notebook",
     "edit": "Edit notebook",
     "save": "Save notebook",
     "saving": "Saving…",
@@ -253,6 +254,6 @@
   },
   "newChat": {
     "loading": "The agent is loading.",
-    "loadError": "The agent could not be loaded. Please reload the page."
+    "loadError": "Couldn’t load the agent. Reload the page."
   }
 }

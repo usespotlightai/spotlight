@@ -123,7 +123,7 @@ export class TeamAgentsController {
       'Another agent of the workspace has this name, or the team has 10 agents',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'A name, role or avatar that an agent cannot have',
+    description: 'A name, role or avatar that an agent can’t have',
   })
   async add(
     @Param('teamId') teamId: string,
@@ -177,7 +177,7 @@ export class TeamAgentsController {
       'Another agent of the workspace has this name, or somebody else changed the agent at the same time',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'A value that an agent cannot have',
+    description: 'A value that an agent can’t have',
   })
   async change(
     @Param('agentId') agentId: string,

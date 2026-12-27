@@ -31,10 +31,10 @@ describe('the return from Slack', () => {
   it('says why Slack was not connected', () => {
     expect(formatSlackProblem('connected')).toBeNull();
     expect(formatSlackProblem('not-allowed')).toBe(
-      'Only a workspace admin can connect Slack.',
+      'Only workspace admins can connect Slack.',
     );
     expect(formatSlackProblem('something-new')).toBe(
-      'Slack could not be connected. Please try again.',
+      'Couldn’t connect Slack. Try again.',
     );
   });
 });

@@ -19,6 +19,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { UseToolHandler } from '@work/application/commands/handlers/use-tool.handler';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
+import { ToolMayHaveTakenEffectError } from '@work/application/errors/tool-may-have-taken-effect.error';
 import type { ToolCallResultDto } from '@work/application/ports/integration-tool-calls.port';
 import type {
   ResolvedTool,
@@ -371,7 +372,6 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
 
 // The refusals that a run tells apart, by the words that name them.
 const REFUSALS = {
-  'did not learn how': 'may have taken effect',
   'already used': 'used with other inputs',
   "needs a person's approval": 'waits for approval',
   'asks no person': 'asks no person',
@@ -394,6 +394,10 @@ export const usedAs = (use: ToolUsed): string =>
   ].join(', ');
 
 const outcomeOf = (error: unknown): string => {
+  if (error instanceof ToolMayHaveTakenEffectError) {
+    return 'may have taken effect';
+  }
+
   const says = error instanceof Error ? error.message : String(error);
 
   return (

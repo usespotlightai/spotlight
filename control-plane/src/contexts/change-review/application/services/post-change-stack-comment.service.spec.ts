@@ -172,6 +172,7 @@ const posting = (
           reviewedPullRequest: null,
           reviewing: false,
           currentRunId: null,
+          working: false,
         };
       },
       taskWithPullRequest: async () => null,

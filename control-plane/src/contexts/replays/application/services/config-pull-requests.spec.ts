@@ -1850,7 +1850,7 @@ describe('a pick the file in the repository stops', () => {
       ok: false,
       reason: ConfigPullRequestReason.of({
         code: 'edit-failed',
-        message: 'Please change it by hand.',
+        message: 'Edit it manually in the Terraform source.',
       }),
     };
     await pick();

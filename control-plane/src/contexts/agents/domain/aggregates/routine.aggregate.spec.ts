@@ -280,7 +280,7 @@ describe('Routine', () => {
       /future/,
     );
     expect(() => RoutineSchedule.repeating('soon', null, EVERY_MINUTE)).toThrow(
-      /not a valid schedule/,
+      /isn’t a valid schedule/,
     );
   });
 });

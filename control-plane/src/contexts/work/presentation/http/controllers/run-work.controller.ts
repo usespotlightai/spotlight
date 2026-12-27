@@ -207,7 +207,7 @@ export class RunWorkController {
   @ApiNotFoundResponse({
     description: 'No such run, or not this runner’s run to publish from',
   })
-  @ApiConflictResponse({ description: 'This run cannot publish' })
+  @ApiConflictResponse({ description: 'This run can’t publish' })
   @ApiUnprocessableEntityResponse({
     description: 'No such file, or no usable title',
   })

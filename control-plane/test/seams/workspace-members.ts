@@ -1,6 +1,7 @@
 // Three people of a workspace, what one may ask of another, and what must become of it. The rules are written here in words of their own, from the
 // messages people get: "Only an owner or an admin can set roles", "You can only set roles for people below you", "You cannot assign a role above your
 // own", "This person is suspended. Unsuspend them first", "You cannot suspend yourself", "Only an owner can suspend or unsuspend another owner", "The workspace needs at least one owner".
+
 import { ChangeMemberRoleCommand } from '@identity/application/commands/change-member-role.command';
 import { ChangeMemberRoleHandler } from '@identity/application/commands/handlers/change-member-role.handler';
 import { LeaveWorkspaceHandler } from '@identity/application/commands/handlers/leave-workspace.handler';
@@ -11,11 +12,14 @@ import { SuspendMemberCommand } from '@identity/application/commands/suspend-mem
 import { UnsuspendMemberCommand } from '@identity/application/commands/unsuspend-member.command';
 import { Team } from '@identity/domain/aggregates/team.aggregate';
 import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
+import { LastOwnerError } from '@identity/domain/exceptions/last-owner.error';
+import { WorkspaceVersionConflictError } from '@identity/domain/exceptions/workspace-version-conflict.error';
 import { TeamKey } from '@identity/domain/value-objects/team-key.vo';
 import { TeamName } from '@identity/domain/value-objects/team-name.vo';
 import { WorkspaceName } from '@identity/domain/value-objects/workspace-name.vo';
 import { WorkspaceRole } from '@identity/domain/value-objects/workspace-role.vo';
 import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo';
+import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -222,17 +226,21 @@ export const answered = async (
   } catch (error) {
     const kind =
       error instanceof Error && 'kind' in error ? error.kind : undefined;
-    const said = String(error);
+    const refusal =
+      error instanceof TranslatedDomainError ? error.refusal : error;
 
     if (kind === 'not-allowed') {
       return 'refused';
     }
 
-    if (kind === 'conflict' && said.includes('at least one owner')) {
+    if (kind === 'conflict' && refusal instanceof LastOwnerError) {
       return 'last owner';
     }
 
-    if (kind === 'conflict' && said.includes('changed since you loaded it')) {
+    if (
+      kind === 'conflict' &&
+      refusal instanceof WorkspaceVersionConflictError
+    ) {
       return 'changed meanwhile';
     }
 

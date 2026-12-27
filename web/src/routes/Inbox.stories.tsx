@@ -171,7 +171,7 @@ const opens = (opened: string, heading: string): Story => ({
 export const Items: Story = {
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Choose an item in the list to open it.'),
+      await canvas.findByText('Select an item to open it.'),
     ).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Open/ })).toBeVisible();
   },
@@ -233,7 +233,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };
@@ -306,9 +306,7 @@ export const MemoriesDecided: Story = {
   args: { opened: DECIDED_MEMORIES_REQUEST_ID },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(
-        'The task moved on to Resolved. Nothing is left to answer.',
-      ),
+      await canvas.findByText('The task moved to Resolved. No reply needed.'),
     ).toBeVisible();
   },
 };
@@ -337,7 +335,7 @@ export const RememberingAMemory: Story = {
     await userEvent.click(
       await canvas.findByRole('button', { name: 'Remember memory 3' }),
     );
-    await expect(await canvas.findByText(/all decided/)).toBeVisible();
+    await expect(await canvas.findByText(/all reviewed/)).toBeVisible();
   },
 };
 
@@ -395,7 +393,7 @@ export const AsFollower: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'You follow this task. Its assignee answers here.',
+        'You’re following this task. Only the assignee can reply here.',
       ),
     ).toBeVisible();
   },

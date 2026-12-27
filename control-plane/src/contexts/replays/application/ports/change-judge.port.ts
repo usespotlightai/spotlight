@@ -1,3 +1,4 @@
+import type { AskedRound } from '@replays/application/ports/change-judge-sessions.port';
 import type {
   SessionWaiting,
   SettledSession,
@@ -29,6 +30,9 @@ export interface ChangeJudgePort {
   judge(
     order: ChangeJudgeOrder,
   ): Promise<ChangeJudgment | SessionWaiting | SessionRefused>;
+
+  /** Takes back the round's session while no runner took it; false when it may still answer. */
+  withdraw(asked: AskedRound): Promise<boolean>;
 
   roundOf(session: SettledSession): ChangeJudgingRound | null;
 }

@@ -193,7 +193,7 @@ describe('a question on a task without an assignee', () => {
       .expect(403)
       .expect(({ body }: { body: { detail?: string; message?: string } }) =>
         expect(JSON.stringify(body)).toMatch(
-          /waits for its team\. The first answer assigns the task/,
+          /Only team members can reply\. The first reply assigns the task to the sender/,
         ),
       );
 
@@ -211,7 +211,7 @@ describe('a question on a task without an assignee', () => {
       .expect(403)
       .expect(({ body }: { body: unknown }) =>
         expect(JSON.stringify(body)).toMatch(
-          /You are not a member of this team/,
+          /Only team members and workspace admins can edit this team’s tasks/,
         ),
       );
 

@@ -4,7 +4,7 @@ export class ArtifactNotPublishableError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(reason: string) {
-    super(`You cannot publish an artifact here: ${reason}.`);
+    super(`You can’t publish an artifact here: ${reason}.`);
     this.name = 'ArtifactNotPublishableError';
   }
 }

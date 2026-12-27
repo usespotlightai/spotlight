@@ -165,7 +165,9 @@ describe('the queue of unconfirmed writes', () => {
     );
     await expect(
       queue.put(write('d', 't'), { mayWait: false }),
-    ).rejects.toThrow('An earlier change still waits for its files.');
+    ).rejects.toThrow(
+      'Can’t save this change. Files from an earlier edit haven’t uploaded yet.',
+    );
     expect(await queue.put(write('e', 'v'), { mayWait: false })).toBe(
       'confirmed',
     );
@@ -427,7 +429,7 @@ describe('the queue of unconfirmed writes', () => {
     second.start();
     await first.forget();
     await expect(second.put(write('a'), { mayWait: true })).rejects.toThrow(
-      'You are logged out',
+      'Sign in to edit a task.',
     );
 
     first.start();
@@ -482,7 +484,7 @@ describe('the queue of unconfirmed writes', () => {
     expect(queue.unconfirmed()).toEqual([]);
     expect(other.unconfirmed()).toEqual([]);
     await expect(other.put(write('b'), { mayWait: true })).rejects.toThrow(
-      'You are logged out',
+      'Sign in to edit a task.',
     );
     expect(world.saved()).toEqual([]);
   });

@@ -4,7 +4,7 @@ export class WakeUpVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super('The wake-up was changed at the same time. Please try again.');
+    super('The wake-up changed while saving. Try again.');
     this.name = 'WakeUpVersionConflictError';
   }
 }

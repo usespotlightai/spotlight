@@ -492,7 +492,7 @@ export class ChatController {
   @ApiParam({ name: 'position', type: Number })
   @ApiNoContentResponse({ description: 'The agent hears the decision' })
   @ApiBadRequestResponse({
-    description: 'The call cannot run with these inputs',
+    description: 'The call can’t run with these inputs',
   })
   @ApiNotFoundResponse({ description: 'No such chat or request' })
   @ApiConflictResponse({ description: 'The request is already decided' })

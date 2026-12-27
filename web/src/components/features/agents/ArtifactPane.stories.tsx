@@ -197,7 +197,7 @@ export const ErrorState: Story = {
   beforeEach: () => setScenario({ state: 'error' }),
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The artifact could not be loaded.'),
+      await canvas.findByText('Couldn’t load the artifact.'),
     ).toBeVisible();
   },
 };

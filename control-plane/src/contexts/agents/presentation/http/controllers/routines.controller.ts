@@ -56,7 +56,7 @@ const REFUSED = ApiForbiddenResponse({
 
 const IMPOSSIBLE = ApiUnprocessableEntityResponse({
   description:
-    'A title, instruction, time, schedule or time zone that a routine cannot have',
+    'A title, instruction, time, schedule or time zone that a routine can’t have',
 });
 
 @ApiTags('agents')

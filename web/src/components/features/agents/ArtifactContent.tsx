@@ -47,7 +47,7 @@ function Content<T>({
     return (
       <Notice>
         <CouldNotLoad
-          what={title}
+          what={t('agents.artifactContent.loadError', { title })}
           retrying={loaded.isFetching}
           onRetry={() => void loaded.refetch()}
         />

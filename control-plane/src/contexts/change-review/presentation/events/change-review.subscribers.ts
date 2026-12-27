@@ -68,13 +68,29 @@ import {
   type RunResumedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-resumed.integration-event';
 import {
+  TASK_ASKED,
+  type TaskAskedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-asked.integration-event';
+import {
   TASK_DELETED,
   type TaskDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-deleted.integration-event';
 import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
+import {
+  TASK_MOVED,
+  type TaskMovedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-moved.integration-event';
+import {
   TASK_RUN_ASSIGNED,
   type TaskRunAssignedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-run-assigned.integration-event';
+import {
+  TASK_RUN_RELEASED,
+  type TaskRunReleasedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-run-released.integration-event';
 import {
   TASK_TURN_AWAITED,
   type TaskTurnAwaitedIntegrationEvent,
@@ -446,6 +462,17 @@ export const changeReviewSubscribers = (
       nonEmpty(event.taskId)
         ? held.settled(TaskId.of(event.taskId))
         : Promise.resolve(),
+    { callsOut: true },
+  ),
+  subscribing<
+    | TaskAskedIntegrationEvent
+    | TaskFinishedIntegrationEvent
+    | TaskMovedIntegrationEvent
+    | TaskRunReleasedIntegrationEvent
+  >(
+    'change-review.draft-settled-stacks-on-task-stopped',
+    [TASK_ASKED, TASK_FINISHED, TASK_MOVED, TASK_RUN_RELEASED],
+    (event) => held.settled(TaskId.of(event.taskId)),
     { callsOut: true },
   ),
   subscribing<TaskTurnAwaitedIntegrationEvent>(

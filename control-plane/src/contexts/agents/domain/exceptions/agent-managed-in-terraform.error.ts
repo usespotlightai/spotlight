@@ -4,7 +4,7 @@ export class AgentManagedInTerraformError extends DomainError {
   readonly kind = 'not-allowed' as const;
 
   constructor(name: string) {
-    super(`${name} is managed in Terraform. Please change it there.`);
+    super(`${name} is managed in Terraform. Change it there.`);
     this.name = 'AgentManagedInTerraformError';
   }
 }

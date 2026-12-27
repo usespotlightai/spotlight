@@ -334,7 +334,7 @@ describe('each person’s own connections (e2e)', () => {
 
     expect(started.status).toBe(409);
     expect(started.body.message).toBe(
-      'Secret TRACKER_CLIENT_SECRET not found. Please create it first.',
+      'Secret TRACKER_CLIENT_SECRET not found. Create it first.',
     );
   });
 

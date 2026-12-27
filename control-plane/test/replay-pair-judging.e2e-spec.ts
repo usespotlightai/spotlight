@@ -152,6 +152,7 @@ const generator: ChangeStackGeneratorPort = {
 const requests: ChangeJudgeRequest[] = [];
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request) => {
     requests.push(request);

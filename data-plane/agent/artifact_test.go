@@ -81,7 +81,7 @@ func TestSaysThatAPrivateArtifactIsForThePersonOnly(t *testing.T) {
 }
 
 func TestSaysWhyAnArtifactIsRefused(t *testing.T) {
-	publishingTo(t, http.StatusUnprocessableEntity, "You cannot publish an artifact here: only an agent of the team can publish.")
+	publishingTo(t, http.StatusUnprocessableEntity, "You can’t publish an artifact here: only an agent of the team can publish.")
 
 	err := run([]string{"artifact", "publish", pageIn(t)}, nil, io.Discard)
 

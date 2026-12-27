@@ -251,7 +251,7 @@ describe('TeamRuns', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the runs' }),
+      screen.getByRole('status', { name: 'Loading runs' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
     expect(screen.queryByText('No runs yet')).not.toBeInTheDocument();
@@ -262,9 +262,7 @@ describe('TeamRuns', () => {
     failing.mockReturnValue(true);
     showing();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Runs could not be loaded.',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load runs.');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'All' }),

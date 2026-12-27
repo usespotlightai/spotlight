@@ -22,6 +22,7 @@ export interface TaskLookup {
   readonly reviewedPullRequest: PullRequestUrl | null;
   readonly fromOutside: boolean;
   readonly currentRunId: RunId | null;
+  readonly working: boolean;
 }
 
 export interface AwaitedSuggestion {

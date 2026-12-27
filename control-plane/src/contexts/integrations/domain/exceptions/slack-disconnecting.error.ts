@@ -4,7 +4,7 @@ export class SlackDisconnectingError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super('Your agents are still leaving Slack. Please try again soon.');
+    super('Your agents are still leaving Slack. Try again shortly.');
     this.name = 'SlackDisconnectingError';
   }
 }

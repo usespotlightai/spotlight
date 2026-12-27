@@ -13,7 +13,7 @@ describe('the Tools tab’s view model', () => {
     expect(
       formatTrendRule({ recentWeeks: 3, minRuns: 8, shiftPoints: 15 }),
     ).toBe(
-      'Rising or falling: the share of runs that read the skill moved by 15+ points. Compares the last 3 weeks with the weeks before. Minimum runs on each side: 8',
+      'A rising or falling trend means usage changed by at least 15 percentage points over the last 3 weeks compared with earlier weeks. Each period needs at least 8 runs.',
     );
   });
 

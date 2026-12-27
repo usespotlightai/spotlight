@@ -40,7 +40,7 @@ export class ArtifactContentController {
   })
   @ApiOkResponse({ description: 'The file, byte for byte' })
   @ApiNotFoundResponse({
-    description: 'The address expired, or its person cannot open it anymore',
+    description: 'The address expired, or its person can no longer open it',
   })
   async open(
     @Param('token') token: string,

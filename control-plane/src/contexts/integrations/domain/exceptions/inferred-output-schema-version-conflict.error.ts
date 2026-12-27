@@ -5,7 +5,7 @@ export class InferredOutputSchemaVersionConflictError extends DomainError {
 
   constructor(tool: string) {
     super(
-      `Another call inferred what ${tool} answers at the same time. Please try again.`,
+      `Another request just inferred the response format for ${tool}. Try again.`,
     );
     this.name = 'InferredOutputSchemaVersionConflictError';
   }

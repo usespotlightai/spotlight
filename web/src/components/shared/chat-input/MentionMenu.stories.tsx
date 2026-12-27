@@ -56,7 +56,7 @@ export const EverybodyAtTheAt: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole('textbox'), 'Please ask @');
     const menu = within(
-      await screen.findByRole('listbox', { name: 'Tag somebody' }),
+      await screen.findByRole('listbox', { name: 'Tag someone' }),
     );
     await expect(
       menu.getAllByRole('option').map((each) => each.textContent),
@@ -68,7 +68,7 @@ export const ChoosingWithTheKeyboard: Story = {
   play: async ({ canvas, userEvent }) => {
     const box = canvas.getByRole('textbox');
     await userEvent.type(box, 'Please ask @ju');
-    await screen.findByRole('listbox', { name: 'Tag somebody' });
+    await screen.findByRole('listbox', { name: 'Tag someone' });
     await userEvent.keyboard('{ArrowDown}{Enter}');
     // The Enter chose the name and sent nothing.
     await waitFor(() =>

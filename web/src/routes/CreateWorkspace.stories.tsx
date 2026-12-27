@@ -63,7 +63,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };
@@ -163,7 +163,7 @@ export const AddressTaken: Story = {
     await create(userEvent, 'Acme');
     await expect(
       await screen.findByText(
-        'This workspace URL is already taken. Please go back and choose another.',
+        'This workspace URL is taken. Go back and choose another.',
       ),
     ).toBeVisible();
   },
@@ -173,16 +173,14 @@ export const AgentCouldNotBeCreated: Story = {
   beforeEach: () => {
     useHandlers(
       api.post('/teams/:teamId/agents', () =>
-        problem(503, 'The agent could not be created. Please try again.'),
+        problem(503, 'Couldn’t create the agent. Try again.'),
       ),
     );
   },
   play: async ({ canvas, userEvent }) => {
     await create(userEvent, 'Northwind');
     await expect(
-      await screen.findByText(
-        'The agent could not be created. Please try again.',
-      ),
+      await screen.findByText('Couldn’t create the agent. Try again.'),
     ).toBeVisible();
     // The workspace exists by now, so only the agent is tried again.
     await expect(canvas.queryByRole('button', { name: 'Back' })).toBeNull();

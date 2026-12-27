@@ -26,7 +26,7 @@ export const AgentProblems = {
     return ConfigurationProblem.of({
       path: AGENTS_PATH,
       at: FieldPath.of(['name']),
-      reason: `${name} is the name of another agent in this workspace. Please choose another name`,
+      reason: `${name} is the name of another agent in this workspace. Choose another name`,
     });
   },
 

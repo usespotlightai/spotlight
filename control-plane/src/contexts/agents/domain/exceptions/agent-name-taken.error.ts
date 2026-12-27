@@ -5,7 +5,7 @@ export class AgentNameTakenError extends DomainError {
 
   constructor(readonly agentName: string) {
     super(
-      `This workspace already has an agent called ${agentName}. Please choose another name.`,
+      `This workspace already has an agent called ${agentName}. Choose another name.`,
     );
     this.name = 'AgentNameTakenError';
   }

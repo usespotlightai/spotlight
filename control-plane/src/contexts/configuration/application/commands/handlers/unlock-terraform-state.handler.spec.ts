@@ -100,7 +100,7 @@ describe('UnlockTerraformStateHandler', () => {
       outcome: 'done',
     });
     await expect(other.handler.execute(unlock(true))).rejects.toThrow(
-      'changed while this request ran',
+      'changed during this request',
     );
     expect(other.states.save).toHaveBeenCalledTimes(1);
   });
@@ -111,7 +111,7 @@ describe('UnlockTerraformStateHandler', () => {
     });
 
     await expect(handler.execute(command)).rejects.toThrow(
-      'changed while this request ran',
+      'changed during this request',
     );
     expect(states.save).toHaveBeenCalledTimes(5);
   });

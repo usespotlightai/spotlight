@@ -90,7 +90,7 @@ export const DismissFails: Story = {
     );
     await expect(
       await canvas.findByText(
-        'Sorry, the notice couldn’t be dismissed. Please try again.',
+        'Couldn’t dismiss the notice. Try again.',
       ),
     ).toBeVisible();
   },

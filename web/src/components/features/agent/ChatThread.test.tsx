@@ -166,7 +166,7 @@ describe('ChatThread', () => {
     const tray = screen.getByRole('region', { name: 'Show video icons' });
 
     expect(
-      within(tray).getByRole('button', { name: 'Hand to the line' }),
+      within(tray).getByRole('button', { name: 'Send to line' }),
     ).toBeVisible();
     expect(
       screen.getByRole('button', {
@@ -178,7 +178,7 @@ describe('ChatThread', () => {
   it('keeps a pull request handed to the line in the thread', () => {
     render(thread([], [], openedPullRequest('line')));
 
-    expect(screen.getByText('Handed to the line')).toBeInTheDocument();
+    expect(screen.getByText('Sent to line')).toBeInTheDocument();
     expect(
       screen.queryByRole('region', { name: 'Show video icons' }),
     ).not.toBeInTheDocument();

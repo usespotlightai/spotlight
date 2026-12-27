@@ -5,7 +5,7 @@ export class HostInUseError extends DomainError {
 
   constructor(hostId: string) {
     super(
-      `Host ${hostId} is in use by another pool or trust. Please stop it there, or give it its own state directory.`,
+      `Host ${hostId} is active in another pool or trust. Stop it there or give it a separate state directory.`,
     );
     this.name = 'HostInUseError';
   }

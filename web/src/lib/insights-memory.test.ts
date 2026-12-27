@@ -28,10 +28,10 @@ describe('memoryTiles', () => {
       memoryTiles(memory({})).map((each) => [each.value, each.detail]),
     ).toEqual([
       ['3', 'In the team’s memory sets'],
-      ['2', 'In the briefs of 1 run'],
+      ['2', 'Included in the brief for 1 run'],
       ['1', 'From the memory folder in 4 runs'],
       ['1', 'With spotlight recall in 1 run'],
-      ['2', 'At a path they are about in 2 runs'],
+      ['2', 'Matched a relevant file path in 2 runs'],
     ]);
   });
 });

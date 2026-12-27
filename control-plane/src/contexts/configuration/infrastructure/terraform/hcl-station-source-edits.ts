@@ -131,7 +131,7 @@ const literalIn = (
 
   if (!isLiteral(value)) {
     throw new UnwritableValue(
-      `Station field ${field} cannot be written into Terraform. Please change it by hand.`,
+      `Spotlight can’t write the station field ${field} to Terraform. Edit it manually in the Terraform source.`,
     );
   }
 

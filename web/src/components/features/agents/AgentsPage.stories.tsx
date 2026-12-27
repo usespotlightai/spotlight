@@ -58,7 +58,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the agents' }),
+      await canvas.findByRole('status', { name: 'Loading agents' }),
     ).toBeVisible();
   },
 };
@@ -81,9 +81,7 @@ export const NameTaken: Story = {
     );
     await waitFor(() =>
       expect(
-        dialog.getByText(
-          'Agent juno already exists. Please choose another name.',
-        ),
+        dialog.getByText('Agent juno already exists. Choose another name.'),
       ).toBeVisible(),
     );
     await expect(
@@ -102,7 +100,7 @@ export const NameNobodyCanTag: Story = {
     await waitFor(() =>
       expect(
         dialog.getByText(
-          'An agent can’t be called everyone. Please choose another name.',
+          'An agent can’t be called everyone. Choose another name.',
         ),
       ).toBeVisible(),
     );
@@ -132,7 +130,7 @@ export const TeamIsFull: Story = {
     const dialog = await openForm(context);
     await waitFor(() =>
       expect(
-        dialog.getByText('A team can have 10 agents. Please delete one first.'),
+        dialog.getByText('A team can have 10 agents. Delete one first.'),
       ).toBeVisible(),
     );
     await expect(

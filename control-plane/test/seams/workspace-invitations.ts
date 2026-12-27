@@ -1,4 +1,5 @@
 // Zoe is invited to a workspace that Leon owns and Ada administers: what each may do about it, and what must become of it.
+
 import { AcceptInviteCommand } from '@identity/application/commands/accept-invite.command';
 import { AcceptInviteHandler } from '@identity/application/commands/handlers/accept-invite.handler';
 import { InviteToWorkspaceHandler } from '@identity/application/commands/handlers/invite-to-workspace.handler';
@@ -19,12 +20,20 @@ import { WorkspaceAdministration } from '@identity/application/services/workspac
 import { Team } from '@identity/domain/aggregates/team.aggregate';
 import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
 import { WorkspaceInviteAccepted } from '@identity/domain/events/workspace-invite-accepted.event';
+import { InviteNotPendingError } from '@identity/domain/exceptions/invite-not-pending.error';
+import { InviteStoppedError } from '@identity/domain/exceptions/invite-stopped.error';
+import { InviteVersionConflictError } from '@identity/domain/exceptions/invite-version-conflict.error';
 import { NotInTheWorkspaceError } from '@identity/domain/exceptions/not-in-the-workspace.error';
+import { RoleAssignmentDeniedError } from '@identity/domain/exceptions/role-assignment-denied.error';
+import { TeamVersionConflictError } from '@identity/domain/exceptions/team-version-conflict.error';
+import { WorkspaceVersionConflictError } from '@identity/domain/exceptions/workspace-version-conflict.error';
+import { inviteNotPending } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import { TeamKey } from '@identity/domain/value-objects/team-key.vo';
 import { TeamName } from '@identity/domain/value-objects/team-name.vo';
 import { WorkspaceName } from '@identity/domain/value-objects/workspace-name.vo';
 import { WorkspaceRole } from '@identity/domain/value-objects/workspace-role.vo';
 import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo';
+import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -316,14 +325,12 @@ const linked = (link: number): string => `link-${link}`;
 const hashOf = (token: string): string =>
   Number(token.slice('link-'.length)).toString(16).padStart(64, '0');
 
-const STATUSES: readonly (readonly [string, string])[] = [
-  ['has already been accepted', 'accepted'],
-  ['has been revoked', 'revoked'],
-  ['has expired', 'expired'],
-  ['no longer works', 'stopped'],
-  ['changed since you loaded it', 'changed meanwhile'],
-  ['is not a member', 'refused'],
-];
+const statusByMessage = new Map(
+  (['accepted', 'revoked', 'expired'] as const).map((status) => [
+    inviteNotPending(status).message,
+    status,
+  ]),
+);
 
 const answerTo = async (
   request: Promise<{ readonly outcome: string } | object | boolean | null>,
@@ -339,13 +346,31 @@ const answerTo = async (
       ? answer.outcome
       : 'done';
   } catch (error) {
-    const said = STATUSES.find(([text]) => String(error).includes(text));
-
-    if (!said) {
-      throw error;
+    const refusal =
+      error instanceof TranslatedDomainError ? error.refusal : error;
+    if (refusal instanceof InviteNotPendingError) {
+      const status = statusByMessage.get(refusal.message);
+      if (status !== undefined) {
+        return status;
+      }
     }
-
-    return said[1];
+    if (refusal instanceof InviteStoppedError) {
+      return 'stopped';
+    }
+    if (
+      refusal instanceof InviteVersionConflictError ||
+      refusal instanceof WorkspaceVersionConflictError ||
+      refusal instanceof TeamVersionConflictError
+    ) {
+      return 'changed meanwhile';
+    }
+    if (
+      refusal instanceof RoleAssignmentDeniedError &&
+      refusal.denial === 'not-a-member'
+    ) {
+      return 'refused';
+    }
+    throw error;
   }
 };
 

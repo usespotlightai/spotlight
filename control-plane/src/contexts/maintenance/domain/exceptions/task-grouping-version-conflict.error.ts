@@ -4,9 +4,7 @@ export class TaskGroupingVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'The task grouping changed since you loaded it. Please reload and try again.',
-    );
+    super('The task grouping has changed. Reload and try again.');
     this.name = 'TaskGroupingVersionConflictError';
   }
 }

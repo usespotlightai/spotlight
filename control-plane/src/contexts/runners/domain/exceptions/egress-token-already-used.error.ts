@@ -6,12 +6,10 @@ export class EgressTokenAlreadyUsedError extends DomainError {
   readonly field = 'token';
 
   readonly because =
-    'was used before. Each egress token is single-use. Please use a new token';
+    'has already been used. Provide a new single-use egress token';
 
   constructor() {
-    super(
-      'Egress token was used before. Each egress token is single-use. Please use a new token.',
-    );
+    super('This egress token has already been used. Provide a new token.');
     this.name = 'EgressTokenAlreadyUsedError';
   }
 }

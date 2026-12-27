@@ -158,7 +158,7 @@ describe('InboxItemFooter', () => {
 
     expect(screen.getByRole('textbox')).toHaveAttribute(
       'aria-placeholder',
-      'Backlog has no agent to read your answer. To continue, move the task to a station with an agent…',
+      'Backlog has no agent to process your reply. Move the task to a station with an agent to continue.',
     );
   });
 
@@ -172,7 +172,7 @@ describe('InboxItemFooter', () => {
 
     expect(screen.getByRole('textbox')).toHaveAttribute(
       'aria-placeholder',
-      'Build reads your answer and decides the next step…',
+      'Build is reviewing your reply…',
     );
   });
 
@@ -195,7 +195,7 @@ describe('InboxItemFooter', () => {
     expect(
       screen.getByRole('status', { name: 'The run did not start' }),
     ).toHaveTextContent(
-      'Spotlight cannot start Codex at Build. Change the station’s agent, then try again.',
+      'Couldn’t start Codex at Build. Change the station’s agent and try again.',
     );
     expect(screen.getByText('Answer Build')).toBeInTheDocument();
 
@@ -221,7 +221,7 @@ describe('InboxItemFooter', () => {
         name: 'The line’s configuration changed',
       }),
     ).toHaveTextContent(
-      'The runner image and a repository’s setup changed after this run started. Answering keeps the old run.',
+      'The runner image and a repository’s setup changed after this run started. Replying continues the original run.',
     );
     expect(screen.getByText('Answer Build')).toBeInTheDocument();
 
@@ -232,7 +232,7 @@ describe('InboxItemFooter', () => {
         name: 'Start over at Build?',
       }),
     ).toHaveTextContent(
-      'not the conversation, installed tools or running processes',
+      'The conversation, installed tools and running processes don’t',
     );
     expect(startOver).not.toHaveBeenCalled();
 

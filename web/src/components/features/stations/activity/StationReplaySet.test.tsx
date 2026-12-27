@@ -80,7 +80,7 @@ describe('StationReplaySet', () => {
     const { rerender } = shown();
 
     expect(screen.getByRole('status').textContent).toBe(
-      "Spotlight couldn't refresh the replay set; it tries again later.",
+      'Couldn’t refresh the replay set. Spotlight will retry later.',
     );
 
     replaySet.mockReturnValue(loaded(SET));

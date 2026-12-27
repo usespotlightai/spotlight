@@ -119,7 +119,7 @@ describe('AgentChats', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the chats' }),
+      screen.getByRole('status', { name: 'Loading chats' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Plan with the agent')).toBeInTheDocument();
     expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
@@ -130,9 +130,7 @@ describe('AgentChats', () => {
     failing.mockReturnValue(true);
     showing();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Chats could not be loaded.',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load chats.');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('Plan with the agent')).toBeInTheDocument();
 

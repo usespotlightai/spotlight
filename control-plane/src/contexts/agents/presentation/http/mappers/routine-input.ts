@@ -37,7 +37,7 @@ const scheduleOf = ({
   cron?: string | undefined;
 }): RoutineSchedule | undefined => {
   if (at !== undefined && cron !== undefined) {
-    throw new BadRequestException('Please send either at or cron, not both.');
+    throw new BadRequestException('Send either at or cron, not both.');
   }
 
   if (at !== undefined) {
@@ -52,7 +52,7 @@ export const plannedRoutineInput = (body: unknown): WrittenRoutine => {
   const schedule = scheduleOf(written);
 
   if (!schedule) {
-    throw new BadRequestException('Please send at or cron.');
+    throw new BadRequestException('Send at or cron.');
   }
 
   return { title, instruction, timezone: timezone ?? null, schedule };

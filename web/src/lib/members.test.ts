@@ -165,13 +165,13 @@ describe('expiryOfInvite', () => {
 describe('joiningAs', () => {
   it('says the role and the teams joined', () => {
     expect(joiningAs('member', ['Platform'])).toBe(
-      'You join as a member, on the Platform team.',
+      'You’ll join as a member of the Platform team.',
     );
     expect(joiningAs('admin', ['Platform', 'Growth'])).toBe(
-      'You join as an admin, on the Platform and Growth teams.',
+      'You’ll join as an admin on the Platform and Growth teams.',
     );
     expect(joiningAs('member', [])).toBe(
-      'You join as a member of the workspace on Spotlight.',
+      'You’ll join Spotlight as a workspace member.',
     );
   });
 });

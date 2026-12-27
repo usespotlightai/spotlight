@@ -460,9 +460,12 @@ export type FieldErrorResponseDto = {
 
 export type ProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -3867,7 +3870,7 @@ export type NoteResponseDto = {
    */
   agent: NoteAgentResponseDto | null;
   /**
-   * The named agents that a person tagged in it. Each writes a note below it, also when it cannot answer
+   * The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer
    */
   tagged: Array<NoteAgentResponseDto>;
 };
@@ -10982,9 +10985,12 @@ export type ProblemCeilingRaiseResponseDto = {
 
 export type CeilingTooLowProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -21342,7 +21348,7 @@ export type PublishRunArtifactErrors = {
    */
   404: unknown;
   /**
-   * This run cannot publish
+   * This run can’t publish
    */
   409: unknown;
   /**
@@ -21739,7 +21745,7 @@ export type MarkInboxItemReadErrors = {
 
 export type MarkInboxItemReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21913,7 +21919,7 @@ export type MarkInboxRequestReadErrors = {
 
 export type MarkInboxRequestReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -22079,7 +22085,7 @@ export type MarkInboxChatReadErrors = {
 
 export type MarkInboxChatReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -22352,7 +22358,7 @@ export type OpenArtifactContentData = {
 
 export type OpenArtifactContentErrors = {
   /**
-   * The address expired, or its person cannot open it anymore
+   * The address expired, or its person can no longer open it
    */
   404: unknown;
 };
@@ -23801,7 +23807,7 @@ export type DecideChatApprovalData = {
 
 export type DecideChatApprovalErrors = {
   /**
-   * The call cannot run with these inputs
+   * The call can’t run with these inputs
    */
   400: unknown;
   /**
@@ -24733,7 +24739,7 @@ export type AddAgentErrors = {
    */
   409: unknown;
   /**
-   * A name, role or avatar that an agent cannot have
+   * A name, role or avatar that an agent can’t have
    */
   422: unknown;
 };
@@ -24838,7 +24844,7 @@ export type ChangeAgentSettingsErrors = {
    */
   409: unknown;
   /**
-   * A value that an agent cannot have
+   * A value that an agent can’t have
    */
   422: unknown;
 };
@@ -25204,7 +25210,7 @@ export type PlanRoutineErrors = {
    */
   409: unknown;
   /**
-   * A title, instruction, time, schedule or time zone that a routine cannot have
+   * A title, instruction, time, schedule or time zone that a routine can’t have
    */
   422: unknown;
 };
@@ -25281,7 +25287,7 @@ export type ChangeRoutineErrors = {
    */
   409: unknown;
   /**
-   * A title, instruction, time, schedule or time zone that a routine cannot have
+   * A title, instruction, time, schedule or time zone that a routine can’t have
    */
   422: unknown;
 };
