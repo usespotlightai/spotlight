@@ -27,7 +27,7 @@ export class AgentTags {
     }
 
     const agents = mentioned(
-      newNote.body.value,
+      task.withoutWordsOfAgents(newNote.body.value),
       await this.agents.ofTeam(line.teamId),
     );
 

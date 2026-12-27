@@ -1,8 +1,14 @@
 import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 
-const LONGEST_SURROUNDINGS = 12_000;
+const LONGEST_ADDED = 12_000;
+
+// Less than this says nothing.
+const SHORTEST_ADDED = 200;
+
+const GAP = '\n\n';
 
 const ALSO_TAGGED = 'Also tagged here: ';
 
@@ -16,16 +22,32 @@ const quoted = (text: string): string =>
     .map((line) => `> ${line}`.trimEnd())
     .join('\n');
 
-const cut = (text: string): string =>
-  text.length > LONGEST_SURROUNDINGS
-    ? `${startOf(text, LONGEST_SURROUNDINGS - 1)}…`
-    : text;
+const endOf = (text: string, most: number): string =>
+  text.slice(-most).replace(/^[\uDC00-\uDFFF]/u, '');
 
-// The latest of a thread says most, so its start goes first.
-const cutStart = (text: string): string =>
-  text.length > LONGEST_SURROUNDINGS
-    ? `…${text.slice(1 - LONGEST_SURROUNDINGS)}`
-    : text;
+// Under its heading, as far as the room goes.
+const added = (
+  heading: string,
+  text: string | null,
+  room: number,
+  keeps: 'start' | 'end',
+): string | null => {
+  const most = Math.min(LONGEST_ADDED, room - heading.length - 2);
+
+  if (!nonEmpty(text) || most < SHORTEST_ADDED) {
+    return null;
+  }
+
+  const lines = quoted(text.trim());
+
+  if (lines.length <= most) {
+    return `${heading}\n\n${lines}`;
+  }
+
+  return keeps === 'start'
+    ? `${heading}\n\n${startOf(lines, most - 1)}…`
+    : `${heading}\n\n> …${endOf(lines, most - 3)}`;
+};
 
 const alsoTagged = (
   agent: string,
@@ -59,26 +81,33 @@ export const TaggedWords = {
   }): string {
     const { said, agent, tagged, surroundings, earlier } = input;
 
-    return [
-      said,
-      alsoTagged(agent, tagged),
-      nonEmpty(surroundings)
-        ? `${FROM_OUTSIDE}\n\n${quoted(cut(surroundings.trim()))}`
-        : null,
-      nonEmpty(earlier)
-        ? `${SAID_BEFORE}\n\n${quoted(cutStart(earlier))}`
-        : null,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    const words = [said, alsoTagged(agent, tagged)].filter(Boolean).join(GAP);
+    const outside = added(
+      FROM_OUTSIDE,
+      surroundings,
+      ChatMessageBody.MAX_LENGTH - words.length - GAP.length,
+      'start',
+    );
+    const before = added(
+      SAID_BEFORE,
+      earlier,
+      ChatMessageBody.MAX_LENGTH -
+        words.length -
+        (outside === null ? 0 : outside.length + GAP.length) -
+        GAP.length,
+      // The latest of a thread says most.
+      'end',
+    );
+
+    return [words, outside, before].filter(Boolean).join(GAP);
   },
 
   /** What the person wrote, without what `read` added to it. */
   spokenIn(body: string): string {
-    const added = [ALSO_TAGGED, FROM_OUTSIDE, SAID_BEFORE]
+    const starts = [ALSO_TAGGED, FROM_OUTSIDE, SAID_BEFORE]
       .map((each) => body.indexOf(`\n\n${each}`))
       .filter((at) => at >= 0);
 
-    return added.length === 0 ? body : body.slice(0, Math.min(...added));
+    return starts.length === 0 ? body : body.slice(0, Math.min(...starts));
   },
 };

@@ -15,7 +15,7 @@ export class TaskNotices implements TaskNoticesPort {
   notify(
     task: IntegrationTaskViewDto,
     event: BindableTaskEvent,
-    said: AgentWordsDto | null = null,
+    said: AgentWordsDto | null,
   ): Promise<readonly TaskMark[]> {
     return this.notices.notify(
       IntegrationTaskViewMapper.toView(task),

@@ -7,13 +7,17 @@ export interface NamedPerson {
 
 const FENCED = /```[\s\S]*?(?:```|$)/g;
 
+// What somebody else wrote.
+const QUOTED = /^[ \t]*>.*$/gm;
+
 const INLINE = /`[^`\n]*`/g;
 
 // Not after a letter or digit, as in an email address.
 const MENTION = /(?<![\p{L}\p{N}_.])@/gu;
 
+// As in @juno.smith or @juno-smith.
 const continues = (rest: string, name: string): boolean =>
-  /^[\p{L}\p{N}]/u.test(rest.slice(name.length));
+  /^[._-]?[\p{L}\p{N}]/u.test(rest.slice(name.length));
 
 const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
 
@@ -24,7 +28,10 @@ export const mentioned = <
   text: string,
   among: readonly T[],
 ): readonly T[] => {
-  const prose = text.replace(FENCED, ' ').replace(INLINE, ' ');
+  const prose = text
+    .replace(FENCED, ' ')
+    .replace(QUOTED, ' ')
+    .replace(INLINE, ' ');
   const longestFirst = [...among].sort(
     (one, other) => other.name.length - one.name.length,
   );

@@ -4,7 +4,6 @@ import type {
 } from '@agents/application/ports/agents.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
-import { lastOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -21,6 +20,7 @@ import type { WorkAccess } from '@work/application/services/work-access.service'
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { AgentTags } from '@work/domain/services/agent-tags';
+import { threadOfAgent } from '@work/domain/services/chat-threads';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -111,7 +111,7 @@ export class AgentThreads {
   // A reply that names nobody, in the thread of an agent.
   async continued(
     chat: Chat,
-    question: Pick<AskedAgent, 'speaker' | 'said' | 'attachments'>,
+    question: Pick<AskedAgent, 'speaker' | 'said' | 'attachments' | 'there'>,
   ): Promise<AgentRefusal | null> {
     const agent = chat.scope.agent
       ? await this.agents.find(chat.scope.agent)
@@ -125,7 +125,20 @@ export class AgentThreads {
       ? await this.continues.heard(
           chat,
           question.speaker,
-          { said: question.said, body: question.said },
+          {
+            said: question.said,
+            body: TaggedWords.read({
+              said: question.said,
+              agent: agent.name,
+              tagged: [],
+              surroundings: null,
+              earlier: await this.words.missedBy(
+                agent,
+                question.there,
+                question.said,
+              ),
+            }),
+          },
           question.attachments,
         )
       : ChannelReplies.notOnTeamOf(agent.name);
@@ -146,10 +159,7 @@ export class AgentThreads {
       return ChannelReplies.notOnTeamOf(agent.name);
     }
 
-    const thread = there.find(
-      (each) =>
-        each.scope.isShared && (each.scope.agent?.equals(agent.id) ?? false),
-    );
+    const thread = threadOfAgent(agent, there);
 
     if (thread) {
       return this.continues.heard(
@@ -162,10 +172,7 @@ export class AgentThreads {
             agent: agent.name,
             tagged,
             surroundings: null,
-            earlier: await this.words.missedBy(agent, there, {
-              said,
-              since: lastOf(thread.messages)?.at ?? null,
-            }),
+            earlier: await this.words.missedBy(agent, there, said),
           }),
         },
         attachments,
@@ -202,10 +209,7 @@ export class AgentThreads {
           surroundings: question.surroundings,
           earlier: question.tellsThread
             ? null
-            : await this.words.missedBy(agent, question.there, {
-                said: question.said,
-                since: null,
-              }),
+            : await this.words.missedBy(agent, question.there, question.said),
         }),
         question.attachments,
       ),

@@ -161,7 +161,14 @@ export class ChannelChats {
       );
 
       if (chat) {
-        return this.continued(chat, speaker, said, happened, attachments);
+        return this.continued(
+          chat,
+          there,
+          speaker,
+          said,
+          happened,
+          attachments,
+        );
       }
     }
 
@@ -181,7 +188,7 @@ export class ChannelChats {
     const chat = firstOf(there);
 
     if (chat) {
-      return this.continued(chat, speaker, said, happened, attachments);
+      return this.continued(chat, there, speaker, said, happened, attachments);
     }
 
     if (!teamId) {
@@ -255,6 +262,7 @@ export class ChannelChats {
         taken: true,
         answers: await this.continued(
           chat,
+          there,
           speaker,
           said,
           happened,
@@ -348,7 +356,14 @@ export class ChannelChats {
 
     return {
       taken: true,
-      answers: await this.continued(chat, speaker, said, happened, attachments),
+      answers: await this.continued(
+        chat,
+        there,
+        speaker,
+        said,
+        happened,
+        attachments,
+      ),
     };
   }
 
@@ -550,6 +565,7 @@ export class ChannelChats {
 
   private async continued(
     chat: Chat,
+    there: readonly Chat[],
     speaker: UserId | null,
     said: string,
     happened: ReceivedHappening,
@@ -580,6 +596,7 @@ export class ChannelChats {
           speaker,
           said,
           attachments,
+          there,
         });
 
         return refusal ? refused(refusal.body, refusal.agent) : [];

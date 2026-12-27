@@ -5,9 +5,9 @@ import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 
-const MAX_LENGTH = 20_000;
-
 export class ChatMessageBody {
+  static readonly MAX_LENGTH = 20_000;
+
   private constructor(readonly value: string) {}
 
   static of(raw: string): ChatMessageBody {
@@ -16,9 +16,9 @@ export class ChatMessageBody {
     if (trimmed.length === 0) {
       throw new EmptyChatMessageError();
     }
-    if (trimmed.length > MAX_LENGTH) {
+    if (trimmed.length > ChatMessageBody.MAX_LENGTH) {
       throw new InvalidChatMessageError(
-        `must be at most ${MAX_LENGTH} characters`,
+        `must be at most ${ChatMessageBody.MAX_LENGTH} characters`,
       );
     }
 
@@ -29,8 +29,8 @@ export class ChatMessageBody {
     const trimmed = raw.trim();
 
     return ChatMessageBody.of(
-      trimmed.length > MAX_LENGTH
-        ? `${startOf(trimmed, MAX_LENGTH - 1)}…`
+      trimmed.length > ChatMessageBody.MAX_LENGTH
+        ? `${startOf(trimmed, ChatMessageBody.MAX_LENGTH - 1)}…`
         : trimmed,
     );
   }

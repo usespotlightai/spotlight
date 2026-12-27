@@ -12,6 +12,11 @@ import type {
 } from '@work/application/ports/chat-replies.port';
 import { TaggedWords } from '@work/application/rendering/tagged-words';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import {
+  lastWrittenAt,
+  threadOfAgent,
+  toldTo,
+} from '@work/domain/services/chat-threads';
 
 const LATEST = 20;
 
@@ -23,34 +28,43 @@ export class ThreadWords {
     private readonly people: Pick<PersonReaderPort, 'findMany'>,
   ) {}
 
-  // Oldest first. Null when it missed nothing. The chats of another team stay with that team.
+  // Oldest first. Null when it missed nothing.
   async missedBy(
     agent: TeamAgent,
     there: readonly Chat[],
-    question: { readonly said: string; readonly since: Date | null },
+    said: string,
   ): Promise<string | null> {
-    const others = there.filter(
-      (each) =>
-        each.scope.isShared &&
-        each.teamId.equals(agent.teamId) &&
-        !(each.scope.agent?.equals(agent.id) ?? false),
-    );
+    const others = toldTo(agent, there);
 
     if (others.length === 0) {
       return null;
     }
 
+    const own = threadOfAgent(agent, there);
     const words = await this.replies.latest(
       others.map((each) => each.id),
-      question.since,
+      own && lastWrittenAt(own),
       LATEST,
     );
     // A message that tags several agents is in the chat of each.
+    const known = new Set([
+      said,
+      ...(own?.messages ?? [])
+        .filter((each) => each.author !== null)
+        .map((each) => TaggedWords.spokenIn(each.body.value)),
+    ]);
     const missed = words
       .map((each) => ({ ...each, body: TaggedWords.spokenIn(each.body) }))
-      .filter(
-        (each) => !nonEmpty(each.authorId) || each.body !== question.said,
-      );
+      .filter((each) => {
+        if (!nonEmpty(each.authorId)) {
+          return true;
+        }
+
+        const isNew = !known.has(each.body);
+        known.add(each.body);
+
+        return isNew;
+      });
 
     return missed.length === 0 ? null : this.named(missed, agent, others);
   }

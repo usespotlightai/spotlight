@@ -834,12 +834,16 @@ describe('ReactToHappenings', () => {
         },
         null,
       );
-    const commented = async (body: string, authorEmail = 'ada@example.com') => {
+    const commented = async (
+      body: string,
+      authorEmail = 'ada@example.com',
+      task = asked(),
+    ) => {
       const addresseesOf = vi.fn(async () => [
         AgentId.of(JUNO.id.value),
         AgentId.of(MILO.id.value),
       ]);
-      const stored = tasks(asked());
+      const stored = tasks(task);
 
       await new ReactToHappenings(
         stored,
@@ -919,8 +923,31 @@ describe('ReactToHappenings', () => {
       expect(saved?.notes[1]?.tagged).toEqual([JUNO, MILO]);
     });
 
+    it('waits no longer when the tag is only in the line that it quotes', async () => {
+      await commented('> @Juno can you check this?\n\nThursday.');
+
+      expect(saved?.notes[1]?.form).toBe('words');
+    });
+
+    it('tags nobody with what an agent said and the service sent back', async () => {
+      await commented('@Juno who knows?');
+      await commented(
+        '**Juno**\n\nI am not sure. @Milo knows.',
+        'ada@example.com',
+        (saved ?? asked()).passedToPeople({
+          voice: Voice.agent(JUNO),
+          line: null,
+          body: TaskNoteBody.of('I am not sure. @Milo knows.'),
+          at: NOW,
+        }),
+      );
+
+      expect(saved?.notes[3]?.tagged).toEqual([]);
+    });
+
     it.each([
       ['names nobody on the team', '@Nobody knows, Thursday', undefined],
+      ['names a person with a longer handle', '@juno.smith?', undefined],
       ['is by somebody who is not on it', '@Juno?', 'guest@example.com'],
       ['is by a stranger', '@Juno?', 'stranger@example.com'],
     ])('reaches the line when it %s', async (_, body, email) => {

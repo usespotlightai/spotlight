@@ -3881,6 +3881,31 @@ export class Task extends EventRecorder {
     return tagged;
   }
 
+  // What the agent said in that note. Null when no agent wrote it.
+  wordsOfAgentAt(
+    at: NotePosition,
+  ): { readonly agent: SpeakingAgent; readonly body: string } | null {
+    const note = this.notes.find((each) => each.position.equals(at));
+
+    return note?.voice.agent
+      ? { agent: note.voice.agent, body: note.body.value }
+      : null;
+  }
+
+  // Another service can send back what an agent said here. A tag in it is the agent's, not a person's.
+  withoutWordsOfAgents(text: string): string {
+    const said = this.notes
+      .filter((note) => note.voice.isAgent)
+      .flatMap((note) => note.body.value.split('\n'))
+      .map((line) => line.trim())
+      .filter((line) => line.includes('@'));
+
+    return text
+      .split('\n')
+      .filter((line) => !said.some((each) => line.trimEnd().endsWith(each)))
+      .join('\n');
+  }
+
   // The wake-up for its tag is over. People see it when it said nothing.
   tagUnanswered(agent: SpeakingAgent, tag: NotePosition, at: Date): Task {
     const answered = this.notes.some(

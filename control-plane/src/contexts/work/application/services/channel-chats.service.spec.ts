@@ -844,6 +844,56 @@ describe('ChannelChats', () => {
         );
       });
 
+      it('tells it with a reply that tags nobody too', async () => {
+        const juno = threadOf(JUNO, NOW);
+        const { service, saved } = channels({
+          agents: [JUNO, ROWAN],
+          there: [juno, threadOf(ROWAN, LATER)],
+          words: [
+            wrote(juno, 'Node 24.', LATER),
+            wrote(juno, 'Which Node?', LATER, ADA.value),
+            wrote(juno, 'Which Node?', LATER, ADA.value),
+          ],
+        });
+
+        await service.replied(WORKSPACE, TEAM, replied('So?'), []);
+
+        expect(lastOf(saved[0]?.messages ?? [])?.body.value).toBe(
+          'So?\n\nWhat was said in this thread before:\n\n> Ada: Which Node?\n>\n> Juno: Node 24.',
+        );
+      });
+
+      it('keeps the question whole, however much was said before', async () => {
+        const juno = threadOf(JUNO, NOW);
+        const { service, added } = channels({
+          agents: [JUNO, ROWAN],
+          there: [juno],
+          words: [wrote(juno, `Start.\n${'a\n'.repeat(15_000)}The end.`)],
+        });
+        const said = `@Rowan is Juno right? ${'b'.repeat(12_000)}`;
+
+        await service.reached(WORKSPACE, TEAM, mentioned(said), [], ROWAN.id);
+
+        const body = added[0]?.messages[0]?.body.value ?? '';
+
+        expect(body.startsWith(said)).toBe(true);
+        expect(body.endsWith('> The end.')).toBe(true);
+        expect(body).not.toContain('Start.');
+      });
+
+      it('never tells what an agent said in a private chat', async () => {
+        const secret = startedChat();
+        const { service, added } = channels({
+          agents: [ROWAN],
+          there: [secret],
+          words: [wrote(secret, 'Only for Ada.')],
+        });
+
+        await service.reached(WORKSPACE, TEAM, asksRowan(), [], ROWAN.id);
+
+        expect(added[0]?.messages[0]?.body.value).toBe(SAID);
+      });
+
       it('keeps what another team said to itself', async () => {
         const other = teamAgent('Ines', TeamId.of('team_2'));
         const theirs = threadOf(other, NOW);

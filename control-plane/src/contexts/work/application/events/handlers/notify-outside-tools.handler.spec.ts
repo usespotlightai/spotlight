@@ -11,10 +11,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import {
-  NotifyOutsideTools,
-  wordsAt,
-} from '@work/application/events/handlers/notify-outside-tools.handler';
+import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
 import { bindableTaskEventOf } from '@work/application/mappers/bindable-task-event.mapper';
 import type { OutboundTaskNotifier } from '@work/application/services/outside-task-notices.service';
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
@@ -96,8 +93,8 @@ const notifying = (
   marks: readonly Mark[] = [],
   markedTask: Task | null = null,
   requestOf: (task: Task) => InboxRequest | null = alertRequest,
+  task = handed(),
 ) => {
-  const task = handed();
   const request = requestOf(task);
   const save = vi.fn<(task: Task) => Promise<void>>(async () => {});
   const notify = vi.fn(async () => marks);
@@ -181,22 +178,30 @@ describe('NotifyOutsideTools', () => {
   it('tells outside tools what a named agent said on the task', async () => {
     const agent = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
     const at = new Date('2026-09-17T09:30:00.000Z');
-    const { task, notify, handler } = notifying();
-    const spoken = task.tagUnanswered(agent, NotePosition.of(0), at);
-    const spoke = instanceOf(
-      TaskAgentSpoke,
-      spoken.pullEvents().find((event) => event instanceof TaskAgentSpoke),
-    );
+    const spoken = handed().tagUnanswered(agent, NotePosition.of(0), at);
+    const { notify, handler } = notifying([], null, alertRequest, spoken);
 
-    expect(bindableTaskEventOf(spoke)).toBe('task.agent-replied');
-    expect(wordsAt(spoken, spoke.said)).toEqual({
+    for (const event of spoken.pullEvents()) {
+      if (event instanceof TaskAgentSpoke) {
+        await handler.on(event);
+      }
+    }
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(spoken, 'task.agent-replied', {
       agent: 'Juno',
       body: 'I couldn’t answer this.',
     });
+  });
 
-    await handler.on(spoke);
+  it('posts nothing when no agent wrote the note', async () => {
+    const { task, notify, handler } = notifying();
 
-    expect(notify).toHaveBeenCalledWith(task, 'task.agent-replied', null);
+    await handler.on(
+      new TaskAgentSpoke(task.id, WORKSPACE, NotePosition.of(99), new Date()),
+    );
+
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('tells outside tools of a task opened from what they said', async () => {
