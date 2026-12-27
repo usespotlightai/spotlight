@@ -174,7 +174,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         into?.workspaceId === workspace &&
         (await this.lostItsImage(command, into))
       ) {
-        await this.replacedInNewImage(command, into, until);
+        await this.replacedOnceARunLeavesTheImage(command, into, until);
         return { outcome: 'nothing' };
       }
 
@@ -635,8 +635,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     return this.sandboxes.lostItsImage(into.id, command.host, command.image);
   }
 
-  // A host reports its images one by one after it starts, so the image that a queued run names may still be on its way.
-  private async replacedInNewImage(
+  private async replacedOnceARunLeavesTheImage(
     command: ClaimHostWorkCommand,
     into: SandboxTakingRuns,
     until: Date,
