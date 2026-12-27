@@ -91,10 +91,11 @@ export class PlanWakeUpTool extends AgentTool {
     agentId: string,
     context: ChatToolExtensionContext,
   ): Promise<string> {
-    const [chat, plans] = await Promise.all([
-      this.chats.find(ChatId.of(context.chatId)),
-      this.routines.ofAgent(AgentId.of(agentId), null),
-    ]);
+    const chat = await this.chats.find(ChatId.of(context.chatId));
+    const plans = await this.routines.ofAgent(
+      AgentId.of(agentId),
+      chat?.startedBy ?? null,
+    );
     const zone = chat?.timeZone ?? 'UTC';
     const running = plans.filter((plan) => plan.state !== 'finished');
 

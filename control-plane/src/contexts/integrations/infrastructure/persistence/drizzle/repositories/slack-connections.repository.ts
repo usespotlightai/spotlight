@@ -95,8 +95,25 @@ export class DrizzleSlackConnections implements SlackConnectionRepository {
   }
 
   async removeOf(workspaceId: WorkspaceId): Promise<void> {
-    await this.context.db
-      .delete(slackConnection)
-      .where(eq(slackConnection.workspaceId, workspaceId.value));
+    await this.context.inTransaction(async () => {
+      const found = firstOf(
+        await this.context.db
+          .select({ version: slackConnection.version })
+          .from(slackConnection)
+          .where(eq(slackConnection.workspaceId, workspaceId.value))
+          .for('update'),
+      );
+
+      if (found) {
+        await this.context.db
+          .delete(slackConnection)
+          .where(
+            and(
+              eq(slackConnection.workspaceId, workspaceId.value),
+              eq(slackConnection.version, found.version),
+            ),
+          );
+      }
+    });
   }
 }

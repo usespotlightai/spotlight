@@ -8,7 +8,7 @@ A context may import another only through its public module: `application/ports/
 
 | Context | Owns | Upstream |
 |---|---|---|
-| agents | The named agents of a team: who they are, what they may use and spend, and whether one is paused. | identity, lines, runs |
+| agents | The named agents of a team: who they are, what they may use and spend, what wakes them, and what they note down. | identity, lines, runs |
 | assist | Assist sessions: the helper agent sessions other contexts ask for. | work |
 | catalog | The catalog of integrations and tools a team can add. | identity |
 | change-review | Change stacks, push diffs, reviews and their checks. | work, assist |
@@ -33,7 +33,11 @@ Each concept has one owner. Others consume its published answer and never re-der
 
 | Concept | Question | Owner | Rule | Published as | Consumers |
 |---|---|---|---|---|---|
-| named-agent | Who are the agents of a team, what may each use, and is one paused? | agents | `agents/domain/aggregates/agent.aggregate.ts` Agent | port `agents/application/ports/agents.port.ts`<br>http `agents/presentation/http/controllers`<br>integration-event `shared-kernel/application/integration-events/agent-created.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-changed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-deleted.integration-event.ts` | work, integrations, configuration |
+| named-agent | Who are the agents of a team, what may each use, and is one paused? | agents | `agents/domain/aggregates/agent.aggregate.ts` Agent | port `agents/application/ports/agents.port.ts`<br>port `agents/application/ports/agent-records.port.ts`<br>http `agents/presentation/http/controllers`<br>integration-event `shared-kernel/application/integration-events/agent-created.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-changed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-deleted.integration-event.ts` | work, integrations, configuration |
+| agent-wake-up | What woke an agent, may its run begin, and how did it end? | agents | `agents/domain/aggregates/wake-up.aggregate.ts` WakeUp | port `agents/application/ports/wake-ups.port.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-admitted.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-refused.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-lapsed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-cancelled.integration-event.ts` | work |
+| agent-routine | What does an agent do by itself, and when is its next turn? | agents | `agents/domain/aggregates/routine.aggregate.ts` Routine | port `agents/application/ports/routines.port.ts`<br>port `agents/application/ports/happenings.port.ts`<br>integration-event `shared-kernel/application/integration-events/routine-paused.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/routine-idle.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/routine-cancelled.integration-event.ts` | work, integrations |
+| agent-spending | What did an agent spend this month on work that nobody asked for, and is there room for more? | agents | `agents/domain/aggregates/agent-spend.aggregate.ts` AgentSpend | port `agents/application/ports/agent-spending.port.ts`<br>integration-event `shared-kernel/application/integration-events/ceiling-reached.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-active-again.integration-event.ts` | work |
+| agent-notebook | What did an agent note down for itself, and who wrote each revision? | agents | `agents/domain/aggregates/notebook.aggregate.ts` Notebook | port `agents/application/ports/notebooks.port.ts` | work |
 | terraform-names | What does the exported Terraform call a resource? | configuration | `configuration/application/contracts/terraform-names.contract.ts` terraformNameOf | contract `configuration/application/contracts/terraform-names.contract.ts` | memory |
 | station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>port `insights/application/ports/line-hand-offs.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
 | outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |
@@ -115,6 +119,7 @@ end
 5-->3
 6-->8
 6-->B
+6-->2
 6-->G
 6-->I
 6-->H
@@ -130,9 +135,9 @@ end
 A-->J
 A-->8
 A-->I
+A-->2
 A-->B
 A-->7
-A-->2
 A-->6
 A-->H
 B-->4

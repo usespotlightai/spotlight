@@ -22,7 +22,10 @@ interface Props {
 
 /** What an agent wrote down for itself. It keeps every revision, so its version is the number of the newest. */
 export class Notebook extends EventRecorder {
-  private constructor(private readonly props: Props) {
+  private constructor(
+    private readonly props: Props,
+    readonly isDeleted = false,
+  ) {
     super();
   }
 
@@ -61,6 +64,15 @@ export class Notebook extends EventRecorder {
     );
 
     return revised;
+  }
+
+  /** Its agent is gone, so nobody has to hear of it. */
+  delete(): Notebook {
+    const gone = new Notebook(this.props, true);
+
+    gone.inheritEvents(this);
+
+    return gone;
   }
 
   get agentId(): AgentId {

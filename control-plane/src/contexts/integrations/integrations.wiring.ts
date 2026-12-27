@@ -1,4 +1,8 @@
 import {
+  AGENT_RECORDS,
+  type AgentRecordsPort,
+} from '@agents/application/ports/agent-records.port';
+import {
   HAPPENINGS,
   type HappeningsPort,
 } from '@agents/application/ports/happenings.port';
@@ -775,12 +779,18 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EnabledTools,
-    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS, STATION_REFERENCE_LOCKS],
+    inject: [
+      ENABLED_AT_STATIONS,
+      HOOK_TOOLS,
+      AGENT_RECORDS,
+      STATION_REFERENCE_LOCKS,
+    ],
     useFactory: (
       enabledAt: EnabledAtStationsPort,
       hooks: HookToolsPort,
+      agents: AgentRecordsPort,
       locks: StationReferenceLocksPort,
-    ) => new EnabledTools(enabledAt, hooks, locks),
+    ) => new EnabledTools(enabledAt, hooks, agents, locks),
   },
 
   { provide: TOOL_DECLARATIONS, useExisting: IntegrationReader },

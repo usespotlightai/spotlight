@@ -1,0 +1,246 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
+import type {
+  TeamDirectoryPort,
+  TeamProfile,
+} from '@identity/application/ports/team-directory.port';
+import type { SlackPlatformPort } from '@integrations/application/ports/slack-platform.port';
+import { AgentSlackApps } from '@integrations/application/services/agent-slack-apps.service';
+import { AgentSlackApp } from '@integrations/domain/aggregates/agent-slack-app.aggregate';
+import { SlackConnection } from '@integrations/domain/aggregates/slack-connection.aggregate';
+import { SlackAppBeingCreatedError } from '@integrations/domain/exceptions/slack-app-being-created.error';
+import type { AgentSlackAppRepository } from '@integrations/domain/repositories/agent-slack-app.repository';
+import type { SlackConnectionRepository } from '@integrations/domain/repositories/slack-connection.repository';
+import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
+import { ClientSecret } from '@integrations/domain/value-objects/client-secret.vo';
+import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
+import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
+import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it, vi } from 'vitest';
+
+const NOW = new Date('2026-12-27T09:00:00.000Z');
+const WORKSPACE = WorkspaceId.of('ws_1');
+const TEAM = TeamId.of('team_1');
+
+const agentNamed = (name: string): TeamAgent =>
+  partial<TeamAgent>({
+    id: AgentId.of(`agent_${name}`),
+    workspaceId: WORKSPACE,
+    teamId: TEAM,
+    name,
+  });
+
+const JUNO = agentNamed('Juno');
+const ROWAN = agentNamed('Rowan');
+
+const connection = () =>
+  SlackConnection.connect(WORKSPACE, {
+    slackTeamId: 'T1',
+    slackTeamName: 'Acme',
+    token: AccessToken.of('xoxp-1'),
+    by: UserId.of('user_ada'),
+    at: NOW,
+  });
+
+const keeping = ({
+  connected = connection(),
+  deleteApp = async () => {},
+}: {
+  readonly connected?: SlackConnection | null;
+  readonly deleteApp?: SlackPlatformPort['deleteApp'];
+} = {}) => {
+  const stored = new Map<string, AgentSlackApp>();
+  let agents = [JUNO, ROWAN];
+  const forgotten: string[] = [];
+  const platform = {
+    createApp: vi.fn(async (_: AccessToken, name: string) =>
+      SlackAppCredentials.of({
+        appId: SlackAppId.of(`A${name.toUpperCase()}`),
+        clientId: OAuth2ClientId.of('client'),
+        clientSecret: ClientSecret.of('secret'),
+        signingSecret: ClientSecret.of('signing'),
+      }),
+    ),
+    install: vi.fn<SlackPlatformPort['install']>(async () => ({
+      kind: 'installed',
+      bot: SlackBot.of({ userId: 'U1', token: AccessToken.of('xoxb-1') }),
+    })),
+    renameApp: vi.fn(async () => {}),
+    deleteApp,
+  };
+  const apps = partial<AgentSlackAppRepository>({
+    of: async (id) => stored.get(id.value) ?? null,
+    ofWorkspace: async () => [...stored.values()],
+    save: async (app) => {
+      stored.set(app.agentId.value, app);
+    },
+    remove: async (app) => {
+      stored.delete(app.agentId.value);
+    },
+  });
+  const service = new AgentSlackApps(
+    partial<SlackConnectionRepository>({
+      of: async () => connected,
+      removeOf: async (id) => {
+        forgotten.push(id.value);
+      },
+    }),
+    apps,
+    partial<AgentsPort>({
+      find: async (id) => agents.find((each) => each.id.equals(id)) ?? null,
+      ofTeam: async () => agents,
+    }),
+    partial<TeamDirectoryPort>({
+      inWorkspace: async () => [partial<TeamProfile>({ id: TEAM })],
+    }),
+    partial<SlackPlatformPort>(platform),
+    partial<ClockPort>({ now: () => NOW }),
+    partial<LoggerPort>({ warn: vi.fn() }),
+  );
+
+  return {
+    service,
+    stored,
+    platform,
+    forgotten,
+    rename: (to: string) => {
+      agents = [{ ...JUNO, name: to }];
+    },
+  };
+};
+
+const JUNOS = JUNO.id.value;
+const ROWANS = ROWAN.id.value;
+
+describe('AgentSlackApps', () => {
+  it('gives each agent one app, however often it is told', async () => {
+    const { service, stored, platform } = keeping();
+
+    await service.followAll(WORKSPACE);
+    await service.follow(JUNO.id);
+
+    expect([...stored.values()].map((each) => each.status)).toEqual([
+      'ready',
+      'ready',
+    ]);
+    expect(platform.createApp).toHaveBeenCalledTimes(2);
+  });
+
+  it('does nothing for a workspace that is not in Slack, or is leaving it', async () => {
+    for (const connected of [null, connection().disconnected(NOW)]) {
+      const { service, stored } = keeping({ connected });
+
+      await service.followAll(WORKSPACE);
+      await service.follow(JUNO.id);
+      expect(stored.size).toBe(0);
+    }
+  });
+
+  it('goes on with the others when Slack refuses one, and tries that one again', async () => {
+    const failing = new UpstreamError('creating', 'internal_error');
+    const { service, stored, platform } = keeping();
+
+    platform.createApp.mockRejectedValueOnce(failing);
+    await expect(service.followAll(WORKSPACE)).rejects.toBe(failing);
+    expect(stored.get(ROWANS)?.status).toBe('ready');
+    expect(stored.get(JUNOS)?.status).toBe('creating');
+
+    await service.followAll(WORKSPACE);
+    expect(stored.get(JUNOS)?.status).toBe('ready');
+  });
+
+  it('leaves an app to whoever creates it now', async () => {
+    const { service, stored, platform } = keeping();
+
+    stored.set(
+      JUNOS,
+      AgentSlackApp.claim({
+        agentId: JUNO.id,
+        workspaceId: WORKSPACE,
+        slackTeamId: 'T1',
+        name: 'Juno',
+        at: NOW,
+      }),
+    );
+    await expect(service.follow(JUNO.id)).rejects.toBeInstanceOf(
+      SlackAppBeingCreatedError,
+    );
+    expect(platform.createApp).not.toHaveBeenCalled();
+  });
+
+  it('keeps where a person installs it when Slack wants one, and installs it later', async () => {
+    const { service, stored, platform } = keeping();
+    const installUrl = 'https://slack.com/oauth/v2/authorize?client_id=1';
+
+    platform.install.mockResolvedValueOnce({
+      kind: 'needs-person',
+      installUrl,
+    });
+    await service.follow(JUNO.id);
+    expect(stored.get(JUNOS)).toMatchObject({ status: 'waiting', installUrl });
+
+    await service.follow(JUNO.id);
+    expect(stored.get(JUNOS)?.status).toBe('ready');
+    expect(platform.createApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('renames the app only when the name changed', async () => {
+    const { service, stored, platform, rename } = keeping();
+
+    await service.follow(JUNO.id);
+    await service.follow(JUNO.id);
+    expect(platform.renameApp).not.toHaveBeenCalled();
+
+    rename('Birch');
+    await service.follow(JUNO.id);
+    expect(platform.renameApp).toHaveBeenCalledOnce();
+    expect(stored.get(JUNOS)?.name).toBe('Birch');
+  });
+
+  it('leaves Slack with every app, also when Slack takes the token no more', async () => {
+    const { service, stored, platform, forgotten } = keeping({
+      connected: connection().disconnected(NOW),
+      deleteApp: async () => {
+        throw new UpstreamError('deleting', 'token_revoked', null, false);
+      },
+    });
+
+    stored.set(
+      JUNOS,
+      AgentSlackApp.claim({
+        agentId: JUNO.id,
+        workspaceId: WORKSPACE,
+        slackTeamId: 'T1',
+        name: 'Juno',
+        at: NOW,
+      }).created(await platform.createApp(AccessToken.of('xoxp-1'), 'Juno')),
+    );
+    await service.leave(WORKSPACE);
+
+    expect(stored.size).toBe(0);
+    expect(forgotten).toEqual(['ws_1']);
+  });
+
+  it('keeps an app that Slack could not delete just now', async () => {
+    const { service, stored } = keeping({
+      deleteApp: async () => {
+        throw new UpstreamError('deleting', 'internal_error');
+      },
+    });
+
+    await service.follow(JUNO.id);
+    await expect(service.deleted(JUNO.id)).rejects.toThrow('internal_error');
+    expect(stored.size).toBe(1);
+  });
+});

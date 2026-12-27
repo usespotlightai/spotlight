@@ -11,6 +11,9 @@ export interface RoutineRepository {
   // Oldest first, without those that are finished.
   ofAgent(agentId: AgentId): Promise<readonly Routine[]>;
 
+  // Also those that are finished.
+  allOf(agentId: AgentId): Promise<readonly Routine[]>;
+
   // The ones that wait for this event and are active.
   waitingFor(
     event: string,
@@ -20,6 +23,4 @@ export interface RoutineRepository {
   dueAt(moment: Date, max: number): Promise<readonly Routine[]>;
 
   save(routine: Routine): Promise<void>;
-
-  removeOf(agentId: AgentId): Promise<void>;
 }

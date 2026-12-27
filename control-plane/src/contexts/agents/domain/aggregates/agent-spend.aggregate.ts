@@ -48,7 +48,10 @@ const sumOf = (charges: readonly Charge[]): number =>
 
 /** What an agent spent in a month on work that nobody asked for, and what its wake-ups in flight may still cost. */
 export class AgentSpend extends EventRecorder {
-  private constructor(private readonly props: Props) {
+  private constructor(
+    private readonly props: Props,
+    readonly isDeleted = false,
+  ) {
     super();
   }
 
@@ -167,6 +170,15 @@ export class AgentSpend extends EventRecorder {
     );
 
     return lifted;
+  }
+
+  /** Its agent is gone, so nobody has to hear of it. */
+  delete(): AgentSpend {
+    const gone = new AgentSpend(this.props, true);
+
+    gone.inheritEvents(this);
+
+    return gone;
   }
 
   holds(key: string): boolean {

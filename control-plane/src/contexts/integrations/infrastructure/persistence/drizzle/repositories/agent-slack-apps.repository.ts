@@ -127,9 +127,29 @@ export class DrizzleAgentSlackApps implements AgentSlackAppRepository {
   }
 
   async removeOfWorkspace(workspaceId: WorkspaceId): Promise<void> {
-    await this.context.db
-      .delete(agentSlackApp)
-      .where(eq(agentSlackApp.workspaceId, workspaceId.value));
+    await this.context.inTransaction(async () => {
+      const found = await this.context.db
+        .select({
+          agentId: agentSlackApp.agentId,
+          version: agentSlackApp.version,
+        })
+        .from(agentSlackApp)
+        .where(eq(agentSlackApp.workspaceId, workspaceId.value))
+        // In one order, so two removals never wait for each other.
+        .orderBy(asc(agentSlackApp.agentId))
+        .for('update');
+
+      for (const each of found) {
+        await this.context.db
+          .delete(agentSlackApp)
+          .where(
+            and(
+              eq(agentSlackApp.agentId, each.agentId),
+              eq(agentSlackApp.version, each.version),
+            ),
+          );
+      }
+    });
   }
 
   private async sealed(

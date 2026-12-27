@@ -199,7 +199,7 @@ describe('the agents of a team, in the app (e2e)', () => {
       name: 'Juno',
       harness: 'claude-code',
     })
-      .set('If-Match', String(imported.headers.etag))
+      .set('If-Match', imported.headers.etag)
       .expect(200);
 
     expect(await readBy(seat.owner, id)).toMatchObject({

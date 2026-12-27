@@ -139,6 +139,10 @@ export class DrizzleWakeUps implements WakeUpRepository {
     );
   }
 
+  someOf(agentId: AgentId, max: number): Promise<readonly WakeUp[]> {
+    return this.oldestFirst(eq(wakeUp.agentId, agentId.value), max);
+  }
+
   recentOf(
     agentId: AgentId,
     viewer: UserId,
@@ -161,12 +165,6 @@ export class DrizzleWakeUps implements WakeUpRepository {
     });
   }
 
-  async removeOf(agentId: AgentId): Promise<void> {
-    await this.context.db
-      .delete(wakeUp)
-      .where(eq(wakeUp.agentId, agentId.value));
-  }
-
   private async stored(saved: WakeUp): Promise<void> {
     const progress = {
       state: saved.state,
@@ -175,6 +173,24 @@ export class DrizzleWakeUps implements WakeUpRepository {
       movedAt: saved.movedAt,
       closedAt: saved.closedAt,
     };
+
+    const inPlace = and(
+      eq(wakeUp.id, saved.id.value),
+      eq(wakeUp.version, saved.version),
+    );
+
+    if (saved.isDeleted) {
+      const deleted = await this.context.db
+        .delete(wakeUp)
+        .where(inPlace)
+        .returning({ id: wakeUp.id });
+
+      if (deleted.length === 0) {
+        throw new WakeUpVersionConflictError();
+      }
+
+      return;
+    }
 
     if (saved.isNew) {
       await this.context.db.insert(wakeUp).values({
@@ -194,9 +210,7 @@ export class DrizzleWakeUps implements WakeUpRepository {
       const touched = await this.context.db
         .update(wakeUp)
         .set({ ...progress, version: saved.version + 1 })
-        .where(
-          and(eq(wakeUp.id, saved.id.value), eq(wakeUp.version, saved.version)),
-        )
+        .where(inPlace)
         .returning({ id: wakeUp.id });
 
       if (touched.length === 0) {

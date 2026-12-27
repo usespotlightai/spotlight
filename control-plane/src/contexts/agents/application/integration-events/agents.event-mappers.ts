@@ -9,6 +9,7 @@ import type { RoutineCancelled } from '@agents/domain/events/routine-cancelled.e
 import type { RoutineIdle } from '@agents/domain/events/routine-idle.event';
 import type { RoutinePaused } from '@agents/domain/events/routine-paused.event';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
+import type { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import type { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
 import type { WokenAgent } from '@agents/domain/events/wake-up-requested.event';
@@ -53,6 +54,10 @@ import {
   type WakeUpCause as WakeUpCausePublished,
 } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import {
+  WAKE_UP_CANCELLED,
+  type WakeUpCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
+import {
   WAKE_UP_LAPSED,
   type WakeUpLapsedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
@@ -92,19 +97,23 @@ const placeOf = ({ kind, reference }: WakeUpPlace): WakeUpPlaceReference => ({
 
 const causeOf = ({
   kind,
+  key,
   subject,
   instruction,
   late,
   happened,
 }: WakeUpCause): WakeUpCausePublished => ({
   kind,
+  key,
   subject,
   instruction,
   late,
   happened,
 });
 
-const aboutWakeUp = (event: WakeUpAdmitted | WakeUpRefused | WakeUpLapsed) => ({
+const aboutWakeUp = (
+  event: WakeUpAdmitted | WakeUpRefused | WakeUpLapsed | WakeUpCancelled,
+) => ({
   wakeUpId: event.wakeUpId.value,
   ...ofAgent(event.agent),
   place: placeOf(event.place),
@@ -182,6 +191,13 @@ export const AGENTS_EVENT_MAPPERS: readonly IntegrationEventMapper[] = [
     'wake-up.lapsed',
     (event): WakeUpLapsedIntegrationEvent => ({
       kind: WAKE_UP_LAPSED,
+      ...aboutWakeUp(event),
+    }),
+  ),
+  mapping<WakeUpCancelled>(
+    'wake-up.cancelled',
+    (event): WakeUpCancelledIntegrationEvent => ({
+      kind: WAKE_UP_CANCELLED,
       ...aboutWakeUp(event),
     }),
   ),

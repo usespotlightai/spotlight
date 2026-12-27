@@ -38,7 +38,7 @@ export interface ReceivedHappening {
   readonly attachments: readonly InboundAttachment[];
 }
 
-export interface HeardByAgent {
+interface HeardByAgent {
   readonly agent: AgentId;
   readonly speaker: ChatMark;
 }

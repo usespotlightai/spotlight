@@ -1,6 +1,7 @@
 import type { AdmitWakeUps } from '@agents/application/services/admit-wake-ups.service';
 import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import type { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
+import type { ForgetAgents } from '@agents/application/services/forget-agents.service';
 import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
 import type { RunCharges } from '@agents/application/services/run-charges.service';
 import type { AgentAdopted } from '@agents/domain/events/agent-adopted.event';
@@ -14,10 +15,6 @@ import type { WakeUpEnded } from '@agents/domain/events/wake-up-ended.event';
 import type { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
 import type { WakeUpRequested } from '@agents/domain/events/wake-up-requested.event';
-import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
-import type { NotebookRepository } from '@agents/domain/repositories/notebook.repository';
-import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
-import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import {
   RUN_USAGE_RECORDED,
@@ -62,12 +59,7 @@ export const agentsWorkSubscribers = (
   charges: RunCharges,
   declared: DeclaredRoutines,
   turns: RoutineTurns,
-  stored: {
-    readonly notebooks: NotebookRepository;
-    readonly routines: RoutineRepository;
-    readonly spends: AgentSpendRepository;
-    readonly wakeUps: WakeUpRepository;
-  },
+  forget: ForgetAgents,
 ): readonly DomainEventSubscriber[] => [
   subscribing<WakeUpRequested | WakeUpClosed>(
     'agents.admit-next-wake-up',
@@ -129,21 +121,24 @@ export const agentsWorkSubscribers = (
   subscribing<AgentDeleted>(
     'agents.delete-notebook-of-deleted-agent',
     ['agent.deleted'],
-    (event) => stored.notebooks.removeOf(event.agentId),
+    (event) => forget.notebookOf(event.agentId),
   ),
   subscribing<AgentDeleted>(
     'agents.delete-routines-of-deleted-agent',
     ['agent.deleted'],
-    (event) => stored.routines.removeOf(event.agentId),
+    (event) => forget.routinesOf(event.agentId),
+    { callsOut: true },
   ),
   subscribing<AgentDeleted>(
     'agents.delete-wake-ups-of-deleted-agent',
     ['agent.deleted'],
-    (event) => stored.wakeUps.removeOf(event.agentId),
+    (event) => forget.wakeUpsOf(event.agentId),
+    { callsOut: true },
   ),
   subscribing<AgentDeleted>(
     'agents.delete-spending-of-deleted-agent',
     ['agent.deleted'],
-    (event) => stored.spends.removeOf(event.agentId),
+    (event) => forget.spendingOf(event.agentId),
+    { callsOut: true },
   ),
 ];

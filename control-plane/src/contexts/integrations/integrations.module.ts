@@ -37,6 +37,7 @@ const BINDINGS = contextBindings([
 
 @Module({
   imports: [
+    AgentsModule,
     IdentityModule,
     SecretsModule,
     GitHubModule,

@@ -915,7 +915,19 @@ module.exports = {
       }
     },
     {
-      "name": "concept-named-agent-3",
+      "name": "concept-named-agent-2",
+      "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; contexts/agents/application/ports/agent-records.port.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations|configuration)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/agent-records\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-named-agent-4",
       "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; shared-kernel/application/integration-events/agent-created.integration-event.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
       "severity": "error",
       "from": {
@@ -927,7 +939,7 @@ module.exports = {
       }
     },
     {
-      "name": "concept-named-agent-4",
+      "name": "concept-named-agent-5",
       "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; shared-kernel/application/integration-events/agent-changed.integration-event.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
       "severity": "error",
       "from": {
@@ -939,7 +951,7 @@ module.exports = {
       }
     },
     {
-      "name": "concept-named-agent-5",
+      "name": "concept-named-agent-6",
       "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; shared-kernel/application/integration-events/agent-deleted.integration-event.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
       "severity": "error",
       "from": {
@@ -948,6 +960,174 @@ module.exports = {
       },
       "to": {
         "path": "^src/shared-kernel/application/integration-events/agent-deleted\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-1",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; contexts/agents/application/ports/wake-ups.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/wake-ups\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-2",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-admitted.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-admitted\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-3",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-refused.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-refused\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-4",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-lapsed.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-lapsed\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-5",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-cancelled.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-cancelled\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-1",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; contexts/agents/application/ports/routines.port.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/routines\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-2",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; contexts/agents/application/ports/happenings.port.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/happenings\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-3",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; shared-kernel/application/integration-events/routine-paused.integration-event.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/routine-paused\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-4",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; shared-kernel/application/integration-events/routine-idle.integration-event.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/routine-idle\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-5",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; shared-kernel/application/integration-events/routine-cancelled.integration-event.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/routine-cancelled\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-1",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; contexts/agents/application/ports/agent-spending.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/agent-spending\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-2",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/ceiling-reached.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/ceiling-reached\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-3",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/agent-active-again.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-active-again\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-notebook-1",
+      "comment": "What did an agent note down for itself, and who wrote each revision? is agents's to answer; contexts/agents/application/ports/notebooks.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/notebooks\\.port\\.ts$"
       }
     },
     {

@@ -51,7 +51,7 @@ const TEXT_LIST = { type: 'array', items: { type: 'string' } } as const;
 const DEFINITION = ApiBody({
   schema: {
     type: 'object',
-    required: ['key', 'name', 'harness'],
+    required: ['key', 'name'],
     properties: {
       key: {
         type: 'string',
@@ -80,7 +80,13 @@ const DEFINITION = ApiBody({
         type: 'string',
         example: 'Ask before you change the CI setup.',
       },
-      harness: { type: 'string', example: 'claude-code' },
+      harness: {
+        type: 'string',
+        nullable: true,
+        example: 'claude-code',
+        description:
+          'Left out, the agent keeps the one it has, or gets the first one that the team can use',
+      },
       model: { type: 'string', nullable: true, example: 'claude-opus-5-5' },
       effort: {
         type: 'string',

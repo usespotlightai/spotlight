@@ -5,6 +5,7 @@ import { FakeSlack } from '@integrations/infrastructure/slack/slack.fake-spec';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import {
   CHANNEL_NOTICES,
   type ChannelNoticesPort,
@@ -58,10 +59,12 @@ describe('agents with an app of their own in Slack (e2e)', () => {
     ).id;
 
   const appOf = async (agentId: string) => {
-    const [row] = await db
-      .select()
-      .from(schema.agentSlackApp)
-      .where(eq(schema.agentSlackApp.agentId, agentId));
+    const row = firstOf(
+      await db
+        .select()
+        .from(schema.agentSlackApp)
+        .where(eq(schema.agentSlackApp.agentId, agentId)),
+    );
 
     return row;
   };
@@ -142,10 +145,12 @@ describe('agents with an app of their own in Slack (e2e)', () => {
   });
 
   const emailOf = async (userId: string): Promise<string> => {
-    const [row] = await db
-      .select({ email: schema.user.email })
-      .from(schema.user)
-      .where(eq(schema.user.id, userId));
+    const row = firstOf(
+      await db
+        .select({ email: schema.user.email })
+        .from(schema.user)
+        .where(eq(schema.user.id, userId)),
+    );
 
     return row?.email ?? '';
   };
@@ -168,7 +173,7 @@ describe('agents with an app of their own in Slack (e2e)', () => {
       `workspaces/${team}/slack/connect`,
     ).expect(200);
     const { url } = bodyOf<{ readonly url: string }>(started);
-    const cookie = `${started.headers['set-cookie']}`.split(';')[0] ?? '';
+    const cookie = String(started.headers['set-cookie']).split(';')[0] ?? '';
     const state = new URL(url).searchParams.get('state') ?? '';
     const back = `integrations/oauth/callback/slack?code=c&state=${state}`;
 

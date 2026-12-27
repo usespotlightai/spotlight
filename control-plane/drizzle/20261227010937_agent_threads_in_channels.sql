@@ -1,5 +1,3 @@
-ALTER TYPE "public"."notice_form" ADD VALUE 'asked';--> statement-breakpoint
-ALTER TYPE "public"."notice_form" ADD VALUE 'name-agent';--> statement-breakpoint
 CREATE TABLE "agent_slack_app" (
 	"agent_id" text PRIMARY KEY NOT NULL,
 	"workspace_id" text NOT NULL,

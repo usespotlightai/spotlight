@@ -58,6 +58,7 @@ const admitted = (
   causes: [
     {
       kind: 'routine',
+      key: 'routine:routine_1:1',
       subject: 'Checks failed',
       instruction: null,
       late: false,

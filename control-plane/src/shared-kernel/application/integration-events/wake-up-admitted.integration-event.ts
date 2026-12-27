@@ -8,6 +8,8 @@ export type WakeUpCause = {
     | 'routine'
     | 'follow-up'
     | 'resumed';
+  // Names the occurrence, as in the request.
+  readonly key: string;
   readonly subject: string;
   readonly instruction: string | null;
   readonly late: boolean;

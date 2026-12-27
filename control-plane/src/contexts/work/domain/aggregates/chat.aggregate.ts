@@ -51,10 +51,14 @@ import {
 } from '@work/domain/services/proposal-list';
 import { SessionRenewal } from '@work/domain/services/session-renewal';
 import { TraceAccess } from '@work/domain/services/trace-access';
+import type { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
-import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
+import {
+  PROPOSE_TASK,
+  START_TASK,
+} from '@work/domain/value-objects/built-in-tools';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -474,14 +478,21 @@ export class Chat extends EventRecorder {
 
   // The one person whose messages a run read. Null when it read those of several, or of nobody.
   askerOf(runId: RunId): UserId | null {
+    const askers = this.askersOf(runId);
+
+    return askers.length === 1 ? (firstOf(askers) ?? null) : null;
+  }
+
+  askersOf(runId: RunId): readonly UserId[] {
     const authors = this.messages.flatMap((message) =>
       message.author && message.wasAcknowledgedBy(runId)
         ? [message.author]
         : [],
     );
-    const first = firstOf(authors) ?? null;
 
-    return first && authors.every((each) => each.equals(first)) ? first : null;
+    return authors.filter(
+      (each, at) => authors.findIndex((other) => other.equals(each)) === at,
+    );
   }
 
   // Why the current run can do nothing in the name of a person. Null when it can.
@@ -644,6 +655,14 @@ export class Chat extends EventRecorder {
     return this.unacknowledged.some((message) => !message.waitsForRun);
   }
 
+  // Nobody wrote what the run in progress works on.
+  get actsOnItsOwn(): boolean {
+    return (
+      this.currentRunId !== null &&
+      this.askersOf(this.currentRunId).length === 0
+    );
+  }
+
   // What the run in progress woke up for.
   get currentWakeUp(): ChatWakeUp | null {
     const runId = this.currentRunId;
@@ -663,7 +682,8 @@ export class Chat extends EventRecorder {
     if (
       this.currentWakeUp?.fromOutside &&
       !declared.readOnly &&
-      !declared.tool.equals(PROPOSE_TASK)
+      !declared.tool.equals(PROPOSE_TASK) &&
+      !declared.tool.equals(START_TASK)
     ) {
       return { kind: 'woken-from-outside', tool: declared.tool };
     }
@@ -1470,6 +1490,31 @@ export class Chat extends EventRecorder {
   accept(position: MessagePosition, by: UserId, at: Date): Chat {
     this.assertTakesPart(by);
 
+    return this.accepted(position, by, null, at);
+  }
+
+  // The agent starts what it proposed in its current run, without waiting for a person.
+  startedByAgent(position: MessagePosition, start: AgentStart, at: Date): Chat {
+    if (
+      !this.running ||
+      !this.scope.agent?.equals(start.agent.id) ||
+      this.currentWakeUp?.fromOutside ||
+      start.onItsOwn !== this.actsOnItsOwn
+    ) {
+      throw new InvalidChatTransitionError(
+        `The agent of chat ${this.id.value} cannot start this task.`,
+      );
+    }
+
+    return this.accepted(position, null, start, at);
+  }
+
+  private accepted(
+    position: MessagePosition,
+    by: UserId | null,
+    start: AgentStart | null,
+    at: Date,
+  ): Chat {
     const proposal = this.proposalAt(position).accept(at);
     const blockedBy = ProposalList.blockersOf(this.proposals, proposal);
     const next = this.replaceProposal(proposal);
@@ -1485,6 +1530,7 @@ export class Chat extends EventRecorder {
         this.messages[position.value]?.attachments ?? [],
         by,
         blockedBy,
+        start,
       ),
     );
 

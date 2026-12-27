@@ -18,7 +18,7 @@ import { MessagePosition } from '@work/domain/value-objects/message-position.vo'
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
-import { DrizzleAgentTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
+import { DrizzleAgentCausedTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-caused-tasks.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
@@ -177,7 +177,7 @@ describe('chat marks, stored in the database (e2e)', () => {
       tasks,
       `chat-marks-${randomUUID()}`,
     );
-    const own = new DrizzleAgentTasks(database.db);
+    const own = new DrizzleAgentCausedTasks(database.db);
     const added = async (chat: Chat) => {
       const mark = Mark.of('slack.thread', `C1:${randomUUID()}`);
       const task = Task.add({

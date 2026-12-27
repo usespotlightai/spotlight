@@ -1727,15 +1727,22 @@
     {
       "idx": 246,
       "version": "7",
-      "when": 1798332084575,
-      "tag": "20261227004124_agent_threads_in_channels",
+      "when": 1798332618881,
+      "tag": "20261227005018_agent_answers_and_notices",
       "breakpoints": true
     },
     {
       "idx": 247,
       "version": "7",
-      "when": 1798333453931,
-      "tag": "20261227010413_agent_threads_in_channels",
+      "when": 1798333308746,
+      "tag": "20261227010148_agent_own_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1798333778070,
+      "tag": "20261227010937_agent_threads_in_channels",
       "breakpoints": true
     }
   ]

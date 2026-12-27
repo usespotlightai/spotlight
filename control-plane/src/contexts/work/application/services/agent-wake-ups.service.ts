@@ -86,6 +86,10 @@ export class AgentWakeUps {
     }
   }
 
+  async causesOf(chatId: ChatId, runId: RunId): Promise<ChatWakeUp['causes']> {
+    return (await this.chats.find(chatId))?.wakeUpOf(runId)?.causes ?? [];
+  }
+
   // A person does not wait behind a run that nobody asked for. One that has begun takes the message instead. The chat
   // hears of the cancelled run like of any other that ended, and turns to the person then.
   async letPersonGoFirst(chatId: ChatId): Promise<void> {

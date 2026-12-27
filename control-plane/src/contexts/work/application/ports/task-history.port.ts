@@ -13,7 +13,7 @@ export interface HistoryNote {
   readonly position: number;
   readonly kind: string;
   readonly form: string;
-  readonly voice: 'station' | 'person' | 'world';
+  readonly voice: 'station' | 'person' | 'world' | 'agent';
   readonly author: UserId | null;
   readonly text: string;
   // The text in its writer's own words, without what Spotlight found under a station's note (R11-P3-59).
@@ -32,7 +32,7 @@ export interface OrderingNote {
   readonly position: number;
   readonly kind: string;
   readonly form: string;
-  readonly voice: 'station' | 'person' | 'world';
+  readonly voice: 'station' | 'person' | 'world' | 'agent';
   readonly stationId: StationId;
   readonly writtenBy: RunId | null;
 }

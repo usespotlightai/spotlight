@@ -102,6 +102,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
               (await this.placements.placementsAt(at)).map((each) => each.rank),
             ),
             createdBy: event.acceptedBy,
+            startedByAgent: event.startedByAgent,
             proposedIn: event.origin,
             now: this.clock.now(),
             newId: () => this.ids.generate(),

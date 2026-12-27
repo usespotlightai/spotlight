@@ -210,6 +210,8 @@ const NOTE_COLUMNS = {
   body: taskNote.body,
   at: taskNote.at,
   authorId: taskNote.authorId,
+  agentId: taskNote.agentId,
+  agentName: taskNote.agentName,
   source: taskNote.source,
   deferredTo: deferredStation.name,
   coAuthorIds: taskNote.coAuthorIds,
@@ -236,6 +238,8 @@ type NoteRow = Pick<
   | 'body'
   | 'at'
   | 'authorId'
+  | 'agentId'
+  | 'agentName'
   | 'source'
   | 'coAuthorIds'
   | 'approval'
@@ -412,6 +416,7 @@ const inboxNotesOf = async (
         name: authors.get(id)?.name ?? '',
         image: authors.get(id)?.image ?? null,
       })),
+      agent: agentOf(row),
       source: row.source,
       deferredTo:
         waiting.get(row.taskId) === row.position ? row.deferredTo : null,
@@ -603,6 +608,9 @@ export const notesAt = async (
   );
 };
 
+const agentOf = (row: Pick<NoteRow, 'agentId' | 'agentName'>) =>
+  nonEmpty(row.agentId) ? { id: row.agentId, name: row.agentName ?? '' } : null;
+
 export type ConversationMark = Pick<
   InboxNote,
   | 'position'
@@ -614,6 +622,7 @@ export type ConversationMark = Pick<
   | 'stationPosition'
   | 'runId'
   | 'failure'
+  | 'agent'
 >;
 
 export const marksFor = async (
@@ -638,6 +647,8 @@ export const marksFor = async (
       stationColor: workStation.color,
       stationPosition: workStation.position,
       runId: taskNote.runId,
+      agentId: taskNote.agentId,
+      agentName: taskNote.agentName,
       failure: taskNote.failure,
     })
     .from(taskNote)
@@ -653,7 +664,7 @@ export const marksFor = async (
     )
     .orderBy(asc(taskNote.taskId), asc(taskNote.position));
 
-  for (const { taskId, ...row } of rows) {
+  for (const { taskId, agentId, agentName, ...row } of rows) {
     marks.set(taskId, [
       ...(marks.get(taskId) ?? []),
       {
@@ -661,6 +672,7 @@ export const marksFor = async (
         stationColor: row.stationColor ?? PLAIN_STATION_COLOR,
         stationPosition: row.stationPosition ?? 0,
         failure: failed(row.failure),
+        agent: agentOf({ agentId, agentName }),
       },
     ]);
   }
