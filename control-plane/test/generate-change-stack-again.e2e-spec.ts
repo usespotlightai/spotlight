@@ -31,7 +31,8 @@ const settled = (taskId: string, state: 'ready' | 'failed') =>
     const stack = firstOf(await flow.stored(taskId));
 
     return stack?.state === state && stack;
-  });
+    // Up to four sessions one after another, which takes a busy computer longer than the usual limit.
+  }, 60_000);
 
 const sessionsOf = async (stackId: string): Promise<string[]> =>
   (await flow.sessionsOf(stackId))
