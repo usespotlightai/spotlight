@@ -178,6 +178,9 @@ export class SharedReplayRuns {
 
   readonly repository = partial<ReplayRepository>({
     find: async (id) => this.found(id.value),
+    findMany: async (ids) => ids.flatMap((id) => this.found(id.value) ?? []),
+    locked: async (id) => this.found(id.value),
+    ranAs: async (run) => this.all().find((each) => each.ran(run)) ?? null,
     save: async (saved) => {
       this.save(saved);
     },
