@@ -68,7 +68,7 @@ export function MentionMenu({ mentions }: MentionMenuProps) {
             <PopoverContent
               anchor={{ getBoundingClientRect: place.getRect }}
               side="top"
-              sideOffset={12}
+              sideOffset={16}
               initialFocus={false}
               finalFocus={false}
               id="typeahead-menu"
