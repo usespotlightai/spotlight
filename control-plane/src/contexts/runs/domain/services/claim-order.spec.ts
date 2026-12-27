@@ -15,6 +15,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -101,6 +102,36 @@ const reservedFor = (entry: Run, runner: string, at = NOW) =>
   entry.reservedFor(RunnerId.of(runner), PoolId.of('burst'), at);
 
 describe('ClaimOrder', () => {
+  it('leaves an image once a queued run names another one or none, not for runs that all name it', () => {
+    const image = RunnerImage.of('ghcr.io/acme/runner:1');
+    const naming = (id: string, named: string | null) =>
+      Run.enqueue({
+        id: RunId.of(id),
+        workspaceId: WorkspaceId.of('ws_1'),
+        harness: DEV,
+        ...orderedFor.spec(),
+        placement: RunnerPlacement.anywhere().in(
+          named === null ? null : RunnerImage.of(named),
+        ),
+        spec: RunSpec.of({
+          command: { executable: 'sh', args: [] },
+          briefing: 'do the thing',
+          handover: { options: [], noteLimit: 4_000 },
+          resume: {},
+        }),
+      });
+    const same = naming('run_1', image.value);
+
+    expect(ClaimOrder.leavesImage([], image)).toBe(false);
+    expect(ClaimOrder.leavesImage([same], image)).toBe(false);
+    expect(ClaimOrder.leavesImage([same, naming('run_2', null)], image)).toBe(
+      true,
+    );
+    expect(
+      ClaimOrder.leavesImage([naming('run_3', 'ghcr.io/acme/runner:2')], image),
+    ).toBe(true);
+  });
+
   it('hands out the station nearest the end of the line first', () => {
     expect(
       next(

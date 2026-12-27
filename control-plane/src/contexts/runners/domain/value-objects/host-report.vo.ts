@@ -116,6 +116,12 @@ export class HostReport {
       : { state: 'unknown' };
   }
 
+  hasOtherDefaultThan(image: RunnerImage): boolean {
+    return this.images.some(
+      (each) => each.isDefault && each.isSupported && !each.image.equals(image),
+    );
+  }
+
   supportedImage(image: RunnerImage): HostImage | null {
     return (
       this.images.find(

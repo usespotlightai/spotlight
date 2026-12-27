@@ -48,6 +48,8 @@ import { seatTeam } from './support/team';
 
 const IMAGE = 'ghcr.io/acme/runner:main';
 
+const NEW_IMAGE = 'ghcr.io/acme/runner:next';
+
 const HOST = 'host-sandboxes-1';
 
 const SHA256 = 'd'.repeat(64);
@@ -135,11 +137,17 @@ describe('sandboxes (e2e)', () => {
     return id;
   };
 
-  const claim = (sandbox?: string) =>
+  const claim = (sandbox?: string, image = IMAGE) =>
     http()
       .post('/api/hosts/claim')
       .set('Authorization', `Bearer ${token}`)
-      .send({ host: HOST, image: IMAGE, sandbox });
+      .send({ host: HOST, image, sandbox });
+
+  const servedAs = (image: string, isDefault = true) => ({
+    image,
+    isDefault,
+    harnesses: [{ id: 'dev', models: [] }],
+  });
 
   const complete = (runId: string, runnerToken: string) =>
     http()
@@ -163,7 +171,15 @@ describe('sandboxes (e2e)', () => {
 
   const heartbeat = (
     sandboxes: string[] = [],
-    over: { bootId?: string; stopping?: boolean } = {},
+    over: {
+      bootId?: string;
+      stopping?: boolean;
+      images?: readonly {
+        image: string;
+        isDefault: boolean;
+        harnesses: readonly { id: string; models: readonly string[] }[];
+      }[];
+    } = {},
   ) =>
     http()
       .put(`/api/hosts/${HOST}`)
@@ -875,6 +891,32 @@ describe('sandboxes (e2e)', () => {
     ).toBe('queued');
   });
 
+  it('drains an idle sandbox whose image its host names no more once a run of its key waits, and the run starts in the new image', async () => {
+    const key = 'work/task-task_10';
+    const sandboxId = await idleAndReady(key);
+    await heartbeat([sandboxId], { images: [servedAs(NEW_IMAGE)] }).expect(200);
+
+    await claim(sandboxId).expect(204);
+    expect((await sandboxRow(sandboxId))?.state).toBe('open');
+
+    const next = await queue({ key });
+    await claim(sandboxId).expect(204);
+    await expect(
+      heartbeat([sandboxId], { images: [servedAs(NEW_IMAGE)] }).expect(200),
+    ).resolves.toMatchObject({ body: { drain: [sandboxId] } });
+    await heartbeat([], { images: [servedAs(NEW_IMAGE)] }).expect(200);
+    await eventually(async () =>
+      (await sandboxRow(sandboxId))?.state === 'gone' ? true : null,
+    );
+
+    const fresh = await claim(undefined, NEW_IMAGE).expect(200);
+
+    expect(fresh.body).toMatchObject({
+      reused: false,
+      work: { kind: 'run', run: { id: next } },
+    });
+  });
+
   describe('the sandbox’s own working copy archive', () => {
     it('restores the newest archive of its key and archives with the sandbox token alone', async () => {
       const runId = await queue({ key: 'work/task-task_10' });
@@ -1384,6 +1426,54 @@ describe('sandboxes (e2e)', () => {
         work: { kind: 'run', run: { id: waiting } },
       });
       expect(bodyOf<Claimed>(fresh).sandboxId).not.toBe(sandboxId);
+    });
+
+    describe('whose host gets another default image', () => {
+      it.each([
+        ['names the old one no more', [servedAs(NEW_IMAGE)]],
+        [
+          'keeps the old one for a line',
+          [servedAs(NEW_IMAGE), servedAs(IMAGE, false)],
+        ],
+      ])(
+        'drains when the host %s, and the next one starts in the new image',
+        async (_, images) => {
+          const { sandboxId } = await startedWarm();
+          await heartbeat([sandboxId], { images }).expect(200);
+
+          await claim(sandboxId).expect(204);
+
+          await expect(
+            heartbeat([sandboxId], { images }).expect(200),
+          ).resolves.toMatchObject({ body: { drain: [sandboxId] } });
+          await heartbeat([], { images }).expect(200);
+          await eventually(async () =>
+            (await sandboxRow(sandboxId))?.state === 'gone' ? true : null,
+          );
+          await keep();
+
+          const next = bodyOf<Claimed>(
+            await claim(undefined, NEW_IMAGE).expect(200),
+          );
+          expect(next).toMatchObject({ work: { kind: 'sandbox' } });
+          expect(next.sandboxId).not.toBe(sandboxId);
+        },
+      );
+
+      it('stays when its line names the image it runs', async () => {
+        await db
+          .update(schema.lineRepository)
+          .set({ image: IMAGE })
+          .where(eq(schema.lineRepository.lineId, lineId));
+        const { sandboxId } = await startedWarm();
+        await heartbeat([sandboxId], {
+          images: [servedAs(NEW_IMAGE), servedAs(IMAGE, false)],
+        }).expect(200);
+
+        await claim(sandboxId).expect(204);
+
+        expect((await sandboxRow(sandboxId))?.state).toBe('open');
+      });
     });
 
     it('drains once its line keeps none', async () => {

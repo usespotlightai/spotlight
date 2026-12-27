@@ -30,6 +30,7 @@ import { repositoryNameKey } from '@shared-kernel/domain/services/repository-nam
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
@@ -640,6 +641,16 @@ export class Sandbox extends EventRecorder {
       this.takesRunOn(host, now) &&
       !this.isAttachedAt(now)
     );
+  }
+
+  lostItsImageOn(host: RunnerHost, image: RunnerImage): boolean {
+    if (!this.isHostedBy(host) || !host.hasOtherDefaultThan(image)) {
+      return false;
+    }
+
+    return this.warm === null
+      ? host.supportedImage(image) === null
+      : this.warm.image === null;
   }
 
   warmFits(offer: RunnerOffer): boolean {
