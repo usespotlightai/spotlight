@@ -32,6 +32,7 @@ const watching = (
       stationId: StationId.of('station_build'),
       at: NOW,
       by: 'person' as const,
+      revert: false,
     },
     surfaces: true,
   });
@@ -69,6 +70,7 @@ describe('absorbing one of two patterns that name the same mistake', () => {
             stationId: StationId.of('station_build'),
             at: NOW,
             by: 'person' as const,
+            revert: false,
           },
           true,
         )
@@ -79,6 +81,7 @@ describe('absorbing one of two patterns that name the same mistake', () => {
             stationId: StationId.of('station_build'),
             at: NOW,
             by: 'person' as const,
+            revert: false,
           },
           true,
         );

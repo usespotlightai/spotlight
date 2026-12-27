@@ -466,7 +466,7 @@ describe('patterns of one fault with Spotlight’s own tools (R11-P3-22)', () =>
       idsOf(await patterns.closedInTasks(kept.dismissal.until)),
     ).not.toContain(kept.id.value);
 
-    await patterns.save(kept.closedTaskLeft());
+    await patterns.save(kept.keptTaskLeft());
 
     expect(await patterns.allClosedIn(taskId)).toEqual([]);
     expect(idsOf(await patterns.closedInTasks(now))).not.toContain(

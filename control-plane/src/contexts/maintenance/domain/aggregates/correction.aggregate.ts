@@ -20,7 +20,6 @@ import {
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import {
   type CorrectionRevert,
-  revertedAfter,
   revertOf,
   type TimedRevert,
 } from '@maintenance/domain/value-objects/correction-revert';
@@ -29,6 +28,10 @@ import {
   WORDS_ALONE,
 } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
+import {
+  madeNoEarlierThan,
+  type NamedFixPullRequest,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import { startOf } from '@shared-kernel/domain/cut';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -582,20 +585,25 @@ export class Correction extends EventRecorder {
   }
 }
 
-// The last revert that the corrections of a task record, or null when none does. madeAt: when each reverting pull request merged, by its link, when that is known. Among reverts made at no known time, the one recorded last.
+// The last revert that the corrections of a task record and that the team did not take back, or null when none does. pullRequests: those of the task, with when each merged. madeAt: when each reverting pull request merged, by its link, when that is known. One made at no known time counts from the merge it undid, the earliest it can have been, as the time of an old revert may be forgotten. Among those that nothing sets apart, the one recorded last.
 export const lastRevertOf = (
   corrections: readonly Correction[],
   madeAt: ReadonlyMap<string, Date>,
-): TimedRevert | null =>
-  [...corrections]
+  pullRequests: readonly NamedFixPullRequest[],
+): TimedRevert | null => {
+  const timeOf = (revert: TimedRevert): number =>
+    madeNoEarlierThan(revert, pullRequests)?.getTime() ?? 0;
+
+  return [...corrections]
     .sort((a, b) => a.at.getTime() - b.at.getTime())
-    .flatMap(({ revert }) =>
-      revert
+    .flatMap(({ revert, retracted }) =>
+      revert && !retracted
         ? [{ ...revert, madeAt: madeAt.get(revert.by.value) ?? null }]
         : [],
     )
     .reduce<TimedRevert | null>(
       (last, each) =>
-        last !== null && revertedAfter(last, each) ? last : each,
+        last !== null && timeOf(last) > timeOf(each) ? last : each,
       null,
     );
+};

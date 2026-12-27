@@ -1376,6 +1376,7 @@ describe('maintenance from corrections', () => {
           stationId: StationId.of(randomUUID()),
           at: new Date(),
           by: 'person',
+          revert: false,
         },
         surfaces: true,
       });

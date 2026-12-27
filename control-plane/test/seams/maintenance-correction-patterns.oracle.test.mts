@@ -61,6 +61,7 @@ const memberOf = (name: Correction, index: number): PatternMember => ({
   stationId: StationId.of('station_build'),
   at: new Date(NOW.getTime() - CORRECTIONS[name].daysAgo * DAY_MS),
   by: CORRECTIONS[name].by,
+  revert: false,
 });
 
 interface History {
