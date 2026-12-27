@@ -3,7 +3,7 @@
 //   a server orders a session and stops, the session grades the answer    // → the next server uses that grade
 //   … and it still runs when the next server comes    // → that one orders its own, and the first grade of the two counts
 //   the fourth server stops as well    // → one last look, before the answer stays without a grade
-//   a session cannot be read, once or never    // → as if it gave no grade, and no other answer waits for it
+//   a session fails to be read, once or every time    // → as if it gave no grade, and no other answer waits for it
 //   the question expects something else now, and is answered again    // → each answer gets a grade of its own sessions
 import { setImmediate } from 'node:timers/promises';
 
