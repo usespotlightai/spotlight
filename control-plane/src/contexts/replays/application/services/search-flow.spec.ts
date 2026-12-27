@@ -1779,6 +1779,29 @@ describe('AdvanceSearches', () => {
     }
   });
 
+  it('leaves the runs of a replay that reached its ceiling to their end, as a search that goes on does', async () => {
+    await seeded();
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    const over = present(memory.replays.get(proposed.replayId))
+      .reserving(slots(2), runIds(), NOW)
+      .spentSoFarAt(Money.of(100, 'USD'), Money.of(1, 'USD'), NOW);
+
+    memory.replays.set(proposed.replayId, over);
+    await turnedOff();
+    await delivered();
+    await advancing().processDue();
+
+    expect(over.current).toBe('ceiling-reached');
+    expect(over.runsInFlight).toHaveLength(2);
+    expect(memory.replays.get(proposed.replayId)).toBe(over);
+    expect(suppliers.dispatch.cancelled).toEqual([]);
+  });
+
   it('cancels the agent run an ended search left going, though all its replays ended, and looks for it no more after a day', async () => {
     await seeded();
     const agent = activeRun();

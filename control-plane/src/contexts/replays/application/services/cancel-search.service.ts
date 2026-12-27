@@ -18,7 +18,7 @@ export class CancelSearch {
     private readonly searches: Pick<SearchRepository, 'find'>,
     private readonly replays: ReplayRepository,
     private readonly searchRuns: SearchRunDispatching,
-    private readonly cancellingRuns: Pick<CancelReplayRuns, 'leftBy'>,
+    private readonly cancellingRuns: Pick<CancelReplayRuns, 'ofStopped'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -58,7 +58,7 @@ export class CancelSearch {
       if (replay.isStoppable && !search.keepsReplay(replay.id)) {
         await this.stop(replay.id);
       } else {
-        await this.cancellingRuns.leftBy(replay);
+        await this.cancellingRuns.ofStopped(replay);
       }
     }
   }
@@ -81,7 +81,7 @@ export class CancelSearch {
     );
 
     if (stopped) {
-      await this.cancellingRuns.leftBy(stopped);
+      await this.cancellingRuns.ofStopped(stopped);
     }
   }
 }

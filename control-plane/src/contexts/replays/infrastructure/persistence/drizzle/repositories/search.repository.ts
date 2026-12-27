@@ -602,14 +602,14 @@ export class DrizzleSearchRepository implements SearchRepository {
     return this.withIterations(eq(replaySearch.teamId, teamId.value));
   }
 
-  advancing(agentsLeftSince: Date): Promise<readonly Search[]> {
+  advancing(endedAfter: Date): Promise<readonly Search[]> {
     return this.withIterations(
       or(
         active,
         eq(replaySearch.awaitsReplays, true),
         eq(replaySearch.awaitsAgentSpend, true),
         and(
-          gt(replaySearch.endedAt, agentsLeftSince),
+          gt(replaySearch.endedAt, endedAfter),
           exists(
             this.context.db
               .select({ one: replaySearchIteration.number })

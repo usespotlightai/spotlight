@@ -59,7 +59,7 @@ export interface SearchRepository {
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 
   // Also those that ended after that moment while their agent run still goes on.
-  advancing(agentsLeftSince: Date): Promise<readonly Search[]>;
+  advancing(endedAfter: Date): Promise<readonly Search[]>;
 
   add(search: Search): Promise<void>;
 

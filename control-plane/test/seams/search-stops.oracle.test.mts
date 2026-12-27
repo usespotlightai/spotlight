@@ -44,6 +44,7 @@ import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -162,6 +163,8 @@ interface History {
   readonly news: (typeof NEWS)[number];
   readonly servers: 1 | 2;
   readonly look: 'soon' | 'a day later';
+  // The first cancellation meets an error once its run is to be told, and all news comes again.
+  readonly fails: boolean;
 }
 
 interface After {
@@ -185,7 +188,13 @@ const histories = Object.entries(GOING).flatMap(
           ).flatMap((runs) =>
             NEWS.flatMap((news) =>
               ([1, 2] as const).flatMap((servers) =>
-                (['soon', 'a day later'] as const).map((look): History => ({
+                (
+                  [
+                    ['soon', false],
+                    ['a day later', false],
+                    ...(servers === 1 ? ([['soon', true]] as const) : []),
+                  ] as const
+                ).map(([look, fails]): History => ({
                   going,
                   agent: agentRun,
                   runs,
@@ -193,6 +202,7 @@ const histories = Object.entries(GOING).flatMap(
                   news,
                   servers,
                   look,
+                  fails,
                 })),
               ),
             ),
@@ -272,8 +282,11 @@ const standingOf = (run: Run | undefined): Standing => {
   }
 };
 
+const BUSY = 'The database is busy';
+
 // The runs, kept as the database keeps them: a write over one that changed since it was read is refused.
-const runsInMemory = () => {
+const runsInMemory = (fails: boolean) => {
+  let failing = fails;
   const kept = new Map<string, Run>();
   const cancels: string[] = [];
 
@@ -281,7 +294,14 @@ const runsInMemory = () => {
     kept,
     cancels,
     repository: partial<RunRepository>({
-      findById: async (id) => kept.get(id.value) ?? null,
+      findById: async (id) => {
+        if (failing) {
+          failing = false;
+          throw new Error(BUSY);
+        }
+
+        return kept.get(id.value) ?? null;
+      },
       save: async (run) => {
         if (kept.get(run.id.value)?.version !== run.version) {
           throw new RunVersionConflictError(run.id.value);
@@ -347,31 +367,31 @@ oracleProperty({
   id: 'search-stops',
   law: {
     statement:
-      'After a search ended, no run of it goes on after the next look at it, whether the news of its end is heard before, meanwhile, later or never: a queued run of its agent or of its replays is cancelled, and one that a runner has is asked to stop. Each is cancelled once, also when two servers look while the news is heard. A run that ended already, or was asked to stop already, stays as it was, and one that was not queued yet never is. A seed that still measures the station runs on, all its runs as they were. With one bound: a search that ended a day ago, with no replay left to end, is not looked at for its agent, and then only the news stops it.',
+      'After a search ended, no run of it goes on after the next look at it, whether the news of its end is heard before, meanwhile, later or never: a queued run of its agent or of its replays is cancelled, and one that a runner has is asked to stop. Each is cancelled once, also when two servers look while the news is heard. A run that ended already, or was asked to stop already, stays as it was, and one that was not queued yet never is. A seed that still measures the station runs on, all its runs as they were. When an error comes between, the news that comes again stops what is left. With one bound: a search that ended a day ago, with no replay left to end, is not looked at for its agent, and then only the news stops it.',
     authority:
       "cancel-search.service.ts, at stop: 'The news of the stop cancels its runs too, but may wait behind much other news.' search.aggregate.ts, at runToCancel: 'The agent run that the end of the search left going.' At keepsReplay: 'A calibrating seed its pattern’s reading cut short runs on as the station’s calibration.' search-reconciliation.ts, at AGENT_LEFT_MS: 'A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.'",
     limits:
-      'One agent run and two runs of one replay. That the query of the database finds these searches is in replay-searches.e2e-spec.ts, and two paths at once on the database in replay-search-stalls.e2e-spec.ts. A server that dies in the middle of a cancellation is left out.',
+      'One agent run and two runs of one replay. That the query of the database finds these searches is in replay-searches.e2e-spec.ts, and two paths at once on the database in replay-search-stalls.e2e-spec.ts. An error in the middle of a cancellation is tried with one server that looks soon. A replay that reached its ceiling is left out: a run of it that a runner has goes on to its end after a stop, as search-flow.spec.ts says.',
   },
   owns: [
     'src/contexts/replays/application/services/advance-searches.service.ts#AdvanceSearches.advance',
     'src/contexts/replays/application/services/cancel-search.service.ts#CancelSearch',
-    'src/contexts/replays/application/services/cancel-replay-runs.service.ts#CancelReplayRuns.leftBy',
+    'src/contexts/replays/application/services/cancel-replay-runs.service.ts#CancelReplayRuns.ofStopped',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.runToCancel',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.runsToCancel',
     'src/contexts/replays/domain/services/search-reconciliation.ts#agentsLeftSince',
   ],
   histories,
-  label: ({ going, agent, runs, end, news, servers, look }) =>
-    `${going} (${[agent, ...runs].filter(Boolean).join(', ')}); ${end}; ${news}; ${servers} looking ${look}`,
+  label: ({ going, agent, runs, end, news, servers, look, fails }) =>
+    `${going} (${[agent, ...runs].filter(Boolean).join(', ')}); ${end}; ${news}; ${servers} looking ${look}${fails ? '; an error comes between' : ''}`,
   model: (
     history,
   ): {
-    readonly looked: After;
+    readonly looked: After | null;
     readonly heard: After;
     readonly cancels: number;
   } => {
-    const { agent, runs, news, look } = history;
+    const { agent, runs, news, look, fails } = history;
     const before: After = { agent, runs };
     const stopped: After = keepsItsSeed(history)
       ? before
@@ -383,7 +403,7 @@ oracleProperty({
     const heard = unseen && news === 'nobody hears' ? before : stopped;
 
     return {
-      looked: unseen ? before : stopped,
+      looked: fails ? null : unseen ? before : stopped,
       heard,
       cancels:
         heard === before
@@ -393,7 +413,7 @@ oracleProperty({
     };
   },
   driver: noting(async (history: History, observe) => {
-    const { going, agent, runs, end, news, servers, look } = history;
+    const { going, agent, runs, end, news, servers, look, fails } = history;
     const { search: begun, replaying } = GOING[going];
     let search = begun();
 
@@ -403,7 +423,7 @@ oracleProperty({
 
     const kept = await stored(search, ['fix']);
     const { memory } = kept;
-    const inMemory = runsInMemory();
+    const inMemory = runsInMemory(fails);
     const decisions = new InMemoryReplayRunDecisions();
     const replayId = replaying === 'candidate' ? replayNamed('fix') : SEED;
     const keep = (id: RunId, by: ReplaysRequester, as: Standing): void => {
@@ -484,7 +504,7 @@ oracleProperty({
     );
     const transaction = inTurn();
     const cancellingThrough = (
-      runsOfReplays: Pick<CancelReplayRuns, 'leftBy'>,
+      runsOfReplays: Pick<CancelReplayRuns, 'ofStopped'>,
     ): CancelSearch =>
       new CancelSearch(
         memory.searchRepository,
@@ -507,24 +527,31 @@ oracleProperty({
       cancelling,
       clock,
       partial<LoggerPort>({
-        warn: (about: object) => {
-          failures.push(about);
+        warn: (about: { readonly err: unknown }) => {
+          failures.push(about.err);
         },
       }),
     );
+    const told: DomainEvent[] = [];
+    const heard = async (by: CancelSearch, event: DomainEvent) => {
+      if (event instanceof SearchEnded) {
+        await by.ended(event);
+      } else if (event instanceof ReplayStopped) {
+        await cancellingRuns.stopped(event);
+      }
+    };
     const hear = async (by: CancelSearch, all: boolean): Promise<void> => {
       for (
         let event = memory.events.shift();
         event;
         event = memory.events.shift()
       ) {
-        if (event instanceof SearchEnded) {
-          await by.ended(event);
-          if (!all) {
-            memory.events.splice(0);
-          }
-        } else if (event instanceof ReplayStopped) {
-          await cancellingRuns.stopped(event);
+        told.push(event);
+        await heard(by, event).catch((error: unknown) => {
+          failures.push(error);
+        });
+        if (!all) {
+          told.push(...memory.events.splice(0));
         }
       }
     };
@@ -543,7 +570,7 @@ oracleProperty({
         await hear(cancelling, false);
         break;
       case 'its end is heard before, but the server dies once its replay stopped':
-        await hear(cancellingThrough({ leftBy: async () => {} }), false);
+        await hear(cancellingThrough({ ofStopped: async () => {} }), false);
         break;
       case 'all is heard before':
         await hear(cancelling, true);
@@ -557,7 +584,14 @@ oracleProperty({
       ...Array.from({ length: servers }, () => looking.processDue()),
       ...(news === 'all is heard meanwhile' ? [hear(cancelling, true)] : []),
     ]);
-    observe('looked', now());
+    observe('looked', fails ? null : now());
+
+    if (fails) {
+      await hear(cancelling, true);
+      for (const event of told) {
+        await heard(cancelling, event);
+      }
+    }
 
     if (news === 'all is heard after') {
       await hear(cancelling, true);
@@ -565,8 +599,12 @@ oracleProperty({
     observe('heard', now());
     observe('cancels', inMemory.cancels.length);
 
-    if (failures.length > 0) {
-      throw new Error(JSON.stringify(failures.map(String)));
+    const unforeseen = failures
+      .map(String)
+      .filter((each) => !fails || each !== `Error: ${BUSY}`);
+
+    if (unforeseen.length > 0) {
+      throw new Error(unforeseen.join('; '));
     }
   }),
   check: (_history, observations, expected): Verdict =>

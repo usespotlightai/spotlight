@@ -1149,7 +1149,7 @@ export class InMemoryReplays {
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
         .map((each) => each.stationSearchRead),
-    advancing: async (agentsLeftSince) =>
+    advancing: async (endedAfter) =>
       [...this.searches.values()].filter(
         (each) =>
           each.holdsStation ||
@@ -1157,7 +1157,7 @@ export class InMemoryReplays {
           each.unendedReplays.length > 0 ||
           (each.runToCancel !== null &&
             each.endedAt !== null &&
-            each.endedAt.getTime() > agentsLeftSince.getTime()),
+            each.endedAt.getTime() > endedAfter.getTime()),
       ),
     add: async (search) => {
       const raised = search.pullEvents();
