@@ -23,7 +23,13 @@ import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import { connected, entryOf, toolChanged } from './support/harness-events';
 import { seedMemory } from './support/memories';
-import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
+import {
+  aDispatch,
+  outcomeOf,
+  RAN_IN,
+  requestedByChat,
+  requestedByTask,
+} from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { createTeam, listSetUp } from './support/team';
@@ -129,9 +135,12 @@ describe('the memories of a run whose station is deleted (e2e)', () => {
     await renumbered();
   };
 
-  const ranAt = async (
-    place: Place,
-    taskId = team.list.id.value,
+  const ran = async (
+    requested: ReturnType<typeof requestedByTask> & { lineId?: string },
+    ordered: Pick<
+      Parameters<typeof aDispatch>[0],
+      'taskId' | 'stationId' | 'chatId'
+    >,
   ): Promise<string> => {
     const runId = randomUUID();
 
@@ -139,8 +148,7 @@ describe('the memories of a run whose station is deleted (e2e)', () => {
       id: runId,
       workspaceId: team.workspaceId.value,
       harness: 'dev',
-      lineId: place.lineId,
-      ...requestedByTask(taskId, { teamId: team.teamId.value }),
+      ...requested,
       state: 'completed',
       ...outcomeOf('completed'),
       spec: {
@@ -162,8 +170,7 @@ describe('the memories of a run whose station is deleted (e2e)', () => {
         runId,
         workspaceId: team.workspaceId.value,
         teamId: team.teamId.value,
-        taskId,
-        stationId: place.stationId,
+        ...ordered,
         repositories: ['acme/api'],
         orderedAt: ago(15),
         endedAt: ago(10),
@@ -171,6 +178,34 @@ describe('the memories of a run whose station is deleted (e2e)', () => {
     );
 
     return runId;
+  };
+
+  const ranAt = (
+    { lineId, stationId }: Place,
+    taskId = team.list.id.value,
+  ): Promise<string> =>
+    ran(
+      {
+        lineId,
+        ...requestedByTask(taskId, { teamId: team.teamId.value }),
+      },
+      { taskId, stationId },
+    );
+
+  const ranInAChat = async (): Promise<string> => {
+    const chatId = randomUUID();
+    const teamId = team.teamId.value;
+
+    await db.insert(schema.chat).values({
+      id: chatId,
+      workspaceId: team.workspaceId.value,
+      teamId,
+      startedById: team.owner.value,
+      title: 'Planning',
+      harness: 'dev',
+    });
+
+    return ran(requestedByChat(chatId, { teamId }), { chatId });
   };
 
   const remembering = (
@@ -341,6 +376,16 @@ describe('the memories of a run whose station is deleted (e2e)', () => {
       },
       60_000,
     );
+  });
+
+  it('are shown for a run of a chat too, which has no line or station', async () => {
+    const runId = await ranInAChat();
+    const key = await recalled(runId);
+
+    expect(await shownTo(team.owner.value, team.teamId.value, runId)).toEqual({
+      status: 200,
+      recalled: [key],
+    });
   });
 
   it('are noted as read, also when the station went before the end of the run was heard', async () => {

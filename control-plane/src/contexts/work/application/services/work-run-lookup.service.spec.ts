@@ -106,6 +106,7 @@ interface Seen {
   readonly leased?: boolean;
   readonly for?: DispatchedFor | null;
   readonly lineGone?: boolean;
+  readonly chatGone?: boolean;
   readonly attempts?: readonly RunJournal[];
 }
 
@@ -155,7 +156,10 @@ const lookingUp = (seen: Seen) => {
     },
     partial<TaskRepository>({ find: async () => null }),
     partial<ChatRepository>({
-      find: async () => partial<Chat>({ teamId: TEAM, repositories: [WEB] }),
+      find: async () =>
+        seen.chatGone
+          ? null
+          : partial<Chat>({ teamId: TEAM, repositories: [WEB] }),
     }),
     partial<LineMapsPort>({
       findByStation: async () => (seen.lineGone ? null : line),
@@ -297,6 +301,18 @@ describe('WorkRunLookup, saying for whom a run worked', () => {
       }),
     ).toBeNull();
     expect(await workedFor({ facts: null, lineGone: true })).toBeNull();
+  });
+
+  it('names the team of a chat’s run while its chat is there, and nobody once it is gone', async () => {
+    const chat: DispatchedFor = { kind: 'chat', chatId: ChatId.of('chat_1') };
+
+    expect(await workedFor({ for: chat })).toEqual({
+      teamId: TEAM,
+      lineId: null,
+      stationId: null,
+      repositories: [WEB],
+    });
+    expect(await workedFor({ for: chat, chatGone: true })).toBeNull();
   });
 
   it('gives a run whose station is gone nothing to work with', async () => {
