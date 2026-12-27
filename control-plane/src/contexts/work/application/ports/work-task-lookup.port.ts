@@ -22,7 +22,6 @@ export interface TaskLookup {
   readonly reviewedPullRequest: PullRequestUrl | null;
   readonly fromOutside: boolean;
   readonly currentRunId: RunId | null;
-  /** Whether a run works on it, from its assignment until the task moves on or waits for a person. */
   readonly working: boolean;
 }
 

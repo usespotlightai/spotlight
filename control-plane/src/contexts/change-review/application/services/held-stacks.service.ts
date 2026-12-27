@@ -54,7 +54,6 @@ export class HeldStacks implements HeldRunStacksPort {
     }
   }
 
-  /** Between two stations no run works, but the task does. A run that asked a person something may work on. */
   private async working(task: ReviewedTask): Promise<boolean> {
     if (task.working) {
       return true;
