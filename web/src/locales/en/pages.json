@@ -120,7 +120,7 @@
   },
   "gitHubInstalled": {
     "requestedTitle": "Approval requested",
-    "requestedDescription": "A GitHub organisation owner must approve the App. Until then, Spotlight can’t read or write anything.",
+    "requestedDescription": "A GitHub organization owner must approve the App. Until then, Spotlight can’t read or write anything.",
     "errorTitle": "Sorry, the GitHub App couldn’t connect",
     "errorDescription": "Please try again in a few minutes, or reinstall it from the team’s integrations.",
     "pending": "Connecting the App to your workspace…",

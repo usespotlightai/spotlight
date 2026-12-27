@@ -456,7 +456,9 @@ describe('TeamGeneral', () => {
       screen.queryByRole('button', { name: 'Add a member' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('No members yet. Please ask an admin to add people.'),
+      screen.getByText(
+        'No members yet. Please ask a workspace admin to add people.',
+      ),
     ).toBeInTheDocument();
   });
 });

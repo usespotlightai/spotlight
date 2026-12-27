@@ -657,7 +657,7 @@
     },
     "pipelineDescription": "Time that Spotlight’s merged pull requests spend in each stage, from task opened to merge, at the chosen percentile. Stages: each station the task ran at, awaiting review, in review, awaiting merge. Awaiting review ends at the first review by someone other than the author, or at any approval. Bots’ reviews count. Pick a type to see its own times.",
     "spotlightAndPeople": "Spotlight’s and people’s PRs",
-    "reviewDepthDescription": "Merged pull requests per week by review rounds: Spotlight’s, and people’s alone in repositories where Spotlight merged. The line shows the total merged. If the lighter colours grow while the line rises, review is thinning.",
+    "reviewDepthDescription": "Merged pull requests per week by review rounds: Spotlight’s, and people’s alone in repositories where Spotlight merged. The line shows the total merged. If the lighter colors grow while the line rises, review is thinning.",
     "firstReviewDescription": "Time from when a pull request in the team’s repositories opens to its first human review, at the chosen percentile. Bots’ pull requests don’t count.",
     "reviewBotsDescription": "Bots that reviewed pull requests in the team’s repositories. Spotlight’s review tasks count. Resolved: share of their comments resolved before merge.",
     "awaitingReviewDescription": "Open pull requests in the team’s repositories with no human review yet, at each day’s end. Bots’ pull requests don’t count.",
@@ -919,7 +919,7 @@
   "pipelineFlowLegend": {
     "flowsFreely": "flows freely",
     "bottleneck": "bottleneck",
-    "bottleneckTooltip": "Colour: time in the stage compared with the slowest stage. Where pull requests wait, the dots crowd and the band narrows.",
+    "bottleneckTooltip": "Color: time in the stage compared with the slowest stage. Where pull requests wait, the dots crowd and the band narrows.",
     "bottleneckHelp": "How the bottleneck is measured",
     "pullRequestType": "Pull request type"
   },

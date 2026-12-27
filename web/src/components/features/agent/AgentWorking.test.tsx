@@ -213,7 +213,7 @@ describe('AgentWorking', () => {
 
     expect(
       screen.getByText(
-        'Queued. No host serves this workspace. Ask an admin to add one.',
+        'Queued. No host serves this workspace. Ask a workspace admin to add one.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
@@ -269,7 +269,7 @@ describe('AgentWorking', () => {
       queued(offline(['dev-host']));
 
       expect(
-        screen.getByText(/Ask an admin to start it\.$/),
+        screen.getByText(/Ask a workspace admin to start it\.$/),
       ).toBeInTheDocument();
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
@@ -279,7 +279,7 @@ describe('AgentWorking', () => {
 
       expect(
         screen.getByText(
-          /^Queued: the 2 hosts that can take this chat have been offline since .+ Ask an admin to start one\.$/,
+          /^Queued: the 2 hosts that can take this chat have been offline since .+ Ask a workspace admin to start one\.$/,
         ),
       ).toBeInTheDocument();
     });

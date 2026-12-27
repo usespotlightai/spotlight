@@ -51,7 +51,7 @@ describe('InboxWorking', () => {
 
     expect(
       screen.getByText(
-        /^Queued: dev-host, the only host that can take this run, has been offline since .+ Ask an admin to start it\.$/,
+        /^Queued: dev-host, the only host that can take this run, has been offline since .+ Ask a workspace admin to start it\.$/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/when a runner is free/)).not.toBeInTheDocument();
@@ -68,7 +68,7 @@ describe('InboxWorking', () => {
 
     expect(
       screen.getByText(
-        'Queued: no host that can take this run is online. Ask an admin to add one.',
+        'Queued: no host that can take this run is online. Ask a workspace admin to add one.',
       ),
     ).toBeInTheDocument();
   });
