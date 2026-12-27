@@ -33,6 +33,7 @@ export type HostPoint =
   | 'once the commit is on the host'
   | 'before it is opened'
   | 'once it is opened'
+  | 'before its state is read'
   | 'before it is merged'
   | 'once it is merged';
 
@@ -171,6 +172,8 @@ export class ConfigHost {
       },
       statusOf: async ({ workspaceId, repository, number }) => {
         const pull = this.at(workspaceId, repository, number);
+
+        await this.reached('before its state is read');
 
         return {
           state: pull.state,

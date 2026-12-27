@@ -205,18 +205,14 @@ oracleProperty({
     let now = NOW;
     let stops = holds.startsWith('the file stops it');
     const clock = { now: () => now, sleep: async () => {} };
-    const at = async (point: Incident['point']): Promise<void> => {
+    const at = async (point: Incident['point'] | HostPoint): Promise<void> => {
       if (left.length > 0 && left[0].point === point) {
         const [{ kind }] = left.splice(0, 1);
 
         await happens(kind);
       }
     };
-    const host = new ConfigHost(async (point) => {
-      if (point !== 'before it is merged' && point !== 'once it is merged') {
-        await at(point);
-      }
-    });
+    const host = new ConfigHost(at);
     const edited = (content: string): StationSourceEdited =>
       stops
         ? {
