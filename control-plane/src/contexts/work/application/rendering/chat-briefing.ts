@@ -216,7 +216,12 @@ const toldBy = (
     ].join('\n\n');
   }
 
-  return message.kind === 'happened' || message.kind === 'noted'
+  // What a person did, such as cancelling a plan, belongs to no pull request.
+  if (message.kind === 'noted') {
+    return `From Spotlight:\n\n${message.body.value}`;
+  }
+
+  return message.kind === 'happened'
     ? `From the pull request's task:\n\n${message.body.value}`
     : [
         nonEmpty(author) ? writtenBy(author) : null,
