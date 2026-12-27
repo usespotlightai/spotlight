@@ -5,7 +5,7 @@ import type { ListedProposal } from '@work/application/contracts/listed-proposal
 export const CHANNEL_NOTICES = Symbol('CHANNEL_NOTICES');
 
 /** The named agent that speaks. */
-export interface NoticeAgentDto {
+interface NoticeAgentDto {
   readonly id: string;
   readonly name: string;
 }
