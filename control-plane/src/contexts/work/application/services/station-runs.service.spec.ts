@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -22,7 +23,7 @@ import {
   type StationConfigParts,
 } from '@work/domain/value-objects/station-config.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const QUEUED = new Date('2026-09-30T09:00:00.000Z');
 const STARTED = new Date('2026-09-30T09:02:00.000Z');
@@ -31,9 +32,9 @@ const ENDED = new Date('2026-09-30T09:10:00.000Z');
 const row = (change: Partial<EndedRunRow> = {}): EndedRunRow => ({
   runId: 'run_1',
   workspaceId: 'ws_1',
-  teamId: 'team_1',
-  lineId: 'line_1',
   stationId: 'station_1',
+  station: { teamId: 'team_1', lineId: 'line_1' },
+  ordered: { teamId: 'team_1', lineId: 'line_1' },
   taskId: 'task_1',
   fingerprint: null,
   variantArm: null,
@@ -60,6 +61,13 @@ const NO_DISPATCHES: DispatchRepository = {
 
 const HASH = {
   sha256: (text: string) => createHash('sha256').update(text).digest('hex'),
+};
+
+const silentLogger: LoggerPort = {
+  debug: () => undefined,
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
 };
 
 const readingOnly = (found: EndedRunRow): StationRunReaderPort =>
@@ -90,6 +98,7 @@ describe('StationRuns.ended', () => {
         readingOnly(row({ fingerprint: 'a'.repeat(64), config })),
         NO_DISPATCHES,
         HASH,
+        silentLogger,
       ).ended('run_1');
     const { judge: _judge, ...unjudged } = JUDGED_CONFIG;
 
@@ -120,6 +129,7 @@ describe('StationRuns.ended', () => {
         ),
         NO_DISPATCHES,
         HASH,
+        silentLogger,
       ).ended('run_1');
 
     expect(await ended('variant')).toMatchObject({
@@ -130,7 +140,12 @@ describe('StationRuns.ended', () => {
   });
 
   it('gives no agent fingerprint to a run without a config', async () => {
-    const stations = new StationRuns(readingOnly(row()), NO_DISPATCHES, HASH);
+    const stations = new StationRuns(
+      readingOnly(row()),
+      NO_DISPATCHES,
+      HASH,
+      silentLogger,
+    );
 
     expect((await stations.ended('run_1'))?.agentFingerprint).toBeNull();
   });
@@ -164,6 +179,7 @@ describe('StationRuns.ended', () => {
       ),
       NO_DISPATCHES,
       HASH,
+      silentLogger,
     );
 
     expect(await stations.ended('run_1')).toEqual({
@@ -191,7 +207,12 @@ describe('StationRuns.ended', () => {
   });
 
   it('falls back on the harness the run ran on when it recorded no config', async () => {
-    const stations = new StationRuns(readingOnly(row()), NO_DISPATCHES, HASH);
+    const stations = new StationRuns(
+      readingOnly(row()),
+      NO_DISPATCHES,
+      HASH,
+      silentLogger,
+    );
 
     expect(await stations.ended('run_1')).toMatchObject({
       harness: 'claude-code',
@@ -229,12 +250,60 @@ describe('StationRuns.ended', () => {
       ),
       NO_DISPATCHES,
       HASH,
+      silentLogger,
     );
 
     expect(
       (await stations.ended('run_1'))?.repositories.map((each) => each.value),
     ).toEqual(['acme/web']);
   });
+});
+
+describe('StationRuns.ended, of a run whose team and line are asked for', () => {
+  const ended = async (change: Partial<EndedRunRow>) => {
+    const warn = vi.fn();
+    const run = await new StationRuns(
+      readingOnly(row(change)),
+      NO_DISPATCHES,
+      HASH,
+      { ...silentLogger, warn },
+    ).ended('run_1');
+
+    return { run, warn };
+  };
+  const ordered = { teamId: 'team_then', lineId: 'line_then' };
+
+  it('names those its station has now, whatever it was ordered with', async () => {
+    for (const each of [ordered, { teamId: null, lineId: null }]) {
+      const { run, warn } = await ended({ ordered: each });
+
+      expect(run).toMatchObject({ teamId: 'team_1', lineId: 'line_1' });
+      expect(warn).not.toHaveBeenCalled();
+    }
+  });
+
+  it('names those it was ordered with once its station is deleted', async () => {
+    const { run, warn } = await ended({ station: null, ordered });
+
+    expect(run).toMatchObject({ ...ordered, stationId: 'station_1' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...ordered, teamId: null },
+    { ...ordered, lineId: null },
+  ])(
+    'tells of no run, with a warning, when its station is deleted and it was ordered with $teamId and $lineId',
+    async (each) => {
+      const { run, warn } = await ended({ station: null, ordered: each });
+
+      expect(run).toBeNull();
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        { runId: 'run_1', stationId: 'station_1' },
+        expect.stringContaining('its station is deleted'),
+      );
+    },
+  );
 });
 
 const unfinishedRow = (
@@ -284,6 +353,7 @@ describe('StationRuns.unfinished', () => {
       }),
       NO_DISPATCHES,
       HASH,
+      silentLogger,
     );
 
     expect(
@@ -337,6 +407,7 @@ describe('StationRuns.traced', () => {
       }),
       NO_DISPATCHES,
       HASH,
+      silentLogger,
     );
 
     const traced = await stations.traced({
@@ -390,6 +461,7 @@ describe('StationRuns.taskRunOf', () => {
         driver: 'line' as const,
       }),
       HASH,
+      silentLogger,
     );
 
     expect(await stations.taskRunOf('run_1')).toEqual({
@@ -405,8 +477,14 @@ describe('StationRuns.taskRunOf', () => {
       readingOnly(row()),
       dispatched({ kind: 'chat', chatId: ChatId.of('chat_1') }),
       HASH,
+      silentLogger,
     );
-    const unordered = new StationRuns(readingOnly(row()), NO_DISPATCHES, HASH);
+    const unordered = new StationRuns(
+      readingOnly(row()),
+      NO_DISPATCHES,
+      HASH,
+      silentLogger,
+    );
 
     expect(await chat.taskRunOf('run_1')).toBeNull();
     expect(await unordered.taskRunOf('run_1')).toBeNull();

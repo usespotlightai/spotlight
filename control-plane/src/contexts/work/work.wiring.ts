@@ -1470,12 +1470,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: STATION_RUNS,
-    inject: [STATION_RUN_READER, DISPATCH_REPOSITORY, CONTENT_HASH],
+    inject: [STATION_RUN_READER, DISPATCH_REPOSITORY, CONTENT_HASH, LOGGER],
     useFactory: (
       reader: StationRunReaderPort,
       dispatches: DispatchRepository,
       hash: ContentHashPort,
-    ) => new StationRuns(reader, dispatches, hash),
+      logger: LoggerPort,
+    ) => new StationRuns(reader, dispatches, hash, logger),
   },
 
   {
