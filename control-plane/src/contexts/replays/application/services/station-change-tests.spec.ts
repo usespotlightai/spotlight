@@ -29,9 +29,13 @@ import { StartSearch } from '@replays/application/services/start-search.service'
 import { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
-import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import {
+  REPLAY_SET_SIZE,
+  type ReplaySet,
+} from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
   aBudget,
@@ -53,7 +57,9 @@ import {
   searchRunIds,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -65,6 +71,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -107,6 +114,7 @@ let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let liveBlock: Record<string, unknown>;
 let drift: SourceDrift;
+let standard: CalibrationStandard;
 // The models the workspace's runners report for the station's harness.
 let harnessModels: readonly string[];
 // Who may start a search now, asked by team and person.
@@ -165,6 +173,13 @@ let readinessOf = (readiness: CheckSearchReadiness): CheckSearchReadiness =>
   readiness;
 
 const tests = (judged = new FakeJudgedRuns()) => {
+  const refreshing = refreshingFor(
+    memory,
+    suppliers,
+    suppliers.insights,
+    new FakePulledChanges(),
+    judged,
+  );
   const healths = new SetHealths(
     suppliers.configs,
     memory.replayRepository,
@@ -187,20 +202,14 @@ const tests = (judged = new FakeJudgedRuns()) => {
     memory.searchRepository,
     memory.candidateRepository,
     pullRequests,
-    refreshingFor(
-      memory,
-      suppliers,
-      suppliers.insights,
-      new FakePulledChanges(),
-      judged,
-    ),
+    refreshing,
     readinessOf(
       new CheckSearchReadiness(
         memory.setRepository,
         memory.searchRepository,
         healths,
         suppliers.dispatch,
-        calibrationsFor(memory, suppliers),
+        calibrationsFor(memory, suppliers, standard, refreshing),
         memory.months(),
         { sha256: (text: string) => text },
         IDS,
@@ -401,6 +410,7 @@ beforeEach(async () => {
   harnessModels = [];
   mayStart = () => true;
   drift = { kind: 'matches' };
+  standard = CalibrationStandard.of({ refuses: false });
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -1924,6 +1934,100 @@ describe('StationChangeTests', () => {
         runs: [],
       }),
     };
+
+    it('first replays the pattern’s tasks a borderline reading of a full set did not read, and then starts', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+      const configs = suppliers.configs.live;
+      const tasks = [0, 1, 2, 3].map((at) => `task_new_${at}`);
+      const ask = {
+        ...patternAsk,
+        pattern: PatternAim.of({
+          code: 'code',
+          shows: 'Agents polish out of order',
+          gate: 'yes',
+          tasks: tasks.map((each) => TaskId.of(each)),
+          runs: [],
+        }),
+      };
+      const growths = () =>
+        [...memory.replays.values()].filter((each) => each.grows !== null);
+
+      unchanged();
+      standard = CalibrationStandard.of({});
+      policy = policyOf({ ceiling: 200, monthlyCeiling: 1_000 });
+      suppliers.configs.live = async (...args) => {
+        const config = await configs(...args);
+
+        return (
+          config && {
+            ...config,
+            threshold: ReplayThreshold.of({
+              maxRegressions: 0,
+              ceiling: 100,
+              currency: 'USD',
+              minGain: 0.05,
+            }),
+          }
+        );
+      };
+      await withSet(aSet(REPLAY_SET_SIZE));
+      suppliers.trialableRuns.recent = tasks.map(ranOnce);
+      for (const task of tasks) {
+        suppliers.insights.acceptedLater.set(
+          `run_of_${task}`,
+          `accepted_${task}`,
+        );
+      }
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          aReplay({
+            id: 'replay_calibration',
+            count: REPLAY_SET_SIZE,
+            candidate: live,
+            repeats: 2,
+          }),
+          () => 'completed',
+        ),
+      );
+      await memory.calibrationRepository.add(
+        StationCalibration.measured({
+          station: STATION,
+          setId: aSet().id,
+          fingerprint: LIVE_FINGERPRINT,
+          rubricVersion: null,
+          replayId: ReplayId.of('replay_calibration'),
+          figures: figuresOf({
+            runs: 20,
+            succeeded: 13,
+            pairedTasks: 10,
+            uncorrectedTasks: 10,
+            discordantTasks: 1,
+          }),
+          at: NOW,
+        }),
+      );
+
+      expect(await asked(ask)).toMatchObject({ code: 'calibrating' });
+
+      const [growth] = growths();
+
+      expect(growth.runSubset?.map((each) => each.value).sort()).toEqual(
+        tasks.map((each) => `run_of_${each}`),
+      );
+
+      await memory.replayRepository.save(replayedAs(growth, () => 'completed'));
+      now = later(60 * 60 * 1_000);
+
+      expect(await asked(ask)).toMatchObject({ outcome: 'started' });
+      expect(growths()).toHaveLength(1);
+    });
 
     const heldByEarlier = () =>
       memory.replayRepository.add(

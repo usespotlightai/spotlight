@@ -92,7 +92,7 @@ describe('RefreshReplaySets', () => {
       return { memory, judged, refreshing };
     };
 
-    it('asks the runs people accepted again at the daily refresh', async () => {
+    it('asks the runs people accepted again when the set is due for its refresh', async () => {
       const { memory, judged, refreshing } =
         await askedDuringScheduled('task_new');
       const [entry] = SET.entries;
