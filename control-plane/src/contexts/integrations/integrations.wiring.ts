@@ -46,12 +46,14 @@ import {
   WorkspaceReaderPort,
 } from '@identity/application/ports/workspace-reader.port';
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
+import { AddBuiltInIntegrationCommand } from '@integrations/application/commands/add-built-in-integration.command';
 import { BeginOAuth2ConnectionCommand } from '@integrations/application/commands/begin-oauth2-connection.command';
 import { CreateIntegrationCommand } from '@integrations/application/commands/create-integration.command';
 import { DeleteIntegrationCommand } from '@integrations/application/commands/delete-integration.command';
 import { DisconnectIntegrationCommand } from '@integrations/application/commands/disconnect-integration.command';
 import { FinishOAuth2ConnectionCommand } from '@integrations/application/commands/finish-oauth2-connection.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
+import { AddBuiltInIntegrationHandler } from '@integrations/application/commands/handlers/add-built-in-integration.handler';
 import { CreateIntegrationHandler } from '@integrations/application/commands/handlers/create-integration.handler';
 import { DeleteIntegrationHandler } from '@integrations/application/commands/handlers/delete-integration.handler';
 import { DisconnectIntegrationHandler } from '@integrations/application/commands/handlers/disconnect-integration.handler';
@@ -185,6 +187,7 @@ import { WORKSPACE_HOSTS } from '@integrations/application/ports/workspace-hosts
 import { CheckExpressionQuery } from '@integrations/application/queries/check-expression.query';
 import { CheckExpressionHandler } from '@integrations/application/queries/handlers/check-expression.handler';
 import { ImportIntegrationHandler } from '@integrations/application/queries/handlers/import-integration.handler';
+import { ListBuiltInIntegrationsHandler } from '@integrations/application/queries/handlers/list-built-in-integrations.handler';
 import { ListExpressionPositionsHandler } from '@integrations/application/queries/handlers/list-expression-positions.handler';
 import { ListHappeningsHandler } from '@integrations/application/queries/handlers/list-happenings.handler';
 import { ListIntegrationConnectionsHandler } from '@integrations/application/queries/handlers/list-integration-connections.handler';
@@ -193,6 +196,7 @@ import { ReadConnectionOfferHandler } from '@integrations/application/queries/ha
 import { ReadIntegrationHandler } from '@integrations/application/queries/handlers/read-integration.handler';
 import { TeamIntegrationsHandler } from '@integrations/application/queries/handlers/team-integrations.handler';
 import { ImportIntegrationQuery } from '@integrations/application/queries/import-integration.query';
+import { ListBuiltInIntegrationsQuery } from '@integrations/application/queries/list-built-in-integrations.query';
 import { ListExpressionPositionsQuery } from '@integrations/application/queries/list-expression-positions.query';
 import { ListHappeningsQuery } from '@integrations/application/queries/list-happenings.query';
 import { ListIntegrationConnectionsQuery } from '@integrations/application/queries/list-integration-connections.query';
@@ -209,6 +213,7 @@ import { DeleteTeamIntegrations } from '@integrations/application/services/delet
 import { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import { InboundDeliveryRetention } from '@integrations/application/services/inbound-delivery-retention.service';
 import { InferOutputSchemas } from '@integrations/application/services/infer-output-schemas.service';
+import { IntegrationCreation } from '@integrations/application/services/integration-creation.service';
 import { IntegrationCursors } from '@integrations/application/services/integration-cursors.service';
 import { IntegrationSpecs } from '@integrations/application/services/integration-specs.service';
 import { IntegrationViews } from '@integrations/application/services/integration-views.service';
@@ -220,6 +225,7 @@ import { NotifyChannel } from '@integrations/application/services/notify-channel
 import { NotifyTask } from '@integrations/application/services/notify-task.service';
 import { NotifyTeam } from '@integrations/application/services/notify-team.service';
 import { OAuth2ClientResolution } from '@integrations/application/services/oauth2-client-resolution.service';
+import { OfferedIntegrations } from '@integrations/application/services/offered-integrations.service';
 import { PersonToolRules } from '@integrations/application/services/person-tool-rules.service';
 import { PostsOnce } from '@integrations/application/services/posts-once.service';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
@@ -343,6 +349,7 @@ import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/th
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import { INTEGRATIONS_API_CONVENTIONS } from '@integrations/presentation/http/api-conventions';
 import { AdminInboundDeliveriesController } from '@integrations/presentation/http/controllers/admin-inbound-deliveries.controller';
+import { BuiltInIntegrationController } from '@integrations/presentation/http/controllers/built-in-integration.controller';
 import { ExpressionCheckController } from '@integrations/presentation/http/controllers/expression-check.controller';
 import { HappeningController } from '@integrations/presentation/http/controllers/happening.controller';
 import { IntegrationConnectionController } from '@integrations/presentation/http/controllers/integration-connection.controller';
@@ -478,6 +485,7 @@ export const INTEGRATIONS_CONTROLLERS: readonly Type[] = [
   OAuth2ConnectionController,
   IntegrationConnectionController,
   IntegrationResourceController,
+  BuiltInIntegrationController,
   ExpressionCheckController,
   HappeningController,
   WebhookController,
@@ -1685,16 +1693,44 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     ],
   ),
 
+  {
+    provide: IntegrationCreation,
+    inject: [
+      WORKSPACE_ACCESS,
+      TEAM_DIRECTORY,
+      IntegrationSpecs,
+      INTEGRATION_DEFINITIONS,
+      IDEMPOTENT_CREATES,
+      IDEMPOTENT_LOOKUPS,
+      ID_GENERATOR,
+      TRANSACTION,
+    ],
+    useFactory: (...args: ConstructorParameters<typeof IntegrationCreation>) =>
+      new IntegrationCreation(...args),
+  },
+
+  {
+    provide: OfferedIntegrations,
+    inject: [CONFIGURED_OAUTH2_CLIENTS],
+    useFactory: (clients: ConfiguredOAuth2ClientsPort) =>
+      new OfferedIntegrations(clients),
+  },
+
   ...bindCommandHandler(CreateIntegrationCommand, CreateIntegrationHandler, [
-    WORKSPACE_ACCESS,
-    TEAM_DIRECTORY,
-    IntegrationSpecs,
-    INTEGRATION_DEFINITIONS,
-    IDEMPOTENT_CREATES,
-    IDEMPOTENT_LOOKUPS,
-    ID_GENERATOR,
-    TRANSACTION,
+    IntegrationCreation,
   ]),
+
+  ...bindCommandHandler(
+    AddBuiltInIntegrationCommand,
+    AddBuiltInIntegrationHandler,
+    [OfferedIntegrations, IntegrationCreation, ID_GENERATOR],
+  ),
+
+  ...bindQueryHandler(
+    ListBuiltInIntegrationsQuery,
+    ListBuiltInIntegrationsHandler,
+    [WORKSPACE_ACCESS, OfferedIntegrations, DEFINED_INTEGRATIONS],
+  ),
 
   ...bindCommandHandler(UpdateIntegrationCommand, UpdateIntegrationHandler, [
     WORKSPACE_ACCESS,

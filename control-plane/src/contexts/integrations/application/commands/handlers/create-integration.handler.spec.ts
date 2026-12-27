@@ -1,5 +1,6 @@
 import { CreateIntegrationCommand } from '@integrations/application/commands/create-integration.command';
 import { CreateIntegrationHandler } from '@integrations/application/commands/handlers/create-integration.handler';
+import { IntegrationCreation } from '@integrations/application/services/integration-creation.service';
 import { IntegrationAlreadyExistsError } from '@integrations/domain/exceptions/integration-already-exists.error';
 import {
   access,
@@ -32,23 +33,25 @@ const creating = (
   const within: string[] = [];
   let open = false;
   const handler = new CreateIntegrationHandler(
-    access(over.isAdmin),
-    teams(),
-    specs,
-    repository,
-    keys,
-    lookups(over.lookup),
-    { generate: () => 'integration_new' },
-    {
-      inTransaction: async (work) => {
-        open = true;
-        try {
-          return await work();
-        } finally {
-          open = false;
-        }
+    new IntegrationCreation(
+      access(over.isAdmin),
+      teams(),
+      specs,
+      repository,
+      keys,
+      lookups(over.lookup),
+      { generate: () => 'integration_new' },
+      {
+        inTransaction: async (work) => {
+          open = true;
+          try {
+            return await work();
+          } finally {
+            open = false;
+          }
+        },
       },
-    },
+    ),
   );
 
   const noted = (name: string) => within.push(open ? name : `${name} outside`);
