@@ -13,6 +13,7 @@ import type { PatternSource } from '@maintenance/domain/value-objects/pattern-so
 import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
 import { findingColumnOf } from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
 import {
+  correction,
   pattern,
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
@@ -39,6 +40,8 @@ import {
   and,
   desc,
   eq,
+  exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -111,8 +114,11 @@ const columnsOf = (written: Pattern) => {
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
+    // One that waits for the team after it came back keeps the task of its fix in the same way.
     // A dismissed pattern keeps the task whose pull requests closed without a route kind, so nothing reads it as filed there. An instance from before this drops the task when it saves the pattern: it then stays dismissed at a late merge, as before.
-    routeTaskId: written.fixedIn?.value ?? written.closedTask?.value ?? null,
+    routeTaskId:
+      (written.fixedIn ?? written.closedTask ?? written.cameBackAfter)?.value ??
+      null,
     routeMemoryId: route?.kind === 'memory' ? route.proposalId : null,
     routeRevisionId: route?.kind === 'memory-change' ? route.revisionId : null,
     routeRetirementId:
@@ -359,6 +365,44 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
+  cameBackAfter(taskId: TaskId): Promise<Pattern[]> {
+    return this.where(
+      and(eq(pattern.state, 'surfaced'), eq(pattern.routeTaskId, taskId.value)),
+    );
+  }
+
+  fixedInRevertedTasks(since: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        or(
+          and(
+            eq(pattern.state, 'resolved'),
+            eq(pattern.routeKind, 'task'),
+            gt(pattern.fixingSince, since),
+          ),
+          and(eq(pattern.state, 'surfaced'), gt(pattern.surfacedAt, since)),
+        ),
+        // The time of the correction can lie before the fix, so it says nothing: it is that of the last update of the pull request.
+        exists(
+          this.context.db
+            .select({ id: correction.id })
+            .from(correction)
+            .where(
+              and(
+                eq(correction.taskId, pattern.routeTaskId),
+                eq(correction.source, 'revert'),
+                or(
+                  isNull(correction.outsideCause),
+                  ne(correction.outsideCause, 'retracted'),
+                ),
+              ),
+            ),
+        ),
+      ),
+      'skip',
+    );
+  }
+
   async withTask(taskId: TaskId): Promise<Pattern[]> {
     const ids = await this.context.db
       .selectDistinct({ id: patternMember.patternId })
@@ -598,8 +642,18 @@ export class DrizzlePatternRepository implements PatternRepository {
     }
 
     const members = await this.context.db
-      .select()
+      .select({
+        ...getTableColumns(patternMember),
+        revert: sql<boolean>`${correction.id} is not null`,
+      })
       .from(patternMember)
+      .leftJoin(
+        correction,
+        and(
+          eq(correction.id, patternMember.correctionId),
+          eq(correction.source, 'revert'),
+        ),
+      )
       .where(
         inArray(
           patternMember.patternId,

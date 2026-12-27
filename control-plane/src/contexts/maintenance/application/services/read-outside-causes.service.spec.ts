@@ -94,6 +94,7 @@ const memberOf = (correction: Correction) => ({
   stationId: correction.stationId,
   at: correction.at,
   by: 'agent' as const,
+  revert: false,
 });
 
 const patternOf = (lead: Correction, ...corrections: Correction[]) =>

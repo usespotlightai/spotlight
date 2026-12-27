@@ -37,6 +37,7 @@ const pattern = Pattern.ofCorrection({
     stationId: StationId.of('station_build'),
     at: NOW,
     by: 'person',
+    revert: false,
   },
   surfaces: true,
 });
@@ -74,11 +75,33 @@ describe('erasing the maintenance of a deleted line', () => {
 });
 
 describe('erasing the maintenance of a deleted task', () => {
-  it('lets a pattern go whose dismissal kept the task, so no late merge there fixes it', async () => {
-    const dismissed = aFiledPattern('pattern_closed', NOW).followed(
-      [{ merged: false, closed: true }],
-      NOW,
-    );
+  it.each([
+    {
+      keeps: 'whose dismissal kept the task, so no late merge there fixes it',
+      dismissed: aFiledPattern('pattern_closed', NOW).followed(
+        [{ merged: false, closed: true }],
+        NOW,
+      ),
+      state: 'dismissed',
+    },
+    {
+      keeps: 'that came back after the fix of the task',
+      dismissed: aFiledPattern('pattern_closed', NOW)
+        .followed([{ merged: true, closed: true }], NOW)
+        .joined(
+          {
+            correctionId: CorrectionId.of('corr_broke'),
+            taskId: TaskId.of('task_9'),
+            stationId: StationId.of('station_build'),
+            at: new Date(NOW.getTime() + 1),
+            by: 'person',
+            revert: false,
+          },
+          true,
+        ),
+      state: 'surfaced',
+    },
+  ])('lets a pattern go $keeps', async ({ dismissed, state }) => {
     const locked: string[] = [];
     const saved: Pattern[] = [];
     const erase = new EraseMaintenance(
@@ -86,6 +109,8 @@ describe('erasing the maintenance of a deleted task', () => {
       partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
       partial<PatternRepository>({
         allFixedIn: async () => [],
+        cameBackAfter: async (taskId) =>
+          dismissed.cameBackAfter?.equals(taskId) ? [dismissed] : [],
         allClosedIn: async (taskId) =>
           dismissed.closedTask?.equals(taskId) ? [dismissed] : [],
         withTask: async () => [],
@@ -108,8 +133,8 @@ describe('erasing the maintenance of a deleted task', () => {
     await erase.taskDeleted(TaskId.of('fix_pattern_closed'));
 
     expect(locked).toEqual([dismissed.id.value]);
-    expect(saved.map((each) => [each.state, each.closedTask])).toEqual([
-      ['dismissed', null],
-    ]);
+    expect(
+      saved.map((each) => [each.state, each.closedTask, each.cameBackAfter]),
+    ).toEqual([[state, null, null]]);
   });
 });
