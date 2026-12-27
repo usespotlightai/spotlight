@@ -292,11 +292,16 @@ interface Working {
   readonly run: RunId;
 }
 
+// Each has a title of its own, as a branch has only eight characters of the task's id and two tasks could share them.
+let tasksMade = 0;
+
 const working = async (how: Waiting): Promise<Working> => {
+  tasksMade += 1;
+
   const opened = Task.add({
     line,
     at: stationAt('implementation').id,
-    title: TaskTitle.of('Retry uploads'),
+    title: TaskTitle.of(`Retry uploads ${tasksMade}`),
     rank: RANK,
     createdBy: owner,
     now: NOW,
