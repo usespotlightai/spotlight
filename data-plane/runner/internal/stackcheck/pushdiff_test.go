@@ -111,8 +111,8 @@ func TestPerformDiffDiffsAPushFromWhereItBranchedOff(t *testing.T) {
 	if strings.Contains(diff, "main.txt") {
 		t.Errorf("diff contains what landed on the base branch:\n%s", diff)
 	}
-	if diff != strings.TrimSpace(diff) {
-		t.Errorf("diff is not trimmed: %q", diff)
+	if !strings.HasSuffix(diff, " line t\n") {
+		t.Errorf("diff lost its end: %q", diff)
 	}
 
 	if entries, err := os.ReadDir(p.options().Dir); err != nil || len(entries) != 0 {

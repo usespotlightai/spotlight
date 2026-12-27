@@ -15,6 +15,8 @@ const SKIP_TEXT: Readonly<Record<SkipCode, string>> = {
   'queue-timeout': 'No runner checked the layers in time.',
   'provision-failed':
     'Spotlight couldn’t provision a runner to check the layers.',
+  'content-left-out':
+    'The change failed its check, but the check ran without some binary files. Spotlight leaves out a binary file that holds a secret or is too large to send. Files:',
 };
 
 const WHOLE_FAILED_TEXT =

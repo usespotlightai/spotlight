@@ -33,6 +33,7 @@ type ProposedMemoryCardProps = {
   position: number;
   run: SourceRun;
   pending: boolean;
+  blocked: string | null;
   onAccept: () => void;
   onReject: () => void;
 };
@@ -64,6 +65,7 @@ export function ProposedMemoryCard({
   position,
   run,
   pending,
+  blocked,
   onAccept,
   onReject,
 }: ProposedMemoryCardProps) {
@@ -140,6 +142,7 @@ export function ProposedMemoryCard({
             memory={memory}
             position={position}
             pending={pending}
+            blocked={blocked}
             bodyId={bodyId}
             onAccept={() => {
               if (memory.draft.writable) {

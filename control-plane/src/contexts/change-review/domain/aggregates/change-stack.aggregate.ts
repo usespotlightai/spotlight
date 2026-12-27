@@ -32,6 +32,7 @@ import type { ChangeStackId } from '@change-review/domain/value-objects/change-s
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import type { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
@@ -71,7 +72,7 @@ import {
   type ModelCall,
   ModelUsage,
 } from '@shared-kernel/domain/value-objects/model-usage.vo';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import type { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -203,7 +204,7 @@ export class ChangeStack
     readonly facts: StackFacts,
     readonly stage: ChangeStackStage,
     readonly startedAt: Date,
-    readonly job: PendingJob,
+    private readonly drafting: DraftingJob,
     readonly request: CheckRequest | null,
     readonly usage: ModelUsage,
     readonly previous: ChangeStackId | null,
@@ -277,7 +278,7 @@ export class ChangeStack
       input.facts,
       { kind: 'generating', held },
       input.now,
-      PendingJob.fresh(),
+      DraftingJob.fresh(),
       input.request,
       ModelUsage.none(),
       previous?.id ?? null,
@@ -307,6 +308,7 @@ export class ChangeStack
     stage: ChangeStackStage;
     startedAt: Date;
     job: PendingJob;
+    session: number | null;
     request: CheckRequest | null;
     usage: ModelUsage;
     previous: ChangeStackId | null;
@@ -337,7 +339,7 @@ export class ChangeStack
       input.facts,
       input.stage,
       input.startedAt,
-      input.job,
+      DraftingJob.rehydrate(input.job, input.session),
       input.request,
       input.usage,
       input.previous,
@@ -396,7 +398,10 @@ export class ChangeStack
     const { stage } = this;
 
     return stage.kind === 'generating' && stage.held
-      ? this.with({ stage: { ...stage, held: false }, job: PendingJob.fresh() })
+      ? this.with({
+          stage: { ...stage, held: false },
+          drafting: DraftingJob.fresh(),
+        })
       : this;
   }
 
@@ -411,8 +416,17 @@ export class ChangeStack
     );
   }
 
+  get job(): PendingJob {
+    return this.drafting.job;
+  }
+
+  /** The number of the session it works on, null when the next one is still to be numbered. */
+  get session(): number | null {
+    return this.drafting.session;
+  }
+
   get jobExhausted(): boolean {
-    return this.job.exhausted;
+    return this.drafting.exhausted;
   }
 
   entries(): readonly CheckEntry[] {
@@ -474,7 +488,7 @@ export class ChangeStack
     return stage.kind === 'ready' && !stage.redrafting
       ? this.with({
           stage: { ...stage, redrafting: true },
-          job: PendingJob.fresh(),
+          drafting: DraftingJob.fresh(),
         })
       : this;
   }
@@ -485,13 +499,13 @@ export class ChangeStack
         'has nothing to generate or redraft',
       );
     }
-    if (!this.job.isDue(now) || this.job.exhausted) {
+    if (!this.job.isDue(now) || this.jobExhausted) {
       throw InvalidChangeStackError.because(
         'cannot be generated or redrafted again yet',
       );
     }
 
-    return this.with({ job: this.job.lease(now) });
+    return this.with({ drafting: this.drafting.lease(now) });
   }
 
   scheduleRetry(now: Date): ChangeStack {
@@ -499,13 +513,13 @@ export class ChangeStack
       return this;
     }
 
-    return this.job.exhausted
+    return this.jobExhausted
       ? this.deadLetter(now)
-      : this.with({ job: this.job.scheduleRetry(now) });
+      : this.with({ drafting: this.drafting.scheduleRetry(now) });
   }
 
   deadLetter(now: Date): ChangeStack {
-    return this.stopWith('not-generated', now);
+    return this.stopWith(this.noDraftFor('not-generated'), now);
   }
 
   renewJobLease(now: Date): ChangeStack {
@@ -515,18 +529,20 @@ export class ChangeStack
       );
     }
 
-    return this.with({ job: this.job.renewLease(now) });
+    return this.with({ drafting: this.drafting.renewLease(now) });
   }
 
   waitJob(now: Date): ChangeStack {
-    return this.hasPendingJob ? this.with({ job: this.job.wait(now) }) : this;
+    return this.hasPendingJob
+      ? this.with({ drafting: this.drafting.wait(now) })
+      : this;
   }
 
-  /** The session that drafts it now: a retried job drafts in a new round, a job that waits keeps its round. */
+  /** The session that drafts it now: a retried job drafts in a new round, one that waits or was cut off keeps its round. */
   draftingRound(): DraftingRound {
     this.assertProposable();
 
-    return DraftingRound.draft(this.id, this.job.attempts);
+    return DraftingRound.draft(this.id, this.drafting.round);
   }
 
   /** The session that redrafts it now, to fix the layers `check` found failing. */
@@ -535,7 +551,7 @@ export class ChangeStack
       throw InvalidChangeStackError.because('is not being redrafted');
     }
 
-    return DraftingRound.redraft(check, this.job.attempts);
+    return DraftingRound.redraft(check, this.drafting.round);
   }
 
   /**
@@ -550,17 +566,26 @@ export class ChangeStack
     if (!round.stackId.equals(this.id) || !drafting) {
       return this;
     }
+    const woken = this.drafting.wake(now);
 
-    const job = this.job.wake(now);
-
-    return job === this.job ? this : this.with({ job });
+    return woken === this.drafting ? this : this.with({ drafting: woken });
   }
 
   /**
    * Settles a draft that its session failed to give. A failure the same session would meet again stops the stack
-   * without a draft; any other failure drafts it again later, until the attempts run out.
+   * without a draft; any other failure drafts it again later, until the attempts run out. The session of a lost server
+   * says little about the next one; after a lasting failure that one is the last. Once the day to wait is over, no
+   * other session is asked for.
    */
   settleUndrafted(failure: SessionFailure, now: Date): ChangeStack {
+    if (this.hasPendingJob && this.drafting.takesOver) {
+      return this.with({
+        drafting: failure.lasting
+          ? this.drafting.askOnceMore(now)
+          : this.drafting.askAnew(now),
+      });
+    }
+
     return failure.lasting ? this.stopUndrafted(now) : this.scheduleRetry(now);
   }
 
@@ -573,9 +598,13 @@ export class ChangeStack
       return this;
     }
 
-    return this.job.exhausted
+    if (this.drafting.takesOver) {
+      return this.with({ problems, drafting: this.drafting.askAnew(now) });
+    }
+
+    return this.jobExhausted
       ? this.stopForBrokenRules(now)
-      : this.with({ problems, job: this.job.scheduleRetry(now) });
+      : this.with({ problems, drafting: this.drafting.scheduleRetry(now) });
   }
 
   /** Stops without a draft, as when no run can host the session drafting it. */
@@ -584,11 +613,15 @@ export class ChangeStack
   }
 
   stopForBrokenRules(now: Date): ChangeStack {
-    return this.stopWith('broke-rules', now);
+    return this.stopWith(this.noDraftFor('broke-rules'), now);
   }
 
   redraftFor(check: StackCheck | null): RedraftRequest | null {
     return this.redrafting && check ? redraftRequestOf(this, check) : null;
+  }
+
+  private noDraftFor(failure: ProducedStackFailure): ProducedStackFailure {
+    return this.drafting.waitedTooLong ? 'no-draft-in-time' : failure;
   }
 
   private stopWith(failure: ProducedStackFailure, now: Date): ChangeStack {
@@ -625,7 +658,7 @@ export class ChangeStack
         cohorts: ready,
         removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
       },
-      job: PendingJob.fresh(),
+      drafting: DraftingJob.fresh(),
       problems: [],
     });
 
@@ -643,7 +676,7 @@ export class ChangeStack
 
     const ended = this.with({
       stage: { ...stage, redrafting: false },
-      job: PendingJob.fresh(),
+      drafting: DraftingJob.fresh(),
       problems: [],
     });
     ended.record(new ChangeStackRedraftingEnded(this.id, this.runId));
@@ -701,7 +734,7 @@ export class ChangeStack
         cohorts: ready,
         removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
       },
-      job: PendingJob.fresh(),
+      drafting: DraftingJob.fresh(),
       problems: [],
     });
 
@@ -820,7 +853,7 @@ export class ChangeStack
         completedAt: now,
         failure,
       },
-      job: PendingJob.fresh(),
+      drafting: DraftingJob.fresh(),
       problems: [],
     });
 
@@ -844,7 +877,7 @@ export class ChangeStack
 
   private with(change: {
     stage?: ChangeStackStage;
-    job?: PendingJob;
+    drafting?: DraftingJob;
     usage?: ModelUsage;
     problems?: readonly StackProblem[];
   }): ChangeStack {
@@ -862,7 +895,7 @@ export class ChangeStack
       this.facts,
       change.stage ?? this.stage,
       this.startedAt,
-      change.job ?? this.job,
+      change.drafting ?? this.drafting,
       this.request,
       change.usage ?? this.usage,
       this.previous,

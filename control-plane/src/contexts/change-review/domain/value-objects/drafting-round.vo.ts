@@ -4,7 +4,8 @@ import type { StackCheckId } from '@change-review/domain/value-objects/stack-che
 
 /**
  * One session that drafts a change stack: the stack, the check a redraft answers, and the attempt of the stack's
- * job. A retried job drafts in a new round; a job that waits for its session keeps its round.
+ * job that ordered it. A retried job drafts in a new round; a job that waits for its session, or whose server is gone,
+ * keeps its round.
  */
 export class DraftingRound {
   private constructor(

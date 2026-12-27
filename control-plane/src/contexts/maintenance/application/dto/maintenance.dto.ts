@@ -338,12 +338,16 @@ export interface TaskCorrectionDto {
   } | null;
   // GitHub never said whether the base moved under its run, so Spotlight stopped asking.
   readonly causeUnknown: boolean;
+  // The reader may retract it, or undo that.
+  readonly mayChange: boolean;
 }
 
 export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
+  // The reader may dismiss and unlink it.
+  readonly mayChange: boolean;
   readonly fixLandedAgain: PatternFixLandedAgainDto | null;
   readonly corrections: readonly CorrectionDto[];
 }
@@ -352,6 +356,8 @@ export interface PatternFromUsageDetailDto {
   readonly source: 'usage';
   readonly pattern: PatternFromUsageDto;
   readonly filingBlock: FilingBlock | null;
+  // The reader may dismiss and unlink it.
+  readonly mayChange: boolean;
   readonly fixLandedAgain: PatternFixLandedAgainDto | null;
 }
 

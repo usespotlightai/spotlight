@@ -1624,6 +1624,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
     TeamPatterns,
     PatternViews,
+    MaintenanceAccess,
   ]),
   ...bindQueryHandler(ReadPatternTaskDraftQuery, ReadPatternTaskDraftHandler, [
     TeamPatterns,

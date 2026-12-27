@@ -35,6 +35,7 @@ const watched = (id: string, task: string): Pattern =>
       stationId: StationId.of('station_build'),
       at: at(1),
       by: 'person' as const,
+      revert: false,
     },
     surfaces: false,
   });

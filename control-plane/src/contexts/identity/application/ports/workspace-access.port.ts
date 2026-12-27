@@ -37,6 +37,13 @@ export interface TeamPermissions extends WorkspacePermissions {
   readonly teamId: TeamId;
 }
 
+// Somebody who acts on a team: a member of it, or an admin of its workspace.
+export interface TeamActor {
+  readonly workspaceId: WorkspaceId;
+  // False only for a token without the scope to plan; a person who acts on the team always may.
+  readonly mayPlan: boolean;
+}
+
 interface TeamAccessEntry {
   readonly teamId: TeamId;
   readonly sees: boolean;
@@ -101,6 +108,9 @@ export interface WorkspaceAccessPort {
     teamId: TeamId,
     principal: Principal,
   ): Promise<TeamPermissions | null>;
+
+  // Null for one who does not act on the team.
+  actorOnTeam(teamId: TeamId, principal: Principal): Promise<TeamActor | null>;
 
   accessOnTeam(
     teamId: TeamId,

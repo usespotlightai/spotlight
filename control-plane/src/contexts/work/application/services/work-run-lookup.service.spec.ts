@@ -79,6 +79,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
       waitsOutHolds: false,
     },
     team: TEAM,
+    line: null,
     checkouts: ['api', 'web'],
     check: 'npm run verify',
     setups: new Map([['api', 'npm ci']]),
@@ -97,6 +98,7 @@ const taskAt = (key: string): DispatchedFor => ({
   kind: 'task',
   taskId: TaskId.of('task_1'),
   stationId: stationKeyed(key),
+  repositories: [WEB],
 });
 
 interface Seen {
@@ -104,6 +106,7 @@ interface Seen {
   readonly leased?: boolean;
   readonly for?: DispatchedFor | null;
   readonly lineGone?: boolean;
+  readonly chatGone?: boolean;
   readonly attempts?: readonly RunJournal[];
 }
 
@@ -153,7 +156,10 @@ const lookingUp = (seen: Seen) => {
     },
     partial<TaskRepository>({ find: async () => null }),
     partial<ChatRepository>({
-      find: async () => partial<Chat>({ teamId: TEAM, repositories: [WEB] }),
+      find: async () =>
+        seen.chatGone
+          ? null
+          : partial<Chat>({ teamId: TEAM, repositories: [WEB] }),
     }),
     partial<LineMapsPort>({
       findByStation: async () => (seen.lineGone ? null : line),
@@ -251,6 +257,81 @@ describe('WorkRunLookup, saying where a run worked', () => {
 
   it('names nowhere for a run whose station is gone', async () => {
     expect(await lookingUp({ for: taskAt('gone') }).locationOf(RUN)).toBeNull();
+  });
+});
+
+describe('WorkRunLookup, saying for whom a run worked', () => {
+  const ordered = { line: line.id, team: TEAM };
+  const workedFor = (seen: Seen) => lookingUp(seen).workedFor(RUN);
+
+  it('names what its line gives the task now, while its station is there', async () => {
+    const found = await workedFor({ facts: factsOf(ordered) });
+
+    expect(found).toEqual({
+      teamId: TEAM,
+      lineId: line.id.value,
+      stationId: stationKeyed('implementation').value,
+      repositories: line.repositories.all,
+    });
+    expect(found?.repositories).not.toEqual([WEB]);
+  });
+
+  it.each([true, false])(
+    'names what a task’s run was ordered with once its station is gone (ended: %s)',
+    async (ended) => {
+      expect(
+        await workedFor({
+          facts: factsOf({ ...ordered, ended }),
+          lineGone: true,
+        }),
+      ).toEqual({
+        teamId: TEAM,
+        lineId: line.id.value,
+        stationId: stationKeyed('implementation').value,
+        repositories: [WEB],
+      });
+    },
+  );
+
+  it('names nobody for a run of no team, and for one it knows nothing of', async () => {
+    expect(
+      await workedFor({
+        facts: factsOf({ ...ordered, team: null }),
+        lineGone: true,
+      }),
+    ).toBeNull();
+    expect(await workedFor({ facts: null, lineGone: true })).toBeNull();
+  });
+
+  it('names the team of a chat’s run while its chat is there, and nobody once it is gone', async () => {
+    const chat: DispatchedFor = { kind: 'chat', chatId: ChatId.of('chat_1') };
+
+    expect(await workedFor({ for: chat })).toEqual({
+      teamId: TEAM,
+      lineId: null,
+      stationId: null,
+      repositories: [WEB],
+    });
+    expect(await workedFor({ for: chat, chatGone: true })).toBeNull();
+  });
+
+  it('gives a run whose station is gone nothing to work with', async () => {
+    expect(
+      await lookingUp({
+        facts: factsOf(ordered),
+        lineGone: true,
+      }).contextOfRun(RUN),
+    ).toBeNull();
+  });
+
+  it('leases a runner no run whose station is gone', async () => {
+    expect(
+      await lookingUp({
+        leased: true,
+        facts: factsOf(ordered),
+        lineGone: true,
+      }).leasedBy(RUN, RUNNER),
+    ).toBeNull();
   });
 });
 

@@ -25,6 +25,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -33,10 +34,12 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy, racedPremises } from './support/laws.mjs';
 
 const NOW = new Date('2026-01-02T03:04:05.000Z');
 const AT = new Date(NOW.getTime() + 1_000);
@@ -177,7 +180,7 @@ const warmOn = async (place: Place, id: string): Promise<void> => {
 
 const refused = (error: unknown): boolean => error instanceof DomainError;
 
-const settledAll = async <T>(
+const settledAll = async <T,>(
   all: readonly (() => Promise<T>)[],
 ): Promise<readonly PromiseSettledResult<T>[]> => {
   const settled = await Promise.allSettled(all.map((each) => each()));
@@ -233,11 +236,17 @@ const action: fc.Arbitrary<Action> = fc.oneof(
       run: runIndex,
     }),
   },
-  { weight: 2, arbitrary: fc.constant({ kind: 'drain-for-queued' as const }) },
-  { weight: 1, arbitrary: fc.constant({ kind: 'sweep' as const }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({ kind: fc.constant('drain-for-queued' as const) }),
+  },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant('sweep' as const) }) },
 );
 
-const actions = fc.array(action, { minLength: 2, maxLength: 5 });
+const actions: fc.Arbitrary<readonly Action[]> = fc.array(action, {
+  minLength: 2,
+  maxLength: 5,
+});
 
 interface WarmRace {
   readonly place: Place;
@@ -325,21 +334,66 @@ const warmRace = async (all: readonly Action[]): Promise<WarmRace> => {
   };
 };
 
-const RACES = { numRuns: 60 };
-
-const warmRaced = (holds: (race: WarmRace) => boolean) =>
-  fc.asyncProperty(actions, async (all) => holds(await warmRace(all)));
-
 const runsIn = (sandbox: Sandbox): readonly string[] =>
   sandbox.leases.flatMap((each) => (each.isForRun ? [each.holder.id] : []));
 
 const letGo = (all: readonly Action[], run: number): boolean =>
   all.some((each) => each.kind === 'release' && each.run === run);
 
-describe('two placed warm sandboxes raced by adopting runs, retirements, drains and sweeps', () => {
-  it('lets one run at most adopt each warm sandbox', async () => {
-    await fc.assert(
-      warmRaced(({ adopted, stored }) =>
+const BOTH_TAKEN = {
+  name: 'two runs take one sandbox each',
+  history: [
+    { kind: 'adopt', sandbox: 0, run: 0 },
+    { kind: 'adopt', sandbox: 1, run: 1 },
+  ],
+} as const;
+
+const PREMISES = racedPremises<WarmRace>({
+  'two runs want one sandbox': ({ all }) =>
+    all.some(
+      (each, at) =>
+        each.kind === 'adopt' &&
+        all
+          .slice(at + 1)
+          .some(
+            (other) =>
+              other.kind === 'adopt' &&
+              other.sandbox === each.sandbox &&
+              other.run !== each.run,
+          ),
+    ),
+  'a run holds the sandbox that it adopted': ({ adopted, all }) =>
+    adopted.some((each) => !letGo(all, each.run)),
+  'a sandbox is drained': ({ stored }) =>
+    stored.some((each) => each.current === 'draining'),
+});
+
+oracleProperty({
+  id: 'warm-sandbox-races',
+  law: {
+    statement:
+      'Two placed warm sandboxes that runs adopt while they are retired, drained and swept each go to one run at most, of their line and setup. A run that adopted one holds it under its own key until it lets go, and it is not drained before. A key has one open sandbox and a run has one at most. One warm sandbox at most is drained for the runs that wait on a full host.',
+    authority:
+      "The race tests this replaces (#754): 'lets one run at most adopt each warm sandbox', 'is adopted only by a run of its line and setup', 'gives each key one open sandbox and each run one sandbox at most', 'holds each run that adopted it under that run’s key until the run lets go', 'never drains a sandbox a run holds, and keeps it warm only while no run took it', 'drains one warm sandbox at most for queued runs on a full host'.",
+    limits:
+      'One host with two warm sandboxes, six runs, two to five actions. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.adoptForRun',
+    'src/contexts/runners/application/services/host-warm-slots.service.ts#HostWarmSlots.drainIdleOn',
+  ],
+  histories: {
+    arbitrary: actions,
+    // As many as the six tests before it had together. Each law now judges all of them.
+    runs: 360,
+    fixedSeeds: [],
+    fixed: [BOTH_TAKEN],
+  },
+  timeout: 180_000,
+  ...judgedBy<readonly Action[], WarmRace>(PREMISES.counted(warmRace), [
+    {
+      law: 'one run at most adopts each warm sandbox',
+      holds: ({ adopted, stored }) =>
         stored.every((sandbox, at) => {
           const winners = new Set(
             adopted
@@ -349,27 +403,37 @@ describe('two placed warm sandboxes raced by adopting runs, retirements, drains 
 
           return winners.size <= 1 && runsIn(sandbox).length <= 1;
         }),
-      ),
-      RACES,
-    );
-  }, 180_000);
-
-  it('is adopted only by a run of its line and setup', async () => {
-    await fc.assert(
-      warmRaced(({ adopted }) =>
+      broken: {
+        history: { fixed: BOTH_TAKEN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          adopted: [
+            ...outcome.adopted,
+            { kind: 'adopt', sandbox: 0, run: 0 },
+            { kind: 'adopt', sandbox: 0, run: 1 },
+          ],
+        }),
+      },
+    },
+    {
+      law: 'a warm sandbox is adopted only by a run of its line and setup',
+      holds: ({ adopted }) =>
         adopted.every(
           (each) =>
             RUNS[each.run].line === LINE &&
             RUNS[each.run].fingerprint === SETUP,
         ),
-      ),
-      RACES,
-    );
-  }, 180_000);
-
-  it('gives each key one open sandbox and each run one sandbox at most', async () => {
-    await fc.assert(
-      warmRaced(({ stored }) => {
+      broken: {
+        history: { fixed: BOTH_TAKEN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          adopted: [{ kind: 'adopt', sandbox: 0, run: 3 }],
+        }),
+      },
+    },
+    {
+      law: 'each key has one open sandbox and each run one sandbox at most',
+      holds: ({ stored }) => {
         const keys = stored.flatMap((each) =>
           each.isOpen && each.key ? [each.key.value] : [],
         );
@@ -379,14 +443,18 @@ describe('two placed warm sandboxes raced by adopting runs, retirements, drains 
           new Set(keys).size === keys.length &&
           new Set(runs).size === runs.length
         );
-      }),
-      RACES,
-    );
-  }, 180_000);
-
-  it('holds each run that adopted it under that run’s key until the run lets go', async () => {
-    await fc.assert(
-      warmRaced(({ adopted, stored, runIds, all }) =>
+      },
+      broken: {
+        history: { fixed: BOTH_TAKEN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          stored: [...outcome.stored, ...outcome.stored],
+        }),
+      },
+    },
+    {
+      law: 'a sandbox holds the run that adopted it, under its key, until the run lets go',
+      holds: ({ adopted, stored, runIds, all }) =>
         adopted.every((each) => {
           const sandbox = stored[each.sandbox];
 
@@ -396,34 +464,50 @@ describe('two placed warm sandboxes raced by adopting runs, retirements, drains 
               sandbox.key?.equals(SandboxKey.of(RUNS[each.run].key)) === true)
           );
         }),
-      ),
-      RACES,
-    );
-  }, 180_000);
-
-  it('never drains a sandbox a run holds, and keeps it warm only while no run took it', async () => {
-    await fc.assert(
-      warmRaced(({ stored }) =>
+      broken: {
+        history: { fixed: BOTH_TAKEN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          adopted: [{ kind: 'adopt', sandbox: 0, run: 2 }],
+        }),
+      },
+    },
+    {
+      law: 'a sandbox that a run holds is never drained, and is no longer warm',
+      holds: ({ stored }) =>
         stored.every(
           (sandbox) =>
             runsIn(sandbox).length === 0 ||
             (sandbox.isOpen && sandbox.warm === null && sandbox.key !== null),
         ),
-      ),
-      RACES,
-    );
-  }, 180_000);
+      broken: {
+        history: { fixed: BOTH_TAKEN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          stored: outcome.stored.map(({ leases }) =>
+            partial<Sandbox>({ leases, isOpen: false }),
+          ),
+        }),
+      },
+    },
+    {
+      law: 'one warm sandbox at most is drained for queued runs on a full host',
+      holds: ({ stored, all }) =>
+        all.some((each) => each.kind === 'retire-warm') ||
+        stored.filter((each) => each.current === 'draining').length <= 1,
+      broken: {
+        history: { fixed: BOTH_TAKEN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          stored: [0, 1].map(() => partial<Sandbox>({ current: 'draining' })),
+        }),
+      },
+    },
+  ]),
+});
 
-  it('drains one warm sandbox at most for queued runs on a full host', async () => {
-    await fc.assert(
-      warmRaced(
-        ({ stored, all }) =>
-          all.some((each) => each.kind === 'retire-warm') ||
-          stored.filter((each) => each.current === 'draining').length <= 1,
-      ),
-      RACES,
-    );
-  }, 180_000);
+it('comes to each premise of its laws', () => {
+  expect(PREMISES.neverMet()).toEqual([]);
 });
 
 interface Crowd {
@@ -433,12 +517,16 @@ interface Crowd {
   readonly claims: number;
 }
 
-const crowd: fc.Arbitrary<Crowd> = fc.record({
-  capacity: fc.integer({ min: 2, max: 4 }),
-  taken: fc.integer({ min: 0, max: 3 }),
-  requested: fc.integer({ min: 1, max: 4 }),
-  claims: fc.integer({ min: 2, max: 5 }),
-});
+const CROWDS: readonly Crowd[] = [2, 3, 4].flatMap((capacity) =>
+  [0, 1, 2, 3].flatMap((taken) =>
+    [1, 2, 3, 4].flatMap((requested) =>
+      [2, 3, 4, 5].map((claims) => ({ capacity, taken, requested, claims })),
+    ),
+  ),
+);
+
+const crowdLabel = ({ capacity, taken, requested, claims }: Crowd): string =>
+  `room for ${capacity}, ${taken} taken, ${requested} requested, ${claims} claims`;
 
 interface StartRace {
   readonly crowd: Crowd;
@@ -514,30 +602,53 @@ const startRace = async (input: Crowd): Promise<StartRace> => {
   };
 };
 
-const startRaced = (holds: (race: StartRace) => boolean) =>
-  fc.asyncProperty(crowd, async (input) => holds(await startRace(input)));
-
 const room = ({ capacity, taken }: Crowd): number =>
   Math.max(0, capacity - 1 - taken);
 
-describe('claims of one host racing to start requested warm sandboxes', () => {
-  it('never starts a warm sandbox in the last free slot of the host', async () => {
-    await fc.assert(
-      startRaced(
-        ({ crowd: input, started, placedWarm }) =>
-          started === placedWarm && started <= room(input),
-      ),
-      RACES,
-    );
-  }, 180_000);
+const ROOM_FOR_TWO = {
+  enumerated: CROWDS.findIndex(
+    ({ capacity, taken }) => capacity === 4 && taken === 1,
+  ),
+};
 
-  it('starts as many warm sandboxes as the claims, the requests and the free slots allow', async () => {
-    await fc.assert(
-      startRaced(
-        ({ crowd: input, started }) =>
-          started === Math.min(input.claims, input.requested, room(input)),
-      ),
-      RACES,
-    );
-  }, 180_000);
+oracleProperty({
+  id: 'warm-sandbox-starts',
+  law: {
+    statement:
+      'Claims of one host that start warm sandboxes at the same moment start as many as were requested and fit, and leave the last free slot of the host free.',
+    authority:
+      "The race tests this replaces (#754): 'never starts a warm sandbox in the last free slot of the host', 'starts as many warm sandboxes as the claims, the requests and the free slots allow'.",
+    limits:
+      'One host with two to four slots. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/contexts/runners/application/services/host-warm-slots.service.ts#HostWarmSlots.startWarmIfRoomOn',
+    'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.startWarm',
+  ],
+  histories: CROWDS,
+  label: crowdLabel,
+  timeout: 180_000,
+  ...judgedBy<Crowd, StartRace>(startRace, [
+    {
+      law: 'the last free slot of the host stays free',
+      holds: ({ crowd: input, started, placedWarm }) =>
+        started === placedWarm && started <= room(input),
+      broken: {
+        history: ROOM_FOR_TWO,
+        shows: (outcome) => ({
+          ...outcome,
+          placedWarm: outcome.placedWarm + 1,
+        }),
+      },
+    },
+    {
+      law: 'as many start as the claims, the requests and the free slots allow',
+      holds: ({ crowd: input, started }) =>
+        started === Math.min(input.claims, input.requested, room(input)),
+      broken: {
+        history: ROOM_FOR_TWO,
+        shows: (outcome) => ({ ...outcome, started: 0 }),
+      },
+    },
+  ]),
 });

@@ -60,6 +60,26 @@ describe('the routes of a pattern', () => {
     ]);
   });
 
+  it('asks for the search in the name of the person who filed the pattern, and of nobody when Spotlight filed it', async () => {
+    const asked: StationSearchRequest[] = [];
+    const routes = new Routes(
+      partial<StationSearchRequestsPort>({
+        request: async (request) => {
+          asked.push(request);
+          return { outcome: 'started' };
+        },
+      }),
+      partial<ProposedMemoriesPort>({}),
+      partial<RetirementProposalsPort>({}),
+      partial<ConfigRevertsPort>({}),
+    );
+
+    await routes.search(ROUTE);
+    await routes.search({ ...ROUTE, requester: null });
+
+    expect(asked.map((each) => each.requester)).toEqual(['user_1', null]);
+  });
+
   it('reads the config pull request of the change a search proposed, with its links as pull request links, and one that waits for its file (B2, DOP-15)', async () => {
     const at = new Date('2026-12-01T10:00:00.000Z');
     const answers: StationSearchProgress[] = [

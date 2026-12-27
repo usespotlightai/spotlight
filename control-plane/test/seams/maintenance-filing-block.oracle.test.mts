@@ -31,6 +31,8 @@ interface History {
   readonly hasStation: boolean;
   readonly openTasks: number;
   readonly most: number;
+  // The person who looks may spend the team's money.
+  readonly mayAct: boolean;
 }
 
 const HISTORIES: readonly History[] = (
@@ -43,15 +45,18 @@ const HISTORIES: readonly History[] = (
       ).flatMap((under) =>
         [false, true].flatMap((hasStation) =>
           [0, 1, 2, 3].flatMap((openTasks) =>
-            [0, 1, 2].map((most) => ({
-              fixIn,
-              itself,
-              refused,
-              under,
-              hasStation,
-              openTasks,
-              most,
-            })),
+            [0, 1, 2].flatMap((most) =>
+              [true, false].map((mayAct) => ({
+                fixIn,
+                itself,
+                refused,
+                under,
+                hasStation,
+                openTasks,
+                most,
+                mayAct,
+              })),
+            ),
           ),
         ),
       ),
@@ -64,6 +69,10 @@ const HISTORIES: readonly History[] = (
 const expectedOf = (history: History): FilingBlock | null => {
   const { fixIn, itself, refused, under, hasStation, openTasks, most } =
     history;
+
+  if (!history.mayAct) {
+    return 'may-not-file';
+  }
 
   if (itself === 'was filed') {
     return 'not-waiting';
@@ -166,6 +175,7 @@ const blockOf = (history: History): FilingBlock | null => {
     { hasStation, maxOpen: most },
     [pattern, ...(under === 'no other' ? [] : [lead]), ...open],
     NOW,
+    history.mayAct,
   );
 };
 
@@ -173,9 +183,9 @@ oracleProperty({
   id: 'maintenance-filing-block',
   law: {
     statement:
-      'The panel of a pattern says what keeps a person from filing it, first of all that it does not wait for the team, or that a search for it is being asked for. Then that the station refused the search it would go to, its own or that of the pattern it is linked to. Only a pattern that goes to a task needs a work station and a free task slot: one from the code that goes to the search of another needs neither.',
+      'The panel of a pattern says what keeps a person from filing it, first of all that they may not spend the team’s money. Then that it does not wait for the team, or that a search for it is being asked for. Then that the station refused the search it would go to, its own or that of the pattern it is linked to. Only a pattern that goes to a task needs a work station and a free task slot: one from the code that goes to the search of another needs neither.',
     authority:
-      "filing-block.spec.ts: 'lets a surfaced code pattern be filed while a maintenance slot is free', 'says every slot is taken once the open maintenance tasks fill the line', 'says the line has no work station to file a code pattern at', 'lets a station pattern go to a search though every slot is taken, since a search holds no slot', 'lets a pattern from the code go to the search of the pattern it is linked to, though every slot is taken', 'says a pattern that no longer waits for the team cannot be filed' and 'says a station search is being asked for until the claim runs out'.",
+      "filing-block.spec.ts: 'lets a surfaced code pattern be filed while a maintenance slot is free', 'says every slot is taken once the open maintenance tasks fill the line', 'says the line has no work station to file a code pattern at', 'lets a station pattern go to a search though every slot is taken, since a search holds no slot', 'lets a pattern from the code go to the search of the pattern it is linked to, though every slot is taken', 'says a person who may not spend the team’s money cannot file, whatever else keeps the pattern from it', 'says a pattern that no longer waits for the team cannot be filed' and 'says a station search is being asked for until the claim runs out'.",
     limits:
       'The pattern it is linked to is about the config of the same station and waits for the team. Each open task holds a slot of its own.',
   },
@@ -183,8 +193,17 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/filing-block.ts#filingBlockOf',
   ],
   histories: HISTORIES,
-  label: ({ fixIn, itself, refused, under, hasStation, openTasks, most }) =>
-    `the fix is in ${fixIn}; it ${itself}${refused ? ', and its search was refused' : ''}; it is linked under ${under}; ${hasStation ? 'a' : 'no'} work station; ${openTasks} open tasks of ${most}`,
+  label: ({
+    fixIn,
+    itself,
+    refused,
+    under,
+    hasStation,
+    openTasks,
+    most,
+    mayAct,
+  }) =>
+    `${mayAct ? 'one who may' : 'one who may not'}: the fix is in ${fixIn}; it ${itself}${refused ? ', and its search was refused' : ''}; it is linked under ${under}; ${hasStation ? 'a' : 'no'} work station; ${openTasks} open tasks of ${most}`,
   model: expectedOf,
   driver: noting((history, observe) => {
     observe('block', blockOf(history));

@@ -148,6 +148,8 @@ export interface ChangeStackDto {
   readonly push: PushOriginDto | null;
   // What a stack still drafting waits for: the hold on the harness that drafts it, at a usage limit or for a rejected credential (R11-P3-4, R11-P3-14).
   readonly waiting: HarnessHoldContract | null;
+  // Since when a stack still drafting waits for the session that drafts it. After `MAX_WAIT_MS` it stops waiting.
+  readonly awaitingDraftSince: string | null;
 }
 
 interface PushOriginDto {

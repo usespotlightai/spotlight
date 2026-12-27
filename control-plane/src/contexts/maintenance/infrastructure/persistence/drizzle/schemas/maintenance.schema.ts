@@ -347,6 +347,7 @@ export const pattern = pgTable(
     settlingWaitingFor: usageWaitingFor('settling_waiting_for'),
     state: patternState('state').notNull(),
     routeKind: patternRouteKind('route_kind'),
+    // Without a route kind, the task that a dismissed pattern was filed to, or whose fix one that waits for the team came back after.
     routeTaskId: text('route_task_id'),
     routeMemoryId: text('route_memory_id'),
     routeRevisionId: text('route_revision_id'),

@@ -54,7 +54,9 @@ const handling = (stored: Correction) => {
   const handler = new RetractCorrectionHandler(
     new TeamCorrections(
       new MaintenanceAccess({
-        viewerOf: async () => ({ workspaceId: WORKSPACE, by: UserId.of('u') }),
+        mayAct: async (teamId, by) =>
+          teamId.value === 'team_1' && by.value === 'u',
+        viewerOf: async (_teamId, by) => ({ workspaceId: WORKSPACE, by }),
       }),
       { find: async () => [stored] },
     ),
@@ -78,6 +80,7 @@ describe('RetractCorrectionHandler (R11-P3-23)', () => {
       retracted: true,
       retraction: { by: 'u', at: AT.toISOString() },
       causeUnknown: true,
+      mayChange: true,
     });
     expect(retract).toHaveBeenCalledWith(expect.anything(), UserId.of('u'));
 
@@ -92,6 +95,25 @@ describe('RetractCorrectionHandler (R11-P3-23)', () => {
     ).toMatchObject({ retracted: false });
     expect(restore).toHaveBeenCalledWith(expect.anything(), UserId.of('u'));
   });
+
+  it.each([true, false])(
+    'changes nothing for a person who only reads the workspace, and says who can (retracted: %s)',
+    async (retracted) => {
+      const { handler, retract, restore } = handling(correction());
+
+      await expect(
+        handler.execute(
+          new RetractCorrectionCommand('team_1', 'corr_1', 'reader', retracted),
+        ),
+      ).rejects.toMatchObject({
+        kind: 'not-allowed',
+        message:
+          'Only members of the team and workspace admins can retract or restore its corrections.',
+      });
+      expect(retract).not.toHaveBeenCalled();
+      expect(restore).not.toHaveBeenCalled();
+    },
+  );
 
   it('finds no correction of another team, or one that never counted', async () => {
     await expect(

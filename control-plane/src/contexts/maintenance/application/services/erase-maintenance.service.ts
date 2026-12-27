@@ -103,6 +103,7 @@ export class EraseMaintenance {
       await this.locked(async () => [
         ...(await this.patterns.allFixedIn(taskId)),
         ...(await this.patterns.allClosedIn(taskId)),
+        ...(await this.patterns.cameBackAfter(taskId)),
         ...(await this.patterns.withTask(taskId)),
       ]);
 
@@ -114,8 +115,11 @@ export class EraseMaintenance {
         }
       }
 
-      for (const closed of await this.patterns.allClosedIn(taskId)) {
-        await this.patterns.save(closed.closedTaskLeft());
+      for (const closed of [
+        ...(await this.patterns.allClosedIn(taskId)),
+        ...(await this.patterns.cameBackAfter(taskId)),
+      ]) {
+        await this.patterns.save(closed.keptTaskLeft());
       }
 
       for (const pattern of await this.patterns.withTask(taskId)) {

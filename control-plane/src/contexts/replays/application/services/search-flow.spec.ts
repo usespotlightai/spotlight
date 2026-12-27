@@ -44,6 +44,7 @@ import {
   TRANSACTION,
   calibrationsFor,
   signalsShowing,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
@@ -161,6 +162,7 @@ const starting = (reading?: () => JudgeReading) =>
     CLOCK,
     TRANSACTION,
     judgesReading(reading),
+    usageFor(memory),
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;

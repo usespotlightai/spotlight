@@ -14,11 +14,13 @@ type MemoryReviewProps = {
   runTitle: string;
   memories: readonly ProposedMemory[];
   failures: readonly MemoryDraftFailure[];
+  mayDecide: boolean | undefined;
 };
 
 export function MemoryReview({
   memories,
   failures,
+  mayDecide,
   ...about
 }: MemoryReviewProps) {
   return (
@@ -30,6 +32,7 @@ export function MemoryReview({
               {...about}
               memory={memory}
               failures={failures}
+              mayDecide={mayDecide}
               position={at + 1}
             />
           </Dockable>

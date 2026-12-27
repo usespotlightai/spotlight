@@ -21,8 +21,8 @@ const filingWith = (refusal: Error | null = null) => {
   const seen: unknown[] = [];
   const handler = new FilePatternHandler(
     partial<TeamPatterns>({
-      seen: async ({ teamId, patternId, viewerId }) => {
-        seen.push([teamId, patternId, viewerId]);
+      toChange: async ({ teamId, patternId, viewerId }, action) => {
+        seen.push([teamId, patternId, viewerId, action]);
 
         return {
           viewer: partial<Awaited<ReturnType<TeamPatterns['seen']>>['viewer']>({
@@ -65,7 +65,7 @@ describe('filing a pattern a person chose', () => {
 
     await handler.execute(command(edit));
 
-    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1']]);
+    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1', 'file']]);
     expect(asked).toEqual([['pattern_1', 'user_1', edit]]);
   });
 

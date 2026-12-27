@@ -2420,6 +2420,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       JUDGES,
+      SetUsage,
     ],
     useFactory: (
       snapshots: LiveCandidates,
@@ -2434,6 +2435,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       judges: JudgesPort,
+      usage: SetUsage,
     ) =>
       new StartSearch(
         snapshots,
@@ -2448,6 +2450,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         judges,
+        usage,
       ),
   },
   {
@@ -2661,6 +2664,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CancelSearch,
       SetUsage,
       HARNESS_MODELS,
+      LOGGER,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -2684,6 +2688,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       cancelling: CancelSearch,
       usage: SetUsage,
       models: HarnessModelsPort,
+      logger: LoggerPort,
     ) =>
       new StationChangeTests(
         lines,
@@ -2707,6 +2712,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         cancelling,
         usage,
         models,
+        logger,
       ),
   },
   {

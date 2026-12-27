@@ -82,10 +82,13 @@ const QUEUE_TIMEOUT = 'queue-timeout';
 
 const PROVISION_FAILED = 'provision-failed';
 
+const CONTENT_LEFT_OUT = 'content-left-out';
+
 export type SkipCode =
   | ReportedSkip
   | typeof QUEUE_TIMEOUT
-  | typeof PROVISION_FAILED;
+  | typeof PROVISION_FAILED
+  | typeof CONTENT_LEFT_OUT;
 
 const MAX_SKIP_DETAIL = 2_000;
 
@@ -122,6 +125,8 @@ export const parseStoredSkip = (
         : { code: PROVISION_FAILED, detail, attempts };
     case QUEUE_TIMEOUT:
       return { code: QUEUE_TIMEOUT, detail };
+    case CONTENT_LEFT_OUT:
+      return { code: CONTENT_LEFT_OUT, detail };
     default:
       return skipOf(code, detail);
   }
@@ -139,6 +144,19 @@ export const provisionFailed = (
 export const queueTimeout = (): StackSkip => ({
   code: QUEUE_TIMEOUT,
   detail: null,
+});
+
+const MAX_NAMED_FILES = 10;
+
+/** Why a change that fails its check without the content of these files proves nothing. */
+export const contentLeftOut = (paths: readonly string[]): StackSkip => ({
+  code: CONTENT_LEFT_OUT,
+  detail: [
+    ...paths.slice(0, MAX_NAMED_FILES),
+    ...(paths.length > MAX_NAMED_FILES
+      ? [`and ${paths.length - MAX_NAMED_FILES} more`]
+      : []),
+  ].join('\n'),
 });
 
 type CheckOutcomeStatus = Exclude<CheckStatusView, 'waiting'>;

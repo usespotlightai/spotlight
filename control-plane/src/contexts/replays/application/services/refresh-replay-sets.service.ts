@@ -27,6 +27,8 @@ import {
 } from '@replays/domain/services/replay-set-refresh';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -154,6 +156,30 @@ export class RefreshReplaySets implements PendingJobsPort {
     patternTasks: readonly TaskId[] = [],
   ): Promise<boolean> {
     return this.refresh(setId, null, patternTasks);
+  }
+
+  // The set as `refreshBefore` would leave it once this search gave way and its replays stopped, for whoever stops it to save; null while something else uses the set.
+  async refreshedWithout(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+    givingWay: SearchId,
+  ): Promise<ReplaySet | null> {
+    const set = await this.sets.find(setId);
+
+    if (!set || set.isAtGoneStation) {
+      return null;
+    }
+
+    const users = await this.usage.of(setId, givingWay);
+
+    return users.inUse
+      ? null
+      : this.refreshedAs(
+          set,
+          await this.readFor(set, patternTasks),
+          patternTasks,
+          users,
+        );
   }
 
   // Whether a refresh of the set, once free, could bring in a run of one of the pattern's tasks.
@@ -324,6 +350,38 @@ export class RefreshReplaySets implements PendingJobsPort {
     };
   }
 
+  private refreshedAs(
+    set: ReplaySet,
+    { pinned, station }: Awaited<ReturnType<RefreshReplaySets['readFor']>>,
+    patternTasks: readonly TaskId[],
+    users: SetUsers,
+  ): ReplaySet {
+    const at = this.clock.now();
+    const changes = refreshOf(
+      set,
+      station.runs,
+      station.originals,
+      at,
+      station.taskCaused,
+    );
+
+    return set
+      .refresh(
+        patternTasks.length === 0
+          ? changes
+          : withPatternTasks({
+              set,
+              changes,
+              ...station,
+              tasks: patternTasks,
+              at,
+            }),
+        at,
+        users,
+      )
+      .askedAs(pinned);
+  }
+
   private async attemptRefresh(
     setId: ReplaySetId,
     due: RefreshCutoff | null,
@@ -335,7 +393,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       return 'not-refreshed';
     }
 
-    const { pinned, station } = await this.readFor(seen, patternTasks);
+    const read = await this.readFor(seen, patternTasks);
 
     try {
       return await this.transaction.inTransaction(async () => {
@@ -353,32 +411,13 @@ export class RefreshReplaySets implements PendingJobsPort {
           return 'changed-meanwhile';
         }
 
-        const at = this.clock.now();
-
-        const changes = refreshOf(
-          set,
-          station.runs,
-          station.originals,
-          at,
-          station.taskCaused,
-        );
-
         await this.sets.save(
-          set
-            .refresh(
-              patternTasks.length === 0
-                ? changes
-                : withPatternTasks({
-                    set,
-                    changes,
-                    ...station,
-                    tasks: patternTasks,
-                    at,
-                  }),
-              at,
-              await this.usage.of(set.id),
-            )
-            .askedAs(pinned),
+          this.refreshedAs(
+            set,
+            read,
+            patternTasks,
+            await this.usage.of(set.id),
+          ),
         );
 
         return 'refreshed';

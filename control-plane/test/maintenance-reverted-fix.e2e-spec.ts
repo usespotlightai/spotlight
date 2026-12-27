@@ -4,6 +4,7 @@ import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
+import { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
@@ -13,6 +14,10 @@ import {
   type LinesPort,
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import {
+  PULL_REQUEST_MERGES,
+  type PullRequestMergesPort,
+} from '@maintenance/application/ports/pull-request-merges.port';
 import {
   type AwaitedHandBack,
   type CompletedTask,
@@ -28,7 +33,12 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -39,6 +49,7 @@ import {
 } from '@shared-kernel/application/ports/clock.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -59,6 +70,7 @@ import {
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { type CreatedTeam, createTeam } from './support/team';
 
@@ -418,8 +430,8 @@ afterAll(async () => {
   await app.close();
 });
 
-// A pattern whose fix, pull request 155 of its task, merged.
-const patternWithMergedFix = async () => {
+// A pattern filed to a task whose pull request 155 is open.
+const patternWithOpenFix = async () => {
   const first = correctedTask();
   const second = correctedTask();
   await said(first, 1, 'The migration test timed out again');
@@ -434,12 +446,36 @@ const patternWithMergedFix = async () => {
     throw new Error('the pattern did not surface');
   }
 
-  await served(app)
-    .post(
-      `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
-    )
-    .set(TEST_USER_HEADER, team.owner.value)
+  const file = (person: string) =>
+    served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+      )
+      .set(TEST_USER_HEADER, person);
+  // One who reads the workspace and is not on the team sees the pattern, but neither files nor dismisses it.
+  const reader = await insertReader(db, team.workspaceId);
+  const seen = await served(app)
+    .get(`/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}`)
+    .set(TEST_USER_HEADER, reader)
     .expect(200);
+  expect(seen.body).toMatchObject({
+    filingBlock: 'may-not-file',
+    mayChange: false,
+  });
+  const refused = await file(reader).expect(403);
+  expect(JSON.stringify(refused.body)).toContain(
+    'Only members of the team and workspace admins can file its patterns.',
+  );
+  const notDismissed = await served(app)
+    .post(
+      `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/dismiss`,
+    )
+    .set(TEST_USER_HEADER, reader)
+    .expect(403);
+  expect(JSON.stringify(notDismissed.body)).toContain(
+    'Only members of the team and workspace admins can dismiss its patterns.',
+  );
+  await file(team.owner.value).expect(200);
   const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
   if (!fixTask) {
     throw new Error('no maintenance task was filed');
@@ -454,6 +490,13 @@ const patternWithMergedFix = async () => {
     finishedAt: null,
     pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
   });
+
+  return { surfaced, fixTask };
+};
+
+// A pattern whose fix, pull request 155 of its task, merged.
+const patternWithMergedFix = async () => {
+  const { surfaced, fixTask } = await patternWithOpenFix();
 
   await deliver('pull_request', {
     action: 'closed',
@@ -724,6 +767,282 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     await drained(async () => (await openRevertNotices(surfaced.id)).length);
     expect(await openRevertNotices(surfaced.id)).toEqual([
       'The fix was reverted in #171',
+    ]);
+  });
+
+  it.each([
+    { than: 'the revert is followed', open: patternWithMergedFix },
+    { than: 'the merge and the revert are followed', open: patternWithOpenFix },
+  ])(
+    'says the same of the revert when its correction is sorted into the pattern before $than',
+    async ({ open }) => {
+      const { surfaced, fixTask } = await open();
+      const revertedAt = new Date(ago(0.8));
+      const heard = {
+        workspaceId: team.workspaceId,
+        pullRequest: urlOf(155),
+        revertedBy: urlOf(162),
+        reason: REASON,
+      };
+      await app
+        .get(RecordCorrections)
+        .reverted({ ...heard, repository, at: revertedAt });
+      await grouped(fixTask);
+      const sorted = await db
+        .select({ source: schema.correction.source })
+        .from(schema.patternMember)
+        .innerJoin(
+          schema.correction,
+          eq(schema.correction.id, schema.patternMember.correctionId),
+        )
+        .where(eq(schema.patternMember.patternId, surfaced.id));
+      expect(sorted).toContainEqual({ source: 'revert' });
+      // It opens nothing by itself: a line that files by itself would file the pattern again.
+      expect(await patternIn(surfaced.id, 'surfaced')).toBeUndefined();
+
+      taskMerged(fixTask, { 155: ago(1) });
+      await app.get(FollowThrough).closed({
+        workspaceId: team.workspaceId,
+        pullRequest: urlOf(155),
+        merged: true,
+        closedAt: new Date(ago(1)),
+        recordedAt: new Date(),
+      });
+
+      for (let times = 0; times < 2; times += 1) {
+        await app
+          .get(FollowThrough)
+          .reverted({ ...heard, recordedAt: new Date() });
+      }
+
+      const { measures, patterns } = await linePatterns();
+      expect(patterns.find((each) => each.id === surfaced.id)).toMatchObject({
+        state: 'surfaced',
+        fixRevert: {
+          pullRequest: urlOf(162),
+          number: 162,
+          reason: REASON,
+          fix: urlOf(155),
+          fixNumber: 155,
+        },
+      });
+      expect(measures).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+      await drained(async () => (await openRevertNotices(surfaced.id)).length);
+      expect(await openRevertNotices(surfaced.id)).toEqual([
+        'The fix was reverted in #162',
+      ]);
+    },
+  );
+
+  it('finds the patterns whose fix was reverted once they resolved or came back, by a correction that says so and that nobody retracted', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const { surfaced, fixTask } = await patternWithMergedFix();
+    const id = PatternId.of(surfaced.id);
+    const found = async () =>
+      (await patterns.fixedInRevertedTasks(new Date(ago(48)))).some((each) =>
+        each.id.equals(id),
+      );
+    const storedAs = (over: Partial<typeof schema.pattern.$inferInsert>) =>
+      db
+        .update(schema.pattern)
+        .set(over)
+        .where(eq(schema.pattern.id, surfaced.id));
+    const revertOf = (number: number) =>
+      app.get(RecordCorrections).reverted({
+        workspaceId: team.workspaceId,
+        pullRequest: urlOf(number),
+        repository,
+        revertedBy: urlOf(number + 1),
+        reason: REASON,
+        // The last update of the pull request, before the fix counted as merged.
+        at: new Date(ago(2)),
+      });
+
+    // Another task's revert, and what a person said on the task of the fix before it merged.
+    const other = correctedTask();
+    work.pullRequests.set(urlOf(300), other);
+    await revertOf(300);
+    work.notes.set(`${fixTask.value}:1`, {
+      position: 1,
+      voice: 'person',
+      author: UserId.of(team.owner.value),
+      text: 'Name the limit',
+      at: new Date(ago(3)),
+      movedTo: null,
+    });
+    await app.get(RecordCorrections).noted(fixTask, 1, 'message');
+    await storedAs({ state: 'resolved' });
+    expect(await found()).toBe(false);
+
+    await revertOf(155);
+    expect(await found()).toBe(true);
+
+    // Long fixed, or long back: no revert of that fix is heard any more.
+    await storedAs({ fixingSince: new Date(ago(49)) });
+    expect(await found()).toBe(false);
+    await storedAs({
+      state: 'surfaced',
+      routeKind: null,
+      fixingSince: null,
+      surfacedAt: new Date(ago(49)),
+    });
+    expect(await found()).toBe(false);
+    await storedAs({
+      state: 'resolved',
+      routeKind: 'task',
+      fixingSince: new Date(ago(1)),
+      surfacedAt: new Date(ago(3)),
+    });
+    expect(await found()).toBe(true);
+
+    await storedAs({ state: 'fixing' });
+    expect(await found()).toBe(false);
+    expect(await patterns.cameBackAfter(fixTask)).toEqual([]);
+
+    await storedAs({ state: 'surfaced', routeKind: null, fixingSince: null });
+    expect(await found()).toBe(true);
+    expect(
+      (await patterns.cameBackAfter(fixTask)).map((each) => each.id.value),
+    ).toEqual([surfaced.id]);
+
+    await db
+      .update(schema.correction)
+      .set({ outsideCause: 'retracted' })
+      .where(
+        and(
+          eq(schema.correction.taskId, fixTask.value),
+          eq(schema.correction.source, 'revert'),
+        ),
+      );
+    expect(await found()).toBe(false);
+  });
+
+  it('never names a revert older than the fix once GitHub’s pull requests are deleted, unless nothing else merged', async () => {
+    const { surfaced, fixTask } = await patternWithMergedFix();
+    const clock = vi.spyOn(app.get<ClockPort>(CLOCK), 'now');
+    const storedAs = (over: Partial<typeof schema.pattern.$inferInsert>) =>
+      db
+        .update(schema.pattern)
+        .set(over)
+        .where(eq(schema.pattern.id, surfaced.id));
+    const stateAfterSweep = () =>
+      swept(clock, async () =>
+        (await linePatterns()).patterns.find((each) => each.id === surfaced.id),
+      );
+
+    try {
+      await revertLanded(162, 155, ago(0.8));
+      await drained(() => patternIn(surfaced.id, 'surfaced'));
+      await drained(async () => (await openRevertNotices(surfaced.id)).length);
+      const landedAt = ago(0.5);
+      taskMerged(fixTask, { 155: ago(1), 170: landedAt });
+      await landed(170, landedAt);
+      await drained(() => patternIn(surfaced.id, 'fixing'));
+      await drained(
+        async () => (await openRevertNotices(surfaced.id)).length === 0,
+      );
+
+      const kept = await app
+        .get<PullRequestMergesPort>(PULL_REQUEST_MERGES)
+        .mergedAt(team.workspaceId, [PullRequestUrl.of(urlOf(162))]);
+      expect(kept.size).toBe(1);
+      await app.get(PullRequestSync).uninstalled(team.workspaceId);
+      const left = await app
+        .get<PullRequestMergesPort>(PULL_REQUEST_MERGES)
+        .mergedAt(team.workspaceId, [PullRequestUrl.of(urlOf(162))]);
+      expect(left.size).toBe(0);
+
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'fixing',
+        fixRevert: null,
+      });
+      await storedAs({ state: 'resolved' });
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'resolved',
+        fixRevert: null,
+      });
+      await storedAs({
+        state: 'surfaced',
+        routeKind: null,
+        fixingSince: null,
+        surfacedAt: new Date(ago(0.1)),
+      });
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'surfaced',
+        fixRevert: null,
+      });
+      expect((await linePatterns()).measures).toMatchObject({
+        merged: 1,
+        closed: 0,
+      });
+      expect(await openRevertNotices(surfaced.id)).toEqual([]);
+
+      // The same sweep does name it when only the reverted pull request merged.
+      taskMerged(fixTask, { 155: ago(1) });
+      expect(await stateAfterSweep()).toMatchObject({
+        state: 'surfaced',
+        fixRevert: { number: 162, fixNumber: 155 },
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('names the revert also when what a person said broke had opened the pattern first', async () => {
+    const { surfaced, fixTask } = await patternWithMergedFix();
+    const heard = {
+      workspaceId: team.workspaceId,
+      pullRequest: urlOf(155),
+      revertedBy: urlOf(162),
+      reason: REASON,
+    };
+    work.notes.set(`${fixTask.value}:1`, {
+      position: 1,
+      voice: 'person',
+      author: UserId.of(team.owner.value),
+      text: 'The migration test times out again since this merged',
+      at: new Date(ago(0.9)),
+      movedTo: null,
+    });
+    await app.get(RecordCorrections).noted(fixTask, 1, 'message');
+    await grouped(fixTask);
+    const cameBack = await patternIn(surfaced.id, 'surfaced');
+    expect(cameBack).toMatchObject({ fixRevert: null });
+    expect((await linePatterns()).measures).toMatchObject({
+      merged: 1,
+      closed: 0,
+    });
+
+    await app
+      .get(RecordCorrections)
+      .reverted({ ...heard, repository, at: new Date(ago(0.8)) });
+    await grouped(fixTask);
+    const members = await app
+      .get<PatternRepository>(PATTERNS)
+      .find(PatternId.of(surfaced.id));
+    expect(
+      members?.members
+        .filter((each) => each.taskId.equals(fixTask))
+        .map((each) => each.revert),
+    ).toEqual([false, true]);
+
+    for (let times = 0; times < 2; times += 1) {
+      await app
+        .get(FollowThrough)
+        .reverted({ ...heard, recordedAt: new Date() });
+    }
+
+    expect(await patternIn(surfaced.id, 'surfaced')).toMatchObject({
+      fixRevert: { number: 162, reason: REASON, fixNumber: 155 },
+    });
+    expect((await linePatterns()).measures).toMatchObject({
+      filed: 1,
+      merged: 0,
+      closed: 1,
+    });
+    await drained(async () => (await openRevertNotices(surfaced.id)).length);
+    expect(await openRevertNotices(surfaced.id)).toEqual([
+      'The fix was reverted in #162',
     ]);
   });
 

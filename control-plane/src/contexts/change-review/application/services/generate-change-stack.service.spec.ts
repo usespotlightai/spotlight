@@ -391,7 +391,9 @@ describe('GenerateChangeStack', () => {
       request: null,
     });
     for (let at = 0; at < MAX_JOB_ATTEMPTS; at += 1) {
-      stack = stack.leaseJob(new Date(Date.UTC(2026, 8, 17 + at)));
+      stack = stack
+        .scheduleRetry(new Date(Date.UTC(2026, 8, 17, at)))
+        .leaseJob(new Date(Date.UTC(2026, 8, 17, at + 1)));
     }
 
     const failed = await service.generated(stack);
@@ -742,7 +744,11 @@ describe('RedraftChangeStack', () => {
       )
       .recordResult(
         RunnerId.of('checker_1'),
-        { steps: ready.checkSteps(ready.entries()), layers: ready.layers() },
+        {
+          steps: ready.checkSteps(ready.entries()),
+          layers: ready.layers(),
+          leftOut: [],
+        },
         [
           { step: WHOLE_STEP, passed: true, output: '', durationMs: 1 },
           {
@@ -827,7 +833,9 @@ describe('RedraftChangeStack', () => {
 
     let exhausted = broken;
     for (let at = 0; at < MAX_JOB_ATTEMPTS; at += 1) {
-      exhausted = exhausted.leaseJob(new Date(Date.UTC(2026, 8, 17 + at)));
+      exhausted = exhausted
+        .scheduleRetry(new Date(Date.UTC(2026, 8, 17, at)))
+        .leaseJob(new Date(Date.UTC(2026, 8, 17, at + 1)));
     }
     const kept = await service.redrafted(exhausted, check);
 

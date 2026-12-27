@@ -191,6 +191,27 @@ describe('InboxRequests', () => {
     expect(stored[0]?.open).toBe(true);
   });
 
+  it('opens with a question that a server ahead of this one stamped, so that a close covers it', async () => {
+    const { inboxRequests, stored } = asiding();
+    const asked = {
+      taskId: TASK,
+      form: 'task-proposals',
+      about: 'run_1',
+      asks: 1,
+      newestAt: new Date(NOW.getTime() + 1_000),
+    } as const;
+
+    await inboxRequests.askAgain(asked);
+    stored.splice(
+      0,
+      stored.length,
+      ...stored.map((each) => each.resolve(NOW, true)),
+    );
+    await inboxRequests.askAgain(asked);
+
+    expect(stored[0]?.open).toBe(false);
+  });
+
   it('settles: resolves an open request, makes none, and lets a new proposal through once everything a person muted was decided', async () => {
     const { inboxRequests, stored } = asiding();
     const proposals: InboxRequestOf = {

@@ -431,7 +431,7 @@ export class PatternViews {
     );
   }
 
-  async detail(pattern: Pattern): Promise<PatternDetailDto> {
+  async detail(pattern: Pattern, mayAct: boolean): Promise<PatternDetailDto> {
     const now = this.clock.now();
     const { evidence } = pattern;
     const onLine = await this.patterns.ofLine(pattern.lineId, 'skip');
@@ -446,6 +446,7 @@ export class PatternViews {
       },
       onLine,
       now,
+      mayAct,
     );
 
     const fixLandedAgain = await this.fixLandedAgainOf(pattern);
@@ -463,6 +464,7 @@ export class PatternViews {
           await this.lookupOf([pattern]),
         ),
         filingBlock,
+        mayChange: mayAct,
         fixLandedAgain,
       };
     }
@@ -488,6 +490,7 @@ export class PatternViews {
         routing,
       ),
       filingBlock,
+      mayChange: mayAct,
       fixLandedAgain,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,

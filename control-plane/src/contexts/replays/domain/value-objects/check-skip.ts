@@ -8,6 +8,7 @@ const CHECK_SKIPS = [
   'no-image',
   'provision-failed',
   'queue-timeout',
+  'content-left-out',
   'skipped',
   'not-generated',
   'no-check-asked',

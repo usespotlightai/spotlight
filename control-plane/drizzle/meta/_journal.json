@@ -1674,6 +1674,20 @@
       "when": 1798313760998,
       "tag": "20261226193600_correction_grouping_decided",
       "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1798318790964,
+      "tag": "20261226205950_change_stack_session_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1798325319139,
+      "tag": "20261226224839_change_stack_binary_patches",
+      "breakpoints": true
     }
   ]
 }
