@@ -36,7 +36,8 @@ import type { TaskRunOutputsPort } from '@work/application/ports/task-run-output
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 
 const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
-  note && note.voice !== 'station'
+  // An agent's words are the team's own work, not feedback on it.
+  note && note.voice !== 'station' && note.voice !== 'agent'
     ? {
         position: note.position,
         voice: note.voice,

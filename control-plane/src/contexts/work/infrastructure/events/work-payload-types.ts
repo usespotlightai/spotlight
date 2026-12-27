@@ -38,6 +38,8 @@ import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
@@ -365,6 +367,8 @@ export const WORK_PAYLOAD_TYPES = [
   TurnHeads,
   TaskAnswered,
   TaskAsked,
+  TaskAskedAgent,
+  TaskAskLeftToPeople,
   TaskAssigned,
   TaskConversationReopened,
   InboxRequestOpened,

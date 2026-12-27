@@ -79,6 +79,18 @@ import {
   type WakeUpAdmittedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import {
+  WAKE_UP_CANCELLED,
+  type WakeUpCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
+import {
+  WAKE_UP_LAPSED,
+  type WakeUpLapsedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
+import {
+  WAKE_UP_REFUSED,
+  type WakeUpRefusedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
+import {
   WORKSPACE_CONNECTED,
   type WorkspaceConnectedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/workspace-connected.integration-event';
@@ -140,6 +152,7 @@ import type { ReconcileSetup } from '@work/application/services/reconcile-setup.
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
 import type { SessionRenewals } from '@work/application/services/session-renewals.service';
 import type { TakeTurn } from '@work/application/services/take-turn.service';
+import type { TaskQuestions } from '@work/application/services/task-questions.service';
 import type { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
@@ -160,6 +173,7 @@ import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.e
 import type { ProposalRestored } from '@work/domain/events/proposal-restored.event';
 import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
+import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
@@ -225,6 +239,7 @@ export const workSubscribers = (reactions: {
   renewals: SessionRenewals;
   agentWakeUps: AgentWakeUps;
   agentInbox: AgentInbox;
+  taskQuestions: TaskQuestions;
   agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
   taskInboxRequests: DeleteTaskInboxRequests;
@@ -316,6 +331,37 @@ export const workSubscribers = (reactions: {
         event.chatId,
         event.runId,
         event.kind === 'chat.run-ended' && event.keptSession,
+      ),
+    { callsOut: true },
+  ),
+  subscribing<TaskAskedAgent>(
+    'work.wake-agent-for-question',
+    ['task.asked-agent'],
+    (event) => reactions.taskQuestions.onAsked(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskEndingReported>(
+    'work.wake-agent-for-ended-task',
+    ['task.ending-reported'],
+    (event) => reactions.taskQuestions.onEnded(event),
+    { callsOut: true },
+  ),
+  subscribing<
+    | WakeUpRefusedIntegrationEvent
+    | WakeUpLapsedIntegrationEvent
+    | WakeUpCancelledIntegrationEvent
+  >(
+    'work.leave-question-of-lost-wake-up',
+    [WAKE_UP_REFUSED, WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
+    (event) => reactions.taskQuestions.wakeUpOver(event.causes),
+    { callsOut: true },
+  ),
+  subscribing<ChatRunEnded | ChatRunNotStarted>(
+    'work.leave-unanswered-question',
+    ['chat.run-ended', 'chat.run-not-started'],
+    async (event) =>
+      reactions.taskQuestions.wakeUpOver(
+        await reactions.agentWakeUps.causesOf(event.chatId, event.runId),
       ),
     { callsOut: true },
   ),

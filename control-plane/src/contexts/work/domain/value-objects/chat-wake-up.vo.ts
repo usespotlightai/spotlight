@@ -4,6 +4,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 export type WakeUpTrust = 'internal' | 'external';
 
 export interface WakeUpCause {
+  // Names the occurrence. Absent on messages stored before it was kept.
+  readonly key?: string;
   readonly kind: string;
   readonly subject: string;
   readonly instruction: string | null;

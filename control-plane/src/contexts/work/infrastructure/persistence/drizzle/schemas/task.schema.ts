@@ -161,6 +161,10 @@ export const task = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    followerAgentId: text('follower_agent_id'),
+    followerAgentName: text('follower_agent_name'),
+    // Set while its agent gets the open question before people do.
+    agentAnswersUntil: timestamptz('agent_answers_until'),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')
@@ -195,6 +199,20 @@ export const task = pgTable(
       'task_proposed_once',
       sql`${table.proposedInChatId} is null or ${table.proposedByTaskId} is null`,
     ),
+    check(
+      'task_follower_has_a_name',
+      sql`(${table.followerAgentId} is null) = (${table.followerAgentName} is null)`,
+    ),
+    check(
+      'task_agent_answers_when_it_follows',
+      sql`${table.agentAnswersUntil} is null or ${table.followerAgentId} is not null`,
+    ),
+    index('task_agent_answers_until_idx')
+      .on(table.agentAnswersUntil)
+      .where(sql`${table.agentAnswersUntil} is not null`),
+    index('task_follower_agent_idx')
+      .on(table.followerAgentId)
+      .where(sql`${table.followerAgentId} is not null`),
     index('task_station_idx').on(table.stationId, table.rank),
     index('task_origin_station_idx').on(table.originStationId),
     index('task_workspace_idx').on(table.workspaceId),
@@ -229,6 +247,8 @@ export const taskNote = pgTable(
     notice: text('notice'),
     at: timestamptz('at').notNull(),
     voice: voice('voice').notNull().default('station'),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
     authorId: text('author_id'),
     source: text('source'),
     coAuthorIds: text('co_author_ids')

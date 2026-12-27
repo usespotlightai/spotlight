@@ -40,6 +40,7 @@ const note = (failure: InboxNote['failure']): InboxNote => ({
   at: asked,
   author: null,
   coAuthors: [],
+  agent: null,
   source: null,
   deferredTo: null,
   readAt: null,

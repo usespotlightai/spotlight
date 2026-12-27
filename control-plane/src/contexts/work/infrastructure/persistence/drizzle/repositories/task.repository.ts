@@ -48,6 +48,7 @@ import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
@@ -60,6 +61,7 @@ import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
 import { ReviewedPullRequest } from '@work/domain/value-objects/reviewed-pull-request.vo';
 import { RunNotStarted } from '@work/domain/value-objects/run-not-started.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -117,8 +119,8 @@ import {
   notExists,
   notInArray,
   or,
-  type SQL,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
@@ -239,6 +241,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     at: row.at,
     voice: Voice.of({
       kind: row.voice,
+      agent: speakingAgentOf(row.agentId, row.agentName),
       author: row.authorId,
       coAuthors: row.coAuthorIds,
       run: row.runId,
@@ -266,6 +269,29 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     suggestsClosing: row.suggestsClosing,
     move: row.move ? NoteMove.rehydrate(row.move) : null,
   });
+
+const speakingAgentOf = (
+  id: string | null,
+  name: string | null,
+): SpeakingAgent | null =>
+  nonEmpty(id) ? SpeakingAgent.of({ id, name: name ?? '' }) : null;
+
+const followerOf = (row: Row): SpeakingAgent | null =>
+  speakingAgentOf(row.followerAgentId, row.followerAgentName);
+
+const firstResponderOf = (row: Row): FirstResponder | null => {
+  const follower = followerOf(row);
+
+  return follower && row.agentAnswersUntil
+    ? FirstResponder.of(follower, row.agentAnswersUntil)
+    : null;
+};
+
+const followerRow = ({ follower, firstResponder }: Task) => ({
+  followerAgentId: follower?.id.value ?? null,
+  followerAgentName: follower?.name ?? null,
+  agentAnswersUntil: firstResponder?.until ?? null,
+});
 
 const toTask = (
   row: Row,
@@ -356,6 +382,8 @@ const toTask = (
     ),
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
     agentCommands: row.agentCommands.map((each) => AgentCommand.of(each)),
+    follower: followerOf(row),
+    firstResponder: firstResponderOf(row),
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });
 
@@ -440,6 +468,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         originStationId: added.originStationId?.value ?? null,
         createdById: added.createdBy?.value ?? null,
         openedFrom: added.openedFrom.encoded,
+        ...followerRow(added),
         ...proposalOriginRow(added.proposedIn),
         assigneeId: added.assignee?.value ?? null,
         reviewedPullRequest: added.reviewedPullRequest?.url.value ?? null,
@@ -537,6 +566,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           awaitedTurnSuggestionNote:
             saved.awaitedTurn?.suggestion?.note ?? null,
           answeredTurnAt: saved.answeredTurnAt,
+          ...followerRow(saved),
           blockedBy: saved.blockedBy.map((each) => each.value),
           completedBlockers: saved.completedBlockers.map((each) => each.value),
         })
@@ -1057,6 +1087,23 @@ export class DrizzleTaskRepository implements TaskRepository {
     return this.openSetups();
   }
 
+  async withAgentAnswerDueBefore(
+    before: Date,
+    limit: number,
+  ): Promise<readonly TaskPlace[]> {
+    const rows = await this.context.db
+      .select({ id: task.id, workspaceId: task.workspaceId })
+      .from(task)
+      .where(lte(task.agentAnswersUntil, before))
+      .orderBy(asc(task.agentAnswersUntil), asc(task.id))
+      .limit(limit);
+
+    return rows.map((row) => ({
+      id: TaskId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
+  }
+
   async withTurnAnsweredBetween(
     after: Date,
     before: Date,
@@ -1321,6 +1368,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           anchor: note.anchor?.parts ?? null,
           answeredAt: note.answeredAt,
           voice: note.voice.kind,
+          agentId: note.voice.agent?.id.value ?? null,
+          agentName: note.voice.agent?.name ?? null,
           authorId: note.voice.author?.value ?? null,
           source: note.voice.source?.value ?? null,
           coAuthorIds: note.voice.coAuthors.map((each) => each.value),

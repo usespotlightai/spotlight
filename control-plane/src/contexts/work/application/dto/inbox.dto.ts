@@ -120,6 +120,11 @@ export interface NoteMoveDto {
   readonly why: string | null;
 }
 
+export interface NoteAgentDto {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface NoteDto {
   readonly position: number;
   readonly kind: string;
@@ -134,6 +139,8 @@ export interface NoteDto {
   readonly at: string;
   readonly author: InboxAuthorDto | null;
   readonly coAuthors: readonly InboxAuthorDto[];
+  // The named agent that wrote it, when an agent did.
+  readonly agent: NoteAgentDto | null;
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly approval: InboxApprovalDto | null;
