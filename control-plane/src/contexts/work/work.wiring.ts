@@ -2638,6 +2638,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     provide: ChatToolExtensions,
     inject: [
       CHAT_REPOSITORY,
+      CHAT_READER,
       NOTEBOOKS,
       ROUTINES,
       CHAT_REPLIES,
@@ -2649,6 +2650,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       chats: ChatRepository,
+      chatReader: ChatReaderPort,
       notebooks: NotebooksPort,
       routines: RoutinesPort,
       replies: ChatRepliesPort,
@@ -2661,7 +2663,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       const extensions = new ChatToolExtensions(chats);
 
       extensions.register(new UpdateNotebookTool(notebooks));
-      extensions.register(new SearchConversationTool(replies, people));
+      extensions.register(
+        new SearchConversationTool(chats, chatReader, replies, people),
+      );
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));

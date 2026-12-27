@@ -454,11 +454,11 @@ describe('the chats of an agent', () => {
 
     const words = SearchWords.of('friday deploy');
 
-    expect(await replies.search(chat.id, words, null, 10)).toEqual([
+    expect(await replies.search([chat.id], words, null, 10)).toEqual([
       { at: LATER, authorId: null, body: 'I will deploy on Friday' },
       { at: NOW, authorId: ADA.value, body: 'Please deploy on Friday' },
     ]);
-    expect(await replies.search(chat.id, words, LATER, 10)).toHaveLength(1);
+    expect(await replies.search([chat.id], words, LATER, 10)).toHaveLength(1);
   });
 
   it('has one thread for a message, kept apart from the threads that nobody started', async () => {

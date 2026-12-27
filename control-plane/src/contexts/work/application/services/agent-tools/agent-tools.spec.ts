@@ -6,7 +6,9 @@ import type {
 } from '@agents/application/ports/routines.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { ChatToolExtensionContext } from '@work/application/ports/chat-tool-extensions.port';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
@@ -15,6 +17,7 @@ import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -211,15 +214,18 @@ describe('plan-wake-up', () => {
 });
 
 describe('search-conversation', () => {
-  it('says who said what, and that there can be more', async () => {
+  const MAIN = ChatId.of('chat_main');
+  const searching = (scope: ChatScope) => {
+    const search = vi.fn<ChatRepliesPort['search']>(async () => [
+      { at: NOW, authorId: 'user_ada', body: 'Friday' },
+      { at: NOW, authorId: null, body: 'Noted: Friday' },
+    ]);
     const tool = new SearchConversationTool(
       {
-        record: async () => {},
-        search: async () => [
-          { at: NOW, authorId: 'user_ada', body: 'Friday' },
-          { at: NOW, authorId: null, body: 'Noted: Friday' },
-        ],
+        find: async () => partial<Chat>({ teamId: TeamId.of('team_1'), scope }),
       },
+      { mainOf: async () => MAIN },
+      { record: async () => {}, search },
       {
         find: async () => null,
         findMany: async (ids) =>
@@ -228,6 +234,29 @@ describe('search-conversation', () => {
           ),
       },
     );
+
+    return { search, tool };
+  };
+
+  it.each([
+    [
+      'a thread that a person started',
+      ChatScope.thread(JUNO, MessagePosition.of(3)),
+      ['chat_1', 'chat_main'],
+    ],
+    ['a thread of another service', ChatScope.thread(JUNO), ['chat_1']],
+    ['a private chat', ChatScope.private(JUNO), ['chat_1']],
+    ['the main chat', ChatScope.main(JUNO), ['chat_1']],
+  ])('looks in the right chats from %s', async (_from, scope, chats) => {
+    const { search, tool } = searching(scope);
+
+    await tool.call(context(), { words: 'friday' });
+
+    expect(search.mock.calls[0]?.[0].map((each) => each.value)).toEqual(chats);
+  });
+
+  it('says who said what, and that there can be more', async () => {
+    const { tool } = searching(ChatScope.main(JUNO));
 
     expect(await tool.call(context(), { words: 'friday' })).toEqual({
       messages: [

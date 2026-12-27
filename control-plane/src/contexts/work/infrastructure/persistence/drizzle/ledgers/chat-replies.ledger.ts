@@ -12,7 +12,7 @@ import {
   chatMessage,
   chatReply,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleChatReplies implements ChatRepliesPort {
@@ -34,11 +34,12 @@ export class DrizzleChatReplies implements ChatRepliesPort {
   }
 
   async search(
-    chatId: ChatId,
+    chatIds: readonly ChatId[],
     words: SearchWords,
     before: Date | null,
     limit: number,
   ): Promise<readonly FoundWords[]> {
+    const chats = chatIds.map((each) => each.value);
     const written = await this.context.db
       .select({
         at: chatMessage.at,
@@ -48,7 +49,7 @@ export class DrizzleChatReplies implements ChatRepliesPort {
       .from(chatMessage)
       .where(
         and(
-          eq(chatMessage.chatId, chatId.value),
+          inArray(chatMessage.chatId, chats),
           eq(chatMessage.kind, 'message'),
           before ? lt(chatMessage.at, before) : undefined,
           holdsEachWord(words, [chatMessage.body]),
@@ -61,7 +62,7 @@ export class DrizzleChatReplies implements ChatRepliesPort {
       .from(chatReply)
       .where(
         and(
-          eq(chatReply.chatId, chatId.value),
+          inArray(chatReply.chatId, chats),
           before ? lt(chatReply.at, before) : undefined,
           holdsEachWord(words, [chatReply.body]),
         ),

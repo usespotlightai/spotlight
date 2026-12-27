@@ -22,9 +22,9 @@ export interface ChatRepliesPort {
   // The last words of a run. The same run again replaces them.
   record(reply: ChatReply): Promise<void>;
 
-  // What people and the agent said that holds each word. Newest first.
+  // What people and the agent said in these chats that holds each word. Newest first.
   search(
-    chatId: ChatId,
+    chatIds: readonly ChatId[],
     words: SearchWords,
     before: Date | null,
     limit: number,

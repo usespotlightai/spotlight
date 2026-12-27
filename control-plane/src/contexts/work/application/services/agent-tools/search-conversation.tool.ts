@@ -4,6 +4,7 @@ import type { JsonValue } from '@shared-kernel/domain/json-value';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { ChatToolDeclaration } from '@work/application/ports/chat-tool-extensions.port';
 import { excerptOf } from '@work/application/rendering/excerpt';
@@ -14,6 +15,7 @@ import {
   textIn,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
 const AT_ONCE = 20;
@@ -24,7 +26,7 @@ export class SearchConversationTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
     tool: 'search-conversation',
     description:
-      'Find older messages of this conversation, from people and from you. Newest first.',
+      'Find older messages of this conversation, from people and from you. In a thread, also those of your main conversation. Newest first.',
     readOnly: true,
     inputs: [
       textInput('words', 'Each message found has all of these words', {
@@ -38,6 +40,8 @@ export class SearchConversationTool extends AgentTool {
   };
 
   constructor(
+    private readonly chats: Pick<ChatRepository, 'find'>,
+    private readonly mains: Pick<ChatReaderPort, 'mainOf'>,
     private readonly replies: ChatRepliesPort,
     private readonly people: PersonReaderPort,
   ) {
@@ -46,7 +50,7 @@ export class SearchConversationTool extends AgentTool {
 
   protected override briefed(): Promise<string> {
     return Promise.resolve(
-      '## Older messages\n\nThis conversation can be longer than what you see. Before you say that you do not know something, or ask a person again, look for it with `spotlight tools call search-conversation --words "…"`. Try other words when you find nothing.',
+      '## Older messages\n\nThis conversation can be longer than what you see, and a thread shows only the message it started from. Before you say that you do not know something, or ask a person again, look for it with `spotlight tools call search-conversation --words "…"`. Try other words when you find nothing.',
     );
   }
 
@@ -64,7 +68,7 @@ export class SearchConversationTool extends AgentTool {
     }
 
     const found = await this.replies.search(
-      ChatId.of(context.chatId),
+      await this.readFrom(ChatId.of(context.chatId)),
       SearchWords.of(this.required(inputs, 'words')),
       until,
       AT_ONCE,
@@ -87,5 +91,15 @@ export class SearchConversationTool extends AgentTool {
       })),
       more: found.length === AT_ONCE,
     };
+  }
+
+  private async readFrom(id: ChatId): Promise<readonly ChatId[]> {
+    const chat = await this.chats.find(id);
+    const main =
+      chat?.scope.continuesMain && chat.scope.agent
+        ? await this.mains.mainOf(chat.teamId, chat.scope.agent)
+        : null;
+
+    return main ? [id, main] : [id];
   }
 }

@@ -58,6 +58,12 @@ export class ChatScope {
     return this.kind === 'main';
   }
 
+  // A thread that a person started continues the main chat, for the same people. A thread of another service can have
+  // people from outside the team in it.
+  get continuesMain(): boolean {
+    return this.kind === 'thread' && this.startedFrom !== null;
+  }
+
   equals(other: ChatScope): boolean {
     return (
       this.kind === other.kind &&
