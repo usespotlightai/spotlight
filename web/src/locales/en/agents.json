@@ -36,7 +36,7 @@
     "placeholder": "Message…"
   },
   "agentHello": {
-    "description": "Say what you need, or tag @{{name}} in Slack, GitHub or an inbox question.",
+    "description": "Say what you need, or tag @{{name}} in an inbox question.",
     "needsHost": "Connect a host to start {{name}}."
   },
   "agentNav": {

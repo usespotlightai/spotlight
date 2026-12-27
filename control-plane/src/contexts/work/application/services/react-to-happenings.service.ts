@@ -17,7 +17,6 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 import type {
   Happened,
   InboundAttachment,
-  TaskMark,
 } from '@work/application/contracts/happenings.contract';
 import {
   HappenedMapper,

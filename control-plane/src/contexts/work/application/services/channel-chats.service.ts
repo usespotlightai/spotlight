@@ -40,9 +40,7 @@ import { lastToAnswer } from '@work/domain/services/chat-threads';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
-import { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
-import type { Mark } from '@work/domain/value-objects/mark.vo';
 
 export interface ChannelAnswer {
   readonly workspaceId: WorkspaceId;
