@@ -61,6 +61,7 @@ import {
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
+import { patternTasksLackOf } from '@replays/domain/services/pattern-set-refresh';
 import { pendingRevertOf } from '@replays/domain/services/pending-revert';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import {
@@ -105,7 +106,7 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 const SET_REFUSALS: ReadonlySet<StationChangeRefusal> = new Set([
   'replay-set-in-use',
   'pattern-tasks-unreplayable',
-  // Nothing tells when a full set has room, and a quiet pattern gets few new tasks while it waits.
+  // A quiet pattern waits for room no more than for a set in use.
   'pattern-tasks-without-room',
   'pattern-unaffordable',
 ]);
@@ -1192,16 +1193,17 @@ export class StationChangeTests {
         return this.refused('replay-set-in-use', { holder: refresh.holder });
       }
 
-      const replayable = await this.refreshing.replayableTasks(
-        ready.set.id,
-        aim.tasks,
-      );
+      const lack = patternTasksLackOf({
+        replayable: await this.refreshing.replayableTasks(
+          ready.set.id,
+          aim.tasks,
+        ),
+        refreshed: refresh.kind !== 'not-refreshed',
+      });
 
-      return this.refused(
-        replayable.length > 0
-          ? 'pattern-tasks-without-room'
-          : 'pattern-tasks-unreplayable',
-      );
+      return lack === 'not-refreshed'
+        ? this.refused('search-running', { keptChanging: true })
+        : this.refused(`pattern-tasks-${lack}`);
     }
 
     const ceiling = ready.budget.splitCeiling(

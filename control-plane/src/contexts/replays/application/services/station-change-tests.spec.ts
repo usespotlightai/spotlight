@@ -1852,6 +1852,28 @@ describe('StationChangeTests', () => {
           'The station’s replay set has no room for the pattern’s tasks right now.',
       });
     });
+
+    it('is told to ask again, not that the set has no room, when the set kept changing and was never refreshed', async () => {
+      suppliers.trialableRuns.recent = [ranOnce('task_unreplayed')];
+      suppliers.insights.acceptedLater.set(
+        'run_of_task_unreplayed',
+        'accepted_unreplayed',
+      );
+      unchanged();
+
+      // Another refresh changes the set between any two looks at it.
+      let version = 0;
+
+      for (const set of memory.sets.values()) {
+        Object.defineProperty(set, 'version', { get: () => (version += 1) });
+      }
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'search-running',
+        reason: expect.stringContaining('changed while') as unknown,
+      });
+    });
   });
 
   it('proposes a change for a canary from the canary ceiling once the searches spent the month (DOP-14)', async () => {
@@ -2214,6 +2236,16 @@ describe('StationChangeTests', () => {
 
         expect(await asked(fixFor('task_unreplayed'))).toMatchObject({
           code: 'pattern-tasks-unreplayable',
+        });
+        stays();
+      });
+
+      it('stays when the replay set would have no room for the pattern’s tasks once it stopped', async () => {
+        await withNoRoomFor('task_unreplayed');
+        await running();
+
+        expect(await asked(fixFor('task_unreplayed'))).toMatchObject({
+          code: 'pattern-tasks-without-room',
         });
         stays();
       });

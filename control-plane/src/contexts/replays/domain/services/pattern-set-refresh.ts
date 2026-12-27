@@ -73,30 +73,44 @@ interface PatternRefresh {
 // The runs of the pattern's tasks a refresh may take in, whether or not the set has room, newest first.
 const pickablePatternRuns = (
   input: Omit<PatternRefresh, 'changes' | 'runs'>,
-  references: Originals['references'],
 ): ReturnType<typeof pickableRuns> => {
   const wanted = new Set(input.tasks.map((each) => each.value));
 
   return pickableRuns(
     input.set,
     input.newestFirst,
-    { references, firstRuns: input.originals.firstRuns },
+    input.originals,
     input.at,
     input.taskCaused,
   ).filter((each) => wanted.has(each.task));
 };
 
-// Those of the pattern's tasks with a run the set may take in: one that holds none of them lacks only the room.
+// Those of the pattern's tasks with a run the set may take in, whether or not it has room.
 export const replayablePatternTasks = (
   input: Omit<PatternRefresh, 'changes' | 'runs'>,
 ): readonly TaskId[] => {
   const replayable = new Set(
-    pickablePatternRuns(input, input.originals.references).map(
-      (each) => each.task,
-    ),
+    pickablePatternRuns(input).map((each) => each.task),
   );
 
   return input.tasks.filter((each) => replayable.has(each.value));
+};
+
+// Why a set holds none of a pattern's tasks: none has a run it may take in, no refresh got to take one in, or a refresh found no room.
+export type PatternTasksLack =
+  | 'unreplayable'
+  | 'not-refreshed'
+  | 'without-room';
+
+export const patternTasksLackOf = (input: {
+  readonly replayable: readonly TaskId[];
+  readonly refreshed: boolean;
+}): PatternTasksLack => {
+  if (input.replayable.length === 0) {
+    return 'unreplayable';
+  }
+
+  return input.refreshed ? 'without-room' : 'not-refreshed';
 };
 
 /**
@@ -119,10 +133,7 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
     ...changes.add.flatMap((each) => (each.taskId ? [each.taskId.value] : [])),
   ];
   const already = present.filter((each) => wanted.has(each)).length;
-  const picks = newestOfEachTask(
-    pickablePatternRuns(input, changes.references),
-    present,
-  )
+  const picks = newestOfEachTask(pickablePatternRuns(input), present)
     .slice(0, Math.max(0, MOST_PATTERN_ENTRIES - already))
     .map((each) => each.run);
 

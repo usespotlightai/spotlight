@@ -7,6 +7,7 @@ import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   MOST_PATTERN_ENTRIES,
+  patternTasksLackOf,
   replayablePatternTasks,
   takeablePatternTasks,
   withPatternTasks,
@@ -88,7 +89,10 @@ describe('a refresh for a pattern search', () => {
       ],
       tasks: tasks('p1', 'p2', 'p3'),
       taskCaused: new Set(),
-      originals: originalsOf(new Set(['p1_new', 'p1_old', 'p2', 'p3'])),
+      originals: {
+        ...originalsOf(new Set(['p1_new', 'p1_old', 'p2', 'p3'])),
+        references: referencesOf(['p1_new', 'p1_old', 'p2']),
+      },
       runs: { recent: [], held: [] },
       at: NOW,
     });
@@ -487,6 +491,20 @@ describe('the pattern’s tasks a replay could start from', () => {
     ).toEqual([]);
     expect(replayablePatternTasks(input)).toEqual(tasks('p1'));
   });
+
+  it.each([
+    [[], true, 'unreplayable'],
+    [[], false, 'unreplayable'],
+    [['p1'], true, 'without-room'],
+    [['p1'], false, 'not-refreshed'],
+  ] as const)(
+    'with %j of them and the set refreshed: %s, a set that holds none lacks them as %s',
+    (replayable, refreshed, lack) => {
+      expect(
+        patternTasksLackOf({ replayable: tasks(...replayable), refreshed }),
+      ).toBe(lack);
+    },
+  );
 });
 
 describe('the tasks a pattern search’s set could still take in', () => {
