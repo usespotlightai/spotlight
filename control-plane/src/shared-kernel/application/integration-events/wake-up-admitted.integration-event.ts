@@ -1,0 +1,31 @@
+export const WAKE_UP_ADMITTED = 'agents.wake-up-admitted.v1';
+
+/** One thing that woke the agent. Late: it fell due while the agent was paused or at its ceiling. */
+export type WakeUpCause = {
+  readonly kind:
+    | 'task-asked'
+    | 'task-ended'
+    | 'routine'
+    | 'follow-up'
+    | 'resumed';
+  readonly subject: string;
+  readonly instruction: string | null;
+  readonly late: boolean;
+};
+
+/** Reference: the chat of a private place, the routine of an outside one, and null for the main chat. */
+export type WakeUpPlaceReference = {
+  readonly kind: 'main' | 'private' | 'outside';
+  readonly reference: string | null;
+};
+
+export type WakeUpAdmittedIntegrationEvent = {
+  readonly kind: typeof WAKE_UP_ADMITTED;
+  readonly wakeUpId: string;
+  readonly agentId: string;
+  readonly workspaceId: string;
+  readonly teamId: string;
+  readonly place: WakeUpPlaceReference;
+  readonly trust: 'internal' | 'external';
+  readonly causes: readonly WakeUpCause[];
+};
