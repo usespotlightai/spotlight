@@ -56,10 +56,25 @@ describe('JudgingsNeeded', () => {
     ]);
   });
 
+  it.each([
+    ['was turned off', () => aSearch().turnOff(NOW)],
+    [
+      'gave way to the search of a pattern',
+      () => aSearch().supersededByPattern(NOW),
+    ],
+  ])(
+    'needs no judging of a replay cut short by a search that %s',
+    async (_way, search) => {
+      expect(await neededAt(cut, search(), [1])).toEqual([false]);
+    },
+  );
+
   it('needs every judging of a search that stopped another way, of a replay that ended its own way, or of a run of no search', async () => {
     const stopped = aSearch().stop(NOW, BY);
 
-    expect(await neededAt(cut, aSearch().turnOff(NOW), [1])).toEqual([true]);
+    expect(await neededAt(cut, aSearch().judgeChanged(NOW), [1])).toEqual([
+      true,
+    ]);
     expect(await neededAt(ofTheSearch(), stopped, [1])).toEqual([true]);
     expect(
       await neededAt(ofTheSearch().stop(NOW, BY, 'requested'), stopped, [1]),
