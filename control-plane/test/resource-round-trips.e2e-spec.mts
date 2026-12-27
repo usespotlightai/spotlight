@@ -5,13 +5,15 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { eq } from 'drizzle-orm';
+import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
 import type { Test } from 'supertest';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
+import { judgedBy } from './support/laws.mjs';
 import * as schema from './support/schema';
+import { eq } from './support/sql';
 import { seatTeam } from './support/team';
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -36,6 +38,8 @@ interface Draft {
 }
 
 interface ResourceKind {
+  readonly id: string;
+  readonly owns: readonly string[];
   readonly kind: string;
   readonly plural: string;
   readonly keys: fc.Arbitrary<string>;
@@ -47,8 +51,7 @@ interface ResourceKind {
   ) => Promise<ReadonlyMap<string, string>>;
 }
 
-const RUNS = { numRuns: 12 };
-const TIMEOUT = 120_000;
+const TIMEOUT = 300_000;
 const CONFLICT = 'urn:spotlight:problem:version-conflict';
 const NOT_FOUND = 'urn:spotlight:problem:not-found';
 
@@ -67,7 +70,7 @@ const positiveShare = fc.double({
   noNaN: true,
 });
 
-const someOf = <T>(items: readonly T[], most: number): fc.Arbitrary<T[]> =>
+const someOf = <T,>(items: readonly T[], most: number): fc.Arbitrary<T[]> =>
   fc.shuffledSubarray([...items], {
     maxLength: Math.min(most, items.length),
   });
@@ -282,7 +285,7 @@ const joined = (parts: readonly string[]): string => parts.join('');
 
 const trimmed = (parts: readonly string[]): string => joined(parts).trim();
 
-const present = <V>(key: string, value: V | undefined): Fields =>
+const present = <V,>(key: string, value: V | undefined): Fields =>
   value === undefined ? {} : { [key]: value };
 
 const lineDraft = (
@@ -460,6 +463,12 @@ const lineDraft = (
 };
 
 const LINES: ResourceKind = {
+  id: 'line-round-trips',
+  owns: [
+    'src/contexts/lines/application/commands/handlers/create-line.handler.ts#CreateLineHandler.execute',
+    'src/contexts/lines/application/commands/handlers/update-line.handler.ts#UpdateLineHandler.execute',
+    'src/contexts/lines/application/commands/handlers/delete-line.handler.ts#DeleteLineHandler.execute',
+  ],
   kind: 'line',
   plural: 'lines',
   keys: slug,
@@ -594,6 +603,12 @@ const profileDraft = (key: string, model: ProfileModel): Draft => {
 };
 
 const PROFILES: ResourceKind = {
+  id: 'harness-profile-round-trips',
+  owns: [
+    'src/contexts/configuration/application/commands/handlers/create-harness-profile.handler.ts#CreateHarnessProfileHandler.execute',
+    'src/contexts/configuration/application/commands/handlers/update-harness-profile.handler.ts#UpdateHarnessProfileHandler.execute',
+    'src/contexts/configuration/application/commands/handlers/delete-harness-profile.handler.ts#DeleteHarnessProfileHandler.execute',
+  ],
   kind: 'harness profile',
   plural: 'harness-profiles',
   keys: slug,
@@ -671,262 +686,399 @@ const opened = async (resource: ResourceKind) => {
 const refusedAs = (answer: Answer<Fields>, status: number, type: string) =>
   answer.status === status && answer.body.type === type;
 
-describe.each([LINES, PROFILES])(
-  'a $kind written through the resource API as Terraform writes it (e2e)',
-  (resource) => {
-    const twoDrafts = resource.keys.chain((key) =>
-      fc.tuple(resource.drafts(key), resource.drafts(key)),
-    );
+// What is written of one resource, on its own by each of the laws.
+interface Written {
+  readonly first: Draft;
+  readonly second: Draft;
+  readonly again: 'the same body' | 'the read-back definition';
+  readonly refused: 'change' | 'delete';
+  readonly stale: 'its first version' | number;
+  readonly racing: readonly Draft[];
+  readonly deletes: number;
+}
 
-    it(
-      'reads back each create and change as written, but for the normalisation the API documents',
-      async () => {
-        await fc.assert(
-          fc.asyncProperty(twoDrafts, async ([first, second]) => {
-            const api = await opened(resource);
-            const created = await api.create(first.body);
+const writtenOf = (resource: ResourceKind): fc.Arbitrary<Written> =>
+  resource.keys.chain((key) =>
+    fc.record<Written>({
+      first: resource.drafts(key),
+      second: resource.drafts(key),
+      again: fc.constantFrom('the same body', 'the read-back definition'),
+      refused: fc.constantFrom('change', 'delete'),
+      stale: fc.oneof(
+        fc.constant('its first version' as const),
+        fc.integer({ min: 1, max: 1_000 }),
+      ),
+      racing: fc.array(resource.drafts(key), { minLength: 2, maxLength: 4 }),
+      deletes: fc.integer({ min: 1, max: 3 }),
+    }),
+  );
 
-            if (created.status !== 201) {
-              return false;
-            }
+type Checked = Readonly<Record<string, boolean>>;
 
-            const readAfterCreate = await api.read(created.body.id);
-            const partsBefore = await resource.parts(db, created.body.id);
-            const changed = await api.update(
-              created.body.id,
-              created.body.version,
-              second.body,
-            );
-            const readAfterChange = await api.read(created.body.id);
-            const partsAfter = await resource.parts(db, created.body.id);
+const allSo = (checked: Checked): boolean =>
+  Object.values(checked).every((each) => each);
 
-            return (
-              same(resource.writable(created.body), first.expected) &&
-              same(readAfterCreate.body, created.body) &&
-              changed.status === 200 &&
-              same(resource.writable(changed.body), second.expected) &&
-              same(readAfterChange.body, changed.body) &&
-              changed.body.version > created.body.version &&
-              keptAcross(partsBefore, partsAfter)
-            );
-          }),
-          RUNS,
-        );
-      },
-      TIMEOUT,
-    );
+// What a law makes of the answers that came, and of the same answers with one of them wrong.
+interface Tried {
+  readonly answered: Checked;
+  readonly answeredWrongly: Checked;
+}
 
-    it(
-      'changes nothing but its version when the same definition, or the one it read back, is applied again',
-      async () => {
-        await fc.assert(
-          fc.asyncProperty(
-            resource.keys.chain((key) => resource.drafts(key)),
-            fc.constantFrom('the same body', 'the read-back definition'),
-            async (draft, again) => {
-              const api = await opened(resource);
-              const created = await api.create(draft.body);
-              const partsBefore = await resource.parts(db, created.body.id);
-              const reapplied = await api.update(
-                created.body.id,
-                created.body.version,
-                again === 'the same body'
-                  ? draft.body
-                  : resource.writable(created.body),
-              );
-              const readBack = await api.read(created.body.id);
-              const partsAfter = await resource.parts(db, created.body.id);
+interface Trial {
+  readonly law: string;
+  readonly tried: (resource: ResourceKind, written: Written) => Promise<Tried>;
+}
 
-              return (
-                created.status === 201 &&
-                reapplied.status === 200 &&
-                sameButVersion(reapplied.body, created.body) &&
-                same(readBack.body, reapplied.body) &&
-                reapplied.body.version > created.body.version &&
-                same(partsAfter, partsBefore)
-              );
-            },
-          ),
-          RUNS,
-        );
-      },
-      TIMEOUT,
-    );
+const trial = <Answers,>(each: {
+  readonly law: string;
+  readonly answers: (
+    resource: ResourceKind,
+    written: Written,
+  ) => Promise<Answers>;
+  readonly checked: (
+    resource: ResourceKind,
+    written: Written,
+    answers: Answers,
+  ) => Checked;
+  readonly wrong: (answers: Answers, written: Written) => Answers;
+}): Trial => ({
+  law: each.law,
+  tried: async (resource, written) => {
+    const answers = await each.answers(resource, written);
 
-    it(
-      'refuses a change or delete at a version that is not current, naming the current one, and keeps what it stored',
-      async () => {
-        await fc.assert(
-          fc.asyncProperty(
-            twoDrafts,
-            fc.constantFrom('change', 'delete'),
-            fc.oneof(
-              fc.constant('its first version'),
-              fc.integer({ min: 1, max: 1_000 }),
-            ),
-            async ([first, second], refused, stale) => {
-              const api = await opened(resource);
-              const created = await api.create(first.body);
-              const changed = await api.update(
-                created.body.id,
-                created.body.version,
-                second.body,
-              );
-              const version =
-                stale === 'its first version'
-                  ? created.body.version
-                  : changed.body.version + stale;
-              const attempt =
-                refused === 'change'
-                  ? await api.update(created.body.id, version, first.body)
-                  : await api.remove(created.body.id, version);
-              const readBack = await api.read(created.body.id);
-
-              return (
-                changed.status === 200 &&
-                refusedAs(attempt, 409, CONFLICT) &&
-                attempt.body.currentVersion === changed.body.version &&
-                same(readBack.body, changed.body)
-              );
-            },
-          ),
-          RUNS,
-        );
-      },
-      TIMEOUT,
-    );
-
-    it(
-      'lets exactly one of several changes at the same version through, and keeps that one',
-      async () => {
-        await fc.assert(
-          fc.asyncProperty(
-            resource.keys.chain((key) =>
-              fc.tuple(
-                resource.drafts(key),
-                fc.array(resource.drafts(key), { minLength: 2, maxLength: 4 }),
-              ),
-            ),
-            async ([first, racing]) => {
-              const api = await opened(resource);
-              const created = await api.create(first.body);
-              const answers = await Promise.all(
-                racing.map((each) =>
-                  api.update(created.body.id, created.body.version, each.body),
-                ),
-              );
-              const won = answers.flatMap((answer, at) =>
-                answer.status === 200 ? [{ answer, draft: racing[at] }] : [],
-              );
-              const winner = firstOf(won);
-              const readBack = await api.read(created.body.id);
-
-              return (
-                won.length === 1 &&
-                winner !== undefined &&
-                same(
-                  resource.writable(winner.answer.body),
-                  winner.draft.expected,
-                ) &&
-                answers
-                  .filter((answer) => answer !== winner.answer)
-                  .every(
-                    (answer) =>
-                      refusedAs(answer, 409, CONFLICT) &&
-                      answer.body.currentVersion === winner.answer.body.version,
-                  ) &&
-                same(readBack.body, winner.answer.body)
-              );
-            },
-          ),
-          RUNS,
-        );
-      },
-      TIMEOUT,
-    );
-
-    it(
-      'is gone after a delete, finds nothing for any other delete, and can be created again at its address',
-      async () => {
-        await fc.assert(
-          fc.asyncProperty(
-            twoDrafts,
-            fc.integer({ min: 1, max: 3 }),
-            async ([first, second], deletes) => {
-              const api = await opened(resource);
-              const created = await api.create(first.body);
-              const removed = await Promise.all(
-                Array.from({ length: deletes }, () =>
-                  api.remove(created.body.id, created.body.version),
-                ),
-              );
-              const read = await api.read(created.body.id);
-              const imported = await api.imported(created.body.address);
-              const again = await api.remove(
-                created.body.id,
-                created.body.version,
-              );
-              const recreated = await api.create(second.body);
-
-              return (
-                removed.filter((each) => each.status === 204).length === 1 &&
-                removed
-                  .filter((each) => each.status !== 204)
-                  .every((each) => refusedAs(each, 404, NOT_FOUND)) &&
-                refusedAs(read, 404, NOT_FOUND) &&
-                refusedAs(imported, 404, NOT_FOUND) &&
-                refusedAs(again, 404, NOT_FOUND) &&
-                recreated.status === 201 &&
-                recreated.body.id !== created.body.id &&
-                recreated.body.address === created.body.address &&
-                same(resource.writable(recreated.body), second.expected)
-              );
-            },
-          ),
-          RUNS,
-        );
-      },
-      TIMEOUT,
-    );
+    return {
+      answered: each.checked(resource, written, answers),
+      answeredWrongly: each.checked(
+        resource,
+        written,
+        each.wrong(answers, written),
+      ),
+    };
   },
+});
+
+const READ_BACK = trial({
+  law: 'it reads back each create and change as written, but for the normalisation the API documents',
+  answers: async (resource, { first, second }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+    const readAfterCreate = await api.read(created.body.id);
+    const partsBefore = await resource.parts(db, created.body.id);
+    const changed = await api.update(
+      created.body.id,
+      created.body.version,
+      second.body,
+    );
+
+    return {
+      created,
+      readAfterCreate,
+      partsBefore,
+      changed,
+      readAfterChange: await api.read(created.body.id),
+      partsAfter: await resource.parts(db, created.body.id),
+    };
+  },
+  checked: (
+    resource,
+    { first, second },
+    {
+      created,
+      readAfterCreate,
+      partsBefore,
+      changed,
+      readAfterChange,
+      partsAfter,
+    },
+  ) => ({
+    'it is created': created.status === 201,
+    'it is created as written': same(
+      resource.writable(created.body),
+      first.expected,
+    ),
+    'it is read as created': same(readAfterCreate.body, created.body),
+    'it is changed': changed.status === 200,
+    'it is changed as written': same(
+      resource.writable(changed.body),
+      second.expected,
+    ),
+    'it is read as changed': same(readAfterChange.body, changed.body),
+    'its version rose': changed.body.version > created.body.version,
+    'its parts keep their ids': keptAcross(partsBefore, partsAfter),
+  }),
+  // The change was answered, but not stored.
+  wrong: (answers) => ({
+    ...answers,
+    readAfterChange: answers.readAfterCreate,
+  }),
+});
+
+const APPLIED_AGAIN = trial({
+  law: 'the same definition, or the one it read back, changes nothing but its version',
+  answers: async (resource, { first, again }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+    const partsBefore = await resource.parts(db, created.body.id);
+    const reapplied = await api.update(
+      created.body.id,
+      created.body.version,
+      again === 'the same body' ? first.body : resource.writable(created.body),
+    );
+
+    return {
+      created,
+      partsBefore,
+      reapplied,
+      read: await api.read(created.body.id),
+      partsAfter: await resource.parts(db, created.body.id),
+    };
+  },
+  checked: (
+    _resource,
+    _written,
+    { created, partsBefore, reapplied, read, partsAfter },
+  ) => ({
+    'it is created': created.status === 201,
+    'it is applied again': reapplied.status === 200,
+    'only its version differs': sameButVersion(reapplied.body, created.body),
+    'it is read as applied': same(read.body, reapplied.body),
+    'its version rose': reapplied.body.version > created.body.version,
+    'its parts are the same': same(partsAfter, partsBefore),
+  }),
+  // It was made anew instead of kept.
+  wrong: (answers) => {
+    const body = { ...answers.reapplied.body, id: randomUUID() };
+
+    return {
+      ...answers,
+      reapplied: { ...answers.reapplied, body },
+      read: { ...answers.read, body },
+    };
+  },
+});
+
+const REFUSED_AT_A_VERSION = trial({
+  law: 'a change or delete at a version that is not current is refused with the current one, and changes nothing',
+  answers: async (resource, { first, second, refused, stale }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+    const changed = await api.update(
+      created.body.id,
+      created.body.version,
+      second.body,
+    );
+    const version =
+      stale === 'its first version'
+        ? created.body.version
+        : changed.body.version + stale;
+
+    return {
+      created,
+      changed,
+      attempt:
+        refused === 'change'
+          ? await api.update(created.body.id, version, first.body)
+          : await api.remove(created.body.id, version),
+      read: await api.read(created.body.id),
+    };
+  },
+  checked: (_resource, _written, { changed, attempt, read }) => ({
+    'it is changed': changed.status === 200,
+    'the attempt is refused': refusedAs(attempt, 409, CONFLICT),
+    'the refusal names the current version':
+      attempt.body.currentVersion === changed.body.version,
+    'it is kept': same(read.body, changed.body),
+  }),
+  // The attempt was refused, but it went through.
+  wrong: (answers) => ({ ...answers, read: answers.created }),
+});
+
+const CHANGED_AT_ONCE = trial({
+  law: 'one of several changes at the same version goes through, and is kept',
+  answers: async (resource, { first, racing }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+
+    return {
+      answers: await Promise.all(
+        racing.map((each) =>
+          api.update(created.body.id, created.body.version, each.body),
+        ),
+      ),
+      read: await api.read(created.body.id),
+    };
+  },
+  checked: (resource, { racing }, { answers, read }) => {
+    const won = answers.flatMap((answer, at) =>
+      answer.status === 200 ? [{ answer, draft: racing[at] }] : [],
+    );
+    const winner = firstOf(won);
+
+    return {
+      'one change went through': won.length === 1,
+      ...(winner && {
+        'it is stored as written': same(
+          resource.writable(winner.answer.body),
+          winner.draft.expected,
+        ),
+        'every other is refused, and names its version': answers
+          .filter((answer) => answer !== winner.answer)
+          .every(
+            (answer) =>
+              refusedAs(answer, 409, CONFLICT) &&
+              answer.body.currentVersion === winner.answer.body.version,
+          ),
+        'it is kept': same(read.body, winner.answer.body),
+      }),
+    };
+  },
+  // Every one of them went through, and the last one was kept.
+  wrong: ({ answers, read }) => ({
+    answers: answers.map(() => read),
+    read,
+  }),
+});
+
+const DELETED_AND_CREATED = trial({
+  law: 'it is gone after a delete, and can be created again at its address',
+  answers: async (resource, { first, second, deletes }) => {
+    const api = await opened(resource);
+    const created = await api.create(first.body);
+
+    return {
+      created,
+      removed: await Promise.all(
+        Array.from({ length: deletes }, () =>
+          api.remove(created.body.id, created.body.version),
+        ),
+      ),
+      read: await api.read(created.body.id),
+      imported: await api.imported(created.body.address),
+      again: await api.remove(created.body.id, created.body.version),
+      recreated: await api.create(second.body),
+    };
+  },
+  checked: (
+    resource,
+    { second },
+    { created, removed, read, imported, again, recreated },
+  ) => ({
+    'one delete removed it':
+      removed.filter((each) => each.status === 204).length === 1,
+    'every other found nothing': removed
+      .filter((each) => each.status !== 204)
+      .every((each) => refusedAs(each, 404, NOT_FOUND)),
+    'it is not read': refusedAs(read, 404, NOT_FOUND),
+    'it is not imported': refusedAs(imported, 404, NOT_FOUND),
+    'a later delete finds nothing': refusedAs(again, 404, NOT_FOUND),
+    'it is created again': recreated.status === 201,
+    'it has another id': recreated.body.id !== created.body.id,
+    'it has the same address': recreated.body.address === created.body.address,
+    'it is stored as written': same(
+      resource.writable(recreated.body),
+      second.expected,
+    ),
+  }),
+  // The delete was answered, but it is still there.
+  wrong: (answers) => ({
+    ...answers,
+    read: { ...answers.created, status: 200 },
+  }),
+});
+
+const LAWS = [
+  READ_BACK,
+  APPLIED_AGAIN,
+  REFUSED_AT_A_VERSION,
+  CHANGED_AT_ONCE,
+  DELETED_AND_CREATED,
+] as const;
+
+for (const resource of [LINES, PROFILES]) {
+  oracleProperty({
+    id: resource.id,
+    law: {
+      statement: `A ${resource.kind} that Terraform writes through the resource API is read back as it was written, but for the normalisation that the API documents. The same definition again changes nothing but the version. A change or delete at another version than the current one is refused, and one of several at the same version goes through. After a delete it is gone, and it can be created again at its address.`,
+      authority:
+        "The tests this replaces: 'reads back each create and change as written, but for the normalisation the API documents', 'changes nothing but its version when the same definition, or the one it read back, is applied again', 'refuses a change or delete at a version that is not current, naming the current one, and keeps what it stored', 'lets exactly one of several changes at the same version through, and keeps that one', 'is gone after a delete, finds nothing for any other delete, and can be created again at its address'.",
+      limits:
+        'One resource for each law, in a team of its own. The definitions are valid ones; which ones are refused is checked by the unit tests.',
+    },
+    owns: [...resource.owns],
+    histories: {
+      arbitrary: writtenOf(resource),
+      // Twice as many as each of the tests before it had, as the laws now share what is written.
+      runs: 24,
+      fixedSeeds: [],
+    },
+    timeout: TIMEOUT,
+    // The laws are tried at the same time, each on a resource of its own.
+    ...judgedBy<Written, readonly Tried[]>(
+      (written) =>
+        Promise.all(LAWS.map(({ tried }) => tried(resource, written))),
+      LAWS.map(({ law }, at) => ({
+        law,
+        holds: (outcome) =>
+          allSo(outcome[at]?.answered ?? { 'it was tried': false }),
+        broken: {
+          shows: (outcome) =>
+            outcome.map(({ answeredWrongly }) => ({
+              answered: answeredWrongly,
+              answeredWrongly,
+            })),
+        },
+      })),
+    ),
+  });
+}
+
+const repeatingARoute = slug.chain((key) =>
+  fc
+    .uniqueArray(fc.constantFrom(...WORK_KEYS), {
+      minLength: 1,
+      maxLength: 4,
+    })
+    .chain((keys) =>
+      line(keys).map((model) => {
+        const [twice = 'ship'] = keys;
+
+        return lineDraft(key, keys, {
+          ...model,
+          backlogPassesTo: [
+            twice,
+            ...model.backlogPassesTo.filter((each) => each !== twice),
+            twice,
+          ],
+        });
+      }),
+    ),
 );
 
-describe('a line definition sent through the resource API (e2e)', () => {
-  const repeatingARoute = slug.chain((key) =>
-    fc
-      .uniqueArray(fc.constantFrom(...WORK_KEYS), {
-        minLength: 1,
-        maxLength: 4,
-      })
-      .chain((keys) =>
-        line(keys).map((model) => {
-          const [twice = 'ship'] = keys;
-
-          return lineDraft(key, keys, {
-            ...model,
-            backlogPassesTo: [
-              twice,
-              ...model.backlogPassesTo.filter((each) => each !== twice),
-              twice,
-            ],
-          });
-        }),
-      ),
-  );
-
-  it(
-    'refuses a line that writes a route twice',
-    async () => {
-      await fc.assert(
-        fc.asyncProperty(repeatingARoute, async (draft) => {
-          const api = await opened(LINES);
-          const created = await api.create(draft.body);
-
-          return created.status === 422;
-        }),
-        RUNS,
-      );
-    },
-    TIMEOUT,
-  );
+oracleProperty({
+  id: 'line-routes-written-twice',
+  law: {
+    statement: 'A line that writes a route twice is refused.',
+    authority:
+      "The test this replaces: 'refuses a line that writes a route twice'.",
+    limits: 'Only a route from the backlog is written twice.',
+  },
+  owns: [
+    'src/contexts/lines/application/commands/handlers/create-line.handler.ts#CreateLineHandler.execute',
+  ],
+  histories: {
+    arbitrary: repeatingARoute,
+    runs: 12,
+    fixedSeeds: [],
+  },
+  timeout: TIMEOUT,
+  ...judgedBy<Draft, number>(
+    async (draft) => (await (await opened(LINES)).create(draft.body)).status,
+    [
+      {
+        law: 'a line that writes a route twice is refused',
+        holds: (status) => status === 422,
+        broken: { shows: () => 201 },
+      },
+    ],
+  ),
 });

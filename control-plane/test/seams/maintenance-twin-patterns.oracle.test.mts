@@ -152,6 +152,7 @@ const memberOf = (id: string, at: Date) => ({
   stationId: StationId.of('station_build'),
   at,
   by: 'person' as const,
+  revert: false,
 });
 
 const patternOf = (

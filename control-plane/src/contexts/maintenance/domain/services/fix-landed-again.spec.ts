@@ -83,6 +83,26 @@ describe('fixLandedAgainOf', () => {
     ).toEqual(urlOf(170));
   });
 
+  it('names the revert of the later fix, whichever was recorded last, and none that the team took back', () => {
+    const landedAt = new Date(LANDED_AT.getTime() + 60_000);
+    const merged = [...MERGED, mergedAt(180, landedAt)];
+    const again = aFixingPattern('pattern_1', landedAt);
+
+    expect(
+      fixLandedAgainOf(again, [revertOf(170, 171), revertOf(155, 162)], merged),
+    ).toMatchObject({
+      revert: { by: urlOf(171), fix: urlOf(170) },
+      pullRequest: urlOf(180),
+    });
+    expect(
+      fixLandedAgainOf(
+        fixing,
+        [revertOf(155, 162).retractedBy(null, LANDED_AT)],
+        MERGED,
+      ),
+    ).toBeNull();
+  });
+
   it('is null without a revert, for the reverted fix itself, and while the pattern is not fixed', () => {
     expect(fixLandedAgainOf(fixing, [], MERGED)).toBeNull();
     expect(fixLandedAgainOf(fixing, [revertOf(170, 171)], MERGED)).toBeNull();

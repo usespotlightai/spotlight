@@ -359,7 +359,7 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.reopenedWhenCorrected',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixReverted',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.closedUnmerged',
-    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.closedTaskLeft',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.keptTaskLeft',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.taskCompleted',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.abandoned',
   ],
@@ -486,7 +486,10 @@ oracleProperty({
       lock: async () => {},
       allFixedIn: async (taskId) => filedTo(taskId),
       revertedIn: async () => [],
+      fixedInRevertedTasks: async () => [],
       waitingAfterReverts: async () => [],
+      cameBackAfter: async (taskId) =>
+        pattern.cameBackAfter?.equals(taskId) ? [pattern] : [],
       allClosedIn: async (taskId) =>
         pattern.closedTask?.equals(taskId) ? [pattern] : [],
       closedInTasks: async () => (pattern.closedTask === null ? [] : [pattern]),
