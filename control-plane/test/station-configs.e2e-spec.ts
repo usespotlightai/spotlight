@@ -30,7 +30,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { insertRuns } from './support/ended-runs';
-import { silentLogger } from './support/logger';
 import { runFactsOver, runJournalsOver } from './support/run-facts';
 import { aDispatch, aTurn, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -50,12 +49,7 @@ beforeAll(async () => {
     dispatch: async () => {},
   });
   const facts = runFactsOver(db);
-  stationRuns = new DrizzleStationRunReader(
-    db,
-    facts,
-    runJournalsOver(db),
-    silentLogger,
-  );
+  stationRuns = new DrizzleStationRunReader(db, facts, runJournalsOver(db));
   runReader = new DrizzleRunReader(
     db,
     partial<PersonReaderPort>({}),
@@ -218,8 +212,7 @@ describe('the station config a run ran with', () => {
 
     expect(await stationRuns.endedRun(runId)).toMatchObject({
       runId,
-      teamId: 'team_2',
-      lineId,
+      station: { teamId: 'team_2', lineId },
       stationId,
       taskId,
       fingerprint: 'a'.repeat(64),

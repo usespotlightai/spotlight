@@ -15,8 +15,6 @@ import { EventDelivery } from '@platform/events/event-delivery';
 import { EventOutbox } from '@platform/events/event-outbox';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
-import { RUN_FACTS } from '@runs/application/ports/run-facts.port';
-import { RUN_JOURNALS } from '@runs/application/ports/run-journals.port';
 import {
   DISPATCH_ENDED,
   type DispatchEndedIntegrationEvent,
@@ -25,9 +23,17 @@ import {
   RUN_USAGE_RECORDED,
   type RunUsageRecordedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
+  TEAM_DELETED,
+  type TeamDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/team-deleted.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
+import { CONTENT_HASH } from '@work/application/ports/content-hash.port';
+import { STATION_RUN_READER } from '@work/application/ports/station-run-reader.port';
+import { StationRuns } from '@work/application/services/station-runs.service';
+import { DISPATCH_REPOSITORY } from '@work/domain/repositories/dispatch.repository';
+import type { StationConfigParts } from '@work/domain/value-objects/station-config.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -35,7 +41,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openApp } from './support/app';
 import { eventually } from './support/eventually';
 import { silentLogger } from './support/logger';
-import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
+import {
+  aDispatch,
+  aTrial,
+  outcomeOf,
+  RAN_IN,
+  requestedByTask,
+} from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { createTeam } from './support/team';
@@ -53,7 +65,27 @@ interface Ran {
   readonly cost: number;
   readonly lineId?: string | null;
   readonly orderedFor?: string | null;
+  /** How many minutes ago it was ordered. */
+  readonly ordered?: number;
+  /** What it was ordered for: its line passed the task on, a person asked for it, or a replay tries it. */
+  readonly as?: 'line' | 'person' | 'trial';
 }
+
+const CONFIG: StationConfigParts = {
+  prompt: 'Build it',
+  harness: 'codex',
+  model: 'gpt-5',
+  effort: 'high',
+  profile: null,
+  image: null,
+  repositories: [],
+  skills: [],
+  tools: [],
+  decisions: false,
+  memories: false,
+  memoryFiles: [],
+};
+const FINGERPRINT = 'a'.repeat(64);
 
 // Whoever hears of an ended run on the way to the figures, the alerts and the replays.
 const HEARERS = [
@@ -147,8 +179,9 @@ describe('the runs of a station that is deleted (e2e)', () => {
 
   // A run of the station that cost this much and has ended. Nobody has heard of its end yet.
   const ranAt = async (ran: Ran): Promise<string> => {
-    const { team, stationId, cost } = ran;
+    const { team, stationId, cost, as = 'line' } = ran;
     const runId = randomUUID();
+    const orderedAt = ago(ran.ordered ?? 15);
 
     await db.insert(schema.run).values({
       id: runId,
@@ -164,7 +197,7 @@ describe('the runs of a station that is deleted (e2e)', () => {
         handover: { options: [], noteLimit: 0 },
         resume: {},
       },
-      createdAt: ago(15),
+      createdAt: orderedAt,
       ranIn: RAN_IN,
       startedAt: ago(14),
       firstStartedAt: ago(14),
@@ -172,16 +205,22 @@ describe('the runs of a station that is deleted (e2e)', () => {
       runningMs: 4 * MINUTE,
       endedAt: ago(10),
     });
+    const dispatched = {
+      runId,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      taskId: team.list.id.value,
+      stationId,
+      fingerprint: FINGERPRINT,
+      config: CONFIG,
+      orderedAt,
+      endedAt: ago(10),
+    };
+
     await db.insert(schema.dispatch).values({
-      ...aDispatch({
-        runId,
-        workspaceId: team.workspaceId.value,
-        teamId: team.teamId.value,
-        taskId: team.list.id.value,
-        stationId,
-        orderedAt: ago(15),
-        endedAt: ago(10),
-      }),
+      ...(as === 'trial'
+        ? aTrial({ ...dispatched, basedOn: randomUUID() })
+        : { ...aDispatch(dispatched), driver: as }),
       ...(ran.orderedFor === undefined ? {} : { teamId: ran.orderedFor }),
     });
 
@@ -292,6 +331,11 @@ describe('the runs of a station that is deleted (e2e)', () => {
       line: record?.lineId,
       station: record?.stationId,
       ending: record?.ending,
+      endedAt: record?.endedAt,
+      runNumber: record?.runNumber,
+      fingerprint: record?.fingerprint,
+      agentFingerprint: record?.agentFingerprint,
+      model: record?.model,
     };
   };
 
@@ -321,7 +365,7 @@ describe('the runs of a station that is deleted (e2e)', () => {
     expect({
       ...(await spentBy(team)),
       record: await recordOf(atGone),
-    }).toEqual({
+    }).toMatchObject({
       team: 3,
       line: 3,
       record: {
@@ -331,6 +375,72 @@ describe('the runs of a station that is deleted (e2e)', () => {
         ending: 'completed',
       },
     });
+  }, 60_000);
+
+  it('keep the config they ran on, their number at the station and when they ended', async () => {
+    const team = await aTeam();
+    const [kept = '', gone = ''] = await stationsOn(
+      team,
+      team.line.id.value,
+      2,
+    );
+    const elsewhere = await ranAt({
+      team,
+      stationId: kept,
+      cost: 1,
+      ordered: 40,
+    });
+    await ranAt({ team, stationId: gone, cost: 1, ordered: 30 });
+    const again = await ranAt({ team, stationId: gone, cost: 2, ordered: 20 });
+
+    await deleted(gone);
+    await hearsOfTheEnd(team, elsewhere, kept);
+    await hearsOfTheEnd(team, again, gone);
+
+    const atKept = await recordOf(elsewhere);
+
+    // The run at the other station came first, and does not count.
+    expect(atKept.runNumber).toBe(1);
+    expect(atKept.agentFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(await recordOf(again)).toMatchObject({
+      station: gone,
+      endedAt: ago(10),
+      runNumber: 2,
+      fingerprint: FINGERPRINT,
+      agentFingerprint: atKept.agentFingerprint,
+      model: 'gpt-5',
+    });
+  }, 60_000);
+
+  it('count for nobody once their team is deleted', async () => {
+    const team = await aTeam();
+    const [gone = ''] = await stationsOn(team, team.line.id.value, 1);
+    const runId = await ranAt({ team, stationId: gone, cost: 2 });
+
+    await deleted(gone);
+    const teamDeleted: TeamDeletedIntegrationEvent = {
+      kind: TEAM_DELETED,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      key: team.slug,
+    };
+    await app.get(EventOutbox).record([teamDeleted]);
+    await eventually(async () => {
+      await app.get(EventDelivery).drain(2_000);
+
+      return (
+        (
+          await db
+            .select()
+            .from(schema.deletedTeam)
+            .where(eq(schema.deletedTeam.teamId, team.teamId.value))
+        ).length > 0
+      );
+    }, 30_000);
+    await hearsOfTheEnd(team, runId, gone);
+
+    expect(await spentBy(team)).toEqual({ team: undefined, line: undefined });
+    expect((await recordOf(runId)).ending).toBeUndefined();
   }, 60_000);
 
   it('count for the team and the line that is deleted whole', async () => {
@@ -405,12 +515,12 @@ describe('the runs of a station that is deleted (e2e)', () => {
     const read = (runId: string) => {
       warn.mockClear();
 
-      return new DrizzleStationRunReader(
-        db,
-        app.get(RUN_FACTS),
-        app.get(RUN_JOURNALS),
+      return new StationRuns(
+        app.get(STATION_RUN_READER),
+        app.get(DISPATCH_REPOSITORY),
+        app.get(CONTENT_HASH),
         { ...silentLogger, warn },
-      ).endedRun(runId);
+      ).ended(runId);
     };
 
     it('are where their station is while it is there, whatever they were ordered with', async () => {
@@ -440,6 +550,26 @@ describe('the runs of a station that is deleted (e2e)', () => {
         expect(warn).not.toHaveBeenCalled();
       }
     });
+
+    it.each(['person', 'trial'] as const)(
+      'are no run of the line when they are of a %s, also at a deleted station',
+      async (as) => {
+        const team = await aTeam();
+        const [kept = '', gone = ''] = await stationsOn(
+          team,
+          team.line.id.value,
+          2,
+        );
+        const atKept = await ranAt({ team, stationId: kept, cost: 1, as });
+        const atGone = await ranAt({ team, stationId: gone, cost: 1, as });
+
+        await deleted(gone);
+
+        expect(await read(atKept)).toBeNull();
+        expect(await read(atGone)).toBeNull();
+        expect(warn).not.toHaveBeenCalled();
+      },
+    );
 
     it('are left out with a warning when their station went and they name no team or no line', async () => {
       const team = await aTeam();

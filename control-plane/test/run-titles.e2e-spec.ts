@@ -64,7 +64,6 @@ beforeAll(async () => {
     db,
     partial<RunFactsPort>({}),
     partial<RunJournalsPort>({}),
-    silentLogger,
   );
   workTitles = new DrizzleWorkTitlesReader(db);
   sessions = new DrizzleAssistSessionReader(db);

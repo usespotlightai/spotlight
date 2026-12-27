@@ -104,7 +104,10 @@ const advising = (
   };
   const advise = new AdviseWorseConfigChanges(
     outcomes,
-    { nameOf: async () => (station.deleted ? null : 'Build') },
+    {
+      isDeleted: async () => station.deleted,
+      nameOf: async () => (station.deleted ? null : 'Build'),
+    },
     notices,
     new ConfigChangeOutcomeLocksInMemory(),
   );
