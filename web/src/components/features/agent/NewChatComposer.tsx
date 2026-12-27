@@ -7,6 +7,7 @@ import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useRepositories } from '@/hooks/api/useRepositories';
 import { useStartChat } from '@/hooks/api/useStartChat';
 import { useChatDraft } from '@/hooks/useChatDraft';
+import { useMentions } from '@/hooks/useMentions';
 import type { SharedTrace, TargetStation } from '@/lib/chat';
 import { prefillSignature, validSettings } from '@/lib/chat-draft';
 import { stationReference, traceReference } from '@/lib/chat-input';
@@ -33,6 +34,7 @@ export function NewChatComposer({
   const { data: harnesses, isError: harnessesFailed } = useHarnesses();
   const { data: available } = useRepositories(slug);
   const start = useStartChat();
+  const mentions = useMentions({ slug, teamId });
   const [references] = useState(() => [
     ...(defaultTargetStation ? [stationReference(defaultTargetStation)] : []),
     ...handed.map(traceReference),
@@ -80,6 +82,7 @@ export function NewChatComposer({
       pending={start.isPending}
       locked={harness ? null : heldBecause(harnesses, harnessesFailed)}
       draft={draft}
+      mentions={mentions}
       initialReferences={references}
       initialText={defaultPrompt ?? undefined}
       settings={

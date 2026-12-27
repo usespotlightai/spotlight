@@ -23,6 +23,7 @@ import {
   type Reference,
   ReferenceStates,
 } from '@/lib/chat-input';
+import type { Mention } from '@/lib/mention';
 import { cn } from '@/lib/utils';
 
 type Sending =
@@ -50,6 +51,8 @@ type ChatInputProps = Sending & {
   /** Opened by a button beside another input: takes the keyboard at once and
    * leaves files dropped on the page to the other input. */
   inline?: boolean;
+  /** Who an @ in the message can name. */
+  mentions?: readonly Mention[];
 };
 
 const NO_REFERENCES: readonly Reference[] = [];
@@ -72,6 +75,7 @@ export function ChatInput({
   draft,
   focusOnReply = false,
   inline = false,
+  mentions,
 }: ChatInputProps) {
   const cursors = useRef<HTMLDivElement>(null);
   const message = useChatMessage(
@@ -150,6 +154,7 @@ export function ChatInput({
                 onEnter={send}
                 blank={message.blank}
                 focusOnOpen={inline}
+                mentions={mentions}
                 onWritten={message.setWritten}
               />
             </ReferenceStates>
