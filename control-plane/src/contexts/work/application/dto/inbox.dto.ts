@@ -120,7 +120,7 @@ export interface NoteMoveDto {
   readonly why: string | null;
 }
 
-export interface NoteAgentDto {
+interface NoteAgentDto {
   readonly id: string;
   readonly name: string;
 }
