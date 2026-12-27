@@ -145,11 +145,8 @@ export const agentEntriesOf = ({
   const moments = momentsOf(
     chat.messages,
     journals.filter(shown),
-    runs
-      .filter(shown)
-      .filter(
-        (run) => chat.progress !== 'in-progress' || run.runId !== chat.runId,
-      ),
+    runs.filter(shown),
+    chat.progress === 'in-progress' ? chat.runId : null,
   ).filter((moment) => work || moment.kind !== 'worked');
   const entries = joined(
     moments.map((moment) => entryOf(moment, chat.messages)),

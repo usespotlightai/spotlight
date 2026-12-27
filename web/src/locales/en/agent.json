@@ -97,10 +97,10 @@
     "sentenceAfterTasks": "<start/>, after <tasks/>."
   },
   "chatWoke": {
-    "wokeUp": "Woke up for {{subject}}"
+    "wokeUp": "Woke up for “{{subject}}”"
   },
   "chatChecks": {
-    "once": "Checked {{subject}}, nothing new",
+    "once": "Checked “{{subject}}”, nothing new",
     "many_one": "Checked {{count}} time, nothing new",
     "many_other": "Checked {{count}} times, nothing new",
     "loading": "Loading what it did",

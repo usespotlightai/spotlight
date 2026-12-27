@@ -59,15 +59,11 @@ export function ChatThread({
   footer,
 }: ChatThreadProps) {
   const hidden = hiddenRunsOf(chat);
-  const resting = runs.filter(
-    (run) =>
-      !hidden.has(run.runId) &&
-      (chat.progress !== 'in-progress' || run.runId !== chat.runId),
-  );
   const moments = momentsOf(
     chat.messages,
     journals.filter((journal) => !hidden.has(journal.runId)),
-    resting,
+    runs.filter((run) => !hidden.has(run.runId)),
+    chat.progress === 'in-progress' ? chat.runId : null,
   );
   const turns = turnsOf(moments);
   const scroller = useStickToBottom<HTMLDivElement>(

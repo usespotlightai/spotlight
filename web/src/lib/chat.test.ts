@@ -110,6 +110,34 @@ describe('momentsOf', () => {
     ]);
   });
 
+  it('puts what an agent says after the run began, though the clock of its sandbox is behind', () => {
+    const moments = momentsOf(
+      [
+        message({}),
+        message({
+          position: 1,
+          kind: 'task-ended',
+          at: '2026-09-14T09:05:00.000Z',
+        }),
+      ],
+      [
+        journal([
+          step({ kind: 'message', startedAt: '2026-09-14T08:00:00.000Z' }),
+        ]),
+      ],
+      [
+        partial<JournalledRun>({
+          runId: 'run_1',
+          createdAt: '2026-09-14T09:05:01.000Z',
+          stepCount: 0,
+          messageCount: 1,
+        }),
+      ],
+    );
+
+    expect(moments.at(-1)?.kind).toBe('answered');
+  });
+
   it('never puts a run’s work before what started it, though its first step counts from the run being queued', () => {
     const moments = momentsOf(
       [message({ at: '2026-09-14T20:44:02.666Z' })],

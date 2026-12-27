@@ -311,10 +311,17 @@ const momentOf = (message: ChatMessage): ChatMoment | null => {
 const later = (at: string, floor: string | null): string =>
   nonEmpty(floor) && Date.parse(floor) > Date.parse(at) ? floor : at;
 
+// The clock of a sandbox can differ from the one of Spotlight, so what a run did is never before the run itself.
 const starterOf = (
   journal: RunJournal,
   messages: readonly ChatMessage[],
+  runs: readonly JournalledRun[],
 ): string | null => {
+  const run = runs.find(({ runId }) => runId === journal.runId);
+  if (run !== undefined) {
+    return run.createdAt;
+  }
+
   const first = journal.steps.at(0);
   if (first === undefined) {
     return null;
@@ -339,8 +346,9 @@ const starterOf = (
 const worked = (
   journal: RunJournal,
   messages: readonly ChatMessage[],
+  runs: readonly JournalledRun[],
 ): ChatMoment[] => {
-  const floor = starterOf(journal, messages);
+  const floor = starterOf(journal, messages, runs);
   const run = `${journal.runId}:${journal.attempt}`;
 
   return stretchesOf(journal.steps).map((stretch) =>
@@ -412,12 +420,17 @@ export const momentsOf = (
   messages: readonly ChatMessage[],
   journals: readonly RunJournal[],
   runs: readonly JournalledRun[],
+  // The run in progress, whose journal comes by itself.
+  running: string | null = null,
 ): ChatMoment[] =>
   withChecksJoined(
     [
       ...messages.flatMap((message) => momentOf(message) ?? []),
-      ...journals.flatMap((journal) => worked(journal, messages)),
-      ...pendingOf(runs, journals),
+      ...journals.flatMap((journal) => worked(journal, messages, runs)),
+      ...pendingOf(
+        runs.filter((run) => run.runId !== running),
+        journals,
+      ),
     ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
   );
 
