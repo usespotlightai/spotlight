@@ -224,6 +224,7 @@ const startedFrom = (start: ThreadStart): string =>
       .split('\n')
       .map((line) => `> ${line}`)
       .join('\n'),
+    'Your main conversation does not see what is said here. When you finish or learn something here that matters there too, write it in your notebook.',
   ].join('\n\n');
 
 export const ChatBriefing = {

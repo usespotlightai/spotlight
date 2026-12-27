@@ -140,7 +140,7 @@ export class TaskQuestions {
                   `They also tagged ${others.map((each) => each.name).join(' and ')}. ${event.agents[0]?.equals(agent) ? 'You were named first, so do the work that they ask for.' : 'Do not do the work that they ask for. Only add what you know.'}`,
                 ]
               : []),
-            'Read the task first. Reply with answer-task, because they read your words there. When they ask you to answer the task, use --how answer if you know the answer. When they ask what you think, use --how pass-on: only people see it. When they ask you to take the task, use --how take-over.',
+            'Read the task first. Reply with answer-task, because they read your words there. When they ask you to answer the task, use --how answer if you know the answer. When they ask what you think, use --how pass-on: only people see it. When they ask you to take the task, use --how take-over. Then say here in one short sentence what you did, without @, because they read the rest on the task.',
           ].join('\n\n'),
         },
       });
