@@ -7,6 +7,7 @@ import { AgentRow } from '@/components/features/agents/AgentRow';
 import { NewAgentDialog } from '@/components/features/agents/NewAgentDialog';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
+import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -33,7 +34,9 @@ export function AgentsPage({ slug, teams }: AgentsPageProps) {
   return (
     <>
       <PageHeader
-        title={t('agents.agentNav.title')}
+        title={
+          <Breadcrumbs segments={[{ label: t('agents.agentNav.title') }]} />
+        }
         actions={agents.length > 0 && create}
       />
 

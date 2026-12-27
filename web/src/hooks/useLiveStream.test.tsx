@@ -150,6 +150,7 @@ describe('useLiveStream', () => {
       [{ queryKey: ['inbox'] }],
       [{ queryKey: ['runs'] }],
       [{ queryKey: ['artifacts'] }],
+      [{ queryKey: ['agents'] }],
     ]);
   });
 
@@ -577,6 +578,10 @@ describe('queriesTouchedBy', () => {
         ids: { artifactId: 'artifact_1' },
       }),
     ).toEqual([['artifacts']]);
+  });
+
+  it('refreshes the agents for an agent change', () => {
+    expect(queriesTouchedBy({ topic: 'agent', ids: {} })).toEqual([['agents']]);
   });
 
   it('refreshes run lists, the board and the chats for a run change', () => {

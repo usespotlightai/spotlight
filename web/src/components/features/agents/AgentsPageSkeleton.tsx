@@ -3,6 +3,7 @@ import { AGENT_COLUMNS, WIDE_CELL } from '@/components/features/agents/columns';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -10,7 +11,11 @@ import { cn } from '@/lib/utils';
 export function AgentsPageSkeleton() {
   return (
     <>
-      <PageHeader title={t('agents.agentNav.title')} />
+      <PageHeader
+        title={
+          <Breadcrumbs segments={[{ label: t('agents.agentNav.title') }]} />
+        }
+      />
 
       <LoadingStatus
         label={t('agents.agentsPage.loading')}
