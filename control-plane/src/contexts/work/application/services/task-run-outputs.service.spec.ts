@@ -8,7 +8,6 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type {
   AgentRun,
@@ -23,7 +22,6 @@ const C1 = '1'.repeat(40);
 
 const agentRun = (id: string, station: string): AgentRun => ({
   runId: RunId.of(id),
-  teamId: TeamId.of('team_1'),
   lineId: LineId.of('line_1'),
   stationId: StationId.of(station),
   orderedAt: AT,

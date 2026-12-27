@@ -135,6 +135,7 @@ const recording = (
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
+    stationGone?: () => boolean;
     stopAnswered?: AnsweredStop | null;
     merges?: ReadonlyMap<string, Date>;
   } = {},
@@ -169,7 +170,7 @@ const recording = (
           ? null
           : {
               runId: RunId.of('run_1'),
-              lineId: LINE,
+              lineId: over.stationGone?.() === true ? null : LINE,
               stationId: over.runBefore ?? StationId.of('station_1'),
             },
       triggersOf: async (runIds) =>
@@ -721,6 +722,48 @@ describe('recording what a person writes on a task as a correction', () => {
     at: AT,
     movedTo: null,
   };
+
+  it('keeps a message about the run of a deleted station as one no run can take', async () => {
+    const { service, added, withoutRun, warn } = recording({
+      note: NOTE,
+      stationGone: () => true,
+    });
+
+    await service.noted(TASK, NOTE.position, 'message');
+
+    expect(added).toEqual([]);
+    expect(withoutRun.map((each) => [each.key, each.reason])).toEqual([
+      ['note:3', 'station-deleted'],
+    ]);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('gives a review to no earlier run when the station of the run that wrote the code is deleted', async () => {
+    const { service, added, withoutRun } = recording({
+      runs: [SPEC_RUN, { ...BUILD_RUN, lineId: null }, REVIEW_RUN],
+    });
+
+    await service.reviewed(REVIEW);
+
+    expect(added).toEqual([]);
+    expect(withoutRun.map((each) => each.reason)).toEqual(['station-deleted']);
+  });
+
+  it('counts a message once, though its station is deleted before Spotlight hears it again', async () => {
+    let gone = false;
+    const { service, added, withoutRun, warn } = recording({
+      note: NOTE,
+      stationGone: () => gone,
+    });
+
+    await service.noted(TASK, NOTE.position, 'message');
+    gone = true;
+    await service.noted(TASK, NOTE.position, 'message');
+
+    expect(added).toHaveLength(1);
+    expect(withoutRun).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it.each(['message', 'answered'])(
     'records a %s, so the classifier decides whether it corrects the agent (R8-7)',

@@ -51,6 +51,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -579,17 +580,28 @@ export class RecordCorrections {
       (await this.producingRun(task, recorded)) ??
       (await this.work.agentRunBefore(task.id, recorded.at));
 
-    if (run) {
-      await this.recordedOn(task, run, recorded);
+    if (run?.lineId) {
+      await this.recordedOn(
+        task,
+        { runId: run.runId, lineId: run.lineId, stationId: run.stationId },
+        recorded,
+      );
       return;
     }
 
-    const reason = withoutRunReasonOf(
-      await this.work.producingRuns(task.id),
-      correctedWorkOf(recorded),
-    );
+    // The run that did the work is known, so no other run takes the correction.
+    const reason = run
+      ? 'station-deleted'
+      : withoutRunReasonOf(
+          await this.work.producingRuns(task.id),
+          correctedWorkOf(recorded),
+        );
 
-    if (reason === null) {
+    // One recorded while its station was still there counts already.
+    if (
+      reason === null ||
+      (await this.corrections.withKey(task.id, recorded.key))
+    ) {
       return;
     }
 
@@ -618,7 +630,7 @@ export class RecordCorrections {
 
   private async recordedOn(
     task: CorrectedTask,
-    run: CorrectedRun,
+    run: CorrectedRun & { readonly lineId: LineId },
     recorded: Recorded,
   ): Promise<Correction | null> {
     return this.transaction.inTransaction(async () => {

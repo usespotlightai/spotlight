@@ -4,6 +4,7 @@ import {
   type RunEndingCauseContract,
   runEndingCauseOf,
 } from '@runs/application/contracts/run-failure.contract';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -91,16 +92,23 @@ type LineReturnRow = {
 const agentRunOf = (row: {
   readonly runId: string;
   readonly orderedAt: Date;
-  readonly stationId: string;
-  readonly lineId: string;
-  readonly teamId: string;
-}): AgentRun => ({
-  runId: RunId.of(row.runId),
-  teamId: TeamId.of(row.teamId),
-  lineId: LineId.of(row.lineId),
-  stationId: StationId.of(row.stationId),
-  orderedAt: row.orderedAt,
-});
+  readonly stationId: string | null;
+  readonly lineId: string | null;
+}): AgentRun => {
+  if (!nonEmpty(row.stationId)) {
+    throw new InconsistentStateError(
+      'dispatch',
+      `runs a task at no station (${row.runId})`,
+    );
+  }
+
+  return {
+    runId: RunId.of(row.runId),
+    lineId: nonEmpty(row.lineId) ? LineId.of(row.lineId) : null,
+    stationId: StationId.of(row.stationId),
+    orderedAt: row.orderedAt,
+  };
+};
 
 const noteOf = (row: NoteRow): HistoryNote => ({
   position: row.position,
@@ -330,17 +338,17 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     });
   }
 
+  // A run whose station is deleted is still the run that did the work, so it is never left out.
   private agentRunRows(taskId: TaskId, narrowedTo?: SQL) {
     return this.context.db
       .select({
         runId: dispatch.id,
         orderedAt: dispatch.orderedAt,
-        stationId: workStation.stationId,
+        stationId: dispatch.stationId,
         lineId: workStation.lineId,
-        teamId: workStation.teamId,
       })
       .from(dispatch)
-      .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
+      .leftJoin(workStation, eq(workStation.stationId, dispatch.stationId))
       .where(
         and(
           eq(dispatch.taskId, taskId.value),

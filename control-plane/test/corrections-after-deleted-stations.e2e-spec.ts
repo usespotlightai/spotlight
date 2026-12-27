@@ -5,7 +5,10 @@ import {
   type StationDeletionGuardPort,
 } from '@lines/application/ports/station-deletion-guard.port';
 import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
-import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import {
+  RecordCorrections,
+  type ReviewComment,
+} from '@maintenance/application/services/record-corrections.service';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -247,7 +250,7 @@ describe('corrections of work whose station is deleted (e2e)', () => {
       ? { corrections: [{ runId, ...built }], withoutRun: [] }
       : { corrections: [], withoutRun: ['station-deleted'] };
 
-  const commentedOn = async (head: string): Promise<void> => {
+  const commentedOn = async (head: string): Promise<ReviewComment> => {
     const pullRequest = `https://github.com/acme/api/pull/${Math.floor(Math.random() * 1_000_000)}`;
 
     await db
@@ -259,7 +262,7 @@ describe('corrections of work whose station is deleted (e2e)', () => {
       url: pullRequest,
       openedAt: ago(18),
     });
-    await app.get(RecordCorrections).commented({
+    const comment: ReviewComment = {
       workspaceId: team.workspaceId,
       pullRequest,
       repository: 'acme/api',
@@ -270,7 +273,11 @@ describe('corrections of work whose station is deleted (e2e)', () => {
       outside: false,
       reviewedHead: head,
       at: ago(5),
-    });
+    };
+
+    await app.get(RecordCorrections).commented(comment);
+
+    return comment;
   };
 
   describe.each(GOING)('once %s is deleted', (going) => {
@@ -301,6 +308,19 @@ describe('corrections of work whose station is deleted (e2e)', () => {
       await commentedOn(AFTER);
 
       expect(await kept()).toEqual(expectedOf(runId, going));
+    });
+
+    it('counts one heard again only as it was recorded before', async () => {
+      const runId = await ranAt(built, 20, { from: BEFORE, to: AFTER });
+      const comment = await commentedOn(AFTER);
+
+      await deleted(built, going);
+      await app.get(RecordCorrections).commented(comment);
+
+      expect(await kept()).toEqual({
+        corrections: [{ runId, ...built }],
+        withoutRun: [],
+      });
     });
 
     it('leaves a correction recorded before with the run that did the work, when it is attributed again', async () => {
