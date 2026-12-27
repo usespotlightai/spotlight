@@ -685,7 +685,7 @@ func (r *checkRead) skippedHooks() []string {
 func describeStop(cause string) string {
 	switch cause {
 	case "superseded":
-		return "a later push to the pull request took its place"
+		return "a later push to the pull request started its own check"
 	case "insufficient-credits":
 		return "the judge model account has insufficient credits"
 	case "search-ended":
