@@ -46,11 +46,14 @@ export function AgentPageSkeleton() {
             collapsed !== 'true' && '@4xl/pane:flex',
           )}
         >
-          <div className={cn(PANE_CARD, 'flex-1 items-center gap-3 px-5 pt-5')}>
-            <Skeleton className="size-20 rounded-full" />
-            <SkeletonLine className="w-20" />
-            <SkeletonLine className="w-40 text-sm" />
-            <Skeleton className="h-6 w-32 rounded-full" />
+          <div className={cn(PANE_CARD, 'flex-1 px-5 pt-5')}>
+            <div className="flex items-center gap-3">
+              <Skeleton className="my-2 size-10 shrink-0 rounded-full" />
+              <div className="flex flex-col">
+                <SkeletonLine className="w-20" />
+                <SkeletonLine className="w-40 text-xs leading-5" />
+              </div>
+            </div>
           </div>
         </div>
       </div>

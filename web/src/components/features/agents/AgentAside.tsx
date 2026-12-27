@@ -52,17 +52,22 @@ export function AgentAside({
       className="min-h-0 flex-1"
       contentClassName="flex flex-col gap-6 px-5 pt-5 pb-6"
     >
-      <div className="flex flex-col items-center gap-3 text-center">
-        <AgentAvatar look={agent.look} mood={agent.mood} className="size-20" />
-        <div className="flex flex-col gap-0.5">
-          <h2 className="font-medium text-base text-foreground">
+      <div className="flex items-center gap-1">
+        {/* Its shape has room to turn, so it goes out to line up with the icons below. */}
+        <AgentAvatar
+          look={agent.look}
+          mood={agent.mood}
+          className="-ml-2 size-14 shrink-0"
+        />
+        <div className="flex min-w-0 flex-col">
+          <h2
+            title={agent.name}
+            className="truncate font-medium text-base text-foreground"
+          >
             {agent.name}
           </h2>
-          {agent.role !== '' && (
-            <p className="text-muted-foreground text-sm">{agent.role}</p>
-          )}
+          <AgentActivity agent={agent} />
         </div>
-        <AgentActivity agent={agent} />
       </div>
 
       <ul className="flex flex-col gap-0.5">

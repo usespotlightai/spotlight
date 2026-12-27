@@ -17,7 +17,7 @@ export function AgentActivity({ agent }: { agent: TeamAgent }) {
     : stateOf(agent);
 
   return (
-    <p className="flex h-5 max-w-full items-center justify-center gap-1.5 text-xs">
+    <p className="flex h-5 items-center gap-1.5 text-xs">
       <AgentDot agent={{ ...agent, unread: false }} />
       <span
         title={words}
