@@ -1,5 +1,9 @@
 import { INTEGRATION_CONFIGS } from '@configuration/application/ports/integration-configs.port';
 import {
+  GITHUB_MENTIONS,
+  type GitHubMentionsPort,
+} from '@github/application/ports/github-mentions.port';
+import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
@@ -7,6 +11,10 @@ import {
   MISSED_HOOK_DELIVERIES,
   type MissedHookDeliveriesPort,
 } from '@github/application/ports/missed-hook-deliveries.port';
+import {
+  PULL_REQUESTS,
+  type PullRequestPort,
+} from '@github/application/ports/pull-request.port';
 import { CONFIGURATION_AUDIT } from '@identity/application/ports/configuration-audit.port';
 import {
   PERSON_READER,
@@ -190,6 +198,7 @@ import { ReadIntegrationQuery } from '@integrations/application/queries/read-int
 import { TeamIntegrationsQuery } from '@integrations/application/queries/team-integrations.query';
 import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
 import { Connecting } from '@integrations/application/services/connecting.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
@@ -1013,9 +1022,17 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: GitHubWebhookProvider,
-    inject: [GITHUB_WEBHOOKS, LOGGER],
-    useFactory: (github: GitHubWebhooksPort, logger: LoggerPort) =>
-      new GitHubWebhookProvider(github, new ThreadedGitHubMarkdown(logger)),
+    inject: [GITHUB_WEBHOOKS, GITHUB_MENTIONS, LOGGER],
+    useFactory: (
+      github: GitHubWebhooksPort,
+      mentions: GitHubMentionsPort,
+      logger: LoggerPort,
+    ) =>
+      new GitHubWebhookProvider(
+        github,
+        new ThreadedGitHubMarkdown(logger),
+        mentions,
+      ),
   },
 
   { provide: GITHUB_HAPPENINGS, useExisting: GitHubWebhookProvider },
@@ -1521,6 +1538,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       CallAuthResolver,
       INBOX_LINKS,
       LOGGER,
+      PULL_REQUESTS,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -1529,6 +1547,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       callAuthResolver: CallAuthResolver,
       links: InboxLinksPort,
       logger: LoggerPort,
+      comments: PullRequestPort,
     ) =>
       new NotifyChannel(
         defined,
@@ -1537,6 +1556,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         callAuthResolver,
         links,
         logger,
+        new CommentAsAgent(comments, links, logger),
       ),
   },
 

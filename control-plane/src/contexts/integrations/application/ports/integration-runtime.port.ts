@@ -145,7 +145,11 @@ interface ProposalView {
 
 export interface ChatPayload {
   readonly kind: 'chat';
-  readonly chat: { readonly marks: Readonly<Record<string, string>> };
+  readonly chat: {
+    readonly marks: Readonly<Record<string, string>>;
+    // The named agent that speaks.
+    readonly agent: { readonly id: string; readonly name: string } | null;
+  };
   readonly reply: {
     readonly body: string;
     readonly link: string | null;

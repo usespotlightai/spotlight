@@ -103,7 +103,8 @@ const reactions = (): ReactToHappenings =>
     processedEventsInMemory(),
     silent,
     partial<ChannelChats>({
-      reached: async () => null,
+      addresseesOf: async () => [null],
+      reached: async () => [],
       answer: async () => {},
     }),
     { of: async () => [] },

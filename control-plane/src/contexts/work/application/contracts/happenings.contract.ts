@@ -1,5 +1,6 @@
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import {
+  GITHUB_THREAD_MARK_KIND,
   PULL_REQUEST_MARK_KIND,
   REVIEW_MARK_KIND,
 } from '@work/domain/value-objects/mark.vo';
@@ -7,6 +8,8 @@ import {
 export const PULL_REQUEST_MARK: string = PULL_REQUEST_MARK_KIND;
 
 export const REVIEW_MARK: string = REVIEW_MARK_KIND;
+
+export const GITHUB_THREAD_MARK: string = GITHUB_THREAD_MARK_KIND;
 
 export const REVIEW_ROLE: string = LineRole.REVIEW.value;
 
@@ -68,11 +71,27 @@ interface OpensPayload {
 interface StartsChatPayload {
   readonly email: string | null;
   readonly harness: string | null;
+  // The agent whose own app received it.
+  readonly agentId?: string | null;
+  // What is written where somebody said it, such as the thread before it.
+  readonly surroundings?: Markdown | null;
   readonly marks: readonly ChatMarkPayload[];
 }
 
 interface ChatMarkPayload extends TaskMark {
   readonly finds: boolean;
+}
+
+/** A comment that asks a named agent, when it names one. */
+export interface AsksAgentPayload {
+  readonly gitHubAccount: string | null;
+  readonly marks: readonly ChatMarkPayload[];
+  readonly surroundings: Markdown | null;
+  // Asks: this happening starts the thread. Repeats: it tells the same comment as something else, so it does nothing when the comment names an agent.
+  readonly role: 'asks' | 'repeats';
+  // Who answers when it names no agent: the oldest agent of the one team that works in the repository, or nobody.
+  readonly unnamed: 'oldest' | 'nobody';
+  readonly repository: string | null;
 }
 
 export interface InboundAttachment {
@@ -97,6 +116,7 @@ export interface Happened {
   readonly ourOwn: boolean;
   readonly opens: OpensPayload | null;
   readonly chat?: StartsChatPayload | null;
+  readonly asksAgent?: AsksAgentPayload | null;
   readonly attachments?: readonly InboundAttachment[];
   readonly closedPullRequest?: string | null;
   readonly closedUnmerged?: boolean;

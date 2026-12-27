@@ -1,3 +1,4 @@
+import type { GitHubComment } from '@github/application/dto/github-comment.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
@@ -59,7 +60,10 @@ const OPENED: PullRequestActivity = {
   closedAt: null,
 };
 
-const providerOver = (activity: readonly PullRequestActivity[]) => {
+const providerOver = (
+  activity: readonly PullRequestActivity[],
+  mention: GitHubComment | null = null,
+) => {
   const order: string[] = [];
   const github = {
     verifies: vi.fn(() => true),
@@ -80,7 +84,9 @@ const providerOver = (activity: readonly PullRequestActivity[]) => {
   );
 
   return {
-    provider: new GitHubWebhookProvider(github, markdown),
+    provider: new GitHubWebhookProvider(github, markdown, {
+      mentionIn: async () => mention,
+    }),
     github,
     markdown,
     order,
@@ -91,6 +97,48 @@ const readOne = async (activity: PullRequestActivity) =>
   (await providerOver([activity]).provider.read(DELIVERED)).happenings[0];
 
 describe('GitHubWebhookProvider', () => {
+  it('asks an agent first, and marks what else the same comment is as a repeat', async () => {
+    const { provider } = providerOver([MERGED], {
+      on: 'issue',
+      url: 'https://github.com/acme/api/issues/3',
+      repository: 'acme/api',
+      title: 'Retries fail',
+      description: 'Since noon.',
+      body: 'ask Juno why',
+      path: null,
+      from: null,
+      to: null,
+      accountId: '42',
+      byBot: false,
+    });
+    const { happenings } = await provider.read(DELIVERED);
+
+    expect(
+      happenings.map((each) => [each.happening, each.asksAgent?.role]),
+    ).toEqual([
+      ['github.agent.asked', 'asks'],
+      ['github.pull_request.merged', 'repeats'],
+      ['github.pull_request.merged', 'repeats'],
+    ]);
+    expect(happenings[0]).toMatchObject({
+      message: { body: 'ask Juno why' },
+      asksAgent: {
+        gitHubAccount: '42',
+        unnamed: 'oldest',
+        repository: 'acme/api',
+        marks: [
+          {
+            kind: 'github.thread',
+            value: 'https://github.com/acme/api/issues/3',
+            finds: true,
+          },
+        ],
+        surroundings:
+          'Issue: Retries fail\nhttps://github.com/acme/api/issues/3\n\nSince noon.',
+      },
+    });
+  });
+
   it('reads a merged pull request by its branch and pull request', async () => {
     expect(await readOne(MERGED)).toEqual({
       happening: 'github.pull_request.merged',

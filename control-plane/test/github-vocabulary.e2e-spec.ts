@@ -11,6 +11,7 @@ const BUILT_IN_REACTIONS = BUILT_IN_LINES.flatMap((line) => line.reactions);
 const provider = new GitHubWebhookProvider(
   partial<GitHubWebhooksPort>({}),
   new ThreadedGitHubMarkdown(partial<LoggerPort>({ warn: () => undefined })),
+  { mentionIn: async () => null },
 );
 
 const raised = provider.happenings.map((each) => each.happening.value);

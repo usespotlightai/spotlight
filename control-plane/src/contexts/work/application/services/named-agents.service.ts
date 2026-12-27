@@ -4,6 +4,7 @@ import type {
 } from '@agents/application/ports/agents.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { distinct } from '@shared-kernel/domain/distinct';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
   BriefedAgent,
@@ -72,7 +73,7 @@ export class NamedAgents {
     return chat.scope.agent ? this.agents.find(chat.scope.agent) : null;
   }
 
-  private async repositoriesOf(agent: TeamAgent) {
+  async repositoriesOf(agent: TeamAgent): Promise<readonly Repository[]> {
     const lines = await this.lines.ofTeam(agent.teamId);
     const wanted =
       agent.repositories === 'all'

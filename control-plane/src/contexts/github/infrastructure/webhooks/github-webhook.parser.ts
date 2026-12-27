@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import type { GitHubComment } from '@github/application/dto/github-comment.dto';
 import type {
   GitHubDelivery,
   UnverifiedGitHubDelivery,
@@ -11,6 +12,7 @@ import type {
   PullRequestReviewComment,
   PullRequestSpeaker,
 } from '@github/application/dto/pull-request-activity.dto';
+import type { GitHubCommentParserPort } from '@github/application/ports/github-comment-parser.port';
 import type {
   ParsedDelivery,
   WebhookEvent,
@@ -50,6 +52,7 @@ interface Payload {
   readonly installation?: { readonly id?: unknown };
   readonly pull_request?: Pull;
   readonly issue?: DetailsPayload & {
+    readonly html_url?: unknown;
     readonly pull_request?: {
       readonly html_url?: unknown;
       readonly merged_at?: unknown;
@@ -139,7 +142,11 @@ interface CommentPayload {
   readonly author_association?: unknown;
   readonly node_id?: unknown;
   readonly body?: unknown;
-  readonly user?: { readonly type?: unknown; readonly login?: unknown };
+  readonly user?: {
+    readonly id?: unknown;
+    readonly type?: unknown;
+    readonly login?: unknown;
+  };
   readonly path?: unknown;
   readonly line?: unknown;
   readonly original_line?: unknown;
@@ -894,7 +901,72 @@ const eventsIn = (
   ];
 };
 
-export class GitHubWebhookParser implements WebhookParserPort {
+// The words that somebody just wrote. An edited text was read before.
+const spokenIn = (
+  event: string | undefined,
+  payload: Payload,
+): CommentPayload | null => {
+  if (event === 'issue_comment' || event === 'pull_request_review_comment') {
+    return payload.action === 'created' ? (payload.comment ?? null) : null;
+  }
+
+  if (event === 'pull_request_review') {
+    return payload.action === 'submitted' ? (payload.review ?? null) : null;
+  }
+
+  return event === 'issues' && payload.action === 'opened'
+    ? (payload.issue ?? null)
+    : null;
+};
+
+const commentOf = (
+  event: string | undefined,
+  payload: Payload,
+): GitHubComment | null => {
+  const spoken = spokenIn(event, payload);
+  const pullRequest =
+    text(payload.pull_request?.html_url) ??
+    text(payload.issue?.pull_request?.html_url);
+  const url = pullRequest ?? text(payload.issue?.html_url);
+  const subject = payload.pull_request ?? payload.issue;
+  const repository = text(payload.repository?.full_name);
+  const body = text(spoken?.body);
+  const title = text(subject?.title);
+
+  if (
+    !spoken ||
+    !nonEmpty(url) ||
+    !nonEmpty(repository) ||
+    !nonEmpty(body) ||
+    !nonEmpty(title)
+  ) {
+    return null;
+  }
+
+  return {
+    on: pullRequest === null ? 'issue' : 'pull-request',
+    url,
+    repository,
+    title: title.trim(),
+    description: event === 'issues' ? null : text(subject?.body),
+    body,
+    path: text(spoken.path),
+    ...linesOf(spoken),
+    accountId: named(spoken.user?.id),
+    byBot: spoken.user?.type === 'Bot' || payload.sender?.type === 'Bot',
+  };
+};
+
+export class GitHubWebhookParser
+  implements WebhookParserPort, GitHubCommentParserPort
+{
+  commentIn(delivery: GitHubDelivery): GitHubComment | null {
+    return commentOf(
+      headed(delivery, 'x-github-event'),
+      (delivery.body ?? {}) as Payload,
+    );
+  }
+
   idOf(delivery: GitHubDelivery): string {
     return (
       headed(delivery, 'x-github-delivery') ??

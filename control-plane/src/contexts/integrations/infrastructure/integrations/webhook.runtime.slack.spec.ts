@@ -113,7 +113,8 @@ const CHATTING = SLACK.replace(
           chat:
             by:
               email: '\${{ "ada@example.com" }}'
-            harness: codex`,
+            harness: codex
+            surroundings: '\${{ "said before " + body.event.ts }}'`,
 );
 
 const compiled = (file = SLACK): ReadableIntegration => {
@@ -243,6 +244,7 @@ describe('the Slack webhook runtime', () => {
       expect(read?.chat).toEqual({
         email: 'ada@example.com',
         harness: 'codex',
+        surroundings: 'said before 170.1',
         marks: [
           { kind: 'slack.thread', value: 'C0REQ:170.1', finds: true },
           { kind: 'slack.channel', value: 'C0REQ', finds: false },

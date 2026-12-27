@@ -195,6 +195,9 @@ export const chatMark = pgTable(
     kind: text('kind').notNull(),
     value: text('value').notNull(),
     finds: boolean('finds').notNull(),
+    // The agent whose thread it finds. Null for a chat of one person.
+    agentId: text('agent_id'),
+    viaTeamId: text('via_team_id'),
   },
   (table) => [
     foreignKey({
@@ -205,6 +208,9 @@ export const chatMark = pgTable(
     primaryKey({ columns: [table.chatId, table.kind, table.value] }),
     uniqueIndex('chat_mark_finding_uidx')
       .on(table.workspaceId, table.kind, table.value)
-      .where(sql`${table.finds}`),
+      .where(sql`${table.finds} and ${table.agentId} is null`),
+    uniqueIndex('chat_mark_agent_finding_uidx')
+      .on(table.workspaceId, table.kind, table.value, table.agentId)
+      .where(sql`${table.finds} and ${table.agentId} is not null`),
   ],
 );

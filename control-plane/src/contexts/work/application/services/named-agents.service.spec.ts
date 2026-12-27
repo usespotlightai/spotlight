@@ -31,6 +31,7 @@ const agent = (over: Partial<TeamAgent> = {}): TeamAgent => ({
   tools: [],
   taskPolicy: { lineIds: [], file: 'propose', maxOpen: 2 },
   paused: false,
+  standing: 'active',
   managedBy: 'app',
   ...over,
 });

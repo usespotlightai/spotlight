@@ -62,7 +62,7 @@ import {
   chatMessage,
   type ProposalRow,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -207,7 +207,11 @@ const toChat = (
       : null,
     messages: messages.map((each) => toMessage(each, attachments)),
     marks: marks.map((each) =>
-      ChatMark.of(Mark.of(each.kind, each.value), each.finds),
+      ChatMark.of(
+        Mark.of(each.kind, each.value),
+        each.finds,
+        nonEmpty(each.viaTeamId) ? TeamId.of(each.viaTeamId) : null,
+      ),
     ),
     currentRunId: nonEmpty(row.currentRunId)
       ? RunId.of(row.currentRunId)
@@ -280,10 +284,17 @@ export class DrizzleChatRepository implements ChatRepository {
             kind: each.mark.kind,
             value: each.mark.value,
             finds: each.finds,
+            agentId: added.scope.isShared
+              ? (added.scope.agent?.value ?? null)
+              : null,
+            viaTeamId: each.via?.value ?? null,
           })),
         );
       } catch (error) {
-        if (violates(error, UNIQUE_VIOLATION, 'chat_mark_finding_uidx')) {
+        if (
+          violates(error, UNIQUE_VIOLATION, 'chat_mark_finding_uidx') ||
+          violates(error, UNIQUE_VIOLATION, 'chat_mark_agent_finding_uidx')
+        ) {
           throw new ChatMarkTakenError(
             added.marks
               .filter((each) => each.finds)
@@ -412,49 +423,36 @@ export class DrizzleChatRepository implements ChatRepository {
     return found.map((each) => ChatId.of(each.id));
   }
 
-  async findByCorrelation(
+  async allByCorrelation(
     workspaceId: WorkspaceId,
     correlationKeys: CorrelationKeys,
-  ): Promise<Chat | null> {
+  ): Promise<readonly Chat[]> {
     if (correlationKeys.marks.length === 0) {
-      return null;
+      return [];
     }
 
-    const marked = firstOf(
-      await this.context.db
-        .select({ chatId: chatMark.chatId })
-        .from(chatMark)
-        .where(
-          and(
-            eq(chatMark.workspaceId, workspaceId.value),
-            eq(chatMark.finds, true),
-            or(
-              ...correlationKeys.marks.map((mark) =>
-                and(
-                  eq(chatMark.kind, mark.kind),
-                  eq(chatMark.value, mark.value),
-                ),
-              ),
+    const marked = this.context.db
+      .select({ chatId: chatMark.chatId })
+      .from(chatMark)
+      .where(
+        and(
+          eq(chatMark.workspaceId, workspaceId.value),
+          eq(chatMark.finds, true),
+          or(
+            ...correlationKeys.marks.map((mark) =>
+              and(eq(chatMark.kind, mark.kind), eq(chatMark.value, mark.value)),
             ),
           ),
-        )
-        .limit(1),
-    );
+        ),
+      );
+    const found = await this.context.db
+      .select()
+      .from(chat)
+      .where(inArray(chat.id, marked))
+      .orderBy(asc(chat.createdAt), asc(chat.id))
+      .for('update');
 
-    if (!marked) {
-      return null;
-    }
-
-    const found = firstOf(
-      await this.context.db
-        .select()
-        .from(chat)
-        .where(eq(chat.id, marked.chatId))
-        .limit(1)
-        .for('update'),
-    );
-
-    return found ? this.whole(found) : null;
+    return Promise.all(found.map((each) => this.whole(each)));
   }
 
   private async whole(found: Row): Promise<Chat> {

@@ -1,3 +1,7 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -102,6 +106,9 @@ const notifying = (chat: Chat) => {
       attemptsOfRun: async () => [],
     }),
     runJournalReadings({ lastWordsIn: () => said }),
+    partial<AgentsPort>({
+      find: async (id) => partial<TeamAgent>({ id, name: 'Juno' }),
+    }),
   );
 
   return { handler, notify };
@@ -139,6 +146,7 @@ describe('NotifyChannel', () => {
         proposals: [],
         chatId: 'chat_1',
         taskId: null,
+        agent: null,
       },
       'chat.replied',
     );
@@ -185,7 +193,7 @@ describe('NotifyChannel', () => {
 
     await handler.onRunEnded(completed(chat, 'They time out.'));
     await handler.onChatStarted(
-      new ChatStarted(chat.id, WORKSPACE, chat.teamId, ADA, NOW),
+      new ChatStarted(chat.id, WORKSPACE, chat.teamId, ADA, ADA, NOW),
     );
 
     expect(notify).not.toHaveBeenCalled();
@@ -196,7 +204,7 @@ describe('NotifyChannel', () => {
     const { handler, notify } = notifying(chat);
 
     await handler.onChatStarted(
-      new ChatStarted(chat.id, WORKSPACE, chat.teamId, ADA, NOW),
+      new ChatStarted(chat.id, WORKSPACE, chat.teamId, ADA, ADA, NOW),
     );
     await handler.onRunEnded(
       runExhausted({

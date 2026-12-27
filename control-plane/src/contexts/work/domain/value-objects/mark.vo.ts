@@ -6,6 +6,9 @@ export const PULL_REQUEST_MARK_KIND = 'git.pull-request';
 
 export const REVIEW_MARK_KIND = 'github.review';
 
+// The pull request or issue where somebody asked an agent.
+export const GITHUB_THREAD_MARK_KIND = 'github.thread';
+
 export class Mark {
   private constructor(
     readonly kind: string,

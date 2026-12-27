@@ -695,6 +695,7 @@ import {
   ReadTaskDraftQuery,
 } from '@work/application/queries/task-draft.queries';
 import { AgentChats } from '@work/application/services/agent-chats.service';
+import { AgentThreads } from '@work/application/services/agent-threads.service';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { BuiltInTools } from '@work/application/services/built-in-tools.service';
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
@@ -709,6 +710,7 @@ import { ChatToolExtensions } from '@work/application/services/chat-tool-extensi
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import { ConnectionsMade } from '@work/application/services/connections-made.service';
+import { ContinueChat } from '@work/application/services/continue-chat.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import { CreateTask } from '@work/application/services/create-task';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
@@ -1795,6 +1797,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_FACTS,
       PULL_REQUEST_REVIEW_LOCKS,
       PULL_REQUESTS,
+      AGENTS,
+      NamedAgents,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1816,6 +1820,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       runFacts: RunFactsPort,
       reviewLocks: PullRequestReviewLocksPort,
       pullRequests: PullRequestPort,
+      agents: AgentsPort,
+      namedAgents: NamedAgents,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -1841,6 +1847,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           clock,
           ids,
           logger,
+          new AgentThreads(
+            agents,
+            namedAgents,
+            chats,
+            lines,
+            access,
+            new ContinueChat(chats, chatDispatch, clock),
+            chatDispatch,
+            clock,
+            ids,
+          ),
+          new ContinueChat(chats, chatDispatch, clock),
         ),
         runFacts,
         access,
@@ -2510,6 +2528,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       GONE_ARCHIVE_HOLDERS,
       TEAM_DIRECTORY,
       AgentChats,
+      AGENTS,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2555,6 +2574,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       goneArchiveHolders: GoneArchiveHoldersPort,
       teams: TeamDirectoryPort,
       agentChats: AgentChats,
+      agents: AgentsPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2592,6 +2612,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             channelNotices,
             journals,
             readings,
+            agents,
           ),
           welcoming: new WelcomeTeam(
             teams,

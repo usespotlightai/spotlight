@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -77,11 +78,13 @@ describe('chat marks, stored in the database (e2e)', () => {
     await chats.add(chat);
 
     expect(
-      (await chats.findByCorrelation(WORKSPACE, keys(thread)))?.id,
-    ).toEqual(chat.id);
+      (await chats.allByCorrelation(WORKSPACE, keys(thread))).map(
+        (each) => each.id,
+      ),
+    ).toEqual([chat.id]);
     expect(
-      await chats.findByCorrelation(WorkspaceId.of('ws_2'), keys(thread)),
-    ).toBeNull();
+      await chats.allByCorrelation(WorkspaceId.of('ws_2'), keys(thread)),
+    ).toEqual([]);
   });
 
   it('reads only the ambient marks of a chat', async () => {
@@ -102,6 +105,37 @@ describe('chat marks, stored in the database (e2e)', () => {
     await expect(chats.add(startedIn(thread))).rejects.toThrow(
       ChatMarkTakenError,
     );
+  });
+
+  it('lets each agent have a thread of its own in one place', async () => {
+    const place = Mark.of('slack.thread', `C1:${randomUUID()}`);
+    const juno = AgentId.of(randomUUID());
+    const threadOf = (agent: AgentId) =>
+      Chat.startThread({
+        lines: [],
+        workspaceId: WORKSPACE,
+        teamId: TeamId.of('team_1'),
+        agent,
+        startedBy: UserId.of('user_1'),
+        harness: HarnessId.of('dev'),
+        body: ChatMessageBody.fromInput('@Juno why do retries fail?'),
+        marks: [ChatMark.of(place, true, TeamId.of('team_2'))],
+        now: new Date(),
+        newId: () => randomUUID(),
+      });
+    const first = threadOf(juno);
+    const second = threadOf(AgentId.of(randomUUID()));
+
+    await chats.add(first);
+    await chats.add(second);
+    await chats.add(startedIn(place));
+
+    const found = await chats.allByCorrelation(WORKSPACE, keys(place));
+
+    expect(found).toHaveLength(3);
+    expect(found[0]?.marks).toEqual(first.marks);
+    expect(found[0]?.channelTeam).toEqual(TeamId.of('team_2'));
+    await expect(chats.add(threadOf(juno))).rejects.toThrow(ChatMarkTakenError);
   });
 
   it('keeps the chat a task was proposed in', async () => {
@@ -139,6 +173,6 @@ describe('chat marks, stored in the database (e2e)', () => {
     await chats.add(startedIn(Mark.of('slack.thread', `C1:${randomUUID()}`)));
     await chats.add(startedIn(Mark.of('slack.thread', `C1:${randomUUID()}`)));
 
-    expect(await chats.findByCorrelation(WORKSPACE, keys(CHANNEL))).toBeNull();
+    expect(await chats.allByCorrelation(WORKSPACE, keys(CHANNEL))).toEqual([]);
   });
 });

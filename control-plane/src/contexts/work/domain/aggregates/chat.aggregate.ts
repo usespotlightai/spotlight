@@ -134,6 +134,22 @@ export class Chat extends EventRecorder {
     now: Date;
     newId: () => string;
   }): Chat {
+    return Chat.begun(ChatScope.private(input.agent ?? null), input);
+  }
+
+  // A chat of an agent with its team, about one thing that somebody asked it in another service.
+  static startThread(
+    input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
+      agent: AgentId;
+    },
+  ): Chat {
+    return Chat.begun(ChatScope.thread(input.agent), input);
+  }
+
+  private static begun(
+    scope: ChatScope,
+    input: Omit<Parameters<typeof Chat.start>[0], 'agent'>,
+  ): Chat {
     Chat.assertNoForeignTraces(input.teamId, input.traces ?? []);
     Chat.assertNoForeignStation(input.teamId, input.targetStation ?? null);
 
@@ -162,7 +178,7 @@ export class Chat extends EventRecorder {
       input.workspaceId,
       input.teamId,
       input.startedBy,
-      ChatScope.private(input.agent ?? null),
+      scope,
       ChatTitle.openedWith(opening.body.value),
       input.harness,
       input.model ?? null,
@@ -188,6 +204,7 @@ export class Chat extends EventRecorder {
         chat.workspaceId,
         chat.teamId,
         input.startedBy,
+        chat.reader,
         chat.createdAt,
       ),
     );
@@ -545,6 +562,11 @@ export class Chat extends EventRecorder {
 
   get fromChannel(): boolean {
     return this.marks.length > 0;
+  }
+
+  // The team whose connection carries its words to the other service.
+  get channelTeam(): TeamId {
+    return firstOf(this.marks.flatMap((each) => each.via ?? [])) ?? this.teamId;
   }
 
   get proposals(): readonly NumberedProposal[] {
