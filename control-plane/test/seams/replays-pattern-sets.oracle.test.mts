@@ -1,4 +1,4 @@
-// The runs a station's searches replay, while a plain search and those of up to two patterns ask for them in turn.
+// The runs a station's searches replay, while a plain search and those of up to five patterns ask for them in turn.
 //
 //   a pattern's search takes in runs of its tasks, the plain one evens the set out  // → soon neither changes it
 import {
@@ -46,7 +46,7 @@ interface Run {
   // Young enough that none leaves the set for its age.
   readonly days: number;
   readonly inSet: boolean;
-  // Of the tasks of pattern 1 or 2, or of none.
+  // Of the tasks of this pattern, or of none for 0.
   readonly pattern: number;
   readonly addedMinutesAgo: number;
 }
@@ -54,8 +54,8 @@ interface Run {
 interface History {
   readonly runs: readonly Run[];
   readonly askedAgainAfterMs: number;
-  // Whether pattern 2 is searched for as well.
-  readonly rivals: boolean;
+  // How many of the patterns are searched for, from the first on.
+  readonly patterns: number;
 }
 
 interface Station {
@@ -78,7 +78,13 @@ const stationOf = (history: History): Station => {
     runs.filter((each) => each.pattern === pattern).map((each) => each.taskId);
 
   return {
-    searches: [tasksOf(1), [], history.rivals ? tasksOf(2) : []],
+    searches: [
+      tasksOf(1),
+      [],
+      ...Array.from({ length: history.patterns - 1 }, (_, at) =>
+        tasksOf(at + 2),
+      ),
+    ],
     askedAgainAfterMs: history.askedAgainAfterMs,
     newestFirst: [...runs]
       .sort((one, other) => other.endedAt.getTime() - one.endedAt.getTime())
@@ -117,6 +123,7 @@ const patternsOf = (station: Station): readonly (readonly TaskId[])[] =>
 
 const LONE = 'one pattern is searched for';
 const TWO = 'two patterns are searched for at once';
+const MORE = 'three or more patterns are searched for at once';
 const FULL = 'the set was full';
 const LATELY = 'the set was filled minutes ago';
 
@@ -134,8 +141,12 @@ const aFullSet = (over: Partial<Run>): readonly Run[] =>
     runOf({ inSet: true, days: 5 + at, ...over }),
   );
 
-const ofPattern = (pattern: number, outcome: OriginalOutcome): readonly Run[] =>
-  Array.from({ length: 6 }, (_, at) =>
+const ofPattern = (
+  pattern: number,
+  outcome: OriginalOutcome,
+  tasks = 6,
+): readonly Run[] =>
+  Array.from({ length: tasks }, (_, at) =>
     runOf({ pattern, outcome, days: 1 + at }),
   );
 
@@ -147,9 +158,9 @@ oracleProperty({
     statement:
       'When searches ask for a station’s runs again after each change, the set stops changing within one round for each run it can hold. With one pattern it settles for good after a few rounds, with a run of the pattern’s tasks in it.',
     authority:
-      "pattern-set-refresh.ts, at withPatternTasks: 'the pattern takes in only as many runs as a plain refresh right after would keep, so the two never undo each other' and 'two patterns' searches never take each other's runs out in turn'. pattern-set-refresh.property.spec.ts, which this replaces, says the same (R11 replay stall).",
+      "pattern-set-refresh.ts, at withPatternTasks: 'the pattern takes in only as many runs as a plain refresh right after would keep, so the two never undo each other' and 'patterns' searches never take each other's runs out in turn'. pattern-set-refresh.property.spec.ts, which this replaces, says the same (R11 replay stall).",
     limits:
-      'Whether it settles, not which runs it settles on: refreshes themselves are in plain tests. Two patterns may want more room than there is, so the set can change again after a while. No run grows too old meanwhile.',
+      'Whether it settles, not which runs it settles on: refreshes themselves are in plain tests. Several patterns may want more room than there is, so the set can change again after a while. No run grows too old meanwhile.',
   },
   owns: [
     'src/contexts/replays/domain/services/pattern-set-refresh.ts#withPatternTasks',
@@ -169,12 +180,12 @@ oracleProperty({
           pattern: fc.integer({ min: 0, max: 5 }),
           addedMinutesAgo: fc.constantFrom(1, 10, 60 * 24 * 30),
         }),
-        { minLength: 20, maxLength: 60 },
+        { minLength: 20, maxLength: 75 },
       ),
       askedAgainAfterMs: fc.constantFrom(...APART),
-      rivals: fc.boolean(),
+      patterns: fc.integer({ min: 1, max: 5 }),
     }),
-    states: [LONE, TWO, FULL, LATELY],
+    states: [LONE, TWO, MORE, FULL, LATELY],
     runs: 250,
     fixedSeeds: [20261224],
     constructed: [
@@ -183,7 +194,7 @@ oracleProperty({
         enters: [LONE, FULL],
         build: (generated: History): History => ({
           ...generated,
-          rivals: false,
+          patterns: 1,
           runs: [...aFullSet({}), ...ofPattern(1, 'accepted')],
         }),
       },
@@ -192,11 +203,25 @@ oracleProperty({
         enters: [TWO, FULL, LATELY],
         build: (generated: History): History => ({
           ...generated,
-          rivals: true,
+          patterns: 2,
           runs: [
             ...aFullSet({ addedMinutesAgo: 1 }),
             ...ofPattern(1, 'sent-back'),
             ...ofPattern(2, 'sent-back'),
+          ],
+        }),
+      },
+      {
+        name: 'a full set, and three patterns that each want half of it',
+        enters: [MORE, FULL],
+        build: (generated: History): History => ({
+          ...generated,
+          patterns: 3,
+          runs: [
+            ...aFullSet({}),
+            ...ofPattern(1, 'accepted', REPLAY_SET_SIZE / 2),
+            ...ofPattern(2, 'accepted', REPLAY_SET_SIZE / 2),
+            ...ofPattern(3, 'accepted', REPLAY_SET_SIZE / 2),
           ],
         }),
       },
@@ -206,6 +231,7 @@ oracleProperty({
   reached: (station) => [
     ...(patternsOf(station).length === 1 ? [LONE] : []),
     ...(patternsOf(station).length === 2 ? [TWO] : []),
+    ...(patternsOf(station).length > 2 ? [MORE] : []),
     ...(station.entries.length === REPLAY_SET_SIZE ? [FULL] : []),
     ...(station.entries.length > 0 &&
     station.entries.every(
