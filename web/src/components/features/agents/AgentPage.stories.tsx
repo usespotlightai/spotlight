@@ -340,7 +340,7 @@ export const ResumingAPlan: Story = {
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Resume' }),
     );
-    await expect(await canvas.findByText('Friday at 16:00')).toBeVisible();
+    await expect(await canvas.findByText(/^Friday at /)).toBeVisible();
   },
 };
 

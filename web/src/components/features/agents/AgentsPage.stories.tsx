@@ -149,11 +149,10 @@ export const CouldNotCreate: Story = {
       dialog.getByRole('textbox', { name: 'Name' }),
       'Wren{Enter}',
     );
-    await expect(
-      await dialog.findByText(
-        'Sorry, that could not be saved. Please try again.',
-      ),
-    ).toBeVisible();
+    const failure = await dialog.findByText(
+      'Sorry, that could not be saved. Please try again.',
+    );
+    await waitFor(() => expect(failure).toBeVisible());
   },
 };
 

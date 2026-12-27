@@ -9,6 +9,8 @@ export class CronRoutineCalendar implements RoutineCalendar {
       throw new Error('it must have five fields, as in 0 8 * * 1-5');
     }
 
-    return new CronTime(cron, timezone).getNextDateFrom(from).toJSDate();
+    return new CronTime(cron, timezone)
+      .getNextDateFrom(from, timezone)
+      .toJSDate();
   }
 }
