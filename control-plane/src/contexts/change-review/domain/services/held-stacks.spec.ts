@@ -90,6 +90,22 @@ describe('held stacks', () => {
     expect(awaitsTwin(asks, [asks, drafted, ready], NOON)).toBe(false);
     expect(awaitsTwin(asks, [asks, mended], NOON)).toBe(true);
     expect(awaitsTwin(follows, [follows, mended], NOON)).toBe(false);
+    expect(awaitsTwin(follows, [follows, mended, drafted], NOON)).toBe(false);
+  });
+
+  it('does not wait for one that no server took up yet and that would be on the same try', () => {
+    const taken = heldStack('taken').want().leaseJob(NOON);
+    const retried = taken.scheduleRetry(NOON).leaseJob(later(TWIN_DRAFT_MS));
+    const fresh = heldStack('fresh').want();
+    const failedOnce = heldStack('failed-once')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON);
+    const now = later(TWIN_DRAFT_MS);
+
+    expect(awaitsTwin(taken, [taken, fresh], NOON)).toBe(false);
+    expect(awaitsTwin(retried, [retried, failedOnce], now)).toBe(false);
+    expect(awaitsTwin(retried, [retried, fresh], now)).toBe(true);
   });
 
   it('lets the one after fewer tries go first, and never both step back', () => {

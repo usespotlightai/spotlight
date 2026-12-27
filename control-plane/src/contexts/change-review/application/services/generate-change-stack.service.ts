@@ -198,10 +198,10 @@ export class GenerateChangeStack {
   }
 
   /**
-   * Whether the stack waits for the draft of another one of the same change, so that one session drafts both. Decided
-   * and saved for one stack of the task at a time: of two that start together, the first steps back for the second.
+   * Lets another stack of the same change be drafted first, so that one session drafts both, and tells whether it did.
+   * Decided and saved for one stack of the task at a time: of two that start together, the first lets the second go.
    */
-  async steppedBack(stack: ChangeStack): Promise<boolean> {
+  async letTwinGoFirst(stack: ChangeStack): Promise<boolean> {
     const { taskId } = stack;
 
     if (!taskId || !stack.asksForDraft || !stack.needsModel) {

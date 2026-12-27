@@ -42,27 +42,35 @@ export const readyTwinOf = (
 /** How long a stack lets a session draft another stack of the same change before it asks for its own. */
 export const TWIN_DRAFT_MS = 30 * 60 * 1000;
 
-/**
- * Whether `stack` lets another stack of the same change be drafted, whose layers it may then take: one that a session
- * drafts or redrafts, or one that waits for a session after fewer tries.
- */
+/** Whether `other` is drafted before `stack`: a session drafts it by now, or it waits for one after fewer tries. */
+const goesFirst = (
+  other: ChangeStack,
+  stack: ChangeStack,
+  now: Date,
+): boolean =>
+  other.draftedSince
+    ? now.getTime() - other.draftedSince.getTime() < TWIN_DRAFT_MS &&
+      // Taken up at the same time, the one after more tries lets the other go first.
+      !(other.asksForDraft && other.job.attempts > stack.job.attempts)
+    : other.awaitsDraft && other.job.attempts + 1 < stack.job.attempts;
+
+/** Whether `stack` lets another stack of the same change be drafted first, whose layers it may then take. */
 export const awaitsTwin = (
   stack: ChangeStack,
   taskStacks: readonly ChangeStack[],
   now: Date,
-): boolean =>
-  !readyTwinOf(stack, taskStacks) &&
-  taskStacks.some(
-    (each) =>
-      stack.sameChangeAs(each) &&
-      // It takes the layers of the stack it follows at once, redrafted or not.
-      !(each.state === 'ready' && stack.previous?.equals(each.id)) &&
-      // Taken up at the same time, the one after more tries lets this one go first.
-      !(each.asksForDraft && each.job.attempts > stack.job.attempts) &&
-      (each.draftedSince
-        ? now.getTime() - each.draftedSince.getTime() < TWIN_DRAFT_MS
-        : each.awaitsDraft && each.job.attempts + 1 < stack.job.attempts),
+): boolean => {
+  const twins = taskStacks.filter((each) => stack.sameChangeAs(each));
+
+  // It takes the layers of the stack it follows at once, redrafted or not.
+  return (
+    !readyTwinOf(stack, twins) &&
+    !twins.some(
+      (each) => each.state === 'ready' && stack.previous?.equals(each.id),
+    ) &&
+    twins.some((each) => goesFirst(each, stack, now))
   );
+};
 
 /** Whether a newer stack of its task and repository came after it, so nobody looks at its layers by default. */
 export const supersededIn = (
