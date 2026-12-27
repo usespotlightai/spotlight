@@ -150,6 +150,7 @@ describe('useLiveStream', () => {
       [{ queryKey: ['inbox'] }],
       [{ queryKey: ['runs'] }],
       [{ queryKey: ['artifacts'] }],
+      [{ queryKey: ['agents'] }],
     ]);
   });
 
@@ -170,6 +171,7 @@ describe('useLiveStream', () => {
       { queryKey: ['chat', 'chat_1'] },
       { queryKey: ['chats'] },
       { queryKey: ['journal-runs', 'chat', 'chat_1'] },
+      { queryKey: ['agents', 'presence'] },
     ]);
   });
 
@@ -562,6 +564,7 @@ describe('queriesTouchedBy', () => {
       ['tasks'],
       ['inbox'],
       ['runs'],
+      ['agents', 'presence'],
       ['runs', 'task', 'task_1'],
       ['task-moves', 'task_1'],
       ['task-proposals', 'task_1'],
@@ -587,6 +590,7 @@ describe('queriesTouchedBy', () => {
         ['chats'],
         ['chat'],
         ['inbox'],
+        ['agents', 'presence'],
         ['journal', 'run_1'],
       ],
     );

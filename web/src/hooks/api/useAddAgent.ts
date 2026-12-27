@@ -4,9 +4,9 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
-import { agentKeys } from '@/hooks/api/useAgents';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import type { AgentDraft } from '@/lib/agent-draft';
+import { agentKeys } from '@/lib/agent-keys';
 import { avatarOf } from '@/lib/agent-response';
 import { addAgent, type AgentSettingsResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';

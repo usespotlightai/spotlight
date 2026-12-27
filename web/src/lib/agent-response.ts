@@ -1,5 +1,9 @@
 import { AGENT_COLORS, type AgentLook } from '@/lib/agent-avatar';
-import type { AgentAvatarResponseDto, TeamAgentResponseDto } from '@/lib/api';
+import type {
+  AgentAvatarResponseDto,
+  AgentPresenceResponseDto,
+  TeamAgentResponseDto,
+} from '@/lib/api';
 import type { TeamAgent } from '@/lib/team-agent';
 
 type ColorName = AgentAvatarResponseDto['color'];
@@ -34,13 +38,18 @@ export const avatarOf = ({
   return { shape, color: COLOR_NAMES[known] };
 };
 
-export const teamAgentOf = (agent: TeamAgentResponseDto): TeamAgent => ({
+export const teamAgentOf = (
+  agent: TeamAgentResponseDto,
+  presence?: AgentPresenceResponseDto,
+): TeamAgent => ({
   id: agent.id,
   name: agent.name,
   role: agent.role,
   look: lookOf(agent.avatar),
-  mood: agent.standing === 'active' ? 'idle' : 'asleep',
-  doing: null,
+  mood: presence?.mood ?? (agent.standing === 'active' ? 'idle' : 'asleep'),
+  doing: presence?.doing ?? null,
   paused: agent.standing === 'paused',
   atCeiling: agent.standing === 'at-ceiling',
+  waitsFor: presence?.waitsFor ?? null,
+  unread: presence?.unread ?? false,
 });

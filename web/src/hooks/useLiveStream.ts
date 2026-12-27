@@ -6,7 +6,6 @@ import {
 import { useEffect, useEffectEvent } from 'react';
 
 import { taskKeys } from '@/hooks/api/taskQueries';
-import { agentKeys } from '@/hooks/api/useAgents';
 import { artifactKeys } from '@/hooks/api/useArtifacts';
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
@@ -17,6 +16,7 @@ import { taskRunKeys } from '@/hooks/api/useTaskRuns';
 import { taskServerKeys } from '@/hooks/api/useTaskServers';
 import { taskTraceKeys } from '@/hooks/api/useTaskTrace';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
+import { agentKeys } from '@/lib/agent-keys';
 import {
   changeOf,
   LIVE_BATCH_MS,
@@ -64,13 +64,19 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
   switch (change.topic) {
     case 'chat':
       return chatId
-        ? [chatKeys.one(chatId), chatKeys.all, journalKeys.runsOfChat(chatId)]
-        : [chatKeys.each, chatKeys.all];
+        ? [
+            chatKeys.one(chatId),
+            chatKeys.all,
+            journalKeys.runsOfChat(chatId),
+            agentKeys.presences,
+          ]
+        : [chatKeys.each, chatKeys.all, agentKeys.presences];
     case 'task':
       return [
         taskKeys.all,
         inboxKeys.all,
         teamRunKeys.all,
+        agentKeys.presences,
         ...(taskId
           ? [
               taskRunKeys.forTask(taskId),
@@ -88,10 +94,11 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
         chatKeys.all,
         chatKeys.each,
         inboxKeys.all,
+        agentKeys.presences,
         ...(runId ? [journalKeys.ofRun(runId)] : []),
       ];
     case 'inbox':
-      return [inboxKeys.all];
+      return [inboxKeys.all, agentKeys.presences];
     case 'sandbox':
       return [taskServerKeys.all];
     case 'artifact':

@@ -4,6 +4,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import { useAgentPresence } from '@/hooks/api/useAgentPresence';
+import { agentKeys } from '@/lib/agent-keys';
 import { teamAgentOf } from '@/lib/agent-response';
 import { listTeamAgents, type TeamAgentResponseDto } from '@/lib/api';
 import { useLivePoll } from '@/lib/live';
@@ -13,11 +15,6 @@ import type { Team } from '@/lib/team';
 import type { TeamAgent } from '@/lib/team-agent';
 
 const POLL_MS = 15_000;
-
-export const agentKeys = {
-  all: ['agents'] as const,
-  inWorkspace: (slug?: string) => ['agents', slug ?? null] as const,
-};
 
 /** Every named agent of the workspace, oldest first. */
 export function useAgents(
@@ -47,12 +44,20 @@ export function useTeamsWithAgents<Each extends Team>(
   teams: readonly Each[],
 ): readonly (Each & Pick<Team, 'agents'>)[] {
   const { data: agents } = useAgents(slug);
+  const { data: presences } = useAgentPresence(slug);
 
   return teams.map((team) => ({
     ...team,
     agents:
       team.agents ??
-      agents?.filter((agent) => agent.teamId === team.id).map(teamAgentOf),
+      agents
+        ?.filter((agent) => agent.teamId === team.id)
+        .map((agent) =>
+          teamAgentOf(
+            agent,
+            presences?.find((each) => each.agentId === agent.id),
+          ),
+        ),
   }));
 }
 
@@ -63,5 +68,7 @@ export function useAgentsOfTeam(
 ): readonly TeamAgent[] {
   const { data: agents = [] } = useAgents(slug);
 
-  return agents.filter((agent) => agent.teamId === teamId).map(teamAgentOf);
+  return agents
+    .filter((agent) => agent.teamId === teamId)
+    .map((agent) => teamAgentOf(agent));
 }

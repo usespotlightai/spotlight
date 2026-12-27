@@ -1,9 +1,12 @@
 import type { AgentLook, AgentMood } from '@/lib/agent-avatar';
-import type { ArtifactResponseDto } from '@/lib/api';
-import type { PublishedVersion } from '@/lib/artifact';
+import { panelSearch } from '@/lib/agent-view';
+import type {
+  AgentWaitsForResponseDto,
+  ChatSummaryResponseDto,
+} from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
 import { t } from '@/lib/i18n';
-import type { Person } from '@/lib/person';
+import { nonEmpty } from '@/lib/non-empty';
 import { type Team, teamPath } from '@/lib/team';
 import { workspacePath } from '@/lib/workspace';
 
@@ -20,62 +23,9 @@ export type TeamAgent = {
   readonly paused?: boolean;
   // It answers, but starts nothing by itself until the next month.
   readonly atCeiling?: boolean;
-};
-
-export type AgentArtifact = ArtifactResponseDto;
-
-export type AgentTask = {
-  readonly id: string;
-  readonly title: string;
-  readonly station: string;
-  readonly progress: number;
-};
-
-type Said = {
-  readonly id: string;
-  readonly at: string;
-  readonly body: string;
-};
-
-export type AgentEntry =
-  | (Said & { readonly kind: 'person'; readonly person: Person })
-  | (Said & {
-      readonly kind: 'agent';
-      readonly agent: TeamAgent;
-      readonly published?: readonly PublishedVersion[];
-      readonly tasks?: readonly AgentTask[];
-    })
-  | (Said & { readonly kind: 'happened' });
-
-export type AgentThread = {
-  // The message it started from.
-  readonly entryId: string;
-  readonly title: string;
-  readonly replies: readonly AgentEntry[];
-};
-
-type AgentPrivateChat = {
-  readonly id: string;
-  readonly title: string;
-  readonly entries: readonly AgentEntry[];
-};
-
-type AgentPlan = {
-  readonly id: string;
-  readonly title: string;
-  readonly when: string;
-  readonly repeats: boolean;
-};
-
-export type AgentPageData = {
-  readonly agent: TeamAgent;
-  // Its team has nothing connected yet that it can run on.
-  readonly needsHost?: boolean;
-  readonly entries: readonly AgentEntry[];
-  readonly artifacts: readonly AgentArtifact[];
-  readonly threads: readonly AgentThread[];
-  readonly privateChats: readonly AgentPrivateChat[];
-  readonly plans: readonly AgentPlan[];
+  readonly waitsFor?: AgentWaitsForResponseDto | null;
+  // Whether its team chat has something new for the viewer.
+  readonly unread?: boolean;
 };
 
 export const MOOD_WORDS: Record<AgentMood, string> = {
@@ -93,11 +43,32 @@ export const NEW_CHAT = 'new';
 export const busy = (mood: AgentMood): boolean =>
   mood === 'thinking' || mood === 'working';
 
-export const needsSomeone = (mood: AgentMood): boolean =>
-  mood === 'waiting' || mood === 'stuck';
+/** Whether the viewer can help it on. One that waits for somebody else needs nothing here. */
+export const needsViewer = ({ mood, waitsFor }: TeamAgent): boolean =>
+  mood === 'stuck' || (mood === 'waiting' && waitsFor?.kind !== 'person');
+
+const RESTING: ReadonlySet<AgentMood> = new Set(['idle', 'merged', 'asleep']);
+
+const waitingWords = ({ waitsFor }: TeamAgent): string => {
+  if (waitsFor?.kind === 'team') {
+    return t('agents.mood.waitingForTeam');
+  }
+
+  return waitsFor?.kind === 'person' && nonEmpty(waitsFor.name)
+    ? t('agents.mood.waitingForPerson', { person: waitsFor.name })
+    : MOOD_WORDS.waiting;
+};
 
 // In one or two words.
 export const stateOf = (agent: TeamAgent): string => {
+  if (agent.mood === 'waiting') {
+    return waitingWords(agent);
+  }
+
+  if (!RESTING.has(agent.mood)) {
+    return MOOD_WORDS[agent.mood];
+  }
+
   if (agent.paused === true) {
     return t('agents.mood.paused');
   }
@@ -132,6 +103,30 @@ export const agentChatPath = (
   agentId: string,
   chatId: string,
 ): string => `${agentPath(slug, teamId, agentId)}/chats/${chatId}`;
+
+/** Where a chat opens in a team with named agents. Null where it has a page of its own. */
+export const chatWithAgentPath = (
+  slug: string,
+  chat: Pick<ChatSummaryResponseDto, 'id' | 'scope' | 'agentId'>,
+  teamId: string,
+  // One from before the team had agents opens with this one.
+  firstAgentId: string | undefined,
+): string | null => {
+  const agentId = chat.agentId ?? firstAgentId;
+
+  if (agentId === undefined) {
+    return null;
+  }
+
+  switch (chat.scope) {
+    case 'main':
+      return agentPath(slug, teamId, agentId);
+    case 'thread':
+      return `${agentPath(slug, teamId, agentId)}${panelSearch({ thread: chat.id })}`;
+    case 'private':
+      return agentChatPath(slug, teamId, agentId, chat.id);
+  }
+};
 
 export const agentSettingsPath = (
   slug: string,
