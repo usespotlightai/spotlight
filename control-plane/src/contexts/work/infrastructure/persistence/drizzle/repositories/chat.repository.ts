@@ -201,6 +201,7 @@ const toMessage = (
         })
       : null,
     timeZone: row.timeZone,
+    fromOutside: row.fromOutside,
     approval: row.approval ? ApprovalMapper.toDomain(row.approval) : null,
     acknowledgedAt: row.acknowledgedAt,
     acknowledgedBy: nonEmpty(row.acknowledgedByRunId)
@@ -627,6 +628,7 @@ export class DrizzleChatRepository implements ChatRepository {
               }
             : null,
           wakeUp: wakeUpRowOf(message.wakeUp),
+          fromOutside: message.tellsFromOutside,
           renewal: message.renewal
             ? {
                 reason: message.renewal.reason,

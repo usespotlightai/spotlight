@@ -28,6 +28,8 @@ interface MessagePayload {
   readonly body: Markdown;
   // Whether Spotlight wrote all of the body, with no text from outside such as a log or a comment.
   readonly spotlightAuthored?: boolean;
+  // Whether somebody with access to the repository wrote it, or its own checks did. Missing means that anybody can have.
+  readonly fromRepository?: boolean;
   readonly path?: string | null;
   readonly from?: number | null;
   readonly to?: number | null;

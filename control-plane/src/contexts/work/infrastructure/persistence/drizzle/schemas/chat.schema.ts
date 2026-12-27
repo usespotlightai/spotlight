@@ -187,6 +187,7 @@ export const chatMessage = pgTable(
     renewal: jsonb('renewal').$type<RenewalRow>(),
     approval: jsonb('approval').$type<ApprovalRow>(),
     timeZone: text('time_zone'),
+    fromOutside: boolean('from_outside').notNull().default(false),
     acknowledgedAt: timestamptz('acknowledged_at'),
     acknowledgedByRunId: text('acknowledged_by_run_id'),
   },
@@ -197,6 +198,10 @@ export const chatMessage = pgTable(
     check(
       'chat_message_opened_names_a_pull_request',
       sql`(${table.kind}::text = 'opened') = (${table.pullRequest} is not null)`,
+    ),
+    check(
+      'chat_message_only_a_task_tells_from_outside',
+      sql`not ${table.fromOutside} or ${table.kind}::text = 'happened'`,
     ),
     check(
       'chat_message_task_ended_names_an_ending',

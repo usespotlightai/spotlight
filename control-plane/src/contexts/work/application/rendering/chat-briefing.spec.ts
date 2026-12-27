@@ -338,6 +338,7 @@ describe('ChatBriefing', () => {
           task: TaskId.of('task_1'),
           body: ChatMessageBody.of('Checks failed on web.'),
           wakes: true,
+          fromOutside: false,
           at: NOW,
         })
         .assignRun(RunId.of('run_2'), NOW);

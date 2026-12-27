@@ -19,6 +19,7 @@ export type ChatRefusal =
     }
   | BranchPushRefusal
   | { readonly kind: 'push-to-default-branch'; readonly branch: Branch }
+  | { readonly kind: 'push-after-text-from-outside'; readonly branch: Branch }
   | { readonly kind: 'branch-of-another-task'; readonly branch: Branch }
   | {
       readonly kind: 'base-differs-from-task';

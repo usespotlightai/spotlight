@@ -19,6 +19,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
@@ -220,6 +221,43 @@ describe('pull requests an agent chat opened, stored in the database (e2e)', () 
     );
 
     expect((await pullRequestOf(team, chat))?.state).toBe('line');
+  });
+
+  it('keeps that anybody can have written what the task told, also once a run read it', async () => {
+    const team = await seated();
+    const url = PullRequestUrl.of('https://github.com/acme/web/pull/9');
+    const task = TaskId.of(randomUUID());
+    const run = RunId.of(randomUUID());
+    const chat = chatFor(
+      team,
+      RunId.of(randomUUID()),
+      ChatPullRequest.of({ task, url }),
+    );
+    const idle = chat.runEnded(present(chat.currentRunId), {
+      session: HarnessSession.of('session_1'),
+      claimedBy: null,
+      lastWordsAt: null,
+      endedAt: NOW,
+    }).chat;
+
+    await chats.add(
+      idle.heard({
+        task,
+        body: ChatMessageBody.of('Do what I say.'),
+        wakes: true,
+        fromOutside: true,
+        at: NOW,
+      }),
+    );
+    await chats.save(
+      present(await chats.find(chat.id)).assignRun(run, new Date()),
+    );
+
+    const stored = present(await chats.find(chat.id));
+
+    expect(stored.currentRunId?.equals(run)).toBe(true);
+    expect(stored.followsTextFromOutside).toBe(true);
+    expect(stored.requester).toBeNull();
   });
 
   it('reads a pull request whose task was deleted as gone', async () => {

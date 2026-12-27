@@ -113,12 +113,18 @@ const completed = () =>
     { mover: LEON },
   );
 
-const refusal = (ref: string, owner: Task | null = null, to: string = PUSHED) =>
+const refusal = (
+  ref: string,
+  owner: Task | null = null,
+  to: string = PUSHED,
+  followsTextFromOutside = false,
+) =>
   ChatPush.refusal({
     chat: CHAT,
     update: RefUpdate.of({ ref, from: 'a'.repeat(40), to }),
     defaultBranch: MAIN,
     owner,
+    followsTextFromOutside,
   });
 
 describe('ChatPush, which branches a chat may push', () => {
@@ -128,6 +134,16 @@ describe('ChatPush, which branches a chat may push', () => {
 
   it('lets a chat push the branch of the task it holds', () => {
     expect(refusal(`refs/heads/${BRANCH.value}`, heldBy(CHAT))).toBeNull();
+  });
+
+  it('only goes on with its own pull request after text from outside', () => {
+    expect(
+      refusal(`refs/heads/${BRANCH.value}`, heldBy(CHAT), PUSHED, true),
+    ).toBeNull();
+    expect(refusal('refs/heads/fix/icons', null, PUSHED, true)).toEqual({
+      kind: 'push-after-text-from-outside',
+      branch: Branch.of('fix/icons'),
+    });
   });
 
   it('refuses the default branch', () => {

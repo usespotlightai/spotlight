@@ -11,7 +11,6 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
-import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -628,7 +627,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       line,
       attachments,
       happened.authorEmail,
-      happened.payload.happening,
+      happened.payload,
     );
 
     if (!updated) {
@@ -942,7 +941,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     line: LineMap,
     attachments: readonly Attachment[],
     authorEmail: string | null,
-    happening: Happening,
+    payload: ReceivedHappening['payload'],
   ): Promise<Task | null> {
     if (reaction.kind === 'nothing') {
       return null;
@@ -957,7 +956,8 @@ export class ReactToHappenings implements HappeningReactionsPort {
 
     return task.reactTo(reaction, {
       at: this.clock.now(),
-      voice: Voice.fromHappening(happening, author),
+      voice: Voice.fromHappening(payload.happening, author),
+      textFromAnybody: payload.textFromAnybody === true,
       members: members ?? TeamMembers.of([]),
       attachments,
       ranksAtDestination: destination

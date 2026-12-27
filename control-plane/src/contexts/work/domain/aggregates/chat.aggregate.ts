@@ -716,7 +716,24 @@ export class Chat extends EventRecorder {
   get followsTextFromOutside(): boolean {
     return (
       this.actsOnItsOwn &&
-      this.messages.some((message) => message.wakeUp?.fromOutside)
+      (this.messages.some((message) => message.wakeUp?.fromOutside) ||
+        this.toldFromOutsideSinceAPerson)
+    );
+  }
+
+  // A plan that waits for text from outside has a chat of its own. A task tells its text in the chat that the team
+  // uses, where the agent's other work goes on as before once a person wrote.
+  private get toldFromOutsideSinceAPerson(): boolean {
+    const read = this.messages.filter(({ unacknowledged }) => !unacknowledged);
+
+    return read.some(
+      (told) =>
+        told.tellsFromOutside &&
+        !read.some(
+          (message) =>
+            message.author !== null &&
+            !message.position.isAtOrBefore(told.position),
+        ),
     );
   }
 
@@ -1105,6 +1122,7 @@ export class Chat extends EventRecorder {
     task: TaskId;
     body: ChatMessageBody;
     wakes: boolean;
+    fromOutside: boolean;
     at: Date;
   }): Chat {
     const noted = this.with({
@@ -1384,18 +1402,23 @@ export class Chat extends EventRecorder {
       );
     }
 
-    // People go first. A wake-up waits for its own run.
-    const purpose = this.unacknowledged.some(
-      (message) => message.waitsForRun && message.kind !== 'wake-up',
-    )
-      ? 'answering'
-      : this.unacknowledged.some((message) => message.wakeUp)
+    // People go first. A wake-up waits for its own run, and so does what a task tells from outside.
+    const alone = this.unacknowledged.find(
+      (message) => message.startsRunOfItsOwn,
+    );
+    const purpose =
+      alone &&
+      !this.unacknowledged.some(
+        (message) => message.waitsForRun && !message.startsRunOfItsOwn,
+      )
         ? 'waking'
         : 'answering';
-    const wakeUp = this.unacknowledged.find((message) => message.wakeUp);
     const taken = this.unacknowledged.filter(
       (message) =>
-        message.takenBy(purpose) && (!message.wakeUp || message === wakeUp),
+        message.takenBy(purpose) &&
+        (!message.startsRunOfItsOwn ||
+          message === alone ||
+          (alone?.tellsFromOutside === true && message.tellsFromOutside)),
     );
 
     const continues =

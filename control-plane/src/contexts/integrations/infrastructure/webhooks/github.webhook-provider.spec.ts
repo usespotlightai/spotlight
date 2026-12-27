@@ -97,6 +97,38 @@ const readOne = async (activity: PullRequestActivity) =>
   (await providerOver([activity]).provider.read(DELIVERED)).happenings[0];
 
 describe('GitHubWebhookProvider', () => {
+  it.each([
+    ['a member', { outside: false, repositoryIsPrivate: false }, true],
+    [
+      'anyone on a private repository',
+      { outside: true, repositoryIsPrivate: true },
+      true,
+    ],
+    [
+      'an outsider on a public repository',
+      { outside: true, repositoryIsPrivate: false },
+      undefined,
+    ],
+  ])(
+    'says whether %s belongs to the repository',
+    async (_who, who, belongs) => {
+      const raised = await readOne({
+        ...MERGED,
+        activity: 'commented',
+        reviewComment: {
+          body: 'Look',
+          path: null,
+          from: null,
+          to: null,
+          id: null,
+        },
+        speaker: { login: 'maya', ...who },
+      });
+
+      expect(raised.message?.fromRepository).toBe(belongs);
+    },
+  );
+
   it('asks an agent first, and marks what else the same comment is as a repeat', async () => {
     const { provider } = providerOver([MERGED], {
       on: 'issue',
@@ -462,6 +494,7 @@ describe('GitHubWebhookProvider', () => {
         })
       ).message,
     ).toEqual({
+      fromRepository: true,
       body: [
         'Failed: web / build, gitleaks / secret scan.',
         '**web / build** failed at the step "React Doctor". It ran on the head of this branch.',

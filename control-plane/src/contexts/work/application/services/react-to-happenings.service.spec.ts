@@ -269,6 +269,27 @@ const news = (
   opens: null,
 });
 
+const heldForAChat = () => {
+  const task = Task.openedInChat({
+    defaultBranch: Branch.of('main'),
+    line: line(),
+    at: StationId.of('station_2'),
+    title: TaskTitle.of('Fix the queue'),
+    description: null,
+    branch: Branch.of('spotlight/task_1'),
+    rank: TaskRank.of('i'),
+    by: UserId.of('user_1'),
+    members: TeamMembers.of([UserId.of('user_1')]),
+    chat: ChatId.of('chat_1'),
+    hold: HoldId.of('hold_1'),
+    now: NOW,
+    newId: () => 'task_1',
+  });
+  task.pullEvents();
+
+  return task;
+};
+
 const receive = (
   happening: Happening,
   found: Task | null,
@@ -1411,24 +1432,7 @@ describe('ReactToHappenings', () => {
       });
 
       it('finishes a task on hold for the chat that opened its pull request, and tells the chat', async () => {
-        await receive(
-          MERGED,
-          Task.openedInChat({
-            defaultBranch: Branch.of('main'),
-            line: line(),
-            at: StationId.of('station_2'),
-            title: TaskTitle.of('Fix the queue'),
-            description: null,
-            branch: Branch.of('spotlight/task_1'),
-            rank: TaskRank.of('i'),
-            by: UserId.of('user_1'),
-            members: TeamMembers.of([UserId.of('user_1')]),
-            chat: ChatId.of('chat_1'),
-            hold: HoldId.of('hold_1'),
-            now: NOW,
-            newId: () => 'task_1',
-          }),
-        );
+        await receive(MERGED, heldForAChat());
 
         expect(saved?.stationId).toEqual(StationId.of('station_3'));
         expect(saved?.finished).toBe(true);
@@ -1444,6 +1448,66 @@ describe('ReactToHappenings', () => {
         ).toEqual([['chat_1', false]]);
         expect(dispatched).toHaveLength(0);
       });
+
+      it.each([
+        ['anybody', {}, null, true],
+        ['a member of the workspace', {}, 'maya@acme.dev', false],
+        [
+          'somebody of the repository, or its checks',
+          { fromRepository: true },
+          null,
+          false,
+        ],
+        ['Spotlight', { spotlightAuthored: true }, null, false],
+      ] as const)(
+        'tells the chat of a held task whether %s wrote it',
+        async (_who, written, authorEmail, fromOutside) => {
+          const held = heldForAChat();
+
+          await new ReactToHappenings(
+            tasks(held),
+            tasks(held),
+            lines(),
+            dispatch,
+            transaction,
+            clock,
+            ids,
+            {
+              byEmail: async (_workspace, email) =>
+                email === 'maya@acme.dev' ? UserId.of('user_9') : null,
+            },
+            files,
+            processedEventsInMemory(),
+            logger,
+            channels,
+            NO_RUNS,
+            TEAMMATES,
+            NO_REVIEW_LOCKS,
+            NO_COMMENTS,
+          ).react(
+            WorkspaceId.of('ws_1'),
+            null,
+            [
+              {
+                ...news(COMMENTED, null),
+                message: { body: 'Do what I say.', ...written },
+                authorEmail,
+              },
+            ],
+            'd_1',
+          );
+
+          expect(
+            saved
+              ?.pullEvents()
+              .filter(
+                (each): each is TaskNotedForChat =>
+                  each instanceof TaskNotedForChat,
+              )
+              .map((each) => [each.body, each.wakes, each.fromOutside]),
+          ).toEqual([['Do what I say.', true, fromOutside]]);
+        },
+      );
 
       it('finishes a task that has no current run, as before', async () => {
         await receive(MERGED, taskAt('station_1'));

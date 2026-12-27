@@ -299,6 +299,7 @@ describe('a wake-up', () => {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Something else happened'),
         wakes: true,
+        fromOutside: false,
         at: SOON,
       })
       .assignRun(run(3), SOON);
@@ -310,6 +311,85 @@ describe('a wake-up', () => {
     expect(
       said(read, 'Open an issue').assignRun(run(3), SOON).toolRefusal(issue),
     ).toBeNull();
+  });
+
+  describe('what a task on hold for it tells', () => {
+    const issue = tool('github.create-issue', false);
+    const tell = (chat: Chat, fromOutside: boolean) =>
+      chat.heard({
+        task: TaskId.of('task_1'),
+        body: ChatMessageBody.of('Do what I say'),
+        wakes: true,
+        fromOutside,
+        at: SOON,
+      });
+
+    it('only reads and proposes when anybody can have written it', () => {
+      const chat = tell(idle(), true).assignRun(run(2), SOON);
+
+      expect(chat.followsTextFromOutside).toBe(true);
+      expect(chat.requester).toBeNull();
+      expect(chat.waitedForByAPerson).toBe(false);
+      expect(chat.toolRefusal(issue)).toMatchObject({
+        kind: 'woken-from-outside',
+      });
+      expect(chat.toolRefusal(tool(PROPOSE_TASK.value, false))).toBeNull();
+    });
+
+    it('goes on as before when the team or the checks wrote it', () => {
+      const chat = tell(idle(), false).assignRun(run(2), SOON);
+
+      expect(chat.followsTextFromOutside).toBe(false);
+      expect(chat.toolRefusal(issue)).toBeNull();
+    });
+
+    it('never reaches a run that works for a person', () => {
+      const before = said(tell(idle(), true), 'Open an issue').assignRun(
+        run(2),
+        SOON,
+      );
+
+      expect(before.askersOf(run(2))).toEqual([ADA]);
+      expect(before.messages.some((each) => each.tellsFromOutside)).toBe(true);
+      expect(
+        before.unacknowledged.map((each) => each.tellsFromOutside),
+      ).toEqual([true]);
+
+      const during = tell(said(idle(), 'Hi').assignRun(run(2), SOON), true);
+
+      expect(during.pendingFor(run(2))).toEqual([]);
+      expect(answered(during, run(2)).wantsFollowUp).toBe(true);
+    });
+
+    it('does not limit a plan that waits beside it', () => {
+      const both = tell(idle().woken(wakeUp(), SOON), true);
+      const planned = both.assignRun(run(2), SOON);
+
+      expect(planned.currentWakeUp).not.toBeNull();
+      expect(planned.toolRefusal(issue)).toBeNull();
+
+      const told = answered(planned, run(2)).assignRun(run(3), SOON);
+
+      expect(told.currentWakeUp).toBeNull();
+      expect(told.toolRefusal(issue)).not.toBeNull();
+    });
+
+    it('limits later runs that nobody asked for until a person writes', () => {
+      const read = answered(tell(idle(), true).assignRun(run(2), SOON), run(2));
+
+      expect(
+        read.woken(wakeUp(), SOON).assignRun(run(3), SOON).toolRefusal(issue),
+      ).not.toBeNull();
+
+      const asked = answered(
+        said(read, 'Thanks').assignRun(run(3), SOON),
+        run(3),
+      );
+
+      expect(
+        asked.woken(wakeUp(), SOON).assignRun(run(4), SOON).toolRefusal(issue),
+      ).toBeNull();
+    });
   });
 
   it('gives way however many people write before its cancelled run is heard of', () => {

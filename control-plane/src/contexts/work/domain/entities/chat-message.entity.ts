@@ -58,6 +58,8 @@ export class ChatMessage {
     // Where its author was, as in Europe/Luxembourg.
     readonly timeZone: string | null = null,
     readonly approval: Approval | null = null,
+    // What happened to a task, in words that anybody can have written.
+    private readonly toldFromOutside: boolean = false,
   ) {}
 
   static sent(input: {
@@ -147,6 +149,7 @@ export class ChatMessage {
     position: MessagePosition;
     body: ChatMessageBody;
     wakes: boolean;
+    fromOutside: boolean;
     at: Date;
   }): ChatMessage {
     return new ChatMessage(
@@ -162,6 +165,12 @@ export class ChatMessage {
       input.wakes ? null : input.at,
       null,
       null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      input.fromOutside,
     );
   }
 
@@ -365,7 +374,15 @@ export class ChatMessage {
     renewal?: ChatRenewal | null;
     timeZone?: string | null;
     approval?: Approval | null;
+    fromOutside?: boolean;
   }): ChatMessage {
+    if (input.fromOutside === true && input.kind !== 'happened') {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message that a task told from outside`,
+      );
+    }
+
     if ((input.kind === 'approval') !== Boolean(input.approval)) {
       throw new InconsistentStateError(
         'chat message',
@@ -513,7 +530,13 @@ export class ChatMessage {
       input.renewal ?? null,
       input.timeZone ?? null,
       input.approval ?? null,
+      input.fromOutside ?? false,
     );
+  }
+
+  /** Whether its words are from outside and came with a task, not with a plan of the agent. */
+  get tellsFromOutside(): boolean {
+    return this.toldFromOutside;
   }
 
   get unacknowledged(): boolean {
@@ -579,11 +602,16 @@ export class ChatMessage {
     return this.unacknowledged ? this.with({ acknowledgedAt: at }) : this;
   }
 
-  // A wake-up has its one run, so another run never takes it over.
+  // Whether it starts a run that nobody waits for and that acts for nobody.
+  get startsRunOfItsOwn(): boolean {
+    return this.kind === 'wake-up' || this.tellsFromOutside;
+  }
+
+  // A wake-up has its one run, so another run never takes it over. Nor does one that acts for a person read text from outside.
   takenBy(purpose: ChatRunPurpose): boolean {
     switch (purpose) {
       case 'answering':
-        return this.kind !== 'wake-up';
+        return !this.startsRunOfItsOwn;
       case 'waking':
         return true;
       case 'summarizing':
@@ -654,6 +682,7 @@ export class ChatMessage {
       this.renewal,
       this.timeZone,
       part.approval ?? this.approval,
+      this.toldFromOutside,
     );
   }
 }

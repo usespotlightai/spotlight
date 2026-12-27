@@ -9,7 +9,7 @@ export const ChatRefused = {
       case 'another-approval-first':
         return `Another person approved another call of ${refusal.tool.value}. Make that call first, then this one.`;
       case 'woken-from-outside':
-        return `Text from outside started this run, so you can’t use ${refusal.tool.value} here. Read, propose a task, or say what you found.`;
+        return `This run follows text from outside, so you can’t use ${refusal.tool.value} here. Read, propose a task, or say what you found.`;
       case 'acts-for-nobody':
         return refusal.because === 'several-people'
           ? 'Several people wrote to you in this run, so it can’t act for one of them. Mention the person who wants this, say what you will do for them, and ask them to reply here. Do it when they reply.'
@@ -19,6 +19,8 @@ export const ChatRefused = {
         return BranchPushRefused.text(refusal);
       case 'push-to-default-branch':
         return `${refusal.branch.value} is the default branch. Push the change to a new branch and open a pull request.`;
+      case 'push-after-text-from-outside':
+        return `This run follows text from outside, so you can’t push to ${refusal.branch.value}. Push only to the branch of a pull request that you opened here, propose a task, or say what you found.`;
       case 'branch-of-another-task':
         return `Branch ${refusal.branch.value} belongs to another task. Push the change to a new branch.`;
       case 'base-differs-from-task':

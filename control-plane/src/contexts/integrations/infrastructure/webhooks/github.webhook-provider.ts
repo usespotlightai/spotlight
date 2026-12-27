@@ -115,8 +115,12 @@ const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
     baseChecks: event.baseChecks,
   });
 
-  return nonEmpty(body) ? { body } : null;
+  // The checks of the repository say it, about a branch that Spotlight pushed.
+  return nonEmpty(body) ? { body, fromRepository: true } : null;
 };
+
+const fromRepository = ({ speaker }: PullRequestActivity): boolean =>
+  speaker !== null && (!speaker.outside || speaker.repositoryIsPrivate);
 
 const conflictOf = (conflict: ConflictedPullRequest): Happened['message'] => ({
   body: `The pull request conflicts with ${conflict.base}. Rebase the branch on ${conflict.base} and push it.`,
@@ -135,6 +139,7 @@ const messageOf = (
         to: event.reviewComment.to,
         reviewComment: event.reviewComment.id,
         pullRequest: event.pullRequest,
+        ...(fromRepository(event) ? { fromRepository: true } : {}),
       }
     : null;
 
@@ -553,7 +558,9 @@ export class GitHubWebhookProvider
       happening.kind === 'activity'
         ? [
             reported(happening.activity, correlationOf(happening), {
-              message: nonEmpty(message) ? { body: message } : null,
+              message: nonEmpty(message)
+                ? { body: message, fromRepository: true }
+                : null,
               facts: statedOf(refused),
               ourOwn: false,
               closedPullRequest: null,

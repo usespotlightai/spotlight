@@ -9,6 +9,8 @@ export interface HappeningPayload {
   readonly answers: boolean;
   /** Whether Spotlight wrote all of the happening's message, so that it may answer what a run asks. */
   readonly spotlightAuthored?: boolean;
+  /** Whether its message can come from anybody, unless a member of the workspace wrote it. */
+  readonly textFromAnybody?: boolean;
   readonly state: HappeningState;
   readonly closedPullRequest?: PullRequestUrl | null;
   readonly closedUnmerged?: boolean;

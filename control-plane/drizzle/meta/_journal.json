@@ -1702,6 +1702,13 @@
       "when": 1798366480893,
       "tag": "20261227101440_named_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "7",
+      "when": 1798397385142,
+      "tag": "20261227184945_text_from_outside",
+      "breakpoints": true
     }
   ]
 }

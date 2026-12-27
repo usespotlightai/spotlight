@@ -205,6 +205,7 @@ const taken = (chat: Chat, step: Step): Taken => {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Its checks fail.'),
         wakes,
+        fromOutside: false,
         at: NOW,
       }),
     );

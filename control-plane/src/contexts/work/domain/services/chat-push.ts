@@ -10,6 +10,8 @@ export const ChatPush = {
     update: RefUpdate;
     defaultBranch: Branch;
     owner: Task | null;
+    // Then it only goes on with a pull request that its chat opened.
+    followsTextFromOutside: boolean;
   }): ChatRefusal | null {
     const { chat, update, defaultBranch, owner } = input;
     const target = update.target;
@@ -24,7 +26,15 @@ export const ChatPush = {
       return { kind: 'push-to-default-branch', branch };
     }
 
-    if (!owner || owner.heldFor(chat)) {
+    if (owner?.heldFor(chat)) {
+      return null;
+    }
+
+    if (input.followsTextFromOutside) {
+      return { kind: 'push-after-text-from-outside', branch };
+    }
+
+    if (!owner) {
       return null;
     }
 

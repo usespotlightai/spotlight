@@ -1467,6 +1467,7 @@ describe('Chat', () => {
       const heard = {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Checks failed on web.'),
+        fromOutside: false,
         at: LATEST,
       };
 
@@ -1875,12 +1876,14 @@ describe('Chat', () => {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('The pull request was merged.'),
         wakes: false,
+        fromOutside: false,
         at: LATEST,
       });
       const woken = ended.heard({
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Checks failed on web.'),
         wakes: true,
+        fromOutside: false,
         at: LATEST,
       });
 
