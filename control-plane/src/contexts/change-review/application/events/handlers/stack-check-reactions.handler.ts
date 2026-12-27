@@ -35,7 +35,7 @@ export class StackCheckReactions {
     }
 
     if (
-      !stack.mayBeMended ||
+      !stack.mayLeadToSessions ||
       (stack.taskId &&
         supersededIn(stack, await this.stacks.ofTask(stack.taskId)))
     ) {

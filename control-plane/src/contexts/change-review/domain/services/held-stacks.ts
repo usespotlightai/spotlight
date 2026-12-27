@@ -16,12 +16,16 @@ export const settledStacks = (
 ): ChangeStack[] =>
   newestPerRepository(taskStacks, shownStackOf).filter((each) => each.held);
 
-/** The held stacks that show the same change as `ready`, so they take its layers without a session. */
+/**
+ * The held stacks to release once `ready` is, as they show the same change and take its layers without a session. None
+ * after a person asked for `ready`: a released stack may still be drafted, when the layers break the rules for its code,
+ * or mended. It takes the layers once it is wanted for a reason of its own.
+ */
 export const heldTwinsOf = (
   ready: ChangeStack,
   taskStacks: readonly ChangeStack[],
 ): ChangeStack[] =>
-  ready.state === 'ready' && !ready.redrafting
+  ready.state === 'ready' && !ready.redrafting && ready.mayLeadToSessions
     ? taskStacks.filter((each) => each.held && each.sameChangeAs(ready))
     : [];
 

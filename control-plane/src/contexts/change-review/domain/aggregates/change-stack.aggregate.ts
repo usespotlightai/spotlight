@@ -471,8 +471,11 @@ export class ChangeStack
     });
   }
 
-  /** Whether sessions may mend its layers. Not when a person asked for it: they agreed to one session. */
-  get mayBeMended(): boolean {
+  /**
+   * Whether Spotlight may go on from its layers by itself with more sessions: mend them, or release held stacks of the
+   * same change, which may be drafted and mended in turn. Not when a person asked for it: they agreed to one session.
+   */
+  get mayLeadToSessions(): boolean {
     return !this.drafting.byPerson;
   }
 
@@ -556,7 +559,7 @@ export class ChangeStack
   requestRedraft(): ChangeStack {
     const { stage } = this;
 
-    return stage.kind === 'ready' && !stage.redrafting && this.mayBeMended
+    return stage.kind === 'ready' && !stage.redrafting && this.mayLeadToSessions
       ? this.with({
           stage: { ...stage, redrafting: true },
           drafting: DraftingJob.fresh(),

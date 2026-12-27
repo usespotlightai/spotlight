@@ -106,17 +106,21 @@ describe('a change stack a person generates again', () => {
     const ready = draftedStack(failed().generateAgain());
 
     expect(ready.state).toBe('ready');
-    expect(ready.mayBeMended).toBe(false);
+    expect(ready.mayLeadToSessions).toBe(false);
     expect(ready.requestRedraft()).toBe(ready);
-    expect(draftedStack(heldStack('other')).mayBeMended).toBe(true);
+    expect(draftedStack(heldStack('other')).mayLeadToSessions).toBe(true);
   });
 
-  it('is refused unless it failed, and when the change is too large', () => {
+  it('is refused unless it failed, and when the change is too large or belongs to a replay', () => {
     for (const [stack, reason] of [
       [heldStack('held'), /already generating/],
       [failed().generateAgain(), /already generating/],
       [draftedStack(heldStack('ready')), /is ready/],
       [tooLarge(), /too large/],
+      [
+        heldStack('trial', { trial: true }).want().stopUndrafted(NOON),
+        /belongs to a replay/,
+      ],
     ] as const) {
       expect(() => stack.generateAgain()).toThrow(GenerationRefusedError);
       expect(() => stack.generateAgain()).toThrow(reason);

@@ -6,6 +6,7 @@ import { QuestionAnswerVersionConflictError } from '@change-review/domain/except
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { QuestionAnswerRepository } from '@change-review/domain/repositories/question-answer.repository';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
+import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import {
   Diff,
   type DiffFile,
@@ -32,7 +33,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const TASK = TaskId.of('task_1');
+export const TASK = TaskId.of('task_1');
 
 export const SILENT: LoggerPort = {
   debug: () => undefined,
@@ -64,7 +65,8 @@ const changeOf = (files: number): Diff =>
     })),
   );
 
-const factsAbout = (diff: Diff): StackFacts =>
+// `bound`: the code of h2 took the place of that of h1, so both belong in one layer.
+const factsAbout = (diff: Diff, bound: boolean): StackFacts =>
   StackFacts.of({
     hunks: diff.hunks.map((each) => ({
       hunk: each.id,
@@ -77,7 +79,16 @@ const factsAbout = (diff: Diff): StackFacts =>
       defines: [],
       outside: [],
     })),
-    links: [],
+    links: bound
+      ? [
+          {
+            kind: 'replaces',
+            from: HunkId.of('h2'),
+            to: HunkId.of('h1'),
+            because: ['sign'],
+          },
+        ]
+      : [],
     imports: [],
   });
 
@@ -85,6 +96,7 @@ export const begunStack = (
   id: string,
   now: Date,
   taskStacks: readonly ChangeStack[] = [],
+  over: { request?: CheckRequest; bound?: boolean } = {},
 ): ChangeStack => {
   const diff = changeOf(2);
 
@@ -100,8 +112,8 @@ export const begunStack = (
     repository: 'widgets',
     base: null,
     diff,
-    facts: factsAbout(diff),
-    request: null,
+    facts: factsAbout(diff, over.bound === true),
+    request: over.request ?? null,
     taskStacks,
     now,
   });

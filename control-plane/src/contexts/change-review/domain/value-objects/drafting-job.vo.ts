@@ -7,12 +7,18 @@ import {
 } from '@shared-kernel/domain/value-objects/pending-job.vo';
 
 /**
+ * The highest number of a session Spotlight asks for by itself. Higher numbers are stored for the sessions people asked
+ * for. Were `MAX_JOB_ATTEMPTS` raised, 5 and up would turn into Spotlight's own, so those rows must be renumbered first.
+ */
+const LAST_OWN_SESSION = MAX_JOB_ATTEMPTS;
+
+/**
  * The job that drafts a stack, with the number of the session it works on. The number is kept from before the session
  * is asked for until its answer is used, so a server that takes over from a lost one asks for the same session. It is
  * null when the next session is still to be numbered.
  *
  * Spotlight's own sessions have the number of the attempt that asks for them, so none is higher than
- * `MAX_JOB_ATTEMPTS`. A higher number is of the one session a person asked for: every attempt goes on with it.
+ * `LAST_OWN_SESSION`. A higher number is of the one session a person asked for: every attempt goes on with it.
  */
 export class DraftingJob {
   private constructor(
@@ -28,7 +34,7 @@ export class DraftingJob {
   again(): DraftingJob {
     return new DraftingJob(
       PendingJob.fresh(),
-      Math.max(this.session ?? 0, MAX_JOB_ATTEMPTS) + 1,
+      Math.max(this.session ?? 0, LAST_OWN_SESSION) + 1,
     );
   }
 
@@ -49,14 +55,14 @@ export class DraftingJob {
     // an attempt back, so one attempt less than the number is no sign of it.
     const attempts = job.attempts + (job.waitingSince === null ? 0 : 1);
     const isLeftOver =
-      session !== null && session <= MAX_JOB_ATTEMPTS && attempts < session;
+      session !== null && session <= LAST_OWN_SESSION && attempts < session;
 
     return new DraftingJob(job, isLeftOver ? null : session);
   }
 
   /** Whether a person asked for its session, which is the only one it may cost. */
   get byPerson(): boolean {
-    return this.session !== null && this.session > MAX_JOB_ATTEMPTS;
+    return this.session !== null && this.session > LAST_OWN_SESSION;
   }
 
   /** The number the next attempt goes on with: only a person's session outlives an attempt that is given up. */

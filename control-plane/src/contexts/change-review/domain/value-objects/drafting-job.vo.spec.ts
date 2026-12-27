@@ -185,6 +185,12 @@ describe('a DraftingJob for the session a person asks for', () => {
     expect(asking.finish().session).toBeNull();
   });
 
+  it('is told apart by its stored number, which starts at 5: another limit of attempts needs those rows renumbered', () => {
+    expect(MAX_JOB_ATTEMPTS).toBe(4);
+    expect(DraftingJob.rehydrate(PendingJob.fresh(), 5).byPerson).toBe(true);
+    expect(asking.byPerson).toBe(false);
+  });
+
   it('goes on with that session whatever happens, and never asks for one of its own', () => {
     const afterLosses = asked.lease(LOST).lease(later(2 * JOB_LEASE_MS));
 

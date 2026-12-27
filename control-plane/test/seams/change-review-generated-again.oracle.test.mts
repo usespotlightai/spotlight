@@ -6,27 +6,50 @@
 //   its server is lost    // → the next one goes on with the same session
 //   another stack of the change is ready    // → its layers, and no session
 //   another one is being drafted    // → it waits for that one, and still has its session when that fails
+//   another one is held    // → it stays held, and takes the layers once it is wanted for a reason of its own
 import { GenerateChangeStackAgainCommand } from '@change-review/application/commands/generate-change-stack-again.command';
 import { GenerateChangeStackAgainHandler } from '@change-review/application/commands/handlers/generate-change-stack-again.handler';
+import { StackCheckReactions } from '@change-review/application/events/handlers/stack-check-reactions.handler';
 import type { ChangeStackGeneratorPort } from '@change-review/application/ports/change-stack-generator.port';
 import type { DiffReaderPort } from '@change-review/application/ports/diff-reader.port';
 import { SESSION_WAITING } from '@change-review/application/ports/session-waiting';
 import type { SymbolIndexerPort } from '@change-review/application/ports/symbol-indexer.port';
+import type {
+  ReviewedTask,
+  WorkPort,
+} from '@change-review/application/ports/work.port';
 import { GenerateChangeStack } from '@change-review/application/services/generate-change-stack.service';
+import { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import { RedraftChangeStack } from '@change-review/application/services/redraft-change-stack.service';
 import type { TeamWorkAccess } from '@change-review/application/services/team-work-access.service';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
+import type { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
+import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
+import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
+import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
 import type { StackCheckRepository } from '@change-review/domain/repositories/stack-check.repository';
 import type { CodeReading } from '@change-review/domain/services/code-reading';
+import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
+import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
+import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import type { DraftedCohort } from '@change-review/domain/value-objects/stack-cohort.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { differs, oracleProperty, pass } from '@tanstack/oracles';
 
-import { begunStack, SILENT, stacksInMemory } from './change-stacks-in-memory';
+import {
+  begunStack,
+  SILENT,
+  stacksInMemory,
+  TASK,
+} from './change-stacks-in-memory';
 import { noting, saying, seen, sequences } from './histories';
 
 const NAMES = ['first', 'second'] as const;
@@ -35,24 +58,37 @@ type Name = (typeof NAMES)[number];
 
 // `loses its server`: every server that looks at a session dies before it saves what it saw. `and its server is lost`:
 // the server that takes up the click asks for the session and dies.
-const STEPS = [
+const CLICKS = [
   'first again',
   'second again',
   'first again twice at once',
   'both again at once',
   'first again, and its server is lost',
+] as const;
+
+const STEPS = [
+  ...CLICKS,
   'loses its server',
   'sessions give nothing',
   'sessions break the rules',
   'sessions give layers',
 ] as const;
 
-type Step = (typeof STEPS)[number];
+// What else makes Spotlight draft a held stack.
+const WANTS = ['someone opens the second', 'the agent stops'] as const;
+
+type Step = (typeof STEPS)[number] | (typeof WANTS)[number];
 
 interface History {
   // Whether the first stack is drafted for the first time, alone, or both failed before their sessions were counted.
   readonly begins: 'new' | 'failed';
   readonly steps: readonly Step[];
+  // A second stack that is held, as nobody looked at it yet, instead of one that failed.
+  readonly held?: {
+    readonly than: 'older' | 'newer';
+    // Whether a layer of every draft fails its check, or the layers break the rules for the code of the held stack.
+    readonly but: 'all is well' | 'a layer fails' | 'they do not fit';
+  };
 }
 
 const NOTHING: Step = 'sessions give nothing';
@@ -69,12 +105,36 @@ const HISTORIES: readonly History[] = [
       steps: [...Array.from({ length: failures }, () => NOTHING), ...last],
     })),
   ),
+  // A held stack of the same change, up to all the sessions that Spotlight could ask for to draft and to mend it.
+  ...(['older', 'newer'] as const).flatMap((than) =>
+    (['all is well', 'a layer fails', 'they do not fit'] as const).flatMap(
+      (but) =>
+        sequences<Step>(
+          [
+            'first again',
+            'first again, and its server is lost',
+            ...WANTS,
+            NOTHING,
+            'sessions give layers',
+          ],
+          3,
+        ).flatMap((steps) =>
+          [0, 5].map((more): History => ({
+            begins: 'failed',
+            held: { than, but },
+            steps: [...steps, ...Array.from({ length: more }, () => NOTHING)],
+          })),
+        ),
+    ),
+  ),
 ];
 
 // ---- What the rule says, for stacks that failed.
 
 interface Modelled {
-  readonly state: 'failed' | 'waits' | 'drafted' | 'ready';
+  readonly state: 'none' | 'failed' | 'waits' | 'drafted' | 'ready';
+  // The number of the session it is in when Spotlight asked for that by itself, null when a person did.
+  readonly own: number | null;
   readonly sessions: number;
   readonly losses: number;
   // Whether it is known to be drafted for more than half an hour. Every lost server takes longer than that, but one that
@@ -88,6 +148,7 @@ const otherOf = (name: Name): Name => (name === 'first' ? 'second' : 'first');
 
 const FAILED: Modelled = {
   state: 'failed',
+  own: null,
   sessions: 0,
   losses: 0,
   long: false,
@@ -95,14 +156,17 @@ const FAILED: Modelled = {
 
 const asks = (stack: Modelled): Modelled => ({
   state: 'drafted',
+  own: null,
   sessions: stack.sessions + 1,
   losses: 0,
   long: false,
 });
 
-// Four servers may take up one job.
+const OWN_SESSIONS = 4;
+
+// Four servers may take up one job. The sessions that Spotlight asked for before count as well.
 const lost = (stack: Modelled, asksNow: boolean): Modelled =>
-  stack.losses === 3
+  stack.losses + (stack.own ?? 1) === OWN_SESSIONS
     ? { ...stack, state: 'failed', losses: 0 }
     : { ...stack, losses: stack.losses + 1, long: !asksNow };
 
@@ -132,9 +196,22 @@ const clicked = (model: Model, name: Name): Model => {
     : model;
 };
 
+// After a session of its own that gave nothing, Spotlight asks for another. Every lost server took one of those away.
+const askedAnew = (stack: Modelled): Modelled | null => {
+  const next = (stack.own ?? OWN_SESSIONS) + Math.max(stack.losses, 1);
+
+  return next <= OWN_SESSIONS ? { ...asks(stack), own: next } : null;
+};
+
 const settled = (model: Model, to: 'failed' | 'ready'): Model => {
   const of = (stack: Modelled): Modelled =>
-    stack.state === 'drafted' ? { ...stack, state: to, losses: 0 } : stack;
+    stack.state === 'drafted'
+      ? ((to === 'failed' ? askedAnew(stack) : null) ?? {
+          ...stack,
+          state: to,
+          losses: 0,
+        })
+      : stack;
 
   return goesOn({ first: of(model.first), second: of(model.second) });
 };
@@ -167,6 +244,46 @@ const after = (model: Model, step: Step): Model => {
       return settled(model, 'failed');
     case 'sessions give layers':
       return settled(model, 'ready');
+    case 'someone opens the second':
+    case 'the agent stops':
+      return model;
+  }
+};
+
+const REFUSED = {
+  waits: 'it generates',
+  drafted: 'it generates',
+  ready: 'it is ready',
+} as const;
+
+// What each person is told: that they were heard, or why not.
+const answerTo = ({ state }: Modelled): string =>
+  state === 'failed' || state === 'none' ? 'heard' : REFUSED[state];
+
+const answersTo = (model: Model, step: Step): readonly string[] => {
+  switch (step) {
+    case 'first again':
+    case 'first again, and its server is lost':
+      return [answerTo(model.first)];
+    case 'second again':
+      return [answerTo(model.second)];
+    case 'first again twice at once':
+      // No server looked between the two, so the second is told so even when layers are there to take.
+      return [
+        answerTo(model.first),
+        model.first.state === 'failed'
+          ? REFUSED.drafted
+          : answerTo(model.first),
+      ];
+    case 'both again at once':
+      return [answerTo(model.first), answerTo(model.second)];
+    case 'loses its server':
+    case 'sessions give nothing':
+    case 'sessions break the rules':
+    case 'sessions give layers':
+    case 'someone opens the second':
+    case 'the agent stops':
+      return [];
   }
 };
 
@@ -177,13 +294,22 @@ const saidOf = (model: Model) =>
     return `${state === 'waits' || state === 'drafted' ? 'generating' : state}, ${sessions}`;
   }).join('; ');
 
-const modelled = ({ steps }: History): readonly string[] => {
-  let model: Model = { first: FAILED, second: FAILED };
+const told = (answers: readonly string[]): string =>
+  answers.length === 0 ? '' : ` (${answers.join(', ')})`;
+
+const NEW: Modelled = { ...asks(FAILED), own: 1 };
+
+const modelled = ({ begins, steps }: History): readonly string[] => {
+  let model: Model =
+    begins === 'new'
+      ? { first: NEW, second: { ...FAILED, state: 'none' } }
+      : { first: FAILED, second: FAILED };
 
   return steps.map((step) => {
+    const answers = answersTo(model, step);
     model = after(model, step);
 
-    return `${step}: ${saidOf(model)}`;
+    return `${step}${told(answers)}: ${saidOf(model)}`;
   });
 };
 
@@ -233,9 +359,66 @@ interface Ran {
   readonly unclear: readonly string[];
   readonly sessions: Readonly<Record<Name, number>>;
   readonly unasked: readonly string[];
+  // After each step: how many people were heard, all sessions, and whether the second stack is still held.
+  readonly after: readonly {
+    readonly heard: number;
+    readonly sessions: number;
+    readonly held: boolean;
+  }[];
 }
 
-const run = async ({ begins, steps }: History): Promise<Ran> => {
+const CHECKER = RunnerId.of('checker_1');
+
+// The checks as they are stored, and a runner that runs each one at once.
+const checksInMemory = (fails: boolean, now: () => Date) => {
+  const stored = new Map<string, StackCheck>();
+  const events: DomainEvent[] = [];
+  const keeps = async (check: StackCheck): Promise<void> => {
+    stored.set(check.stackId.value, check);
+    events.push(...check.pullEvents());
+  };
+
+  return {
+    events,
+    repository: partial<StackCheckRepository>({
+      add: keeps,
+      save: keeps,
+      find: async (id) => stored.get(id.stackId.value) ?? null,
+    }),
+    ran: async (
+      stackOf: (id: ChangeStackId) => Promise<ChangeStack | null>,
+    ) => {
+      for (const check of stored.values()) {
+        const stack = await stackOf(check.stackId);
+
+        if (!stack || !check.claimableAt(now())) {
+          continue;
+        }
+        const planned = check.plannedFrom(stack);
+
+        await keeps(
+          check.claimedFor(CHECKER, RunnerOffer.none(), now()).recordResult(
+            CHECKER,
+            planned,
+            planned.steps.map(({ id: step }) => ({
+              step,
+              passed: !fails || step !== planned.layers[0],
+              output: '',
+              durationMs: 1,
+            })),
+            now(),
+          ),
+        );
+      }
+    },
+  };
+};
+
+// Without the clicks, it is what Spotlight does by itself in the same time.
+const run = async (
+  { begins, steps, held }: History,
+  hears = true,
+): Promise<Ran> => {
   let now = Date.UTC(2026, 11, 16, 10);
   const clock = { now: () => new Date(now), sleep: async () => undefined };
   const stacks = stacksInMemory();
@@ -259,7 +442,10 @@ const run = async ({ begins, steps }: History): Promise<Ran> => {
         asked[name] += 1;
 
         // What it may ask for by itself, and one for each time a person asked.
-        if (asked[name] > accepted[name] + (begins === 'new' ? 4 : 0)) {
+        if (
+          !held &&
+          asked[name] > accepted[name] + (begins === 'new' ? OWN_SESSIONS : 0)
+        ) {
           unasked.push(key);
         }
       }
@@ -286,12 +472,19 @@ const run = async ({ begins, steps }: History): Promise<Ran> => {
     clock,
     SILENT,
   );
+  const checks = checksInMemory(held?.but === 'a layer fails', clock.now);
+  const redrafting = new RedraftChangeStack(
+    stacks.repository,
+    generator,
+    clock,
+    SILENT,
+  );
   const server = new WorkChangeStacks(
     stacks.repository,
-    partial<StackCheckRepository>({ find: async () => null }),
+    checks.repository,
     { inTransaction: <T,>(work: () => Promise<T>) => work() },
     generating,
-    new RedraftChangeStack(stacks.repository, generator, clock, SILENT),
+    redrafting,
     clock,
     SILENT,
     { report: () => undefined },
@@ -302,26 +495,92 @@ const run = async ({ begins, steps }: History): Promise<Ran> => {
     stacks.repository,
   );
 
-  const again = async (name: Name): Promise<void> => {
+  const reactions = new StackCheckReactions(
+    checks.repository,
+    stacks.repository,
+    clock,
+  );
+  const holding = new HeldStacks(
+    stacks.repository,
+    partial<WorkPort>({
+      task: async () =>
+        partial<ReviewedTask>({ working: false, currentRunId: null }),
+    }),
+  );
+  // What the subscribers of the app do with each event.
+  const delivered = async (): Promise<void> => {
+    await checks.ran((id) => stacks.repository.find(id));
+
+    for (;;) {
+      const event = stacks.events.shift() ?? checks.events.shift();
+
+      if (!event) {
+        return;
+      }
+      if (event instanceof ChangeStackCompleted) {
+        await reactions.onCompleted(event);
+        await holding.drafted(event.stackId);
+      } else if (event instanceof ChangeStackRedrafted) {
+        await reactions.onRedrafted(event.stackId);
+      } else if (event instanceof ChangeStackRedraftingEnded) {
+        await reactions.onRedraftingEnded(event.stackId);
+      } else if (event instanceof StackCheckLayersFailed) {
+        await reactions.onLayersFailed(event.checkId.stackId);
+      }
+      await checks.ran((id) => stacks.repository.find(id));
+    }
+  };
+
+  // What the person is told.
+  const again = async (name: Name): Promise<string> => {
+    if (!hears) {
+      return 'no click';
+    }
     try {
       // Counted first, as a server may take it up before the person hears of it.
       accepted[name] += 1;
       await handler.execute(
         new GenerateChangeStackAgainCommand('team_1', name, 'user_1'),
       );
+
+      return 'heard';
     } catch (error) {
       accepted[name] -= 1;
 
       if (!(error instanceof ApplicationError) || error.kind !== 'conflict') {
         unclear.push(String(error));
       }
+
+      return /already generating/.test(String(error))
+        ? REFUSED.drafted
+        : /is ready/.test(String(error))
+          ? REFUSED.ready
+          : String(error);
     }
+  };
+  // One person at a time is told what is true at that time.
+  const alone = async (): Promise<string> => {
+    const found = await stacks.repository.find(ChangeStackId.of('first'));
+    const right =
+      found?.state === 'failed'
+        ? 'heard'
+        : found?.state === 'ready'
+          ? REFUSED.ready
+          : REFUSED.drafted;
+    const answer = await again('first');
+
+    if (hears && answer !== right) {
+      unclear.push(`${answer}, though ${right}`);
+    }
+
+    return answer;
   };
   // Long enough for the pause after any failed draft, and shorter than one stack waits for another.
   const looks = async (): Promise<void> => {
     for (let minute = 0; minute < 5; minute += 1) {
       await server.processDue();
       await server.idle();
+      await delivered();
       now += MINUTE;
     }
   };
@@ -341,22 +600,41 @@ const run = async ({ begins, steps }: History): Promise<Ran> => {
       await stacks.repository.save(due.leaseJob(clock.now()));
       const leased = await stacks.repository.find(id);
 
-      if (leased && !(await generating.letTwinGoFirst(leased))) {
+      if (leased?.redrafting) {
+        await redrafting.redrafted(
+          leased,
+          await checks.repository.find(StackCheckId.first(id)),
+        );
+      } else if (leased && !(await generating.letTwinGoFirst(leased))) {
         await generating.generated(leased);
       }
     }
     now += 31 * MINUTE;
   };
 
-  for (const name of begins === 'new' ? NAMES.slice(0, 1) : NAMES) {
-    const begun = begunStack(name, clock.now()).want();
+  const order = held?.than === 'older' ? (['second', 'first'] as const) : NAMES;
+
+  for (const name of begins === 'new' ? NAMES.slice(0, 1) : order) {
+    const isHeld = held !== undefined && name === 'second';
+    const begun = begunStack(name, clock.now(), [], {
+      request: held && CheckRequest.of('npm test', null),
+      bound: isHeld && held.but === 'they do not fit',
+    });
 
     await stacks.repository.add(
-      begins === 'new' ? begun : begun.stopUndrafted(clock.now()),
+      isHeld
+        ? begun
+        : begins === 'new'
+          ? begun.want()
+          : begun.want().stopUndrafted(clock.now()),
     );
 
     // The sessions it had before are still known, though the stack does not tell their numbers.
-    for (let number = 1; begins === 'failed' && number <= 4; number += 1) {
+    for (
+      let number = 1;
+      begins === 'failed' && !isHeld && number <= OWN_SESSIONS;
+      number += 1
+    ) {
       sessions.set(`${name} drafts ${number}`, NOTHING);
     }
     now += 1;
@@ -364,27 +642,36 @@ const run = async ({ begins, steps }: History): Promise<Ran> => {
   await looks();
 
   const said: string[] = [];
+  const outcomes: Ran['after'][number][] = [];
 
   for (const step of steps) {
+    const answers: string[] = [];
+
     switch (step) {
       case 'first again':
-        await again('first');
+        answers.push(await alone());
         break;
       case 'second again':
-        await again('second');
+        answers.push(await again('second'));
         break;
       case 'first again twice at once':
-        await Promise.all([again('first'), again('first')]);
+        answers.push(...(await Promise.all([again('first'), again('first')])));
         break;
       case 'both again at once':
-        await Promise.all([again('first'), again('second')]);
+        answers.push(...(await Promise.all([again('first'), again('second')])));
         break;
       case 'first again, and its server is lost':
-        await again('first');
+        answers.push(await alone());
         await losesServer();
         break;
       case 'loses its server':
         await losesServer();
+        break;
+      case 'someone opens the second':
+        await holding.viewed([ChangeStackId.of('second')]);
+        break;
+      case 'the agent stops':
+        await holding.settled(TASK);
         break;
       case 'sessions give nothing':
       case 'sessions break the rules':
@@ -395,43 +682,75 @@ const run = async ({ begins, steps }: History): Promise<Ran> => {
     }
     await looks();
     said.push(
-      `${step}: ${NAMES.map((name) => {
+      `${step}${told(answers)}: ${NAMES.map((name) => {
         const stack = stacks.all().find((each) => nameOf(each) === name);
 
         return `${stack?.state ?? 'none'}, ${asked[name]}`;
       }).join('; ')}`,
     );
+    outcomes.push({
+      heard: accepted.first + accepted.second,
+      sessions: asked.first + asked.second,
+      held: stacks.all().some((each) => each.held),
+    });
   }
 
-  return { said, accepted, unclear, sessions: asked, unasked };
+  return {
+    said,
+    accepted,
+    unclear,
+    sessions: asked,
+    unasked,
+    after: outcomes,
+  };
 };
 
 oracleProperty<History, { readonly said: readonly string[] | null }>({
   id: 'change-review-generated-again',
   law: {
     statement:
-      'Each time a person generates a failed change stack again costs one session at most. A stack never costs more than four sessions that Spotlight asks for by itself and one for each time a person was heard. A person is heard only when the stack failed: while it generates and once it is ready they are refused, and of two at once one is heard. A session that gives nothing or breaks the rules ends it, and a lost server never costs another session: after the fourth lost server the stack fails. The new session has a number that was never used, so its layers count. When another stack of the change is ready, its layers are taken and there is no session. When another one is being drafted, the stack waits for that one for half an hour, takes its layers, and still has its own session when the other gives nothing.',
+      'Each time a person generates a failed change stack again costs one session at most. A stack never costs more than four sessions that Spotlight asks for by itself and one for each time a person was heard. A person is heard only when the stack failed: while it generates and once it is ready they are refused, and of two at once one is heard. A session that gives nothing or breaks the rules ends it, and a lost server never costs another session: after the fourth lost server the stack fails. The new session has a number that was never used, so its layers count. When another stack of the change is ready, its layers are taken and there is no session. When another one is being drafted, the stack waits for that one for half an hour, takes its layers, and still has its own session when the other gives nothing. Over all the stacks of the change, with those that Spotlight drafts and mends by itself, there is never more than one session for each time a person was heard above what there would be without them. A held stack stays held when a person had another one generated, and is released for the same reasons as without that.',
     authority:
       'The owner of the product: one paid session for each click, never more, and nothing starts by itself. That stacks of one change share a draft is the law of change-review-shared-drafts.',
     limits:
-      'Two stacks of one change that failed, with every history of up to four steps, and one new stack that uses up its own four sessions or some of them. One server at a time looks once a minute, and a lost one dies after it asked. Who may ask is in the specs of the handler, real transactions and the sessions of a harness are in the database tests, and a session that is silent for a day is in the spec of the stack.',
+      'Two stacks of one change that failed, with every history of up to four steps, and one new stack that uses up its own four sessions or some of them. With a held stack, every history of up to three steps, and five failing sessions after each; whether a layer fails its check is the same for every draft, so it says nothing of a held stack that would have had better layers of its own. One server at a time looks once a minute, and a lost one dies after it asked. Who may ask is in the specs of the handler, real transactions and the sessions of a harness are in the database tests, and a session that is silent for a day is in the spec of the stack.',
   },
   owns: [
     'src/contexts/change-review/application/commands/handlers/generate-change-stack-again.handler.ts#GenerateChangeStackAgainHandler.execute',
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.generateAgain',
     'src/contexts/change-review/domain/value-objects/drafting-job.vo.ts#DraftingJob.again',
+    'src/contexts/change-review/domain/services/held-stacks.ts#heldTwinsOf',
   ],
   histories: HISTORIES,
-  label: ({ begins, steps }) => `${begins}; ${steps.join('; ')}`,
-  model: (history) => ({
-    said: history.begins === 'failed' ? modelled(history) : null,
-  }),
+  label: ({ begins, steps, held }) =>
+    `${begins}${held ? `, one held is ${held.than}, ${held.but}` : ''}; ${steps.join('; ')}`,
+  // With a held stack, the same code without the clicks says what Spotlight does by itself.
+  model: (history) => ({ said: history.held ? null : modelled(history) }),
   driver: noting(async (history, observe) => {
     const ran = await run(history);
 
     observe('said', ran.said);
     observe('unasked', ran.unasked);
     observe('unclear', ran.unclear);
+
+    const alone = history.held ? await run(history, false) : ran;
+
+    observe(
+      'too many',
+      history.held
+        ? ran.after.flatMap(({ heard, sessions }, at) =>
+            sessions > (alone.after[at]?.sessions ?? 0) + heard
+              ? [`${ran.said[at]}, and ${alone.said[at]} without it`]
+              : [],
+          )
+        : [],
+    );
+    observe(
+      'held otherwise',
+      ran.after.flatMap(({ held }, at) =>
+        held === alone.after[at]?.held ? [] : [ran.said[at]],
+      ),
+    );
   }),
   check: (_history, observations, expected) =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -448,8 +767,20 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
       [],
     ) ??
     differs(
+      'too many',
+      'one session at most for each time a person was heard, over all stacks of the change',
+      seen(observations, 'too many'),
+      [],
+    ) ??
+    differs(
+      'held otherwise',
+      'a held stack is released when it would be without a person, and not before',
+      seen(observations, 'held otherwise'),
+      [],
+    ) ??
+    differs(
       'said',
-      'the state and the sessions of each stack after each step',
+      'what each person is told, and the state and the sessions of each stack after each step',
       seen(observations, 'said'),
       expected.said ?? seen(observations, 'said'),
     ) ??
@@ -474,10 +805,22 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
       corrupt: saying('unclear', ['Error']),
     },
     {
-      name: 'a click that does nothing',
-      law: 'the state and the sessions of each stack after each step',
+      name: 'a held stack that is drafted because of a click',
+      law: 'one session at most for each time a person was heard, over all stacks of the change',
       history: { enumerated: 1 },
-      corrupt: saying('said', ['first again: failed, 0; failed, 0']),
+      corrupt: saying('too many', ['first again: ready, 1; generating, 1']),
+    },
+    {
+      name: 'a held stack that is released because of a click',
+      law: 'a held stack is released when it would be without a person, and not before',
+      history: { enumerated: 1 },
+      corrupt: saying('held otherwise', ['first again: ready, 1; ready, 0']),
+    },
+    {
+      name: 'a click that does nothing',
+      law: 'what each person is told, and the state and the sessions of each stack after each step',
+      history: { enumerated: 1 },
+      corrupt: saying('said', ['first again (heard): failed, 0; failed, 0']),
     },
   ],
 });

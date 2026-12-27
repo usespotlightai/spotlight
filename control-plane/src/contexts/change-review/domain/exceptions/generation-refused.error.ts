@@ -5,7 +5,9 @@ import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 const REASONS: Readonly<Record<ChangeStackState, string>> = {
   generating: 'Spotlight is already generating this change stack.',
   ready: 'This change stack is ready.',
-  failed: 'Spotlight can’t generate this change stack again.',
+  // Only that of a trial, which people know as a replay.
+  failed:
+    'This change stack belongs to a replay, so it can’t be generated again.',
 };
 
 /** A person asked to generate a change stack again that is not to be. */

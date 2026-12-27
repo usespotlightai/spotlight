@@ -55,6 +55,23 @@ describe('held stacks', () => {
     expect(readyTwinOf(other, stacks)).toBeNull();
   });
 
+  it('releases no held stack for one a person generated again, which it can still copy once it is wanted', () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(NOON)
+        .generateAgain(),
+    );
+    const newer = heldStack('newer', { minute: 2 });
+    const older = heldStack('older', { minute: 0 });
+    const stacks = [older, again, newer];
+
+    expect(heldTwinsOf(again, stacks)).toEqual([]);
+    expect(readyTwinOf(newer.want(), stacks)?.id.value).toBe('again');
+    expect(readyTwinOf(older.want(), stacks)?.id.value).toBe('again');
+    expect(idsOf(settledStacks(stacks))).toEqual(['newer']);
+  });
+
   it('tells a stack a newer one of its repository superseded from the newest', () => {
     const older = heldStack('older', { minute: 1 });
     const newer = heldStack('newer', { minute: 2 });

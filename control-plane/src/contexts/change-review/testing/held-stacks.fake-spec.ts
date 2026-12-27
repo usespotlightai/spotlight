@@ -36,6 +36,7 @@ export const heldStack = (
     repository?: string;
     minute?: number;
     after?: readonly ChangeStack[];
+    trial?: boolean;
   } = {},
 ): ChangeStack => {
   const diff = Diff.of([file('schema.ts', over.line ?? 'invitation table')]);
@@ -45,7 +46,7 @@ export const heldStack = (
     origin: StackOrigin.run(RunId.of(`run-${id}`)),
     taskId: TaskId.of('task-1'),
     teamOfRun: null,
-    trial: false,
+    trial: over.trial ?? false,
     checkouts: 1,
     workspaceId: WorkspaceId.of('workspace-1'),
     owner: 'acme',
