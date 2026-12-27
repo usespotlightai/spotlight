@@ -145,7 +145,11 @@ const failingFor = (stack: ChangeStack) =>
     .claimedFor(CHECKER, RunnerOffer.none(), LATER)
     .recordResult(
       CHECKER,
-      { steps: stack.checkSteps(stack.entries()), layers: stack.layers() },
+      {
+        steps: stack.checkSteps(stack.entries()),
+        layers: stack.layers(),
+        leftOut: [],
+      },
       [
         { step: 'whole', passed: true, output: '', durationMs: 1 },
         {

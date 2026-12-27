@@ -614,7 +614,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		handOver: func(ctx context.Context) {
 			checkBranches(ctx, space.Dir, run.Spec.Checkouts, journal)
 			opts.journalDiff(ctx, run, space.Dir, journal, log)
-			opts.generateStacks(ctx, run, space.Dir, bases, log)
+			opts.generateStacks(ctx, run, space.Dir, bases, secrets.holds, log)
 		},
 		heartbeat: opts.heartbeat(),
 		waitLimit: opts.BackgroundWait,
@@ -712,13 +712,13 @@ func (o Options) heartbeat() time.Duration {
 }
 
 func (o Options) generateStacks(
-	ctx context.Context, run protocol.Run, dir string, bases map[string]string, log *slog.Logger,
+	ctx context.Context, run protocol.Run, dir string, bases map[string]string, holdsSecret func(string) bool, log *slog.Logger,
 ) {
 	if !run.Spec.Diffs {
 		return
 	}
 
-	checking := stackcheck.Options{Dir: dir, RunAs: o.AgentUser, Log: log, Env: o.ProxyEnv}
+	checking := stackcheck.Options{Dir: dir, RunAs: o.AgentUser, Log: log, Env: o.ProxyEnv, HoldsSecret: holdsSecret}
 
 	for _, checkout := range run.Spec.Checkouts {
 		diffing := checking.Diff

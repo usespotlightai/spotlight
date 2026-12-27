@@ -444,6 +444,7 @@ export class AskedStation {
         clock,
         transaction,
         this.judges,
+        usageFor(memory),
       ),
       memory.months(),
       snapshots,
@@ -461,6 +462,7 @@ export class AskedStation {
       ),
       usageFor(memory),
       { of: async () => [] },
+      QUIET,
     );
   }
 }

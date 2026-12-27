@@ -8,6 +8,8 @@ import { AdvanceSearches } from '@replays/application/services/advance-searches.
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -28,7 +30,7 @@ import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { dueNow, policyAt, scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
@@ -909,6 +911,59 @@ describe('the improve-station chat testing its change', () => {
     } finally {
       await searchingByItself(false);
     }
+  }, 300_000);
+
+  it('leaves the scheduled search running, with nothing of the pattern’s search kept, when that one fails to start as the other stops', async () => {
+    await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
+    await freshRequests(POLISH);
+    const scheduled = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+
+    await drained(() => ({ score: 2, cost: 0.1 }));
+    expect(await replayEnded(scheduled.seedReplayId)).toBe('finished');
+
+    const agent = await leasedSearchRun(scheduled.id, 1);
+    const runOf = async () => {
+      const run = (await searchRunsOf(scheduled.id)).find(
+        (each) => each.id === agent.runId,
+      );
+
+      return { state: run?.state, turn: run?.turn };
+    };
+    const running = await runOf();
+    const before = await searchRow(scheduled.id);
+    const searchesAt = async () =>
+      (
+        await db
+          .select()
+          .from(schema.replaySearch)
+          .where(eq(schema.replaySearch.stationId, POLISH))
+      ).length;
+    const known = await searchesAt();
+    const pattern = await surfacedStationPattern(POLISH);
+    const searches = app.get(DrizzleSearchRepository);
+    const stoppedByThen: unknown[] = [];
+    const add = vi.spyOn(searches, 'add').mockImplementation(async () => {
+      // Read in the same transaction, in which the scheduled search has stopped already.
+      const search = await searches.find(SearchId.of(scheduled.id));
+
+      stoppedByThen.push(search?.stopReason);
+      throw new Error('the database went away');
+    });
+
+    try {
+      await expect(
+        app.get(PatternFiling).file(pattern, team.owner),
+      ).rejects.toThrow('the database went away');
+    } finally {
+      add.mockRestore();
+    }
+
+    expect(stoppedByThen).toEqual(['superseded']);
+    expect(await searchRow(scheduled.id)).toEqual(before);
+    expect(await searchesAt()).toBe(known);
+    expect(await runOf()).toEqual(running);
+
+    await turnedOff(scheduled.id);
   }, 300_000);
 
   it('replays a change that joined a running search before the ceiling ends that search', async () => {

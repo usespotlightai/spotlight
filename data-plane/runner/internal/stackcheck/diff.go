@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"usespotlight.ai/data-plane/runner/internal/shell"
@@ -38,19 +39,25 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, from, unified strin
 	}
 	defer done()
 
-	diff, err := o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", unified, from)
+	tree, err := o.gitWith(ctx, checkout, staged, "write-tree", "--missing-ok")
 	if err != nil {
-		return "", fmt.Errorf("diff the checkout: %w", err)
+		return "", fmt.Errorf("record the checkout's tree: %w: %s", err, tree)
 	}
 
-	if unified == wholeContext && len(diff) > maxDiff {
-		diff, err = o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", from)
-		if err != nil {
-			return "", fmt.Errorf("diff the checkout: %w", err)
-		}
-	}
+	return o.between(ctx, checkout, from, strings.TrimSpace(tree), unified)
+}
 
-	return strings.TrimSpace(diff), nil
+// plainDiff keeps a diff in the one form Spotlight reads, whatever the git settings of the checkout or its user say.
+var plainDiff = []string{
+	"-c", "core.quotePath=true", "-c", "diff.suppressBlankEmpty=false",
+	"diff", "-M", "-O/dev/null", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+	"--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none",
+}
+
+// diff is git's own output, not trimmed: a diff can end in a blank line or in spaces that belong to a file.
+func (o Options) diff(ctx context.Context, dir string, args ...string) (string, error) {
+	return shell.Output(ctx, o.command(dir, "", map[string]string{"GIT_TERMINAL_PROMPT": "0"}, "git",
+		slices.Concat([]string{"-c", "safe.directory=*", "-C", dir}, plainDiff, args)...))
 }
 
 // stagedWorktree stages the checkout's working tree, untracked files included, in an index of its own, so a diff or a
@@ -239,19 +246,18 @@ func (o Options) isAncestor(ctx context.Context, checkout, ancestor, of string) 
 }
 
 func (o Options) between(ctx context.Context, dir, from, to, unified string) (string, error) {
-	diff, err := o.git(ctx, dir, "", "diff", "-M", unified, from, to)
+	var diff string
+	var err error
+	if unified == wholeContext {
+		diff, err = o.wholeDiff(ctx, dir, from, to)
+	} else {
+		diff, err = o.diff(ctx, dir, unified, from, to)
+	}
 	if err != nil {
-		return "", fmt.Errorf("git diff: %w: %s", err, shell.Tail(diff))
+		return "", fmt.Errorf("git diff: %w", err)
 	}
 
-	if unified == wholeContext && len(diff) > maxDiff {
-		diff, err = o.git(ctx, dir, "", "diff", "-M", from, to)
-		if err != nil {
-			return "", fmt.Errorf("git diff: %w: %s", err, shell.Tail(diff))
-		}
-	}
-
-	return strings.TrimSpace(diff), nil
+	return diff, nil
 }
 
 func (o Options) gitWith(ctx context.Context, dir string, env map[string]string, args ...string) (string, error) {

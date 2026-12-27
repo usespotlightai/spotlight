@@ -13,6 +13,7 @@ import { STACK_CHECK_LIFECYCLE } from '@change-review/domain/lifecycles/stack-ch
 import { assertOneOwner } from '@change-review/domain/services/stack-owner';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
+import { hasContent } from '@change-review/domain/value-objects/diff.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
 import {
   RunnerAssignment,
@@ -31,6 +32,7 @@ import type {
 } from '@change-review/domain/value-objects/stack-check.vo';
 import {
   checkStatusAt,
+  contentLeftOut,
   provisionFailed,
   queueTimeout,
   WHOLE_STEP,
@@ -70,6 +72,8 @@ type Waiting = Extract<StackCheckStage, { kind: 'waiting' }>;
 export interface PlannedCheck {
   readonly steps: readonly CheckStep[];
   readonly layers: readonly LayerId[];
+  /** The files whose content the runner could not send, so the check runs without it. */
+  readonly leftOut: readonly string[];
 }
 
 const RUNLESS_OUTSIDE_TASK = 'comes from no run, yet belongs to no task';
@@ -544,6 +548,9 @@ export class StackCheck extends EventRecorder {
     return {
       steps: stack.checkSteps(this.entries),
       layers: stack.layers(),
+      leftOut: stack.diff.files
+        .filter((file) => !hasContent(file))
+        .map((file) => file.path),
     };
   }
 
@@ -567,6 +574,10 @@ export class StackCheck extends EventRecorder {
     }
     if (problems.length > 0 || !whole) {
       throw new InvalidStackCheckError(problems.join('; '));
+    }
+
+    if (!whole.passed && planned.leftOut.length > 0) {
+      return this.skip(by, contentLeftOut(planned.leftOut), now);
     }
 
     const trimmed = (step: CheckedStep): CheckedStep => ({
