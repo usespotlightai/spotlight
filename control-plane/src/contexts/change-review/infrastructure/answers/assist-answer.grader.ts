@@ -1,11 +1,17 @@
-import type { AssistSessionsPort } from '@assist/application/ports/assist-sessions.port';
+import type {
+  AssistSessionStatesPort,
+  AssistSessionsPort,
+  AssistState,
+} from '@assist/application/ports/assist-sessions.port';
 import type {
   AnswerGraderPort,
+  FoundGrade,
   GradedAnswer,
   GradingRequest,
 } from '@change-review/application/ports/answer-grader.port';
 import { SESSION_WAITING } from '@change-review/application/ports/session-waiting';
 import { ANSWER_VERDICTS } from '@change-review/domain/value-objects/answer-verdict.vo';
+import type { GradingRound } from '@change-review/domain/value-objects/grading-round.vo';
 import {
   GRADING_PURPOSE,
   gradingKeyOf,
@@ -81,31 +87,51 @@ export const answerFileOf = (request: GradingRequest): string =>
     `# The reviewer's answer\n\n${request.reply}`,
   ].join('\n\n')}\n`;
 
+const gradedOf = (state: AssistState): GradedAnswer => {
+  if (state.status === 'waiting') {
+    return SESSION_WAITING;
+  }
+  if (state.status === 'failed') {
+    return { status: 'failed', failure: sessionFailureOf(state.reason) };
+  }
+
+  const parsed = GRADE_RESULT.schema.safeParse(state.result);
+
+  return parsed.success
+    ? { status: 'graded', grade: parsed.data, usage: state.usage }
+    : { status: 'failed', failure: sessionFailureOf('no-result') };
+};
+
 export class AssistAnswerGrader implements AnswerGraderPort {
-  constructor(private readonly sessions: AssistSessionsPort) {}
+  constructor(
+    private readonly sessions: AssistSessionsPort & AssistSessionStatesPort,
+  ) {}
 
   async grade(request: GradingRequest): Promise<GradedAnswer> {
-    const state = await this.sessions.request({
-      workspaceId: request.workspaceId,
+    return gradedOf(
+      await this.sessions.request({
+        workspaceId: request.workspaceId,
+        purpose: GRADING_PURPOSE,
+        key: gradingKeyOf(request.round),
+        basedOnRun: request.basedOnRun.value,
+        briefing: BRIEFING,
+        files: { [ANSWER_FILE]: answerFileOf(request) },
+        resultSchema: GRADE_RESULT.json,
+      }),
+    );
+  }
+
+  async gradeOf(
+    workspaceId: string,
+    round: GradingRound,
+  ): Promise<FoundGrade | null> {
+    const state = await this.sessions.stateOf({
+      workspaceId,
       purpose: GRADING_PURPOSE,
-      key: gradingKeyOf(request.round),
-      basedOnRun: request.basedOnRun.value,
-      briefing: BRIEFING,
-      files: { [ANSWER_FILE]: answerFileOf(request) },
-      resultSchema: GRADE_RESULT.json,
+      key: gradingKeyOf(round),
     });
+    const graded = state && gradedOf(state);
 
-    if (state.status === 'waiting') {
-      return SESSION_WAITING;
-    }
-    if (state.status === 'failed') {
-      return { status: 'failed', failure: sessionFailureOf(state.reason) };
-    }
-
-    const parsed = GRADE_RESULT.schema.safeParse(state.result);
-
-    return parsed.success
-      ? { status: 'graded', grade: parsed.data, usage: state.usage }
-      : { status: 'failed', failure: sessionFailureOf('no-result') };
+    return graded?.status === 'graded' ? graded : null;
   }
 }
