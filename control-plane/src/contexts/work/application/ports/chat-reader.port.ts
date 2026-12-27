@@ -1,4 +1,5 @@
 import type { Page } from '@shared-kernel/application/dto/page.dto';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -6,7 +7,9 @@ import type { PageRequest } from '@work/application/dto/page.dto';
 import type { RunWaitingDto } from '@work/application/dto/run-waiting.dto';
 import type { ProposalView } from '@work/application/ports/proposal-view';
 import type { ChatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
+import type { ChatOwnership } from '@work/domain/services/chat-access';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { ChatScopeKind } from '@work/domain/value-objects/chat-scope.vo';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 
@@ -24,7 +27,11 @@ interface ChatTargetStationView {
 export interface ChatSummary {
   readonly id: string;
   readonly title: string;
-  readonly harness: string;
+  readonly scope: ChatScopeKind;
+  // The named agent in the chat, if any.
+  readonly agentId: string | null;
+  // Null until its agent has one.
+  readonly harness: string | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly repositories: readonly string[];
@@ -35,9 +42,11 @@ export interface ChatSummary {
   // Why its queued run waits for a runner, while it is queued.
   readonly waiting: RunWaitingDto | null;
   readonly waitingForYou: boolean;
+  // Whether something in it is new to the person who asks.
+  readonly unread: boolean;
 }
 
-interface ChatAuthorView {
+export interface ChatAuthorView {
   readonly id: string;
   readonly name: string;
   readonly image: string | null;
@@ -95,13 +104,18 @@ export interface ChatView extends ChatSummary {
   readonly messages: readonly ChatMessageView[];
 }
 
-export interface ChatOwnership {
-  readonly startedBy: UserId;
+export interface OwnedChat extends ChatOwnership {
   readonly teamId: TeamId;
 }
 
+export interface ChatsWithAgent {
+  readonly agentId: AgentId;
+  // Whether chats that name no agent count as its own.
+  readonly unnamedToo: boolean;
+}
+
 export interface ChatReaderPort {
-  ownershipOf(chatId: ChatId): Promise<ChatOwnership | null>;
+  ownershipOf(chatId: ChatId): Promise<OwnedChat | null>;
 
   startedByAmong(
     teamId: TeamId,
@@ -109,13 +123,22 @@ export interface ChatReaderPort {
     chatIds: readonly ChatId[],
   ): Promise<ChatSummary[]>;
 
-  // The chats the person started on the team, latest first: only those whose title holds each word of the search, when there is one.
+  // The private chats the person started on the team, latest first: only those whose title holds each word of the search,
+  // when there is one.
   startedBy(
     teamId: TeamId,
     userId: UserId,
     page: PageRequest,
     search: SearchWords | null,
+    withAgent?: ChatsWithAgent | null,
   ): Promise<Page<ChatSummary>>;
 
-  read(teamId: TeamId, chatId: ChatId): Promise<ChatView | null>;
+  mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null>;
+
+  // As the viewer sees it: what waits for one person does not wait for another.
+  read(
+    teamId: TeamId,
+    chatId: ChatId,
+    viewer: UserId,
+  ): Promise<ChatView | null>;
 }

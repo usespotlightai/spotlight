@@ -42,7 +42,7 @@ const contextOf = (chat: Chat): ChatToolExtensionContext => {
     workspaceId: chat.workspaceId.value,
     chatId: chat.id.value,
     teamId: chat.teamId.value,
-    startedBy: chat.startedBy.value,
+    requester: chat.requester?.value ?? null,
     target: target && {
       teamId: target.teamId.value,
       lineId: target.lineId.value,

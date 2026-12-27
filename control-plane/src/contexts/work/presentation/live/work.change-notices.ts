@@ -10,6 +10,7 @@ import {
   RUN_TOPIC,
   TASK_TOPIC,
 } from '@platform/live/live-topics';
+import type { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import type { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -105,7 +106,6 @@ type ChatEvent =
   | ChatRunAssigned
   | ChatRunEnded
   | ChatRunNotStarted
-  | ChatStarted
   | TaskProposed;
 
 type LinkEvent = TaskBlockersChanged | TaskDeleted;
@@ -186,7 +186,6 @@ const CHAT_KINDS = [
   'chat.run-assigned',
   'chat.run-ended',
   'chat.run-not-started',
-  'chat.started',
   'chat.task-proposed',
 ];
 
@@ -252,17 +251,40 @@ const DISPATCH_KINDS = [
 
 const INBOX_KINDS = ['notice.resolved', 'notice.raised', 'notice.reopened'];
 
+// Only the id of a chat goes to everybody in the workspace. Reading it asks who may.
+const chatChanged = (
+  event: Pick<ChatMessageSent, 'chatId' | 'workspaceId' | 'reader'>,
+) => {
+  const ids = { chatId: event.chatId.value };
+
+  return event.reader
+    ? changedFor(event.reader.value, CHAT_TOPIC, ids)
+    : changedIn(event.workspaceId.value, CHAT_TOPIC, ids);
+};
+
 export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
-  noticing<ChatEvent>('work.chat-changed', CHAT_KINDS, (event) =>
-    changedFor(event.startedBy.value, CHAT_TOPIC, {
-      chatId: event.chatId.value,
+  noticing<ChatEvent>('work.chat-changed', CHAT_KINDS, chatChanged),
+  noticing<ChatStarted>('work.chat-started', ['chat.started'], (event) =>
+    chatChanged({
+      chatId: event.chatId,
+      workspaceId: event.workspaceId,
+      reader: event.startedBy,
     }),
+  ),
+  noticing<AgentChatOpened>(
+    'work.agent-chat-opened',
+    ['chat.agent-chat-opened'],
+    (event) =>
+      chatChanged({
+        chatId: event.chatId,
+        workspaceId: event.workspaceId,
+        reader: null,
+      }),
   ),
   noticing<ChatMessageSent>(
     'work.chat-message-sent',
     ['chat.message-sent'],
-    (event) =>
-      changedFor(event.by.value, CHAT_TOPIC, { chatId: event.chatId.value }),
+    chatChanged,
   ),
   noticing<ProposalAccepted>(
     'work.proposal-accepted',

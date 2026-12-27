@@ -38,6 +38,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/work/infrastructure/persistence/drizzle/attachment-claims.ts',
     ],
   },
+  chat_reading: {
+    why: 'Work ledger of when each person last read a chat that a team shares, written when they read it',
+    childOf: 'chat',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger.ts',
+    ],
+  },
   chat_record: {
     why: 'Insights ledger of chats, written from chat events',
     writers: [

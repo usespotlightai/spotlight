@@ -13,6 +13,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { Branch } from '@work/domain/value-objects/branch.vo';
@@ -48,7 +49,7 @@ beforeAll(async () => {
   tasks = new DrizzleTaskRepository(context, { dispatch: async () => {} });
   reader = new DrizzleChatReader(
     database.db,
-    partial<PersonReaderPort>({ find: async () => null }),
+    partial<PersonReaderPort>({ findMany: async () => new Map() }),
     { progressOf: async () => [] },
   );
 }, 60_000);
@@ -127,11 +128,19 @@ const chatFor = (
       at: NOW,
     });
 
+const viewerOf = (chat: Chat): UserId => {
+  if (!chat.startedBy) {
+    throw new Error('A private chat is somebody’s');
+  }
+
+  return chat.startedBy;
+};
+
 const pullRequestOf = async (
   team: Awaited<ReturnType<typeof seated>>,
   chat: Chat,
 ) =>
-  (await reader.read(team.teamId, chat.id))?.messages.find(
+  (await reader.read(team.teamId, chat.id, viewerOf(chat)))?.messages.find(
     (each) => each.kind === 'opened',
   )?.pullRequest;
 

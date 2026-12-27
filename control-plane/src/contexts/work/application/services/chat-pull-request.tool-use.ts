@@ -171,6 +171,14 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     inputs: ToolInputs,
   ): Promise<{ task: Task; url: PullRequestUrl }> {
     const { chat, branch, repository } = opening;
+    const { requester } = chat;
+
+    if (!requester) {
+      throw new InvalidChatTransitionError(
+        ChatRefused.text({ kind: 'pull-request-for-nobody' }),
+      );
+    }
+
     const { line, station } = chatPullRequestPlacement(
       lines,
       repository,
@@ -203,7 +211,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
           (each) => each.rank,
         ),
       ),
-      by: chat.startedBy,
+      by: requester,
       members: (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
       chat: chat.id,
       hold: HoldId.of(this.ids.generate()),

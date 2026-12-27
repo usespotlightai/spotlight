@@ -141,6 +141,43 @@ describe('how a task ended, for the chat that proposed it', () => {
     ).toEqual([]);
   });
 
+  it('says nothing of another failure while the first still waits for somebody', () => {
+    const failed = task()
+      .assignRun(RUN, LINE)
+      .failed(
+        TaskFailure.fromRun('timed-out'),
+        note('The run took too long.'),
+        RUN,
+        LINE,
+      );
+    failed.pullEvents();
+
+    expect(
+      reported(
+        failed.failed(
+          TaskFailure.fromRun('exited'),
+          note('The run stopped.'),
+          null,
+          LINE,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('names the station of a failure, and who deleted a task', () => {
+    const [failure] = reported(
+      task()
+        .assignRun(RUN, LINE)
+        .failed(TaskFailure.fromRun('timed-out'), note('Too long.'), RUN, LINE),
+    );
+    const [deletion] = reported(
+      task().deleted(LINE, LATER, UserId.of('user_1')),
+    );
+
+    expect(failure.ending.station?.value).toBe('Build');
+    expect(deletion.ending.by?.value).toBe('user_1');
+  });
+
   it('says that an open task was deleted, and nothing more of one that finished', () => {
     expect(
       reported(task().deleted(LINE, LATER)).map((each) => each.ending.state),

@@ -1,6 +1,7 @@
 import {
   PERSON_READER,
   type PersonReaderPort,
+  type PersonSummary,
 } from '@identity/application/ports/person-reader.port';
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -17,16 +18,21 @@ import {
   type RunProgressPort,
 } from '@runs/application/ports/run-progress.port';
 import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
+import { distinct } from '@shared-kernel/domain/distinct';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
 import type {
-  ChatOwnership,
+  ChatAuthorView,
   ChatReaderPort,
+  ChatsWithAgent,
   ChatSummary,
   ChatView,
+  OwnedChat,
 } from '@work/application/ports/chat-reader.port';
 import { chatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
@@ -35,11 +41,16 @@ import {
   chatInboxStanding,
   chatProgress,
 } from '@work/domain/services/chat-inbox';
-import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import {
   chatInboxFacts,
   chatInboxFactsOf,
+  sharedChatNoticeAt,
 } from '@work/infrastructure/persistence/drizzle/readers/chat-inbox-state';
+import {
+  chatOwnershipColumns,
+  chatOwnershipOf,
+} from '@work/infrastructure/persistence/drizzle/readers/chat-ownership';
 import {
   type CurrentRun,
   currentRunsOf,
@@ -49,12 +60,13 @@ import {
   chat,
   chatAttachment,
   chatMessage,
+  chatReading,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import {
   task,
   taskHold,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
 
@@ -62,6 +74,11 @@ type InboxFacts = {
   readonly waiting: boolean;
   readonly lastNoticeAt: Date | null;
 };
+
+const authorOf = (person: PersonSummary | undefined): ChatAuthorView | null =>
+  person
+    ? { id: person.id.value, name: person.name, image: person.image }
+    : null;
 
 const summaryOf = (
   row: Row,
@@ -75,6 +92,8 @@ const summaryOf = (
   return {
     id: row.id,
     title: row.title,
+    scope: row.scope,
+    agentId: row.agentId,
     harness: row.harness,
     model: row.model,
     effort: row.effort,
@@ -87,6 +106,7 @@ const summaryOf = (
     waitingForYou:
       inboxSectionOf({ ...chatInboxStanding(facts), following: false }) ===
       'open',
+    unread: chatInboxStanding(facts).unread,
   };
 };
 
@@ -98,17 +118,17 @@ export class DrizzleChatReader implements ChatReaderPort {
     @Inject(RUN_PROGRESS) private readonly progress: RunProgressPort,
   ) {}
 
-  async ownershipOf(chatId: ChatId): Promise<ChatOwnership | null> {
+  async ownershipOf(chatId: ChatId): Promise<OwnedChat | null> {
     const row = firstOf(
       await this.db
-        .select({ startedById: chat.startedById, teamId: chat.teamId })
+        .select(chatOwnershipColumns)
         .from(chat)
         .where(eq(chat.id, chatId.value))
         .limit(1),
     );
 
     return row
-      ? { startedBy: UserId.of(row.startedById), teamId: TeamId.of(row.teamId) }
+      ? { ...chatOwnershipOf(row), teamId: TeamId.of(row.teamId) }
       : null;
   }
 
@@ -117,6 +137,7 @@ export class DrizzleChatReader implements ChatReaderPort {
     userId: UserId,
     page: PageRequest,
     search: SearchWords | null,
+    withAgent: ChatsWithAgent | null = null,
   ): Promise<Page<ChatSummary>> {
     const before = timeCursorOf(page.before);
     const rows = await this.db
@@ -129,7 +150,14 @@ export class DrizzleChatReader implements ChatReaderPort {
       .where(
         and(
           eq(chat.teamId, teamId.value),
+          eq(chat.scope, 'private'),
           eq(chat.startedById, userId.value),
+          withAgent
+            ? or(
+                eq(chat.agentId, withAgent.agentId.value),
+                withAgent.unnamedToo ? isNull(chat.agentId) : undefined,
+              )
+            : undefined,
           holdsEachWord(search, [chat.title]),
           before ? olderThan(chat.updatedAt, chat.id, before) : undefined,
         ),
@@ -166,6 +194,7 @@ export class DrizzleChatReader implements ChatReaderPort {
       .where(
         and(
           eq(chat.teamId, teamId.value),
+          eq(chat.scope, 'private'),
           eq(chat.startedById, userId.value),
           inArray(
             chat.id,
@@ -181,11 +210,45 @@ export class DrizzleChatReader implements ChatReaderPort {
     return rows.map((row) => summaryOf(row.chat, row, currentRunOf));
   }
 
-  async read(teamId: TeamId, chatId: ChatId): Promise<ChatView | null> {
+  async mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null> {
+    const row = firstOf(
+      await this.db
+        .select({ id: chat.id })
+        .from(chat)
+        .where(
+          and(
+            eq(chat.teamId, teamId.value),
+            eq(chat.agentId, agentId.value),
+            eq(chat.scope, 'main'),
+          ),
+        )
+        .limit(1),
+    );
+
+    return row ? ChatId.of(row.id) : null;
+  }
+
+  async read(
+    teamId: TeamId,
+    chatId: ChatId,
+    viewer: UserId,
+  ): Promise<ChatView | null> {
     const found = firstOf(
       await this.db
-        .select({ chat, ...chatInboxFacts })
+        .select({
+          chat,
+          waiting: chatInboxFacts.waiting,
+          lastNoticeAt: sharedChatNoticeAt(viewer, chatInboxFacts.lastNoticeAt),
+          readAt: chatReading.readAt,
+        })
         .from(chat)
+        .leftJoin(
+          chatReading,
+          and(
+            eq(chatReading.chatId, chat.id),
+            eq(chatReading.personId, viewer.value),
+          ),
+        )
         .where(and(eq(chat.id, chatId.value), eq(chat.teamId, teamId.value)))
         .limit(1),
     );
@@ -194,8 +257,11 @@ export class DrizzleChatReader implements ChatReaderPort {
       return null;
     }
 
-    const row = found.chat;
-    const [messages, attachments, [starter], currentRunOf] = await Promise.all([
+    const row =
+      found.chat.scope === 'private'
+        ? found.chat
+        : { ...found.chat, readAt: found.readAt };
+    const [messages, attachments, currentRunOf] = await Promise.all([
       this.db
         .select()
         .from(chatMessage)
@@ -206,10 +272,16 @@ export class DrizzleChatReader implements ChatReaderPort {
         .from(chatAttachment)
         .where(eq(chatAttachment.chatId, row.id))
         .orderBy(asc(chatAttachment.place)),
-      this.people.find(UserId.of(row.startedById)).then((found) => [found]),
       currentRunsOf(this.progress, [row.currentRunId]),
     ]);
 
+    const authors = await this.people.findMany(
+      distinct(
+        messages.flatMap((each) =>
+          nonEmpty(each.authorId) ? [UserId.of(each.authorId)] : [],
+        ),
+      ),
+    );
     const tasksOpened = messages.flatMap((each) =>
       each.pullRequest ? [each.pullRequest.taskId] : [],
     );
@@ -264,14 +336,7 @@ export class DrizzleChatReader implements ChatReaderPort {
           kind: message.kind,
           body: message.body,
           at: message.at.toISOString(),
-          author:
-            starter && message.authorId === starter.id.value
-              ? {
-                  id: starter.id.value,
-                  name: starter.name,
-                  image: starter.image,
-                }
-              : null,
+          author: authorOf(authors.get(message.authorId ?? '')),
           runId: message.runId,
           takenUpBy: message.acknowledgedByRunId,
           attachments: attachments

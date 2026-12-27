@@ -1,4 +1,16 @@
 import {
+  AGENT_CHANGED,
+  type AgentChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-changed.integration-event';
+import {
+  AGENT_CREATED,
+  type AgentCreatedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-created.integration-event';
+import {
+  AGENT_DELETED,
+  type AgentDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
+import {
   CONFIGURATION_CHANGED_AS_CODE,
   type ConfigurationChangedAsCodeIntegrationEvent,
 } from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
@@ -59,6 +71,7 @@ import {
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -98,6 +111,7 @@ import {
   type WelcomeTeam,
 } from '@work/application/events/handlers/welcome-team.handler';
 import { NOTICED_TASK_EVENT_KINDS } from '@work/application/mappers/bindable-task-event.mapper';
+import type { AgentChats } from '@work/application/services/agent-chats.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
@@ -178,6 +192,7 @@ export const workSubscribers = (reactions: {
   unorderedRuns: DropUnorderedRun;
   dispatchEndings: DispatchRunEndings;
   setup: ReconcileSetup;
+  agentChats: AgentChats;
   deletingChats: DeleteTeamChats;
   taskInboxRequests: DeleteTaskInboxRequests;
   deletedTaskProposals: DeleteTaskProposals;
@@ -223,6 +238,24 @@ export const workSubscribers = (reactions: {
       OF_WORK(event)
         ? reactions.turns.take(RunId.of(event.runId), event.attempt)
         : Promise.resolve(),
+    { callsOut: true },
+  ),
+  // A new agent gets its main chat. One that got a harness starts what waited for it.
+  subscribing<AgentCreatedIntegrationEvent | AgentChangedIntegrationEvent>(
+    'work.follow-agent',
+    [AGENT_CREATED, AGENT_CHANGED],
+    (event) =>
+      reactions.agentChats.follow({
+        id: AgentId.of(event.agentId),
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        teamId: TeamId.of(event.teamId),
+        name: event.name,
+      }),
+  ),
+  subscribing<AgentDeletedIntegrationEvent>(
+    'work.let-go-chats-of-deleted-agent',
+    [AGENT_DELETED],
+    (event) => reactions.agentChats.letGo(AgentId.of(event.agentId)),
     { callsOut: true },
   ),
   subscribing<TeamDeletedIntegrationEvent>(

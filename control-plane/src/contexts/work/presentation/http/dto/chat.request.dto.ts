@@ -58,6 +58,13 @@ export class StartChatRequestDto {
       'The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station',
   })
   readonly targetStation?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    description:
+      'The named agent to talk to. It sets the harness, the model and the effort',
+  })
+  readonly agentId?: string;
 }
 
 export class SendChatMessageRequestDto {

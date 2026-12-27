@@ -55,6 +55,7 @@ import { WorkingCopyTargets } from '@work/application/services/working-copy-targ
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { vi } from 'vitest';
 import type { WebSocket } from 'ws';
@@ -394,7 +395,12 @@ const workIn = (world: World) => {
     }),
     partial({}),
   );
-  const chat = { startedBy: BEA, teamId: TEAM, workspaceId: WORKSPACE };
+  const chat = {
+    startedBy: BEA,
+    scope: ChatScope.private(),
+    teamId: TEAM,
+    workspaceId: WORKSPACE,
+  };
   const targets = new WorkingCopyTargets(
     {
       workspaceOf: () => world.read(() => WORKSPACE),

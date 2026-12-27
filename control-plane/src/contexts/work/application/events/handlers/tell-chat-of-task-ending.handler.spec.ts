@@ -107,6 +107,7 @@ describe('TellChatOfTaskEnding', () => {
       ChatBriefing.followUp(
         told,
         told.unacknowledged.map((each) => each.position),
+        new Map(),
       ),
     ).toBe(
       [

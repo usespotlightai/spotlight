@@ -8,6 +8,8 @@ export const ChatRefused = {
         return `${refusal.tool.value} has to be approved by a person on a task, and a chat has nobody to put it to.`;
       case 'connection-needs-a-task':
         return `${refusal.providedBy} acts as each person who starts a task, and a chat has no task to ask anyone to connect it on`;
+      case 'pull-request-for-nobody':
+        return 'You can open a pull request here only when one person asked you for the change. Propose a task instead.';
       case 'push-not-to-a-branch':
       case 'push-deletes-a-branch':
         return BranchPushRefused.text(refusal);

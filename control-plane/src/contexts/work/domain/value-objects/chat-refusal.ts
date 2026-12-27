@@ -10,6 +10,7 @@ export type ChatRefusal =
       readonly kind: 'connection-needs-a-task';
       readonly providedBy: string;
     }
+  | { readonly kind: 'pull-request-for-nobody' }
   | BranchPushRefusal
   | { readonly kind: 'push-to-default-branch'; readonly branch: Branch }
   | { readonly kind: 'branch-of-another-task'; readonly branch: Branch }

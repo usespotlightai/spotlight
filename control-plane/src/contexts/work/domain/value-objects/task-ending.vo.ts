@@ -1,3 +1,4 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -32,6 +33,16 @@ export class TaskEnding {
     station?: StationName | null;
     by?: UserId | null;
   }): TaskEnding {
+    if (
+      input.state !== 'failed' &&
+      (nonEmpty(input.reason) || (input.station ?? null) !== null)
+    ) {
+      throw new InconsistentStateError(
+        'task ending',
+        `has a reason or a station of failure, but the task ${input.state === 'completed' ? 'is completed' : 'was deleted'}`,
+      );
+    }
+
     return new TaskEnding(
       input.task,
       input.title,

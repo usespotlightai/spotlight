@@ -1,6 +1,7 @@
 import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { CHAT_MESSAGE_KINDS } from '@work/domain/entities/chat-message.entity';
 import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
+import { CHAT_SCOPES } from '@work/domain/value-objects/chat-scope.vo';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 import { sql } from 'drizzle-orm';
 import {
@@ -63,15 +64,19 @@ export interface TaskEndingRow {
 
 export const chatMessageKind = pgEnum('chat_message_kind', CHAT_MESSAGE_KINDS);
 
+export const chatScope = pgEnum('chat_scope', CHAT_SCOPES);
+
 export const chat = pgTable(
   'chat',
   {
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
-    startedById: text('started_by_id').notNull(),
+    startedById: text('started_by_id'),
+    scope: chatScope('scope').notNull().default('private'),
+    agentId: text('agent_id'),
     title: text('title').notNull(),
-    harness: text('harness').notNull(),
+    harness: text('harness'),
     model: text('model'),
     effort: text('effort'),
     repositories: jsonb('repositories').$type<string[]>().notNull().default([]),
@@ -83,6 +88,7 @@ export const chat = pgTable(
     resolvedAt: timestamptz('resolved_at'),
     readAt: timestamptz('read_at'),
     reopenedAt: timestamptz('reopened_at'),
+    lastWordsAt: timestamptz('last_words_at'),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')
@@ -97,6 +103,18 @@ export const chat = pgTable(
       table.startedById,
       table.updatedAt,
       table.id,
+    ),
+    uniqueIndex('chat_agent_main_uidx')
+      .on(table.agentId)
+      .where(sql`${table.scope} = 'main'`),
+    index('chat_agent_idx').on(table.agentId),
+    check(
+      'chat_private_is_somebodys',
+      sql`${table.scope} <> 'private' or ${table.startedById} is not null`,
+    ),
+    check(
+      'chat_shared_names_an_agent',
+      sql`${table.scope} = 'private' or ${table.agentId} is not null`,
     ),
   ],
 );
@@ -154,6 +172,19 @@ export const chatAttachment = pgTable(
     check('chat_attachment_size_not_negative', sql`${table.size} >= 0`),
     index('chat_attachment_chat_idx').on(table.chatId, table.messagePosition),
   ],
+);
+
+// When each person last read a chat that a team shares. A private chat keeps this itself.
+export const chatReading = pgTable(
+  'chat_reading',
+  {
+    chatId: text('chat_id')
+      .notNull()
+      .references(() => chat.id, { onDelete: 'cascade' }),
+    personId: text('person_id').notNull(),
+    readAt: timestamptz('read_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.chatId, table.personId] })],
 );
 
 export const chatMark = pgTable(

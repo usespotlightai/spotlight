@@ -10,6 +10,7 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -39,6 +40,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -180,9 +182,13 @@ const toChat = (
     id: ChatId.of(row.id),
     workspaceId: WorkspaceId.of(row.workspaceId),
     teamId: TeamId.of(row.teamId),
-    startedBy: UserId.of(row.startedById),
+    startedBy: nonEmpty(row.startedById) ? UserId.of(row.startedById) : null,
+    scope: ChatScope.rehydrate(
+      row.scope,
+      nonEmpty(row.agentId) ? AgentId.of(row.agentId) : null,
+    ),
     title: ChatTitle.of(row.title),
-    harness: HarnessId.of(row.harness),
+    harness: nonEmpty(row.harness) ? HarnessId.of(row.harness) : null,
     model: nonEmpty(row.model) ? HarnessModel.of(row.model) : null,
     effort: nonEmpty(row.effort) ? Effort.of(row.effort) : null,
     repositories: row.repositories.flatMap(
@@ -212,6 +218,7 @@ const toChat = (
     resolvedAt: row.resolvedAt,
     readAt: row.readAt,
     reopenedAt: row.reopenedAt,
+    lastWordsAt: row.lastWordsAt,
     version: row.version,
   });
 
@@ -235,9 +242,11 @@ export class DrizzleChatRepository implements ChatRepository {
       id: added.id.value,
       workspaceId: added.workspaceId.value,
       teamId: added.teamId.value,
-      startedById: added.startedBy.value,
+      startedById: added.startedBy?.value ?? null,
+      scope: added.scope.kind,
+      agentId: added.scope.agent?.value ?? null,
       title: added.title.value,
-      harness: added.harness.value,
+      harness: added.harness?.value ?? null,
       model: added.model?.value ?? null,
       effort: added.effort?.value ?? null,
       repositories: added.repositories.map((each) => each.value),
@@ -259,6 +268,7 @@ export class DrizzleChatRepository implements ChatRepository {
       resolvedAt: added.resolvedAt,
       readAt: added.readAt,
       reopenedAt: added.reopenedAt,
+      lastWordsAt: added.lastWordsAt,
     });
 
     if (added.marks.length > 0) {
@@ -301,6 +311,9 @@ export class DrizzleChatRepository implements ChatRepository {
       .update(chat)
       .set({
         version: saved.version + 1,
+        agentId: saved.scope.agent?.value ?? null,
+        harness: saved.harness?.value ?? null,
+        repositories: saved.repositories.map((each) => each.value),
         model: saved.model?.value ?? null,
         effort: saved.effort?.value ?? null,
         currentRunId: saved.currentRunId?.value ?? null,
@@ -310,6 +323,7 @@ export class DrizzleChatRepository implements ChatRepository {
         resolvedAt: saved.resolvedAt,
         readAt: saved.readAt,
         reopenedAt: saved.reopenedAt,
+        lastWordsAt: saved.lastWordsAt,
       })
       .where(and(eq(chat.id, saved.id.value), eq(chat.version, saved.version)))
       .returning({ id: chat.id });
@@ -375,6 +389,27 @@ export class DrizzleChatRepository implements ChatRepository {
     );
 
     return found ? this.whole(found) : null;
+  }
+
+  async mainOf(agentId: AgentId): Promise<Chat | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(chat)
+        .where(and(eq(chat.agentId, agentId.value), eq(chat.scope, 'main')))
+        .for('update'),
+    );
+
+    return found ? this.whole(found) : null;
+  }
+
+  async idsOfAgent(agentId: AgentId): Promise<readonly ChatId[]> {
+    const found = await this.context.db
+      .select({ id: chat.id })
+      .from(chat)
+      .where(eq(chat.agentId, agentId.value));
+
+    return found.map((each) => ChatId.of(each.id));
   }
 
   async findByCorrelation(

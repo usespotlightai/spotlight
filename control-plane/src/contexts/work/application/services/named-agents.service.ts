@@ -1,0 +1,84 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import { distinct } from '@shared-kernel/domain/distinct';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type {
+  BriefedAgent,
+  ChatPeople,
+} from '@work/application/rendering/chat-briefing';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import { repositoriesPlacedTogether } from '@work/domain/services/chat-placement';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+
+// What a chat takes from the named agent in it.
+export class NamedAgents {
+  constructor(
+    private readonly agents: AgentsPort,
+    private readonly lines: LineMapsPort,
+    private readonly people: PersonReaderPort,
+  ) {}
+
+  // What its next run works with. Null while its agent has no harness.
+  async setupFor(chat: Chat): Promise<ChatSetup | null> {
+    const agent = await this.agentIn(chat);
+    const harness = chat.scope.isMain ? (agent?.harness ?? null) : chat.harness;
+
+    if (!harness) {
+      return null;
+    }
+
+    const follows = agent?.harness?.equals(harness) ?? false;
+
+    return ChatSetup.of({
+      harness,
+      model: agent && follows ? agent.model : chat.model,
+      effort: agent && follows ? agent.effort : chat.effort,
+      repositories:
+        agent && chat.scope.isMain
+          ? await this.repositoriesOf(agent)
+          : chat.repositories,
+    });
+  }
+
+  async briefed(chat: Chat): Promise<BriefedAgent | null> {
+    const agent = await this.agentIn(chat);
+
+    return agent
+      ? { name: agent.name, role: agent.role, prompt: agent.prompt }
+      : null;
+  }
+
+  // Only a shared chat has to say who wrote each message.
+  async peopleIn(
+    chat: Chat,
+    messages: readonly ChatMessage[] = chat.messages,
+  ): Promise<ChatPeople> {
+    if (!chat.scope.isShared) {
+      return new Map();
+    }
+
+    const found = await this.people.findMany(
+      distinct(messages.flatMap((each) => (each.author ? [each.author] : []))),
+    );
+
+    return new Map([...found].map(([id, person]) => [id, person.name]));
+  }
+
+  private async agentIn(chat: Chat): Promise<TeamAgent | null> {
+    return chat.scope.agent ? this.agents.find(chat.scope.agent) : null;
+  }
+
+  private async repositoriesOf(agent: TeamAgent) {
+    const lines = await this.lines.ofTeam(agent.teamId);
+    const wanted =
+      agent.repositories === 'all'
+        ? distinct(lines.flatMap((line) => line.repositories.all))
+        : agent.repositories;
+
+    return repositoriesPlacedTogether(wanted, lines);
+  }
+}

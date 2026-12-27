@@ -1,3 +1,4 @@
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -19,6 +20,11 @@ export interface ChatRepository {
   findUnchanging(id: ChatId): Promise<Chat | null>;
 
   ofTeam(teamId: TeamId): Promise<Chat[]>;
+
+  // Keeps it for this transaction.
+  mainOf(agentId: AgentId): Promise<Chat | null>;
+
+  idsOfAgent(agentId: AgentId): Promise<readonly ChatId[]>;
 
   findByCorrelation(
     workspaceId: WorkspaceId,

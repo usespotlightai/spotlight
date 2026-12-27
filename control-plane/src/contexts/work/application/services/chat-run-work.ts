@@ -131,7 +131,7 @@ export class ChatRunWork implements RunWork {
       workspaceId: this.chat.workspaceId,
       chatId: this.chat.id,
       teamId: this.chat.teamId,
-      requester: this.chat.startedBy,
+      requester: this.chat.requester,
     };
   }
 }

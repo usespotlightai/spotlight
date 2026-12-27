@@ -17,7 +17,7 @@ import {
   taskPullRequest,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, gte, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, ne, type SQL } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
@@ -56,7 +56,6 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
       .where(
         and(
           eq(workStation.lineId, lineId.value),
-          eq(workStation.kind, 'completed'),
           eq(task.isSetup, false),
           gte(task.finishedAt, since),
         ),
@@ -116,7 +115,12 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))
       .where(
-        and(where, ne(workStation.kind, 'completed'), eq(task.isSetup, false)),
+        and(
+          where,
+          ne(workStation.kind, 'completed'),
+          isNull(task.finishedAt),
+          eq(task.isSetup, false),
+        ),
       )
       .$dynamic();
   }

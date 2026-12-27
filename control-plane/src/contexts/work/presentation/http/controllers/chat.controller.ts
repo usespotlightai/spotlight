@@ -50,6 +50,7 @@ import {
   ListChatsQuery,
   ReadChatJournalQuery,
   ReadChatQuery,
+  ReadMainChatQuery,
 } from '@work/application/queries/chat.queries';
 import { ReadChatChangesQuery } from '@work/application/queries/read-chat-changes.query';
 import {
@@ -104,12 +105,20 @@ export class ChatController {
     description:
       'Only the chats whose title holds each word, in any case. At most 200 characters',
   })
+  @ApiQuery({
+    name: 'agent',
+    required: false,
+    type: String,
+    description:
+      'Only the chats with this agent. The team’s oldest agent also has the chats that name none',
+  })
   @ApiPageQuery()
   @ApiOkResponse({ type: ChatSummaryPageResponseDto })
   @ApiNotFoundResponse({ description: 'No such team for this caller' })
   async list(
     @Param('teamId') teamId: string,
     @Query('search') search: string | undefined,
+    @Query('agent') agent: string | undefined,
     @Query('before') before: string | undefined,
     @Query('limit') limit: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
@@ -123,6 +132,7 @@ export class ChatController {
         user.id,
         pageRequestOf(before, limit),
         search ?? null,
+        agent ?? null,
       ),
     );
 
@@ -168,6 +178,9 @@ export class ChatController {
         typeof body.targetStation === 'string' && body.targetStation.trim()
           ? body.targetStation.trim()
           : null,
+        typeof body.agentId === 'string' && body.agentId.trim()
+          ? body.agentId.trim()
+          : null,
       ),
     );
 
@@ -204,6 +217,32 @@ export class ChatController {
     return listChangesOf(changes, (each) =>
       ChatHttpMapper.summaryToResponse(each),
     );
+  }
+
+  @Get('main/:agentId')
+  @ApiOperation({
+    operationId: 'readMainChat',
+    summary: 'The chat of an agent with its whole team',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiOkResponse({ type: ChatResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such agent, or the caller is not on its team',
+  })
+  async main(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChatResponseDto> {
+    const chat = await this.queryBus.execute<ReadMainChatQuery, ChatDto | null>(
+      new ReadMainChatQuery(teamId, agentId, user.id),
+    );
+
+    if (!chat) {
+      throw new NotFoundException();
+    }
+
+    return ChatHttpMapper.toResponse(chat);
   }
 
   @Get(':chatId')

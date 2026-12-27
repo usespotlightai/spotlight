@@ -3700,10 +3700,8 @@ export class Task extends EventRecorder {
     const deferredMoveTo = by || !this.running ? null : this.deferredMoveTo;
 
     if (deferredMoveTo && deferredMoveRank && line.stationAt(deferredMoveTo)) {
-      return this.failing(failure, by, newNote.at, line.teamId, {
-        reason: newNote.body,
-        station: Task.stationOn(line, this.stationId).name,
-      })
+      // It goes on at the next station, so the chat has nothing to hear.
+      return this.failing(failure, by, newNote.at, line.teamId)
         .relocated(
           line,
           deferredMoveTo,
@@ -3749,10 +3747,18 @@ export class Task extends EventRecorder {
       free.awaitingReview
         ? free.noted(reported, 'message')
         : free.askedAbout(reported, by)
-    ).failing(following, by, newNote.at, line.teamId, {
-      reason: newNote.body,
-      station: Task.stationOn(line, this.stationId).name,
-    });
+    ).failing(
+      following,
+      by,
+      newNote.at,
+      line.teamId,
+      free.awaitingReview && earlier
+        ? null
+        : {
+            reason: newNote.body,
+            station: Task.stationOn(line, this.stationId).name,
+          },
+    );
   }
 
   private failing(
@@ -3760,7 +3766,7 @@ export class Task extends EventRecorder {
     by: RunId | null,
     at: Date,
     team: TeamId,
-    // Null when the same failure came again, which the chat already heard.
+    // Null when the chat has nothing new to hear: it already heard of a failure that still waits, or the task moves on.
     told: {
       readonly reason: TaskNoteBody;
       readonly station: StationName;

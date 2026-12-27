@@ -18,6 +18,8 @@ export const ChatHttpMapper = {
     return new ChatSummaryResponseDto(
       dto.id,
       dto.title,
+      dto.scope,
+      dto.agentId,
       dto.harness,
       dto.model,
       dto.effort,
@@ -30,6 +32,7 @@ export const ChatHttpMapper = {
       dto.progress,
       RunWaitingResponseDto.of(dto.waiting),
       dto.waitingForYou,
+      dto.unread,
     );
   },
 

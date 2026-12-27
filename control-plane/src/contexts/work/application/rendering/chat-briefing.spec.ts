@@ -1,3 +1,4 @@
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -21,6 +22,7 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   lineMapOf,
@@ -65,6 +67,8 @@ const brief = (
 ) =>
   ChatBriefing.brief({
     chat,
+    agent: null,
+    people: new Map(),
     team: 'Core',
     lines,
     memories,
@@ -128,7 +132,7 @@ const followingUp = (chat: Chat, traces: readonly TraceReference[]) => {
     .filter((each): each is ChatRunAssigned => each instanceof ChatRunAssigned)
     .pop();
 
-  return ChatBriefing.followUp(handed, event?.acknowledged ?? []);
+  return ChatBriefing.followUp(handed, event?.acknowledged ?? [], new Map());
 };
 
 const targetStationChat = () =>
@@ -344,9 +348,9 @@ describe('ChatBriefing', () => {
         )
         .pop();
 
-      expect(ChatBriefing.followUp(handed, event?.acknowledged ?? [])).toBe(
-        "From the pull request's task:\n\nChecks failed on web.",
-      );
+      expect(
+        ChatBriefing.followUp(handed, event?.acknowledged ?? [], new Map()),
+      ).toBe("From the pull request's task:\n\nChecks failed on web.");
     });
   });
 
@@ -381,5 +385,56 @@ describe('ChatBriefing', () => {
       '1. Keep the draft (Backlog, replaced)\n2. Keep the draft and its files (Backlog, open)',
     );
     expect(text).toContain('--replaces <number>');
+  });
+});
+
+describe('ChatBriefing, for a named agent', () => {
+  const JUNO = {
+    name: 'Juno',
+    role: 'Keeps the main branch green.',
+    prompt: 'Ask before you change a public API.',
+  };
+  const briefed = (chat: Chat, people = new Map<string, string>()) =>
+    ChatBriefing.brief({
+      chat,
+      agent: JUNO,
+      people,
+      team: 'Core',
+      lines: [],
+      memories: [],
+      memoryFolder: null,
+      extensions: [],
+    });
+  const main = () =>
+    Chat.openMain({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: AgentId.of('agent_1'),
+      title: ChatTitle.of('Juno'),
+      now: NOW,
+      newId: () => 'chat_1',
+    });
+
+  it('gives it its name, what it does and its own instructions', () => {
+    const text = briefed(main());
+
+    expect(text).toMatch(/^You are Juno, an agent on the Core team\./);
+    expect(text).toContain('What you do: Keeps the main branch green.');
+    expect(text).toContain(
+      '## Your instructions\n\nAsk before you change a public API.',
+    );
+    expect(text).toContain('You just joined the team. Say hello');
+  });
+
+  it('says who wrote each message in the chat of the team', () => {
+    const chat = main().addMessage({
+      by: LEON,
+      body: ChatMessageBody.of('What broke?'),
+      at: NOW,
+    });
+
+    expect(briefed(chat, new Map([[LEON.value, 'Leon']]))).toContain(
+      'From Leon:\n\nWhat broke?',
+    );
   });
 });

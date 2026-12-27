@@ -6,6 +6,7 @@ import type {
   SeenTeam,
   WorkAccess,
 } from '@work/application/services/work-access.service';
+import type { ChatOwnership } from '@work/domain/services/chat-access';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
@@ -50,9 +51,13 @@ export const workAccessSeeing = (
     seesWorkspaceOfTeam: async () => true,
     memberWorkspaceAt: async () => WorkspaceId.of('ws_1'),
     opensChat: async (
-      chat: { readonly startedBy: UserId; readonly teamId: TeamId },
+      chat: ChatOwnership & { readonly teamId: TeamId },
       viewer: UserId,
-    ) => chat.startedBy.equals(viewer) && sees(chat.teamId, viewer),
+    ) =>
+      chat.scope.isShared
+        ? (over.members ?? []).some((each) => each.equals(viewer))
+        : (chat.startedBy?.equals(viewer) ?? false) &&
+          sees(chat.teamId, viewer),
     isAdminOf: async () => over.admin ?? false,
     membersOf: async () => TeamMembers.of(over.members ?? []),
     inboxOf: async () => null,

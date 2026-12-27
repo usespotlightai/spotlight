@@ -13,6 +13,7 @@ import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunTurn } from '@runs/domain/value-objects/run-turn.vo';
 import { StartingPoint } from '@runs/domain/value-objects/starting-point.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -34,6 +35,7 @@ import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo'
 import { Approval } from '@work/domain/value-objects/approval.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { HarnessPermission } from '@work/domain/value-objects/harness-permission.vo';
 import {
   byAPerson,
@@ -127,6 +129,16 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         }),
         (one) => one.parts,
         (one) => BriefedTask.rehydrate(one.parts),
+      ),
+    ChatScope: (raw) =>
+      kept(
+        ChatScope.main(AgentId.of(raw)),
+        (one) => [one.kind, one.agent?.value ?? null],
+        (one) =>
+          ChatScope.rehydrate(
+            one.kind,
+            one.agent && AgentId.of(one.agent.value),
+          ),
       ),
     CheckoutHead: (raw) =>
       kept(

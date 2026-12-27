@@ -43,6 +43,7 @@ import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-11-01T09:00:00.000Z');
+const ADA = UserId.of('user_ada');
 const WORKSPACE = WorkspaceId.of('ws_1');
 const RUN = RunId.of('run_1');
 const SECOND = MessagePosition.of(1);
@@ -56,7 +57,7 @@ const started = (marks: readonly ChatMark[] = MARKS) =>
     lines: [],
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
-    startedBy: UserId.of('user_ada'),
+    startedBy: ADA,
     harness: HarnessId.of('claude-code'),
     body: ChatMessageBody.fromInput('Why do retries fail?'),
     marks,
@@ -184,7 +185,7 @@ describe('NotifyChannel', () => {
 
     await handler.onRunEnded(completed(chat, 'They time out.'));
     await handler.onChatStarted(
-      new ChatStarted(chat.id, WORKSPACE, chat.teamId, chat.startedBy, NOW),
+      new ChatStarted(chat.id, WORKSPACE, chat.teamId, ADA, NOW),
     );
 
     expect(notify).not.toHaveBeenCalled();
@@ -195,7 +196,7 @@ describe('NotifyChannel', () => {
     const { handler, notify } = notifying(chat);
 
     await handler.onChatStarted(
-      new ChatStarted(chat.id, WORKSPACE, chat.teamId, chat.startedBy, NOW),
+      new ChatStarted(chat.id, WORKSPACE, chat.teamId, ADA, NOW),
     );
     await handler.onRunEnded(
       runExhausted({

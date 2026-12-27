@@ -654,7 +654,7 @@ describe('Chat', () => {
 
     expect(picked.model?.value).toBe('opus');
     expect(picked.effort?.value).toBe('high');
-    expect(picked.harness.value).toBe(started().harness.value);
+    expect(picked.harness?.value).toBe(started().harness?.value);
 
     const sameModel = picked.addMessage({
       by: LEON,
@@ -1651,7 +1651,7 @@ describe('Chat', () => {
       });
 
       expect(sent.pullEvents().slice(-1)[0]).toEqual(
-        new ChatMessageSent(sent.id, WORKSPACE, SECOND, LEON),
+        new ChatMessageSent(sent.id, WORKSPACE, SECOND, LEON, LEON),
       );
     });
 

@@ -16,7 +16,8 @@ export interface ChatToolExtensionContext {
   readonly workspaceId: string;
   readonly chatId: string;
   readonly teamId: string;
-  readonly startedBy: string;
+  // The person the run acts for. Null when it answers nobody or several people.
+  readonly requester: string | null;
   readonly target: ChatToolTarget | null;
 }
 

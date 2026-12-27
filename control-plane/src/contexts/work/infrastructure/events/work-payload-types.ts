@@ -1,3 +1,4 @@
+import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -95,6 +96,8 @@ import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { CoAuthors } from '@work/domain/value-objects/co-authors.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
@@ -210,6 +213,8 @@ export const WORK_PAYLOAD_TYPES = [
   ChatId,
   ChatPullRequest,
   ChatMessageBody,
+  ChatScope,
+  ChatSetup,
   ChatTitle,
   CorrelationKeys,
   ConnectionAsk,
@@ -288,6 +293,7 @@ export const WORK_PAYLOAD_TYPES = [
   InboxRequestRead,
   BriefedMemories,
   BriefedTask,
+  AgentChatOpened,
   ChatDeleted,
   ChatMarkedRead,
   ChatReopened,

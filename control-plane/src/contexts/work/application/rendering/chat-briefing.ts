@@ -15,6 +15,29 @@ import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
+export interface BriefedAgent {
+  readonly name: string;
+  readonly role: string | null;
+  readonly prompt: string | null;
+}
+
+// The people in a shared chat, by id.
+export type ChatPeople = ReadonlyMap<string, string>;
+
+const introducing = (
+  agent: BriefedAgent,
+  chat: Chat,
+  team: string | null,
+): string =>
+  [
+    `You are ${agent.name}, an agent on the ${nonEmpty(team) ? `${team} ` : ''}team. ${chat.scope.isShared ? 'You work with everyone on the team, like a colleague, in one conversation that goes on over time. Each message says who wrote it. Answer them by name when more than one person writes.' : 'One person of the team talks to you here in private. Do not mention this chat to others.'} Ask what you need to know, read the code, and shape what they want into tasks their lines can work.`,
+    nonEmpty(agent.role) ? `What you do: ${agent.role}` : null,
+    'When somebody asks you to make a small change yourself, make it here and open its pull request. Do not edit files before they ask.',
+    nonEmpty(agent.prompt) ? `## Your instructions\n\n${agent.prompt}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
 const opening = (team: string | null): string =>
   [
     `You are working together with a person${nonEmpty(team) ? ` on the ${team} team` : ''}. Talk it through with them: ask what you need to know, read the code, and shape what they want into tasks their lines can work.`,
@@ -104,7 +127,18 @@ const proposedSoFar = (
   ].join('\n\n');
 };
 
-const words = (message: ChatMessage): string => {
+const GREETING =
+  'You just joined the team. Say hello in two or three short sentences: who you are, what you do, and one thing they can ask you. Do not read code or use tools for this.';
+
+const writtenBy = (author: string): string => `From ${author}:`;
+
+const words = (message: ChatMessage, people: ChatPeople): string => {
+  if (message.kind === 'greeting') {
+    return GREETING;
+  }
+
+  const author = message.author ? people.get(message.author.value) : null;
+
   if (message.taskEnding) {
     return TaskEndings.told(message.taskEnding);
   }
@@ -112,6 +146,7 @@ const words = (message: ChatMessage): string => {
   return message.kind === 'happened'
     ? `From the pull request's task:\n\n${message.body.value}`
     : [
+        nonEmpty(author) ? writtenBy(author) : null,
         Attached.beside(message.body.value, message.attachments),
         Traced.listed(message.traces),
       ]
@@ -125,6 +160,8 @@ const tracing = (messages: readonly ChatMessage[]): boolean =>
 export const ChatBriefing = {
   brief(input: {
     chat: Chat;
+    agent: BriefedAgent | null;
+    people: ChatPeople;
     team: string | null;
     lines: readonly LineMap[];
     memories: readonly BriefedMemory[];
@@ -135,11 +172,14 @@ export const ChatBriefing = {
       (message) =>
         message.kind === 'message' ||
         message.kind === 'happened' ||
+        message.kind === 'greeting' ||
         message.kind === 'task-ended',
     );
 
     return [
-      opening(input.team),
+      input.agent
+        ? introducing(input.agent, input.chat, input.team)
+        : opening(input.team),
       linesOf(input.lines),
       workingCopyOf(input.chat),
       ...input.extensions,
@@ -155,13 +195,33 @@ export const ChatBriefing = {
       proposedSoFar(input.chat, input.lines),
       openedSoFar(input.chat),
       tracing(messages) ? Traced.reading : null,
-      ['## Their messages', ...messages.map(words)].join('\n\n'),
+      [
+        '## Their messages',
+        ...messages.map((each) => words(each, input.people)),
+      ].join('\n\n'),
     ]
       .filter(Boolean)
       .join('\n\n');
   },
 
-  followUp(chat: Chat, handed: readonly MessagePosition[]): string {
+  // One message for a run that works already.
+  said(message: ChatMessage, people: ChatPeople): { readonly value: string } {
+    const author = message.author ? people.get(message.author.value) : null;
+
+    return nonEmpty(author)
+      ? {
+          value: [writtenBy(author), message.body.value]
+            .filter(Boolean)
+            .join('\n\n'),
+        }
+      : message.body;
+  },
+
+  followUp(
+    chat: Chat,
+    handed: readonly MessagePosition[],
+    people: ChatPeople,
+  ): string {
     const delivered = chat.messagesAt(handed);
     const earlier = chat.messages.filter(
       (message) =>
@@ -170,7 +230,10 @@ export const ChatBriefing = {
     );
     const firstTraces = tracing(delivered) && !tracing(earlier);
 
-    return [firstTraces ? Traced.reading : null, ...delivered.map(words)]
+    return [
+      firstTraces ? Traced.reading : null,
+      ...delivered.map((each) => words(each, people)),
+    ]
       .filter(Boolean)
       .join('\n\n');
   },

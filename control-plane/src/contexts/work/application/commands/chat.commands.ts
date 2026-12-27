@@ -10,6 +10,7 @@ export class StartChatCommand {
     readonly attachments: readonly string[] = [],
     readonly traces: readonly string[] = [],
     readonly targetStation: string | null = null,
+    readonly agentId: string | null = null,
   ) {}
 }
 

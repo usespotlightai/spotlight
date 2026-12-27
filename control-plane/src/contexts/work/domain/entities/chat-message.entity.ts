@@ -22,6 +22,7 @@ export const CHAT_MESSAGE_KINDS = [
   'happened',
   'failed',
   'task-ended',
+  'greeting',
 ] as const;
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
@@ -187,6 +188,24 @@ export class ChatMessage {
     );
   }
 
+  // Nobody wrote yet. It makes the agent say hello.
+  static greeting(input: { position: MessagePosition; at: Date }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'greeting',
+      ChatMessageBody.of('Joined the team'),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+    );
+  }
+
   static rehydrate(input: {
     position: MessagePosition;
     kind: ChatMessageKind;
@@ -284,6 +303,16 @@ export class ChatMessage {
     }
 
     if (
+      input.kind === 'greeting' &&
+      (input.runId !== null || input.author !== null)
+    ) {
+      throw new InconsistentStateError(
+        'chat message',
+        'is a greeting with a person or a run as its author',
+      );
+    }
+
+    if (
       input.kind === 'failed' &&
       (input.runId === null || input.author !== null)
     ) {
@@ -321,7 +350,8 @@ export class ChatMessage {
     return (
       (this.kind === 'message' ||
         this.kind === 'happened' ||
-        this.kind === 'task-ended') &&
+        this.kind === 'task-ended' ||
+        this.kind === 'greeting') &&
       this.acknowledgedAt === null
     );
   }
@@ -332,9 +362,11 @@ export class ChatMessage {
   }
 
   // A person does not need to be told what they said or did themself.
-  isNewsTo(person: UserId): boolean {
+  isNewsTo(person: UserId | null): boolean {
     return (
-      this.kind !== 'message' && !(this.taskEnding?.by?.equals(person) ?? false)
+      this.kind !== 'message' &&
+      this.kind !== 'greeting' &&
+      !(person !== null && (this.taskEnding?.by?.equals(person) ?? false))
     );
   }
 

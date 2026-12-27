@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   CHAT_MESSAGE_KIND_NAMES,
   CHAT_PULL_REQUEST_STATE_NAMES,
+  CHAT_SCOPE_NAMES,
   TASK_ENDING_STATE_NAMES,
 } from '@work/application/dto/chat.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
@@ -55,8 +56,27 @@ export class ChatSummaryResponseDto {
   @ApiProperty({ example: 'Let’s plan how retries should back off.' })
   readonly title: string;
 
-  @ApiProperty({ example: 'claude-code' })
-  readonly harness: string;
+  @ApiProperty({
+    enum: CHAT_SCOPE_NAMES,
+    description:
+      'Who shares the chat: private is one person’s, main and thread are the team’s',
+  })
+  readonly scope: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The named agent in the chat, if any',
+  })
+  readonly agentId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'claude-code',
+    description: 'Null until its agent has one',
+  })
+  readonly harness: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: 'claude-opus-5' })
   readonly model: string | null;
@@ -105,10 +125,18 @@ export class ChatSummaryResponseDto {
   })
   readonly waitingForYou: boolean;
 
+  @ApiProperty({
+    example: false,
+    description: 'Whether something in it is new to the caller',
+  })
+  readonly unread: boolean;
+
   constructor(
     id: string,
     title: string,
-    harness: string,
+    scope: string,
+    agentId: string | null,
+    harness: string | null,
     model: string | null,
     effort: string | null,
     repositories: readonly string[],
@@ -118,9 +146,12 @@ export class ChatSummaryResponseDto {
     progress: string | null,
     waiting: RunWaitingResponseDto | null,
     waitingForYou: boolean,
+    unread: boolean,
   ) {
     this.id = id;
     this.title = title;
+    this.scope = scope;
+    this.agentId = agentId;
     this.harness = harness;
     this.model = model;
     this.effort = effort;
@@ -131,6 +162,7 @@ export class ChatSummaryResponseDto {
     this.progress = progress;
     this.waiting = waiting;
     this.waitingForYou = waitingForYou;
+    this.unread = unread;
   }
 }
 
@@ -371,6 +403,8 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
     super(
       summary.id,
       summary.title,
+      summary.scope,
+      summary.agentId,
       summary.harness,
       summary.model,
       summary.effort,
@@ -381,6 +415,7 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
       summary.progress,
       summary.waiting,
       summary.waitingForYou,
+      summary.unread,
     );
     this.runId = runId;
     this.messages = messages;

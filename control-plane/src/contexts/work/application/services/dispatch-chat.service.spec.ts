@@ -27,6 +27,7 @@ import type { BriefingContext } from '@work/application/ports/team-memories.port
 import type { TraceParentPort } from '@work/application/ports/trace-parent.port';
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
+import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
 import type { OrderedRun } from '@work/application/services/ordered-run';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
@@ -168,6 +169,7 @@ const dispatching = (
         find: async () => null,
       }),
     ),
+    namedAgentsOf({ lines: over.lines }),
   );
 
   return {

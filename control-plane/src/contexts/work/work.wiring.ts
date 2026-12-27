@@ -1,3 +1,4 @@
+import { AGENTS, type AgentsPort } from '@agents/application/ports/agents.port';
 import {
   CATALOG,
   type CatalogPort,
@@ -43,7 +44,10 @@ import {
   MEMBER_DIRECTORY,
   type MemberDirectoryPort,
 } from '@identity/application/ports/member-directory.port';
-import { PERSON_READER } from '@identity/application/ports/person-reader.port';
+import {
+  PERSON_READER,
+  type PersonReaderPort,
+} from '@identity/application/ports/person-reader.port';
 import {
   TEAM_DIRECTORY,
   type TeamDirectoryPort,
@@ -363,6 +367,7 @@ import {
   CHAT_READER,
   type ChatReaderPort,
 } from '@work/application/ports/chat-reader.port';
+import { CHAT_READINGS } from '@work/application/ports/chat-readings.port';
 import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
@@ -598,6 +603,7 @@ import {
   ListChatsQuery,
   ReadChatJournalQuery,
   ReadChatQuery,
+  ReadMainChatQuery,
 } from '@work/application/queries/chat.queries';
 import { ReadEditorConnectionQuery } from '@work/application/queries/editor-connection.query';
 import { JoinTaskDraftHandler } from '@work/application/queries/handlers/join-task-draft.handler';
@@ -634,6 +640,7 @@ import { ReadChatJournalHandler } from '@work/application/queries/handlers/read-
 import { ReadChatHandler } from '@work/application/queries/handlers/read-chat.handler';
 import { ReadEditorConnectionHandler } from '@work/application/queries/handlers/read-editor-connection.handler';
 import { ReadInboxChangesHandler } from '@work/application/queries/handlers/read-inbox-changes.handler';
+import { ReadMainChatHandler } from '@work/application/queries/handlers/read-main-chat.handler';
 import { ReadRunAttachmentHandler } from '@work/application/queries/handlers/read-run-attachment.handler';
 import { ReadRunChangesHandler } from '@work/application/queries/handlers/read-run-changes.handler';
 import { ReadRunConfigHandler } from '@work/application/queries/handlers/read-run-config.handler';
@@ -687,6 +694,7 @@ import {
   JoinTaskDraftQuery,
   ReadTaskDraftQuery,
 } from '@work/application/queries/task-draft.queries';
+import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { BuiltInTools } from '@work/application/services/built-in-tools.service';
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
@@ -717,6 +725,7 @@ import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { MemberInboxes } from '@work/application/services/member-inboxes.service';
 import { MessageSending } from '@work/application/services/message-sending.service';
+import { NamedAgents } from '@work/application/services/named-agents.service';
 import { NoteFiles } from '@work/application/services/note-files.service';
 import { NoticeLoader } from '@work/application/services/notice-loader.service';
 import { Notices } from '@work/application/services/notices.service';
@@ -811,6 +820,7 @@ import { GitReceivePack } from '@work/infrastructure/git/receive-pack';
 import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull-request-checks';
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
+import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/ledgers/team-welcomes.ledger';
@@ -1365,6 +1375,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       return work;
     },
   },
+  { provide: CHAT_READINGS, useClass: DrizzleChatReadings },
   { provide: TEAM_WELCOMES, useClass: DrizzleTeamWelcomes },
   { provide: TURN_RETAKES, useClass: DrizzleTurnRetakes },
   {
@@ -1888,6 +1899,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DISPATCH_REPOSITORY,
       REPOSITORY_SETTINGS,
       CLOCK,
+      NamedAgents,
     ],
     useFactory: (
       leases: RunLeasesPort,
@@ -1898,6 +1910,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       dispatches: DispatchRepository,
       settings: RepositorySettingsPort,
       clock: ClockPort,
+      agents: NamedAgents,
     ) =>
       new RunWorks(
         leases,
@@ -1908,6 +1921,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         dispatches,
         settings,
         clock,
+        agents,
       ),
   },
 
@@ -1994,6 +2008,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       LOGGER,
       SAVEPOINT,
       ChatToolExtensions,
+      NamedAgents,
     ],
     useFactory: (
       ids: IdGeneratorPort,
@@ -2007,6 +2022,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       savepoint: SavepointPort,
       extensions: ChatToolExtensions,
+      agents: NamedAgents,
     ) =>
       new DispatchChat(
         ids,
@@ -2020,7 +2036,38 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         logger,
         savepoint,
         extensions,
+        agents,
       ),
+  },
+
+  {
+    provide: NamedAgents,
+    inject: [AGENTS, LINE_MAPS, PERSON_READER],
+    useFactory: (
+      agents: AgentsPort,
+      lines: LineMapsPort,
+      people: PersonReaderPort,
+    ) => new NamedAgents(agents, lines, people),
+  },
+
+  {
+    provide: AgentChats,
+    inject: [
+      CHAT_REPOSITORY,
+      DispatchChat,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      dispatch: DispatchChat,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) => new AgentChats(chats, dispatch, ids, clock, transaction, logger),
   },
 
   {
@@ -2462,6 +2509,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       EFFECTS,
       GONE_ARCHIVE_HOLDERS,
       TEAM_DIRECTORY,
+      AgentChats,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2506,6 +2554,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       effects: EffectsPort,
       goneArchiveHolders: GoneArchiveHoldersPort,
       teams: TeamDirectoryPort,
+      agentChats: AgentChats,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2584,6 +2633,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           unorderedRuns: new DropUnorderedRun(tasks, chats),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),
           setup,
+          agentChats,
           deletingChats: new DeleteTeamChats(chats),
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
           taskProposals: new TaskProposalInbox(
@@ -2735,6 +2785,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ListChatsQuery, ListChatsHandler, [
     WorkAccess,
     CHAT_READER,
+    AGENTS,
+  ]),
+
+  ...bindQueryHandler(ReadMainChatQuery, ReadMainChatHandler, [
+    CHAT_READER,
+    WorkAccess,
   ]),
 
   ...bindQueryHandler(ReadChatChangesQuery, ReadChatChangesHandler, [
@@ -3190,6 +3246,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     LINE_MAPS,
     DispatchChat,
     HARNESS_LAUNCH,
+    AGENTS,
     ID_GENERATOR,
     CLOCK,
     TRANSACTION,
@@ -3258,6 +3315,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(MarkChatReadCommand, MarkChatReadHandler, [
     ChatLoader,
     CHAT_REPOSITORY,
+    CHAT_READINGS,
     CLOCK,
     LOGGER,
   ]),

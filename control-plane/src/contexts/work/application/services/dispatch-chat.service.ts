@@ -23,6 +23,7 @@ import type {
   ChatToolExtensions,
   OfferedChatTool,
 } from '@work/application/services/chat-tool-extensions.service';
+import type { NamedAgents } from '@work/application/services/named-agents.service';
 import {
   type OrderedRun,
   runOrderOf,
@@ -58,16 +59,15 @@ export class DispatchChat implements ChatDispatching {
     private readonly logger: LoggerPort,
     private readonly savepoint: SavepointPort,
     private readonly extensions: ChatToolExtensions,
+    private readonly agents: NamedAgents,
   ) {}
 
   async takenUp(chat: Chat): Promise<Chat> {
-    const command = this.launch.commandFor(chat.harness, {
-      model: chat.model,
-      effort: chat.effort,
-    });
+    const setup = await this.agents.setupFor(chat);
+    const command = setup && this.launch.commandFor(setup.harness, setup);
 
     return command
-      ? chat.assignRun(RunId.of(this.ids.generate()), this.clock.now())
+      ? chat.assignRun(RunId.of(this.ids.generate()), this.clock.now(), setup)
       : chat;
   }
 
@@ -76,10 +76,13 @@ export class DispatchChat implements ChatDispatching {
     runId: RunId,
     handed: readonly MessagePosition[],
   ): Promise<OrderedRun | null> {
-    const command = this.launch.commandFor(chat.harness, {
-      model: chat.model,
-      effort: chat.effort,
-    });
+    const { harness } = chat;
+    const command =
+      harness &&
+      this.launch.commandFor(harness, {
+        model: chat.model,
+        effort: chat.effort,
+      });
 
     if (!command) {
       this.notDispatched(chat, runId, 'harness-has-no-command');
@@ -127,7 +130,11 @@ export class DispatchChat implements ChatDispatching {
       offered,
     );
     const followUp = resume.session
-      ? ChatBriefing.followUp(chat, handed)
+      ? ChatBriefing.followUp(
+          chat,
+          handed,
+          await this.agents.peopleIn(chat, chat.messagesAt(handed)),
+        )
       : null;
 
     const placing = linesPlacingChat(chat.repositories, lines);
@@ -135,7 +142,7 @@ export class DispatchChat implements ChatDispatching {
     const order = runOrderOf({
       id,
       workspaceId: chat.workspaceId,
-      harness: chat.harness,
+      harness,
       priority: RunPriority.chat,
       requester: WorkRequesters.chat(chat.id, chat.teamId),
       policy: WorkRequesters.chatPolicy,
@@ -199,6 +206,8 @@ export class DispatchChat implements ChatDispatching {
 
     return ChatBriefing.brief({
       chat,
+      agent: await this.agents.briefed(chat),
+      people: await this.agents.peopleIn(chat),
       team: team?.name ?? null,
       lines,
       memories,

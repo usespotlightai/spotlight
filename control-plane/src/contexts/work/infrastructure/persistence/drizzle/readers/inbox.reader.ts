@@ -546,6 +546,7 @@ const chatsWhere = (
     .where(
       and(
         eq(chat.workspaceId, scope.workspaceId),
+        eq(chat.scope, 'private'),
         eq(chat.startedById, scope.viewer.value),
         scope.teamsSeen.size > 0
           ? inArray(chat.teamId, [...scope.teamsSeen])

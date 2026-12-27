@@ -1,5 +1,7 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -12,6 +14,7 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
+import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -53,6 +56,8 @@ import type { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import type { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -86,9 +91,12 @@ export class Chat extends EventRecorder {
     readonly id: ChatId,
     readonly workspaceId: WorkspaceId,
     readonly teamId: TeamId,
-    readonly startedBy: UserId,
+    // Null when no person started it.
+    readonly startedBy: UserId | null,
+    readonly scope: ChatScope,
     readonly title: ChatTitle,
-    readonly harness: HarnessId,
+    // Null until its agent has one.
+    readonly harness: HarnessId | null,
     readonly model: HarnessModel | null,
     readonly effort: Effort | null,
     readonly repositories: readonly Repository[],
@@ -102,6 +110,7 @@ export class Chat extends EventRecorder {
     readonly resolvedAt: Date | null,
     readonly readAt: Date | null,
     readonly reopenedAt: Date | null,
+    readonly lastWordsAt: Date | null,
     readonly version: number,
   ) {
     super();
@@ -111,6 +120,7 @@ export class Chat extends EventRecorder {
     workspaceId: WorkspaceId;
     teamId: TeamId;
     startedBy: UserId;
+    agent?: AgentId | null;
     harness: HarnessId;
     model?: HarnessModel | null;
     effort?: Effort | null;
@@ -152,6 +162,7 @@ export class Chat extends EventRecorder {
       input.workspaceId,
       input.teamId,
       input.startedBy,
+      ChatScope.private(input.agent ?? null),
       ChatTitle.openedWith(opening.body.value),
       input.harness,
       input.model ?? null,
@@ -167,6 +178,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       null,
+      null,
       0,
     );
 
@@ -175,8 +187,60 @@ export class Chat extends EventRecorder {
         chat.id,
         chat.workspaceId,
         chat.teamId,
-        chat.startedBy,
+        input.startedBy,
         chat.createdAt,
+      ),
+    );
+
+    return chat;
+  }
+
+  // The one chat of an agent with its whole team. The agent says hello in it before anybody writes.
+  static openMain(input: {
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    agent: AgentId;
+    title: ChatTitle;
+    now: Date;
+    newId: () => string;
+  }): Chat {
+    const chat = new Chat(
+      ChatId.of(input.newId()),
+      input.workspaceId,
+      input.teamId,
+      null,
+      ChatScope.main(input.agent),
+      input.title,
+      null,
+      null,
+      null,
+      [],
+      null,
+      [
+        ChatMessage.greeting({
+          position: MessagePosition.of(0),
+          at: input.now,
+        }),
+      ],
+      [],
+      null,
+      null,
+      null,
+      input.now,
+      null,
+      null,
+      null,
+      null,
+      0,
+    );
+
+    chat.record(
+      new AgentChatOpened(
+        chat.id,
+        chat.workspaceId,
+        chat.teamId,
+        input.agent,
+        input.now,
       ),
     );
 
@@ -187,9 +251,10 @@ export class Chat extends EventRecorder {
     id: ChatId;
     workspaceId: WorkspaceId;
     teamId: TeamId;
-    startedBy: UserId;
+    startedBy: UserId | null;
+    scope?: ChatScope;
     title: ChatTitle;
-    harness: HarnessId;
+    harness: HarnessId | null;
     model: HarnessModel | null;
     effort: Effort | null;
     repositories: readonly Repository[];
@@ -203,8 +268,15 @@ export class Chat extends EventRecorder {
     resolvedAt: Date | null;
     readAt: Date | null;
     reopenedAt: Date | null;
+    lastWordsAt?: Date | null;
     version: number;
   }): Chat {
+    const scope = input.scope ?? ChatScope.private();
+
+    if (!scope.isShared && input.startedBy === null) {
+      throw new InconsistentStateError('chat', 'is private but nobody’s');
+    }
+
     if (
       input.messages.some((message, place) => message.position.value !== place)
     ) {
@@ -230,6 +302,7 @@ export class Chat extends EventRecorder {
       input.workspaceId,
       input.teamId,
       input.startedBy,
+      scope,
       input.title,
       input.harness,
       input.model,
@@ -245,6 +318,7 @@ export class Chat extends EventRecorder {
       input.resolvedAt,
       input.readAt,
       input.reopenedAt,
+      input.lastWordsAt ?? null,
       input.version,
     );
   }
@@ -285,14 +359,42 @@ export class Chat extends EventRecorder {
     return this.resolvedAt !== null && !this.running;
   }
 
+  // The one person who can read it. Null when its team can.
+  private get reader(): UserId | null {
+    return this.scope.isShared ? null : this.startedBy;
+  }
+
+  // The person the current run acts for. Nobody, when it answers several people or none.
+  get requester(): UserId | null {
+    if (!this.scope.isShared) {
+      return this.startedBy;
+    }
+
+    const runId = this.currentRunId;
+    const authors = this.messages.flatMap((message) =>
+      runId && message.author && message.wasAcknowledgedBy(runId)
+        ? [message.author]
+        : [],
+    );
+    const first = firstOf(authors) ?? null;
+
+    return first && authors.every((each) => each.equals(first)) ? first : null;
+  }
+
   resolve(by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
+
+    if (this.scope.isMain) {
+      throw new InvalidChatTransitionError(
+        `Chat ${this.id.value} is the main chat of an agent. It has no end.`,
+      );
+    }
 
     return this.resolvedAt ? this : this.resolvedAs(at);
   }
 
   reopen(by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     if (!this.resolvedAt) {
       return this;
@@ -309,15 +411,13 @@ export class Chat extends EventRecorder {
 
     const open = this.with({ resolvedAt: null });
 
-    open.record(
-      new ChatReopened(this.id, this.workspaceId, this.startedBy, at),
-    );
+    open.record(new ChatReopened(this.id, this.workspaceId, this.reader, at));
 
     return open;
   }
 
   markRead(by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     if (!this.answeredWithNothingToDecide && !this.unread) {
       return this;
@@ -327,9 +427,7 @@ export class Chat extends EventRecorder {
       ? this.resolvedKeepingItsWorkingCopy(at)
       : this.with({ readAt: at });
 
-    read.record(
-      new ChatMarkedRead(this.id, this.workspaceId, this.startedBy, at),
-    );
+    read.record(new ChatMarkedRead(this.id, this.workspaceId, this.reader, at));
 
     return read;
   }
@@ -338,6 +436,7 @@ export class Chat extends EventRecorder {
     const answeredAt = this.lastAcknowledgedAt;
 
     return (
+      !this.scope.isShared &&
       answeredAt !== null &&
       this.resolvedAt === null &&
       !this.running &&
@@ -360,7 +459,7 @@ export class Chat extends EventRecorder {
 
   get unread(): boolean {
     const noticedAt = this.messages
-      .filter((message) => message.isNewsTo(this.startedBy))
+      .filter((message) => message.isNewsTo(this.reader))
       .map((message) => message.at.getTime());
 
     return chatUnread({
@@ -467,18 +566,26 @@ export class Chat extends EventRecorder {
     effort?: Effort | null;
     at: Date;
   }): Chat {
-    this.assertStarter(input.by);
+    this.assertTakesPart(input.by);
     Chat.assertNoForeignTraces(this.teamId, input.traces ?? []);
 
     const position = this.nextPosition;
     const sent = this.with({
       messages: [...this.messages, ChatMessage.sent({ ...input, position })],
-      model: input.model,
-      effort: input.effort,
+      ...(this.scope.agent === null && {
+        model: input.model,
+        effort: input.effort,
+      }),
     }).notResolvedFrom(input.at);
 
     sent.record(
-      new ChatMessageSent(this.id, this.workspaceId, position, input.by),
+      new ChatMessageSent(
+        this.id,
+        this.workspaceId,
+        position,
+        input.by,
+        this.reader,
+      ),
     );
 
     return sent;
@@ -545,7 +652,7 @@ export class Chat extends EventRecorder {
       new ChatPullRequestOpened(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         input.pullRequest.task,
       ),
     );
@@ -568,12 +675,7 @@ export class Chat extends EventRecorder {
     const told = input.wakes ? noted.notResolvedFrom(input.at) : noted;
 
     told.record(
-      new ChatHeardFromTask(
-        this.id,
-        this.workspaceId,
-        this.startedBy,
-        input.task,
-      ),
+      new ChatHeardFromTask(this.id, this.workspaceId, this.reader, input.task),
     );
 
     return told;
@@ -602,7 +704,7 @@ export class Chat extends EventRecorder {
       new ChatHeardFromTask(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         ending.task,
       ),
     );
@@ -610,14 +712,26 @@ export class Chat extends EventRecorder {
     return told;
   }
 
-  assignRun(runId: RunId, at: Date): Chat {
+  // An agent's chat takes what the agent has now. Another harness cannot continue the session.
+  assignRun(runId: RunId, at: Date, setup: ChatSetup | null = null): Chat {
     if (this.running) {
       throw new InvalidChatTransitionError(
         `Chat ${this.id.value} already has a run in progress.`,
       );
     }
 
+    const continues =
+      setup === null ||
+      this.harness === null ||
+      this.harness.equals(setup.harness);
     const assigned = this.with({
+      ...(setup && {
+        harness: setup.harness,
+        model: setup.model,
+        effort: setup.effort,
+        repositories: setup.repositories,
+      }),
+      ...(!continues && { session: null, claimedBy: null }),
       currentRunId: runId,
       messages: this.messages.map((message) => message.acknowledge(runId, at)),
     });
@@ -626,7 +740,7 @@ export class Chat extends EventRecorder {
       new ChatRunAssigned(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         runId,
         this.unacknowledged.map((message) => message.position),
       ),
@@ -656,7 +770,7 @@ export class Chat extends EventRecorder {
     const ended = this.releasedFrom(runId);
 
     ended.record(
-      new ChatRunEnded(this.id, this.workspaceId, this.startedBy, runId, false),
+      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, false),
     );
 
     return ended;
@@ -670,7 +784,7 @@ export class Chat extends EventRecorder {
     const next = this.releasedFrom(runId);
 
     next.record(
-      new ChatRunNotStarted(this.id, this.workspaceId, this.startedBy, runId),
+      new ChatRunNotStarted(this.id, this.workspaceId, this.reader, runId),
     );
 
     return next;
@@ -696,10 +810,11 @@ export class Chat extends EventRecorder {
 
     const recorded = this.endRun(runId)
       .recordSession(ending.session, ending.claimedBy)
+      .with({ lastWordsAt: ending.lastWordsAt ?? this.lastWordsAt })
       .resolutionAfter(runId, ending);
 
     recorded.record(
-      new ChatRunEnded(this.id, this.workspaceId, this.startedBy, runId, true),
+      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, true),
     );
 
     return { chat: recorded, followsUp: recorded.wantsFollowUp };
@@ -736,6 +851,7 @@ export class Chat extends EventRecorder {
 
   private resolvedOnceAnswered(at: Date): Chat {
     const answered =
+      !this.scope.isShared &&
       this.nothingWaits &&
       this.proposals.some(({ proposal }) => proposal.becameTask);
 
@@ -756,7 +872,7 @@ export class Chat extends EventRecorder {
     const resolved = this.with({ resolvedAt: at, readAt: at });
 
     resolved.record(
-      new ChatResolved(this.id, this.workspaceId, this.startedBy, at),
+      new ChatResolved(this.id, this.workspaceId, this.reader, at),
     );
 
     return resolved;
@@ -796,7 +912,7 @@ export class Chat extends EventRecorder {
       new ChatMessagesAcknowledged(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         runId,
         position,
       ),
@@ -806,7 +922,7 @@ export class Chat extends EventRecorder {
   }
 
   stoppableBy(by: UserId): RunId {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     if (!this.currentRunId) {
       throw new InvalidChatTransitionError(
@@ -858,7 +974,7 @@ export class Chat extends EventRecorder {
         new ProposalsReplaced(
           this.id,
           this.workspaceId,
-          this.startedBy,
+          this.reader,
           replaced.positions,
           message.position,
         ),
@@ -869,7 +985,7 @@ export class Chat extends EventRecorder {
       new TaskProposed(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         message.position,
         input.runId,
       ),
@@ -919,7 +1035,7 @@ export class Chat extends EventRecorder {
   }
 
   accept(position: MessagePosition, by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     const proposal = this.proposalAt(position).accept(at);
     const blockedBy = ProposalList.blockersOf(this.proposals, proposal);
@@ -952,7 +1068,7 @@ export class Chat extends EventRecorder {
       new ProposalBecameTask(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         position,
         taskId,
       ),
@@ -977,7 +1093,7 @@ export class Chat extends EventRecorder {
       new ProposalAcceptanceFailed(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         position,
       ),
     );
@@ -986,26 +1102,21 @@ export class Chat extends EventRecorder {
   }
 
   dismiss(position: MessagePosition, by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     const next = this.replaceProposal(
       this.proposalAt(position).dismiss(at),
     ).resolvedOnceAnswered(at);
 
     next.record(
-      new ProposalDismissed(
-        this.id,
-        this.workspaceId,
-        this.startedBy,
-        position,
-      ),
+      new ProposalDismissed(this.id, this.workspaceId, this.reader, position),
     );
 
     return next;
   }
 
   restoreProposal(position: MessagePosition, by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     const proposal = this.replaceProposal(this.proposalAt(position).restore());
     const restored = proposal.resolvedAt
@@ -1013,7 +1124,7 @@ export class Chat extends EventRecorder {
       : proposal;
 
     restored.record(
-      new ProposalRestored(this.id, this.workspaceId, this.startedBy, position),
+      new ProposalRestored(this.id, this.workspaceId, this.reader, position),
     );
 
     return restored;
@@ -1052,11 +1163,12 @@ export class Chat extends EventRecorder {
   }
 
   isStartedBy(by: UserId): boolean {
-    return this.startedBy.equals(by);
+    return this.startedBy?.equals(by) ?? false;
   }
 
-  private assertStarter(by: UserId): void {
-    if (!this.isStartedBy(by)) {
+  // Who is on the team is not known here: the application lets only its members at a shared chat.
+  private assertTakesPart(by: UserId): void {
+    if (!this.scope.isShared && !this.isStartedBy(by)) {
       throw new NotTheChatStarterError(this.id.value);
     }
   }
@@ -1072,6 +1184,10 @@ export class Chat extends EventRecorder {
   }
 
   private with(part: {
+    scope?: ChatScope;
+    harness?: HarnessId | null;
+    repositories?: readonly Repository[];
+    lastWordsAt?: Date | null;
     model?: HarnessModel | null;
     effort?: Effort | null;
     messages?: readonly ChatMessage[];
@@ -1087,11 +1203,12 @@ export class Chat extends EventRecorder {
       this.workspaceId,
       this.teamId,
       this.startedBy,
+      part.scope ?? this.scope,
       this.title,
-      this.harness,
+      part.harness !== undefined ? part.harness : this.harness,
       part.model !== undefined ? part.model : this.model,
       part.effort !== undefined ? part.effort : this.effort,
-      this.repositories,
+      part.repositories ?? this.repositories,
       this.targetStation,
       part.messages ?? this.messages,
       this.marks,
@@ -1102,12 +1219,20 @@ export class Chat extends EventRecorder {
       part.resolvedAt !== undefined ? part.resolvedAt : this.resolvedAt,
       part.readAt !== undefined ? part.readAt : this.readAt,
       part.reopenedAt !== undefined ? part.reopenedAt : this.reopenedAt,
+      part.lastWordsAt !== undefined ? part.lastWordsAt : this.lastWordsAt,
       this.version,
     );
 
     next.inheritEvents(this);
 
     return next;
+  }
+
+  // Its agent was deleted. The person keeps the chat.
+  withoutAgent(): Chat {
+    return this.scope.isShared || this.scope.agent === null
+      ? this
+      : this.with({ scope: ChatScope.private() });
   }
 
   deleted(): Chat {
@@ -1117,7 +1242,7 @@ export class Chat extends EventRecorder {
       new ChatDeleted(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         this.teamId,
         this.currentRunId,
       ),
