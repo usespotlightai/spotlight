@@ -8,6 +8,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { PublishArtifactCommand } from '@work/application/commands/artifact.commands';
 import type { PublishedArtifactDto } from '@work/application/dto/artifact.dto';
 import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
+import { continuedMainChat } from '@work/application/services/continued-main-chat';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { ArtifactSource } from '@work/application/services/run-work';
 import type { RunWorks } from '@work/application/services/run-works.service';
@@ -132,11 +133,7 @@ export class PublishArtifactHandler implements CommandHandlerPort<
   }
 
   // A thread that a person started has the artifacts of the main chat, so both add versions to the same ones.
-  private async homeOf({ id, teamId, scope }: Chat): Promise<ChatId> {
-    return (
-      (scope.continuesMain && scope.agent
-        ? await this.mains.mainOf(teamId, scope.agent)
-        : null) ?? id
-    );
+  private async homeOf(chat: Chat): Promise<ChatId> {
+    return (await continuedMainChat(chat, this.mains)) ?? chat.id;
   }
 }

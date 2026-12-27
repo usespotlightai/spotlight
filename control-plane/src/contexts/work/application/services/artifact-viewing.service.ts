@@ -9,7 +9,7 @@ import { ArtifactAccess } from '@work/domain/services/artifact-access';
 import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
 import { ArtifactId } from '@work/domain/value-objects/artifact-id.vo';
 
-const audienceOf = (found: ArtifactRecord): ArtifactAudience =>
+export const audienceOf = (found: ArtifactRecord): ArtifactAudience =>
   found.readerId === null
     ? ArtifactAudience.team()
     : ArtifactAudience.only(UserId.of(found.readerId));

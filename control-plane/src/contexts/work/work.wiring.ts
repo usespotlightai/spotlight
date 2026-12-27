@@ -770,6 +770,7 @@ import { AgentTags } from '@work/application/services/agent-tags.service';
 import { AgentThreads } from '@work/application/services/agent-threads.service';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
+import { ReadArtifactTool } from '@work/application/services/agent-tools/read-artifact.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { StartTaskTool } from '@work/application/services/agent-tools/start-task.tool';
 import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
@@ -2647,6 +2648,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TaskQuestions,
       StartAgentTasks,
+      ARTIFACT_READER,
+      ATTACHMENT_STORE,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2659,6 +2662,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       questions: TaskQuestions,
       ownTasks: StartAgentTasks,
+      artifacts: ArtifactReaderPort,
+      files: AttachmentStorePort,
     ) => {
       const extensions = new ChatToolExtensions(chats);
 
@@ -2666,6 +2671,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(
         new SearchConversationTool(chats, chatReader, replies, people),
       );
+      extensions.register(new ReadArtifactTool(chats, artifacts, files));
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));

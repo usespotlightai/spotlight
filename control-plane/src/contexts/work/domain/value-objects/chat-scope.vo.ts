@@ -64,6 +64,11 @@ export class ChatScope {
     return this.kind === 'thread' && this.startedFrom !== null;
   }
 
+  // Only people of the team are in it.
+  get staysInTeam(): boolean {
+    return this.kind !== 'thread' || this.continuesMain;
+  }
+
   equals(other: ChatScope): boolean {
     return (
       this.kind === other.kind &&

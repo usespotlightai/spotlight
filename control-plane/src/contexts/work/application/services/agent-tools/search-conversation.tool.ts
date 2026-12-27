@@ -15,6 +15,7 @@ import {
   textIn,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
+import { continuedMainChat } from '@work/application/services/continued-main-chat';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
@@ -95,10 +96,7 @@ export class SearchConversationTool extends AgentTool {
 
   private async readFrom(id: ChatId): Promise<readonly ChatId[]> {
     const chat = await this.chats.find(id);
-    const main =
-      chat?.scope.continuesMain && chat.scope.agent
-        ? await this.mains.mainOf(chat.teamId, chat.scope.agent)
-        : null;
+    const main = chat && (await continuedMainChat(chat, this.mains));
 
     return main ? [id, main] : [id];
   }

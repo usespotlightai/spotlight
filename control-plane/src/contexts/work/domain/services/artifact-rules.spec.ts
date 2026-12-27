@@ -5,6 +5,7 @@ import { ArtifactAccess } from '@work/domain/services/artifact-access';
 import { ArtifactPublishing } from '@work/domain/services/artifact-publishing';
 import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -35,6 +36,35 @@ describe('ArtifactAccess', () => {
 
     expect(ArtifactAccess.opensTo(audience, BEA, standing(true))).toBe(true);
     expect(ArtifactAccess.opensTo(audience, BEA, standing(false))).toBe(false);
+  });
+});
+
+describe('ArtifactAccess of the agent', () => {
+  const ALL = [
+    ArtifactAudience.team(),
+    ArtifactAudience.only(ADA),
+    ArtifactAudience.only(BEA),
+  ];
+
+  it.each([
+    ['the main chat', ChatScope.main(AGENT), [true, false, false]],
+    ['the private chat of Ada', ChatScope.private(AGENT), [true, true, false]],
+    [
+      'a thread that Ada started',
+      ChatScope.thread(AGENT, MessagePosition.of(1)),
+      [true, false, false],
+    ],
+    [
+      'a thread of another service',
+      ChatScope.thread(AGENT),
+      [false, false, false],
+    ],
+  ])('uses in %s what all its readers can open', (_in, scope, usable) => {
+    expect(
+      ALL.map((each) =>
+        ArtifactAccess.usableIn(each, { startedBy: ADA, scope }),
+      ),
+    ).toEqual(usable);
   });
 });
 
