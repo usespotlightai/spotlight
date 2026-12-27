@@ -1,4 +1,4 @@
-import { CirclePlay, CircleX, Repeat, Timer } from 'lucide-react';
+import { CirclePlay, CircleX, Clock } from 'lucide-react';
 
 import { AsideList } from '@/components/features/agents/AsideList';
 import { RowActions } from '@/components/shared/RowActions';
@@ -24,51 +24,56 @@ export function AgentPlans({ agentId }: { agentId: string }) {
   return (
     <AsideList
       title={t('agents.agentAside.next')}
+      icon={Clock}
       what={t('agents.agentAside.plansLoadErrorSubject')}
       query={routines}
       empty={t('agents.agentAside.noPlans')}
     >
       {plans.map((plan) => {
-        const Icon = plan.at === null ? Repeat : Timer;
+        const when = whenOf(plan, timeZone());
         const paused = plan.state === 'paused';
         const ref = { agentId, routineId: plan.id };
         // Terraform would bring it back.
         const cancels = plan.by.kind !== 'terraform';
 
         return (
-          <li key={plan.id} className="flex gap-2 py-1 text-muted-foreground">
-            <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0" />
+          <li
+            key={plan.id}
+            className="flex gap-2 py-1 pl-5.5 text-muted-foreground"
+          >
             <div className="flex min-w-0 flex-1 flex-col" title={plan.title}>
               <span className="text-sm">{plan.title}</span>
               <span className="text-xs">
-                {paused ? t('agents.plan.paused') : whenOf(plan, timeZone())}
+                {paused ? t('agents.plan.paused', { when }) : when}
               </span>
             </div>
             {(paused || cancels) && (
-              <RowActions
-                label={t('agents.plan.options', { title: plan.title })}
-                disabled={pending}
-                actions={[
-                  ...(paused
-                    ? [
-                        {
-                          label: t('agents.plan.resume'),
-                          icon: CirclePlay,
-                          onSelect: () => resume.mutate(ref),
-                        },
-                      ]
-                    : []),
-                  ...(cancels
-                    ? [
-                        {
-                          label: t('agents.plan.cancel'),
-                          icon: CircleX,
-                          onSelect: () => cancel.mutate(ref),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+              <div className="-mr-1.5">
+                <RowActions
+                  label={t('agents.plan.options', { title: plan.title })}
+                  disabled={pending}
+                  actions={[
+                    ...(paused
+                      ? [
+                          {
+                            label: t('agents.plan.resume'),
+                            icon: CirclePlay,
+                            onSelect: () => resume.mutate(ref),
+                          },
+                        ]
+                      : []),
+                    ...(cancels
+                      ? [
+                          {
+                            label: t('agents.plan.cancel'),
+                            icon: CircleX,
+                            onSelect: () => cancel.mutate(ref),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
             )}
           </li>
         );

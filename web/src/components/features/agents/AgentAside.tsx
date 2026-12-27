@@ -112,6 +112,7 @@ export function AgentAside({
 
           <AsideList
             title={t('agents.agentAside.artifacts')}
+            icon={File}
             what={t('agents.agentAside.artifactsLoadErrorSubject')}
             query={artifacts}
             empty={t('agents.agentAside.noArtifacts')}
@@ -122,7 +123,6 @@ export function AgentAside({
                 to={{
                   search: panelSearch({ about: over, artifact: artifact.id }),
                 }}
-                icon={File}
                 trailing={since(artifact.versions[0].publishedAt)}
               >
                 {artifact.title}
@@ -133,6 +133,7 @@ export function AgentAside({
           {(failed(threads) || (threads.data ?? []).length > 0) && (
             <AsideList
               title={t('agents.agentAside.threads')}
+              icon={MessageSquare}
               what={t('agents.agentAside.threadsLoadErrorSubject')}
               query={threads}
             >
@@ -140,7 +141,6 @@ export function AgentAside({
                 <AsideLink
                   key={thread.id}
                   to={`${agentPath(slug, teamId, agent.id)}${panelSearch({ about: over, thread: thread.id })}`}
-                  icon={MessageSquare}
                   unread={thread.unread || thread.waitingForYou}
                   trailing={since(thread.updatedAt)}
                 >

@@ -181,6 +181,17 @@ export const NewPrivateChat: Story = {
   },
 };
 
+export const NoPrivateChats: Story = {
+  args: { where: 'milo' },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('No private chats yet')).toBeVisible();
+    await userEvent.click(canvas.getByRole('link', { name: 'New chat' }));
+    await expect(
+      await canvas.findByRole('link', { name: 'New chat', current: 'page' }),
+    ).toBeVisible();
+  },
+};
+
 export const OlderChats: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
@@ -334,13 +345,17 @@ export const CancelingAPlan: Story = {
 
 export const ResumingAPlan: Story = {
   play: async ({ canvas, userEvent }) => {
+    await expect(
+      await canvas.findByText(/^Friday at .+, paused$/),
+    ).toBeVisible();
     await userEvent.click(
       await canvas.findByRole('button', { name: /Sum up the week$/ }),
     );
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Resume' }),
     );
-    await expect(await canvas.findByText(/^Friday at /)).toBeVisible();
+    await waitFor(() => expect(canvas.queryByText(/paused$/)).toBeNull());
+    await expect(canvas.getByText(/^Friday at /)).toBeVisible();
   },
 };
 

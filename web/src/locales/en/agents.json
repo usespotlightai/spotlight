@@ -91,6 +91,7 @@
     "privateChats": "Private chats",
     "threads": "Threads",
     "artifacts": "Artifacts",
+    "noPrivateChats": "No private chats yet",
     "noArtifacts": "No artifacts yet",
     "next": "Planned",
     "noPlans": "Nothing planned yet",
@@ -219,7 +220,7 @@
     "otherZone": "{{schedule}}, {{place}} time",
     "next": "Next on {{when}}",
     "repeats": "Repeats",
-    "paused": "Paused",
+    "paused": "{{when}}, paused",
     "options": "Options for {{title}}",
     "resume": "Resume",
     "cancel": "Cancel"

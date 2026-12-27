@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PaneSection } from '@/components/shared/PaneSection';
@@ -9,6 +9,9 @@ import { failed, type Loadable, loading } from '@/lib/query';
 
 type AsideListProps = {
   title: string;
+  icon: ComponentType<{ className?: string }>;
+  // Beside the title.
+  action?: ReactNode;
   // Names what could not be loaded.
   what: string;
   query: Loadable & {
@@ -26,6 +29,8 @@ type AsideListProps = {
 /** A list in the panel of an agent, with what to show until it is there. */
 export function AsideList({
   title,
+  icon,
+  action,
   what,
   query,
   empty,
@@ -35,25 +40,25 @@ export function AsideList({
   const hasRows = Array.isArray(children) ? children.length > 0 : true;
 
   return (
-    <PaneSection title={title} className="gap-1">
+    <PaneSection title={title} icon={icon} action={action} className="gap-1">
       {loading(query) ? (
         <LoadingStatus label={t('agents.agentAside.loading')}>
-          <SkeletonLine className="w-3/4 text-sm leading-7" />
+          <SkeletonLine className="ml-5.5 w-3/4 text-sm leading-7" />
         </LoadingStatus>
       ) : failed(query) ? (
         <CouldNotLoad
           what={what}
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
-          className="items-start"
+          className="items-start pl-5.5"
         />
       ) : (
         !hasRows &&
         empty !== undefined && (
-          <p className="text-muted-foreground text-sm">{empty}</p>
+          <p className="pl-5.5 text-muted-foreground text-sm">{empty}</p>
         )
       )}
-      {(hasRows || footer !== undefined) && (
+      {(hasRows || Boolean(footer)) && (
         <ul className="flex flex-col gap-0.5">
           {children}
           {footer}

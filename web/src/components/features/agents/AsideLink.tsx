@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils';
 
 type AsideLinkProps = {
   to: string | { search: string };
-  icon: ComponentType<{ className?: string }>;
+  // Without one, the row lines up with the title of its list.
+  icon?: ComponentType<{ className?: string }>;
   current?: boolean;
   // Whether it leads to something new to the viewer.
   unread?: boolean;
@@ -29,10 +30,11 @@ export function AsideLink({
         aria-current={current ? 'page' : undefined}
         className={cn(
           '-mx-2 flex h-7 items-center gap-2 rounded-md px-2 text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10',
+          !Icon && 'pl-7.5',
           current && 'bg-accent font-medium text-foreground',
         )}
       >
-        <Icon className="size-3.5 shrink-0" />
+        {Icon && <Icon className="size-3.5 shrink-0" />}
         <span className="min-w-0 flex-1 truncate">{children}</span>
         {unread && (
           <span
