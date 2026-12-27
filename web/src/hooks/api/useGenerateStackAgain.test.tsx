@@ -89,6 +89,40 @@ describe('useGenerateStackAgain', () => {
     });
   });
 
+  it('goes on showing that when a read from before the click arrives after it', async () => {
+    vi.mocked(generateChangeStackAgain).mockResolvedValue(
+      partial<Awaited<ReturnType<typeof generateChangeStackAgain>>>({
+        data: GENERATING,
+      }),
+    );
+    const { client, state, click } = await renderPage();
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const read = client
+      .query({
+        queryKey: changeStackKeys.forTask('task_1'),
+        queryFn: async () => {
+          await arrived;
+          return { stacks: [FAILED] };
+        },
+      })
+      .catch(() => {});
+
+    await click();
+    await waitFor(() => expect(state()).toBe('generating'));
+    await act(async () => {
+      arrive();
+      await read;
+    });
+
+    expect(client.getQueryData(changeStackKeys.forTask('task_1'))).toEqual({
+      stacks: [GENERATING],
+    });
+    expect(state()).toBe('generating');
+  });
+
   it('reads the stacks again when it is refused, as somebody else may have been first', async () => {
     vi.mocked(generateChangeStackAgain).mockRejectedValue({ statusCode: 409 });
     const { state, click } = await renderPage();

@@ -39,15 +39,17 @@ export function useGenerateStackAgain(): UseMutationResult<
       return data;
     },
 
-    onSuccess: (stack) => {
+    onSuccess: async (stack) => {
       for (const queryKey of LISTS) {
+        // A read under way may be from before the click, and would show the failure again.
+        await queryClient.cancelQueries({ queryKey });
         queryClient.setQueriesData<ChangeStacks>(
           { queryKey },
           (stacks) => stacks && replacedIn(stacks, stack),
         );
       }
 
-      return queryClient.invalidateQueries({
+      await queryClient.invalidateQueries({
         queryKey: taskChangeStackKeys.ofTasks,
       });
     },
