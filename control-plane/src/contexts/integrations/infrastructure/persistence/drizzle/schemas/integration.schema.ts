@@ -170,36 +170,3 @@ export const specOperation = pgTable(
     check('spec_operation_position_not_negative', sql`${table.position} >= 0`),
   ],
 );
-
-export const slackConnection = pgTable('slack_connection', {
-  workspaceId: text('workspace_id').primaryKey(),
-  slackTeamId: text('slack_team_id').notNull(),
-  slackTeamName: text('slack_team_name').notNull(),
-  token: text('token').notNull(),
-  connectedBy: text('connected_by').notNull(),
-  connectedAt: timestamptz('connected_at').notNull(),
-  disconnectedAt: timestamptz('disconnected_at'),
-  version: integer('version').notNull().default(1),
-});
-
-export const agentSlackApp = pgTable(
-  'agent_slack_app',
-  {
-    agentId: text('agent_id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
-    slackTeamId: text('slack_team_id').notNull(),
-    name: text('name').notNull(),
-    picture: text('picture'),
-    claimedAt: timestamptz('claimed_at'),
-    appId: text('app_id').unique(),
-    clientId: text('client_id'),
-    clientSecret: text('client_secret'),
-    signingSecret: text('signing_secret'),
-    botUserId: text('bot_user_id'),
-    botToken: text('bot_token'),
-    installUrl: text('install_url'),
-    removedAt: timestamptz('removed_at'),
-    version: integer('version').notNull().default(1),
-  },
-  (table) => [index('agent_slack_app_workspace').on(table.workspaceId)],
-);

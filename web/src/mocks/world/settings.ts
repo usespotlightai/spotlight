@@ -81,7 +81,7 @@ export const REPOSITORIES = [
   'acme/mobile',
 ];
 
-export const teamIntegration = (
+const integration = (
   key: string,
   name: string,
   over: Partial<IntegrationViewResponseDto> = {},
@@ -99,19 +99,19 @@ export const teamIntegration = (
   ...over,
 });
 
-const LINEAR = teamIntegration('linear', 'Linear', {
+const LINEAR = integration('linear', 'Linear', {
   logo: LOGOS.linear,
   actsAs: 'requester',
   linkedAccount: '@acme-bot',
 });
 
-const SENTRY = teamIntegration('sentry', 'Sentry', {
+const SENTRY = integration('sentry', 'Sentry', {
   logo: LOGOS.sentry,
   actsAs: 'requester',
   linkedAccount: 'acme',
 });
 
-const SLACK = teamIntegration('slack', 'Slack', {
+const SLACK = integration('slack', 'Slack', {
   logo: LOGOS.slack,
   linkedAccount: 'Acme',
 });
@@ -121,15 +121,15 @@ const INTEGRATIONS: Record<string, IntegrationViewResponseDto[]> = {
     LINEAR,
     SENTRY,
     SLACK,
-    teamIntegration('grafana', 'Grafana', {
+    integration('grafana', 'Grafana', {
       logo: LOGOS.grafana,
       linkedAccount: 'acme.grafana.net',
     }),
-    teamIntegration('pagerduty', 'PagerDuty', {
+    integration('pagerduty', 'PagerDuty', {
       logo: LOGOS.pagerduty,
       connectionStatus: 'not-required',
     }),
-    teamIntegration('payments-api', 'Payments API', {
+    integration('payments-api', 'Payments API', {
       connectionStatus: 'not-required',
       spec: {
         kind: 'openapi',
@@ -138,7 +138,7 @@ const INTEGRATIONS: Record<string, IntegrationViewResponseDto[]> = {
         problem: null,
       },
     }),
-    teamIntegration('billing', 'Billing API', {
+    integration('billing', 'Billing API', {
       spec: {
         kind: 'graphql',
         tools: 1,
@@ -146,7 +146,7 @@ const INTEGRATIONS: Record<string, IntegrationViewResponseDto[]> = {
         problem: null,
       },
     }),
-    teamIntegration('honeycomb', 'Honeycomb', {
+    integration('honeycomb', 'Honeycomb', {
       linkedAccount: 'acme-production',
       spec: {
         kind: 'mcp',
@@ -155,7 +155,7 @@ const INTEGRATIONS: Record<string, IntegrationViewResponseDto[]> = {
         problem: null,
       },
     }),
-    teamIntegration('statuspage', 'Statuspage', {
+    integration('statuspage', 'Statuspage', {
       connectionStatus: 'disconnected',
       spec: {
         kind: 'mcp',
@@ -168,7 +168,7 @@ const INTEGRATIONS: Record<string, IntegrationViewResponseDto[]> = {
   [GROWTH_ID]: [
     LINEAR,
     SLACK,
-    teamIntegration('posthog', 'PostHog', { linkedAccount: 'acme-growth' }),
+    integration('posthog', 'PostHog', { linkedAccount: 'acme-growth' }),
   ],
 };
 
@@ -395,8 +395,6 @@ const SECRETS: WorkspaceSecretResponseDto[] = [
 
 export type SettingsWorld = {
   gitHubConnected: boolean;
-  // What this Spotlight offers to add, as it depends on its settings.
-  builtIn: { integration: string; name: string }[];
   integrations: Partial<Record<string, IntegrationViewResponseDto[]>>;
   connections: Record<string, TeamConnections>;
   skills: Record<string, TeamSkillResponseDto[]>;
@@ -417,7 +415,6 @@ export const settingsWorld = perWorld((kind): SettingsWorld =>
   kind === 'empty'
     ? {
         gitHubConnected: false,
-        builtIn: [],
         integrations: { [PLATFORM_ID]: [], [GROWTH_ID]: [] },
         connections: {
           [PLATFORM_ID]: structuredClone(NOBODY),
@@ -435,7 +432,6 @@ export const settingsWorld = perWorld((kind): SettingsWorld =>
       }
     : {
         gitHubConnected: true,
-        builtIn: [{ integration: 'linear', name: 'Linear' }],
         integrations: structuredClone(INTEGRATIONS),
         connections: structuredClone(CONNECTIONS),
         skills: structuredClone(SKILLS),

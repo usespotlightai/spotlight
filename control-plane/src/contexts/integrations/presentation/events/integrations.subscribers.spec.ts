@@ -1,5 +1,4 @@
 import type { RefreshIntegrationSpecHandler } from '@integrations/application/commands/handlers/refresh-integration-spec.handler';
-import type { AgentSlackApps } from '@integrations/application/services/agent-slack-apps.service';
 import type { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
 import type { InboundDeliveryRetention } from '@integrations/application/services/inbound-delivery-retention.service';
 import type { InferOutputSchemas } from '@integrations/application/services/infer-output-schemas.service';
@@ -69,7 +68,6 @@ const subscribersWith = (
     partial<PullRequestConflictReactions>({}),
     partial<ReconciledCloseReactions>({}),
     partial<RefusedRerunReactions>({}),
-    partial<AgentSlackApps>({}),
   );
 
 const handledBy = async (
@@ -153,7 +151,6 @@ describe('integrationsSubscribers', () => {
       partial<PullRequestConflictReactions>({}),
       partial<ReconciledCloseReactions>({}),
       partial<RefusedRerunReactions>({}),
-      partial<AgentSlackApps>({}),
     ).find((each) => each.kinds.includes(WORKSPACE_MEMBER_ACCESS_ENDED));
 
     const ended: WorkspaceMemberAccessEndedIntegrationEvent = {
@@ -184,7 +181,6 @@ describe('integrationsSubscribers', () => {
       partial<PullRequestConflictReactions>({ conflicted }),
       partial<ReconciledCloseReactions>({}),
       partial<RefusedRerunReactions>({}),
-      partial<AgentSlackApps>({}),
     ).find((each) => each.kinds.includes(PULL_REQUEST_CONFLICTED));
 
     const event: PullRequestConflictedIntegrationEvent = {
@@ -225,7 +221,6 @@ describe('integrationsSubscribers', () => {
       partial<PullRequestConflictReactions>({}),
       partial<ReconciledCloseReactions>({ closed }),
       partial<RefusedRerunReactions>({}),
-      partial<AgentSlackApps>({}),
     ).find(
       (each) =>
         each.name === 'integrations.react-to-a-reconciled-pull-request-close',
@@ -274,7 +269,6 @@ describe('integrationsSubscribers', () => {
       partial<PullRequestConflictReactions>({}),
       partial<ReconciledCloseReactions>({}),
       partial<RefusedRerunReactions>({ refused }),
-      partial<AgentSlackApps>({}),
     ).find((each) => each.kinds.includes(CHECKS_RERUN_REFUSED));
 
     const event: ChecksRerunRefusedIntegrationEvent = {

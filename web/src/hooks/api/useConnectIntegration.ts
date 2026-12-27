@@ -10,9 +10,9 @@ import {
   connectIntegration,
   type OAuth2StartResponseDto,
 } from '@/lib/api';
+import { desktopApp } from '@/lib/desktop';
 import { messageOf } from '@/lib/error';
 import { t } from '@/lib/i18n';
-import { leaveTo } from '@/lib/leave-to';
 import { required } from '@/lib/required';
 
 type Connecting = ConnectIntegrationRequestDto & { integration: string };
@@ -44,6 +44,14 @@ export function useConnectIntegration(
       queryClient.invalidateQueries({
         queryKey: connectionOfferKeys.forTeam(teamId),
       }),
-    onSuccess: ({ url }) => leaveTo(url),
+    onSuccess: (data) => {
+      const app = desktopApp();
+
+      if (app) {
+        app.authorize(data.url);
+      } else {
+        window.location.href = data.url;
+      }
+    },
   });
 }

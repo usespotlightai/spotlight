@@ -25,10 +25,7 @@ import type {
 } from '@work/application/ports/channel-notices.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
-import type {
-  AgentThreads,
-  TaggedAgents,
-} from '@work/application/services/agent-threads.service';
+import type { AgentThreads } from '@work/application/services/agent-threads.service';
 import type { ContinueChat } from '@work/application/services/continue-chat.service';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
@@ -66,23 +63,10 @@ type Reached = ReceivedHappening & { readonly chat: StartsChat };
 type Asks = ReceivedHappening & { readonly asksAgent: AsksAgent };
 
 const addressed = (
-  { asked }: TaggedAgents,
+  tagged: readonly TeamAgent[],
   to: AgentId | null,
 ): TeamAgent | null =>
-  (to ? asked.find((each) => each.id.equals(to)) : asked[0]) ?? null;
-
-// An answer that only the person who wrote it may see goes to them, not to the person who started the chat.
-const markedFor = (
-  marks: readonly ChatMark[],
-  { heardBy }: ReceivedHappening,
-): readonly ChatMark[] =>
-  heardBy
-    ? marks.map((each) =>
-        each.mark.kind === heardBy.speaker.mark.kind ? heardBy.speaker : each,
-      )
-    : marks;
-
-const NOBODY_TAGGED: TaggedAgents = { asked: [], named: [] };
+  (to ? tagged.find((each) => each.id.equals(to)) : tagged[0]) ?? null;
 
 const NOT_TAKEN: ChannelReply = { taken: false };
 
@@ -122,15 +106,11 @@ export class ChannelChats {
       ChannelChats.reaches(happened) ||
       happened.continuesChat ||
       happened.asksAgent?.role === 'asks';
-    const { asked } = wakes
-      ? await this.threads.taggedIn(
-          workspaceId,
-          happened.anchor?.body ?? '',
-          happened.chat?.agent ?? null,
-        )
-      : NOBODY_TAGGED;
+    const tagged = wakes
+      ? await this.threads.taggedIn(workspaceId, happened.anchor?.body ?? '')
+      : [];
 
-    return asked.length > 0 ? asked.map((each) => each.id) : [null];
+    return tagged.length > 0 ? tagged.map((each) => each.id) : [null];
   }
 
   async reached(
@@ -149,9 +129,9 @@ export class ChannelChats {
       workspaceId,
       happened.correlationKeys,
     );
-    const tagged = await this.threads.taggedIn(workspaceId, said, starts.agent);
+    const tagged = await this.threads.taggedIn(workspaceId, said);
 
-    if (tagged.asked.length === 0) {
+    if (tagged.length === 0) {
       const chat = lastToAnswer(
         there.filter(
           (each) =>
@@ -179,7 +159,7 @@ export class ChannelChats {
     if (agent) {
       return this.asked(
         agent,
-        tagged.named,
+        tagged,
         { workspaceId, teamId, speaker, said, there, happened, attachments },
         { ...starts, tellsThread: starts.surroundings !== null },
       );
@@ -224,8 +204,8 @@ export class ChannelChats {
   ): Promise<ChannelReply> {
     const { asksAgent } = happened;
     const said = happened.anchor?.body.trim() ?? '';
-    const tagged = await this.threads.taggedIn(workspaceId, said, null);
-    const names = tagged.asked.length > 0;
+    const tagged = await this.threads.taggedIn(workspaceId, said);
+    const names = tagged.length > 0;
 
     if (asksAgent.role === 'repeats') {
       return names ? NOTHING_TO_ANSWER : NOT_TAKEN;
@@ -280,7 +260,7 @@ export class ChannelChats {
       answers: agent
         ? await this.asked(
             agent,
-            tagged.named,
+            tagged,
             {
               workspaceId,
               teamId: null,
@@ -306,7 +286,7 @@ export class ChannelChats {
     attachments: readonly Attachment[],
     to: AgentId | null = null,
   ): Promise<ChannelReply> {
-    const { there, speaker, chat, isForAnother } = await this.replyIn(
+    const { there, speaker, chat } = await this.replyIn(
       workspaceId,
       teamId,
       happened,
@@ -316,12 +296,8 @@ export class ChannelChats {
       return NOT_TAKEN;
     }
 
-    if (isForAnother) {
-      return NOTHING_TO_ANSWER;
-    }
-
     const said = happened.anchor?.body.trim() ?? '';
-    const tagged = await this.threads.taggedIn(workspaceId, said, null);
+    const tagged = await this.threads.taggedIn(workspaceId, said);
     const agent = addressed(tagged, to);
 
     if (speaker && agent) {
@@ -329,10 +305,10 @@ export class ChannelChats {
         taken: true,
         answers: await this.asked(
           agent,
-          tagged.named,
+          tagged,
           { workspaceId, teamId, speaker, said, there, happened, attachments },
           {
-            marks: markedFor(there[0]?.marks ?? [], happened),
+            marks: there[0]?.marks ?? [],
             harness: null,
             surroundings: null,
             tellsThread: false,
@@ -373,36 +349,21 @@ export class ChannelChats {
     teamId: TeamId | null,
     happened: ReceivedHappening,
   ): Promise<boolean> {
-    const { speaker, chat, isForAnother } = await this.replyIn(
-      workspaceId,
-      teamId,
-      happened,
-    );
+    const { speaker, chat } = await this.replyIn(workspaceId, teamId, happened);
 
-    if (!speaker || isForAnother) {
+    if (!speaker) {
       return false;
     }
 
-    const { asked } = await this.threads.taggedIn(
+    const tagged = await this.threads.taggedIn(
       workspaceId,
       happened.anchor?.body.trim() ?? '',
-      null,
     );
 
-    return chat !== null || asked.length > 0;
+    return chat !== null || tagged.length > 0;
   }
 
-  async hasChatAt(workspaceId: WorkspaceId, mark: Mark): Promise<boolean> {
-    const keys = CorrelationKeys.of({ marks: [mark] });
-
-    return (
-      keys !== null &&
-      (await this.chats.allByCorrelation(workspaceId, keys)).length > 0
-    );
-  }
-
-  // The chats of the thread that the reply is in, and the one that hears it. Each app in a channel hears the reply, and
-  // only that of the agent that answered last takes it.
+  // The chats of the thread that the reply is in, and the one that hears it.
   private async replyIn(
     workspaceId: WorkspaceId,
     teamId: TeamId | null,
@@ -411,7 +372,6 @@ export class ChannelChats {
     readonly there: readonly Chat[];
     readonly speaker: UserId | null;
     readonly chat: Chat | null;
-    readonly isForAnother: boolean;
   }> {
     const there = (
       await this.chats.allByCorrelation(workspaceId, happened.correlationKeys)
@@ -420,15 +380,11 @@ export class ChannelChats {
       there.length > 0 && nonEmpty(happened.authorEmail)
         ? await this.members.byEmail(workspaceId, happened.authorEmail)
         : null;
-    const chat = speaker ? await this.hearing(there, speaker) : null;
-    const answers = (chat ?? lastToAnswer(there))?.scope.agent;
 
     return {
       there,
       speaker,
-      chat,
-      isForAnother:
-        happened.heardBy !== null && !answers?.equals(happened.heardBy.agent),
+      chat: speaker ? await this.hearing(there, speaker) : null,
     };
   }
 
@@ -579,7 +535,7 @@ export class ChannelChats {
         workspaceId: chat.workspaceId,
         teamId: chat.channelTeam,
         happened,
-        marks: markedFor(chat.marks, happened),
+        marks: chat.marks,
         event: 'chat.refused',
         body,
         agent,

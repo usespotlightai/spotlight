@@ -9,7 +9,6 @@ import { CommentAsAgent } from '@integrations/application/services/comment-as-ag
 import { NotifyChannel } from '@integrations/application/services/notify-channel.service';
 import { PostsOnce } from '@integrations/application/services/posts-once.service';
 import { SaysOnce } from '@integrations/application/services/says-once.service';
-import type { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import { ChannelNotices } from '@integrations/infrastructure/acl/channel-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
@@ -86,7 +85,6 @@ const channelNotices = (
         links,
         new SaysOnce(new InMemoryEffects(), new EveryScope(null), log),
       ),
-      partial<SpeakAsAgent>({}),
     ),
   );
 

@@ -27,13 +27,6 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 
 const NAMES_READ = 20;
 
-export interface TaggedAgents {
-  // The agents that this message wakes.
-  readonly asked: readonly TeamAgent[];
-  // Every agent that it names, in the order of their tags.
-  readonly named: readonly TeamAgent[];
-}
-
 export interface AskedAgent {
   // The team whose connection read it.
   readonly via: TeamId | null;
@@ -70,38 +63,22 @@ export class AgentThreads {
     private readonly words: ThreadWords,
   ) {}
 
-  // An agent with an app of its own is asked by what its app hears. The other agents of the message hear it from theirs.
+  // Every agent that it names, in the order of their tags.
   async taggedIn(
     workspaceId: WorkspaceId,
     said: string,
-    own: AgentId | null,
-  ): Promise<TaggedAgents> {
-    const named: TeamAgent[] = [];
+  ): Promise<readonly TeamAgent[]> {
+    const tagged: TeamAgent[] = [];
 
     for (const name of AgentTags.namesIn(said).slice(0, NAMES_READ)) {
       const agent = await this.agents.byName(workspaceId, name);
 
       if (agent) {
-        named.push(agent);
+        tagged.push(agent);
       }
     }
 
-    if (!own) {
-      return { asked: named, named };
-    }
-
-    const itself =
-      named.find((each) => each.id.equals(own)) ??
-      (await this.agents.find(own));
-
-    if (!itself?.workspaceId.equals(workspaceId)) {
-      return { asked: named, named };
-    }
-
-    return {
-      asked: [itself],
-      named: named.includes(itself) ? named : [itself, ...named],
-    };
+    return tagged;
   }
 
   oldestOf(teamId: TeamId): Promise<TeamAgent | null> {

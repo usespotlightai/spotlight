@@ -353,32 +353,3 @@ describe('envSchema custom settings pages', () => {
     ).toBe(false);
   });
 });
-
-describe('the Slack app that makes the apps of agents', () => {
-  const required = {
-    DATABASE_URL: 'postgres://localhost/spotlight',
-    BETTER_AUTH_SECRET: 'x'.repeat(32),
-    BETTER_AUTH_URL: 'http://localhost:3000',
-    GITHUB_CLIENT_ID: 'id',
-    GITHUB_CLIENT_SECRET: 'secret',
-    GITHUB_APP_ID: 'app',
-    GITHUB_APP_PRIVATE_KEY: 'key',
-    SPOTLIGHT_SECRETS_KEY: 'k',
-    S3_BUCKET: 'files',
-  };
-
-  it('takes the id and the secret together, or neither', () => {
-    const takes = (values: object) =>
-      envSchema.safeParse({ ...required, ...values }).success;
-
-    expect(takes({})).toBe(true);
-    expect(
-      takes({ SLACK_MANAGER_CLIENT_ID: '', SLACK_MANAGER_CLIENT_SECRET: '' }),
-    ).toBe(true);
-    expect(
-      takes({ SLACK_MANAGER_CLIENT_ID: 'a', SLACK_MANAGER_CLIENT_SECRET: 'b' }),
-    ).toBe(true);
-    expect(takes({ SLACK_MANAGER_CLIENT_ID: 'a' })).toBe(false);
-    expect(takes({ SLACK_MANAGER_CLIENT_SECRET: 'b' })).toBe(false);
-  });
-});

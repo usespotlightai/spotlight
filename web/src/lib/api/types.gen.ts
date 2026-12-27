@@ -14232,15 +14232,6 @@ export type IntegrationResourceListResponseDto = {
   items: Array<IntegrationResourceResponseDto>;
 };
 
-export type BuiltInIntegrationResponseDto = {
-  integration: string;
-  name: string;
-  /**
-   * Whether the team has an integration of this name already
-   */
-  added: boolean;
-};
-
 export type CheckExpressionRequestDto = {
   /**
    * The attribute that contains the expression, within the definition, written as its problems would name it
@@ -14646,38 +14637,6 @@ export type CallbackNoteRequestDto = {
    * The note to add to the task, as the hook
    */
   body: string;
-};
-
-export type AgentInSlackResponseDto = {
-  agentId: string;
-  /**
-   * waiting: somebody has to install its app in Slack
-   */
-  status: 'creating' | 'waiting' | 'ready';
-};
-
-export type SlackConnectionResponseDto = {
-  /**
-   * Whether this Spotlight can make Slack apps for agents
-   */
-  available: boolean;
-  status: 'not-connected' | 'connected' | 'disconnecting';
-  /**
-   * The name of the Slack workspace
-   */
-  account: string | null;
-  agents: Array<AgentInSlackResponseDto>;
-};
-
-export type SlackAppInstallResponseDto = {
-  /**
-   * Whether the agent is in Slack now
-   */
-  installed: boolean;
-  /**
-   * Where to send the person to install it. Null when an admin of Slack has to say yes first
-   */
-  url: string | null;
 };
 
 export type HookSigningRequestDtoWritable = {
@@ -31051,66 +31010,6 @@ export type ListIntegrationsResponses = {
 
 export type ListIntegrationsResponse = ListIntegrationsResponses[keyof ListIntegrationsResponses];
 
-export type ListBuiltInIntegrationsData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/built-in-integrations';
-};
-
-export type ListBuiltInIntegrationsErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-};
-
-export type ListBuiltInIntegrationsResponses = {
-  200: Array<BuiltInIntegrationResponseDto>;
-};
-
-export type ListBuiltInIntegrationsResponse = ListBuiltInIntegrationsResponses[keyof ListBuiltInIntegrationsResponses];
-
-export type AddBuiltInIntegrationData = {
-  body?: never;
-  path: {
-    teamId: string;
-    integration: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/built-in-integrations/{integration}';
-};
-
-export type AddBuiltInIntegrationErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * The caller is not a workspace admin
-   */
-  403: unknown;
-  /**
-   * No such team for this caller, or no such integration
-   */
-  404: unknown;
-};
-
-export type AddBuiltInIntegrationResponses = {
-  /**
-   * The team has an integration of this name
-   */
-  204: void;
-};
-
-export type AddBuiltInIntegrationResponse = AddBuiltInIntegrationResponses[keyof AddBuiltInIntegrationResponses];
-
 export type CheckExpressionData = {
   body: CheckExpressionRequestDto;
   headers?: {
@@ -31677,123 +31576,3 @@ export type NoteOnHookTaskResponses = {
 };
 
 export type NoteOnHookTaskResponse = NoteOnHookTaskResponses[keyof NoteOnHookTaskResponses];
-
-export type DisconnectSlackData = {
-  body?: never;
-  path: {
-    slug: string;
-  };
-  query?: never;
-  url: '/workspaces/{slug}/slack';
-};
-
-export type DisconnectSlackErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * The caller is not a workspace admin
-   */
-  403: unknown;
-  /**
-   * No such workspace for this caller, or it is not connected
-   */
-  404: unknown;
-};
-
-export type DisconnectSlackResponses = {
-  /**
-   * The apps of the agents go now
-   */
-  204: void;
-};
-
-export type DisconnectSlackResponse = DisconnectSlackResponses[keyof DisconnectSlackResponses];
-
-export type ReadSlackConnectionData = {
-  body?: never;
-  path: {
-    slug: string;
-  };
-  query?: never;
-  url: '/workspaces/{slug}/slack';
-};
-
-export type ReadSlackConnectionErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such workspace for this caller
-   */
-  404: unknown;
-};
-
-export type ReadSlackConnectionResponses = {
-  200: SlackConnectionResponseDto;
-};
-
-export type ReadSlackConnectionResponse = ReadSlackConnectionResponses[keyof ReadSlackConnectionResponses];
-
-export type ConnectSlackData = {
-  body?: never;
-  path: {
-    slug: string;
-  };
-  query?: never;
-  url: '/workspaces/{slug}/slack/connect';
-};
-
-export type ConnectSlackErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * The caller is not a workspace admin
-   */
-  403: unknown;
-  /**
-   * No such workspace for this caller, or this Spotlight has no Slack app
-   */
-  404: unknown;
-};
-
-export type ConnectSlackResponses = {
-  200: OAuth2StartResponseDto;
-};
-
-export type ConnectSlackResponse = ConnectSlackResponses[keyof ConnectSlackResponses];
-
-export type InstallAgentInSlackData = {
-  body?: never;
-  path: {
-    slug: string;
-    agentId: string;
-  };
-  query?: never;
-  url: '/workspaces/{slug}/slack/agents/{agentId}/install';
-};
-
-export type InstallAgentInSlackErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * The caller is not a workspace admin
-   */
-  403: unknown;
-  /**
-   * No such workspace for this caller, or no app of this agent
-   */
-  404: unknown;
-};
-
-export type InstallAgentInSlackResponses = {
-  200: SlackAppInstallResponseDto;
-};
-
-export type InstallAgentInSlackResponse = InstallAgentInSlackResponses[keyof InstallAgentInSlackResponses];

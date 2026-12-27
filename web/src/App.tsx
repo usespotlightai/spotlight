@@ -52,11 +52,6 @@ const Login = lazyPage(
   (module) => module.Login,
 );
 
-const SlackReturn = lazyPage(
-  () => import('./routes/SlackReturn.tsx'),
-  (module) => module.SlackReturn,
-);
-
 const VerifyEmail = lazyPage(
   () => import('./routes/VerifyEmail.tsx'),
   (module) => module.VerifyEmail,
@@ -99,7 +94,6 @@ export default function App() {
               </Route>
             </Route>
 
-            <Route path="/:slug" element={<SlackReturn />} />
             <Route path="*" element={<PageNotFound />} />
           </Routes>
         </DesktopHandoff>

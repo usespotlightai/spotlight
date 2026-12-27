@@ -75,10 +75,6 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         return { kind: 'answered', body: answer };
       }
 
-      if (provider.ignores?.(delivered)) {
-        return { kind: 'accepted' };
-      }
-
       return await this.taken(
         command,
         InboundDelivery.receive(

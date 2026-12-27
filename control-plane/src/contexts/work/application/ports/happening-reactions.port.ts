@@ -22,7 +22,4 @@ export interface HappeningReactionsPort {
     happenings: readonly Happened[],
     receivedAs: string | null,
   ): Promise<HappeningsReaction>;
-
-  // Whether a reply there can continue a chat.
-  hasChatAt(workspaceId: WorkspaceId, mark: TaskMark): Promise<boolean>;
 }

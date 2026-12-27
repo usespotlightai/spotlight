@@ -73,8 +73,6 @@ interface OpensPayload {
 interface StartsChatPayload {
   readonly email: string | null;
   readonly harness: string | null;
-  // The agent whose own app received it.
-  readonly agentId?: string | null;
   // What is written where somebody said it, such as the thread before it.
   readonly surroundings?: Markdown | null;
   readonly marks: readonly ChatMarkPayload[];
@@ -96,12 +94,6 @@ export interface AsksAgentPayload {
   readonly repository: string | null;
 }
 
-interface HeardByAgentPayload {
-  readonly agentId: string;
-  // Says who wrote the reply, where the marks of the chat name the person who started it.
-  readonly speaker: TaskMark;
-}
-
 export interface InboundAttachment {
   readonly name: string;
   readonly contentType: string | null;
@@ -117,8 +109,6 @@ export interface Happened {
   readonly written?: WrittenTexts;
   // Whether the message also continues the chat that has one of its marks, when the person who started that chat wrote it.
   readonly continuesChat?: boolean;
-  // The app of an agent that heard the reply. Each app in the place hears it, so only that of the agent that answered last takes it.
-  readonly heardBy?: HeardByAgentPayload | null;
   readonly state: HappeningState;
   readonly correlationKeys: CorrelationKeysPayload;
   // What a routine of an agent can match beside the branch and the marks, by field.

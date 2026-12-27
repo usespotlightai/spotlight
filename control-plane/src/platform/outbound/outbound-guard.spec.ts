@@ -28,11 +28,6 @@ beforeAll(async () => {
       return;
     }
 
-    if (request.url === '/echo') {
-      request.pipe(response);
-      return;
-    }
-
     response.end('reached');
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -86,23 +81,6 @@ describe('OutboundGuard', () => {
     );
 
     await expect(reply.text()).resolves.toBe('reached');
-  });
-
-  it('sends a form with a file as a form', async () => {
-    const form = new FormData();
-
-    form.set('app_id', 'A1');
-    form.set('file', new Blob(['picture'], { type: 'image/png' }), 'a.png');
-
-    const reply = await guard('127.0.0.1', true).fetch(
-      `http://127.0.0.1:${port}/echo`,
-      { method: 'POST', body: form },
-    );
-    const received = await reply.text();
-
-    expect(received).toContain('name="app_id"\r\n\r\nA1');
-    expect(received).toContain('filename="a.png"');
-    expect(received).toContain('image/png\r\n\r\npicture');
   });
 
   it('refuses a redirect that fetch follows to an address it never calls', async () => {

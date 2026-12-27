@@ -148,7 +148,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['change-review', 'insights', 'configuration', 'assist'],
   },
   integrations: {
-    owns: 'Integration connections and definitions, hooks, deliveries, tool policies, and the Slack connection of a workspace with the Slack app of each named agent.',
+    owns: 'Integration connections and definitions, hooks, deliveries and tool policies.',
     upstream: ['configuration'],
   },
   notifications: {
@@ -309,42 +309,6 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['work'],
     names: ['Notebook', 'NotebookRevision'],
-    rederivedIn: [],
-  },
-  'agent-slack-app': {
-    question:
-      'Which Slack app does a named agent have, and may Spotlight install it by itself?',
-    owner: 'integrations',
-    rule: {
-      at: 'contexts/integrations/domain/aggregates/agent-slack-app.aggregate.ts',
-      symbol: 'AgentSlackApp',
-    },
-    publishedAs: [
-      {
-        kind: 'http',
-        at: 'contexts/integrations/presentation/http/controllers/slack-connection.controller.ts',
-      },
-    ],
-    consumers: [],
-    names: ['AgentSlackApp', 'AgentSlackAppStatus'],
-    rederivedIn: [],
-  },
-  'slack-connection': {
-    question:
-      'In which Slack workspace do the agents of a workspace have their apps?',
-    owner: 'integrations',
-    rule: {
-      at: 'contexts/integrations/domain/aggregates/slack-connection.aggregate.ts',
-      symbol: 'SlackConnection',
-    },
-    publishedAs: [
-      {
-        kind: 'http',
-        at: 'contexts/integrations/presentation/http/controllers/slack-connection.controller.ts',
-      },
-    ],
-    consumers: [],
-    names: ['SlackConnection'],
     rederivedIn: [],
   },
   artifact: {

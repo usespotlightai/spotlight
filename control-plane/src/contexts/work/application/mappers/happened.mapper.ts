@@ -1,5 +1,4 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -34,19 +33,12 @@ export interface ReceivedHappening {
   readonly chat: StartsChat | null;
   readonly asksAgent: AsksAgent | null;
   readonly continuesChat: boolean;
-  readonly heardBy: HeardByAgent | null;
   readonly attachments: readonly InboundAttachment[];
-}
-
-interface HeardByAgent {
-  readonly agent: AgentId;
-  readonly speaker: ChatMark;
 }
 
 export interface StartsChat {
   readonly email: string | null;
   readonly harness: string | null;
-  readonly agent: AgentId | null;
   readonly surroundings: string | null;
   readonly marks: readonly ChatMark[];
 }
@@ -136,9 +128,6 @@ export const HappenedMapper = {
         ? {
             email: (happened.chat.email?.trim() ?? '') || null,
             harness: happened.chat.harness,
-            agent: nonEmpty(happened.chat.agentId)
-              ? AgentId.of(happened.chat.agentId)
-              : null,
             surroundings: (happened.chat.surroundings?.trim() ?? '') || null,
             marks: happened.chat.marks.map((each) =>
               ChatMark.of(HappenedMapper.markOf(each), each.finds),
@@ -161,14 +150,6 @@ export const HappenedMapper = {
           }
         : null,
       continuesChat: happened.continuesChat ?? false,
-      heardBy: happened.heardBy
-        ? {
-            agent: AgentId.of(happened.heardBy.agentId),
-            speaker: ChatMark.ambient(
-              HappenedMapper.markOf(happened.heardBy.speaker),
-            ),
-          }
-        : null,
       attachments: happened.attachments ?? [],
     };
   },

@@ -20,9 +20,6 @@ x-control-plane-env: &control-plane-env
   S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-spotlight-storage}
   # The shared OAuth2 apps for each host, in JSON
   OAUTH_CLIENTS: ${OAUTH_CLIENTS:-}
-  # The Slack app that makes a Slack app for each agent
-  SLACK_MANAGER_CLIENT_ID: ${SLACK_MANAGER_CLIENT_ID:-}
-  SLACK_MANAGER_CLIENT_SECRET: ${SLACK_MANAGER_CLIENT_SECRET:-}
   SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
   MAIL_FROM: ${MAIL_FROM:-Spotlight <noreply@dev.usespotlight.ai>}
   LOG_LEVEL: ${LOG_LEVEL:-debug}

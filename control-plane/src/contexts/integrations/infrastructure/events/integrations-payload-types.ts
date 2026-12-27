@@ -6,8 +6,6 @@ import { IntegrationCreated } from '@integrations/domain/events/integration-crea
 import { IntegrationDeleted } from '@integrations/domain/events/integration-deleted.event';
 import { IntegrationSpecRefreshed } from '@integrations/domain/events/integration-spec-refreshed.event';
 import { IntegrationUpdated } from '@integrations/domain/events/integration-updated.event';
-import { SlackConnected } from '@integrations/domain/events/slack-connected.event';
-import { SlackDisconnected } from '@integrations/domain/events/slack-disconnected.event';
 import { Action } from '@integrations/domain/value-objects/action.vo';
 import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import { ApiSpec } from '@integrations/domain/value-objects/api-spec.vo';
@@ -64,8 +62,6 @@ import { RefreshClaim } from '@integrations/domain/value-objects/refresh-claim.v
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import { Schedule } from '@integrations/domain/value-objects/schedule.vo';
 import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo';
-import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
-import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SpecFetchResult } from '@integrations/domain/value-objects/spec-fetch-result.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { SpecRefreshDetail } from '@integrations/domain/value-objects/spec-refresh-detail.vo';
@@ -150,8 +146,4 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   IntegrationUpdated,
   IntegrationSpecRefreshed,
   IntegrationDeleted,
-  SlackAppId,
-  SlackAppPicture,
-  SlackConnected,
-  SlackDisconnected,
 ] as const;

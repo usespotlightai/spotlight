@@ -141,35 +141,6 @@ CREATE TABLE "wake_up_cause" (
 	CONSTRAINT "wake_up_cause_wake_up_id_position_pk" PRIMARY KEY("wake_up_id","position")
 );
 --> statement-breakpoint
-CREATE TABLE "agent_slack_app" (
-	"agent_id" text PRIMARY KEY NOT NULL,
-	"workspace_id" text NOT NULL,
-	"slack_team_id" text NOT NULL,
-	"name" text NOT NULL,
-	"claimed_at" timestamp (3) with time zone,
-	"app_id" text,
-	"client_id" text,
-	"client_secret" text,
-	"signing_secret" text,
-	"bot_user_id" text,
-	"bot_token" text,
-	"install_url" text,
-	"removed_at" timestamp (3) with time zone,
-	"version" integer DEFAULT 1 NOT NULL,
-	CONSTRAINT "agent_slack_app_app_id_unique" UNIQUE("app_id")
-);
---> statement-breakpoint
-CREATE TABLE "slack_connection" (
-	"workspace_id" text PRIMARY KEY NOT NULL,
-	"slack_team_id" text NOT NULL,
-	"slack_team_name" text NOT NULL,
-	"token" text NOT NULL,
-	"connected_by" text NOT NULL,
-	"connected_at" timestamp (3) with time zone NOT NULL,
-	"disconnected_at" timestamp (3) with time zone,
-	"version" integer DEFAULT 1 NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE "artifact" (
 	"id" text PRIMARY KEY NOT NULL,
 	"workspace_id" text NOT NULL,
@@ -259,7 +230,6 @@ CREATE UNIQUE INDEX "wake_up_in_flight_idx" ON "wake_up" USING btree ("agent_id"
 CREATE UNIQUE INDEX "wake_up_run_idx" ON "wake_up" USING btree ("run_id");--> statement-breakpoint
 CREATE INDEX "wake_up_agent_idx" ON "wake_up" USING btree ("agent_id","requested_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "wake_up_cause_occurrence_idx" ON "wake_up_cause" USING btree ("agent_id","key");--> statement-breakpoint
-CREATE INDEX "agent_slack_app_workspace" ON "agent_slack_app" USING btree ("workspace_id");--> statement-breakpoint
 CREATE INDEX "artifact_agent_idx" ON "artifact" USING btree ("agent_id");--> statement-breakpoint
 CREATE INDEX "artifact_team_idx" ON "artifact" USING btree ("team_id");--> statement-breakpoint
 CREATE INDEX "chat_reply_chat_idx" ON "chat_reply" USING btree ("chat_id","at");--> statement-breakpoint

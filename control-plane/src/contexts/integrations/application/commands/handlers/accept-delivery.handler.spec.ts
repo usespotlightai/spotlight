@@ -145,15 +145,6 @@ describe('AcceptDeliveryHandler', () => {
     });
   });
 
-  it('stores nothing of a delivery that its provider never reads', async () => {
-    const { handler, taken } = accepting([
-      { ...provider(), ignores: () => true },
-    ]);
-
-    expect(await handler.execute(accept())).toEqual({ kind: 'accepted' });
-    expect(taken).toEqual([]);
-  });
-
   it('stores no cause for a blank cause header', async () => {
     const { handler, taken } = accepting();
 

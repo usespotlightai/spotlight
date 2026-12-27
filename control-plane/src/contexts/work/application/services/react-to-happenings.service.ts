@@ -226,10 +226,6 @@ export class ReactToHappenings implements HappeningReactionsPort {
     }
   }
 
-  async hasChatAt(workspaceId: WorkspaceId, mark: TaskMark): Promise<boolean> {
-    return this.channels.hasChatAt(workspaceId, HappenedMapper.markOf(mark));
-  }
-
   private async reactToEach(
     workspaceId: WorkspaceId,
     teamId: TeamId | null,

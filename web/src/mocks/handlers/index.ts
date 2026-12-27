@@ -10,7 +10,6 @@ import { membersHandlers } from '@/mocks/handlers/members';
 import { notificationsHandlers } from '@/mocks/handlers/notifications';
 import { settingsHandlers } from '@/mocks/handlers/settings';
 import { shellHandlers } from '@/mocks/handlers/shell';
-import { slackHandlers } from '@/mocks/handlers/slack';
 import { stationHandlers } from '@/mocks/handlers/station';
 import { teamHandlers } from '@/mocks/handlers/team';
 import { workHandlers } from '@/mocks/handlers/work';
@@ -27,7 +26,6 @@ export const handlers = [
   ...teamHandlers,
   ...maintenanceHandlers,
   ...settingsHandlers,
-  ...slackHandlers,
   ...avatarHandlers,
   ...membersHandlers,
   ...emailsHandlers,

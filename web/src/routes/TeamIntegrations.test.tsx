@@ -55,54 +55,6 @@ vi.mock('@/hooks/api/useLines', () => ({
   useLines: () => query(lines()),
 }));
 
-const slack = vi.fn<() => unknown>();
-const builtIn = vi.fn<() => unknown>();
-const addBuiltIn =
-  vi.fn<(integration: string, options: { onSuccess: () => void }) => void>();
-const slackAct = vi.fn<(...args: unknown[]) => void>();
-const installAnswer = vi.fn<() => unknown>();
-
-vi.mock('@/hooks/api/useSlackConnection', () => ({
-  useSlackConnection: () => query(slack()),
-}));
-
-vi.mock('@/hooks/api/useConnectSlack', () => ({
-  useConnectSlack: () => ({
-    mutate: () => slackAct('connect'),
-    isPending: false,
-  }),
-}));
-
-vi.mock('@/hooks/api/useDisconnectSlack', () => ({
-  useDisconnectSlack: () => ({
-    mutate: () => slackAct('disconnect'),
-    isPending: false,
-  }),
-}));
-
-vi.mock('@/hooks/api/useInstallAgentInSlack', () => ({
-  useInstallAgentInSlack: () => ({
-    mutate: (agentId: string) => slackAct('install', agentId),
-    isPending: false,
-    data: installAnswer(),
-  }),
-}));
-
-vi.mock('@/hooks/api/useBuiltInIntegrations', () => ({
-  useBuiltInIntegrations: () => query(builtIn()),
-}));
-
-vi.mock('@/hooks/api/useAddBuiltInIntegration', () => ({
-  useAddBuiltInIntegration: () => ({ mutate: addBuiltIn, isPending: false }),
-}));
-
-vi.mock('@/hooks/api/useAgents', () => ({
-  useAgentsOfTeam: () => [
-    { id: 'juno', name: 'Juno', look: { shape: 'flower', color: 'amber' } },
-    { id: 'milo', name: 'Milo', look: { shape: 'star', color: 'blue' } },
-  ],
-}));
-
 vi.mock('@/hooks/api/useWorkspace', () => ({
   useWorkspace: () => ({ data: { id: 'ws_1', role: role() } }),
 }));
@@ -205,14 +157,6 @@ const personal = (over: Record<string, unknown> = {}) =>
     ...over,
   });
 
-const inSlack = (over: Record<string, unknown> = {}) => ({
-  available: true,
-  status: 'not-connected',
-  account: null,
-  agents: [],
-  ...over,
-});
-
 const read = (integrations: unknown[] = []) => ({ integrations });
 
 const joined = (over: Record<string, unknown> = {}) => ({
@@ -267,11 +211,6 @@ const INSTALL = installUrlFor(
 
 beforeEach(() => {
   failing.mockReturnValue(false);
-  slack.mockReturnValue(inSlack({ available: false }));
-  builtIn.mockReturnValue([]);
-  installAnswer.mockReturnValue(undefined);
-  slackAct.mockClear();
-  addBuiltIn.mockClear();
   refetch.mockClear();
   connect.mockClear();
   disconnect.mockClear();
@@ -326,7 +265,7 @@ describe('TeamIntegrations', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it('lists GitHub first, then Slack, then every integration, in one list', () => {
+  it('lists GitHub first, then every integration, in one list', () => {
     configuration.mockReturnValue(read([integration(), personal()]));
     showing();
 
@@ -335,9 +274,8 @@ describe('TeamIntegrations', () => {
     ].map((each) => each.textContent);
 
     expect(names[0]).toContain('GitHub');
-    expect(names[1]).toContain('Agents in Slack');
-    expect(names[2]).toContain('PagerDuty');
-    expect(names[3]).toContain('Linear');
+    expect(names[1]).toContain('PagerDuty');
+    expect(names[2]).toContain('Linear');
   });
 
   it('offers to install the App while it is not installed', () => {
@@ -854,153 +792,5 @@ describe('TeamIntegrations', () => {
         name: 'Actions for the team’s Linear account',
       }),
     ).toBeEnabled();
-  });
-
-  describe('agents in Slack', () => {
-    const NAME = 'Agents in Slack';
-
-    beforeEach(() => {
-      role.mockReturnValue('owner');
-      github.mockReturnValue(ready());
-      configuration.mockReturnValue(read());
-      connections.mockReturnValue(joined());
-    });
-
-    it('links to the guide where this Spotlight cannot make Slack apps', () => {
-      showing();
-
-      expect(
-        head(NAME).getByRole('link', { name: 'Open the guide' }),
-      ).toHaveAttribute(
-        'href',
-        'https://docs.usespotlight.ai/docs/integrations/ask-spotlight-in-slack',
-      );
-      expect(
-        screen.queryByRole('button', { name: 'Connect Slack' }),
-      ).toBeNull();
-    });
-
-    it('leaves out the guide for a team with a Slack app of its own', () => {
-      configuration.mockReturnValue(
-        read([integration({ integration: 'slack', name: 'Slack' })]),
-      );
-      showing();
-
-      expect(screen.queryByRole('button', { name: NAME })).toBeNull();
-    });
-
-    it('lets a workspace admin connect, and tells a member who can', async () => {
-      slack.mockReturnValue(inSlack());
-      const { unmount } = showing();
-
-      await userEvent.click(
-        head(NAME).getByRole('button', { name: 'Connect Slack' }),
-      );
-      expect(slackAct).toHaveBeenCalledWith('connect');
-      unmount();
-
-      role.mockReturnValue('member');
-      showing();
-      expect(head(NAME).getByText('Waiting for an admin')).toBeInTheDocument();
-    });
-
-    it('installs the agents that Slack wants a person for', async () => {
-      slack.mockReturnValue(
-        inSlack({
-          status: 'connected',
-          account: 'Acme',
-          agents: [
-            { agentId: 'juno', status: 'ready' },
-            { agentId: 'milo', status: 'waiting' },
-            { agentId: 'of-another-team', status: 'waiting' },
-          ],
-        }),
-      );
-      showing();
-      expect(
-        head(NAME).getByText('1 agent not installed yet'),
-      ).toBeInTheDocument();
-
-      const opened = await opening(NAME);
-      expect(fact(opened, 'Agents')).toHaveTextContent('JunoIn Slack');
-      await userEvent.click(
-        within(opened).getByRole('button', { name: 'Install Milo in Slack' }),
-      );
-      expect(slackAct).toHaveBeenCalledWith('install', 'milo');
-    });
-
-    it('says when a Slack admin has to allow an agent first', async () => {
-      installAnswer.mockReturnValue({ installed: false, url: null });
-      slack.mockReturnValue(
-        inSlack({
-          status: 'connected',
-          agents: [{ agentId: 'milo', status: 'waiting' }],
-        }),
-      );
-      showing();
-
-      expect(fact(await opening(NAME), 'Agents')).toHaveTextContent(
-        'Ask a Slack admin to allow it.',
-      );
-    });
-
-    it('asks before it disconnects', async () => {
-      slack.mockReturnValue(inSlack({ status: 'connected', account: 'Acme' }));
-      showing();
-      const opened = await opening(NAME);
-
-      await userEvent.click(
-        within(opened).getByRole('button', { name: 'Disconnect Slack' }),
-      );
-      expect(slackAct).not.toHaveBeenCalled();
-
-      await userEvent.click(
-        within(await screen.findByRole('dialog')).getByRole('button', {
-          name: 'Disconnect Slack',
-        }),
-      );
-      expect(slackAct).toHaveBeenCalledWith('disconnect');
-    });
-  });
-
-  describe('built-in integrations', () => {
-    const LINEAR = { integration: 'linear', name: 'Linear', added: false };
-
-    beforeEach(() => {
-      role.mockReturnValue('owner');
-      github.mockReturnValue(ready());
-      configuration.mockReturnValue(read());
-      connections.mockReturnValue(joined());
-      builtIn.mockReturnValue([LINEAR]);
-    });
-
-    it('adds the integration, then asks what it may do', async () => {
-      addBuiltIn.mockImplementation((_integration, options) => {
-        builtIn.mockReturnValue([{ ...LINEAR, added: true }]);
-        options.onSuccess();
-      });
-      showing();
-
-      await userEvent.click(
-        head('Linear').getByRole('button', { name: 'Connect Linear' }),
-      );
-
-      expect(addBuiltIn).toHaveBeenCalledWith('linear', expect.anything());
-      expect(
-        await screen.findByRole('button', { name: 'Continue to Linear' }),
-      ).toBeInTheDocument();
-    });
-
-    it('offers none that the team has, and none to a member', () => {
-      builtIn.mockReturnValue([{ ...LINEAR, added: true }]);
-      const { unmount } = showing();
-      expect(screen.queryByRole('button', { name: 'Linear' })).toBeNull();
-      unmount();
-
-      builtIn.mockReturnValue([LINEAR]);
-      role.mockReturnValue('member');
-      showing();
-      expect(screen.queryByRole('button', { name: 'Linear' })).toBeNull();
-    });
   });
 });

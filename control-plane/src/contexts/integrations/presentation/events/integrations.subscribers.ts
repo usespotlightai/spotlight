@@ -1,6 +1,5 @@
 import type { RefreshIntegrationSpecHandler } from '@integrations/application/commands/handlers/refresh-integration-spec.handler';
 import { RefreshIntegrationSpecCommand } from '@integrations/application/commands/refresh-integration-spec.command';
-import type { AgentSlackApps } from '@integrations/application/services/agent-slack-apps.service';
 import type { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
 import type { InboundDeliveryRetention } from '@integrations/application/services/inbound-delivery-retention.service';
 import type { InferOutputSchemas } from '@integrations/application/services/infer-output-schemas.service';
@@ -13,20 +12,6 @@ import type { RefusedRerunReactions } from '@integrations/application/services/r
 import type { IntegrationConnected } from '@integrations/domain/events/integration-connected.event';
 import type { IntegrationDeleted } from '@integrations/domain/events/integration-deleted.event';
 import type { IntegrationUpdated } from '@integrations/domain/events/integration-updated.event';
-import type { SlackConnected } from '@integrations/domain/events/slack-connected.event';
-import type { SlackDisconnected } from '@integrations/domain/events/slack-disconnected.event';
-import {
-  AGENT_CHANGED,
-  type AgentChangedIntegrationEvent,
-} from '@shared-kernel/application/integration-events/agent-changed.integration-event';
-import {
-  AGENT_CREATED,
-  type AgentCreatedIntegrationEvent,
-} from '@shared-kernel/application/integration-events/agent-created.integration-event';
-import {
-  AGENT_DELETED,
-  type AgentDeletedIntegrationEvent,
-} from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
 import {
   CHECKS_RERUN_REFUSED,
   type ChecksRerunRefusedIntegrationEvent,
@@ -56,10 +41,6 @@ import {
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
 import {
-  WORKSPACE_DELETED,
-  type WorkspaceDeletedIntegrationEvent,
-} from '@shared-kernel/application/integration-events/workspace-deleted.integration-event';
-import {
   WORKSPACE_MEMBER_ACCESS_ENDED,
   type WorkspaceMemberAccessEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/workspace-member-access-ended.integration-event';
@@ -68,7 +49,6 @@ import {
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -86,7 +66,6 @@ export const integrationsSubscribers = (
   conflicts: PullRequestConflictReactions,
   reconciledCloses: ReconciledCloseReactions,
   refusedReruns: RefusedRerunReactions,
-  agentSlackApps: AgentSlackApps,
 ): readonly DomainEventSubscriber[] => [
   subscribing<WorkspaceMemberAccessEndedIntegrationEvent>(
     'integrations.disconnect-connections-of-member-without-access',
@@ -276,36 +255,6 @@ export const integrationsSubscribers = (
         },
         `github-rerun-refused:${record.id}`,
       ),
-    { callsOut: true },
-  ),
-  subscribing<SlackConnected>(
-    'integrations.give-each-agent-a-slack-app',
-    ['slack.connected'],
-    (event) => agentSlackApps.followAll(event.workspaceId),
-    { callsOut: true },
-  ),
-  subscribing<SlackDisconnected>(
-    'integrations.delete-the-slack-apps-of-a-disconnected-workspace',
-    ['slack.disconnected'],
-    (event) => agentSlackApps.leave(event.workspaceId),
-    { callsOut: true },
-  ),
-  subscribing<AgentCreatedIntegrationEvent | AgentChangedIntegrationEvent>(
-    'integrations.keep-the-slack-app-of-an-agent',
-    [AGENT_CREATED, AGENT_CHANGED],
-    (event) => agentSlackApps.follow(AgentId.of(event.agentId)),
-    { callsOut: true },
-  ),
-  subscribing<AgentDeletedIntegrationEvent>(
-    'integrations.delete-the-slack-app-of-a-deleted-agent',
-    [AGENT_DELETED],
-    (event) => agentSlackApps.deleted(AgentId.of(event.agentId)),
-    { callsOut: true },
-  ),
-  subscribing<WorkspaceDeletedIntegrationEvent>(
-    'integrations.forget-the-slack-connection-of-a-deleted-workspace',
-    [WORKSPACE_DELETED],
-    (event) => agentSlackApps.forget(WorkspaceId.of(event.workspaceId)),
     { callsOut: true },
   ),
 ];

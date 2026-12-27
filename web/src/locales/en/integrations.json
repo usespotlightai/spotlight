@@ -105,49 +105,5 @@
   },
   "yourToolRules": {
     "label": "What can act on your behalf in {{integration}}"
-  },
-  "slackRow": {
-    "name": "Agents in Slack",
-    "purpose": "Each agent answers under its own name",
-    "ownApp": "Connect it with a Slack app of your own.",
-    "connected": "Connected",
-    "connectedTo": "Connected to {{account}}",
-    "disconnecting": "Disconnecting…",
-    "waiting_one": "{{count}} agent not installed yet",
-    "waiting_other": "{{count}} agents not installed yet"
-  },
-  "slackNeed": {
-    "openGuide": "Open the guide",
-    "connect": "Connect Slack",
-    "connecting": "Connecting…"
-  },
-  "slackDetails": {
-    "workspace": "Workspace",
-    "purpose": "Agents answer where someone tags them.",
-    "agents": "Agents",
-    "disconnect": "Disconnect Slack",
-    "disconnectTitle": "Disconnect Slack?",
-    "disconnectDescription": "This deletes the Slack app of every agent in this workspace."
-  },
-  "slackAgent": {
-    "status": {
-      "creating": "Adding…",
-      "waiting": "Not installed yet",
-      "ready": "In Slack"
-    },
-    "askSlackAdmin": "Ask a Slack admin to allow it.",
-    "install": "Install",
-    "installing": "Installing…",
-    "installLabel": "Install {{name}} in Slack"
-  },
-  "builtInIntegrationRows": {
-    "purpose": "Acts as the team",
-    "connect": "Connect {{name}}"
-  },
-  "slackReturn": {
-    "notAllowed": "Only workspace admins can connect Slack.",
-    "otherWorkspace": "Your agents are in another Slack workspace. Choose that one.",
-    "disconnecting": "Slack is still disconnecting. Try again in a minute.",
-    "failed": "Couldn’t connect Slack. Try again."
   }
 }

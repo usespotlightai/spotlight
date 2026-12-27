@@ -98,10 +98,9 @@ const mentioned = (
   authorEmail: null,
   ourOwn: false,
   opens: null,
-  chat: { email, harness, agent: null, surroundings: null, marks: MARKS },
+  chat: { email, harness, surroundings: null, marks: MARKS },
   asksAgent: null,
   continuesChat: false,
-  heardBy: null,
   attachments: [],
 });
 
@@ -128,7 +127,6 @@ const teamAgent = (name: string, teamId = TEAM): TeamAgent => ({
   key: name.toLowerCase(),
   name,
   role: null,
-  avatar: { shape: 'star', color: 'amber' },
   prompt: null,
   harness: HarnessId.of('claude-code'),
   model: null,
@@ -744,22 +742,6 @@ describe('ChannelChats', () => {
       expect(added[0]?.scope).toEqual(ChatScope.thread(JUNO.id));
     });
 
-    it('starts it with the agent whose own app heard it', async () => {
-      const { service, added } = channels({ agents: [JUNO, ROWAN] });
-      const heard = mentioned('Why?');
-
-      await service.reached(
-        WORKSPACE,
-        TEAM,
-        { ...heard, chat: { ...heard.chat, agent: ROWAN.id } },
-        [],
-      );
-
-      expect(added.map((each) => each.scope)).toEqual([
-        ChatScope.thread(ROWAN.id),
-      ]);
-    });
-
     it('tells each agent who else was tagged, and what is written there', async () => {
       const { service, added } = channels({ agents: [JUNO, ROWAN] });
       const said = mentioned('@Rowan @Juno why do retries fail?');
@@ -1019,42 +1001,7 @@ describe('ChannelChats', () => {
       ]);
     });
 
-    it('takes a reply that each app in the thread hears only from the app of the agent that answered last', async () => {
-      const heardBy = (agent: TeamAgent) => ({
-        agent: agent.id,
-        speaker: ChatMark.ambient(Mark.of('slack.agent-person', 'U2')),
-      });
-      const { service, added, saved } = channels({
-        agents: [JUNO, ROWAN],
-        there: [threadOf(JUNO, NOW), threadOf(ROWAN)],
-      });
-
-      expect(
-        await service.replied(
-          WORKSPACE,
-          null,
-          { ...replied('And now, ask Rowan?'), heardBy: heardBy(ROWAN) },
-          [],
-        ),
-      ).toEqual({ taken: true, answers: [] });
-      expect([...added, ...saved]).toEqual([]);
-
-      await service.replied(
-        WORKSPACE,
-        null,
-        { ...replied('And now?'), heardBy: heardBy(JUNO) },
-        [],
-      );
-      expect(saved.map((each) => each.scope)).toEqual([
-        ChatScope.thread(JUNO.id),
-      ]);
-    });
-
     it('says before anything is kept whether a reply is taken', async () => {
-      const heardBy = (agent: TeamAgent) => ({
-        agent: agent.id,
-        speaker: ChatMark.ambient(Mark.of('slack.agent-person', 'U2')),
-      });
       const { service } = channels({
         agents: [JUNO, ROWAN],
         there: [threadOf(JUNO, NOW), threadOf(ROWAN)],
@@ -1063,12 +1010,7 @@ describe('ChannelChats', () => {
         service.takesReply(WORKSPACE, null, reply);
       const outsider = replied('Me too', { email: 'outsider@example.com' });
 
-      expect(await takes({ ...replied('So?'), heardBy: heardBy(JUNO) })).toBe(
-        true,
-      );
-      expect(await takes({ ...replied('So?'), heardBy: heardBy(ROWAN) })).toBe(
-        false,
-      );
+      expect(await takes(replied('So?'))).toBe(true);
       expect(await takes(outsider)).toBe(false);
       expect(await takes(replied('Me too', { email: null }))).toBe(false);
 
@@ -1077,9 +1019,6 @@ describe('ChannelChats', () => {
       expect(await elsewhere.takesReply(WORKSPACE, null, replied('So?'))).toBe(
         false,
       );
-      expect(
-        await elsewhere.hasChatAt(WORKSPACE, Mark.of('slack.thread', 'C1:1')),
-      ).toBe(false);
     });
 
     it('leaves a reply of somebody outside the team to the people there', async () => {
