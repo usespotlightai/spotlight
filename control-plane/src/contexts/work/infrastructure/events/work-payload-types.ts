@@ -1,4 +1,7 @@
 import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import { ArtifactPublished } from '@work/domain/events/artifact-published.event';
+import { ArtifactShared } from '@work/domain/events/artifact-shared.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -84,6 +87,10 @@ import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
+import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
+import { ArtifactId } from '@work/domain/value-objects/artifact-id.vo';
+import { ArtifactTitle } from '@work/domain/value-objects/artifact-title.vo';
+import { ArtifactVersionNumber } from '@work/domain/value-objects/artifact-version-number.vo';
 import { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
@@ -210,6 +217,10 @@ export const WORK_PAYLOAD_TYPES = [
   Branch,
   RequestedBase,
   CommitSha,
+  ArtifactAudience,
+  ArtifactId,
+  ArtifactTitle,
+  ArtifactVersionNumber,
   ChatId,
   ChatPullRequest,
   ChatMessageBody,
@@ -294,6 +305,9 @@ export const WORK_PAYLOAD_TYPES = [
   BriefedMemories,
   BriefedTask,
   AgentChatOpened,
+  ArtifactDeleted,
+  ArtifactPublished,
+  ArtifactShared,
   ChatDeleted,
   ChatMarkedRead,
   ChatReopened,

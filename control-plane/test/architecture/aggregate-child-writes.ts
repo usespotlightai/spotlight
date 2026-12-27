@@ -31,9 +31,16 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/lines/infrastructure/persistence/drizzle/readers/applied-commits.reader.ts',
     ],
   },
+  artifact_version: {
+    why: 'the versions of an artifact, persisted with the Artifact',
+    childOf: 'artifact',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/repositories/artifact.repository.ts',
+    ],
+  },
   attachment_claim: {
-    why: 'Work ledger that holds each stored file to one task or chat, written by the repositories of tasks, chats and task proposals',
-    childOf: 'chat, task',
+    why: 'Work ledger that holds each stored file to one task, chat or artifact, written by the repositories of tasks, chats, task proposals and artifacts',
+    childOf: 'artifact, chat, task',
     writers: [
       'contexts/work/infrastructure/persistence/drizzle/attachment-claims.ts',
     ],

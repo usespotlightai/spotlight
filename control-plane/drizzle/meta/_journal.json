@@ -1709,6 +1709,13 @@
       "when": 1798330222225,
       "tag": "20261227001022_named_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1798330723865,
+      "tag": "20261227001843_artifacts",
+      "breakpoints": true
     }
   ]
 }

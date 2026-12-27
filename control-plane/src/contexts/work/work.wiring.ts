@@ -79,6 +79,7 @@ import { IntegrationEventMappers } from '@platform/events/integration-event-mapp
 import { PayloadTypes } from '@platform/events/payload-types';
 import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { ReadinessChecks } from '@platform/health/readiness-checks';
+import { API_PREFIX } from '@platform/http/routes';
 import { ChangeNotices } from '@platform/live/change-notices';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -214,6 +215,11 @@ import {
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
+import {
+  DeleteArtifactCommand,
+  PublishArtifactCommand,
+  ShareArtifactCommand,
+} from '@work/application/commands/artifact.commands';
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
 import { AssignTaskCommand } from '@work/application/commands/assign-task.command';
 import { BlockTaskCommand } from '@work/application/commands/block-task.command';
@@ -251,6 +257,7 @@ import { BlockTaskHandler } from '@work/application/commands/handlers/block-task
 import { CarryBaseGitCallHandler } from '@work/application/commands/handlers/carry-base-git-call.handler';
 import { CarryGitCallHandler } from '@work/application/commands/handlers/carry-git-call.handler';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
+import { DeleteArtifactHandler } from '@work/application/commands/handlers/delete-artifact.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
 import { DismissTaskProposalHandler } from '@work/application/commands/handlers/dismiss-task-proposal.handler';
@@ -262,6 +269,7 @@ import { MarkChatReadHandler } from '@work/application/commands/handlers/mark-ch
 import { MarkConversationReadHandler } from '@work/application/commands/handlers/mark-conversation-read.handler';
 import { MarkInboxRequestReadHandler } from '@work/application/commands/handlers/mark-inbox-request-read.handler';
 import { MoveTaskHandler } from '@work/application/commands/handlers/move-task.handler';
+import { PublishArtifactHandler } from '@work/application/commands/handlers/publish-artifact.handler';
 import { ReopenChatHandler } from '@work/application/commands/handlers/reopen-chat.handler';
 import { ReopenConversationHandler } from '@work/application/commands/handlers/reopen-conversation.handler';
 import { ReopenInboxRequestHandler } from '@work/application/commands/handlers/reopen-inbox-request.handler';
@@ -277,6 +285,7 @@ import { ResumeLineHandler } from '@work/application/commands/handlers/resume-li
 import { SendChatMessageHandler } from '@work/application/commands/handlers/send-chat-message.handler';
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
+import { ShareArtifactHandler } from '@work/application/commands/handlers/share-artifact.handler';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
 import { StartServerHandler } from '@work/application/commands/handlers/start-server.handler';
 import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
@@ -310,11 +319,13 @@ import { DeleteTaskDraft } from '@work/application/events/handlers/delete-task-d
 import { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
 import { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import { DeleteTeamChats } from '@work/application/events/handlers/delete-team-chats.handler';
+import { DiscardArtifactFiles } from '@work/application/events/handlers/discard-artifact-files.handler';
 import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
 import { HandOver } from '@work/application/events/handlers/hand-over.handler';
 import { LetGoArchivesOfDeletedWork } from '@work/application/events/handlers/let-go-archives-of-deleted-work.handler';
+import { LetGoArtifacts } from '@work/application/events/handlers/let-go-artifacts.handler';
 import { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
 import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
@@ -334,6 +345,15 @@ import { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-t
 import { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import { WelcomeTeam } from '@work/application/events/handlers/welcome-team.handler';
 import { WORK_EVENT_MAPPERS } from '@work/application/integration-events/work.event-mappers';
+import {
+  ARTIFACT_FILES,
+  type ArtifactFilesPort,
+} from '@work/application/ports/artifact-files.port';
+import { ARTIFACT_LINKS } from '@work/application/ports/artifact-links.port';
+import {
+  ARTIFACT_READER,
+  type ArtifactReaderPort,
+} from '@work/application/ports/artifact-reader.port';
 import {
   ATTACHMENT_READER,
   type AttachmentReaderPort,
@@ -599,6 +619,12 @@ import {
   type WorkTitlesReaderPort,
 } from '@work/application/ports/work-titles-reader.port';
 import {
+  LinkArtifactContentQuery,
+  ListArtifactsQuery,
+  OpenArtifactContentQuery,
+  ReadArtifactQuery,
+} from '@work/application/queries/artifact.queries';
+import {
   ListChatJournalRunsQuery,
   ListChatsQuery,
   ReadChatJournalQuery,
@@ -607,6 +633,8 @@ import {
 } from '@work/application/queries/chat.queries';
 import { ReadEditorConnectionQuery } from '@work/application/queries/editor-connection.query';
 import { JoinTaskDraftHandler } from '@work/application/queries/handlers/join-task-draft.handler';
+import { LinkArtifactContentHandler } from '@work/application/queries/handlers/link-artifact-content.handler';
+import { ListArtifactsHandler } from '@work/application/queries/handlers/list-artifacts.handler';
 import { ListChatJournalRunsHandler } from '@work/application/queries/handlers/list-chat-journal-runs.handler';
 import { ListChatsHandler } from '@work/application/queries/handlers/list-chats.handler';
 import {
@@ -632,7 +660,9 @@ import {
   ReadTeamRunHandler,
 } from '@work/application/queries/handlers/list-team-runs.handler';
 import { OnboardingHandler } from '@work/application/queries/handlers/onboarding.handler';
+import { OpenArtifactContentHandler } from '@work/application/queries/handlers/open-artifact-content.handler';
 import { PendingMessagesHandler } from '@work/application/queries/handlers/pending-messages.handler';
+import { ReadArtifactHandler } from '@work/application/queries/handlers/read-artifact.handler';
 import { ReadAttachmentHandler } from '@work/application/queries/handlers/read-attachment.handler';
 import { ReadBoardChangesHandler } from '@work/application/queries/handlers/read-board-changes.handler';
 import { ReadChatChangesHandler } from '@work/application/queries/handlers/read-chat-changes.handler';
@@ -695,6 +725,8 @@ import {
   ReadTaskDraftQuery,
 } from '@work/application/queries/task-draft.queries';
 import { AgentChats } from '@work/application/services/agent-chats.service';
+import { ArtifactLoader } from '@work/application/services/artifact-loader.service';
+import { ArtifactViewing } from '@work/application/services/artifact-viewing.service';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { BuiltInTools } from '@work/application/services/built-in-tools.service';
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
@@ -785,6 +817,10 @@ import { WorkRunLookup } from '@work/application/services/work-run-lookup.servic
 import { WorkTaskLookup } from '@work/application/services/work-task-lookup.service';
 import { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 import {
+  ARTIFACT_REPOSITORY,
+  type ArtifactRepository,
+} from '@work/domain/repositories/artifact.repository';
+import {
   CHAT_REPOSITORY,
   type ChatRepository,
 } from '@work/domain/repositories/chat.repository';
@@ -819,6 +855,7 @@ import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-typ
 import { GitReceivePack } from '@work/infrastructure/git/receive-pack';
 import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull-request-checks';
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
+import { SignedArtifactLinks } from '@work/infrastructure/links/signed-artifact-links';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
@@ -828,6 +865,7 @@ import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledger
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
 import { DrizzleWorkStations } from '@work/infrastructure/persistence/drizzle/projections/work-stations.projection';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
+import { DrizzleArtifactReader } from '@work/infrastructure/persistence/drizzle/readers/artifact.reader';
 import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzle/readers/attachment.reader';
 import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/readers/board-changes.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
@@ -858,6 +896,7 @@ import { DrizzleVariantRuns } from '@work/infrastructure/persistence/drizzle/rea
 import { DrizzleWorkArchiveHolders } from '@work/infrastructure/persistence/drizzle/readers/work-archive-holders.reader';
 import { DrizzleWorkChanges } from '@work/infrastructure/persistence/drizzle/readers/work-changes.reader';
 import { DrizzleWorkTitlesReader } from '@work/infrastructure/persistence/drizzle/readers/work-titles.reader';
+import { DrizzleArtifactRepository } from '@work/infrastructure/persistence/drizzle/repositories/artifact.repository';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
 import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/drizzle/repositories/inbox-request.repository';
@@ -872,6 +911,11 @@ import { TaskDraftCollab } from '@work/presentation/collab/task-draft.collab';
 import { workStationSubscribers } from '@work/presentation/events/work-stations.subscribers';
 import { workProjections } from '@work/presentation/events/work.projections';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
+import {
+  ARTIFACT_CONTENT_PATH,
+  ArtifactContentController,
+} from '@work/presentation/http/controllers/artifact-content.controller';
+import { ArtifactController } from '@work/presentation/http/controllers/artifact.controller';
 import { AttachmentController } from '@work/presentation/http/controllers/attachment.controller';
 import { BaseGitController } from '@work/presentation/http/controllers/base-git.controller';
 import { ChatController } from '@work/presentation/http/controllers/chat.controller';
@@ -898,6 +942,8 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   RunWorkController,
   InboxController,
   AttachmentController,
+  ArtifactController,
+  ArtifactContentController,
   GitController,
   BaseGitController,
   TaskController,
@@ -1383,6 +1429,46 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     useClass: DrizzlePullRequestOpeningHolds,
   },
   { provide: CHAT_READER, useClass: DrizzleChatReader },
+  DrizzleArtifactRepository,
+  { provide: ARTIFACT_REPOSITORY, useExisting: DrizzleArtifactRepository },
+  { provide: ARTIFACT_READER, useClass: DrizzleArtifactReader },
+  {
+    provide: ARTIFACT_LINKS,
+    inject: [ENV],
+    useFactory: (env: Env) =>
+      new SignedArtifactLinks(
+        env.BETTER_AUTH_SECRET,
+        `/${API_PREFIX}/${ARTIFACT_CONTENT_PATH}`,
+      ),
+  },
+  {
+    provide: ArtifactLoader,
+    inject: [ARTIFACT_REPOSITORY, WorkAccess],
+    useFactory: (artifacts: ArtifactRepository, access: WorkAccess) =>
+      new ArtifactLoader(artifacts, access),
+  },
+  {
+    provide: ArtifactViewing,
+    inject: [ARTIFACT_READER, WorkAccess],
+    useFactory: (artifacts: ArtifactReaderPort, access: WorkAccess) =>
+      new ArtifactViewing(artifacts, access),
+  },
+  {
+    provide: LetGoArtifacts,
+    inject: [ARTIFACT_REPOSITORY, TRANSACTION],
+    useFactory: (artifacts: ArtifactRepository, transaction: TransactionPort) =>
+      new LetGoArtifacts(artifacts, transaction),
+  },
+  {
+    provide: ARTIFACT_FILES,
+    inject: [ENV],
+    useFactory: (env: Env) => new S3AttachmentStore(s3ClientsOf(env)),
+  },
+  {
+    provide: DiscardArtifactFiles,
+    inject: [ARTIFACT_FILES],
+    useFactory: (files: ArtifactFilesPort) => new DiscardArtifactFiles(files),
+  },
 
   { provide: CHAT_MARKS, useClass: DrizzleChatMarks },
 
@@ -2510,6 +2596,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       GONE_ARCHIVE_HOLDERS,
       TEAM_DIRECTORY,
       AgentChats,
+      LetGoArtifacts,
+      DiscardArtifactFiles,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2555,6 +2643,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       goneArchiveHolders: GoneArchiveHoldersPort,
       teams: TeamDirectoryPort,
       agentChats: AgentChats,
+      artifacts: LetGoArtifacts,
+      artifactFiles: DiscardArtifactFiles,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2635,6 +2725,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           setup,
           agentChats,
           deletingChats: new DeleteTeamChats(chats),
+          artifacts,
+          artifactFiles,
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
           taskProposals: new TaskProposalInbox(
             askedInInbox,
@@ -2786,6 +2878,48 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
     CHAT_READER,
     AGENTS,
+  ]),
+
+  ...bindQueryHandler(ListArtifactsQuery, ListArtifactsHandler, [
+    ARTIFACT_READER,
+    ArtifactViewing,
+  ]),
+
+  ...bindQueryHandler(ReadArtifactQuery, ReadArtifactHandler, [
+    ArtifactViewing,
+  ]),
+
+  ...bindQueryHandler(LinkArtifactContentQuery, LinkArtifactContentHandler, [
+    ArtifactViewing,
+    ARTIFACT_LINKS,
+  ]),
+
+  ...bindQueryHandler(OpenArtifactContentQuery, OpenArtifactContentHandler, [
+    ARTIFACT_LINKS,
+    ArtifactViewing,
+    ATTACHMENT_STORE,
+  ]),
+
+  ...bindCommandHandler(PublishArtifactCommand, PublishArtifactHandler, [
+    RunWorks,
+    CHAT_REPOSITORY,
+    ARTIFACT_REPOSITORY,
+    FilesLoader,
+    ID_GENERATOR,
+    CLOCK,
+    TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(ShareArtifactCommand, ShareArtifactHandler, [
+    ArtifactLoader,
+    ARTIFACT_REPOSITORY,
+    TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(DeleteArtifactCommand, DeleteArtifactHandler, [
+    ArtifactLoader,
+    ARTIFACT_REPOSITORY,
+    TRANSACTION,
   ]),
 
   ...bindQueryHandler(ReadMainChatQuery, ReadMainChatHandler, [

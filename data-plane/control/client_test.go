@@ -1203,3 +1203,31 @@ func TestAReadOfAKeyNoMemoryHasSaysItsStatus(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestPublishesAnArtifactOfTheRun(t *testing.T) {
+	var asked, sent string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		asked, sent = request.Method+" "+request.URL.Path, string(body)
+		_, _ = io.WriteString(writer, `{"title":"Report","version":1,"sharedWithTeam":true}`)
+	}))
+	defer server.Close()
+
+	client, err := control.New(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := client.PublishArtifact(
+		context.Background(), "run_1", protocol.ArtifactPublication{Title: "Report", File: "file_1"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != "POST /api/runs/run_1/artifacts" || sent != `{"title":"Report","file":"file_1"}` {
+		t.Errorf("asked %s with %s", asked, sent)
+	}
+	if !strings.Contains(string(answer), `"version":1`) {
+		t.Errorf("answered %s", answer)
+	}
+}

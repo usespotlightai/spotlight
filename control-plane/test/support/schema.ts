@@ -40,6 +40,7 @@ export * from '@runs/infrastructure/persistence/drizzle/schemas/starting-point-h
 export * from '@runs/infrastructure/persistence/drizzle/schemas/harness-hold.schema';
 export * from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 export * from '@secrets/infrastructure/persistence/drizzle/schemas/secret.schema';
+export * from '@work/infrastructure/persistence/drizzle/schemas/artifact.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/attachment.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';

@@ -1,0 +1,71 @@
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { ADA, BEA } from '@work/domain/aggregates/artifact.fake-spec';
+import { ArtifactNotPublishableError } from '@work/domain/exceptions/artifact-not-publishable.error';
+import { ArtifactAccess } from '@work/domain/services/artifact-access';
+import { ArtifactPublishing } from '@work/domain/services/artifact-publishing';
+import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
+import { describe, expect, it } from 'vitest';
+
+const AGENT = AgentId.of('agent_1');
+const standing = (memberOfTeam: boolean) =>
+  TeamStanding.of({ seesTeam: true, actsOnTeam: true, memberOfTeam });
+
+describe('ArtifactAccess', () => {
+  it('opens a private artifact to its person only', () => {
+    const audience = ArtifactAudience.only(ADA);
+
+    expect(ArtifactAccess.opensTo(audience, ADA, standing(true))).toBe(true);
+    expect(ArtifactAccess.opensTo(audience, BEA, standing(true))).toBe(false);
+  });
+
+  it('closes a private artifact to a person who no longer sees the team', () => {
+    expect(
+      ArtifactAccess.opensTo(
+        ArtifactAudience.only(ADA),
+        ADA,
+        TeamStanding.outside(),
+      ),
+    ).toBe(false);
+  });
+
+  it('opens a team artifact to members, and not to an admin who is not on the team', () => {
+    const audience = ArtifactAudience.team();
+
+    expect(ArtifactAccess.opensTo(audience, BEA, standing(true))).toBe(true);
+    expect(ArtifactAccess.opensTo(audience, BEA, standing(false))).toBe(false);
+  });
+});
+
+describe('ArtifactPublishing', () => {
+  const place = (scope: ChatScope, wokenFromOutside = false) => ({
+    startedBy: scope.isShared ? null : ADA,
+    scope,
+    wokenFromOutside,
+  });
+
+  it('allows the agent of the chat', () => {
+    expect(ArtifactPublishing.allowedFor(place(ChatScope.main(AGENT)))).toBe(
+      AGENT,
+    );
+  });
+
+  it('refuses a chat without an agent, and a run that an outside event started', () => {
+    expect(() =>
+      ArtifactPublishing.allowedFor(place(ChatScope.private())),
+    ).toThrow(ArtifactNotPublishableError);
+    expect(() =>
+      ArtifactPublishing.allowedFor(place(ChatScope.main(AGENT), true)),
+    ).toThrow(ArtifactNotPublishableError);
+  });
+
+  it('takes the readers of the chat as the audience', () => {
+    expect(
+      ArtifactPublishing.audienceOf(place(ChatScope.main(AGENT))).isTeam,
+    ).toBe(true);
+    expect(
+      ArtifactPublishing.audienceOf(place(ChatScope.private(AGENT))).person,
+    ).toBe(ADA);
+  });
+});

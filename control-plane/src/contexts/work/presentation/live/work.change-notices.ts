@@ -5,12 +5,16 @@ import {
   noticing,
 } from '@platform/live/change-notices';
 import {
+  ARTIFACT_TOPIC,
   CHAT_TOPIC,
   INBOX_TOPIC,
   RUN_TOPIC,
   TASK_TOPIC,
 } from '@platform/live/live-topics';
 import type { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import type { ArtifactPublished } from '@work/domain/events/artifact-published.event';
+import type { ArtifactShared } from '@work/domain/events/artifact-shared.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import type { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -263,6 +267,25 @@ const chatChanged = (
 };
 
 export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
+  noticing<ArtifactPublished | ArtifactDeleted>(
+    'work.artifact-changed',
+    ['artifact.published', 'artifact.deleted'],
+    (event) => {
+      const ids = { artifactId: event.artifactId.value };
+
+      return event.reader
+        ? changedFor(event.reader.value, ARTIFACT_TOPIC, ids)
+        : changedIn(event.workspaceId.value, ARTIFACT_TOPIC, ids);
+    },
+  ),
+  noticing<ArtifactShared>(
+    'work.artifact-shared',
+    ['artifact.shared'],
+    (event) =>
+      changedIn(event.workspaceId.value, ARTIFACT_TOPIC, {
+        artifactId: event.artifactId.value,
+      }),
+  ),
   noticing<ChatEvent>('work.chat-changed', CHAT_KINDS, chatChanged),
   noticing<ChatStarted>('work.chat-started', ['chat.started'], (event) =>
     chatChanged({

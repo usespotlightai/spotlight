@@ -426,6 +426,26 @@ describe('ChatBriefing, for a named agent', () => {
     expect(text).toContain('You just joined the team. Say hello');
   });
 
+  it('tells it how to publish, and who can open what it publishes', () => {
+    const own = Chat.start({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      startedBy: LEON,
+      agent: AgentId.of('agent_1'),
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of('Hello'),
+      lines: [],
+      now: NOW,
+      newId: () => 'chat_2',
+    });
+
+    expect(briefed(main())).toContain('spotlight artifact publish <file>');
+    expect(briefed(main())).toContain('The team can open it from this chat.');
+    expect(briefed(own)).toContain(
+      'Only this person can open it from this chat, until they share it with the team.',
+    );
+  });
+
   it('says who wrote each message in the chat of the team', () => {
     const chat = main().addMessage({
       by: LEON,

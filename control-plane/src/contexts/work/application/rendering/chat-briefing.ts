@@ -78,6 +78,15 @@ const proposing = [
   'Tasks of a plan that do not wait for each other can run at the same time, also when they wait for the same earlier task. None of them sees what the others do. Where two of them make the same kind of choice, such as an error message, a flag, a name or the shape of a response, decide it once. Write it in the same words in the description of each, so that their changes agree when they are merged.',
 ].join('\n\n');
 
+const publishing = (shared: boolean): string =>
+  [
+    '## Publishing artifacts',
+    'When the result is a document, a web page or an image that people keep, publish the file:',
+    '```\nspotlight artifact publish <file> --title "…"\n```',
+    `${shared ? 'The team' : 'Only this person'} can open it from this chat${shared ? '.' : ', until they share it with the team.'} Publish with the same title again to add a version. A web page must hold all it needs in its one file, because it has no network.`,
+    'The artifact shows here by itself, so do not repeat what it says.',
+  ].join('\n\n');
+
 const changing = [
   '## Making a change here',
   'Make a change yourself only when the person asks for it, and only when it is small: a few files that one pull request can hold. When the work is bigger, needs a plan, or has parts that can be done on their own, propose tasks instead, and say why.',
@@ -192,6 +201,7 @@ export const ChatBriefing = {
       ConfiguringSpotlight.section,
       proposing,
       changing,
+      input.agent ? publishing(input.chat.scope.isShared) : null,
       proposedSoFar(input.chat, input.lines),
       openedSoFar(input.chat),
       tracing(messages) ? Traced.reading : null,

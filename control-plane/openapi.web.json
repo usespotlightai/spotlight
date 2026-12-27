@@ -2711,6 +2711,262 @@
         ]
       }
     },
+    "/teams/{teamId}/artifacts": {
+      "get": {
+        "operationId": "listArtifacts",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArtifactResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one agent or one chat"
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "The artifacts of an agent or a chat that the caller can open, latest first",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts/{artifactId}": {
+      "get": {
+        "operationId": "readArtifact",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such artifact for this caller"
+          }
+        },
+        "summary": "One artifact with all its versions",
+        "tags": [
+          "artifacts"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteArtifact",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is gone"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such artifact for this caller"
+          }
+        },
+        "summary": "Delete an artifact and all its versions",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts/{artifactId}/versions/{version}/content": {
+      "get": {
+        "operationId": "linkArtifactContent",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactContentLinksResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such version for this caller"
+          }
+        },
+        "summary": "Short-lived addresses of the content of one version",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts/{artifactId}/share": {
+      "post": {
+        "description": "Final: a shared artifact cannot be made private again.",
+        "operationId": "shareArtifact",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The team can open it"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such artifact for this caller"
+          }
+        },
+        "summary": "Share a private artifact and its later versions with the team",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/artifact-content/{token}": {
+      "get": {
+        "operationId": "openArtifactContent",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, byte for byte"
+          },
+          "404": {
+            "description": "The address expired, or its person cannot open it anymore"
+          }
+        },
+        "summary": "The content of one version, isolated from Spotlight",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -4409,6 +4665,15 @@
             }
           },
           {
+            "name": "agent",
+            "required": false,
+            "in": "query",
+            "description": "Only the chats with this agent. The team’s oldest agent also has the chats that name none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -4542,6 +4807,52 @@
           }
         },
         "summary": "The caller’s chats that changed since a position, or the first page of them",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
+    "/teams/{teamId}/chats/main/{agentId}": {
+      "get": {
+        "operationId": "readMainChat",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent, or the caller is not on its team"
+          }
+        },
+        "summary": "The chat of an agent with its whole team",
         "tags": [
           "chats"
         ]
@@ -13071,6 +13382,127 @@
           "size"
         ]
       },
+      "ArtifactFormat": {
+        "type": "string",
+        "enum": [
+          "page",
+          "markdown",
+          "text",
+          "image",
+          "file"
+        ],
+        "description": "How it is shown. A `file` can only be downloaded"
+      },
+      "ArtifactVersionResponseDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "example": 2,
+            "description": "Counted from 1"
+          },
+          "format": {
+            "description": "How it is shown. A `file` can only be downloaded",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactFormat"
+              }
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "example": "release-notes.md"
+          },
+          "size": {
+            "type": "number",
+            "example": 48213,
+            "description": "In bytes"
+          },
+          "runId": {
+            "type": "string",
+            "description": "The run that published it"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "number",
+          "format",
+          "fileName",
+          "size",
+          "runId",
+          "publishedAt"
+        ]
+      },
+      "ArtifactResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5f0c1d84-9c2e-4c8b-9a3d-2b7e6d5a1f47"
+          },
+          "title": {
+            "type": "string",
+            "example": "Release notes"
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The agent that published it. Null once that agent is deleted"
+          },
+          "sharedWithTeam": {
+            "type": "boolean",
+            "description": "False while only the caller can open it"
+          },
+          "versions": {
+            "description": "Newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactVersionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "agentId",
+          "sharedWithTeam",
+          "versions"
+        ]
+      },
+      "ArtifactContentLinksResponseDto": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactFormat"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "example": "/api/artifact-content/…",
+            "description": "Opens the content without a session, for a few minutes. Show it in a sandboxed frame"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/api/artifact-content/…"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "format",
+          "url",
+          "downloadUrl",
+          "expiresAt"
+        ]
+      },
       "TaskReviewResponseDto": {
         "type": "object",
         "properties": {
@@ -15270,9 +15702,25 @@
             "type": "string",
             "example": "Let’s plan how retries should back off."
           },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "private",
+              "main",
+              "thread"
+            ],
+            "description": "Who shares the chat: private is one person’s, main and thread are the team’s"
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The named agent in the chat, if any"
+          },
           "harness": {
             "type": "string",
-            "example": "claude-code"
+            "nullable": true,
+            "example": "claude-code",
+            "description": "Null until its agent has one"
           },
           "model": {
             "type": "string",
@@ -15337,11 +15785,18 @@
             "type": "boolean",
             "example": false,
             "description": "Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it."
+          },
+          "unread": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether something in it is new to the caller"
           }
         },
         "required": [
           "id",
           "title",
+          "scope",
+          "agentId",
           "harness",
           "model",
           "effort",
@@ -15351,7 +15806,8 @@
           "updatedAt",
           "progress",
           "waiting",
-          "waitingForYou"
+          "waitingForYou",
+          "unread"
         ]
       },
       "ChatSummaryPageResponseDto": {
@@ -15426,6 +15882,10 @@
           "targetStation": {
             "type": "string",
             "description": "The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "The named agent to talk to. It sets the harness, the model and the effort"
           }
         },
         "required": [
@@ -15577,7 +16037,8 @@
               "opened",
               "happened",
               "failed",
-              "task-ended"
+              "task-ended",
+              "greeting"
             ],
             "example": "message",
             "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, or failed run. A failed message holds the reason the run gave in its body."
@@ -15678,9 +16139,25 @@
             "type": "string",
             "example": "Let’s plan how retries should back off."
           },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "private",
+              "main",
+              "thread"
+            ],
+            "description": "Who shares the chat: private is one person’s, main and thread are the team’s"
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The named agent in the chat, if any"
+          },
           "harness": {
             "type": "string",
-            "example": "claude-code"
+            "nullable": true,
+            "example": "claude-code",
+            "description": "Null until its agent has one"
           },
           "model": {
             "type": "string",
@@ -15746,6 +16223,11 @@
             "example": false,
             "description": "Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it."
           },
+          "unread": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether something in it is new to the caller"
+          },
           "runId": {
             "type": "string",
             "nullable": true,
@@ -15761,6 +16243,8 @@
         "required": [
           "id",
           "title",
+          "scope",
+          "agentId",
           "harness",
           "model",
           "effort",
@@ -15771,6 +16255,7 @@
           "progress",
           "waiting",
           "waitingForYou",
+          "unread",
           "runId",
           "messages"
         ]

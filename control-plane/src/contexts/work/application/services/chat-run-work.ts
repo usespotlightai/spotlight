@@ -7,6 +7,7 @@ import type { ConnectionMissingDto } from '@work/application/ports/integration-t
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
 import type {
+  ArtifactSource,
   Cleared,
   ConnectionAsked,
   PermissionCleared,
@@ -33,6 +34,10 @@ export class ChatRunWork implements RunWork {
 
   get workspaceId(): WorkspaceId {
     return this.chat.workspaceId;
+  }
+
+  get artifactSource(): ArtifactSource {
+    return { chatId: this.chat.id, wokenFromOutside: false };
   }
 
   async acknowledgeUpTo(position: number, at: Date): Promise<void> {

@@ -110,6 +110,27 @@ const sent = (send: { mock: { calls: [Command][] } }) =>
   });
 
 describe('S3AttachmentStore', () => {
+  describe('discard', () => {
+    it('deletes the stored files, and is safe to repeat', async () => {
+      const { send, store } = bucketWith([STORED], [notThere()]);
+
+      await store.discard(WORKSPACE, [AttachmentId.of('file_1')]);
+      await store.discard(WORKSPACE, []);
+
+      expect(sent(send)).toContainEqual(['DeleteObjectCommand', STORED]);
+    });
+
+    it('leaves a file it only reads from another prefix', async () => {
+      const { send, store } = bucketWith([STORED], [], 'preview/');
+
+      await store.discard(WORKSPACE, [AttachmentId.of('file_1')]);
+
+      expect(sent(send).map(([name]) => name)).not.toContain(
+        'DeleteObjectCommand',
+      );
+    });
+  });
+
   describe('received', () => {
     it('reads an attachment already stored under its workspace without touching pending', async () => {
       const { send, store } = bucketWith([STORED, PENDING]);

@@ -84,9 +84,11 @@ import type { DeleteTaskDraft } from '@work/application/events/handlers/delete-t
 import type { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
 import type { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import type { DeleteTeamChats } from '@work/application/events/handlers/delete-team-chats.handler';
+import type { DiscardArtifactFiles } from '@work/application/events/handlers/discard-artifact-files.handler';
 import type { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import type { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import type { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
+import type { LetGoArtifacts } from '@work/application/events/handlers/let-go-artifacts.handler';
 import type { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import type { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
 import type { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
@@ -118,6 +120,7 @@ import type { RunEndingReactions } from '@work/application/services/run-ending-r
 import type { TakeTurn } from '@work/application/services/take-turn.service';
 import type { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
+import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import type { ChatResolved } from '@work/domain/events/chat-resolved.event';
@@ -194,6 +197,8 @@ export const workSubscribers = (reactions: {
   setup: ReconcileSetup;
   agentChats: AgentChats;
   deletingChats: DeleteTeamChats;
+  artifacts: LetGoArtifacts;
+  artifactFiles: DiscardArtifactFiles;
   taskInboxRequests: DeleteTaskInboxRequests;
   deletedTaskProposals: DeleteTaskProposals;
   taskProposals: TaskProposalInbox;
@@ -255,13 +260,32 @@ export const workSubscribers = (reactions: {
   subscribing<AgentDeletedIntegrationEvent>(
     'work.let-go-chats-of-deleted-agent',
     [AGENT_DELETED],
-    (event) => reactions.agentChats.letGo(AgentId.of(event.agentId)),
+    // The chats first: after that nobody can publish for the agent.
+    async (event) => {
+      await reactions.agentChats.letGo(AgentId.of(event.agentId));
+      await reactions.artifacts.ofAgent(AgentId.of(event.agentId));
+    },
+    { callsOut: true },
+  ),
+  subscribing<ChatDeleted>(
+    'work.delete-artifacts-of-deleted-chat',
+    ['chat.deleted'],
+    (event) => reactions.artifacts.ofChat(event.chatId),
+    { callsOut: true },
+  ),
+  subscribing<ArtifactDeleted>(
+    'work.discard-files-of-deleted-artifact',
+    ['artifact.deleted'],
+    (event) => reactions.artifactFiles.on(event),
     { callsOut: true },
   ),
   subscribing<TeamDeletedIntegrationEvent>(
     'work.delete-chats-of-deleted-team',
     [TEAM_DELETED],
-    (event) => reactions.deletingChats.deleteForTeam(TeamId.of(event.teamId)),
+    async (event) => {
+      await reactions.deletingChats.deleteForTeam(TeamId.of(event.teamId));
+      await reactions.artifacts.ofTeam(TeamId.of(event.teamId));
+    },
     { callsOut: true },
   ),
   subscribing<WorkspaceDeletedIntegrationEvent>(

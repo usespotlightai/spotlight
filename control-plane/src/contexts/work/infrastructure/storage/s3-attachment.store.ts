@@ -15,6 +15,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StorageNotConfiguredError } from '@work/application/errors/storage-not-configured.error';
+import type { ArtifactFilesPort } from '@work/application/ports/artifact-files.port';
 import type {
   AttachmentContent,
   AttachmentStorePort,
@@ -57,7 +58,9 @@ const described = (
     size: head.ContentLength ?? -1,
   });
 
-export class S3AttachmentStore implements AttachmentStorePort {
+export class S3AttachmentStore
+  implements AttachmentStorePort, ArtifactFilesPort
+{
   private readonly store: S3Client;
   private readonly signer: S3Client;
   private readonly bucket: string;
@@ -292,6 +295,29 @@ export class S3AttachmentStore implements AttachmentStorePort {
     this.assertBucket();
 
     await Promise.all(files.map((file) => this.movedIn(workspaceId, file.id)));
+  }
+
+  async discard(
+    workspaceId: WorkspaceId,
+    ids: readonly AttachmentId[],
+  ): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    this.assertBucket();
+
+    await Promise.all(
+      ids.map(async (id) => {
+        const key = await this.storedKey(workspaceId, id);
+
+        if (this.keys.owns(key)) {
+          await this.store
+            .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }))
+            .catch(missing);
+        }
+      }),
+    );
   }
 
   private async movedIn(
