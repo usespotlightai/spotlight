@@ -135,6 +135,7 @@ const grading = (
   stacks: readonly ChangeStack[] = [RUN_STACK],
   gradeOf: (round: GradingRound) => Promise<FoundGrade | null> = async () =>
     null,
+  logger: LoggerPort = QUIET,
 ) => {
   let stored = initial;
   const grade = vi.fn(answer);
@@ -164,7 +165,7 @@ const grading = (
     grader,
     { inTransaction: <T>(work: () => Promise<T>) => work() },
     { now: () => now, sleep: async () => {} },
-    QUIET,
+    logger,
     { report: () => undefined },
     telemetryInMemory(),
   );
@@ -313,7 +314,11 @@ describe('WorkAnswerGrades', () => {
 
       expect(worked.grade).not.toHaveBeenCalled();
       expect(worked.stored().verdict).toBe('partly-right');
-      expect(worked.stored().usage.calls).toBe(1);
+      expect(worked.stored().usage).toMatchObject({
+        calls: 1,
+        inputTokens: 300,
+        outputTokens: 40,
+      });
     });
 
     it('orders another one when that session gave none so far, and takes the first grade there is', async () => {
@@ -356,6 +361,59 @@ describe('WorkAnswerGrades', () => {
       await worked.tick(at(1));
 
       expect(worked.stored().grading).toBe('graded');
+    });
+
+    it('takes the grade of the session it waits for, also when the stack or its run is gone', async () => {
+      for (const left of [[], [PUSHED_STACK]]) {
+        const waited = answered(PUSHED_STACK).leaseJob(NOW).waitJob(NOW);
+        const worked = grading(
+          waited,
+          async () => SESSION_WAITING,
+          left,
+          async ({ attempt }) => (attempt === 1 ? FOUND : null),
+        );
+
+        await worked.tick(at(1));
+
+        expect(worked.grade).not.toHaveBeenCalled();
+        expect(worked.stored().grading).toBe('graded');
+      }
+    });
+
+    it('goes on to the next session when one cannot be read, and says so', async () => {
+      const error = vi.fn();
+      const unreadable = new Error(
+        'The session was submitted without a result.',
+      );
+      const read = (grades: readonly number[]) =>
+        grading(
+          leftBy(2),
+          GRADED,
+          [RUN_STACK],
+          async ({ attempt }) => {
+            if (attempt === 1) {
+              throw unreadable;
+            }
+            return grades.includes(attempt) ? FOUND : null;
+          },
+          { ...QUIET, error },
+        );
+
+      const second = read([2]);
+      await second.tick(at(2));
+      expect(second.grade).not.toHaveBeenCalled();
+      expect(second.stored().grading).toBe('graded');
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        { questionAnswerId: 'answer-1', attempt: 1, err: unreadable },
+        'Reading a session that may have graded an answer',
+      );
+
+      const none = read([]);
+      await none.tick(at(2));
+      expect(
+        none.grade.mock.calls.map(([request]) => request.round.attempt),
+      ).toEqual([3]);
+      expect(none.stored().grading).toBe('graded');
     });
   });
 

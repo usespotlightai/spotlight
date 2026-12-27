@@ -3,6 +3,7 @@
 //   a server orders a session and stops, the session grades the answer    // → the next server uses that grade
 //   … and it still runs when the next server comes    // → that one orders its own, and the first grade of the two counts
 //   the fourth server stops as well    // → one last look, before the answer stays without a grade
+//   a session cannot be read, once or never    // → as if it gave no grade, and no other answer waits for it
 //   the question expects something else now, and is answered again    // → each answer gets a grade of its own sessions
 import { setImmediate } from 'node:timers/promises';
 
@@ -77,6 +78,13 @@ const STARTS = {
   'left by a server': LOST,
   'left by three servers': [...LOST, ...LOST, ...LOST],
   'answered twice, and both left': [...LOST, ANSWERED_AGAIN, ...LOST],
+  'answered twice, and only the first has no try left': [
+    ...LOST,
+    ...LOST,
+    ...LOST,
+    ANSWERED_AGAIN,
+    ...LOST,
+  ],
 } as const satisfies Readonly<Record<string, readonly Step[]>>;
 
 type Start = keyof typeof STARTS;
@@ -87,6 +95,9 @@ const ALL_STARTS = [
   'left by three servers',
   'answered twice, and both left',
 ] as const satisfies readonly Start[];
+
+// How often the sessions of the first answer cannot be read.
+type Unreadable = 'never' | 'once' | 'always';
 
 const MINUTE = 60_000;
 
@@ -110,6 +121,8 @@ interface Graded {
   readonly waits: number | null;
   // By the try that ordered them.
   readonly sessions: Readonly<Partial<Record<number, SessionState>>>;
+  // From now on.
+  readonly unreadable: Unreadable;
 }
 
 const GIVEN: Graded = {
@@ -119,6 +132,7 @@ const GIVEN: Graded = {
   due: 0,
   waits: null,
   sessions: {},
+  unreadable: 'never',
 };
 
 const LAST_TRIES = [1, 2, 3, 4] as const;
@@ -137,14 +151,26 @@ const isOver = ({ tries, waits, due }: Graded): boolean =>
 // Before, a server read no session but that of its own try, and gave up without a look.
 type Rule = 'looks first' | 'as before';
 
+// It looks at the sessions of the tries in their order. One it cannot read is skipped.
 const foundIn = (now: Graded, before: number): number | null =>
-  LAST_TRIES.find((each) => each < before && now.sessions[each] === 'graded') ??
-  null;
+  now.unreadable === 'always'
+    ? null
+    : (LAST_TRIES.find(
+        (each) =>
+          each > (now.unreadable === 'once' ? 1 : 0) &&
+          each < before &&
+          now.sessions[each] === 'graded',
+      ) ?? null);
+
+const looked = (now: Graded): Graded => ({
+  ...now,
+  unreadable: now.unreadable === 'once' ? 'never' : now.unreadable,
+});
 
 const lastLook = (now: Graded, rule: Rule): Graded => {
   const found = rule === 'looks first' ? foundIn(now, MOST_TRIES + 1) : null;
 
-  return found === null ? givenUp(now) : graded(now, found);
+  return found === null ? givenUp(now) : graded(looked(now), found);
 };
 
 const retried = (now: Graded, time: number, rule: Rule): Graded =>
@@ -172,8 +198,10 @@ const worked = (
   }
 
   const tries = before.tries + 1;
-  const now: Graded = { ...before, tries, due: time + HALF_AN_HOUR };
-  const found = rule === 'looks first' ? foundIn(now, tries) : null;
+  const leased: Graded = { ...before, tries, due: time + HALF_AN_HOUR };
+  const found = rule === 'looks first' ? foundIn(leased, tries) : null;
+  // The first try has no earlier session to look at.
+  const now = tries > 1 ? looked(leased) : leased;
 
   if (found !== null) {
     return server === 'cannot save'
@@ -237,7 +265,11 @@ interface World {
   readonly second: Graded | null;
 }
 
-const BEGUN: World = { time: 0, first: GIVEN, second: null };
+const begunWith = (unreadable: Unreadable): World => ({
+  time: 0,
+  first: { ...GIVEN, unreadable },
+  second: null,
+});
 
 const both = (now: World, change: (answer: Graded) => Graded): World => ({
   ...now,
@@ -333,15 +365,26 @@ const canFollow = (now: World, step: Step, last: Step | undefined): boolean => {
 interface History {
   readonly start: Start;
   readonly steps: readonly Step[];
+  // Once the start is over.
+  readonly unreadable: Unreadable;
 }
 
-// Both rules over the same history, after each step.
-const told = ({ start, steps }: History) => {
-  const worlds: { readonly now: World; readonly asBefore: World }[] = [];
-  let now = BEGUN;
-  let asBefore = BEGUN;
+const unreadableFrom = (now: World, unreadable: Unreadable): World => ({
+  ...now,
+  first: { ...now.first, unreadable },
+});
 
-  for (const step of [...STARTS[start], ...steps]) {
+// Both rules over the same history, after each step.
+const told = ({ start, steps, unreadable }: History) => {
+  const worlds: { readonly now: World; readonly asBefore: World }[] = [];
+  let now = begunWith('never');
+  let asBefore = now;
+
+  for (const [at, step] of [...STARTS[start], ...steps].entries()) {
+    if (at === STARTS[start].length) {
+      now = unreadableFrom(now, unreadable);
+    }
+
     const about = aboutOf(now, step);
 
     now = after(now, step, 'looks first', about);
@@ -354,10 +397,14 @@ const told = ({ start, steps }: History) => {
 
 const MOST_STEPS = 4;
 
-const histories = ALL_STARTS.flatMap((start) => {
+const historiesFrom = (
+  start: Start,
+  unreadable: Unreadable,
+  most: number,
+): readonly History[] => {
   const from = (now: World, steps: readonly Step[]): readonly History[] => [
-    { start, steps },
-    ...(steps.length === MOST_STEPS
+    { start, steps, unreadable },
+    ...(steps.length === most
       ? []
       : STEPS.flatMap((step) =>
           canFollow(now, step, itemAt(steps, steps.length - 1))
@@ -369,8 +416,24 @@ const histories = ALL_STARTS.flatMap((start) => {
         )),
   ];
 
-  return from(told({ start, steps: [] }).now, []);
-});
+  return from(
+    unreadableFrom(told({ start, steps: [], unreadable }).now, unreadable),
+    [],
+  );
+};
+
+const histories = [
+  ...ALL_STARTS.flatMap((start) => historiesFrom(start, 'never', MOST_STEPS)),
+  ...historiesFrom('left by a server', 'once', 3),
+  ...historiesFrom('left by a server', 'always', 2),
+  ...(['once', 'always'] as const).flatMap((unreadable) => [
+    ...historiesFrom(
+      'answered twice, and only the first has no try left',
+      unreadable,
+      2,
+    ),
+  ]),
+];
 
 const REPLIES = ['The first reply.', 'The second reply.'] as const;
 
@@ -432,11 +495,11 @@ oracleProperty({
   id: 'change-review-graded-answers',
   law: {
     statement:
-      'An answer in words is graded by a session, in at most four tries, each with a session of its own. Before a server orders one, it looks whether a session of an earlier try gave a grade, as a server that stopped, or could not save, may have left one. That grade counts, and no other session is ordered. It looks once more before an answer is given up after the fourth try, or after a day of waiting. A session that still runs, failed or submitted something else gives no grade, and another one is ordered as before. A grade is always about the reply that its session read: an answer given again, after the question came to expect something else, never takes the grade of the one before. No answer orders more sessions than when no server looked, and none gets its grade later.',
+      'An answer in words is graded by a session, in at most four tries, each with a session of its own. Before a server orders one, it looks whether a session of an earlier try gave a grade, as a server that stopped, or could not save, may have left one. That grade counts, and no other session is ordered. It looks once more before an answer is given up after the fourth try, or after a day of waiting. A session that cannot be read counts as one without a grade, and no other answer waits for it. A session that still runs, failed or submitted something else gives no grade, and another one is ordered as before. A grade is always about the reply that its session read: an answer given again, after the question came to expect something else, never takes the grade of the one before. No answer orders more sessions than when no server looked, and none gets its grade later.',
     authority:
       "work-answer-grades.service.spec.ts: 'grades again in a new round after a session gave no grade, then gives up' and 'waits for its session in the same round without spending attempts'. pending-job.vo.ts holds the four attempts, the half hour of a lease and the day of waiting. That a grade a lost server left is used, and that nobody pays or waits more for it, are the rules this oracle came with.",
     limits:
-      'One person and one question, answered at most twice, up to four steps from each of four starts, at least five minutes apart. A server that comes back after another one took over is turned away by the version of the answer, as in change-review-stack-drafting. The time a grade lies ready until the half hour of a lost server is over is as before. What the other sessions of an answer cost is not counted, as before. That the look orders no session is in assist-sessions.service.spec.ts. The rule before is written here, and was held against the code before.',
+      'One person and one question, answered at most twice, up to four steps from each of four starts, at least five minutes apart. A server that comes back after another one took over is turned away by the version of the answer, as in change-review-stack-drafting. The time a grade lies ready until the half hour of a lost server is over is as before. What the other sessions of an answer cost is not counted, as before. That the look orders no session is in assist-sessions.service.spec.ts. A session that cannot be read is one of the first answer, over up to three steps from two starts. What a failed query does to a transaction is in unreadable-grading-sessions.e2e-spec.ts. The rule before is written here, and was held against the code before.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/question-answer.aggregate.ts#QuestionAnswer.leaseJob',
@@ -447,14 +510,19 @@ oracleProperty({
     'src/contexts/change-review/application/services/work-answer-grades.service.ts#WorkAnswerGrades.processDue',
   ],
   histories,
-  label: ({ start, steps }) =>
-    [`${start}:`, steps.join('; ') || 'nothing more'].join(' '),
+  label: ({ start, steps, unreadable }) =>
+    [
+      `${start}:`,
+      ...(unreadable === 'never' ? [] : [`(unreadable ${unreadable})`]),
+      steps.join('; ') || 'nothing more',
+    ].join(' '),
   model: (history) => {
     const { now, asBefore, worlds } = told(history);
 
     return {
       stands: standingOf(now),
       ordered: sorted(orderedOf(now)),
+      graded: worlds.map((each) => isGraded(each.now)),
       asBefore: {
         stands: standingOf(asBefore),
         ordered: sorted(orderedOf(asBefore)),
@@ -463,7 +531,8 @@ oracleProperty({
     };
   },
   driver: noting(async (history, observe) => {
-    const { start, steps } = history;
+    const { start, steps, unreadable } = history;
+    let failsToRead: Unreadable = 'never';
     const begun = Date.UTC(2026, 11, 16, 10);
     let time = begun;
     let ids = 0;
@@ -524,7 +593,14 @@ oracleProperty({
           }
         );
       },
-      stateOf: async (session) => sessions.get(placeOf(session))?.state ?? null,
+      stateOf: async (session) => {
+        if (failsToRead !== 'never' && session.key.startsWith('answer_1:')) {
+          failsToRead = failsToRead === 'once' ? 'never' : failsToRead;
+          throw new Error('The session was submitted without a result.');
+        }
+
+        return sessions.get(placeOf(session))?.state ?? null;
+      },
     };
     const aServer = () =>
       new WorkAnswerGrades(
@@ -607,9 +683,14 @@ oracleProperty({
     await answered(REPLIES[0]);
 
     const gradedSoFar: boolean[][] = [];
-    let now = BEGUN;
+    let now = begunWith('never');
 
-    for (const step of [...STARTS[start], ...steps]) {
+    for (const [at, step] of [...STARTS[start], ...steps].entries()) {
+      if (at === STARTS[start].length) {
+        now = unreadableFrom(now, unreadable);
+        failsToRead = unreadable;
+      }
+
       // Which session the step is about is part of the history.
       const about = aboutOf(now, step);
 
@@ -690,6 +771,12 @@ oracleProperty({
         [],
       ) ??
       differs(
+        'graded',
+        'no answer waits for another one that cannot be read',
+        gradedAt,
+        expected.graded,
+      ) ??
+      differs(
         'stands',
         'each answer has the grade that one of its own sessions gave',
         seen(observations, 'stands'),
@@ -722,6 +809,12 @@ oracleProperty({
       law: 'never a later grade than before',
       history: { enumerated: 0 },
       corrupt: saying('graded', 'never'),
+    },
+    {
+      name: 'an answer is graded too early',
+      law: 'no answer waits for another one that cannot be read',
+      history: { enumerated: 0 },
+      corrupt: saying('graded', [[true, true]]),
     },
     {
       name: 'a grade from nowhere',
