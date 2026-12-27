@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -267,7 +268,7 @@ func TestClaimReadsAChangeStackCheck(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(protocol.RegisterResponse{RunnerID: "runner_1"})
 			return
 		}
-		_, _ = w.Write([]byte(`{"kind":"check","run":null,"check":{"stackId":"s1","repository":"widgets","base":"abc","setup":"npm ci","command":"npm test","steps":[{"id":"whole","patch":"diff","stopsOnFailure":true}]}}`))
+		_, _ = w.Write([]byte(`{"kind":"check","run":null,"check":{"stackId":"s1","repository":"widgets","base":"abc","setup":"npm ci","command":"npm test","change":{"files":[{"header":"diff","hunks":[{"id":"h1","oldStart":3,"oldLines":1,"newLines":2,"lines":" a"}]}],"steps":[{"id":"whole","startsOver":true,"hunks":["h1"],"stopsOnFailure":true}]}}}`))
 	})
 
 	if err := client.Register(context.Background(), protocol.Registration{}); err != nil {
@@ -286,8 +287,15 @@ func TestClaimReadsAChangeStackCheck(t *testing.T) {
 	if check.StackID != "s1" || check.Repository != "widgets" || check.Base != "abc" || check.Setup != "npm ci" {
 		t.Errorf("check %+v", check)
 	}
-	if len(check.Steps) != 1 || !check.Steps[0].StopsOnFailure {
-		t.Errorf("steps %+v", check.Steps)
+	want := protocol.StackChange{
+		Files: []protocol.ChangedFile{{
+			Header: "diff",
+			Hunks:  []protocol.ChangedHunk{{ID: "h1", OldStart: 3, OldLines: 1, NewLines: 2, Lines: " a"}},
+		}},
+		Steps: []protocol.CheckStep{{ID: "whole", StartsOver: true, Hunks: []string{"h1"}, StopsOnFailure: true}},
+	}
+	if !reflect.DeepEqual(check.Change, want) {
+		t.Errorf("change %+v, want %+v", check.Change, want)
 	}
 }
 

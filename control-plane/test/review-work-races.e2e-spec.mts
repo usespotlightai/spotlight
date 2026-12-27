@@ -112,7 +112,7 @@ beforeAll(async () => {
   claims = new ClaimReviewWork(
     checks,
     stacks,
-    { patchOf: () => '' },
+    { filesOf: () => [] },
     context,
     diffs,
   );

@@ -1016,7 +1016,7 @@ describe('ChangeStack with facts from the code', () => {
             }),
             expect.objectContaining({
               message:
-                'h3 is code moved from h1, so they belong in the same layer',
+                'h3 moves code from h1, so they belong in the same layer',
             }),
           ],
         }),
@@ -1043,7 +1043,7 @@ describe('ChangeStack with facts from the code', () => {
             }),
             expect.objectContaining({
               message:
-                'h3 is code moved from h1, so they belong in the same layer',
+                'h3 moves code from h1, so they belong in the same layer',
             }),
           ],
         }),

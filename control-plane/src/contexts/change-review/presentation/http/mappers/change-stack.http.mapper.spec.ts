@@ -144,6 +144,7 @@ describe('ChangeStackHttpMapper', () => {
             status: 'checked',
             skip: null,
             wholeFailed: true,
+            unchecked: { contents: [], submodules: [] },
             whole: step,
             layers: [step],
           },

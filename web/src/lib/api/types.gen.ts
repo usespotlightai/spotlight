@@ -1243,15 +1243,49 @@ export type ClaimedRunResponseDto = {
   };
 };
 
+export type ClaimedHunkResponseDto = {
+  id: string;
+  /**
+   * The line of the base file it starts on
+   */
+  oldStart: number;
+  /**
+   * How many lines of the base file it covers
+   */
+  oldLines: number;
+  /**
+   * How many lines it leaves there
+   */
+  newLines: number;
+  /**
+   * Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all
+   */
+  lines: string;
+};
+
+export type ClaimedFileResponseDto = {
+  /**
+   * The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode
+   */
+  header: string;
+  hunks: Array<ClaimedHunkResponseDto>;
+};
+
 export type ClaimedCheckStepResponseDto = {
   /**
    * The whole change, or the layer this step covers
    */
   id: string;
   /**
-   * What to apply on the base before running
+   * Whether it starts from the base again. A step that does not keeps the hunks of the step before it
    */
-  patch: string;
+  startsOver: boolean;
+  /**
+   * The hunks to add before running
+   */
+  hunks: {
+    [key: string]: unknown;
+  };
   /**
    * Whether a failure here leaves the later steps unrun
    */
@@ -1260,6 +1294,14 @@ export type ClaimedCheckStepResponseDto = {
    * Whether the checkout must be made ready again once this step applies, because it installs something the step before it did not
    */
   runsSetup: boolean;
+};
+
+export type ClaimedChangeResponseDto = {
+  /**
+   * Every file of the change, in the order to apply them
+   */
+  files: Array<ClaimedFileResponseDto>;
+  steps: Array<ClaimedCheckStepResponseDto>;
 };
 
 export type ClaimedCheckResponseDto = {
@@ -1287,7 +1329,7 @@ export type ClaimedCheckResponseDto = {
     [key: string]: unknown;
   } | null;
   command: string;
-  steps: Array<ClaimedCheckStepResponseDto>;
+  change: ClaimedChangeResponseDto;
 };
 
 export type ClaimedPushDiffResponseDto = {
@@ -12718,7 +12760,7 @@ export type StackCheckResponseDto = {
   command: string;
   status: 'waiting' | 'checked' | 'skipped';
   /**
-   * Why it was skipped, where it was
+   * Why it was skipped, or what it ran without. Null where there is nothing to say
    */
   reason: string | null;
   whole: CheckedStepResponseDto | null;

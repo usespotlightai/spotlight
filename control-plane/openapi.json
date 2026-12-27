@@ -32763,6 +32763,57 @@
           "spec"
         ]
       },
+      "ClaimedHunkResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "h12"
+          },
+          "oldStart": {
+            "type": "number",
+            "description": "The line of the base file it starts on"
+          },
+          "oldLines": {
+            "type": "number",
+            "description": "How many lines of the base file it covers"
+          },
+          "newLines": {
+            "type": "number",
+            "description": "How many lines it leaves there"
+          },
+          "lines": {
+            "type": "string",
+            "description": "Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all"
+          }
+        },
+        "required": [
+          "id",
+          "oldStart",
+          "oldLines",
+          "newLines",
+          "lines"
+        ]
+      },
+      "ClaimedFileResponseDto": {
+        "type": "object",
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode"
+          },
+          "hunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimedHunkResponseDto"
+            }
+          }
+        },
+        "required": [
+          "header",
+          "hunks"
+        ]
+      },
       "ClaimedCheckStepResponseDto": {
         "type": "object",
         "properties": {
@@ -32771,9 +32822,16 @@
             "description": "The whole change, or the layer this step covers",
             "example": "whole"
           },
-          "patch": {
-            "type": "string",
-            "description": "What to apply on the base before running"
+          "startsOver": {
+            "type": "boolean",
+            "description": "Whether it starts from the base again. A step that does not keeps the hunks of the step before it"
+          },
+          "hunks": {
+            "type": "object",
+            "description": "The hunks to add before running",
+            "example": [
+              "h12"
+            ]
           },
           "stopsOnFailure": {
             "type": "boolean",
@@ -32786,9 +32844,32 @@
         },
         "required": [
           "id",
-          "patch",
+          "startsOver",
+          "hunks",
           "stopsOnFailure",
           "runsSetup"
+        ]
+      },
+      "ClaimedChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "description": "Every file of the change, in the order to apply them",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimedFileResponseDto"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimedCheckStepResponseDto"
+            }
+          }
+        },
+        "required": [
+          "files",
+          "steps"
         ]
       },
       "ClaimedCheckResponseDto": {
@@ -32821,11 +32902,8 @@
             "type": "string",
             "example": "npm test"
           },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClaimedCheckStepResponseDto"
-            }
+          "change": {
+            "$ref": "#/components/schemas/ClaimedChangeResponseDto"
           }
         },
         "required": [
@@ -32835,7 +32913,7 @@
           "base",
           "setup",
           "command",
-          "steps"
+          "change"
         ]
       },
       "ClaimedPushDiffResponseDto": {
@@ -59116,7 +59194,7 @@
           "reason": {
             "type": "string",
             "nullable": true,
-            "description": "Why it was skipped, where it was"
+            "description": "Why it was skipped, or what it ran without. Null where there is nothing to say"
           },
           "whole": {
             "nullable": true,

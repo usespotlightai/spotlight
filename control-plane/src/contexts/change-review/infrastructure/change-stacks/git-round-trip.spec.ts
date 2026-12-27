@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { addedUp } from '@change-review/infrastructure/change-stacks/added-up.fake-spec';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
 import { GitPatchWriter } from '@change-review/infrastructure/change-stacks/git-patch.writer';
 import fc from 'fast-check';
@@ -93,7 +94,7 @@ const changed = async (before: Edit, after: Edit) => {
     await git(
       dir,
       ['apply', '--whitespace=nowarn', '-'],
-      new GitPatchWriter().patchOf(diff, new Set(hunks)),
+      addedUp(new GitPatchWriter().filesOf(diff), new Set(hunks)),
     );
     await git(dir, ['add', '--all']);
 
@@ -232,6 +233,17 @@ const CASES: readonly [string, Edit, Edit][] = [
     },
   ],
   [
+    'a directory that becomes a file',
+    async (d) => {
+      await put(d, 'a/one.ts', LONG);
+      await put(d, 'a/two.ts', 'two\n');
+    },
+    async (d) => {
+      await rm(join(d, 'a'), { recursive: true });
+      await put(d, 'a', 'new\n');
+    },
+  ],
+  [
     'an edit above a blank last line',
     (d) => put(d, 'a.md', 'one\ntwo\n\n'),
     (d) => put(d, 'a.md', 'ONE\ntwo\n\n'),
@@ -356,7 +368,7 @@ describe(
       await git(
         dir,
         ['apply', '--cached', '-'],
-        new GitPatchWriter().patchOf(diff, new Set(['h1'])),
+        addedUp(new GitPatchWriter().filesOf(diff), new Set(['h1'])),
       );
 
       expect(await git(dir, ['ls-files', '--stage'])).toBe(

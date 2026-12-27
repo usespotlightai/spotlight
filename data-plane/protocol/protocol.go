@@ -582,14 +582,37 @@ type StackCheck struct {
 	Base       string      `json:"base"`
 	Setup      string      `json:"setup"`
 	Command    string      `json:"command"`
-	Steps      []CheckStep `json:"steps"`
+	Change     StackChange `json:"change"`
 }
 
+// StackChange is a change in parts: each hunk once, and the steps that add them up.
+type StackChange struct {
+	Files []ChangedFile `json:"files"`
+	Steps []CheckStep   `json:"steps"`
+}
+
+// ChangedFile is the patch of one file. Header is all of it for a binary file, a rename or a mode.
+type ChangedFile struct {
+	Header string        `json:"header"`
+	Hunks  []ChangedHunk `json:"hunks"`
+}
+
+// ChangedHunk is a hunk without its @@ header, which depends on the hunks before it in the same step.
+type ChangedHunk struct {
+	ID       string `json:"id"`
+	OldStart int    `json:"oldStart"`
+	OldLines int    `json:"oldLines"`
+	NewLines int    `json:"newLines"`
+	Lines    string `json:"lines"`
+}
+
+// CheckStep has the hunks of the step before it, unless it starts over, and those it adds.
 type CheckStep struct {
-	ID             string `json:"id"`
-	Patch          string `json:"patch"`
-	StopsOnFailure bool   `json:"stopsOnFailure"`
-	RunsSetup      bool   `json:"runsSetup"`
+	ID             string   `json:"id"`
+	StartsOver     bool     `json:"startsOver"`
+	Hunks          []string `json:"hunks"`
+	StopsOnFailure bool     `json:"stopsOnFailure"`
+	RunsSetup      bool     `json:"runsSetup"`
 }
 
 const (

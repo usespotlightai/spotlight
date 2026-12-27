@@ -40,9 +40,12 @@ export interface DiffFile {
 }
 
 /** Whether a check has all of the file: the runner leaves out binary content that it cannot send. */
+export const contentKept = (binary: boolean, hasBinaryPatch: boolean): boolean =>
+  !binary || hasBinaryPatch;
+
 export const hasContent = (
   file: Pick<DiffFile, 'binary' | 'binaryPatch'>,
-): boolean => !file.binary || nonEmpty(file.binaryPatch);
+): boolean => contentKept(file.binary, nonEmpty(file.binaryPatch));
 
 export interface UnnamedHunk {
   readonly oldStart: number;

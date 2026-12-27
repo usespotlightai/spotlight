@@ -6,11 +6,30 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const REVIEW_WORK = Symbol('REVIEW_WORK');
 
+interface ClaimedHunk {
+  readonly id: string;
+  readonly oldStart: number;
+  readonly oldLines: number;
+  readonly newLines: number;
+  readonly lines: string;
+}
+
+interface ClaimedFile {
+  readonly header: string;
+  readonly hunks: readonly ClaimedHunk[];
+}
+
 interface ClaimedCheckStep {
   readonly id: string;
-  readonly patch: string;
+  readonly startsOver: boolean;
+  readonly hunks: readonly string[];
   readonly stopsOnFailure: boolean;
   readonly runsSetup: boolean;
+}
+
+export interface ClaimedChange {
+  readonly files: readonly ClaimedFile[];
+  readonly steps: readonly ClaimedCheckStep[];
 }
 
 export interface ClaimedCheck {
@@ -21,7 +40,7 @@ export interface ClaimedCheck {
   readonly base: string | null;
   readonly setup: string | null;
   readonly command: string;
-  readonly steps: readonly ClaimedCheckStep[];
+  readonly change: ClaimedChange;
 }
 
 export interface ClaimedPushDiff {

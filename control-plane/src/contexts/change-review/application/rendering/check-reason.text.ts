@@ -27,8 +27,31 @@ const detailText = (skip: NonNullable<StackCheckDto['skip']>): string | null =>
     ? `Attempts: ${skip.attempts}\nLast failure: ${skip.detail ?? ''}`.trimEnd()
     : skip.detail;
 
+const MAX_LISTED = 10;
+
+const listed = (paths: readonly string[]): string =>
+  paths.length > MAX_LISTED
+    ? `${paths.slice(0, MAX_LISTED).join(', ')} and ${paths.length - MAX_LISTED} more`
+    : paths.join(', ');
+
+const uncheckedText = ({
+  contents,
+  submodules,
+}: StackCheckDto['unchecked']): string[] => [
+  ...(contents.length > 0
+    ? [
+        `The check ran without the new content of: ${listed(contents)}. Spotlight leaves out a binary file that holds a secret or is too large to send.`,
+      ]
+    : []),
+  ...(submodules.length > 0
+    ? [
+        `The check ran without these submodules: ${listed(submodules)}. A check does not fetch submodules.`,
+      ]
+    : []),
+];
+
 export const checkReasonText = (
-  check: Pick<StackCheckDto, 'skip' | 'wholeFailed'>,
+  check: Pick<StackCheckDto, 'status' | 'skip' | 'wholeFailed' | 'unchecked'>,
 ): string | null => {
   if (check.skip) {
     return [SKIP_TEXT[check.skip.code], detailText(check.skip)]
@@ -36,5 +59,10 @@ export const checkReasonText = (
       .join('\n\n');
   }
 
-  return check.wholeFailed ? WHOLE_FAILED_TEXT : null;
+  const reasons = [
+    ...(check.wholeFailed ? [WHOLE_FAILED_TEXT] : []),
+    ...(check.status === 'checked' ? uncheckedText(check.unchecked) : []),
+  ];
+
+  return reasons.length > 0 ? reasons.join('\n\n') : null;
 };

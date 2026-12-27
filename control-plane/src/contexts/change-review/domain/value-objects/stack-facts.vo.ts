@@ -8,18 +8,22 @@ import type {
 import type { HunkId } from '@change-review/domain/value-objects/stack-ids';
 
 export class StackFacts implements DiffFacts {
+  readonly #classes: ReadonlyMap<HunkId, FileClass>;
+
   private constructor(
     readonly hunks: readonly HunkFacts[],
     readonly links: readonly HunkLink[],
     readonly imports: readonly FileImport[],
-  ) {}
+  ) {
+    this.#classes = new Map(hunks.map((each) => [each.hunk, each.fileClass]));
+  }
 
   static of(facts: DiffFacts): StackFacts {
     return new StackFacts(facts.hunks, facts.links, facts.imports);
   }
 
   classOf(hunk: HunkId): FileClass | null {
-    return this.hunks.find((each) => each.hunk === hunk)?.fileClass ?? null;
+    return this.#classes.get(hunk) ?? null;
   }
 
   isGenerated(hunk: HunkId): boolean {

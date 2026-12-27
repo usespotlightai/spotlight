@@ -24,8 +24,15 @@ import {
   newestFirst,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
+import {
+  type UncheckedFiles,
+  uncheckedFilesOf,
+} from '@change-review/domain/services/unchecked-files';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
-import { tallyOf } from '@change-review/domain/value-objects/diff.vo';
+import {
+  contentKept,
+  tallyOf,
+} from '@change-review/domain/value-objects/diff.vo';
 import { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import type { CheckedStep } from '@change-review/domain/value-objects/stack-check.vo';
@@ -48,7 +55,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 
 const PROGRESS = {
   state: changeStack.state,
@@ -65,7 +72,28 @@ const stepOf = (step: CheckedStep): CheckedStepDto => ({
   durationMs: step.durationMs,
 });
 
-const checkOf = (check: StackCheck | null, now: Date): StackCheckDto | null => {
+/** Which files have a binary patch, by their place, without reading the patches themselves. */
+const WITH_BINARY_PATCH = sql<
+  number[]
+>`jsonb_path_query_array(${changeStack.binaryPatches}, '$[*].file')`;
+
+const uncheckedIn = ({
+  files,
+  withBinaryPatch,
+}: Pick<ShownRow, 'files' | 'withBinaryPatch'>): UncheckedFiles =>
+  uncheckedFilesOf(
+    files.map(({ path, modes, binary }, at) => ({
+      path,
+      ...(modes && { modes }),
+      hasContent: contentKept(binary, withBinaryPatch.includes(at)),
+    })),
+  );
+
+const checkOf = (
+  check: StackCheck | null,
+  row: Pick<ShownRow, 'files' | 'withBinaryPatch'>,
+  now: Date,
+): StackCheckDto | null => {
   if (!check) {
     return null;
   }
@@ -81,6 +109,7 @@ const checkOf = (check: StackCheck | null, now: Date): StackCheckDto | null => {
       attempts: skip.attempts ?? null,
     },
     wholeFailed: check.wholeFailed,
+    unchecked: uncheckedIn(row),
     whole: check.outcome?.whole ? stepOf(check.outcome.whole) : null,
     layers: check.outcome?.layers.map(stepOf) ?? [],
   };
@@ -95,6 +124,7 @@ const SHOWN = {
   repositoryOwner: changeStack.repositoryOwner,
   repository: changeStack.repository,
   files: changeStack.files,
+  withBinaryPatch: WITH_BINARY_PATCH,
   cohorts: changeStack.cohorts,
   removedLayers: changeStack.removedLayers,
   ...PROGRESS,
@@ -118,7 +148,10 @@ const idIn = (stacks: readonly ShownStack[]) =>
     stacks.map((each) => each.id),
   );
 
-type ShownRow = Pick<typeof changeStack.$inferSelect, keyof typeof SHOWN>;
+type ShownRow = Pick<
+  typeof changeStack.$inferSelect,
+  Exclude<keyof typeof SHOWN, 'withBinaryPatch'>
+> & { readonly withBinaryPatch: readonly number[] };
 
 const ANSWER = {
   id: questionAnswer.id,
@@ -361,6 +394,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         repository: changeStack.repository,
         cohorts: changeStack.cohorts,
         files: changeStack.files,
+        withBinaryPatch: WITH_BINARY_PATCH,
         ...PROGRESS,
       })
       .from(changeStack)
@@ -380,6 +414,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
           ),
           check: checkOf(
             StackCheck.latestOf(await this.checksOf([row.id])),
+            row,
             now,
           ),
           added: tally.added,
@@ -464,6 +499,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         StackCheck.latestOf(
           checks.filter((each) => each.stackId.value === row.id),
         ),
+        row,
         now,
       ),
       runId: row.runId,

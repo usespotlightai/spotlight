@@ -54,6 +54,9 @@ export const MAX_CHECK_COMMAND = 65_536;
 
 export interface CheckStep {
   readonly id: StepId;
+  /** Whether it starts from the base again, without the hunks of the step before it. */
+  readonly startsOver: boolean;
+  /** The hunks it adds to those it starts with. */
   readonly hunks: readonly HunkId[];
   readonly stopsOnFailure: boolean;
   readonly runsSetup: boolean;

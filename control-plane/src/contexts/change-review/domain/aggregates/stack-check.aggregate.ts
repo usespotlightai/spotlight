@@ -11,9 +11,9 @@ import { InvalidStackCheckError } from '@change-review/domain/exceptions/invalid
 import { StackCheckNotLeasedError } from '@change-review/domain/exceptions/stack-check-not-leased.error';
 import { STACK_CHECK_LIFECYCLE } from '@change-review/domain/lifecycles/stack-check.lifecycle';
 import { assertOneOwner } from '@change-review/domain/services/stack-owner';
+import { uncheckedFilesIn } from '@change-review/domain/services/unchecked-files';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
-import { hasContent } from '@change-review/domain/value-objects/diff.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
 import {
   RunnerAssignment,
@@ -548,9 +548,7 @@ export class StackCheck extends EventRecorder {
     return {
       steps: stack.checkSteps(this.entries),
       layers: stack.layers(),
-      leftOut: stack.diff.files
-        .filter((file) => !hasContent(file))
-        .map((file) => file.path),
+      leftOut: uncheckedFilesIn(stack.diff).contents,
     };
   }
 
