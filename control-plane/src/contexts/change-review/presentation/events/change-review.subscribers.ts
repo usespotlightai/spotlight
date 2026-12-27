@@ -16,6 +16,7 @@ import type { ChangeStackCompleted } from '@change-review/domain/events/change-s
 import type { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import type { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import type { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
+import type { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import type { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
 import type { DecisionsRecorded } from '@change-review/domain/events/decisions-recorded.event';
 import type { DecisionsRestored } from '@change-review/domain/events/decisions-restored.event';
@@ -255,6 +256,12 @@ export const changeReviewSubscribers = (
     'change-review.post-stack-comment-on-completed',
     ['change-stack.completed'],
     (event) => reactions.onCompleted(event),
+    { callsOut: true },
+  ),
+  subscribing<ChangeStackTooLarge>(
+    'change-review.post-stack-comment-on-too-large',
+    ['change-stack.too-large'],
+    (event) => reactions.onTooLarge(event),
     { callsOut: true },
   ),
   subscribing<StackChecked>(

@@ -1,4 +1,7 @@
-import type { HunkLink } from '@change-review/domain/services/diff-facts';
+import {
+  bindsTogether,
+  type HunkLink,
+} from '@change-review/domain/services/diff-facts';
 import { onlyLayersOf } from '@change-review/domain/services/hunk-placements';
 import { nearestLevels } from '@change-review/domain/services/nearest-levels';
 import {
@@ -144,7 +147,7 @@ const levelsOf = (
 ): Map<string, number> => {
   const level = new Map(layers);
   const ordered = orderedLinks(links);
-  const moves = links.filter((link) => link.kind === 'moves');
+  const bound = links.filter(bindsTogether);
   const covered = new Map<string, string[]>();
 
   for (const link of links.filter((each) => each.kind === 'tests')) {
@@ -187,7 +190,7 @@ const levelsOf = (
     for (const link of ordered) {
       changed = ahead(link.from, link.to) || changed;
     }
-    for (const link of moves) {
+    for (const link of bound) {
       changed = ahead(link.from, link.to) || changed;
       changed = ahead(link.to, link.from) || changed;
     }

@@ -33,6 +33,12 @@ export interface ChangeStackReaderPort {
 
   latestPerRepository(taskId: TaskId, now: Date): Promise<ChangeStackSummary[]>;
 
+  ofId(
+    stackId: ChangeStackId,
+    viewerId: UserId,
+    now: Date,
+  ): Promise<ChangeStackDto | null>;
+
   ofRun(runId: RunId, viewerId: UserId, now: Date): Promise<ChangeStackDto[]>;
 
   ofTask(

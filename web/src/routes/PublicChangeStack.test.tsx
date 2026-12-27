@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,19 +81,21 @@ const loaded = (data: { stacks: ChangeStack[] } | null): StacksQuery =>
 
 const renderAt = (path: string) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route
-          path="/w/:slug/team/:teamId/tasks/:taskId/changes"
-          element={<PublicChangeStack />}
-        />
-        <Route
-          path="/w/:slug/team/:teamId/runs/:runId/changes"
-          element={<PublicChangeStack />}
-        />
-        <Route path="/login" element={<p>login screen</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/w/:slug/team/:teamId/tasks/:taskId/changes"
+            element={<PublicChangeStack />}
+          />
+          <Route
+            path="/w/:slug/team/:teamId/runs/:runId/changes"
+            element={<PublicChangeStack />}
+          />
+          <Route path="/login" element={<p>login screen</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const TASK_URL = '/w/acme/team/team_1/tasks/task_1/changes';

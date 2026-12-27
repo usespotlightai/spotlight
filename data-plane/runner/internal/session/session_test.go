@@ -26,6 +26,16 @@ type generated struct {
 	repository string
 	diff       string
 	base       string
+	attempt    int
+	tooLarge   bool
+}
+
+func handedOver(request protocol.ChangeStackGenerationRequest) generated {
+	handed := generated{repository: request.Repository, base: request.Base, attempt: request.Attempt, tooLarge: request.Diff == nil}
+	if request.Diff != nil {
+		handed.diff = *request.Diff
+	}
+	return handed
 }
 
 type journal struct {
@@ -136,12 +146,12 @@ func (j *journal) UseTool(
 }
 
 func (j *journal) GenerateChangeStack(
-	_ context.Context, _ string, repository, diff, base string,
+	_ context.Context, _ string, request protocol.ChangeStackGenerationRequest,
 ) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.calls = append(j.calls, "generate")
-	j.generated = append(j.generated, generated{repository: repository, diff: diff, base: base})
+	j.generated = append(j.generated, handedOver(request))
 	return nil
 }
 

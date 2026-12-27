@@ -209,7 +209,7 @@ describe('ClaimsTaken', () => {
           base: null,
           setup: null,
           command: 'npm test',
-          steps: [],
+          change: { files: [], steps: [] },
         },
         RUNNER,
       ),

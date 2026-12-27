@@ -21,22 +21,22 @@ import { nonEmpty } from '@/lib/non-empty';
 type LayerDetailProps = {
   stack: ChangeStack;
   located: LocatedLayer;
+  visit: number;
   onPick: (layerId: string) => void;
 };
 
 interface CollapsedFiles {
-  readonly layerId: string;
+  readonly visit: number;
   readonly paths: ReadonlySet<string>;
 }
 
 const TOO_LARGE = 800;
 
-const collapsedFilesFor = (
+const pathsToCollapse = (
   located: LocatedLayer,
   files: readonly LayerFile[],
-) => ({
-  layerId: located.layer.id,
-  paths: new Set(
+): ReadonlySet<string> =>
+  new Set(
     files
       .filter(
         (placed) =>
@@ -44,10 +44,14 @@ const collapsedFilesFor = (
           linesOf(placed.hunks) > TOO_LARGE,
       )
       .map((placed) => placed.file.path),
-  ),
-});
+  );
 
-export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
+export function LayerDetail({
+  stack,
+  located,
+  visit,
+  onPick,
+}: LayerDetailProps) {
   const { layer } = located;
   const layers = layersOf(stack);
   const at = layers.findIndex((each) => each.layer.id === layer.id);
@@ -55,27 +59,28 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
   const next = layers.at(at + 1);
   const files = filesOf(stack, layer);
   const content = useRef<HTMLDivElement>(null);
-  const [collapsedFiles, setCollapsedFiles] = useState<CollapsedFiles>(() =>
-    collapsedFilesFor(located, files),
-  );
+  const [collapsedFiles, setCollapsedFiles] = useState<CollapsedFiles>(() => ({
+    visit,
+    paths: pathsToCollapse(located, files),
+  }));
   const collapsed =
-    collapsedFiles.layerId === layer.id
+    collapsedFiles.visit === visit
       ? collapsedFiles.paths
-      : collapsedFilesFor(located, files).paths;
+      : pathsToCollapse(located, files);
 
   // Because the pane remains mounted between layers, each layer must set its collapsed files again.
-  if (collapsedFiles.layerId !== layer.id) {
-    setCollapsedFiles(collapsedFilesFor(located, files));
+  if (collapsedFiles.visit !== visit) {
+    setCollapsedFiles({ visit, paths: collapsed });
   }
 
-  useScrollToTopOn(layer.id);
+  useScrollToTopOn(visit);
 
   const allCollapsed =
     files.length > 0 &&
     files.every((placed) => collapsed.has(placed.file.path));
 
   const setCollapsedPaths = (paths: ReadonlySet<string>) =>
-    setCollapsedFiles({ layerId: layer.id, paths });
+    setCollapsedFiles({ visit, paths });
 
   const toggle = (path: string) => {
     const next = new Set(collapsed);
@@ -106,8 +111,12 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
       className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-5 @md/pane:px-6 @xl/pane:px-8 @xl/pane:py-8"
     >
       <header className="flex flex-col gap-2">
-        <h2 className="font-medium text-foreground text-lg">{layer.title}</h2>
-        <p className="text-muted-foreground text-sm">{layer.summary}</p>
+        <h2 className="break-words font-medium text-foreground text-lg">
+          {layer.title}
+        </h2>
+        <p className="break-words text-muted-foreground text-sm">
+          {layer.summary}
+        </p>
       </header>
 
       <section

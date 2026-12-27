@@ -14,8 +14,8 @@ const refetchStacks = vi.fn();
 const review = vi.fn<(...args: unknown[]) => unknown>();
 const decided = vi.fn<(...args: unknown[]) => unknown>();
 
-vi.mock('@/hooks/api/useRunChangeStacks', () => ({
-  changeStackKeys: { forRun: () => ['change-stacks'] },
+vi.mock('@/hooks/api/useRunChangeStacks', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useRunChangeStacks: () => ({
     data: stacks(),
     isPending: stacks() === undefined,

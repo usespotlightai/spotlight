@@ -52,7 +52,8 @@
     "layers": "Layers"
   },
   "layerFileDiff": {
-    "binary": "This file is binary. It has no lines to show.",
+    "binary": "Git shows no lines for this file.",
+    "empty": "This file is empty.",
     "noLinesChanged": "No lines changed."
   },
   "layerFileHeader": {
@@ -60,7 +61,8 @@
     "status": {
       "added": "Added",
       "deleted": "Deleted",
-      "renamed": "Renamed"
+      "renamed": "Renamed",
+      "renamedFrom": "Renamed from {{path}}"
     }
   },
   "layerQuestionThread": {
@@ -77,6 +79,13 @@
   },
   "layerQuestions": {
     "title": "Check your understanding"
+  },
+  "newerStackNotice": {
+    "title": "A newer change is here.",
+    "generating": "Its change stack is being generated.",
+    "ready": "You see the change you opened.",
+    "commenting": "Add or cancel your comment to see it.",
+    "show": "Show it"
   },
   "pullRequestState": {
     "state": {

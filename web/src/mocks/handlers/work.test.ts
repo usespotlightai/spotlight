@@ -111,6 +111,7 @@ describe('the mock work area', () => {
     for (const stack of data.stacks) {
       expect(Object.keys(stack).sort()).toEqual([
         'cohorts',
+        'failure',
         'files',
         'id',
         'removed',

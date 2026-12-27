@@ -17,7 +17,7 @@ export function StackNavRemoved({ stack }: { stack: ChangeStack }) {
       <ul className="flex flex-col gap-1">
         {stack.removed.map((each) => (
           <li key={each.previous} className="flex flex-col px-2 py-1 text-sm">
-            <span className="text-muted-foreground leading-5 line-through">
+            <span className="break-words text-muted-foreground leading-5 line-through">
               {each.title}
             </span>
             <span className="text-faint text-xs">{each.cohort}</span>
