@@ -509,6 +509,12 @@ export class ChangeStackResponseDto {
   })
   readonly awaitingDraftSince: string | null;
 
+  @ApiProperty({
+    description:
+      'Whether the caller can generate it again, after it failed. That costs one session at most',
+  })
+  readonly canGenerateAgain: boolean;
+
   constructor(
     id: string,
     repository: string | null,
@@ -522,6 +528,7 @@ export class ChangeStackResponseDto {
     push: PushOriginResponseDto | null,
     waiting: string | null,
     awaitingDraftSince: string | null,
+    canGenerateAgain: boolean,
   ) {
     this.id = id;
     this.repository = repository;
@@ -535,6 +542,7 @@ export class ChangeStackResponseDto {
     this.push = push;
     this.waiting = waiting;
     this.awaitingDraftSince = awaitingDraftSince;
+    this.canGenerateAgain = canGenerateAgain;
   }
 }
 

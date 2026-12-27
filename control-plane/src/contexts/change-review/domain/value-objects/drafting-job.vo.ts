@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import {
   JOB_LEASE_MS,
+  MAX_JOB_ATTEMPTS,
   PendingJob,
   WAIT_MS,
 } from '@shared-kernel/domain/value-objects/pending-job.vo';
@@ -9,6 +10,9 @@ import {
  * The job that drafts a stack, with the number of the session it works on. The number is kept from before the session
  * is asked for until its answer is used, so a server that takes over from a lost one asks for the same session. It is
  * null when the next session is still to be numbered.
+ *
+ * Spotlight's own sessions have the number of the attempt that asks for them, so none is higher than
+ * `MAX_JOB_ATTEMPTS`. A higher number is of the one session a person asked for: every attempt goes on with it.
  */
 export class DraftingJob {
   private constructor(
@@ -18,6 +22,19 @@ export class DraftingJob {
 
   static fresh(): DraftingJob {
     return new DraftingJob(PendingJob.fresh(), null);
+  }
+
+  /** For one session more, which a person asks for. Its number was never used, also where older ones were not kept. */
+  again(): DraftingJob {
+    return new DraftingJob(
+      PendingJob.fresh(),
+      Math.max(this.session ?? 0, MAX_JOB_ATTEMPTS) + 1,
+    );
+  }
+
+  /** Nothing is left to draft. The number a person's session had is kept, so that the next one gets another. */
+  finish(): DraftingJob {
+    return new DraftingJob(PendingJob.fresh(), this.kept);
   }
 
   static rehydrate(job: PendingJob, session: number | null): DraftingJob {
@@ -31,9 +48,20 @@ export class DraftingJob {
     // A server that knows no sessions started the job afresh and left the number of a session before that. Waiting hands
     // an attempt back, so one attempt less than the number is no sign of it.
     const attempts = job.attempts + (job.waitingSince === null ? 0 : 1);
-    const isLeftOver = session !== null && attempts < session;
+    const isLeftOver =
+      session !== null && session <= MAX_JOB_ATTEMPTS && attempts < session;
 
     return new DraftingJob(job, isLeftOver ? null : session);
+  }
+
+  /** Whether a person asked for its session, which is the only one it may cost. */
+  get byPerson(): boolean {
+    return this.session !== null && this.session > MAX_JOB_ATTEMPTS;
+  }
+
+  /** The number the next attempt goes on with: only a person's session outlives an attempt that is given up. */
+  private get kept(): number | null {
+    return this.byPerson ? this.session : null;
   }
 
   /** The number under which the session is asked for. */
@@ -64,7 +92,19 @@ export class DraftingJob {
 
   /** Whether a server has only just taken it up for a session that nobody asked for yet. */
   get unasked(): boolean {
-    return this.session === this.job.attempts && this.job.waitingSince === null;
+    const first = this.byPerson ? 1 : this.session;
+
+    return this.job.attempts === first && this.job.waitingSince === null;
+  }
+
+  /** Whether its next session is still to be asked for, once a server takes it up. */
+  get awaitsSession(): boolean {
+    return (
+      this.session === null ||
+      (this.byPerson &&
+        this.job.attempts === 0 &&
+        this.job.waitingSince === null)
+    );
   }
 
   /** Since when the session it works on is asked for. Null when it works on none, or a lost server did not say. */
@@ -82,7 +122,7 @@ export class DraftingJob {
   stepBack(now: Date): DraftingJob {
     const next = new Date(now.getTime() + WAIT_MS);
 
-    return new DraftingJob(this.job.hold(now).scheduleRetryAt(next), null);
+    return new DraftingJob(this.job.hold(now).scheduleRetryAt(next), this.kept);
   }
 
   /**
@@ -126,7 +166,7 @@ export class DraftingJob {
   }
 
   scheduleRetry(now: Date): DraftingJob {
-    return new DraftingJob(this.job.scheduleRetry(now), null);
+    return new DraftingJob(this.job.scheduleRetry(now), this.kept);
   }
 
   /**

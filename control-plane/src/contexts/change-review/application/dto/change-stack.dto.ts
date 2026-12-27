@@ -152,6 +152,8 @@ export interface ChangeStackDto {
   readonly waiting: HarnessHoldContract | null;
   // Since when a stack still drafting waits for the session that drafts it. After `MAX_WAIT_MS` it stops waiting.
   readonly awaitingDraftSince: string | null;
+  // Whether the person who reads it may ask for one more session, after it failed.
+  readonly canGenerateAgain: boolean;
 }
 
 interface PushOriginDto {

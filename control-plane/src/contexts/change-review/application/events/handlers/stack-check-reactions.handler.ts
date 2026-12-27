@@ -35,8 +35,9 @@ export class StackCheckReactions {
     }
 
     if (
-      stack.taskId &&
-      supersededIn(stack, await this.stacks.ofTask(stack.taskId))
+      !stack.mayBeMended ||
+      (stack.taskId &&
+        supersededIn(stack, await this.stacks.ofTask(stack.taskId)))
     ) {
       await this.onRedraftingEnded(stackId);
       return;

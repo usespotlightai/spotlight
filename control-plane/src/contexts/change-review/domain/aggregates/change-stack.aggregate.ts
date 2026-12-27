@@ -1,11 +1,13 @@
 import type { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { ChangeStackBecameReady } from '@change-review/domain/events/change-stack-became-ready.event';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { TrialStackSettled } from '@change-review/domain/events/trial-stack-settled.event';
+import { GenerationRefusedError } from '@change-review/domain/exceptions/generation-refused.error';
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
@@ -57,9 +59,10 @@ import type {
 } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import type {
-  ProducedStackFailure,
-  StackFailure,
+import {
+  canBeGeneratedAgain,
+  type ProducedStackFailure,
+  type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 import {
   type StackVisibility,
@@ -453,6 +456,26 @@ export class ChangeStack
       : this;
   }
 
+  /** Drafts it once more after it failed, because a person asked for it. That costs one session at most. */
+  generateAgain(): ChangeStack {
+    if (!canBeGeneratedAgain(this)) {
+      throw GenerationRefusedError.of(this);
+    }
+
+    return this.with({
+      stage: {
+        kind: CHANGE_STACK_LIFECYCLE.next('generateAgain', this.state),
+        held: false,
+      },
+      drafting: this.drafting.again(),
+    });
+  }
+
+  /** Whether sessions may mend its layers. Not when a person asked for it: they agreed to one session. */
+  get mayBeMended(): boolean {
+    return !this.drafting.byPerson;
+  }
+
   /** Whether it shows the same change as `other`, a stack of the same task and repository, so one draft serves both. */
   sameChangeAs(other: ChangeStack): boolean {
     return (
@@ -533,7 +556,7 @@ export class ChangeStack
   requestRedraft(): ChangeStack {
     const { stage } = this;
 
-    return stage.kind === 'ready' && !stage.redrafting
+    return stage.kind === 'ready' && !stage.redrafting && this.mayBeMended
       ? this.with({
           stage: { ...stage, redrafting: true },
           drafting: DraftingJob.fresh(),
@@ -593,7 +616,9 @@ export class ChangeStack
 
   /** Whether a session is still to be asked for to draft it, once a server takes it up. */
   get awaitsDraft(): boolean {
-    return this.state === 'generating' && !this.held && this.session === null;
+    return (
+      this.state === 'generating' && !this.held && this.drafting.awaitsSession
+    );
   }
 
   /** Since when a session drafts or redrafts it, null when none does. */
@@ -643,9 +668,13 @@ export class ChangeStack
    * Settles a draft that its session failed to give. A failure the same session would meet again stops the stack
    * without a draft; any other failure drafts it again later, until the attempts run out. The session of a lost server
    * says little about the next one; after a lasting failure that one is the last. Once the day to wait is over, no
-   * other session is asked for.
+   * other session is asked for, and neither after the one a person asked for.
    */
   settleUndrafted(failure: SessionFailure, now: Date): ChangeStack {
+    if (this.drafting.byPerson) {
+      return this.deadLetter(now);
+    }
+
     if (this.hasPendingJob && this.drafting.takesOver) {
       return this.with({
         drafting: failure.lasting
@@ -657,7 +686,10 @@ export class ChangeStack
     return failure.lasting ? this.stopUndrafted(now) : this.scheduleRetry(now);
   }
 
-  /** Drafts it again later, telling the next draft what the last one broke; stops once the attempts run out. */
+  /**
+   * Drafts it again later, telling the next draft what the last one broke; stops once the attempts run out, or after the
+   * one session a person asked for.
+   */
   retryForBrokenRules(
     problems: readonly StackProblem[],
     now: Date,
@@ -670,7 +702,7 @@ export class ChangeStack
       return this.with({ problems, drafting: this.drafting.askAnew(now) });
     }
 
-    return this.jobExhausted
+    return this.jobExhausted || this.drafting.byPerson
       ? this.stopForBrokenRules(now)
       : this.with({ problems, drafting: this.drafting.scheduleRetry(now) });
   }
@@ -802,7 +834,7 @@ export class ChangeStack
         cohorts: ready,
         removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
       },
-      drafting: DraftingJob.fresh(),
+      drafting: this.drafting.finish(),
       problems: [],
     });
 
@@ -921,10 +953,15 @@ export class ChangeStack
         completedAt: now,
         failure,
       },
-      drafting: DraftingJob.fresh(),
+      drafting: this.drafting.finish(),
       problems: [],
     });
 
+    if (failure !== 'too-large') {
+      failed.record(
+        new ChangeStackFailed(this.id, this.runId, this.taskId, this.trial),
+      );
+    }
     failed.recordTrialSettled();
 
     return failed;

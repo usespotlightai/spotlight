@@ -42,4 +42,12 @@ export const ChangeStackComment = {
       .filter(Boolean)
       .join('\n\n');
   },
+
+  failed(link: string): string {
+    return `### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can generate it again: **[open the change stack in Spotlight](${link})**`;
+  },
+
+  tooLarge(link: string): string {
+    return `### Change stack\n\nThis change is too large for one change stack: **[see the limit in Spotlight](${link})**`;
+  },
 };

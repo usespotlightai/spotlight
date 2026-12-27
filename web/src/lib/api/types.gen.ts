@@ -12813,6 +12813,10 @@ export type ChangeStackResponseDto = {
    * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
    */
   awaitingDraftSince: string | null;
+  /**
+   * Whether the caller can generate it again, after it failed. That costs one session at most
+   */
+  canGenerateAgain: boolean;
 };
 
 export type ChangeStacksResponseDto = {
@@ -27722,6 +27726,44 @@ export type ReadChangeStackResponses = {
 };
 
 export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
+export type GenerateChangeStackAgainData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}/generate-again';
+};
+
+export type GenerateChangeStackAgainErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+  /**
+   * The stack is already generating or ready, or its change is too large
+   */
+  409: unknown;
+};
+
+export type GenerateChangeStackAgainResponses = {
+  /**
+   * The change stack, which is generating again
+   */
+  200: ChangeStackResponseDto;
+};
+
+export type GenerateChangeStackAgainResponse = GenerateChangeStackAgainResponses[keyof GenerateChangeStackAgainResponses];
 
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;

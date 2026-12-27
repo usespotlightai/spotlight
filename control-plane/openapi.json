@@ -26746,7 +26746,7 @@
             "description": "No such task for this caller"
           }
         },
-        "summary": "The newest change stack of each repository that did not fail",
+        "summary": "The newest change stack of each repository",
         "tags": [
           "change-stacks"
         ]
@@ -26792,6 +26792,57 @@
           }
         },
         "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
+    "/teams/{teamId}/change-stacks/{stackId}/generate-again": {
+      "post": {
+        "operationId": "generateChangeStackAgain",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The change stack, which is generating again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          },
+          "409": {
+            "description": "The stack is already generating or ready, or its change is too large"
+          }
+        },
+        "summary": "Generate a failed change stack again. It takes the layers of a ready stack of the same change if there is one, and else costs one session, which is not repeated when it fails",
         "tags": [
           "change-stacks"
         ]
@@ -59375,6 +59426,10 @@
             "nullable": true,
             "format": "date-time",
             "description": "Since when the stack waits for the session that drafts it, or null. After a day it stops waiting"
+          },
+          "canGenerateAgain": {
+            "type": "boolean",
+            "description": "Whether the caller can generate it again, after it failed. That costs one session at most"
           }
         },
         "required": [
@@ -59389,7 +59444,8 @@
           "runId",
           "push",
           "waiting",
-          "awaitingDraftSince"
+          "awaitingDraftSince",
+          "canGenerateAgain"
         ]
       },
       "ChangeStacksResponseDto": {

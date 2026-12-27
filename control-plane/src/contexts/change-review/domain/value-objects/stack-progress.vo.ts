@@ -20,22 +20,37 @@ export type ProducedStackFailure = Exclude<
   'insufficient-credits'
 >;
 
-/** A change too large to stack is shown with its reason: the stack before it shows another change. */
-export const isShownForTask = (stack: {
+/**
+ * Whether later work of its task goes on from it. A failed stack is passed over for the one before it, but not a change
+ * too large to stack: the stack before that one shows another change.
+ */
+export const isFollowed = (stack: {
   readonly state: ChangeStackState;
   readonly failure: StackFailure | null;
 }): boolean => stack.state !== 'failed' || stack.failure === 'too-large';
 
-/** What the newest shown stack means for the comment on its pull request, which an older stack may have written. */
-export const commentAfter = (
-  state: ChangeStackState,
-): 'keep' | 'write' | 'remove' => {
-  switch (state) {
+/**
+ * Whether a person may ask for one more session after it failed. Every session meets a change that is too large again.
+ * Nobody reads the stack of a trial, and the trial counted it already.
+ */
+export const canBeGeneratedAgain = (stack: {
+  readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
+  readonly trial: boolean;
+}): boolean =>
+  stack.state === 'failed' && stack.failure !== 'too-large' && !stack.trial;
+
+/** What the comment on its pull request says of the newest stack. An older stack may have written the one that is kept. */
+export const commentAfter = (stack: {
+  readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
+}): 'keep' | 'layers' | 'failed' | 'too-large' => {
+  switch (stack.state) {
     case 'generating':
       return 'keep';
     case 'ready':
-      return 'write';
+      return 'layers';
     case 'failed':
-      return 'remove';
+      return stack.failure === 'too-large' ? 'too-large' : 'failed';
   }
 };

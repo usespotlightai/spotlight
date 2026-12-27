@@ -14,6 +14,7 @@ import { DraftReviewCommentCommand } from '@change-review/application/commands/d
 import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import { EditReviewCommentCommand } from '@change-review/application/commands/edit-review-comment.command';
 import { FailPushDiffCommand } from '@change-review/application/commands/fail-push-diff.command';
+import { GenerateChangeStackAgainCommand } from '@change-review/application/commands/generate-change-stack-again.command';
 import { GenerateRunChangeStackCommand } from '@change-review/application/commands/generate-run-change-stack.command';
 import { AnswerQuestionHandler } from '@change-review/application/commands/handlers/answer-question.handler';
 import { DeleteReviewCommentHandler } from '@change-review/application/commands/handlers/delete-review-comment.handler';
@@ -22,6 +23,7 @@ import { DraftReviewCommentHandler } from '@change-review/application/commands/h
 import { DraftViewedChangeStacksHandler } from '@change-review/application/commands/handlers/draft-viewed-change-stacks.handler';
 import { EditReviewCommentHandler } from '@change-review/application/commands/handlers/edit-review-comment.handler';
 import { FailPushDiffHandler } from '@change-review/application/commands/handlers/fail-push-diff.handler';
+import { GenerateChangeStackAgainHandler } from '@change-review/application/commands/handlers/generate-change-stack-again.handler';
 import { GenerateRunChangeStackHandler } from '@change-review/application/commands/handlers/generate-run-change-stack.handler';
 import { RecordChangeStackCheckHandler } from '@change-review/application/commands/handlers/record-change-stack-check.handler';
 import { RecordPushDiffHandler } from '@change-review/application/commands/handlers/record-push-diff.handler';
@@ -1031,6 +1033,11 @@ const handlers: Provider[] = [
     DECISION_READER,
     PEOPLE,
   ]),
+  ...bindCommandHandler(
+    GenerateChangeStackAgainCommand,
+    GenerateChangeStackAgainHandler,
+    [TeamWorkAccess, DrizzleChangeStackRepository],
+  ),
   ...bindCommandHandler(AnswerQuestionCommand, AnswerQuestionHandler, [
     TeamWorkAccess,
     DrizzleChangeStackRepository,

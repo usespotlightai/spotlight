@@ -186,4 +186,47 @@ describe('held stacks', () => {
     expect(awaitsTwin(taken, [retried.stepBack(now), taken], now)).toBe(false);
     expect(awaitsTwin(retried, [retried, heldStack('held')], now)).toBe(false);
   });
+
+  it('counts a newer stack that failed, as people look at that one', () => {
+    const older = heldStack('older', { minute: 1 });
+    const failed = heldStack('failed', { minute: 2 })
+      .want()
+      .stopUndrafted(NOON);
+
+    expect(settledStacks([older, failed])).toEqual([]);
+    expect(supersededIn(older, [older, failed])).toBe(true);
+  });
+
+  it('lets one a person generates again wait for a draft under way, and keep its one session', () => {
+    const again = heldStack('again').want().stopUndrafted(NOON).generateAgain();
+    const asks = again.leaseJob(NOON);
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+
+    expect(awaitsTwin(asks, [asks, drafted], NOON)).toBe(true);
+    const back = asks.stepBack(NOON);
+    expect(back.awaitsDraft).toBe(true);
+    expect(back.session).toBe(again.session);
+    expect(back.job.attempts).toBe(0);
+    expect(awaitsTwin(asks, [asks, drafted], later(TWIN_DRAFT_MS))).toBe(false);
+  });
+
+  it('lets a retried one wait for one a person generates again, and of two of those only one', () => {
+    const failed = (id: string) => heldStack(id).want().stopUndrafted(NOON);
+    const now = later(TWIN_DRAFT_MS);
+    const again = failed('again').generateAgain();
+    const other = failed('other').generateAgain();
+    const retried = heldStack('retried')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON)
+      .leaseJob(now);
+
+    expect(awaitsTwin(retried, [retried, again], now)).toBe(true);
+    expect(awaitsTwin(retried, [retried, failed('failed')], now)).toBe(false);
+    const both = [again.leaseJob(now), other.leaseJob(now)] as const;
+    expect(awaitsTwin(both[0], both, now)).toBe(true);
+    expect(awaitsTwin(both[1], [both[0].stepBack(now), both[1]], now)).toBe(
+      false,
+    );
+  });
 });
