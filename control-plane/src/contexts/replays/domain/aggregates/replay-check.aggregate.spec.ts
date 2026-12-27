@@ -34,6 +34,7 @@ import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const started = (more: Partial<Parameters<typeof ReplayCheck.start>[0]> = {}) =>
@@ -638,6 +639,20 @@ describe('ReplayCheck, stopped', () => {
     ]);
     expect(stopped.baselinesAmong([earlier, later], own())).toEqual([earlier]);
     expect(stopped.wantsBaselineFor(own())).toBe(false);
+  });
+
+  it('replaces an earlier check of another change only at its own station', () => {
+    const later = started({
+      candidateHashes: StationHashes.of({
+        behaviour: '7'.repeat(64),
+        scoring: '8'.repeat(64),
+      }),
+      createdAt: new Date(NOW.getTime() + 60_000),
+    });
+    const elsewhere = { ...STATION, stationId: StationId.of('station_test') };
+
+    expect(later.supersedes(started())).toBe(true);
+    expect(later.supersedes(started({ station: elsewhere }))).toBe(false);
   });
 
   it('needs a baseline while it waits, and after that only in place of one from before it', () => {

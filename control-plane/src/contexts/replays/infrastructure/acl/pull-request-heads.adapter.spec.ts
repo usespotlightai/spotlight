@@ -115,6 +115,16 @@ describe('PullRequestHeads', () => {
     ).toBe(true);
   });
 
+  it('still asks the base when the pull request merges the default branch', async () => {
+    expect(
+      await branching(
+        { release: 'abc1234', main: 'other' },
+        'release',
+        'main',
+      ).isOnBaseOrDefault(WORKSPACE, AT, 'abc'),
+    ).toBe(true);
+  });
+
   it('fails when GitHub does not name the base, or not the commit that a branch shares', async () => {
     await expect(
       branching({ release: null, main: 'other' }).isOnBaseOrDefault(
