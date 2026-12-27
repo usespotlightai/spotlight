@@ -2747,6 +2747,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DispatchTask,
       TRANSACTION,
       CLOCK,
+      PERSON_READER,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2757,6 +2758,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       dispatch: DispatchTask,
       transaction: TransactionPort,
       clock: ClockPort,
+      people: PersonReaderPort,
     ) =>
       new TaskQuestions(
         tasks,
@@ -2767,6 +2769,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         dispatch,
         transaction,
         clock,
+        people,
       ),
   },
 

@@ -1,5 +1,6 @@
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -119,6 +120,10 @@ const questionsOf = (
     partial<TaskDispatching>({ runIdFor: async () => RunId.of('run_2') }),
     { inTransaction: (work) => work() },
     { now: () => START, sleep: async () => {} },
+    partial<PersonReaderPort>({
+      find: async (id) =>
+        id.equals(PEOPLE.maya) ? { id, name: 'Maya', image: null } : null,
+    }),
   );
 
   return {
@@ -264,5 +269,38 @@ describe('TaskQuestions', () => {
     await expect(
       questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
     ).rejects.toThrow(/task_1/);
+  });
+
+  it('says to a tagged agent who tagged it', async () => {
+    const { changes, request } = questionsOf();
+
+    await changes(tagging(MILO));
+
+    expect(request.mock.calls[0]?.[0].cause.instruction).toContain(
+      'Maya tagged you on task task_1.',
+    );
+  });
+
+  it('says to an agent who corrected it', async () => {
+    const { changes, chat } = questionsOf();
+
+    await changes((task) =>
+      task
+        .answeredByAgent({
+          ...by('The users table.'),
+          voice: Voice.agent(
+            SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+          ),
+        })
+        .corrected(
+          by('No, the accounts table.'),
+          actingAs(PEOPLE.maya),
+          TeamMembers.of([PEOPLE.maya]),
+        ),
+    );
+
+    expect(lastOf(chat().messages)?.body.value).toBe(
+      'Maya corrected your answer on the task “Fix the login” (task_1):\n\nNo, the accounts table.',
+    );
   });
 });

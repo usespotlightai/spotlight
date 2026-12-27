@@ -1,5 +1,6 @@
 import type { AgentsPort } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -9,6 +10,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
+import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
@@ -61,8 +63,8 @@ const tagIn = (
 };
 
 const TOLD = {
-  answered: 'A person answered a question of your task',
-  corrected: 'A person corrected your answer on the task',
+  answered: 'answered a question of your task',
+  corrected: 'corrected your answer on the task',
 } as const;
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
@@ -78,6 +80,7 @@ export class TaskQuestions {
     private readonly dispatch: TaskDispatching,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
+    private readonly people: PersonReaderPort,
   ) {}
 
   async onAsked(event: TaskAskedAgent): Promise<void> {
@@ -117,6 +120,8 @@ export class TaskQuestions {
       return;
     }
 
+    const writer = await this.writerOf(note);
+
     for (const agent of event.agents) {
       const others = event.agents.filter((each) => !each.equals(agent));
       const key = `${TAGGED}:${task.id.value}:${event.note.value}:${agent.id.value}`;
@@ -128,7 +133,7 @@ export class TaskQuestions {
           key,
           subject: task.title.value,
           instruction: [
-            `A person tagged you on task ${task.id.value}. They wrote:`,
+            `${writer} tagged you on task ${task.id.value}. They wrote:`,
             note.body.value,
             ...(task.openAsk
               ? [
@@ -162,6 +167,7 @@ export class TaskQuestions {
     }
 
     const place = await this.placeOf(task, event.agent);
+    const writer = await this.writerOf(note);
 
     await this.transaction.inTransaction(async () => {
       const chat =
@@ -173,13 +179,21 @@ export class TaskQuestions {
         await this.chats.save(
           chat.noted(
             ChatMessageBody.of(
-              `${TOLD[event.what]} “${task.title.value}” (${task.id.value}):\n\n${note.body.value}`,
+              `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value}):\n\n${note.body.value}`,
             ),
             event.at,
           ),
         );
       }
     });
+  }
+
+  /** The agent weighs what it reads by who wrote it. */
+  private async writerOf(note: TaskNote): Promise<string> {
+    const { author } = note.voice;
+    const person = author ? await this.people.find(author) : null;
+
+    return person?.name ?? 'A person';
   }
 
   // It carries on with what it started.
