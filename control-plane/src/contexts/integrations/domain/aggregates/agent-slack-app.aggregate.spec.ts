@@ -5,6 +5,7 @@ import { ClientSecret } from '@integrations/domain/value-objects/client-secret.v
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -44,6 +45,17 @@ describe('AgentSlackApp', () => {
     expect(ready.status).toBe('ready');
     expect(ready.installUrl).toBeNull();
     expect(ready.removedAtSlack(minutesLater(5)).status).toBe('waiting');
+  });
+
+  it('knows which picture Slack shows, once it is there', () => {
+    const picture = SlackAppPicture.of({ shape: 'star', color: 'amber' });
+    const other = SlackAppPicture.of({ shape: 'star', color: 'teal' });
+    const pictured = claimed().created(CREDENTIALS).pictured(picture);
+
+    expect(() => claimed().pictured(picture)).toThrow(InconsistentStateError);
+    expect(pictured.shows(picture)).toBe(true);
+    expect(pictured.shows(other)).toBe(false);
+    expect(pictured.withUnknownPicture().shows(picture)).toBe(false);
   });
 
   it('lets nobody else create it while somebody does', () => {

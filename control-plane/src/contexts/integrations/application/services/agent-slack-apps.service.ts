@@ -115,27 +115,32 @@ export class AgentSlackApps {
       return;
     }
 
-    const app = created.installsItself
+    const installed = created.installsItself
       ? await this.withBot(connection, created)
       : created;
 
-    if (app.name !== agent.name && app.credentials) {
-      await this.slack.renameApp(
-        connection.token,
-        app.credentials.appId,
-        agent.name,
-      );
-      await this.withPicture(
-        connection,
-        await this.saved(app.renamed(agent.name)),
-        agent,
-      );
-    } else {
-      await this.withPicture(connection, app, agent);
-    }
+    await this.withPicture(
+      connection,
+      await this.withName(connection, installed, agent),
+      agent,
+    );
   }
 
-  // An app works without its picture, so a lasting no from Slack stops nothing.
+  private async withName(
+    connection: SlackConnection,
+    app: AgentSlackApp,
+    { name }: TeamAgent,
+  ): Promise<AgentSlackApp> {
+    if (app.name === name || !app.credentials) {
+      return app;
+    }
+
+    await this.slack.renameApp(connection.token, app.credentials.appId, name);
+
+    return this.saved(app.renamed(name));
+  }
+
+  // What Slack shows is unknown until it answered, so a try after a failure sends the picture again.
   private async withPicture(
     connection: SlackConnection,
     app: AgentSlackApp,
@@ -147,12 +152,46 @@ export class AgentSlackApps {
       return;
     }
 
-    try {
-      await this.slack.setPicture(
-        connection.token,
+    const changing = app.picture
+      ? await this.saved(app.withUnknownPicture())
+      : app;
+
+    if (
+      !(await this.pictureTaken(
+        connection,
+        app,
         app.credentials.appId,
         picture,
-      );
+      ))
+    ) {
+      return;
+    }
+
+    try {
+      await this.saved(changing.pictured(picture));
+    } catch (error) {
+      // Somebody else changed the app meanwhile, and nobody knows whose picture came last.
+      const now = await this.apps.of(app.agentId);
+
+      if (now?.picture) {
+        await this.saved(now.withUnknownPicture());
+      }
+
+      throw error;
+    }
+  }
+
+  // An app works without its picture, so a lasting no from Slack stops nothing.
+  private async pictureTaken(
+    connection: SlackConnection,
+    app: AgentSlackApp,
+    appId: SlackAppId,
+    picture: SlackAppPicture,
+  ): Promise<boolean> {
+    try {
+      await this.slack.setPicture(connection.token, appId, picture);
+
+      return true;
     } catch (error) {
       if (!(error instanceof UpstreamError) || error.retryable) {
         throw error;
@@ -167,10 +206,8 @@ export class AgentSlackApps {
         'Left the Slack app of an agent without its picture',
       );
 
-      return;
+      return false;
     }
-
-    await this.saved(app.pictured(picture));
   }
 
   // Null when the agent or the connection went meanwhile. An app made for them then has nobody left to delete it.

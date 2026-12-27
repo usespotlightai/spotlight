@@ -17,7 +17,7 @@ interface State {
   readonly slackTeamId: string;
   // As Slack shows it.
   readonly name: string;
-  // Null while Slack shows one of its own.
+  // Null while nobody knows which one Slack shows.
   readonly picture: SlackAppPicture | null;
   // Since when somebody creates it at Slack, so that two never do.
   readonly claimedAt: Date | null;
@@ -191,6 +191,10 @@ export class AgentSlackApp {
 
   shows(picture: SlackAppPicture): boolean {
     return this.state.picture?.equals(picture) ?? false;
+  }
+
+  withUnknownPicture(): AgentSlackApp {
+    return this.with({ picture: null });
   }
 
   pictured(picture: SlackAppPicture): AgentSlackApp {

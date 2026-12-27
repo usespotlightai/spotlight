@@ -10,6 +10,7 @@ export interface SlackCall {
   readonly method: string;
   readonly authorization: string | null;
   readonly form: Readonly<Record<string, string>>;
+  readonly files: readonly File[];
 }
 
 type Answer = Readonly<Record<string, unknown>>;
@@ -53,6 +54,9 @@ export class FakeSlack {
       method,
       authorization: headers.get('authorization'),
       form,
+      files: fields.flatMap(([, value]) =>
+        typeof value === 'string' ? [] : [value],
+      ),
     });
 
     const answer =

@@ -1,4 +1,4 @@
-// Draws the picture that each agent has in Slack, with the avatars of the app. Run it after a change to a shape or a color.
+// Draws the picture that each agent has in Slack, with the avatars of the app. Run it after a change to a shape or a color. It needs Google Chrome.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -28,11 +28,18 @@ try {
   await page.route('**/draws-pictures', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
   );
-  await page.goto(new URL('/draws-pictures', server.resolvedUrls.local[0]).href);
+  await page.goto(
+    new URL('/draws-pictures', server.resolvedUrls.local[0]).href,
+  );
 
   const pictures = await page.evaluate(async () => {
-    const { AGENT_COLORS, AGENT_SHAPES, EYE_COLOR, MOOD_STATES, SHAPE_DEFINITIONS } =
-      await import('/src/lib/agent-avatar.ts');
+    const {
+      AGENT_COLORS,
+      AGENT_SHAPES,
+      EYE_COLOR,
+      MOOD_STATES,
+      SHAPE_DEFINITIONS,
+    } = await import('/src/lib/agent-avatar.ts');
     const { avatarOf } = await import('/src/lib/agent-response.ts');
     const { mountAvatar } = await import('/src/lib/mount-avatar.ts');
 
@@ -69,7 +76,13 @@ try {
 
       const source = host.querySelector('canvas');
       const reach = source.width / window.devicePixelRatio;
-      ctx.drawImage(source, (SIZE - reach) / 2, (SIZE - reach) / 2, reach, reach);
+      ctx.drawImage(
+        source,
+        (SIZE - reach) / 2,
+        (SIZE - reach) / 2,
+        reach,
+        reach,
+      );
       avatar.destroy();
 
       return picture.toDataURL('image/png').split(',')[1];

@@ -18,6 +18,7 @@ import { ClientSecret } from '@integrations/domain/value-objects/client-secret.v
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import { SlackAppId } from '@integrations/domain/value-objects/slack-app-id.vo';
+import { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
 import { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -63,6 +64,7 @@ const keeping = ({
 } = {}) => {
   const stored = new Map<string, AgentSlackApp>();
   let present = connected;
+  let conflicts = false;
   let agents = [JUNO, ROWAN];
   const forgotten: string[] = [];
   const platform = {
@@ -86,6 +88,11 @@ const keeping = ({
     of: async (id) => stored.get(id.value) ?? null,
     ofWorkspace: async () => [...stored.values()],
     save: async (app) => {
+      if (conflicts) {
+        conflicts = false;
+        throw new Error('changed meanwhile');
+      }
+
       stored.set(app.agentId.value, app);
     },
     removeOfWorkspace: async () => {
@@ -120,6 +127,9 @@ const keeping = ({
     stored,
     platform,
     forgotten,
+    conflict: () => {
+      conflicts = true;
+    },
     disconnect: () => {
       present = null;
     },
@@ -235,6 +245,42 @@ describe('AgentSlackApps', () => {
     await service.follow(JUNO.id);
     expect(platform.setPicture).toHaveBeenCalledTimes(2);
     expect(stored.get(JUNOS)?.picture?.value).toBe('clover-teal');
+  });
+
+  it('sends a picture again when nobody knows which one Slack took last', async () => {
+    const { service, stored, platform, restyle } = keeping();
+
+    await service.follow(JUNO.id);
+    restyle('clover', 'teal');
+    platform.setPicture.mockRejectedValueOnce(
+      new UpstreamError('calling Slack', 'internal_error'),
+    );
+    await expect(service.follow(JUNO.id)).rejects.toThrow('internal_error');
+
+    restyle('star', 'amber');
+    platform.setPicture.mockClear();
+    await service.follow(JUNO.id);
+    expect(platform.setPicture).toHaveBeenCalledOnce();
+    expect(stored.get(JUNOS)?.picture?.value).toBe('star-amber');
+  });
+
+  it('forgets the picture when somebody else changed the app meanwhile', async () => {
+    const { service, stored, platform, conflict } = keeping();
+
+    platform.setPicture.mockImplementationOnce(async () => {
+      const app = stored.get(JUNOS);
+
+      if (app) {
+        stored.set(
+          JUNOS,
+          app.pictured(SlackAppPicture.of({ shape: 'star', color: 'teal' })),
+        );
+      }
+
+      conflict();
+    });
+    await expect(service.follow(JUNO.id)).rejects.toThrow('changed meanwhile');
+    expect(stored.get(JUNOS)?.picture).toBeNull();
   });
 
   it('keeps an app that Slack gives no picture, and tries again only where that can help', async () => {

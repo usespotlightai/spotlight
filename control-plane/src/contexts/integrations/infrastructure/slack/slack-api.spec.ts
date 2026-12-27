@@ -64,7 +64,30 @@ describe('SlackApi', () => {
       authorization: 'Bearer xoxp-manager',
       form: { app_id: 'A1APP', file: 'star-amber.png' },
     });
+
+    const [file] = slack.lastCalled('apps.icon.set')?.files ?? [];
+
+    expect(file.type).toBe('image/png');
+    expect(Buffer.from(await file.arrayBuffer()).toString('latin1')).toMatch(
+      /^.PNG/,
+    );
   });
+
+  it.each(['invalid_app', 'app_edit_disabled', 'invalid_icon_size'])(
+    'does not try a picture again after %s',
+    async (error) => {
+      const { slack, api: calling } = api();
+
+      slack.answers.set('apps.icon.set', { ok: false, error });
+      await expect(
+        calling.setPicture(
+          MANAGER,
+          APP,
+          SlackAppPicture.of({ shape: 'star', color: 'amber' }),
+        ),
+      ).rejects.toMatchObject({ retryable: false });
+    },
+  );
 
   it('installs an app and learns its bot user', async () => {
     const { api: calling } = api();
