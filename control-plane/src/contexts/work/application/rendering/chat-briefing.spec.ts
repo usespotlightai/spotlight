@@ -474,6 +474,13 @@ describe('ChatBriefing, for a named agent', () => {
     expect(briefed(chat)).toContain(
       'From Spotlight:\n\nLeon cancelled Zone check.',
     );
+    expect(
+      chat.messages
+        .slice(-1)
+        .map((message) => ChatBriefing.said(message, chat, new Map()).value),
+    ).toEqual([
+      expect.stringContaining('From Spotlight:\n\nLeon cancelled Zone check.'),
+    ]);
   });
 
   describe('with text from outside', () => {

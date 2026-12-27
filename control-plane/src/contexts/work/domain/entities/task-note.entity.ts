@@ -51,7 +51,7 @@ export const TASK_NOTE_FORMS = [
 ] as const;
 
 /** The forms in which a person tells the line something in their own words. */
-const TELLING: readonly TaskNoteForm[] = ['words', 'correction'];
+export const TELLING_FORMS: readonly TaskNoteForm[] = ['words', 'correction'];
 
 const FOR_THE_AGENT: readonly TaskNoteForm[] = ['held', 'resumed'];
 
@@ -280,7 +280,7 @@ export class TaskNote {
   }
 
   get tellsInWords(): boolean {
-    return TELLING.includes(this.form);
+    return TELLING_FORMS.includes(this.form);
   }
 
   /** The agent that answered the line with it, instead of a person. */

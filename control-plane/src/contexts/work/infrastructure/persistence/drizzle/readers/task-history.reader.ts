@@ -27,7 +27,10 @@ import type {
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
-import { ownWordsOf } from '@work/domain/entities/task-note.entity';
+import {
+  ownWordsOf,
+  TELLING_FORMS,
+} from '@work/domain/entities/task-note.entity';
 import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -275,7 +278,7 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
             eq(taskNote.taskId, taskId.value),
             eq(taskNote.voice, 'person'),
             eq(taskNote.authorId, by.value),
-            inArray(taskNote.form, ['words', 'correction']),
+            inArray(taskNote.form, [...TELLING_FORMS]),
             eq(taskNote.at, at),
           ),
         )
