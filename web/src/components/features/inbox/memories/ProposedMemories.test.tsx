@@ -163,7 +163,7 @@ describe('ProposedMemories', () => {
     );
 
     expect(
-      screen.getByRole('button', { name: 'Copy the file of memory 1' }),
+      screen.getByRole('button', { name: 'Copy file for memory 1' }),
     ).toBeEnabled();
   });
 
@@ -180,7 +180,7 @@ describe('ProposedMemories', () => {
     expect(
       screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy file for/ })).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Remember memory 1' }),
     ).toBeNull();
@@ -223,7 +223,7 @@ describe('ProposedMemories', () => {
   it('offers nothing to copy before a person accepts it, even where Spotlight cannot write it', () => {
     showing([memory({ draft: { ...memory({}).draft, writable: false } })]);
 
-    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy file for/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /as HCL$/ })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Remember memory 1' }),
@@ -401,7 +401,7 @@ describe('ProposedMemories', () => {
     expect(
       screen.queryByRole('button', { name: 'Remember memory 1' }),
     ).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy file for/ })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeEnabled();

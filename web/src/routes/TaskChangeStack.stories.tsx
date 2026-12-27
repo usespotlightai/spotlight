@@ -139,7 +139,7 @@ export const Generating: Story = {
       await canvas.findByText('Generating the change stack'),
     ).toBeVisible();
     await expect(
-      canvas.getByText('Grouping 6 hunks across 6 files into review order.'),
+      canvas.getByText('Organizing 6 hunks across 6 files for review.'),
     ).toBeVisible();
   },
 };
