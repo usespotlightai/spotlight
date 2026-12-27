@@ -1,0 +1,18 @@
+{
+  "anyOtherFile": 4,
+  "slowFiles": {
+    "test/station-change-tests.e2e-spec.ts": 542,
+    "test/replay-pattern-search.e2e-spec.ts": 392,
+    "test/replay-config-pull-request-follow.e2e-spec.ts": 267,
+    "test/replay-pattern-canary.e2e-spec.ts": 221,
+    "test/pattern-follows-config-pull-request.e2e-spec.ts": 207,
+    "test/improvement-golden-path-cost-regression.e2e-spec.ts": 196,
+    "test/improvement-golden-path-unused-tool.e2e-spec.ts": 196,
+    "test/improvement-golden-path-worse-change.e2e-spec.ts": 196,
+    "test/correction-pattern-search.e2e-spec.ts": 173,
+    "test/replay-search-picks.e2e-spec.ts": 127,
+    "test/lessons-store.e2e-spec.ts": 91,
+    "test/config-pull-request-drift.e2e-spec.ts": 64,
+    "test/replay-search-flow.e2e-spec.ts": 54
+  }
+}
