@@ -20,11 +20,21 @@ export function ChatApproval({
   const decide = useDecideChatApproval();
 
   return (
-    <ApprovalCard
-      approval={approval}
-      viewerId={session?.user.id ?? null}
-      pending={decide.isPending}
-      onDecide={(answer) => decide.mutate({ teamId, chatId, position, answer })}
-    />
+    <div className="flex flex-col gap-1.5">
+      <ApprovalCard
+        approval={approval}
+        viewerId={session?.user.id ?? null}
+        pending={decide.isPending}
+        onDecide={(answer) =>
+          decide.mutate({ teamId, chatId, position, answer })
+        }
+      />
+
+      {decide.error && (
+        <p role="alert" className="px-3 text-destructive text-sm">
+          {decide.error.message}
+        </p>
+      )}
+    </div>
   );
 }

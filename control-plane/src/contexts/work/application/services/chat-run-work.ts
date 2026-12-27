@@ -9,6 +9,7 @@ import type { ConnectionMissingDto } from '@work/application/ports/integration-t
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import { ApprovalAsked } from '@work/application/rendering/approval-asked';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
+import { rereadingChatOnConflict } from '@work/application/services/rereading-chat-on-conflict';
 import type {
   ArtifactSource,
   Cleared,
@@ -17,7 +18,6 @@ import type {
   RunWork,
 } from '@work/application/services/run-work';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
-import { ChatVersionConflictError } from '@work/domain/exceptions/chat-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatPush } from '@work/domain/services/chat-push';
@@ -30,8 +30,6 @@ import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
-
-const RETURN_ATTEMPTS = 5;
 
 export class ChatRunWork implements RunWork {
   constructor(
@@ -173,24 +171,13 @@ export class ChatRunWork implements RunWork {
   }
 
   private async returned(at: MessagePosition): Promise<void> {
-    for (let attempt = 1; ; attempt++) {
+    await rereadingChatOnConflict(async () => {
       const chat = await this.chats.find(this.chat.id);
 
-      if (!chat) {
-        return;
+      if (chat) {
+        await this.chats.save(chat.returnApproval(at));
       }
-
-      try {
-        return await this.chats.save(chat.returnApproval(at));
-      } catch (error) {
-        if (
-          !(error instanceof ChatVersionConflictError) ||
-          attempt >= RETURN_ATTEMPTS
-        ) {
-          throw error;
-        }
-      }
-    }
+    });
   }
 
   async askToConnect(

@@ -8,6 +8,7 @@ import type { DecideChatApprovalCommand } from '@work/application/commands/chat.
 import { ChatApprovalTold } from '@work/application/rendering/chat-approval-told';
 import type { ChatLoader } from '@work/application/services/chat-loader.service';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
+import { rereadingChatOnConflict } from '@work/application/services/rereading-chat-on-conflict';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -30,45 +31,50 @@ export class DecideChatApprovalHandler implements CommandHandlerPort<
 
   async execute(command: DecideChatApprovalCommand): Promise<void> {
     try {
-      await this.transaction.inTransaction(async () => {
-        const chat = await this.loader.openedBy(
-          command.teamId,
-          command.chatId,
-          command.decidedBy,
-        );
-        const by = UserId.of(command.decidedBy);
+      // Opening the chat marks it as read, often at the same moment.
+      await rereadingChatOnConflict(() =>
+        this.transaction.inTransaction(async () => {
+          const chat = await this.loader.openedBy(
+            command.teamId,
+            command.chatId,
+            command.decidedBy,
+          );
+          const by = UserId.of(command.decidedBy);
 
-        (await this.access.standingOn(chat.teamId, by)).assertActsOnTasks(
-          () => new UnknownChatError(command.chatId),
-        );
+          (await this.access.standingOn(chat.teamId, by)).assertActsOnTasks(
+            () => new UnknownChatError(command.chatId),
+          );
 
-        const position = MessagePosition.of(command.position);
-        const approval = chat.approvalAt(position);
-        const reason = command.reason.trim();
-        const decided = chat.decideApproval({
-          position,
-          decision: command.decision,
-          by,
-          reason,
-          edits: command.edits,
-          told: ChatMessageBody.of(
-            ChatApprovalTold.text({
-              by: (await this.people.find(by))?.name ?? 'Someone',
-              tool: approval.subject.name,
-              decision: command.decision,
-              reason,
-              changed: command.edits ? approval.changedBy(command.edits) : null,
-            }),
-          ),
-          at: this.clock.now(),
-        });
+          const position = MessagePosition.of(command.position);
+          const approval = chat.approvalAt(position);
+          const reason = command.reason.trim();
+          const decided = chat.decideApproval({
+            position,
+            decision: command.decision,
+            by,
+            reason,
+            edits: command.edits,
+            told: ChatMessageBody.of(
+              ChatApprovalTold.text({
+                by: (await this.people.find(by))?.name ?? 'Someone',
+                tool: approval.subject.name,
+                decision: command.decision,
+                reason,
+                changed: command.edits
+                  ? approval.changedBy(command.edits)
+                  : null,
+              }),
+            ),
+            at: this.clock.now(),
+          });
 
-        await this.chats.save(
-          decided.wantsFollowUp
-            ? await this.dispatch.takenUp(decided)
-            : decided,
-        );
-      });
+          await this.chats.save(
+            decided.wantsFollowUp
+              ? await this.dispatch.takenUp(decided)
+              : decided,
+          );
+        }),
+      );
     } catch (error) {
       rethrowAsApplicationError(error);
     }
