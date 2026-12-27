@@ -58,6 +58,7 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { REPLAY_SET_PICKED_FROM } from '@replays/domain/services/replay-set-refresh';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -308,6 +309,27 @@ const ranOnce = (task: string) => ({
 
 const questionPinned = () =>
   [...memory.sets.values()][0]?.referenceOf(RunId.of('original_0'))?.question;
+
+// The line has a replay_check, with room for what a test replays.
+const replayChecked = (): void => {
+  const configs = suppliers.configs.live;
+
+  suppliers.configs.live = async (...args) => {
+    const config = await configs(...args);
+
+    return (
+      config && {
+        ...config,
+        threshold: ReplayThreshold.of({
+          maxRegressions: 0,
+          ceiling: 100,
+          currency: 'USD',
+          minGain: 0.05,
+        }),
+      }
+    );
+  };
+};
 
 const searches = (): Search[] => [...memory.searches.values()];
 
@@ -1920,6 +1942,176 @@ describe('StationChangeTests', () => {
     });
   });
 
+  describe('a refused ask for a pattern whose tasks the replay set does not hold', () => {
+    const TASKS = ['task_new_0', 'task_new_1', 'task_new_2', 'task_new_3'];
+    const askFor = (tasks: readonly string[]) => ({
+      mode: 'search' as const,
+      name: 'pattern-polish',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: 'code',
+        shows: 'Agents polish out of order',
+        gate: 'yes',
+        tasks: tasks.map((each) => TaskId.of(each)),
+        runs: [],
+      }),
+    });
+    const ran = (tasks: readonly string[]) => {
+      for (const task of tasks) {
+        suppliers.insights.acceptedLater.set(
+          `run_of_${task}`,
+          `accepted_${task}`,
+        );
+      }
+
+      return tasks.map(ranOnce);
+    };
+    const stored = () => [...memory.sets.values()][0];
+    const newTasksStored = () =>
+      stored()
+        .entries.map((each) => each.taskId.value)
+        .filter((each) => each.startsWith('task_new'))
+        .sort();
+
+    beforeEach(async () => {
+      unchanged();
+      policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+      await memory.searchRepository.add(
+        finished('search_spent', 5).picked({
+          outcome: 'declined',
+          reason: 'no-candidate',
+        }),
+      );
+    });
+
+    it('leaves the pattern’s tasks in the set, so several asks add up', async () => {
+      await withSet(aSet(REPLAY_SET_SIZE));
+      suppliers.trialableRuns.recent = ran(TASKS);
+
+      expect(await asked(askFor(TASKS.slice(0, 2)))).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(newTasksStored()).toEqual(TASKS.slice(0, 2));
+
+      expect(await asked(askFor(TASKS.slice(2)))).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(newTasksStored()).toEqual(TASKS);
+    });
+
+    it('stores what the judge asks now, never what an earlier ask remembered', async () => {
+      const judged = new FakeJudgedRuns();
+      const service = tests(judged);
+
+      expect(await asked(askFor(['task_0']), service)).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(questionPinned()).toBeNull();
+
+      handsOver(judged, 'accepted_original_0');
+      suppliers.trialableRuns.recent = ran(TASKS);
+      now = later(1_000);
+
+      expect(await asked(askFor(TASKS), service)).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(newTasksStored()).toEqual(TASKS);
+      expect(questionPinned()).toBe('handover');
+    });
+
+    it('saves nothing and reads nothing more where the set holds them already', async () => {
+      const judged = new FakeJudgedRuns();
+      const service = tests(judged);
+      const read: string[] = [];
+      const evidenceOf = judged.of.bind(judged);
+
+      judged.of = (run) => {
+        read.push(run.value);
+        return evidenceOf(run);
+      };
+      suppliers.trialableRuns.recent = ran(TASKS);
+      await asked(askFor(TASKS), service);
+
+      const before = stored();
+
+      read.length = 0;
+      now = later(1_000);
+
+      expect(await asked(askFor(TASKS), service)).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(read).toEqual([]);
+      expect(stored()).toBe(before);
+    });
+
+    it('is refused as before when the set cannot be saved, and writes that down', async () => {
+      suppliers.trialableRuns.recent = ran(TASKS);
+      memory.setRepository.save = async () => {
+        throw new Error('the database is gone');
+      };
+
+      expect(await asked(askFor(TASKS))).toMatchObject({
+        code: 'monthly-ceiling',
+      });
+      expect(warned).toEqual([
+        expect.objectContaining({ setId: stored().id.value }),
+      ]);
+      expect(newTasksStored()).toEqual([]);
+    });
+
+    it('gives a calibration the pattern’s older tasks people sent back, which it lacks otherwise', async () => {
+      const judged = new FakeJudgedRuns();
+      const service = tests(judged);
+      const older = [...TASKS, 'task_new_4'];
+      const runs = ran(older);
+
+      standard = CalibrationStandard.of({});
+      replayChecked();
+      await memory.candidateRepository.add(candidateOf('live'));
+      await withSet(aSet(REPLAY_SET_SIZE));
+      // Too old for a plain refresh to see.
+      Object.assign(suppliers.trialableRuns, {
+        recentAt: async (
+          _workspace: unknown,
+          _station: unknown,
+          most: number,
+        ) => (most > REPLAY_SET_PICKED_FROM ? runs : []),
+      });
+      for (const { runId } of runs) {
+        suppliers.corrections.corrected.add(runId.value);
+        handsOver(judged, `accepted_${runId.value.replace('run_of_', '')}`);
+      }
+      for (const { reference } of stored().entries) {
+        handsOver(judged, reference.run.value);
+      }
+
+      const calibrations = calibrationsFor(
+        memory,
+        suppliers,
+        standard,
+        refreshingFor(
+          memory,
+          suppliers,
+          suppliers.insights,
+          new FakePulledChanges(),
+          judged,
+        ),
+      );
+
+      expect(await calibrations.start(stored(), BY)).toMatchObject({
+        outcome: 'too-few-sent-back',
+        sentBack: 0,
+      });
+      expect(await asked(askFor(older), service)).toMatchObject({
+        outcome: 'refused',
+      });
+      expect(await calibrations.start(stored(), BY)).toMatchObject({
+        outcome: 'started',
+      });
+    });
+  });
+
   describe('a pattern whose tasks the replay set does not hold (DOP-46)', () => {
     const patternAsk = {
       mode: 'search' as const,
@@ -1943,7 +2135,6 @@ describe('StationChangeTests', () => {
         null,
         LIVE_FINGERPRINT,
       );
-      const configs = suppliers.configs.live;
       const tasks = [0, 1, 2, 3].map((at) => `task_new_${at}`);
       const ask = {
         ...patternAsk,
@@ -1961,21 +2152,7 @@ describe('StationChangeTests', () => {
       unchanged();
       standard = CalibrationStandard.of({});
       policy = policyOf({ ceiling: 200, monthlyCeiling: 1_000 });
-      suppliers.configs.live = async (...args) => {
-        const config = await configs(...args);
-
-        return (
-          config && {
-            ...config,
-            threshold: ReplayThreshold.of({
-              maxRegressions: 0,
-              ceiling: 100,
-              currency: 'USD',
-              minGain: 0.05,
-            }),
-          }
-        );
-      };
+      replayChecked();
       await withSet(aSet(REPLAY_SET_SIZE));
       suppliers.trialableRuns.recent = tasks.map(ranOnce);
       for (const task of tasks) {

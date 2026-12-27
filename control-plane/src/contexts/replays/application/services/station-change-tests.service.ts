@@ -538,13 +538,15 @@ export class StationChangeTests {
     };
 
     const openingAim = aim;
+    // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
+    const patternTasks =
+      openingAim && !openingAim.provesOnCanary ? openingAim.tasks : [];
     const decided = async (freshness: ReferenceFreshness) => {
       aim = openingAim;
 
-      // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
       const refresh = await this.refreshed(
         set.id,
-        aim && !aim.provesOnCanary ? aim.tasks : [],
+        patternTasks,
         givingWay?.id ?? null,
         freshness,
       );
@@ -569,6 +571,14 @@ export class StationChangeTests {
     const first = await decided('recent');
 
     if ('outcome' in first.checked) {
+      if (
+        !givingWay &&
+        first.refresh.kind === 'unsaved' &&
+        !first.refresh.set.holdsSameRunsAs(set)
+      ) {
+        await this.keptForLater(set.id, patternTasks, now);
+      }
+
       return first.checked.outcome;
     }
 
@@ -632,6 +642,24 @@ export class StationChangeTests {
       }
 
       return this.afterFailedStart(error, request, station, policy, givingWay);
+    }
+  }
+
+  // What a refused ask found for the set stays in it, read since the ask: a calibration, a later ask and people find it there, and the starting points of its runs are held.
+  private async keptForLater(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+    askedAt: Date,
+  ): Promise<void> {
+    try {
+      await this.refreshing.refreshBefore(setId, patternTasks, {
+        since: askedAt,
+      });
+    } catch (error) {
+      this.logger.warn(
+        { setId: setId.value, error },
+        'A replay set could not take in what a refused request found for it. Spotlight looks again at its next refresh.',
+      );
     }
   }
 
