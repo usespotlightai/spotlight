@@ -182,7 +182,7 @@
     "promptPlaceholder": "Say how it must work, and when it must ask first.",
     "savePrompt": "Save prompt",
     "tools": "Tools",
-    "noTools": "This team has no integrations.",
+    "noTools": "No integrations. Define them in Terraform.",
     "noToolsChosen": "No tools",
     "lines": "Lines it starts tasks on",
     "linesDescription": "On all other lines, it asks first.",

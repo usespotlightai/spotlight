@@ -227,7 +227,8 @@
     "title": "Integrations",
     "loadErrorSubject": "Couldn’t load integrations.",
     "description": "Services connected to this team and the accounts agents use to access them.",
-    "loading": "Loading integrations"
+    "loading": "Loading integrations",
+    "empty": "Define more integrations in Terraform with <resource/>."
   },
   "teamSkills": {
     "title": "Skills",

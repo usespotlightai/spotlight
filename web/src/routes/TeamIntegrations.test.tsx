@@ -242,6 +242,26 @@ beforeEach(() => {
 });
 
 describe('TeamIntegrations', () => {
+  it('says how to define an integration while the team has none', () => {
+    showing();
+
+    expect(
+      screen.getByRole('link', { name: 'spotlight_integration' }),
+    ).toHaveAttribute(
+      'href',
+      expect.stringContaining('/docs/reference/terraform/integration'),
+    );
+  });
+
+  it('leaves that out once the team has an integration', () => {
+    configuration.mockReturnValue(read([integration()]));
+    showing();
+
+    expect(
+      screen.queryByRole('link', { name: 'spotlight_integration' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps the shape of the list while it loads', () => {
     configuration.mockReturnValue(undefined);
     showing();
