@@ -13,10 +13,10 @@ export const AGENT_MOODS = [
 export type AgentMood = (typeof AGENT_MOODS)[number];
 
 // How long an agent is glad about a merge.
-export const GLAD_FOR_MS = 10 * 60_000;
+const GLAD_FOR_MS = 10 * 60_000;
 
 // How long a failed run shows.
-export const STUCK_FOR_MS = 24 * 60 * 60_000;
+const STUCK_FOR_MS = 24 * 60 * 60_000;
 
 export interface AgentMoodFacts {
   // What its runs in the chats with its team do.

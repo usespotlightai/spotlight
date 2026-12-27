@@ -673,7 +673,7 @@ export class SpotlightHearing {
       partial<Work[8]>({}),
       processedEventsInMemory(),
       QUIET_LOGGER,
-      partial<Work[11]>({}),
+      partial<Work[11]>({ addresseesOf: () => Promise.resolve([null]) }),
       partial<Work[12]>({
         of: (runs) =>
           Promise.resolve(

@@ -4,7 +4,7 @@ import type { Progress } from '@work/domain/value-objects/progress';
 
 export const AGENT_PRESENCE_READER = Symbol('AGENT_PRESENCE_READER');
 
-export interface AgentAtWork {
+interface AgentAtWork {
   readonly progress: Progress;
   // What woke it, or what the thread is about. Null for an answer in its main chat.
   readonly about: string | null;
