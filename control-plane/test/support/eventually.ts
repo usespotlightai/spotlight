@@ -1,9 +1,13 @@
+const PAUSE_MS = 50;
+
 const settled = <T>(found: T | null | undefined | false): found is T =>
   Boolean(found);
 
 export const eventually = async <T>(
   check: () => Promise<T | null | undefined | false>,
   within = 15_000,
+  // Only a check that itself moves something on with each look, such as the clock, needs a pause of its own.
+  pause = PAUSE_MS,
 ): Promise<T> => {
   const deadline = Date.now() + within;
 
@@ -18,7 +22,7 @@ export const eventually = async <T>(
       throw new Error('it never happened');
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, pause));
   }
 };
 
