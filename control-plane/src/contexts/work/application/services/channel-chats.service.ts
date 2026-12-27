@@ -69,6 +69,17 @@ const addressed = (
 ): TeamAgent | null =>
   (to ? asked.find((each) => each.id.equals(to)) : asked[0]) ?? null;
 
+// An answer that only the person who wrote it may see goes to them, not to the person who started the chat.
+const markedFor = (
+  marks: readonly ChatMark[],
+  { heardBy }: ReceivedHappening,
+): readonly ChatMark[] =>
+  heardBy
+    ? marks.map((each) =>
+        each.mark.kind === heardBy.speaker.mark.kind ? heardBy.speaker : each,
+      )
+    : marks;
+
 const NOBODY_TAGGED: TaggedAgents = { asked: [], named: [] };
 
 const NOT_TAKEN: ChannelReply = { taken: false };
@@ -297,8 +308,18 @@ export class ChannelChats {
       ? await this.members.byEmail(workspaceId, happened.authorEmail)
       : null;
     const said = happened.anchor?.body.trim() ?? '';
-    const tagged = await this.threads.taggedIn(workspaceId, said, null);
+    const chat = speaker ? await this.hearing(there, speaker) : null;
 
+    if (
+      happened.heardBy &&
+      !(chat ?? lastToAnswer(there))?.scope.agent?.equals(
+        happened.heardBy.agent,
+      )
+    ) {
+      return NOTHING_TO_ANSWER;
+    }
+
+    const tagged = await this.threads.taggedIn(workspaceId, said, null);
     const agent = addressed(tagged, to);
 
     if (speaker && agent) {
@@ -308,12 +329,14 @@ export class ChannelChats {
           agent,
           tagged.named,
           { workspaceId, teamId, speaker, said, there, happened, attachments },
-          { marks: there[0]?.marks ?? [], harness: null, surroundings: null },
+          {
+            marks: markedFor(there[0]?.marks ?? [], happened),
+            harness: null,
+            surroundings: null,
+          },
         ),
       };
     }
-
-    const chat = speaker ? await this.hearing(there, speaker) : null;
 
     if (!speaker || !chat || (said === '' && attachments.length === 0)) {
       this.logger.info(
@@ -478,7 +501,7 @@ export class ChannelChats {
         workspaceId: chat.workspaceId,
         teamId: chat.channelTeam,
         happened,
-        marks: chat.marks,
+        marks: markedFor(chat.marks, happened),
         event: 'chat.refused',
         body,
         agent,

@@ -1,0 +1,172 @@
+import { SlackAppBeingCreatedError } from '@integrations/domain/exceptions/slack-app-being-created.error';
+import type { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
+import type { SlackBot } from '@integrations/domain/value-objects/slack-bot.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const CLAIM_LASTS_MS = 2 * 60 * 1000;
+
+// Creating: Slack has no app yet. Waiting: a person has to install it in Slack. Ready: it hears and speaks.
+export type AgentSlackAppStatus = 'creating' | 'waiting' | 'ready';
+
+interface State {
+  readonly agentId: AgentId;
+  readonly workspaceId: WorkspaceId;
+  readonly slackTeamId: string;
+  // As Slack shows it.
+  readonly name: string;
+  // Since when somebody creates it at Slack, so that two never do.
+  readonly claimedAt: Date | null;
+  readonly credentials: SlackAppCredentials | null;
+  readonly bot: SlackBot | null;
+  readonly installUrl: string | null;
+  readonly version: number;
+}
+
+/** The app that an agent has in Slack, so that people can tag it there by its own name. */
+export class AgentSlackApp {
+  private constructor(private readonly state: State) {}
+
+  static claim(input: {
+    readonly agentId: AgentId;
+    readonly workspaceId: WorkspaceId;
+    readonly slackTeamId: string;
+    readonly name: string;
+    readonly at: Date;
+  }): AgentSlackApp {
+    const { at, ...agent } = input;
+
+    return new AgentSlackApp({
+      ...agent,
+      claimedAt: at,
+      credentials: null,
+      bot: null,
+      installUrl: null,
+      version: 0,
+    });
+  }
+
+  static rehydrate(input: State): AgentSlackApp {
+    if (input.version < 1) {
+      throw new InconsistentStateError(
+        'slack app of an agent',
+        'was stored without a version',
+      );
+    }
+
+    if (input.bot && !input.credentials) {
+      throw new InconsistentStateError(
+        'slack app of an agent',
+        'was installed before it was created',
+      );
+    }
+
+    return new AgentSlackApp(input);
+  }
+
+  get agentId(): AgentId {
+    return this.state.agentId;
+  }
+
+  get workspaceId(): WorkspaceId {
+    return this.state.workspaceId;
+  }
+
+  get slackTeamId(): string {
+    return this.state.slackTeamId;
+  }
+
+  get name(): string {
+    return this.state.name;
+  }
+
+  get claimedAt(): Date | null {
+    return this.state.claimedAt;
+  }
+
+  get credentials(): SlackAppCredentials | null {
+    return this.state.credentials;
+  }
+
+  get bot(): SlackBot | null {
+    return this.state.bot;
+  }
+
+  get installUrl(): string | null {
+    return this.state.installUrl;
+  }
+
+  get version(): number {
+    return this.state.version;
+  }
+
+  get isNew(): boolean {
+    return this.state.version === 0;
+  }
+
+  get status(): AgentSlackAppStatus {
+    if (this.state.bot) {
+      return 'ready';
+    }
+
+    return this.state.credentials ? 'waiting' : 'creating';
+  }
+
+  claimedAgain(name: string, at: Date): AgentSlackApp {
+    const { claimedAt } = this.state;
+
+    if (
+      this.state.credentials ||
+      (claimedAt && at.getTime() - claimedAt.getTime() < CLAIM_LASTS_MS)
+    ) {
+      throw new SlackAppBeingCreatedError(this.agentId.value);
+    }
+
+    return this.with({ name, claimedAt: at });
+  }
+
+  // Slack made no app, so the next try can start at once.
+  released(): AgentSlackApp {
+    return this.with({ claimedAt: null });
+  }
+
+  created(credentials: SlackAppCredentials): AgentSlackApp {
+    if (this.state.credentials) {
+      throw new InconsistentStateError(
+        'slack app of an agent',
+        'was created twice',
+      );
+    }
+
+    return this.with({ credentials, claimedAt: null });
+  }
+
+  installed(bot: SlackBot): AgentSlackApp {
+    if (!this.state.credentials) {
+      throw new InconsistentStateError(
+        'slack app of an agent',
+        'was installed before it was created',
+      );
+    }
+
+    return this.with({ bot, installUrl: null });
+  }
+
+  // Slack wants a person to install it, at this address where it gives one.
+  waiting(installUrl: string | null): AgentSlackApp {
+    return this.with({ bot: null, installUrl });
+  }
+
+  renamed(name: string): AgentSlackApp {
+    return this.with({ name });
+  }
+
+  equals(other: AgentSlackApp): boolean {
+    return this.agentId.equals(other.agentId);
+  }
+
+  private with(change: Partial<State>): AgentSlackApp {
+    return new AgentSlackApp({ ...this.state, ...change });
+  }
+}

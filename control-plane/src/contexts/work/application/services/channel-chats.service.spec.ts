@@ -96,6 +96,7 @@ const mentioned = (
   chat: { email, harness, agent: null, surroundings: null, marks: MARKS },
   asksAgent: null,
   continuesChat: false,
+  heardBy: null,
   attachments: [],
 });
 
@@ -826,6 +827,37 @@ describe('ChannelChats', () => {
       ]);
       expect(added.map((each) => each.scope)).toEqual([
         ChatScope.thread(ROWAN.id),
+      ]);
+    });
+
+    it('takes a reply that each app in the thread hears only from the app of the agent that answered last', async () => {
+      const heardBy = (agent: TeamAgent) => ({
+        agent: agent.id,
+        speaker: ChatMark.ambient(Mark.of('slack.agent-person', 'U2')),
+      });
+      const { service, added, saved } = channels({
+        agents: [JUNO, ROWAN],
+        there: [threadOf(JUNO, NOW), threadOf(ROWAN)],
+      });
+
+      expect(
+        await service.replied(
+          WORKSPACE,
+          null,
+          { ...replied('And now, ask Rowan?'), heardBy: heardBy(ROWAN) },
+          [],
+        ),
+      ).toEqual({ taken: true, answers: [] });
+      expect([...added, ...saved]).toEqual([]);
+
+      await service.replied(
+        WORKSPACE,
+        null,
+        { ...replied('And now?'), heardBy: heardBy(JUNO) },
+        [],
+      );
+      expect(saved.map((each) => each.scope)).toEqual([
+        ChatScope.thread(JUNO.id),
       ]);
     });
 

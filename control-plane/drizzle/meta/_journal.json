@@ -1730,6 +1730,13 @@
       "when": 1798332084575,
       "tag": "20261227004124_agent_threads_in_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1798333453931,
+      "tag": "20261227010413_agent_threads_in_channels",
+      "breakpoints": true
     }
   ]
 }

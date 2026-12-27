@@ -204,6 +204,7 @@ import { ListIntegrationResourcesQuery } from '@integrations/application/queries
 import { ReadConnectionOfferQuery } from '@integrations/application/queries/read-connection-offer.query';
 import { ReadIntegrationQuery } from '@integrations/application/queries/read-integration.query';
 import { TeamIntegrationsQuery } from '@integrations/application/queries/team-integrations.query';
+import { AgentSlackApps } from '@integrations/application/services/agent-slack-apps.service';
 import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
@@ -240,6 +241,7 @@ import { RefusedRerunReactions } from '@integrations/application/services/refuse
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
+import { SpeakAsAgent } from '@integrations/application/services/speak-as-agent.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { WakingDeliveryReactions } from '@integrations/application/services/waking-delivery-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
@@ -338,6 +340,7 @@ import { DrizzlePersonToolPolicies } from '@integrations/infrastructure/persiste
 import { DrizzlePollCursors } from '@integrations/infrastructure/persistence/drizzle/repositories/poll-cursors.repository';
 import { DrizzleScheduleCursors } from '@integrations/infrastructure/persistence/drizzle/repositories/schedule-cursors.repository';
 import { DrizzleSpecDocuments } from '@integrations/infrastructure/persistence/drizzle/repositories/spec-documents.repository';
+import { SlackAgentWebhookProvider } from '@integrations/infrastructure/slack/slack-agent.webhook-provider';
 import { McpSpecReader } from '@integrations/infrastructure/specs/mcp/mcp-spec-reader';
 import { SpecFetch } from '@integrations/infrastructure/specs/spec-fetch';
 import { SpecReaders } from '@integrations/infrastructure/specs/spec-readers';
@@ -529,6 +532,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       PullRequestConflictReactions,
       ReconciledCloseReactions,
       RefusedRerunReactions,
+      AgentSlackApps,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -550,6 +554,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       conflicts: PullRequestConflictReactions,
       reconciledCloses: ReconciledCloseReactions,
       refusedReruns: RefusedRerunReactions,
+      agentSlackApps: AgentSlackApps,
     ) => {
       types.register('integrations', INTEGRATIONS_PAYLOAD_TYPES);
       subscribers.register(
@@ -572,6 +577,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
           conflicts,
           reconciledCloses,
           refusedReruns,
+          agentSlackApps,
         ),
       );
       return true;
@@ -1086,9 +1092,11 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: WebhookProviders,
-    inject: [GitHubWebhookProvider],
-    useFactory: (github: GitHubWebhookProvider) =>
-      WebhookProviders.of([github]),
+    inject: [GitHubWebhookProvider, SlackAgentWebhookProvider],
+    useFactory: (
+      github: GitHubWebhookProvider,
+      slackAgents: SlackAgentWebhookProvider,
+    ) => WebhookProviders.of([github, slackAgents]),
   },
 
   {
@@ -1556,6 +1564,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       INBOX_LINKS,
       LOGGER,
       PULL_REQUESTS,
+      SpeakAsAgent,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -1565,6 +1574,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       links: InboxLinksPort,
       logger: LoggerPort,
       comments: PullRequestPort,
+      inSlack: SpeakAsAgent,
     ) =>
       new NotifyChannel(
         defined,
@@ -1574,6 +1584,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         links,
         logger,
         new CommentAsAgent(comments, links, logger),
+        inSlack,
       ),
   },
 

@@ -34,7 +34,13 @@ export interface ReceivedHappening {
   readonly chat: StartsChat | null;
   readonly asksAgent: AsksAgent | null;
   readonly continuesChat: boolean;
+  readonly heardBy: HeardByAgent | null;
   readonly attachments: readonly InboundAttachment[];
+}
+
+export interface HeardByAgent {
+  readonly agent: AgentId;
+  readonly speaker: ChatMark;
 }
 
 export interface StartsChat {
@@ -154,6 +160,14 @@ export const HappenedMapper = {
           }
         : null,
       continuesChat: happened.continuesChat ?? false,
+      heardBy: happened.heardBy
+        ? {
+            agent: AgentId.of(happened.heardBy.agentId),
+            speaker: ChatMark.ambient(
+              HappenedMapper.markOf(happened.heardBy.speaker),
+            ),
+          }
+        : null,
       attachments: happened.attachments ?? [],
     };
   },

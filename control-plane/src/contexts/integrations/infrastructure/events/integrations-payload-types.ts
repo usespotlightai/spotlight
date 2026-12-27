@@ -6,6 +6,8 @@ import { IntegrationCreated } from '@integrations/domain/events/integration-crea
 import { IntegrationDeleted } from '@integrations/domain/events/integration-deleted.event';
 import { IntegrationSpecRefreshed } from '@integrations/domain/events/integration-spec-refreshed.event';
 import { IntegrationUpdated } from '@integrations/domain/events/integration-updated.event';
+import { SlackConnected } from '@integrations/domain/events/slack-connected.event';
+import { SlackDisconnected } from '@integrations/domain/events/slack-disconnected.event';
 import { Action } from '@integrations/domain/value-objects/action.vo';
 import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import { ApiSpec } from '@integrations/domain/value-objects/api-spec.vo';
@@ -146,4 +148,6 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   IntegrationUpdated,
   IntegrationSpecRefreshed,
   IntegrationDeleted,
+  SlackConnected,
+  SlackDisconnected,
 ] as const;
