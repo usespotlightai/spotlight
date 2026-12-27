@@ -14,7 +14,7 @@ const ALSO_TAGGED = 'Also tagged here: ';
 
 const FROM_OUTSIDE = 'What is written there, from outside Spotlight:';
 
-const SAID_BEFORE = 'What was said in this thread before:';
+const MISSED = 'What you missed in this thread:';
 
 const quoted = (text: string): string =>
   text
@@ -89,7 +89,7 @@ export const TaggedWords = {
       'start',
     );
     const before = added(
-      SAID_BEFORE,
+      MISSED,
       earlier,
       ChatMessageBody.MAX_LENGTH -
         words.length -
@@ -104,7 +104,7 @@ export const TaggedWords = {
 
   /** What the person wrote, without what `read` added to it. */
   spokenIn(body: string): string {
-    const starts = [ALSO_TAGGED, FROM_OUTSIDE, SAID_BEFORE]
+    const starts = [ALSO_TAGGED, FROM_OUTSIDE, MISSED]
       .map((each) => body.indexOf(`\n\n${each}`))
       .filter((at) => at >= 0);
 

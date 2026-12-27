@@ -1,3 +1,4 @@
+import { SlackAppBeingChangedError } from '@integrations/domain/exceptions/slack-app-being-changed.error';
 import { SlackAppBeingCreatedError } from '@integrations/domain/exceptions/slack-app-being-created.error';
 import type { SlackAppCredentials } from '@integrations/domain/value-objects/slack-app-credentials.vo';
 import type { SlackAppPicture } from '@integrations/domain/value-objects/slack-app-picture.vo';
@@ -8,6 +9,9 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 const CLAIM_LASTS_MS = 2 * 60 * 1000;
 
+// Longer than Slack may take for a new name and a new picture, and shorter than the tries after a failure go on.
+const CHANGE_LASTS_MS = 60 * 1000;
+
 // Creating: Slack has no app yet. Waiting: a person has to install it in Slack. Ready: it hears and speaks.
 export type AgentSlackAppStatus = 'creating' | 'waiting' | 'ready';
 
@@ -17,9 +21,9 @@ interface State {
   readonly slackTeamId: string;
   // As Slack shows it.
   readonly name: string;
-  // Null while nobody knows which one Slack shows.
+  // Null until Slack took one.
   readonly picture: SlackAppPicture | null;
-  // Since when somebody creates it at Slack, so that two never do.
+  // Since when somebody creates or changes it at Slack, so that two never do. While it is set, nobody knows what Slack shows.
   readonly claimedAt: Date | null;
   readonly credentials: SlackAppCredentials | null;
   readonly bot: SlackBot | null;
@@ -146,7 +150,7 @@ export class AgentSlackApp {
     return this.with({ name, claimedAt: at });
   }
 
-  // Slack made no app, so the next try can start at once.
+  // Slack did nothing, so the next try can start at once.
   released(): AgentSlackApp {
     return this.with({ claimedAt: null });
   }
@@ -185,27 +189,39 @@ export class AgentSlackApp {
       : this;
   }
 
+  // Whether Slack surely shows this name and this picture.
+  shows(name: string, picture: SlackAppPicture): boolean {
+    return (
+      this.state.claimedAt === null &&
+      this.state.name === name &&
+      (this.state.picture?.equals(picture) ?? false)
+    );
+  }
+
+  claimedToChange(at: Date): AgentSlackApp {
+    const { claimedAt, credentials } = this.state;
+
+    if (!credentials) {
+      throw new InconsistentStateError(
+        'slack app of an agent',
+        'was changed before it was created',
+      );
+    }
+
+    if (claimedAt && at.getTime() - claimedAt.getTime() < CHANGE_LASTS_MS) {
+      throw new SlackAppBeingChangedError(this.agentId.value);
+    }
+
+    return this.with({ claimedAt: at });
+  }
+
   renamed(name: string): AgentSlackApp {
     return this.with({ name });
   }
 
-  shows(picture: SlackAppPicture): boolean {
-    return this.state.picture?.equals(picture) ?? false;
-  }
-
-  withUnknownPicture(): AgentSlackApp {
-    return this.with({ picture: null });
-  }
-
-  pictured(picture: SlackAppPicture): AgentSlackApp {
-    if (!this.state.credentials) {
-      throw new InconsistentStateError(
-        'slack app of an agent',
-        'was given a picture before it was created',
-      );
-    }
-
-    return this.with({ picture });
+  // Null where Slack took none.
+  changed(picture: SlackAppPicture | null): AgentSlackApp {
+    return this.with({ picture, claimedAt: null });
   }
 
   equals(other: AgentSlackApp): boolean {

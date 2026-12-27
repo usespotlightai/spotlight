@@ -131,6 +131,18 @@ describe('SlackApi', () => {
     await expect(calling.deleteApp(MANAGER, APP)).resolves.toBeUndefined();
   });
 
+  it.each(['org_login_required', 'two_factor_setup_required'])(
+    'tries to delete an app again after %s',
+    async (error) => {
+      const { slack, api: calling } = api();
+
+      slack.answers.set('apps.manifest.delete', { ok: false, error });
+      await expect(calling.deleteApp(MANAGER, APP)).rejects.toMatchObject({
+        retryable: true,
+      });
+    },
+  );
+
   it('says whether trying again can help', async () => {
     const { slack, api: calling } = api();
 

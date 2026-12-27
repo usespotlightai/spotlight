@@ -115,66 +115,53 @@ export class AgentSlackApps {
       return;
     }
 
-    const installed = created.installsItself
-      ? await this.withBot(connection, created)
-      : created;
-
-    await this.withPicture(
+    await this.changed(
       connection,
-      await this.withName(connection, installed, agent),
-      agent,
+      created.installsItself
+        ? await this.withBot(connection, created)
+        : created,
     );
   }
 
-  private async withName(
+  // One change at a time, by the agent as it is once the app is read. A claim that a lost answer left says that nobody knows what Slack shows, so both go there again.
+  private async changed(
     connection: SlackConnection,
     app: AgentSlackApp,
-    { name }: TeamAgent,
-  ): Promise<AgentSlackApp> {
-    if (app.name === name || !app.credentials) {
-      return app;
+  ): Promise<void> {
+    const agent = await this.agents.find(app.agentId);
+
+    if (!agent || !app.credentials) {
+      return;
     }
 
-    await this.slack.renameApp(connection.token, app.credentials.appId, name);
-
-    return this.saved(app.renamed(name));
-  }
-
-  // What Slack shows is unknown until it answered, so a try after a failure sends the picture again.
-  private async withPicture(
-    connection: SlackConnection,
-    app: AgentSlackApp,
-    agent: TeamAgent,
-  ): Promise<void> {
+    const { appId } = app.credentials;
     const picture = SlackAppPicture.of(agent.avatar);
 
-    if (!app.credentials || app.shows(picture)) {
+    if (app.shows(agent.name, picture)) {
       return;
     }
 
-    const changing = app.picture
-      ? await this.saved(app.withUnknownPicture())
-      : app;
-
-    if (
-      !(await this.pictureTaken(
-        connection,
-        app,
-        app.credentials.appId,
-        picture,
-      ))
-    ) {
-      return;
-    }
+    const isSure = app.claimedAt === null;
+    let current = await this.saved(app.claimedToChange(this.clock.now()));
 
     try {
-      await this.saved(changing.pictured(picture));
-    } catch (error) {
-      // Somebody else changed the app meanwhile, and nobody knows whose picture came last.
-      const now = await this.apps.of(app.agentId);
+      if (!isSure || app.name !== agent.name) {
+        await this.slack.renameApp(connection.token, appId, agent.name);
+        current = await this.saved(current.renamed(agent.name));
+      }
 
-      if (now?.picture) {
-        await this.saved(now.withUnknownPicture());
+      const taken =
+        (isSure && app.picture?.equals(picture)) ||
+        (await this.pictureTaken(connection, current, picture));
+
+      await this.saved(current.changed(taken ? picture : null));
+    } catch (error) {
+      if (
+        isSure &&
+        error instanceof UpstreamError &&
+        !mayHaveActed(error.status)
+      ) {
+        await this.saved(current.released());
       }
 
       throw error;
@@ -185,11 +172,18 @@ export class AgentSlackApps {
   private async pictureTaken(
     connection: SlackConnection,
     app: AgentSlackApp,
-    appId: SlackAppId,
     picture: SlackAppPicture,
   ): Promise<boolean> {
+    if (!app.credentials) {
+      return false;
+    }
+
     try {
-      await this.slack.setPicture(connection.token, appId, picture);
+      await this.slack.setPicture(
+        connection.token,
+        app.credentials.appId,
+        picture,
+      );
 
       return true;
     } catch (error) {

@@ -60,27 +60,31 @@ const GONE: ReadonlySet<string> = new Set(['app_not_found', 'invalid_app_id']);
 const LASTING: ReadonlySet<string> = new Set([
   'access_denied',
   'account_inactive',
-  'app_edit_disabled',
   'app_not_eligible',
   'app_not_owned_by_manager_app',
   'channel_not_found',
+  'invalid_auth',
+  'is_archived',
+  'missing_scope',
+  'no_permission',
+  'not_authed',
+  'not_in_channel',
+  'restricted_action',
+  'token_expired',
+  'token_revoked',
+]);
+
+// Only for a picture, which an app can do without. An app that Slack does not delete now is tried again.
+const LASTING_FOR_PICTURES: ReadonlySet<string> = new Set([
+  ...LASTING,
+  'app_edit_disabled',
   'enterprise_is_restricted',
   'error_bad_format',
   'invalid_app',
   'invalid_app_id',
-  'invalid_auth',
   'invalid_icon_size',
-  'is_archived',
-  'missing_scope',
-  'no_permission',
   'not_allowed_token_type',
-  'not_authed',
-  'not_in_channel',
-  'org_login_required',
-  'restricted_action',
   'team_access_not_granted',
-  'token_expired',
-  'token_revoked',
   'two_factor_setup_required',
 ]);
 
@@ -224,7 +228,7 @@ export class SlackApi implements SlackPlatformPort {
     const answer = await this.sent(token, method, form);
 
     if (fieldOf(answer, 'ok') !== true) {
-      throw this.refused(method, textOf(answer, 'error'));
+      throw this.refused(method, textOf(answer, 'error'), LASTING_FOR_PICTURES);
     }
   }
 
@@ -436,7 +440,11 @@ export class SlackApi implements SlackPlatformPort {
   }
 
   // The status says whether Slack did it: none where nobody can tell.
-  private refused(method: string, error: string | null): UpstreamError {
+  private refused(
+    method: string,
+    error: string | null,
+    lasting = LASTING,
+  ): UpstreamError {
     if (error !== null && LIMITED.has(error)) {
       return this.limited(method, null);
     }
@@ -445,7 +453,7 @@ export class SlackApi implements SlackPlatformPort {
       `calling ${method} at Slack`,
       error ?? 'answered with no reason',
       error === null || UNSURE.has(error) ? null : ANSWERED,
-      !LASTING.has(error ?? ''),
+      !lasting.has(error ?? ''),
     );
   }
 

@@ -1,4 +1,5 @@
 import { AgentSlackApp } from '@integrations/domain/aggregates/agent-slack-app.aggregate';
+import { SlackAppBeingChangedError } from '@integrations/domain/exceptions/slack-app-being-changed.error';
 import { SlackAppBeingCreatedError } from '@integrations/domain/exceptions/slack-app-being-created.error';
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ClientSecret } from '@integrations/domain/value-objects/client-secret.vo';
@@ -47,15 +48,27 @@ describe('AgentSlackApp', () => {
     expect(ready.removedAtSlack(minutesLater(5)).status).toBe('waiting');
   });
 
-  it('knows which picture Slack shows, once it is there', () => {
+  it('knows what Slack shows, except while somebody changes it', () => {
     const picture = SlackAppPicture.of({ shape: 'star', color: 'amber' });
-    const other = SlackAppPicture.of({ shape: 'star', color: 'teal' });
-    const pictured = claimed().created(CREDENTIALS).pictured(picture);
+    const changing = claimed().created(CREDENTIALS).claimedToChange(AT);
+    const changed = changing.renamed('Birch').changed(picture);
 
-    expect(() => claimed().pictured(picture)).toThrow(InconsistentStateError);
-    expect(pictured.shows(picture)).toBe(true);
-    expect(pictured.shows(other)).toBe(false);
-    expect(pictured.withUnknownPicture().shows(picture)).toBe(false);
+    expect(changing.renamed('Birch').shows('Birch', picture)).toBe(false);
+    expect(changed.shows('Birch', picture)).toBe(true);
+    expect(changed.shows('Juno', picture)).toBe(false);
+    expect(changed.claimedToChange(AT).shows('Birch', picture)).toBe(false);
+  });
+
+  it('lets one change it at a time, and only once it is created', () => {
+    const changing = claimed().created(CREDENTIALS).claimedToChange(AT);
+
+    expect(() => claimed().claimedToChange(AT)).toThrow(InconsistentStateError);
+    expect(() => changing.claimedToChange(minutesLater(0.5))).toThrow(
+      SlackAppBeingChangedError,
+    );
+    expect(changing.claimedToChange(minutesLater(1)).claimedAt).toEqual(
+      minutesLater(1),
+    );
   });
 
   it('lets nobody else create it while somebody does', () => {

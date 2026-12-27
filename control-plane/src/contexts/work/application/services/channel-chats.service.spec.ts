@@ -824,7 +824,7 @@ describe('ChannelChats', () => {
         expect(added[0]?.messages[0]?.body.value).toBe(
           [
             SAID,
-            'What was said in this thread before:',
+            'What you missed in this thread:',
             '> Ada: @Juno which Node?\n>\n> Juno: Node 22.',
           ].join('\n\n'),
         );
@@ -841,7 +841,7 @@ describe('ChannelChats', () => {
         await service.reached(WORKSPACE, TEAM, asksRowan(), [], ROWAN.id);
 
         expect(lastOf(saved[0]?.messages ?? [])?.body.value).toBe(
-          `${SAID}\n\nWhat was said in this thread before:\n\n> Juno: Now Node 24.`,
+          `${SAID}\n\nWhat you missed in this thread:\n\n> Juno: Now Node 24.`,
         );
       });
 
@@ -860,7 +860,7 @@ describe('ChannelChats', () => {
         await service.replied(WORKSPACE, TEAM, replied('So?'), []);
 
         expect(lastOf(saved[0]?.messages ?? [])?.body.value).toBe(
-          'So?\n\nWhat was said in this thread before:\n\n> Ada: Which Node?\n>\n> Juno: Node 24.',
+          'So?\n\nWhat you missed in this thread:\n\n> Ada: Which Node?\n>\n> Juno: Node 24.',
         );
       });
 
@@ -882,7 +882,7 @@ describe('ChannelChats', () => {
         ]);
 
         expect(lastOf(saved[0]?.messages ?? [])?.body.value).toMatch(
-          /^Attached a\.png\.\n\nWhat was said/,
+          /^Attached a\.png\.\n\nWhat you missed/,
         );
       });
 
@@ -949,7 +949,7 @@ describe('ChannelChats', () => {
         );
 
         expect(added[0]?.messages[0]?.body.value).not.toContain(
-          'What was said in this thread before',
+          'What you missed in this thread',
         );
       });
     });
