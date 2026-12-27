@@ -60,8 +60,8 @@ export class ChatWakeUp {
   }
 
   /**
-   * The causes whose words may direct the agent: the team or the agent wrote
-   * them. The title and the question of a task can hold text from anybody.
+   * The causes that the team or the agent planned. Only these can ask to always
+   * hear how it went: a task's title and question can hold text from anybody.
    */
   get plans(): readonly WakeUpCause[] {
     return this.causes.filter(
