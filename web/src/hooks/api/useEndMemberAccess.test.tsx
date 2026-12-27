@@ -97,7 +97,7 @@ describe('useEndMemberAccess', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error?.message).toBe(
-      'Sorry, no answer came, so the role may or may not have changed. Try again.',
+      'Couldn’t confirm the role change. Check the current role before trying again.',
     );
   });
 

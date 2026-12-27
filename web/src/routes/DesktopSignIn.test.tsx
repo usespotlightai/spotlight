@@ -94,7 +94,7 @@ describe('DesktopSignIn', () => {
     expect(openInDesktop).toHaveBeenCalledWith(
       'spotlight://signed-in?code=abc',
     );
-    expect(screen.getByText(/Logged in as ada@example.com/)).toBeVisible();
+    expect(screen.getByText(/Signed in as ada@example.com/)).toBeVisible();
 
     await user.click(
       screen.getByRole('button', { name: 'Open the app again' }),
@@ -109,7 +109,7 @@ describe('DesktopSignIn', () => {
     renderPage();
 
     expect(
-      await screen.findByRole('heading', { name: 'Login didn’t finish' }),
+      await screen.findByRole('heading', { name: 'Sign-in incomplete' }),
     ).toBeVisible();
     expect(openInDesktop).not.toHaveBeenCalled();
   });

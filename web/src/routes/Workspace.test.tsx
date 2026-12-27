@@ -416,7 +416,7 @@ describe('Workspace', () => {
     renderAt('acme-inc');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The workspace could not be loaded.',
+      'Couldn’t load the workspace.',
     );
     expect(screen.queryByRole('status', { name: /./ })).not.toBeInTheDocument();
     expect(screen.queryByText('section slot')).not.toBeInTheDocument();

@@ -473,7 +473,7 @@ describe('Conversation', () => {
       note(2, LATER),
     ]);
 
-    expect(screen.getAllByLabelText('What Backlog said')).toHaveLength(2);
+    expect(screen.getAllByLabelText('Message from Backlog')).toHaveLength(2);
     expect(
       screen.queryByRole('button', { name: /note 0/ }),
     ).not.toBeInTheDocument();

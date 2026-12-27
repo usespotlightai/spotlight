@@ -86,7 +86,7 @@ describe('AcceptInvite', () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('You join as a member, on the Platform team.'),
+      screen.getByText('You’ll join as a member of the Platform team.'),
     ).toBeInTheDocument();
   });
 
@@ -109,7 +109,7 @@ describe('AcceptInvite', () => {
 
     expect(
       screen.getByText(
-        'You join as a member, on the Platform, Growth and Mobile teams.',
+        'You’ll join as a member of the Platform, Growth and Mobile teams.',
       ),
     ).toBeInTheDocument();
   });
@@ -119,7 +119,7 @@ describe('AcceptInvite', () => {
     showing();
 
     expect(
-      screen.getByText('You join as an admin of the workspace on Spotlight.'),
+      screen.getByText('You’ll join Spotlight as a workspace admin.'),
     ).toBeInTheDocument();
   });
 
@@ -178,17 +178,19 @@ describe('AcceptInvite', () => {
       screen.queryByRole('button', { name: 'Accept invitation' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/The invitation is for ada@example.com, not /),
+      screen.getByText(
+        /This invitation is for ada@example.com. You’re signed in as /,
+      ),
     ).toBeInTheDocument();
   });
 
   it.each([
-    ['accepted', 'This invitation is already accepted.'],
+    ['accepted', 'This invitation has already been accepted.'],
     ['revoked', 'This invitation is revoked.'],
-    ['expired', 'This invitation has expired. Please request a new one.'],
+    ['expired', 'This invitation has expired. Request a new one.'],
     [
       'stopped',
-      'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+      'This invitation is no longer valid. Ask a workspace admin for a new one.',
     ],
   ])('says an invitation that is %s is no longer open', (status, text) => {
     invite.mockReturnValue(preview({ status }));
@@ -248,7 +250,7 @@ describe('AcceptInvite', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The invitation could not be loaded.',
+      'Couldn’t load the invitation.',
     );
     expect(
       screen.queryByRole('heading', {

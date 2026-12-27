@@ -19,11 +19,15 @@ export class FieldErrorResponseDto {
 export class ProblemResponseDto {
   @ApiProperty({
     example: 'urn:spotlight:problem:version-conflict',
-    description: 'What kind of problem it is; stable, safe to branch on',
+    description:
+      'Stable problem identifier. Use this field for programmatic error handling.',
   })
   readonly type!: string;
 
-  @ApiProperty({ example: 'The integration changed since it was read' })
+  @ApiProperty({
+    example: 'The integration changed since it was read',
+    description: 'Human-readable summary. The wording can change.',
+  })
   readonly title!: string;
 
   @ApiProperty({ example: 409 })
@@ -31,7 +35,7 @@ export class ProblemResponseDto {
 
   @ApiProperty({
     example:
-      'The integration changed since you read it. Please send the current version as If-Match. Current version: 4',
+      'This integration has changed. Reload it and set If-Match to the new ETag. Current version: 4',
   })
   readonly detail!: string;
 

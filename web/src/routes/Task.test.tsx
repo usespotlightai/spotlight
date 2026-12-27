@@ -538,7 +538,12 @@ describe('Task', () => {
 
     expect(
       screen.getAllByRole('menuitemradio').map((each) => each.textContent),
-    ).toEqual(['Backlog', 'Triage', 'SpecOnly runs move it here', 'Completed']);
+    ).toEqual([
+      'Backlog',
+      'Triage',
+      'SpecOnly a run can move the task here',
+      'Completed',
+    ]);
     expect(screen.getByRole('menuitemradio', { name: 'Spec' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -591,7 +596,7 @@ describe('Task', () => {
 
     expect(
       screen.getByRole('menuitemradio', { name: 'Triage' }),
-    ).toHaveAccessibleDescription('Sends it back with a reason');
+    ).toHaveAccessibleDescription('Sends the task back with a reason');
 
     await user.click(screen.getByRole('menuitemradio', { name: 'Triage' }));
     await user.type(
@@ -655,7 +660,7 @@ describe('Task', () => {
     expect(options).toHaveLength(1);
     expect(options[0]).toHaveAccessibleName('Completed');
     expect(options[0]).toHaveAccessibleDescription(
-      'A completed task stays completed',
+      'Completed tasks stay complete',
     );
   });
 
@@ -685,7 +690,7 @@ describe('Task', () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          /stops the run, and the changes that the agent did not push are lost/,
+          /stops the active run. Any unpushed changes will be lost/,
         ),
       ).toBeInTheDocument();
       expect(moved).not.toHaveBeenCalled();
@@ -716,7 +721,7 @@ describe('Task', () => {
 
       await complete(user);
       await user.click(
-        await screen.findByRole('button', { name: 'Keep it running' }),
+        await screen.findByRole('button', { name: 'Keep running' }),
       );
 
       expect(moved).not.toHaveBeenCalled();
@@ -801,7 +806,7 @@ describe('Task', () => {
       ).toHaveClass('wrap-anywhere');
       expect(
         screen.getByText(
-          /An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost./,
+          /Deleting this task stops the active run and deletes the task’s station notes. Any unpushed changes will be lost./,
         ),
       ).toBeInTheDocument();
     });
@@ -829,8 +834,8 @@ describe('Task', () => {
       await removing(user);
 
       expect(
-        await screen.findByText(/deletes the station notes/),
-      ).not.toHaveTextContent(/agent is working/);
+        await screen.findByText(/deletes the task’s station notes/),
+      ).not.toHaveTextContent(/stops the active run/);
     });
   });
 
@@ -852,7 +857,7 @@ describe('Task', () => {
     renderAt('task_1');
 
     expect(
-      screen.getByRole('status', { name: 'Loading the task' }),
+      screen.getByRole('status', { name: 'Loading task' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Properties' }),
@@ -870,7 +875,7 @@ describe('Task', () => {
     renderAt('task_1');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The task could not be loaded.',
+      'Couldn’t load the task.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 

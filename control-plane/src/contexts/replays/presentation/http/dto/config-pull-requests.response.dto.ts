@@ -20,7 +20,7 @@ export class ConfigPullRequestReasonResponseDto {
 
   @ApiProperty({
     example:
-      'Terraform computes `prompt` from `local.build_prompt`. Please change it by hand.',
+      'Terraform computes `prompt` from `local.build_prompt`. Edit it manually in the Terraform source.',
   })
   readonly message: string;
 

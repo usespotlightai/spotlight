@@ -255,7 +255,7 @@ describe('a workspace member who is not on the team', () => {
 
     expect(answer.status).toBe(403);
     expect(bodyOf<{ message: string }>(answer).message).toContain(
-      'not a member of this team',
+      'Only team members and workspace admins can review this team’s changes',
     );
     expect(await commentsOnReview()).toEqual([]);
   });

@@ -82,14 +82,14 @@ const desktopSignInPlugin = () =>
 
           if (!grant) {
             throw ctx.error('BAD_REQUEST', {
-              message: 'The sign-in code has expired. Please log in again.',
+              message: 'Your sign-in code expired. Sign in again.',
             });
           }
 
           if (!constantTimeEqual(sha256(ctx.body.verifier), grant.challenge)) {
             throw ctx.error('BAD_REQUEST', {
               message:
-                'The sign-in code was made for another app. Please log in again from the Spotlight app.',
+                'This code is for another app. Sign in again from the Spotlight app.',
             });
           }
 
@@ -99,7 +99,8 @@ const desktopSignInPlugin = () =>
 
           if (!user) {
             throw ctx.error('BAD_REQUEST', {
-              message: 'The person of this sign-in code no longer exists.',
+              message:
+                'The account linked to this sign-in code no longer exists.',
             });
           }
 

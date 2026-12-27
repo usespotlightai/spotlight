@@ -78,13 +78,13 @@ describe('describeLeft', () => {
 describe('describeUnread', () => {
   it('names what could not be checked, and nothing else', () => {
     expect(describeUnread({ tokens: true, trusts: false })).toBe(
-      'Sorry, the tokens couldn’t be checked.',
+      'Couldn’t check tokens.',
     );
     expect(describeUnread({ tokens: false, trusts: true })).toBe(
-      'Sorry, the OIDC trusts couldn’t be checked.',
+      'Couldn’t check OIDC trusts.',
     );
     expect(describeUnread({ tokens: true, trusts: true })).toBe(
-      'Sorry, the tokens and OIDC trusts couldn’t be checked.',
+      'Couldn’t check tokens and OIDC trusts.',
     );
     expect(describeUnread({ tokens: false, trusts: false })).toBeNull();
   });
@@ -100,10 +100,10 @@ describe('the words of the dialog', () => {
 
   it('speaks of one trust or of several', () => {
     expect(trustsAbout(1)).toBe(
-      'It keeps giving tokens to this workload. Check that the workload is yours.',
+      'This trust still issues tokens to the workload. Verify that you own it.',
     );
     expect(trustsAbout(2)).toBe(
-      'They keep giving tokens to these workloads. Check that the workloads are yours.',
+      'These trusts still issue tokens to the workloads. Verify that you own them.',
     );
   });
 });

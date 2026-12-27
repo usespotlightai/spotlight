@@ -5,8 +5,8 @@ import { promptOf } from '@/lib/station-searchability';
 
 const UNSTABLE: NotSearchableResponseDto = {
   kind: 'judge-unstable',
-  reason: 'The judge does not give the same verdict twice.',
-  todo: 'Please make the claims of the judge more exact.',
+  reason: 'The station’s judge gave different verdicts for the same run.',
+  todo: 'Make the judge’s claims more specific.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
@@ -16,7 +16,7 @@ const UNSTABLE: NotSearchableResponseDto = {
 
 describe('promptOf', () => {
   it('offers to propose more exact claims only once every second verdict of the judge is in', () => {
-    expect(promptOf(UNSTABLE)).toMatch(/Propose more exact wording/);
+    expect(promptOf(UNSTABLE)).toMatch(/Suggest more precise wording/);
     expect(promptOf({ ...UNSTABLE, pendingJudgings: 1 })).toBeNull();
   });
 });

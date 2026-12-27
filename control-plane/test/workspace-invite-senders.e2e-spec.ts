@@ -26,7 +26,7 @@ interface Invite {
 }
 
 const NO_LONGER_WORKS =
-  'This invitation no longer works. Ask an admin of the workspace to send a new one.';
+  'This invitation is no longer valid. Ask a workspace admin for a new one.';
 
 describe('an invitation and the admin who sent it (e2e)', () => {
   let app: INestApplication;

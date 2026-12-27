@@ -84,7 +84,7 @@ export class VersionConstraint {
     if (trimmed === '') {
       throw new InvalidCatalogEntryError(
         'version',
-        `Catalog version is required. Please set a version constraint, ${EXAMPLE}.`,
+        `Set a catalog version constraint, ${EXAMPLE}.`,
       );
     }
 

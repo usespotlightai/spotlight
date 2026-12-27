@@ -5,7 +5,7 @@ export class TerraformStateVersionConflictError extends DomainError {
 
   constructor(name: string) {
     super(
-      `Terraform state ${name} changed while this request ran. Please run the command again.`,
+      `Terraform state ${name} changed during this request. Run the command again.`,
     );
     this.name = 'TerraformStateVersionConflictError';
   }

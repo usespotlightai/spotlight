@@ -5,7 +5,7 @@ export class NotYourEmailError extends DomainError {
 
   constructor(email: string) {
     super(
-      `${email} was added by another account. Please sign in as that account to verify it.`,
+      `Another account added ${email}. Sign in to that account to verify the address.`,
     );
     this.name = 'NotYourEmailError';
   }

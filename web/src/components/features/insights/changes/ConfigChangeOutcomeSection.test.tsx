@@ -53,7 +53,7 @@ describe('ConfigChangeOutcomeSection', () => {
     answer.current = queried({ outcomes: [outcome] });
     shown();
 
-    const table = screen.getByRole('table', { name: 'Outcome of the change' });
+    const table = screen.getByRole('table', { name: 'Change outcome' });
 
     expect(
       within(table).getByRole('row', { name: /Follow-ups per run/ }),
@@ -67,7 +67,7 @@ describe('ConfigChangeOutcomeSection', () => {
     answer.current = queried({ outcomes: [outcome] });
     shown();
 
-    const table = screen.getByRole('table', { name: 'Outcome of the change' });
+    const table = screen.getByRole('table', { name: 'Change outcome' });
 
     expect(
       within(table).getByRole('row', { name: /Asked a person/ }),
@@ -83,7 +83,7 @@ describe('ConfigChangeOutcomeSection', () => {
     });
     shown();
 
-    const table = screen.getByRole('table', { name: 'Outcome of the change' });
+    const table = screen.getByRole('table', { name: 'Change outcome' });
 
     expect(within(table).getAllByRole('row')).toHaveLength(4);
     expect(within(table).queryByText('Asked a person')).toBeNull();
@@ -123,7 +123,7 @@ describe('ConfigChangeOutcomeSection', () => {
     expect(screen.getByText('3 of 10 runs')).toBeInTheDocument();
     expect(screen.getByText(/No verdict\./)).toBeInTheDocument();
     expect(
-      screen.queryByRole('table', { name: 'Outcome of the change' }),
+      screen.queryByRole('table', { name: 'Change outcome' }),
     ).not.toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe('ConfigChangeOutcomeSection', () => {
     });
     shown();
 
-    const table = screen.getByRole('table', { name: 'Outcome of the change' });
+    const table = screen.getByRole('table', { name: 'Change outcome' });
 
     expect(
       within(table).getByRole('row', { name: /Follow-ups per run/ }),
@@ -141,7 +141,7 @@ describe('ConfigChangeOutcomeSection', () => {
     expect(within(table).queryByText('No clear difference')).toBeNull();
     expect(
       screen.getByText(
-        'Spotlight could not compare this change. Only 6 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged.',
+        'Spotlight couldn’t compare this change. Only 6 runs qualified before the change. A comparison requires 10. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged.',
       ),
     ).toBeInTheDocument();
   });
@@ -152,7 +152,7 @@ describe('ConfigChangeOutcomeSection', () => {
 
     expect(
       screen.getByText(
-        'Compared with 30 runs on the config before the change. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+        'Compared with 30 runs using the previous configuration. A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged. Earlier runs count only if they match the size of runs after the change.',
       ),
     ).toBeInTheDocument();
   });
@@ -170,13 +170,13 @@ describe('ConfigChangeOutcomeSection', () => {
     shown();
 
     expect(
-      screen.getByText(/This change brought back an earlier config\./),
+      screen.getByText(/This change restored a previous configuration\./),
     ).toHaveTextContent(
-      'Too few runs on the config before it count, so Spotlight compared with 30 earlier runs on the config it brought back.',
+      'Too few runs qualified on the configuration it replaced, so Spotlight used 30 earlier runs with the restored configuration as the baseline.',
     );
     expect(
       within(
-        screen.getByRole('table', { name: 'Outcome of the change' }),
+        screen.getByRole('table', { name: 'Change outcome' }),
       ).getAllByText('No clear difference'),
     ).toHaveLength(5);
   });
@@ -186,7 +186,7 @@ describe('ConfigChangeOutcomeSection', () => {
     shown();
 
     expect(
-      screen.getByText('No outcome on record for this change.'),
+      screen.getByText('No outcome recorded for this change.'),
     ).toBeInTheDocument();
   });
 
@@ -195,7 +195,7 @@ describe('ConfigChangeOutcomeSection', () => {
     const { unmount } = shown();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the outcome' }),
+      screen.getByRole('status', { name: 'Loading outcome' }),
     ).toBeInTheDocument();
     unmount();
 

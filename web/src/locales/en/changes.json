@@ -6,26 +6,26 @@
       "missed": "Missed"
     },
     "modifiedLabel": "Changed",
-    "modifiedDescription": "This layer changed since the previous stack. Read it again.",
+    "modifiedDescription": "This layer has changed since the previous stack. Review it again.",
     "addedLabel": "New",
-    "addedDescription": "This layer is new since the previous stack.",
+    "addedDescription": "This layer is new in this stack.",
     "resize": "Resize the change stack"
   },
   "changeStackNotice": {
-    "emptyDescription": "A stack appears here when a run finishes at a station that generates change stacks.",
+    "emptyDescription": "Change stacks appear here after a run finishes at a station that generates them.",
     "onHold": "Change stack on hold",
     "generatingTitle": "Generating the change stack",
-    "takesLonger": "This takes longer than usual. Spotlight still waits for the session that drafts it, and does not start a second one. After a day, it stops waiting.",
-    "errorTitle": "Sorry, the change stack couldn’t be generated",
-    "errorDescription": "Generation stopped before it finished.",
+    "takesLonger": "This is taking longer than usual. Spotlight waits up to a day for the current session to finish without starting another one.",
+    "errorTitle": "Couldn’t generate the change stack",
+    "errorDescription": "Generation stopped early.",
     "emptyTitle": "No change stack yet",
-    "generatingDescription": "Grouping {{hunks}} across {{files}} into review order."
+    "generatingDescription": "Organizing {{hunks}} across {{files}} for review."
   },
   "changeStackPage": {
     "title": "Change stack"
   },
   "changeStackSkeleton": {
-    "loading": "Loading the change stack"
+    "loading": "Loading change stack"
   },
   "changeStackView": {
     "navLabel": "Change stack"
@@ -34,7 +34,7 @@
     "changes": "Changes"
   },
   "fileDiffSkeleton": {
-    "loading": "Loading the changes"
+    "loading": "Loading changes"
   },
   "fileThread": {
     "commentsLabel": "Comments on {{path}}",
@@ -42,7 +42,7 @@
     "replyToSummary": "Reply to the summary"
   },
   "largeDiffNotice": {
-    "description": "This large diff isn’t shown. Lines changed: {{lines}}",
+    "description": "Diff too large to display. Lines changed: {{lines}}",
     "loadDiff": "Load diff"
   },
   "layerDetail": {
@@ -71,7 +71,7 @@
     "question": "Question",
     "dontKnow": "I don’t know.",
     "changed": "Changed",
-    "changedDescription": "The code changed after you answered. Please answer again.",
+    "changedDescription": "The code has changed since you answered. Answer again.",
     "gradingAnswer": "Grading your answer…",
     "gradingError": "Spotlight couldn’t grade your answer. Compare it with the expected answer.",
     "expectedAnswer": "Expected answer: {{expected}}",
@@ -98,7 +98,7 @@
       "passing": "Checks passing",
       "pending": "Checks pending",
       "failing": "Checks failing",
-      "cancelled": "Checks cancelled"
+      "cancelled": "Checks canceled"
     },
     "stateInSentence": {
       "draft": "draft",
@@ -109,7 +109,7 @@
   },
   "questionAnswerForm": {
     "dontKnow": "I don’t know",
-    "saveError": "Sorry, the answer couldn’t be saved. Please try again.",
+    "saveError": "Couldn’t save your answer. Try again.",
     "label": "Answer “{{question}}”",
     "placeholder": "Your answer…",
     "check": "Check"
@@ -130,7 +130,7 @@
     "you": "You"
   },
   "stackNavLayer": {
-    "readAgainTooltip": "An answer about this layer is not right. Read the layer again.",
+    "readAgainTooltip": "One of your answers about this layer is incorrect. Review the layer again.",
     "readAgain": "Read again"
   },
   "stackNavRemoved": {
@@ -157,6 +157,6 @@
   },
   "signInToAnswer": {
     "membersOnly": "Only team members can answer this question.",
-    "login": "<login>Log in</login> or <signup>create an account</signup> to answer this question."
+    "login": "<login>Sign in</login> or <signup>create an account</signup> to answer this question."
   }
 }

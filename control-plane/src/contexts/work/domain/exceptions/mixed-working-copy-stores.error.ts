@@ -5,7 +5,7 @@ export class MixedWorkingCopyStoresError extends DomainError {
 
   constructor() {
     super(
-      'No line has all these repositories, and their lines keep their working copies in different stores. Please give the lines one store, or choose fewer repositories.',
+      'No single line includes all selected repositories, and the lines use different working copy stores. Configure the same store across lines or select fewer repositories.',
     );
     this.name = 'MixedWorkingCopyStoresError';
   }

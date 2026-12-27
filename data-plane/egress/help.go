@@ -12,7 +12,7 @@ var egressHelp = help.Command{
 
 var serveHelp = help.Command{
 	Path:    "egress serve",
-	Summary: "Run one egress proxy for the sandboxes of a push pool.",
+	Summary: "Run a shared egress proxy for all sandboxes in a push pool.",
 	Usage:   []string{"spotlight egress serve"},
 	Docs:    "spotlight-command#spotlight-egress",
 }

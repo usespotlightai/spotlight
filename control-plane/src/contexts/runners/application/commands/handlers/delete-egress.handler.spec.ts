@@ -68,7 +68,7 @@ describe('DeleteEgressHandler', () => {
     await expect(handler.execute(command())).resolves.toEqual({
       outcome: 'in-use',
       reason: expect.stringContaining(
-        'Runner pools that name it: sandboxes',
+        'Egress shared is in use. Remove provision.egress from the following runner pools first: sandboxes',
       ) as unknown,
     });
     expect(saved).toEqual([]);

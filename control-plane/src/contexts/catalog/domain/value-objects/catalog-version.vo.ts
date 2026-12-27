@@ -16,7 +16,7 @@ export class CatalogVersion {
     if (!EXACTLY_VERSION.test(trimmed)) {
       throw new InvalidCatalogEntryError(
         'version',
-        `Catalog version "${trimmed}" must be three whole numbers joined by dots, such as 1.4.0.`,
+        `Invalid catalog version "${trimmed}". Use three numbers separated by dots, such as 1.4.0.`,
       );
     }
 

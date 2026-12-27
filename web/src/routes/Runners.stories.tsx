@@ -57,7 +57,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the hosts' }),
+      await canvas.findByRole('status', { name: 'Loading hosts' }),
     ).toBeVisible();
   },
 };
@@ -67,7 +67,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Runners could not be loaded.'),
+      await canvas.findByText('Couldn’t load runners.'),
     ).toBeVisible();
   },
 };
@@ -81,7 +81,7 @@ export const SpotlightPoolWithoutProvisioner: Story = {
       () =>
         expect(
           within(canvasElement.ownerDocument.body).getByText(
-            'This deployment has no platform provisioner now, so this pool takes no new work.',
+            'This pool can’t accept new work because the deployment has no platform provisioner.',
             { selector: '[data-slot="tooltip-content"]' },
           ),
         ).toBeVisible(),

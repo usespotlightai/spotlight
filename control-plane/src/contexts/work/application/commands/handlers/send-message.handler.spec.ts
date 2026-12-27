@@ -357,7 +357,7 @@ describe('SendMessageHandler', () => {
     ).rejects.toMatchObject({
       kind: 'not-allowed',
       message: expect.stringMatching(
-        /goes on hold when you message it\. A hold assigns the task/,
+        /Sending a message puts the task on hold and assigns it to you/,
       ) as unknown,
     });
     expect(saved).toBeUndefined();

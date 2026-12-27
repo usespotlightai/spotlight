@@ -5,7 +5,7 @@ export class TooManyVerificationsSentError extends DomainError {
 
   constructor(most: number) {
     super(
-      `Spotlight sent ${most} verification links for your account in the last hour, the most allowed. Please wait, then try again.`,
+      `You’ve reached the hourly limit of ${most} verification links. Try again later.`,
     );
     this.name = 'TooManyVerificationsSentError';
   }

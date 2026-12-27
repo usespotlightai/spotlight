@@ -337,7 +337,7 @@ describe('OpenPullRequest', () => {
       repositories: ['acme/api', 'acme/web'],
     });
 
-    await expect(open(task())).rejects.toThrow(/Please name one/);
+    await expect(open(task())).rejects.toThrow(/Choose one/);
     expect(opened).toEqual([]);
   });
 
@@ -645,7 +645,7 @@ describe('OpenPullRequest', () => {
       });
 
       await expect(open(task())).rejects.toThrow(
-        'A hook stopped the pull request. No pull request was opened. The hook core/dba-review denied the pull request: migrations need a DBA.',
+        'A hook blocked the pull request. No pull request was opened. The hook core/dba-review denied the pull request: migrations need a DBA.',
       );
       expect(opened).toEqual([]);
       expect(saved).toEqual([]);

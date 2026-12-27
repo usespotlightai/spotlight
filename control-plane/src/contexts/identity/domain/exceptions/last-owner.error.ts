@@ -5,7 +5,7 @@ export class LastOwnerError extends DomainError {
 
   constructor() {
     super(
-      'The workspace needs at least one owner. Please make someone else an owner first.',
+      'A workspace needs at least one owner. Make someone else an owner first.',
     );
     this.name = 'LastOwnerError';
   }

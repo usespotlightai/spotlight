@@ -57,7 +57,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };
@@ -131,7 +131,7 @@ export const AddressTaken: Story = {
     await create(userEvent, 'Acme');
     await expect(
       await screen.findByText(
-        'This workspace URL is already taken. Please go back and choose another.',
+        'This workspace URL is taken. Go back and choose another.',
       ),
     ).toBeVisible();
   },
