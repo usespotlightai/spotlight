@@ -113,12 +113,9 @@ describe('ChangeStackNotice of a failed change stack', () => {
     );
 
   const button = () => screen.queryByRole('button', { name: 'Generate again' });
-  const cost = () =>
-    screen.queryByText('A new attempt uses at most one session.');
 
   it('asks for it once more', async () => {
     shown(failed(true));
-    expect(cost()).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Generate again' }),
@@ -137,20 +134,17 @@ describe('ChangeStackNotice of a failed change stack', () => {
     expect(button()).toBeDisabled();
   });
 
-  it('has neither a button nor its cost where the server offers none, for an old server, and on the public page', () => {
+  it('has no button where the server offers none, for an old server, and on the public page', () => {
     const { unmount } = shown(failed(false));
     expect(button()).toBeNull();
-    expect(cost()).toBeNull();
     unmount();
 
     const { canGenerateAgain: _, ...sent } = failed(true);
     const old = shown(partial<ChangeStack>(sent));
     expect(button()).toBeNull();
-    expect(cost()).toBeNull();
     old.unmount();
 
     shown(failed(true), null);
     expect(button()).toBeNull();
-    expect(cost()).toBeNull();
   });
 });

@@ -57,7 +57,6 @@ function StackGenerating({ stack }: { stack: ChangeStack }) {
 function StackFailed({ stack, back }: { stack: ChangeStack; back: ReactNode }) {
   const teamId = useStackTeam();
   const generating = useGenerateStackAgain();
-  const canGenerate = stack.canGenerateAgain && nonEmpty(teamId);
 
   return (
     <Notice>
@@ -66,7 +65,7 @@ function StackFailed({ stack, back }: { stack: ChangeStack; back: ReactNode }) {
         title={t('changes.changeStackNotice.errorTitle')}
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            {canGenerate && (
+            {stack.canGenerateAgain && nonEmpty(teamId) && (
               <Button
                 disabled={generating.isPending}
                 onClick={() => generating.mutate({ teamId, stackId: stack.id })}
@@ -79,11 +78,6 @@ function StackFailed({ stack, back }: { stack: ChangeStack; back: ReactNode }) {
         }
       >
         {stack.failure ?? t('changes.changeStackNotice.errorDescription')}
-        {canGenerate && (
-          <span className="mt-1 block">
-            {t('changes.changeStackNotice.generateAgainCost')}
-          </span>
-        )}
       </EmptyState>
     </Notice>
   );

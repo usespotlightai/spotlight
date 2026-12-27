@@ -19,7 +19,6 @@
     "errorTitle": "Couldn’t generate the change stack",
     "errorDescription": "Generation stopped early.",
     "generateAgain": "Generate again",
-    "generateAgainCost": "A new attempt uses at most one session.",
     "emptyTitle": "No change stack yet",
     "generatingDescription": "Organizing {{hunks}} across {{files}} for review."
   },

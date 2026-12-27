@@ -83,9 +83,6 @@ export const CanGenerateAgain: Story = {
       canvas.getByRole('button', { name: 'Generate again' }),
     ).toBeEnabled();
     await expect(
-      canvas.getByText('A new attempt uses at most one session.'),
-    ).toBeVisible();
-    await expect(
       canvas.getByRole('link', { name: 'Back to the task' }),
     ).toBeVisible();
   },
@@ -105,6 +102,5 @@ export const TooLarge: Story = {
     await expect(
       canvas.queryByRole('button', { name: 'Generate again' }),
     ).toBeNull();
-    await expect(canvas.queryByText(/at most one session/)).toBeNull();
   },
 };
