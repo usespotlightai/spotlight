@@ -55,6 +55,10 @@ export class HeldStacks implements HeldRunStacksPort {
   }
 
   private async working(task: ReviewedTask): Promise<boolean> {
+    if (task.working) {
+      return true;
+    }
+
     const current = task.currentRunId
       ? await this.work.run(task.currentRunId)
       : null;

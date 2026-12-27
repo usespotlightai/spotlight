@@ -25,16 +25,19 @@ import {
   BY,
   candidateOf,
   concludedAll,
+  endOf,
   FINGERPRINT,
   HASHES,
   LIVE_FINGERPRINT,
   later,
+  measuresOf,
   NOW,
   replayedAs,
   replayFor,
   SEARCH_ID,
   STATION,
   searchRunIds,
+  slots,
   UNSCORED,
 } from '@replays/domain/replays.fake-spec';
 import { type RefreshCutoff } from '@replays/domain/services/replay-set-refresh';
@@ -726,6 +729,74 @@ describe('the searches that Spotlight looks at again', () => {
       [],
     );
     expect(await lookedAt()).toEqual(['left']);
+  });
+
+  it('are also those that ended, or whose reopened gate did, since that moment while a replay at its ceiling still has runs', async () => {
+    const atItsCeiling = (search: Search, run: 'going' | 'ended'): Replay => {
+      const replayId = `seed_of_${search.id.value}`;
+      const runId = RunId.of(`run_of_${replayId}`);
+      const over = Replay.start({
+        judge: A_TEAM_JUDGE,
+        id: ReplayId.of(replayId),
+        set: aSet(10, search.setId.value).snapshot,
+        candidate: candidateOf('live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(3, 'USD'),
+        at: NOW,
+        by: BY,
+        searchId: search.id,
+      })
+        .reserving(slots(1), () => runId, NOW)
+        .spentSoFarAt(usd(3), usd(3), NOW);
+
+      expect(over.current).toBe('ceiling-reached');
+
+      return run === 'going'
+        ? over
+        : over
+            .recordRunEnd(runId, endOf('completed'))
+            .measure(runId, measuresOf(1), later(3));
+    };
+    const gated = ['gate_seed', 'gate_asked'].reduce(
+      (search, replayId) =>
+        search.recordReplayEndState(
+          ReplayId.of(replayId),
+          'ceiling-reached',
+          charged(1),
+          later(100),
+          searchRunIds(),
+          false,
+        ),
+      gatingAgain(aSet(10, 'set_of_gate'), SearchId.of('gate')).stop(
+        later(100),
+        BY,
+      ),
+    );
+    const ended = (search: Search): Search =>
+      search.recordRunEnd(
+        RunId.of(`agent_of_${search.id.value}`),
+        { failed: true, started: false },
+        later(2),
+        searchRunIds(),
+      );
+
+    for (const [search, run] of [
+      [ended(researching('stopped').stop(later(60), BY)), 'going'],
+      [ended(researching('idle').stop(later(60), BY)), 'ended'],
+      [ended(researching('earlier').stop(later(50), BY)), 'going'],
+      [gated, 'going'],
+    ] as const) {
+      await searches.add(search);
+      await replays.add(atItsCeiling(search, run));
+    }
+
+    const found = await searches.advancing(later(50));
+
+    expect(found.map((each) => each.id.value).sort()).toEqual([
+      'gate',
+      'stopped',
+    ]);
+    expect(found.every((each) => each.unendedReplays.length === 0)).toBe(true);
   });
 });
 

@@ -3,6 +3,7 @@
 //   its agent works, a person stops it, nobody hears  // → the next look stops the agent
 //   two servers look while the news is heard          // → each run is cancelled once
 //   its seed still measures the station               // → the seed's runs go on
+//   a person stops it, its replay is at its ceiling   // → that replay's runs stop too
 import type { StationTrialsPort } from '@replays/application/ports/station-trials.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
@@ -17,18 +18,36 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { SearchRunDispatch } from '@replays/application/services/search-run-dispatch.service';
 import { ReplayRunDecision } from '@replays/domain/aggregates/replay-run-decision.aggregate';
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import {
+  ASKED,
+  GATE_ASKED,
+  GATE_SEED,
+  gatingAgain,
+} from '@replays/domain/reopened-gates.fake-spec';
+import {
+  aBudget,
+  AGENT,
   BY,
+  candidateOf,
   FINGERPRINT,
   NOW,
   replayFor,
   SEARCH_ID,
+  sha256,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaysRequester } from '@replays/domain/value-objects/replays-requester.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { Runs as ReplaysRuns } from '@replays/infrastructure/acl/runs.adapter';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
@@ -56,6 +75,7 @@ import { storedAndRead } from './run-lives';
 import {
   agentRuns,
   candidateNamed,
+  ended,
   PATTERN,
   patternSearch,
   proposed,
@@ -89,13 +109,49 @@ interface Going {
   // Its agent has a run.
   readonly agent: boolean;
   // Its replay whose runs go on, and the candidate it tries; null for the live config.
-  readonly replaying: 'seed' | 'candidate' | null;
+  readonly replaying: 'seed' | 'candidate' | 'gate' | null;
+  // That replay reached its ceiling with its runs going: the search heard of it, or not yet.
+  readonly atCeiling?: 'heard' | 'unheard';
 }
 
 const calibrating = (): Search => patternSearch(PATTERN, null, 2, true);
 
 const researching = (): Search =>
   reproduced(patternSearch(PATTERN), agentRuns());
+
+const askNamed = (name: string, from: number): SearchAsk =>
+  SearchAsk.of({
+    id: CandidateId.of(`ask_${name}`),
+    name: CandidateName.searched(name),
+    hypothesis: Hypothesis.of('Runs fail more than they used to.'),
+    requestedBy: null,
+    from,
+  });
+
+// A search that a pattern asked for, and that others may still join.
+const joinable = (): Search =>
+  Search.start({
+    id: SEARCH_ID,
+    calibrates: false,
+    set: SET.snapshot,
+    agent: AGENT,
+    budget: aBudget({ iterations: 3, ceiling: 1_000 }),
+    objective: 'success',
+    aim: null,
+    gate: null,
+    split: HeldOutSplit.drawn({
+      searchId: SEARCH_ID,
+      entries: SET.entries,
+      hash: sha256,
+      excluding: [],
+    }),
+    seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+    trigger: 'request',
+    requests: [],
+    asks: [askNamed('pattern', 1)],
+    at: NOW,
+    by: BY,
+  });
 
 const GOING: Readonly<Record<string, Going>> = {
   'its seed is replayed': {
@@ -118,7 +174,55 @@ const GOING: Readonly<Record<string, Going>> = {
     agent: true,
     replaying: 'candidate',
   },
+  'its agent works and its seed is at its ceiling': {
+    search: () => ended(joinable(), SEED, 'ceiling-reached', agentRuns()),
+    agent: true,
+    replaying: 'seed',
+    atCeiling: 'heard',
+  },
+  'its agent works and the replay of a candidate is at its ceiling': {
+    search: () =>
+      ended(
+        proposed(
+          ended(joinable(), SEED, 'finished', agentRuns()),
+          AGENT_RUN,
+          'fix',
+        ),
+        replayNamed('fix'),
+        'ceiling-reached',
+        agentRuns(),
+      ),
+    agent: true,
+    replaying: 'candidate',
+    atCeiling: 'heard',
+  },
+  'its seed measures the station and is at its ceiling, unheard': {
+    search: calibrating,
+    agent: false,
+    replaying: 'seed',
+    atCeiling: 'unheard',
+  },
+  'it finished, and a replay of its reopened gate is at its ceiling': {
+    search: () =>
+      ended(
+        gatingAgain(SET),
+        ReplayId.of(GATE_SEED),
+        'ceiling-reached',
+        agentRuns(),
+      ),
+    agent: false,
+    replaying: 'gate',
+    atCeiling: 'heard',
+  },
 };
+
+const DAY_MS = 24 * 60 * 60_000;
+
+// A gate reopens long after its search ended.
+const endedAt = (going: string): Date =>
+  new Date(
+    NOW.getTime() + (GOING[going].replaying === 'gate' ? 3 * DAY_MS : 0),
+  );
 
 const read = (search: Search, shown: number, scored: number): Search =>
   search.reproduced(
@@ -133,9 +237,18 @@ const read = (search: Search, shown: number, scored: number): Search =>
     agentRuns(),
   );
 
-const ENDS: Readonly<Record<string, (search: Search) => Search>> = {
-  'a person stops it': (search) => search.stop(NOW, BY),
-  'its searches are turned off': (search) => search.turnOff(NOW),
+const WITHDRAWN = 'no pattern waits for it any more';
+
+const JOINED = 'its pattern waits no more, but another just started to';
+
+const ENDS: Readonly<Record<string, (search: Search, at: Date) => Search>> = {
+  'a person stops it': (search, at) => search.stop(at, BY),
+  'its searches are turned off': (search, at) => search.turnOff(at),
+  [WITHDRAWN]: (search, at) => search.withdrawn(['pattern', 'asked'], at, BY),
+  [JOINED]: (search, at) =>
+    search
+      .ask(askNamed('other', search.askIteration))
+      .withdrawn(['pattern'], at, BY),
   'its seed shows too little of the pattern': (search) => read(search, 1, 6),
   'its seed measures nothing of the pattern': (search) => read(search, 0, 0),
 };
@@ -145,10 +258,13 @@ const READ_OFF_THE_SEED = [
   'its seed measures nothing of the pattern',
 ];
 
+const DIED =
+  'its end is heard before, but the server dies once its replay stopped';
+
 const NEWS = [
   'nobody hears',
   'its end is heard before',
-  'its end is heard before, but the server dies once its replay stopped',
+  DIED,
   'all is heard before',
   'all is heard meanwhile',
   'all is heard after',
@@ -172,43 +288,72 @@ interface After {
   readonly runs: readonly Standing[];
 }
 
+// Wanted no more: only then do the runs of a replay at its ceiling stop too.
+const WANTED_NO_MORE = ['a person stops it', WITHDRAWN];
+
 const keepsItsSeed = ({ going, end }: History): boolean =>
-  going === 'its seed is replayed and measures the station' &&
+  going.startsWith('its seed') &&
+  going.includes('measures the station') &&
   READ_OFF_THE_SEED.includes(end);
 
-const histories = Object.entries(GOING).flatMap(
-  ([going, { agent, replaying }]) =>
-    Object.keys(ENDS)
-      .filter((end) => !READ_OFF_THE_SEED.includes(end) || !agent)
-      .flatMap((end) =>
-        (agent ? STANDINGS : [null]).flatMap((agentRun) =>
-          (replaying
-            ? STANDINGS.flatMap((one) => STANDINGS.map((other) => [one, other]))
-            : [[]]
-          ).flatMap((runs) =>
-            NEWS.flatMap((news) =>
-              ([1, 2] as const).flatMap((servers) =>
-                (
-                  [
-                    ['soon', false],
-                    ['a day later', false],
-                    ...(servers === 1 ? ([['soon', true]] as const) : []),
-                  ] as const
-                ).map(([look, fails]): History => ({
-                  going,
-                  agent: agentRun,
-                  runs,
-                  end,
-                  news,
-                  servers,
-                  look,
-                  fails,
-                })),
-              ),
-            ),
-          ),
+const endsOf = ({ agent, replaying, atCeiling }: Going): readonly string[] =>
+  Object.keys(ENDS).filter((end) => {
+    if (READ_OFF_THE_SEED.includes(end)) {
+      return !agent && replaying !== 'gate';
+    }
+
+    return end === JOINED
+      ? agent && atCeiling !== undefined
+      : end !== WITHDRAWN || atCeiling !== undefined;
+  });
+
+const pairsOf = ({
+  replaying,
+  atCeiling,
+}: Going): readonly (readonly Standing[])[] =>
+  replaying
+    ? STANDINGS.flatMap((one, at) =>
+        (atCeiling ? STANDINGS.slice(at) : STANDINGS).map((other) => [
+          one,
+          other,
+        ]),
+      )
+    : [[]];
+
+const agentsOf = ({ agent, atCeiling }: Going): readonly (Standing | null)[] =>
+  agent ? (atCeiling ? ['claimed'] : STANDINGS) : [null];
+
+const histories = Object.entries(GOING).flatMap(([going, begun]) =>
+  endsOf(begun).flatMap((end) =>
+    agentsOf(begun).flatMap((agent) =>
+      pairsOf(begun).flatMap((runs) =>
+        // A replay at its ceiling is not stopped, so no server dies after that.
+        NEWS.filter((news) => !begun.atCeiling || news !== DIED).flatMap(
+          (news) =>
+            (
+              [
+                [1, 'soon', false],
+                [1, 'a day later', false],
+                [1, 'soon', true],
+                [2, 'soon', false],
+                ...(begun.atCeiling
+                  ? []
+                  : ([[2, 'a day later', false]] as const)),
+              ] as const
+            ).map(([servers, look, fails]): History => ({
+              going,
+              agent,
+              runs,
+              end,
+              news,
+              servers,
+              look,
+              fails,
+            })),
         ),
       ),
+    ),
+  ),
 );
 
 const stoppedFrom = (standing: Standing): Standing =>
@@ -361,24 +506,24 @@ const inTurn = () => {
   };
 };
 
-const DAY_MS = 24 * 60 * 60_000;
-
 oracleProperty({
   id: 'search-stops',
   law: {
     statement:
-      'After a search ended, no run of it goes on after the next look at it, whether the news of its end is heard before, meanwhile, later or never: a queued run of its agent or of its replays is cancelled, and one that a runner has is asked to stop. Each is cancelled once, also when two servers look while the news is heard. A run that ended already, or was asked to stop already, stays as it was, and one that was not queued yet never is. A seed that still measures the station runs on, all its runs as they were. When an error comes between, the news that comes again stops what is left. With one bound: a search that ended a day ago, with no replay left to end, is not looked at for its agent, and then only the news stops it.',
+      'After a search ended, no run of it goes on after the next look at it, whether the news of its end is heard before, meanwhile, later or never: a queued run of its agent or of its replays is cancelled, and one that a runner has is asked to stop. Each is cancelled once, also when two servers look while the news is heard. A run that ended already, or was asked to stop already, stays as it was, and one that was not queued yet never is. A replay that reached its ceiling lets its runs finish, and only when its search was stopped by a person or withdrawn, as no pattern waits for it any more, are they stopped the same way; that holds for the reopened gate of a finished search too. A search that another pattern just started to wait for goes on with all its runs. A seed that still measures the station runs on, all its runs as they were. When an error comes between, the news that comes again stops what is left. With one bound: a search that ended a day ago, with no replay left to end, is not looked at for its agent or for runs at a ceiling, and then only the news stops them.',
     authority:
-      "cancel-search.service.ts, at stop: 'The news of the stop cancels its runs too, but may wait behind much other news.' search.aggregate.ts, at runToCancel: 'The agent run that the end of the search left going.' At keepsReplay: 'A calibrating seed its pattern’s reading cut short runs on as the station’s calibration.' search-reconciliation.ts, at AGENT_LEFT_MS: 'A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.'",
+      "cancel-search.service.ts, at stop: 'The news of the stop cancels its runs too, but may wait behind much other news.' search.aggregate.ts, at runToCancel: 'The agent run that the end of the search left going.' At wantedNoMore: 'A person stopped it, or Spotlight withdrew it as no pattern waits for it any more: both are kept as requested.' At keepsReplay: 'A calibrating seed its pattern’s reading cut short runs on as the station’s calibration.' search-reconciliation.ts, at AGENT_LEFT_MS: 'A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.'",
     limits:
-      'One agent run and two runs of one replay. That the query of the database finds these searches is in replay-searches.e2e-spec.ts, and two paths at once on the database in replay-search-stalls.e2e-spec.ts. An error in the middle of a cancellation is tried with one server that looks soon. A replay that reached its ceiling is left out: a run of it that a runner has goes on to its end after a stop, as search-flow.spec.ts says.',
+      'One agent run and two runs of one replay. That the query of the database finds these searches is in replay-searches.e2e-spec.ts, and two paths at once on the database in replay-search-stalls.e2e-spec.ts. An error in the middle of a cancellation is tried with one server that looks soon. At a ceiling the agent of the search is one that a runner has. That a run cancelled there still costs what it spent is in search-flow.spec.ts.',
   },
   owns: [
     'src/contexts/replays/application/services/advance-searches.service.ts#AdvanceSearches.advance',
     'src/contexts/replays/application/services/cancel-search.service.ts#CancelSearch',
-    'src/contexts/replays/application/services/cancel-replay-runs.service.ts#CancelReplayRuns.ofStopped',
+    'src/contexts/replays/application/services/cancel-replay-runs.service.ts#CancelReplayRuns.ofReplay',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.runToCancel',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.runsToCancel',
+    'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.runsToCancelIn',
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.wantedNoMore',
     'src/contexts/replays/domain/services/search-reconciliation.ts#agentsLeftSince',
   ],
   histories,
@@ -391,30 +536,39 @@ oracleProperty({
     readonly heard: After;
     readonly cancels: number;
   } => {
-    const { agent, runs, news, look, fails } = history;
+    const { going, agent, runs, end, news, look, fails } = history;
+    const { atCeiling } = GOING[going];
     const before: After = { agent, runs };
-    const stopped: After = keepsItsSeed(history)
-      ? before
-      : { agent: agent && stoppedFrom(agent), runs: runs.map(stoppedFrom) };
+    const runsStop = atCeiling
+      ? WANTED_NO_MORE.includes(end)
+      : !keepsItsSeed(history);
+    const stopped: After =
+      end === JOINED
+        ? before
+        : {
+            agent: agent && stoppedFrom(agent),
+            runs: runsStop ? runs.map(stoppedFrom) : runs,
+          };
     const unseen =
       look === 'a day later' &&
-      runs.length === 0 &&
+      (runs.length === 0 || atCeiling === 'heard') &&
       (news === 'nobody hears' || news === 'all is heard after');
     const heard = unseen && news === 'nobody hears' ? before : stopped;
+    const standings = ({ agent: its, runs: all }: After) => [its, ...all];
 
     return {
       looked: fails ? null : unseen ? before : stopped,
       heard,
-      cancels:
-        heard === before
-          ? 0
-          : [agent, ...runs].filter((each) => each && LIVE.includes(each))
-              .length,
+      cancels: standings(before).filter(
+        (each, at) =>
+          each && LIVE.includes(each) && each !== standings(heard)[at],
+      ).length,
     };
   },
   driver: noting(async (history: History, observe) => {
     const { going, agent, runs, end, news, servers, look, fails } = history;
-    const { search: begun, replaying } = GOING[going];
+    const { search: begun, replaying, atCeiling } = GOING[going];
+    const at = endedAt(going);
     let search = begun();
 
     if (agent && agent !== 'not queued yet') {
@@ -425,7 +579,11 @@ oracleProperty({
     const { memory } = kept;
     const inMemory = runsInMemory(fails);
     const decisions = new InMemoryReplayRunDecisions();
-    const replayId = replaying === 'candidate' ? replayNamed('fix') : SEED;
+    const replayId = {
+      seed: SEED,
+      candidate: replayNamed('fix'),
+      gate: ReplayId.of(GATE_SEED),
+    }[replaying ?? 'seed'];
     const keep = (id: RunId, by: ReplaysRequester, as: Standing): void => {
       if (as !== 'not queued yet') {
         const run = standingAs(runOf(id, by), as);
@@ -443,12 +601,13 @@ oracleProperty({
     }
     if (replaying) {
       const live = replaying === 'seed';
+      const tried = replaying === 'gate' ? ASKED : candidateNamed('fix');
       const ids = [...REPLAY_RUNS];
       let replay = replayFor(
         SET,
         replayId.value,
-        live ? search.seed.candidateId.value : candidateNamed('fix').value,
-        live ? null : search.split.searchedRuns,
+        live ? search.seed.candidateId.value : tried.value,
+        replaying === 'candidate' ? search.split.searchedRuns : null,
         live,
       ).reserving(
         slots(REPLAY_RUNS.length),
@@ -471,12 +630,19 @@ oracleProperty({
         }
         keep(id, ReplaysRequester.replayOf(id), standing);
       }
+      if (atCeiling) {
+        replay = replay.spentSoFarAt(
+          Money.of(100, 'USD'),
+          Money.of(1, 'USD'),
+          NOW,
+        );
+      }
       replay.pullEvents();
       memory.replays.set(replayId.value, replay);
     }
 
     const clock = {
-      now: () => new Date(NOW.getTime() + (look === 'soon' ? 0 : DAY_MS)),
+      now: () => new Date(at.getTime() + (look === 'soon' ? 0 : DAY_MS)),
       sleep: async () => {},
     };
     const replaysRuns = new ReplaysRuns(
@@ -504,7 +670,7 @@ oracleProperty({
     );
     const transaction = inTurn();
     const cancellingThrough = (
-      runsOfReplays: Pick<CancelReplayRuns, 'ofStopped'>,
+      runsOfReplays: Pick<CancelReplayRuns, 'ofReplay'>,
     ): CancelSearch =>
       new CancelSearch(
         memory.searchRepository,
@@ -536,20 +702,25 @@ oracleProperty({
     const heard = async (by: CancelSearch, event: DomainEvent) => {
       if (event instanceof SearchEnded) {
         await by.ended(event);
+      } else if (event instanceof SearchGateSettled) {
+        await by.gateSettled(event);
       } else if (event instanceof ReplayStopped) {
         await cancellingRuns.stopped(event);
       }
     };
+    // all: also the news that hearing the first news makes.
     const hear = async (by: CancelSearch, all: boolean): Promise<void> => {
       for (
-        let event = memory.events.shift();
-        event;
-        event = memory.events.shift()
+        let events = memory.events.splice(0);
+        events.length > 0;
+        events = memory.events.splice(0)
       ) {
-        told.push(event);
-        await heard(by, event).catch((error: unknown) => {
-          failures.push(error);
-        });
+        told.push(...events);
+        for (const event of events) {
+          await heard(by, event).catch((error: unknown) => {
+            failures.push(error);
+          });
+        }
         if (!all) {
           told.push(...memory.events.splice(0));
         }
@@ -563,14 +734,21 @@ oracleProperty({
     });
 
     memory.events.splice(0);
-    await memory.searchRepository.save(ENDS[end](search));
+    const over = ENDS[end](search, at);
+
+    await memory.searchRepository.save(
+      // The other replay of the gate, which kept it open, was stopped with it.
+      replaying === 'gate'
+        ? ended(over, ReplayId.of(GATE_ASKED), 'stopped', agentRuns())
+        : over,
+    );
 
     switch (news) {
       case 'its end is heard before':
         await hear(cancelling, false);
         break;
-      case 'its end is heard before, but the server dies once its replay stopped':
-        await hear(cancellingThrough({ ofStopped: async () => {} }), false);
+      case DIED:
+        await hear(cancellingThrough({ ofReplay: async () => {} }), false);
         break;
       case 'all is heard before':
         await hear(cancelling, true);

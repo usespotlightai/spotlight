@@ -6,10 +6,15 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
+import { QUIET } from '@replays/application/services/replays.fake-spec';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
+import { BY } from '@replays/domain/replays.fake-spec';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
+import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
@@ -74,7 +79,10 @@ const freshTasks = async () => {
 };
 
 // Stops a search while the event lane is behind: nobody hears that it ended.
-const stoppedUnheard = async (id: string): Promise<void> => {
+const stoppedUnheard = async (
+  id: string,
+  stop = (search: Search) => search.turnOff(new Date()),
+): Promise<void> => {
   const context = new DrizzleContext(db);
   const searches = new DrizzleSearchRepository(
     context,
@@ -83,7 +91,7 @@ const stoppedUnheard = async (id: string): Promise<void> => {
   );
   const found = present(await searches.find(SearchId.of(id)));
 
-  await searches.save(found.turnOff(new Date()));
+  await searches.save(stop(found));
 };
 
 const runsNamed = async (ids: readonly string[]) =>
@@ -478,6 +486,75 @@ describe('a search for a better station config, when it stalls or loses its stat
 
     await endedSearchRun(running, true);
     expect(await replayEnded(seedReplayId)).toBe('stopped');
+  }, 120_000);
+
+  it('stops the runs of a replay at its ceiling once a person stopped it, each once, at a later look when the first one failed, and the replay keeps its end', async () => {
+    await createSet(await freshTasks());
+    const { id, seedReplayId } = await startSearch({
+      iterations: 1,
+      ceiling: 20,
+    });
+    const seed = ReplayId.of(seedReplayId);
+    const replays = app.get(DrizzleReplayRepository);
+    const inFlight = await eventually(async () => {
+      await app.get(DispatchReplayRuns).processDue();
+      const runs = (await replays.find(seed))?.runsInFlight ?? [];
+
+      return runs.length > 1 ? runs : null;
+    }, WITHIN);
+    const names = inFlight.map((each) => each.value);
+    const running = present(await claimed());
+
+    expect(names).toContain(running.runId);
+
+    // Nobody hears that it reached its ceiling, nor that its search stopped.
+    const context = new DrizzleContext(db);
+    const unheard = new DrizzleReplayRepository(
+      context,
+      { dispatch: async () => {} },
+      new DrizzleReplayOutcomes(context),
+      QUIET,
+    );
+
+    await context.inTransaction(async () =>
+      unheard.save(
+        present(await unheard.locked(seed)).spentSoFarAt(
+          Money.of(20, 'USD'),
+          Money.of(20, 'USD'),
+          new Date(),
+        ),
+      ),
+    );
+    await stoppedUnheard(id, (search) => search.stop(new Date(), BY));
+
+    const failing = vi
+      .spyOn(app.get(CancelReplayRuns), 'ofReplay')
+      .mockRejectedValueOnce(new Error('The database is busy'));
+
+    await app.get(AdvanceSearches).processDue();
+    expect(failing).toHaveBeenCalled();
+    failing.mockRestore();
+
+    const cancels = await cancelsRecordedIn(async () => {
+      await Promise.all([
+        app.get(AdvanceSearches).processDue(),
+        app.get(AdvanceSearches).processDue(),
+      ]);
+      await app.get(AdvanceSearches).processDue();
+    });
+
+    for (const run of await runsNamed(names)) {
+      const claimedRun = run.id === running.runId;
+
+      expect(run.state).toBe(claimedRun ? 'claimed' : 'cancelled');
+      expect(run.stopRequestedAt === null).toBe(!claimedRun);
+      expect(cancels.get(run.id)).toEqual([
+        claimedRun ? 'run.stop-requested' : 'run.cancelled',
+      ]);
+    }
+
+    await endedSearchRun(running, true);
+    expect((await replays.find(seed))?.current).toBe('ceiling-reached');
   }, 120_000);
 
   it('is deleted with its team and its search schedules, cancelling its active agent run', async () => {
