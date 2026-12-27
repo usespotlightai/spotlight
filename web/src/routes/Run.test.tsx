@@ -782,6 +782,51 @@ describe('Run', () => {
     });
   });
 
+  describe('once the station it worked at is deleted', () => {
+    const done = [{ runId: 'run_1', attempt: 1, steps: [step], spans: [] }];
+
+    it('still shows what the agent did, also when the run left no note', async () => {
+      runs.mockReturnValue([run({ station: null })]);
+      conversation.mockReturnValue(
+        conversationOf({ station: null, notes: [] }),
+      );
+      journal.mockReturnValue(done);
+
+      renderRun();
+      await userEvent.click(
+        screen.getByRole('button', { name: /^Worked 1 step/ }),
+      );
+
+      expect(screen.getByText('queue-stats --all')).toBeInTheDocument();
+    });
+
+    it('still shows what the agent does while the run is under way', async () => {
+      runs.mockReturnValue([
+        run({ station: null, state: 'claimed', progress: 'in-progress' }),
+      ]);
+      conversation.mockReturnValue(
+        conversationOf({
+          station: null,
+          notes: [],
+          progress: 'in-progress',
+          latestRun: {
+            id: 'run_1',
+            state: 'claimed',
+            progress: 'in-progress',
+          },
+        }),
+      );
+      journal.mockReturnValue(done);
+
+      renderRun();
+      await userEvent.click(
+        screen.getByRole('button', { name: /^Working 1 step/ }),
+      );
+
+      expect(screen.getByText('queue-stats --all')).toBeInTheDocument();
+    });
+  });
+
   describe('once the task is idle at the station', () => {
     const idle = {
       station: { id: 'station_3', harness: 'claude-code', kind: 'work' },
