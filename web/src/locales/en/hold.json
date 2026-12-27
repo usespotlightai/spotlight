@@ -1,13 +1,13 @@
 {
   "hold": {
-    "heldByYourChat": "Your agent chat opened the pull request of this task {{startedAt}}. The line continues when you hand the task to the line.",
-    "heldByYou": "You put the task on hold {{startedAt}}. The line continues when a person on the team resumes it.",
-    "heldBy": "{{name}} put the task on hold {{startedAt}}. The line continues when a person on the team resumes it.",
-    "heldByChat": "The agent chat of {{name}} opened the pull request of this task {{startedAt}}. The line continues when they hand the task to the line.",
+    "heldByYourChat": "Your agent chat opened this task’s pull request {{startedAt}}. Send the task to the line to continue.",
+    "heldByYou": "You put this task on hold {{startedAt}}. Any team member can resume the line.",
+    "heldBy": "{{name}} put this task on hold {{startedAt}}. Any team member can resume the line.",
+    "heldByChat": "{{name}}’s agent chat opened this task’s pull request {{startedAt}}. The line resumes when they send the task to it.",
     "resumed": {
       "moveOn": "The task moved to {{name}}.",
       "continue": "{{name}} runs again with your changes.",
-      "finish": "The task is completed."
+      "finish": "Task completed."
     },
     "notePlaceholder": {
       "moveOn": "What should {{name}} know? (optional)",
@@ -15,22 +15,22 @@
       "finish": "Note for your team (optional)"
     },
     "resumeAt": "Resume at {{name}}",
-    "resumeThenMoveDescription": "The station agent reads your changes and continues. Then the task moves to {{name}}, as an event asked while it was on hold.",
+    "resumeThenMoveDescription": "The agent continues with your changes. The task then moves to {{name}}, as requested while it was on hold.",
     "moveOnTo": "Move on to {{name}}",
     "notRight": "The line got it wrong",
     "notRightDescription": "Counts against the last run at this station.",
     "exploring": "I want to try something",
-    "exploringDescription": "Does not count against the line.",
-    "heldExploring": "The task is on hold to try something.",
-    "heldNotRight": "The task is on hold because the line got it wrong.",
-    "moveOn": "Move it on",
+    "exploringDescription": "Doesn’t count against the line.",
+    "heldExploring": "On hold to try something new.",
+    "heldNotRight": "On hold to correct the line’s work.",
+    "moveOn": "Move to next station",
     "finish": "Finish the task",
     "resume": "Resume",
     "resumeLine": "Resume the line",
-    "resumeThenFinishDescription": "An event asked to finish the task while it was on hold. The task moves to Completed. Spotlight does not push your commits.",
-    "resumeAtDescription": "The station agent reads your changes and continues.",
-    "moveOnDescription": "Your changes are the work of this station.",
-    "finishDescription": "The task moves to Completed. Spotlight does not push your commits."
+    "resumeThenFinishDescription": "A request to complete this task arrived while it was on hold. The task moves to Completed without pushing your commits.",
+    "resumeAtDescription": "The agent continues with your changes.",
+    "moveOnDescription": "Your changes count as this station’s work.",
+    "finishDescription": "The task moves to Completed without pushing your commits."
   },
   "onHoldPill": {
     "label": "On hold"
@@ -41,15 +41,15 @@
   },
   "resumeDialog": {
     "title": "Resume the line",
-    "description": "Your changes stay in the workspace. Spotlight records them as the work of {{name}}.",
+    "description": "Your changes stay in the workspace and count as work by {{name}}.",
     "next": "Next",
     "destination": "To",
-    "reason": "Why you put it on hold",
+    "reason": "Reason for hold",
     "changeReason": "Change",
-    "turnInProgress": "A turn is in progress. You can resume the line when it ends.",
+    "turnInProgress": "Wait for the current turn to finish before resuming the line.",
     "stopTurn": "Stop the turn",
     "success": "Line resumed",
     "noteLabel": "Note",
-    "error": "Sorry, Spotlight could not resume the line. Please try again."
+    "error": "Couldn’t resume the line. Try again."
   }
 }

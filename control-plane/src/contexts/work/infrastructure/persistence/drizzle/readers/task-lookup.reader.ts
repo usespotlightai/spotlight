@@ -12,6 +12,10 @@ import type {
   TaskLookupReading,
   TaskNoteReading,
 } from '@work/application/ports/task-lookup-reader.port';
+import {
+  TURNING_NOTE_KINDS,
+  worksOn,
+} from '@work/domain/services/conversations';
 import { ReviewedPullRequest } from '@work/domain/value-objects/reviewed-pull-request.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import {
@@ -19,7 +23,7 @@ import {
   taskNote,
   taskPullRequest,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleTaskLookupReader implements TaskLookupReaderPort {
@@ -68,8 +72,24 @@ export class DrizzleTaskLookupReader implements TaskLookupReaderPort {
           currentRunId: nonEmpty(row.currentRunId)
             ? RunId.of(row.currentRunId)
             : null,
+          working:
+            nonEmpty(row.currentRunId) &&
+            worksOn(true, await this.turningNotesOf(row.id)),
         }
       : null;
+  }
+
+  private turningNotesOf(taskId: string) {
+    return this.context.db
+      .select({ kind: taskNote.kind })
+      .from(taskNote)
+      .where(
+        and(
+          eq(taskNote.taskId, taskId),
+          inArray(taskNote.kind, [...TURNING_NOTE_KINDS]),
+        ),
+      )
+      .orderBy(asc(taskNote.position));
   }
 
   async notesOf(taskId: TaskId): Promise<readonly TaskNoteReading[] | null> {

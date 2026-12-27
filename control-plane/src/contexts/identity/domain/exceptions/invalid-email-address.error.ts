@@ -4,7 +4,7 @@ export class InvalidEmailAddressError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor(raw: string) {
-    super(`Email address is not valid. Received: ${raw}`);
+    super(`Invalid email address: ${raw}`);
     this.name = 'InvalidEmailAddressError';
   }
 }

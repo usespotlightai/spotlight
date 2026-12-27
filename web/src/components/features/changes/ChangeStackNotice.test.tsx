@@ -38,24 +38,28 @@ describe('ChangeStackNotice', () => {
     expect(
       screen.getByText('Waiting for the usage limit to reset.'),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/into review order/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Organizing .* for review/),
+    ).not.toBeInTheDocument();
   });
 
   it('says it groups the hunks while nothing holds it', () => {
     render(<ChangeStackNotice stack={drafting(null)} back={null} />);
 
-    expect(screen.getByText(/into review order/)).toBeInTheDocument();
+    expect(screen.getByText(/Organizing .* for review/)).toBeInTheDocument();
   });
 
   it('says that it still waits for the session once that takes more than half an hour', () => {
     const { rerender } = render(
       <ChangeStackNotice stack={drafting(null, 29)} back={null} />,
     );
-    expect(screen.getByText(/into review order/)).toBeInTheDocument();
+    expect(screen.getByText(/Organizing .* for review/)).toBeInTheDocument();
 
     rerender(<ChangeStackNotice stack={drafting(null, 31)} back={null} />);
-    expect(screen.getByText(/takes longer than usual/)).toBeInTheDocument();
-    expect(screen.queryByText(/into review order/)).not.toBeInTheDocument();
+    expect(screen.getByText(/taking longer than usual/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Organizing .* for review/),
+    ).not.toBeInTheDocument();
   });
 
   it('says nothing of the time when an old server does not send since when it waits', () => {
@@ -64,7 +68,7 @@ describe('ChangeStackNotice', () => {
       <ChangeStackNotice stack={partial<ChangeStack>(sent)} back={null} />,
     );
 
-    expect(screen.getByText(/into review order/)).toBeInTheDocument();
+    expect(screen.getByText(/Organizing .* for review/)).toBeInTheDocument();
   });
 
   it('says only what holds it, however long that takes', () => {
@@ -75,6 +79,6 @@ describe('ChangeStackNotice', () => {
       />,
     );
 
-    expect(screen.queryByText(/takes longer than usual/)).toBeNull();
+    expect(screen.queryByText(/taking longer than usual/)).toBeNull();
   });
 });

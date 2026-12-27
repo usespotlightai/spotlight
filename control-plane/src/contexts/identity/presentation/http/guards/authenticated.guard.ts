@@ -119,7 +119,7 @@ export class AuthenticatedGuard implements CanActivate {
 
     if (!user) {
       throw new UnauthorizedException(
-        'Your session is missing or expired. Please sign in.',
+        'Sign in to continue. Your session is missing or has expired.',
       );
     }
 

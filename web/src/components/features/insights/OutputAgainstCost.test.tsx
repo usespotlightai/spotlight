@@ -193,10 +193,10 @@ describe('OutputAgainstCost', () => {
   });
 
   it('leaves spend out where it cannot be summed in one currency', () => {
-    showing(null, 'Prices in more than one currency');
+    showing(null, 'Multiple currencies');
 
     expect(
-      screen.getByText(/Spend not shown\. Prices in more than one currency/),
+      screen.getByText(/Spend not shown\. Multiple currencies/),
     ).toBeInTheDocument();
   });
 

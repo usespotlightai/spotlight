@@ -1661,27 +1661,27 @@ export const replyToReviewComment = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * What waits on a person, newest first: the tasks put to them, the runs working on their tasks, and notices about their team’s work. Open entries come in one page; resolved entries come a page at a time
+ * List inbox tasks, active runs and team notices, newest first. Open items appear on one page. Resolved items are paginated
  */
 export const listInbox = <ThrowOnError extends boolean = false>(options: Options<ListInboxData, ThrowOnError>): RequestResult<ListInboxResponses, ListInboxErrors, ThrowOnError> => (options.client ?? client).get<ListInboxResponses, ListInboxErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox', ...options });
 
 /**
- * The open inbox entries that changed since a position, or every open entry
+ * List open inbox items, optionally limited to changes since a given position
  */
 export const readInboxChanges = <ThrowOnError extends boolean = false>(options: Options<ReadInboxChangesData, ThrowOnError>): RequestResult<ReadInboxChangesResponses, ReadInboxChangesErrors, ThrowOnError> => (options.client ?? client).get<ReadInboxChangesResponses, ReadInboxChangesErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/changes', ...options });
 
 /**
- * One task’s inbox item, open or resolved: the conversation it opens on with all its notes, and its parts. The id is the task, or one of its parts, so older links still open it
+ * Get a task’s inbox item, conversation, notes and parts by task ID or part ID
  */
 export const readInboxItem = <ThrowOnError extends boolean = false>(options: Options<ReadInboxItemData, ThrowOnError>): RequestResult<ReadInboxItemResponses, ReadInboxItemErrors, ThrowOnError> => (options.client ?? client).get<ReadInboxItemResponses, ReadInboxItemErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/{itemId}', ...options });
 
 /**
- * One notice, open or resolved
+ * Get an open or resolved notice
  */
 export const readInboxNotice = <ThrowOnError extends boolean = false>(options: Options<ReadInboxNoticeData, ThrowOnError>): RequestResult<ReadInboxNoticeResponses, ReadInboxNoticeErrors, ThrowOnError> => (options.client ?? client).get<ReadInboxNoticeResponses, ReadInboxNoticeErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/notices/{noticeId}', ...options });
 
 /**
- * Answer what a conversation is waiting on, and let it carry on. On a task with no assignee, the first member of the team who answers becomes its assignee
+ * Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee
  */
 export const answerInboxItem = <ThrowOnError extends boolean = false>(options: Options<AnswerInboxItemData, ThrowOnError>): RequestResult<AnswerInboxItemResponses, AnswerInboxItemErrors, ThrowOnError> => (options.client ?? client).post<AnswerInboxItemResponses, AnswerInboxItemErrors, ThrowOnError>({
   url: '/workspaces/{slug}/inbox/{itemId}/answer',
@@ -1693,12 +1693,12 @@ export const answerInboxItem = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
- * Mark what was put to a person as seen
+ * Mark a conversation as seen
  */
 export const markInboxItemRead = <ThrowOnError extends boolean = false>(options: Options<MarkInboxItemReadData, ThrowOnError>): RequestResult<MarkInboxItemReadResponses, MarkInboxItemReadErrors, ThrowOnError> => (options.client ?? client).post<MarkInboxItemReadResponses, MarkInboxItemReadErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/{itemId}/read', ...options });
 
 /**
- * Close a conversation without an answer, stopping any run of its task. On a task with no assignee, the first member of the team who resolves it becomes its assignee
+ * Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee
  */
 export const resolveInboxItem = <ThrowOnError extends boolean = false>(options: Options<ResolveInboxItemData, ThrowOnError>): RequestResult<ResolveInboxItemResponses, ResolveInboxItemErrors, ThrowOnError> => (options.client ?? client).post<ResolveInboxItemResponses, ResolveInboxItemErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/{itemId}/resolve', ...options });
 
@@ -1708,7 +1708,7 @@ export const resolveInboxItem = <ThrowOnError extends boolean = false>(options: 
 export const resolveInboxRequest = <ThrowOnError extends boolean = false>(options: Options<ResolveInboxRequestData, ThrowOnError>): RequestResult<ResolveInboxRequestResponses, ResolveInboxRequestErrors, ThrowOnError> => (options.client ?? client).post<ResolveInboxRequestResponses, ResolveInboxRequestErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/requests/{requestId}/resolve', ...options });
 
 /**
- * Reopen a conversation a person resolved without an answer
+ * Reopen a conversation resolved without a reply
  */
 export const reopenInboxItem = <ThrowOnError extends boolean = false>(options: Options<ReopenInboxItemData, ThrowOnError>): RequestResult<ReopenInboxItemResponses, ReopenInboxItemErrors, ThrowOnError> => (options.client ?? client).post<ReopenInboxItemResponses, ReopenInboxItemErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/{itemId}/reopen', ...options });
 
@@ -1723,7 +1723,7 @@ export const reopenInboxRequest = <ThrowOnError extends boolean = false>(options
 export const markInboxRequestRead = <ThrowOnError extends boolean = false>(options: Options<MarkInboxRequestReadData, ThrowOnError>): RequestResult<MarkInboxRequestReadResponses, MarkInboxRequestReadErrors, ThrowOnError> => (options.client ?? client).post<MarkInboxRequestReadResponses, MarkInboxRequestReadErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/requests/{requestId}/read', ...options });
 
 /**
- * Resolve a notice, once its person has dealt with it
+ * Resolve a notice
  */
 export const resolveInboxNotice = <ThrowOnError extends boolean = false>(options: Options<ResolveInboxNoticeData, ThrowOnError>): RequestResult<ResolveInboxNoticeResponses, ResolveInboxNoticeErrors, ThrowOnError> => (options.client ?? client).post<ResolveInboxNoticeResponses, ResolveInboxNoticeErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/notices/{noticeId}/resolve', ...options });
 
@@ -1748,12 +1748,12 @@ export const reopenInboxChat = <ThrowOnError extends boolean = false>(options: O
 export const markInboxChatRead = <ThrowOnError extends boolean = false>(options: Options<MarkInboxChatReadData, ThrowOnError>): RequestResult<MarkInboxChatReadResponses, MarkInboxChatReadErrors, ThrowOnError> => (options.client ?? client).post<MarkInboxChatReadResponses, MarkInboxChatReadErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/chats/{chatId}/read', ...options });
 
 /**
- * The runs of a task that have a journal, oldest first
+ * List task runs with journals, oldest first
  */
 export const listTaskJournalRuns = <ThrowOnError extends boolean = false>(options: Options<ListTaskJournalRunsData, ThrowOnError>): RequestResult<ListTaskJournalRunsResponses, ListTaskJournalRunsErrors, ThrowOnError> => (options.client ?? client).get<ListTaskJournalRunsResponses, ListTaskJournalRunsErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/tasks/{taskId}/journal', ...options });
 
 /**
- * What one run of a task did to arrive at its result, per attempt
+ * Show the journal for each attempt in a task run
  */
 export const readTaskJournal = <ThrowOnError extends boolean = false>(options: Options<ReadTaskJournalData, ThrowOnError>): RequestResult<ReadTaskJournalResponses, ReadTaskJournalErrors, ThrowOnError> => (options.client ?? client).get<ReadTaskJournalResponses, ReadTaskJournalErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/tasks/{taskId}/journal/{runId}', ...options });
 

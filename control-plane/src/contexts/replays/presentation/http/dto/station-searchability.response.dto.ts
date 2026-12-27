@@ -43,7 +43,7 @@ export class NotSearchableResponseDto {
     description:
       'What to do about it, with any figures, to show under the reason',
     example:
-      'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+      'Add a replay_check block to the line to set the budget for calibration.',
   })
   readonly todo: string;
 

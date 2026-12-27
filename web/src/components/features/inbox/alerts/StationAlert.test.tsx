@@ -121,7 +121,7 @@ describe('StationAlert', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the alert' }),
+      screen.getByRole('status', { name: 'Loading alert' }),
     ).toBeInTheDocument();
   });
 
@@ -198,7 +198,9 @@ describe('StationAlert', () => {
 
     expect(screen.getByText(/Back under the alert since/)).toBeInTheDocument();
     expect(
-      screen.getByText('The runs behind this alert are deleted.'),
+      screen.getByText(
+        'The runs associated with this alert have been deleted.',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: 'Ask the agent' }),
@@ -233,7 +235,9 @@ describe('StationAlert', () => {
     showing();
 
     expect(
-      screen.getByText('No run behind this alert has a reading.'),
+      screen.getByText(
+        'No readings available for the runs associated with this alert.',
+      ),
     ).toBeInTheDocument();
     expect(
       document.querySelector('[data-slot="alert-chart"]'),

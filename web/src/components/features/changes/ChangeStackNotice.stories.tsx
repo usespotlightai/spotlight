@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Generating: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/into review order/)).toBeVisible();
+    await expect(canvas.getByText(/Organizing .* for review/)).toBeVisible();
   },
 };
 
@@ -35,7 +35,7 @@ export const TakesLonger: Story = {
     },
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/takes longer than usual/)).toBeVisible();
+    await expect(canvas.getByText(/taking longer than usual/)).toBeVisible();
   },
 };
 

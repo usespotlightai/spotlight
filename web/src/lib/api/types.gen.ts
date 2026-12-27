@@ -460,9 +460,12 @@ export type FieldErrorResponseDto = {
 
 export type ProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -10212,9 +10215,12 @@ export type ProblemCeilingRaiseResponseDto = {
 
 export type CeilingTooLowProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -20894,7 +20900,7 @@ export type MarkInboxItemReadErrors = {
 
 export type MarkInboxItemReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21068,7 +21074,7 @@ export type MarkInboxRequestReadErrors = {
 
 export type MarkInboxRequestReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21234,7 +21240,7 @@ export type MarkInboxChatReadErrors = {
 
 export type MarkInboxChatReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };

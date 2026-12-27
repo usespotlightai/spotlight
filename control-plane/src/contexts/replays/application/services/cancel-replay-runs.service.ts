@@ -12,10 +12,10 @@ export class CancelReplayRuns {
     return this.cancel(event.runs, event);
   }
 
-  ofStopped(replay: Replay): Promise<void> {
+  ofReplay(replay: Replay, runs = replay.runsToCancel): Promise<void> {
     const { id: replayId, workspaceId, teamId } = replay;
 
-    return this.cancel(replay.runsToCancel, { replayId, workspaceId, teamId });
+    return this.cancel(runs, { replayId, workspaceId, teamId });
   }
 
   ceilingReached(runs: readonly RunId[]): Promise<void> {

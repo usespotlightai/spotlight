@@ -145,6 +145,7 @@ const INAPPLICABLE = /n\/a\((\d)\)/;
 const requests: ChangeJudgeRequest[] = [];
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request) => {
     requests.push(request);

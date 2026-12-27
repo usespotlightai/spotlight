@@ -4,9 +4,7 @@ export class ReplaySetVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(setId: string) {
-    super(
-      `Replay set ${setId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Replay set ${setId} has changed. Reload and try again.`);
     this.name = 'ReplaySetVersionConflictError';
   }
 }

@@ -27,7 +27,7 @@ describe('calibrationPlanText', () => {
         },
       }),
     ).toBe(
-      'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 plus $18.00 to judge, within the $40.00 ceiling.',
+      '30 tasks, 2 repeats: 60 runs at about $16.80 plus $18.00 for judging, within the $40.00 limit.',
     );
   });
 
@@ -54,7 +54,7 @@ describe('calibrationPlanText', () => {
         },
       }),
     ).toBe(
-      'Plan: 30 tasks, 2 repeats: 60 runs at about $0.18 each; the $11.00 ceiling pays for 24 of them and judging.',
+      '30 tasks, 2 repeats: 60 runs at about $0.18 each. The $11.00 limit covers 24 plus judging.',
     );
   });
 
@@ -81,7 +81,7 @@ describe('calibrationPlanText', () => {
         },
       }),
     ).toBe(
-      'Plan: 26 tasks, 2 repeats: 52 runs, about $31.82 with judging, over the $8.00 ceiling.',
+      'Estimated cost for 26 tasks, 2 repeats: 52 runs including judging: $31.82. This exceeds the $8.00 limit.',
     );
   });
 
@@ -106,7 +106,9 @@ describe('calibrationPlanText', () => {
           heldBecause: null,
         },
       }),
-    ).toBe('Plan: 1 task, 2 repeats: 2 runs, up to the $6.00 ceiling.');
+    ).toBe(
+      'Planned replays: 1 task, 2 repeats: 2 runs. Spending limit: $6.00.',
+    );
   });
 
   it('says a start resumes the paused calibration, with the runs it has left and what they need', () => {

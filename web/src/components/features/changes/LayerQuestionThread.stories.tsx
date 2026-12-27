@@ -113,7 +113,7 @@ export const CodeChangedAfterTheAnswer: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'The code changed after you answered. Please answer again.',
+        'The code has changed since you answered. Answer again.',
       ),
     ).toBeVisible();
     await expect(

@@ -31,7 +31,7 @@ describe('replayedPoints', () => {
     expect(
       replayedPoints(implementation).map((each) => [each.label, each.mark]),
     ).toEqual([
-      ['Live config, replayed (the search’s tasks)', 'baseline'],
+      ['Live configuration replay (search tasks)', 'baseline'],
       ['opus-with-migrations-skill', 'searched'],
       ['sonnet-terse-prompt', 'searched'],
     ]);
@@ -83,7 +83,7 @@ describe('replayedPoints', () => {
 
     expect(points.filter((each) => each.mark === 'baseline')).toHaveLength(2);
     expect(points[1]?.label).toMatch(
-      /^Live config, replayed \(tasks of the search on .*28/,
+      /^Live configuration replay \(search started .*28/,
     );
   });
 
@@ -112,7 +112,7 @@ describe('replayedFrontiersOf', () => {
     expect(frontiers.map((each) => each.map((point) => point.label))).toEqual([
       [
         'sonnet-terse-prompt',
-        'Live config, replayed (the search’s tasks)',
+        'Live configuration replay (search tasks)',
         'opus-with-migrations-skill',
       ],
     ]);
@@ -178,7 +178,7 @@ describe('costBasisNote', () => {
         shown: { ...candidate.shown, basis: 'compared', costBasis: 'overall' },
       }),
     ).toBe(
-      'Cost is over all its scored runs. The live config is priced in another currency.',
+      'Cost includes all scored runs. The live configuration uses a different currency.',
     );
   });
 });

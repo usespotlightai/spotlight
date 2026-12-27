@@ -476,14 +476,14 @@ export class HostWorkController {
       throw new ConflictException({
         reason: 'host-unreported',
         message:
-          'This host has not reported through this pool or trust. Please send a heartbeat first.',
+          'This host has not reported through this pool or trust. Send a heartbeat first.',
       });
     }
 
     if (claimed.outcome === 'host-outdated') {
       throw new ConflictException({
         reason: 'host-outdated',
-        message: `This host is on release ${claimed.release}. Minimum release required: ${claimed.minimum}. Update it with: spotlight update`,
+        message: `This host runs release ${claimed.release}. Version ${claimed.minimum} or later is required. Run spotlight update.`,
       });
     }
 
@@ -491,7 +491,7 @@ export class HostWorkController {
       throw new ConflictException({
         reason: 'image-unreported',
         message:
-          'This host has not reported that it supports that image. Please send a heartbeat that reports the image first.',
+          'This host has not reported that it supports that image. Send a heartbeat that reports the image first.',
       });
     }
 
@@ -587,7 +587,7 @@ export class HostWorkController {
       throw new ConflictException({
         reason: 'host-unreported',
         message:
-          'This host has not reported through this pool or trust. Please send a heartbeat first.',
+          'This host has not reported through this pool or trust. Send a heartbeat first.',
       });
     }
 

@@ -190,7 +190,7 @@ describe('the Slack webhook runtime', () => {
       await expect(
         runtime(null).verifies(unverified(delivered(mention))),
       ).rejects.toThrow(
-        'Secret SLACK_SIGNING_SECRET not found. Please create it first.',
+        'Secret SLACK_SIGNING_SECRET not found. Create it first.',
       );
     });
 

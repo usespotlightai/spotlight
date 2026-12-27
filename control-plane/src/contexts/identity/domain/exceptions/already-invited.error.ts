@@ -5,7 +5,7 @@ export class AlreadyInvitedError extends DomainError {
 
   constructor(email: string) {
     super(
-      `An invite to ${email} was just sent for this workspace. Please try again.`,
+      `Someone just invited ${email} to this workspace. Check pending invitations before trying again.`,
     );
     this.name = 'AlreadyInvitedError';
   }

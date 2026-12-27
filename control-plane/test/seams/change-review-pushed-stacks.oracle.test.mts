@@ -259,6 +259,7 @@ oracleProperty({
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: null,
+      working: false,
     };
     const pushes = new StackPushes(
       partial<PushDiffRepository>({

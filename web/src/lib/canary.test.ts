@@ -76,7 +76,7 @@ describe('labels', () => {
     expect(signedPoints(-0.117)).toBe('\u221211.7 pts');
     expect(signedPoints(0)).toBe('0 pts');
     expect(changeNote(canary({ margin: 0.025 }))).toContain(
-      'more than 2.5 pts above live',
+      'exceeds 2.5 points',
     );
   });
 
@@ -84,7 +84,7 @@ describe('labels', () => {
     const pattern = partial<CanaryGuardResponseDto>({ guard: 'pattern' });
 
     expect(guardLabel(pattern, 'corrections')).toBe(
-      'Showed the pattern, by corrections',
+      'Pattern detected through corrections',
     );
     expect(guardLabel(pattern, null)).toBe('Showed the pattern');
   });
@@ -124,11 +124,13 @@ describe('canaryVerdict', () => {
     expect(canaryVerdict(running)).toEqual({
       headline: 'Running on 30% of tasks',
       detail:
-        'Every guard is no worse than live so far. It should decide by Dec 11.',
+        'All guards currently match or beat the live configuration. Expected decision by Dec 11.',
     });
     expect(
       canaryVerdict({ ...running, guards: [guard(0.06, 0.3)] }).detail,
-    ).toMatch(/^A guard is worse than live so far\./);
+    ).toMatch(
+      /^At least one guard is performing worse than the live configuration\./,
+    );
     expect(canaryVerdict({ ...running, guards: [] }).detail).toMatch(
       /^No runs have settled yet\./,
     );
@@ -160,7 +162,7 @@ describe('canaryTerms', () => {
         }),
       ),
     ).toContain(
-      'On a pass, Spotlight merges the pull request, unless the live config changed since.',
+      'If the test passes, Spotlight merges the pull request unless the live configuration has changed.',
     );
   });
 });

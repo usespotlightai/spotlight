@@ -4,9 +4,7 @@ export class SecretVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(name: string) {
-    super(
-      `Secret ${name} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Secret ${name} has changed. Reload and try again.`);
     this.name = 'SecretVersionConflictError';
   }
 }

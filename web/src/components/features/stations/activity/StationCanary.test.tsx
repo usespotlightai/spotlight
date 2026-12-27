@@ -99,7 +99,7 @@ describe('StationCanary', () => {
     expect(screen.getByText('Running on 30% of tasks')).toBeTruthy();
     expect(
       screen.getByText(
-        'No guard is worse than live so far. It should decide by Dec 11.',
+        'No guard currently performs worse than the live configuration. Expected decision by Dec 11.',
       ),
     ).toBeTruthy();
     expect(guards().getByText('Sent back, held or failed')).toBeTruthy();
@@ -113,7 +113,7 @@ describe('StationCanary', () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        /To pass, every guard must be no worse than live\. On a pass, Spotlight suggests merging the pull request\. Approved by octocat on GitHub\./,
+        /To pass, every guard must match or beat the live configuration\. If the test passes, Spotlight recommends merging the pull request\. Approved by octocat on GitHub\./,
       ),
     ).toBeTruthy();
   });
@@ -192,7 +192,7 @@ describe('StationCanary', () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        'The new config did worse than live by more than the margin. Confidence is high.',
+        'The new configuration performed worse than the live configuration by more than the allowed margin. Confidence is high.',
       ),
     ).toBeTruthy();
     expect(guards().getByText('Not decided')).toBeTruthy();
@@ -218,12 +218,12 @@ describe('StationCanary', () => {
 
     expect(
       screen.getByText(
-        'The pattern went down on the new config, at medium confidence.',
+        'The pattern occurred less often with the new configuration (medium confidence).',
       ),
     ).toBeTruthy();
     expect(
       screen.getByText(
-        /Spotlight started it, because no replay could test this change\./,
+        /Spotlight started this canary because replays couldn’t test the change\./,
       ),
     ).toBeTruthy();
   });
@@ -240,7 +240,7 @@ describe('StationCanary', () => {
     render(<StationCanary teamId="team_1" stationId="station_1" />);
 
     expect(screen.getByRole('alert').textContent).toBe(
-      'Could not stop the canary. The canary has already ended.',
+      'Couldn’t stop the canary. The canary has already ended.',
     );
   });
 
@@ -254,9 +254,11 @@ describe('StationCanary', () => {
     render(<StationCanary teamId="team_1" stationId="station_1" />);
 
     expect(
-      screen.getByRole('status', { name: 'Loading the station’s canary' }),
+      screen.getByRole('status', { name: 'Loading station canary' }),
     ).toBeTruthy();
-    expect(screen.queryByText(/No canary has run here/)).toBeNull();
+    expect(
+      screen.queryByText(/This station hasn’t run a canary yet/),
+    ).toBeNull();
   });
 
   it('says it could not load the canaries, not that none ran', () => {
@@ -269,8 +271,10 @@ describe('StationCanary', () => {
 
     render(<StationCanary teamId="team_1" stationId="station_1" />);
 
-    expect(screen.getByText(/The station’s canary/)).toBeTruthy();
-    expect(screen.queryByText(/No canary has run here/)).toBeNull();
+    expect(screen.getByText(/Couldn’t load the station’s canary/)).toBeTruthy();
+    expect(
+      screen.queryByText(/This station hasn’t run a canary yet/),
+    ).toBeNull();
   });
 
   it('says when no canary has run at the station', () => {
@@ -278,6 +282,8 @@ describe('StationCanary', () => {
 
     render(<StationCanary teamId="team_1" stationId="station_1" />);
 
-    expect(screen.getByText(/No canary has run here/)).toBeTruthy();
+    expect(
+      screen.getByText(/This station hasn’t run a canary yet/),
+    ).toBeTruthy();
   });
 });

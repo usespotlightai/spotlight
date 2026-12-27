@@ -22,9 +22,7 @@ export function CouldNotLoad({
       role="alert"
       className={cn('flex flex-col items-center gap-2', className)}
     >
-      <p className="text-muted-foreground text-sm">
-        {t('shared.couldNotLoad.loadError', { what })}
-      </p>
+      <p className="text-muted-foreground text-sm">{what}</p>
 
       <Button
         type="button"

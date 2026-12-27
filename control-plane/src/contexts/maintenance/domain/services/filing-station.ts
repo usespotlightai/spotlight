@@ -61,9 +61,7 @@ export const filingStationOf = <Station extends WorkStation>(
 
 export const ensureFilesTask = (filesTo: PatternFilingKind): void => {
   if (filesTo !== 'task') {
-    throw new PatternNotRoutableError(
-      'only a pattern whose cause is in the code goes to a task',
-    );
+    throw new PatternNotRoutableError('only code issues can be filed as tasks');
   }
 };
 
@@ -72,9 +70,7 @@ export const ensureTaskChangeFits = (
   changed: boolean,
 ): void => {
   if (changed && filesTo !== 'task') {
-    throw new PatternNotRoutableError(
-      'only a task can be changed before it is filed',
-    );
+    throw new PatternNotRoutableError('only tasks can be edited before filing');
   }
 };
 

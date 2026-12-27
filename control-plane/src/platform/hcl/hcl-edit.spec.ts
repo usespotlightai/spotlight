@@ -532,7 +532,7 @@ describe('editedHclBlock', () => {
     ).toEqual({
       code: 'computed-attribute',
       message:
-        'Terraform computes `effort` from `var.effort`. Please change it by hand.',
+        'Terraform computes `effort` from `var.effort`. Edit it manually in the Terraform source.',
       attribute: 'effort',
       expression: 'var.effort',
       wanted: 'max',

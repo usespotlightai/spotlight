@@ -12,7 +12,7 @@
     "newTab": "New tab"
   },
   "cantReachServer": {
-    "description": "Retrying automatically. You won’t need to sign in again once it’s back.",
+    "description": "Retrying automatically. You’ll stay signed in.",
     "retry": "Try now",
     "title": "Spotlight can’t reach its server"
   },
@@ -29,7 +29,7 @@
       "all": "Search commands, pages, tasks, chats, memories, patterns and runs…"
     },
     "title": "Search",
-    "description": "Run a command, or go to a page, line, station, task, chat, memory, pattern or run",
+    "description": "Run a command or open a page, line, station, task, chat, memory, pattern or run",
     "actions": "Actions"
   },
   "connectionNotice": {
@@ -51,7 +51,7 @@
   },
   "desktopHandoff": {
     "title": "Opened in the Spotlight desktop app.",
-    "description": "If the app did not open, it is not installed on this computer.",
+    "description": "If the app didn’t open, check that it’s installed on this computer.",
     "openAppAgain": "Open the app again",
     "openHere": "Open here instead"
   },
@@ -82,10 +82,10 @@
     "chordSequence": "{{first}}, then {{next}}"
   },
   "logOutMenuItem": {
-    "logOut": "Log out"
+    "logOut": "Sign out"
   },
   "pageErrorBoundary": {
-    "page": "This page"
+    "page": "Couldn’t load this page."
   },
   "pageHeader": {
     "breadcrumb": "Breadcrumb"
@@ -178,7 +178,7 @@
     "collapse": "Collapse sidebar"
   },
   "signInToContinue": {
-    "finishInBrowser": "Finish logging in in your browser. The app then opens again."
+    "finishInBrowser": "Finish signing in with your browser. The app will reopen automatically."
   },
   "signupSurveyFields": {
     "roleQuestion": "What is your role?",

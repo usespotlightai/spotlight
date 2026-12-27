@@ -1280,6 +1280,33 @@ describe('Replay', () => {
       ]);
     });
 
+    it('has its runs cancelled at its ceiling only when its search is wanted no more, and once stopped in any case', () => {
+      const going = reserved(aReplay({ count: 4, ceiling: 10 }), 2);
+      const over = going.spentSoFarAt(
+        Money.of(10, 'USD'),
+        Money.of(10, 'USD'),
+        NOW,
+      );
+      const stopped = going.stop(NOW, BY, 'search-ended');
+      const cancelledOf = (replay: Replay) =>
+        [true, false].map((wantedNoMore) =>
+          replay.runsToCancelIn({ wantedNoMore }),
+        );
+      const both = [run(0), run(1)];
+
+      expect(over.current).toBe('ceiling-reached');
+      expect(cancelledOf(going)).toEqual([[], []]);
+      expect(cancelledOf(over)).toEqual([both, []]);
+      expect(cancelledOf(stopped)).toEqual([both, both]);
+      expect(
+        cancelledOf(
+          over
+            .recordRunEnd(run(0), endOf('completed'))
+            .measure(run(0), measuresOf(1), NOW),
+        ),
+      ).toEqual([[run(1)], []]);
+    });
+
     it('keeps a part of its ceiling for judging only outside a search, within the ceiling (R10-21)', () => {
       expect(() => aReplay({ ceiling: 4, judgingPart: 5 })).toThrow(
         InvalidReplayError,

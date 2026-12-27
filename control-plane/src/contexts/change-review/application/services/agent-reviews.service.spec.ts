@@ -51,6 +51,7 @@ const reviewing = (
         : null,
     reviewing: pullRequest !== null && reviewsIt,
     currentRunId: null,
+    working: false,
   };
 
   const commentRepository = partial<ReviewCommentRepository>({

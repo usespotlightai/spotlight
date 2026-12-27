@@ -5,6 +5,8 @@ import type {
   AssistSessionStatesPort,
   AssistSessionsPort,
   AssistState,
+  AssistWithdrawalsPort,
+  OrderedSession,
 } from '@assist/application/ports/assist-sessions.port';
 import type {
   ResultChecksPort,
@@ -33,6 +35,8 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const SAVE_TRIES = 3;
+
+const WITHDRAWN = 'Nobody needs the result of this assist session any more.';
 
 const RETIRED = 'Spotlight no longer orders this assist session.';
 
@@ -109,7 +113,7 @@ export interface RetireFailure {
 }
 
 export class AssistSessions
-  implements AssistSessionsPort, AssistSessionStatesPort
+  implements AssistSessionsPort, AssistSessionStatesPort, AssistWithdrawalsPort
 {
   constructor(
     private readonly sessions: AssistSessionRepository,
@@ -159,16 +163,24 @@ export class AssistSessions
     return raced.state;
   }
 
-  async stateOf(
-    session: Pick<AssistOrder, 'workspaceId' | 'purpose' | 'key'>,
-  ): Promise<AssistState | null> {
-    const known = await this.sessions.findOrdered(
-      WorkspaceId.of(session.workspaceId),
-      AssistPurpose.of(session.purpose),
-      AssistSessionKey.of(session.key),
-    );
+  async stateOf(ordered: OrderedSession): Promise<AssistState | null> {
+    return (await this.find(ordered))?.state ?? null;
+  }
 
-    return known?.state ?? null;
+  async withdraw(ordered: OrderedSession): Promise<boolean> {
+    const session = await this.find(ordered);
+
+    // The end of a cancelled run fails its session, as any run that failed does.
+    switch (session?.progress.kind) {
+      case undefined:
+      case 'failed':
+        return true;
+      case 'submitted':
+        return false;
+      case 'ordered':
+      case 'running':
+        return this.runs.cancelUnstarted(session.run, WITHDRAWN);
+    }
   }
 
   /** Queues the run of a session ordered a moment ago, or fails the session when it cannot run. */
@@ -260,6 +272,14 @@ export class AssistSessions
     }
 
     return failures;
+  }
+
+  private find(ordered: OrderedSession): Promise<AssistSession | null> {
+    return this.sessions.findOrdered(
+      WorkspaceId.of(ordered.workspaceId),
+      AssistPurpose.of(ordered.purpose),
+      AssistSessionKey.of(ordered.key),
+    );
   }
 
   private async failedAsRetired(run: RunId): Promise<void> {

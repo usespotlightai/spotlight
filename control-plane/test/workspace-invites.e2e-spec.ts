@@ -172,7 +172,9 @@ describe('inviting people to a workspace (e2e)', () => {
       .post(invites, { emails: [emailOf(mallory)], role: 'owner', teamIds: [] })
       .expect(403);
 
-    expect(JSON.stringify(answer.body)).toMatch(/invited as an owner/);
+    expect(JSON.stringify(answer.body)).toMatch(
+      /Invite this person as an admin first/,
+    );
   });
 
   it('rejects a team from elsewhere', async () => {
@@ -205,7 +207,7 @@ describe('inviting people to a workspace (e2e)', () => {
       .post(`/api/invites/${tokenFor(emailOf(ada))}/accept`)
       .expect(403);
 
-    expect(JSON.stringify(answer.body)).toContain(`sign in as ${emailOf(ada)}`);
+    expect(JSON.stringify(answer.body)).toContain(`Sign in as ${emailOf(ada)}`);
   });
 
   it('lands whoever accepts in the workspace as an admin, on both teams', async () => {
