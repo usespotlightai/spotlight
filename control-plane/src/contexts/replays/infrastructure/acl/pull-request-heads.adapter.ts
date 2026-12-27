@@ -47,7 +47,7 @@ export class PullRequestHeads implements PullRequestHeadsPort {
     commit: string,
   ): Promise<boolean> {
     const { repository } = pullRequest;
-    const [{ base }, defaultBranch] = await Promise.all([
+    const [{ base, branch }, defaultBranch] = await Promise.all([
       this.pullRequests.mergeabilityOf({ workspaceId, ...pullRequest }),
       this.settings.defaultBranchNameOf(workspaceId, repository),
     ]);
@@ -56,9 +56,11 @@ export class PullRequestHeads implements PullRequestHeadsPort {
       throw new Error('GitHub did not name the base of the pull request');
     }
 
+    // A pull request that merges the default branch, such as a release, has all its pushes there.
+    const asked = branch === defaultBranch ? [base] : [base, defaultBranch];
     const shared = await Promise.all(
-      [...new Set([base, defaultBranch])].map((branch) =>
-        this.lastSharedBy(workspaceId, repository, branch, commit),
+      [...new Set(asked)].map((each) =>
+        this.lastSharedBy(workspaceId, repository, each, commit),
       ),
     );
 

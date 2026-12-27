@@ -36,6 +36,7 @@ const AT = { repository: CONFIG, number: 42 };
 const branching = (
   shared: Record<string, string | null>,
   base: string | null = 'release',
+  branch: string | null = null,
 ) =>
   new PullRequestHeads(
     partial<PullRequestPort>({
@@ -45,7 +46,7 @@ const branching = (
         return {
           state: 'open',
           mergeable: null,
-          branch: null,
+          branch,
           head: null,
           base,
         };
@@ -93,6 +94,25 @@ describe('PullRequestHeads', () => {
     expect(
       await branching(shared).isOnBaseOrDefault(WORKSPACE, AT, 'abc'),
     ).toBe(held);
+  });
+
+  it('does not ask the default branch when that is what the pull request merges', async () => {
+    const shared = { release: 'other', main: 'abc1234' };
+
+    expect(
+      await branching(shared, 'release', 'main').isOnBaseOrDefault(
+        WORKSPACE,
+        AT,
+        'abc',
+      ),
+    ).toBe(false);
+    expect(
+      await branching(shared, 'release', 'topic').isOnBaseOrDefault(
+        WORKSPACE,
+        AT,
+        'abc',
+      ),
+    ).toBe(true);
   });
 
   it('fails when GitHub does not name the base, or not the commit that a branch shares', async () => {
