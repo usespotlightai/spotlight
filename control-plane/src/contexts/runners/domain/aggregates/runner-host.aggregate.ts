@@ -141,6 +141,10 @@ export class RunnerHost extends EventRecorder {
     return this.supportedImage(image)?.updatedSince(madeFrom) ?? false;
   }
 
+  hasOtherDefaultThan(image: RunnerImage): boolean {
+    return this.state.report.hasOtherDefaultThan(image);
+  }
+
   get isOutdated(): boolean {
     return this.state.report.release.isOutdated;
   }
