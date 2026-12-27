@@ -107,9 +107,9 @@ const twoSessions = OUTCOMES.flatMap((first) =>
   OUTCOMES.map((second): readonly Outcome[] => [first, second]),
 );
 
-// The first stack is on its last try when the second one gets the layers, and that try ends just before. Before, the
-// second did not wait, so its layers were there in time for the first.
-const FAILS_JUST_BEFORE: History = {
+// Six long sessions fail and the seventh gives the layers. If its later tries did not wait for the session under way,
+// the first stack would use up its last one just before the layers are there.
+const SIX_FAIL_FIRST: History = {
   opened: [0, 45.75],
   sessions: [
     ...Array.from({ length: 6 }, () => 'nothing in 40' as const),
@@ -239,7 +239,7 @@ const histories: readonly History[] = [
       ),
     ),
   ),
-  FAILS_JUST_BEFORE,
+  SIX_FAIL_FIRST,
   ...FAILS_WHILE_ANOTHER_DRAFTS,
   MENDED_LATER,
   ...FOLLOWERS,
