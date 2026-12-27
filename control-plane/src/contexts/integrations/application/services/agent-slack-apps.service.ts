@@ -118,7 +118,7 @@ export class AgentSlackApps {
     await this.changed(
       connection,
       created.installsItself
-        ? await this.withBot(connection, created)
+        ? await this.withBot(connection, created.freeToChange(this.clock.now()))
         : created,
     );
   }

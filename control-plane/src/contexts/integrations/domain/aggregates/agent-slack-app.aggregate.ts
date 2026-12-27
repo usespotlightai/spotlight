@@ -198,21 +198,26 @@ export class AgentSlackApp {
     );
   }
 
-  claimedToChange(at: Date): AgentSlackApp {
-    const { claimedAt, credentials } = this.state;
+  // Itself, unless somebody changes it at Slack now.
+  freeToChange(at: Date): AgentSlackApp {
+    const { claimedAt } = this.state;
 
-    if (!credentials) {
+    if (claimedAt && at.getTime() - claimedAt.getTime() < CHANGE_LASTS_MS) {
+      throw new SlackAppBeingChangedError(this.agentId.value);
+    }
+
+    return this;
+  }
+
+  claimedToChange(at: Date): AgentSlackApp {
+    if (!this.state.credentials) {
       throw new InconsistentStateError(
         'slack app of an agent',
         'was changed before it was created',
       );
     }
 
-    if (claimedAt && at.getTime() - claimedAt.getTime() < CHANGE_LASTS_MS) {
-      throw new SlackAppBeingChangedError(this.agentId.value);
-    }
-
-    return this.with({ claimedAt: at });
+    return this.freeToChange(at).with({ claimedAt: at });
   }
 
   renamed(name: string): AgentSlackApp {

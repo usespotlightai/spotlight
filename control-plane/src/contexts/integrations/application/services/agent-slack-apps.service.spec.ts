@@ -292,6 +292,27 @@ describe('AgentSlackApps', () => {
     expect(stored.get(JUNOS)?.picture?.value).toBe('clover-teal');
   });
 
+  it('installs no app that somebody changes now', async () => {
+    const { service, stored, platform } = keeping();
+
+    platform.install.mockResolvedValue({
+      kind: 'needs-person',
+      installUrl: null,
+    });
+    platform.setPicture.mockImplementationOnce(async () => {
+      await expect(service.follow(JUNO.id)).rejects.toBeInstanceOf(
+        SlackAppBeingChangedError,
+      );
+    });
+    await service.follow(JUNO.id);
+
+    expect(platform.install).toHaveBeenCalledOnce();
+    expect(stored.get(JUNOS)).toMatchObject({
+      status: 'waiting',
+      picture: { value: 'star-amber' },
+    });
+  });
+
   it('gives each agent the look it has when its turn comes', async () => {
     const { service, stored, platform, restyle } = keeping();
 
