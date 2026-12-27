@@ -1172,7 +1172,7 @@ describe('UseToolHandler', () => {
       ).rejects.toThrow('down');
       await expect(
         useTool('linear.comment', { body: 'Fixed in #41.' }),
-      ).rejects.toThrow('may already have taken effect');
+      ).rejects.toThrow('the outcome is unknown. Nothing was sent this time.');
       expect(called).toHaveLength(1);
     });
 
