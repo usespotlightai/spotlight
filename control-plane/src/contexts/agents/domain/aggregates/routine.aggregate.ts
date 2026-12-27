@@ -5,6 +5,7 @@ import { RoutineIdle } from '@agents/domain/events/routine-idle.event';
 import { RoutinePaused } from '@agents/domain/events/routine-paused.event';
 import type { WokenAgent } from '@agents/domain/events/wake-up-requested.event';
 import { RoutineManagedInTerraformError } from '@agents/domain/exceptions/routine-managed-in-terraform.error';
+import { ROUTINE_LIFECYCLE } from '@agents/domain/lifecycles/routine.lifecycle';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import type { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
@@ -51,7 +52,6 @@ interface Props {
 }
 
 const FRESH = {
-  state: 'active',
   failures: 0,
   idleTurns: 0,
 } as const;
@@ -60,7 +60,7 @@ const FRESH = {
 export class Routine extends EventRecorder {
   private constructor(
     private readonly props: Props,
-    private readonly cancelled = false,
+    readonly isDeleted = false,
   ) {
     super();
   }
@@ -133,6 +133,7 @@ export class Routine extends EventRecorder {
   ): Routine {
     const planned = new Routine({
       ...FRESH,
+      state: 'active',
       id: input.id,
       agent: input.agent,
       by: input.by,
@@ -199,9 +200,8 @@ export class Routine extends EventRecorder {
       throw new RoutineManagedInTerraformError(this.task.title);
     }
 
-    const gone = new Routine(this.props, true);
+    const gone = this.delete();
 
-    gone.inheritEvents(this);
     gone.record(
       new RoutineCancelled(
         this.id,
@@ -220,7 +220,11 @@ export class Routine extends EventRecorder {
   resume(at: Date, calendar: RoutineCalendar): Routine {
     return this.state === 'paused'
       ? this.changed(
-          { ...FRESH, nextDueAt: this.schedule.firstDueAt(at, calendar) },
+          {
+            ...FRESH,
+            state: ROUTINE_LIFECYCLE.next('resume', this.state),
+            nextDueAt: this.schedule.firstDueAt(at, calendar),
+          },
           at,
         )
       : this;
@@ -250,7 +254,9 @@ export class Routine extends EventRecorder {
     const turned = this.with({
       nextDueAt,
       turns: this.props.turns + 1,
-      state: this.schedule.repeats ? 'active' : 'finished',
+      ...(!this.schedule.repeats && {
+        state: ROUTINE_LIFECYCLE.next('finish', this.state),
+      }),
     });
 
     turned.record(
@@ -272,7 +278,7 @@ export class Routine extends EventRecorder {
     return this.schedule.repeats || this.state !== 'finished'
       ? this
       : this.with({
-          state: 'active',
+          state: ROUTINE_LIFECYCLE.next('retry', this.state),
           nextDueAt: new Date(now.getTime() + HELD_FOR_MS),
         });
   }
@@ -294,7 +300,10 @@ export class Routine extends EventRecorder {
       countedWakeUp: wakeUp,
       failures,
       idleTurns,
-      ...(stops && { state: 'paused', nextDueAt: null }),
+      ...(stops && {
+        state: ROUTINE_LIFECYCLE.next('pause', this.state),
+        nextDueAt: null,
+      }),
     });
     const about = [this.id, this.agent, this.place, this.task.title] as const;
 
@@ -322,6 +331,15 @@ export class Routine extends EventRecorder {
       routine: this.id,
       happened: { event: happened.event, facts: { ...happened.facts } },
     });
+  }
+
+  /** Its agent is gone, so nobody has to hear of it. */
+  delete(): Routine {
+    const gone = new Routine(this.props, true);
+
+    gone.inheritEvents(this);
+
+    return gone;
   }
 
   get id(): RoutineId {
@@ -392,10 +410,6 @@ export class Routine extends EventRecorder {
     return this.props.version === 0;
   }
 
-  get isCancelled(): boolean {
-    return this.cancelled;
-  }
-
   get isDeclared(): boolean {
     return this.key !== null;
   }
@@ -424,6 +438,7 @@ export class Routine extends EventRecorder {
       {
         ...props,
         ...FRESH,
+        state: ROUTINE_LIFECYCLE.next('redefine', this.state),
         nextDueAt: props.schedule.firstDueAt(at, calendar),
       },
       at,
@@ -445,7 +460,7 @@ export class Routine extends EventRecorder {
   }
 
   private with(change: Partial<Props>): Routine {
-    if (this.cancelled) {
+    if (this.isDeleted) {
       throw new InconsistentStateError('routine', 'was changed after it ended');
     }
 

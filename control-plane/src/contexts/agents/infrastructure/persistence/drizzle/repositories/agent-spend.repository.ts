@@ -111,27 +111,58 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
     return rows.map((row) => row.key);
   }
 
+  async allOf(agentId: AgentId): Promise<readonly AgentSpend[]> {
+    const rows = await this.context.db
+      .select()
+      .from(agentSpend)
+      .where(eq(agentSpend.agentId, agentId.value));
+
+    return Promise.all(rows.map((row) => this.withCharges(row)));
+  }
+
   async save(saved: AgentSpend): Promise<void> {
     await this.context.inTransaction(async () => {
       await this.storeMonth(saved);
-      await this.storeCharges(saved);
+
+      if (!saved.isDeleted) {
+        await this.storeCharges(saved);
+      }
+
       await this.events.dispatch(saved.pullEvents());
     });
   }
 
-  async removeOf(agentId: AgentId): Promise<void> {
-    await this.context.db
-      .delete(agentSpend)
-      .where(eq(agentSpend.agentId, agentId.value));
+  private async storeMonth(saved: AgentSpend): Promise<void> {
+    const written = await this.writeMonth(saved);
+
+    if (written.length === 0) {
+      throw new AgentSpendVersionConflictError();
+    }
   }
 
-  private async storeMonth(saved: AgentSpend): Promise<void> {
+  private async writeMonth(
+    saved: AgentSpend,
+  ): Promise<readonly { readonly agentId: string }[]> {
     const values = {
       stopped: saved.stopped,
       announced: [...saved.announced],
     };
-    const touched = saved.isNew
-      ? await this.context.db
+    const inPlace = and(
+      eq(agentSpend.agentId, saved.agentId.value),
+      eq(agentSpend.month, saved.month.value),
+      eq(agentSpend.version, saved.version),
+    );
+    const written = { agentId: agentSpend.agentId };
+
+    if (saved.isDeleted) {
+      return this.context.db
+        .delete(agentSpend)
+        .where(inPlace)
+        .returning(written);
+    }
+
+    return saved.isNew
+      ? this.context.db
           .insert(agentSpend)
           .values({
             agentId: saved.agentId.value,
@@ -142,22 +173,12 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
             ...values,
           })
           .onConflictDoNothing()
-          .returning({ agentId: agentSpend.agentId })
-      : await this.context.db
+          .returning(written)
+      : this.context.db
           .update(agentSpend)
           .set({ ...values, version: saved.version + 1 })
-          .where(
-            and(
-              eq(agentSpend.agentId, saved.agentId.value),
-              eq(agentSpend.month, saved.month.value),
-              eq(agentSpend.version, saved.version),
-            ),
-          )
-          .returning({ agentId: agentSpend.agentId });
-
-    if (touched.length === 0) {
-      throw new AgentSpendVersionConflictError();
-    }
+          .where(inPlace)
+          .returning(written);
   }
 
   private async storeCharges(saved: AgentSpend): Promise<void> {

@@ -16,6 +16,4 @@ export interface NotebookRepository {
   revision(agentId: AgentId, number: number): Promise<NotebookRevision | null>;
 
   save(notebook: Notebook): Promise<void>;
-
-  removeOf(agentId: AgentId): Promise<void>;
 }

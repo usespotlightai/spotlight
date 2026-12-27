@@ -120,7 +120,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['identity', 'secrets', 'runners', 'lines'],
   },
   agents: {
-    owns: 'The named agents of a team: who they are, what they may use and spend, and whether one is paused.',
+    owns: 'The named agents of a team: who they are, what they may use and spend, what wakes them, and what they note down.',
     upstream: ['identity', 'lines', 'runs'],
   },
   work: {
@@ -177,6 +177,10 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     publishedAs: [
       { kind: 'port', at: 'contexts/agents/application/ports/agents.port.ts' },
       {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/agent-records.port.ts',
+      },
+      {
         kind: 'http',
         at: 'contexts/agents/presentation/http/controllers',
       },
@@ -195,6 +199,116 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['work', 'integrations', 'configuration'],
     names: ['Agent', 'AgentRights', 'AgentName'],
+    rederivedIn: [],
+  },
+  'agent-wake-up': {
+    question: 'What woke an agent, may its run begin, and how did it end?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/wake-up.aggregate.ts',
+      symbol: 'WakeUp',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/wake-ups.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-admitted.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-refused.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-lapsed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-cancelled.integration-event.ts`,
+      },
+    ],
+    consumers: ['work'],
+    names: ['WakeUp', 'WakeUpCause', 'WakeUpPlace'],
+    rederivedIn: [],
+  },
+  'agent-routine': {
+    question: 'What does an agent do by itself, and when is its next turn?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/routine.aggregate.ts',
+      symbol: 'Routine',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/routines.port.ts',
+      },
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/happenings.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/routine-paused.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/routine-idle.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/routine-cancelled.integration-event.ts`,
+      },
+    ],
+    consumers: ['work', 'integrations'],
+    names: ['Routine', 'RoutineSchedule', 'RoutineTask'],
+    rederivedIn: [],
+  },
+  'agent-spending': {
+    question:
+      'What did an agent spend this month on work that nobody asked for, and is there room for more?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/agent-spend.aggregate.ts',
+      symbol: 'AgentSpend',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/agent-spending.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/ceiling-reached.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-active-again.integration-event.ts`,
+      },
+    ],
+    consumers: ['work'],
+    names: ['AgentSpend', 'MonthlyCeiling'],
+    rederivedIn: [],
+  },
+  'agent-notebook': {
+    question:
+      'What did an agent note down for itself, and who wrote each revision?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/notebook.aggregate.ts',
+      symbol: 'Notebook',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/notebooks.port.ts',
+      },
+    ],
+    consumers: ['work'],
+    names: ['Notebook', 'NotebookRevision'],
     rederivedIn: [],
   },
   'terraform-names': {

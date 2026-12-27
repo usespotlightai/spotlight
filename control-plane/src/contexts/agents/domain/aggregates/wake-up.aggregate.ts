@@ -7,7 +7,7 @@ import {
   WakeUpRequested,
   type WokenAgent,
 } from '@agents/domain/events/wake-up-requested.event';
-import { WakeUpNotAdmittedError } from '@agents/domain/exceptions/wake-up-not-admitted.error';
+import { WAKE_UP_LIFECYCLE } from '@agents/domain/lifecycles/wake-up.lifecycle';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
@@ -38,7 +38,10 @@ interface Props {
 
 /** One time that an agent starts something by itself, for one or more causes in the same place. */
 export class WakeUp extends EventRecorder {
-  private constructor(private readonly props: Props) {
+  private constructor(
+    private readonly props: Props,
+    readonly isDeleted = false,
+  ) {
     super();
   }
 
@@ -83,7 +86,12 @@ export class WakeUp extends EventRecorder {
 
   /** Adds a cause while it waits. The same occurrence counts once. */
   join(cause: WakeUpCause): WakeUp {
-    this.assertState('waiting');
+    if (this.state !== 'waiting') {
+      throw new InconsistentStateError(
+        'wake-up',
+        `cannot join while ${this.state}`,
+      );
+    }
 
     return this.causes.some((each) => each.key === cause.key)
       ? this
@@ -91,9 +99,10 @@ export class WakeUp extends EventRecorder {
   }
 
   admit(at: Date): WakeUp {
-    this.assertState('waiting');
-
-    const admitted = this.with({ state: 'admitted', movedAt: at });
+    const admitted = this.with({
+      state: WAKE_UP_LIFECYCLE.next('admit', this.state),
+      movedAt: at,
+    });
 
     admitted.record(
       new WakeUpAdmitted(this.id, this.agent, this.place, this.causes, at),
@@ -103,9 +112,10 @@ export class WakeUp extends EventRecorder {
   }
 
   refuse(because: WakeUpRefusal, at: Date): WakeUp {
-    this.assertState('waiting');
-
-    const refused = this.with({ state: 'refused', closedAt: at });
+    const refused = this.with({
+      state: WAKE_UP_LIFECYCLE.next('refuse', this.state),
+      closedAt: at,
+    });
 
     refused.record(
       new WakeUpRefused(
@@ -123,21 +133,23 @@ export class WakeUp extends EventRecorder {
 
   /** Before its run is enqueued. A newer run takes the place of one that never began. */
   start(runId: RunId, at: Date): WakeUp {
-    if (!this.isInFlight) {
-      throw new WakeUpNotAdmittedError(this.state);
-    }
+    const state = WAKE_UP_LIFECYCLE.next('start', this.state);
 
     return this.runId?.equals(runId)
       ? this
-      : this.with({ state: 'started', runId, movedAt: at });
+      : this.with({ state, runId, movedAt: at });
   }
 
   end(outcome: WakeUpResult, at: Date): WakeUp {
-    if (this.isClosed) {
+    if (!WAKE_UP_LIFECYCLE.can('end', this.state)) {
       return this;
     }
 
-    const ended = this.with({ state: 'ended', outcome, closedAt: at });
+    const ended = this.with({
+      state: WAKE_UP_LIFECYCLE.next('end', this.state),
+      outcome,
+      closedAt: at,
+    });
 
     ended.record(
       new WakeUpEnded(
@@ -154,11 +166,14 @@ export class WakeUp extends EventRecorder {
   }
 
   lapse(at: Date): WakeUp {
-    if (!this.isInFlight) {
+    if (!WAKE_UP_LIFECYCLE.can('lapse', this.state)) {
       return this;
     }
 
-    const lapsed = this.with({ state: 'lapsed', closedAt: at });
+    const lapsed = this.with({
+      state: WAKE_UP_LIFECYCLE.next('lapse', this.state),
+      closedAt: at,
+    });
 
     lapsed.record(
       new WakeUpLapsed(this.id, this.agent, this.place, this.causes, at),
@@ -168,17 +183,29 @@ export class WakeUp extends EventRecorder {
   }
 
   cancel(at: Date): WakeUp {
-    if (this.isClosed) {
+    if (!WAKE_UP_LIFECYCLE.can('cancel', this.state)) {
       return this;
     }
 
-    const cancelled = this.with({ state: 'cancelled', closedAt: at });
+    const cancelled = this.with({
+      state: WAKE_UP_LIFECYCLE.next('cancel', this.state),
+      closedAt: at,
+    });
 
     cancelled.record(
       new WakeUpCancelled(this.id, this.agent, this.place, this.causes, at),
     );
 
     return cancelled;
+  }
+
+  /** Its agent is gone, so nobody has to hear of it. */
+  delete(): WakeUp {
+    const gone = new WakeUp(this.props, true);
+
+    gone.inheritEvents(this);
+
+    return gone;
   }
 
   get id(): WakeUpId {
@@ -229,21 +256,8 @@ export class WakeUp extends EventRecorder {
     return this.props.version === 0;
   }
 
-  get isInFlight(): boolean {
-    return this.state === 'admitted' || this.state === 'started';
-  }
-
   get isClosed(): boolean {
-    return this.state !== 'waiting' && !this.isInFlight;
-  }
-
-  private assertState(state: WakeUpState): void {
-    if (this.state !== state) {
-      throw new InconsistentStateError(
-        'wake-up',
-        `is ${this.state}, not ${state}`,
-      );
-    }
+    return WAKE_UP_LIFECYCLE.isTerminal(this.state);
   }
 
   private with(change: Partial<Props>): WakeUp {

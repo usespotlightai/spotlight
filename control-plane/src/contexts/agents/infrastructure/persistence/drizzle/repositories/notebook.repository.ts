@@ -97,6 +97,12 @@ export class DrizzleNotebooks implements NotebookRepository {
   async save(saved: Notebook): Promise<void> {
     const { newest } = saved;
 
+    if (saved.isDeleted) {
+      await this.deleted(saved);
+
+      return;
+    }
+
     if (!newest || !saved.hasEvents) {
       return;
     }
@@ -141,9 +147,19 @@ export class DrizzleNotebooks implements NotebookRepository {
     });
   }
 
-  async removeOf(agentId: AgentId): Promise<void> {
-    await this.context.db
+  private async deleted(saved: Notebook): Promise<void> {
+    const deleted = await this.context.db
       .delete(notebook)
-      .where(eq(notebook.agentId, agentId.value));
+      .where(
+        and(
+          eq(notebook.agentId, saved.agentId.value),
+          eq(notebook.version, saved.version),
+        ),
+      )
+      .returning({ agentId: notebook.agentId });
+
+    if (deleted.length === 0) {
+      throw new NotebookChangedError(saved.version);
+    }
   }
 }
