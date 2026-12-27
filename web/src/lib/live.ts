@@ -17,6 +17,7 @@ const LIVE_TOPICS = [
   'inbox',
   'sandbox',
   'workspaces',
+  'agent',
 ] as const;
 
 type LiveTopic = (typeof LIVE_TOPICS)[number];

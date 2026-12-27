@@ -32,6 +32,8 @@ export interface TeamAgent {
     readonly maxOpen: number;
   };
   readonly paused: boolean;
+  // Only an active agent starts anything by itself. Each of them answers people.
+  readonly standing: 'active' | 'paused' | 'at-ceiling';
   readonly managedBy: 'app' | 'terraform';
 }
 

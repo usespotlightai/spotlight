@@ -1,3 +1,4 @@
+export * from '@agents/infrastructure/persistence/drizzle/schemas/agent.schema';
 export * from '@assist/infrastructure/persistence/drizzle/schemas/assist-session.schema';
 export * from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.schema';
 export * from '@change-review/infrastructure/persistence/drizzle/schemas/decision.schema';

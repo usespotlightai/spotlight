@@ -1,3 +1,4 @@
+import { AgentsModule } from '@agents/agents.module';
 import { CatalogModule } from '@catalog/catalog.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
@@ -55,6 +56,7 @@ const BINDINGS = contextBindings([
     IdentityModule,
     CatalogModule,
     GitHubModule,
+    AgentsModule,
     RunnersModule,
     SecretsModule,
     LinesModule,
