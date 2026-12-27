@@ -33,7 +33,13 @@ import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggrega
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { gatingAgain } from '@replays/domain/reopened-gates.fake-spec';
-import { BY, NOW, replayFor, slots } from '@replays/domain/replays.fake-spec';
+import {
+  aSearch,
+  BY,
+  NOW,
+  replayFor,
+  slots,
+} from '@replays/domain/replays.fake-spec';
 import { InMemoryJudgeRefusals } from '@replays/domain/repositories/judge-refusal.fake-spec';
 import { judgingAtCeilingOf } from '@replays/domain/services/spent-so-far';
 import {
@@ -116,11 +122,14 @@ const cut = (search: Search): Stopped => ({
 
 const searching = (): Search => patternSearch(PATTERN);
 
+// Nobody asked for it, so it gives way to the search of a pattern.
+const scheduled = (): Search => aSearch({ set: SET });
+
 const STOPS: Readonly<
   Record<
     string,
     {
-      readonly asked: boolean;
+      readonly wantedNoMore: boolean;
       readonly atCeiling?: true;
       // A calibration reads its judgings, and not the marks of the pattern claim.
       readonly calibrates?: true;
@@ -129,15 +138,15 @@ const STOPS: Readonly<
   >
 > = {
   'a person stops the search': {
-    asked: true,
+    wantedNoMore: true,
     after: () => cut(searching().stop(NOW, BY)),
   },
   'a person stops the gate of the finished search': {
-    asked: true,
+    wantedNoMore: true,
     after: () => cut(gatingAgain(SET).stop(NOW, BY)),
   },
   'a person stops the search, whose replay reached its ceiling': {
-    asked: true,
+    wantedNoMore: true,
     atCeiling: true,
     after: () => ({
       search: searching().stop(NOW, BY),
@@ -146,7 +155,7 @@ const STOPS: Readonly<
   },
   'a person stops the search, whose seed measured the station up to its ceiling':
     {
-      asked: true,
+      wantedNoMore: true,
       atCeiling: true,
       calibrates: true,
       after: () => ({
@@ -155,7 +164,7 @@ const STOPS: Readonly<
       }),
     },
   'the searches are turned off, and the replay reached its ceiling': {
-    asked: false,
+    wantedNoMore: true,
     atCeiling: true,
     after: () => ({
       search: searching().turnOff(NOW),
@@ -163,22 +172,53 @@ const STOPS: Readonly<
     }),
   },
   'the searches are turned off': {
-    asked: false,
+    wantedNoMore: true,
     after: () => cut(searching().turnOff(NOW)),
   },
   'the searches are turned off at the gate of the finished one': {
-    asked: false,
+    wantedNoMore: true,
     after: () => cut(gatingAgain(SET).turnOff(NOW)),
   },
+  'the search of a pattern takes its place': {
+    wantedNoMore: true,
+    after: () => cut(scheduled().supersededByPattern(NOW)),
+  },
+  'the search of a pattern takes its place, and the replay reached its ceiling':
+    {
+      wantedNoMore: true,
+      atCeiling: true,
+      after: () => ({
+        search: scheduled().supersededByPattern(NOW),
+        replay: spent(replayed()),
+      }),
+    },
+  'the search of a pattern takes its place, and its seed measured the station up to its ceiling':
+    {
+      wantedNoMore: true,
+      atCeiling: true,
+      calibrates: true,
+      after: () => ({
+        search: scheduled().supersededByPattern(NOW),
+        replay: spent(replayed(2)),
+      }),
+    },
+  'its station leaves the line': {
+    wantedNoMore: false,
+    after: () => cut(searching().stationLeft(NOW)),
+  },
+  'the team changes its judge': {
+    wantedNoMore: false,
+    after: () => cut(searching().judgeChanged(NOW)),
+  },
   'a person stops the replay, and then the search': {
-    asked: false,
+    wantedNoMore: false,
     after: () => ({
       search: searching().stop(NOW, BY),
       replay: replayed().stop(NOW, BY, 'requested'),
     }),
   },
   'a person stops the search, whose replay goes on': {
-    asked: false,
+    wantedNoMore: false,
     after: () => ({ search: searching().stop(NOW, BY), replay: replayed() }),
   },
 };
@@ -256,7 +296,7 @@ const FORGOTTEN_AT_CEILING: Partial<Readonly<Record<Standing, number>>> = {
 };
 
 const isUnneeded = ({ attempt, stop }: History): boolean =>
-  STOPS[stop].asked &&
+  STOPS[stop].wantedNoMore &&
   (STOPS[stop].calibrates
     ? READ_BY_NO_CALIBRATION
     : READ_BY_THE_REPLAY_ALONE
@@ -738,7 +778,7 @@ oracleProperty({
   id: 'search-stopped-judgings',
   law: {
     statement:
-      'Once a person stopped a search, or the gate of a finished one, no judge starts any more on a replay that the stop cut short, or on one at its ceiling: after the next look its queued run is cancelled, once, and the judging ends as stopped before judging, with no other try and no error reported. A judge that a runner took before goes on to its end, though its run may be queued again after a lost runner, and its verdict counts. A judging that others read too goes on: a second judging, a mark of a judge proposal, the work people sent back. So does each judging where the search ended another way, where the replay did not end by it, or where a seed at its ceiling stands as the calibration of its station, but for the marks of the pattern claim, which no calibration reads. None waits for ever.',
+      'Once nobody wants a search any more, as a person stopped it or the gate of a finished one, its searches were turned off, or the search of a pattern took its place, no judge starts any more on a replay that the stop cut short, or on one at its ceiling: after the next look its queued run is cancelled, once, and the judging ends as stopped before judging, with no other try and no error reported. A judge that a runner took before goes on to its end, though its run may be queued again after a lost runner, and its verdict counts. A judging that others read too goes on: a second judging, a mark of a judge proposal, the work people sent back. So does each judging where the search ended another way, where the replay did not end by it, or where a seed at its ceiling stands as the calibration of its station, but for the marks of the pattern claim, which no calibration reads. None waits for ever.',
     authority:
       "judging-needed.ts: 'Nobody reads a replay that the stop of its search cut short, or one at its ceiling once its search is wanted no more, so its judgings that have not started are not needed. One at its ceiling that measured the station still stands as its calibration, which reads its judgings but not its marks of the pattern claim.' And: 'a second judging also reads the judge, a proposal’s marks prove the proposal, and own work is read by the next calibration too.' runs.port.ts of assist, at cancelUnstarted: 'Cancels the run while no runner ever took it; one that lost its runner and is queued again goes on.' work-change-judgings.service.ts, at withdrawn: 'a server that died after it asked for a session left that one behind.'",
     limits:

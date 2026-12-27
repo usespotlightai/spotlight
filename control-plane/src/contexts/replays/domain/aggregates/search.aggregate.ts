@@ -110,6 +110,7 @@ import type { SearchRequest } from '@replays/domain/value-objects/search-request
 import { SearchStartDetail } from '@replays/domain/value-objects/search-start-detail.vo';
 import type { SearchState } from '@replays/domain/value-objects/search-state';
 import {
+  isWantedNoMore,
   leavesSeedMeasuring,
   type SearchCourseStopReason,
   type SearchCutShort,
@@ -1044,9 +1045,10 @@ export class Search extends EventRecorder {
     return this.isActive ? null : this.activeRun;
   }
 
-  // A person stopped it, or Spotlight withdrew it as no pattern waits for it any more: both are kept as requested.
   get wantedNoMore(): boolean {
-    return [this.stopReason, this.gateStoppedFor].includes('requested');
+    return [this.stopReason, this.gateStoppedFor].some(
+      (reason) => reason !== null && isWantedNoMore(reason),
+    );
   }
 
   get budgetLeft(): Money {

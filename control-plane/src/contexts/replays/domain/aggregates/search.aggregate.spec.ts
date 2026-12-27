@@ -2420,7 +2420,7 @@ describe('Search', () => {
     });
   });
 
-  it('is wanted no more only once it was stopped as requested, for no other reason to end', () => {
+  it('is wanted no more once it was stopped as requested, turned off or replaced, for no other reason to end', () => {
     const search = aSearch();
     const stopped = search.stop(NOW, BY);
     const endedFor = (stopReason: SearchStopReason): Search =>
@@ -2447,7 +2447,7 @@ describe('Search', () => {
     expect(search.wantedNoMore).toBe(false);
     expect(
       SEARCH_STOP_REASONS.filter((reason) => endedFor(reason).wantedNoMore),
-    ).toEqual(['requested']);
+    ).toEqual(['turned-off', 'superseded', 'requested']);
   });
 
   it('rejects a stored search whose iterations skip a number', () => {
@@ -4552,7 +4552,9 @@ describe('a pattern search that gates on new tasks', () => {
           expect(stopped.stopReason).toBe(search.stopReason);
           expect(stopped.endedAt).toEqual(search.endedAt);
           expect(stopped.gateStoppedFor).toBe(why);
-          expect(stopped.wantedNoMore).toBe(why === 'requested');
+          expect(stopped.wantedNoMore).toBe(
+            why === 'requested' || why === 'turned-off',
+          );
           expect(stopped.pick).toEqual({
             outcome: 'declined',
             reason: 'inconclusive',

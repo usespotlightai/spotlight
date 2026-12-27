@@ -257,7 +257,7 @@ describe('a finished search whose gate reopened', () => {
     expect(states()).toEqual(['stopped', 'stopped']);
   });
 
-  it('cancels the runs of its replays at their ceiling once a person stops it or its request is withdrawn, and leaves them for any other way to stop', async () => {
+  it('cancels the runs of its replays at their ceiling once a person stops it, its request is withdrawn or searches are turned off, and leaves them for any other way to stop', async () => {
     const ways = {
       ...Object.fromEntries(
         Object.entries(WAYS).map(([way, { stop }]) => [way, stop]),
@@ -300,7 +300,7 @@ describe('a finished search whose gate reopened', () => {
     }
 
     expect(cancelledBy).toEqual({
-      'searches are turned off': 0,
+      'searches are turned off': 2,
       'the request is withdrawn': 2,
       'another judge is set': 0,
       'the station leaves': 0,
