@@ -1,4 +1,5 @@
 import { ItemArrived } from '@notifications/domain/events/item-arrived.event';
+import { LastVersionCounts } from '@notifications/domain/services/last-version-counts';
 import {
   announcementKey,
   type InboxAnnouncement,
@@ -200,7 +201,7 @@ export class ArrivalLedger
   }): ArrivalLedger {
     const recount = this.recountAfterReadingFrom(input.readFrom);
 
-    if (this.wasOvertakenUnnoted(input)) {
+    if (LastVersionCounts.mayHaveReadLater(this.state, input)) {
       return this.with({
         recount: recount ?? {
           requestedAt: input.readAt,
@@ -228,10 +229,10 @@ export class ArrivalLedger
       const last = before.get(announcementKey(each.person.value, each.itemId));
 
       if (last !== undefined) {
-        return this.hasAskedAgain(each, last);
+        return ArrivalLedger.hasAskedAgain(each, last);
       }
 
-      if (each.opened && this.mayHaveForgotten(each.askedAt)) {
+      if (this.mayHaveBeenAnnounced(each)) {
         return false;
       }
 
@@ -248,6 +249,7 @@ export class ArrivalLedger
         person: each.person.value,
         itemId: each.itemId,
         askedAt: each.askedAt,
+        movedAt: each.movedAt,
         opened: each.opened,
       })),
       sightedAt: input.readAt,
@@ -273,42 +275,26 @@ export class ArrivalLedger
     return next;
   }
 
-  // A server of the last version notes no version. When it stored a count with a later time since this one began, nobody knows
-  // which of the two read last, so the inboxes are counted once more.
-  private wasOvertakenUnnoted(count: {
-    readonly readFrom: number;
-    readonly readAt: Date;
-  }): boolean {
-    return (
-      this.state.sightedFrom === null &&
-      this.state.sightedAt !== null &&
-      count.readFrom < this.state.version &&
-      count.readAt <= this.state.sightedAt
-    );
-  }
-
-  // At another time, not only at a later one: the server that asked again may have a clock behind. What a count without a
-  // version announced can have the time of another note, so there only a later time is a new question.
+  // At another time, not only at a later one: the server that asked again may have a clock behind.
   // A failure that comes again keeps its time, but nobody has opened it any more.
-  private hasAskedAgain(now: InboxSighting, last: InboxAnnouncement): boolean {
-    const askedAt = now.askedAt.getTime();
-    const lastAskedAt = last.askedAt.getTime();
-
+  private static hasAskedAgain(
+    now: InboxSighting,
+    last: InboxAnnouncement,
+  ): boolean {
     return (
       (last.opened && !now.opened) ||
-      (this.state.sightedFrom === null
-        ? askedAt > lastAskedAt
-        : askedAt !== lastAskedAt)
+      (last.askedAt === null
+        ? LastVersionCounts.hasAskedSince(now, last)
+        : now.askedAt.getTime() !== last.askedAt.getTime())
     );
   }
 
-  // A count without a version, which a server of the last version makes, forgets a question once somebody opens it. So whether
-  // it was announced is not known. What was asked not long before that count, or after it, is rather announced twice than never.
-  private mayHaveForgotten(askedAt: Date): boolean {
+  // What was asked not long before the last count, or after it, is rather announced twice than never.
+  private mayHaveBeenAnnounced(item: InboxSighting): boolean {
     return (
-      this.state.sightedFrom === null &&
+      LastVersionCounts.mayHaveForgotten(item, this.state) &&
       this.state.sightedAt !== null &&
-      !ArrivalLedger.isFresh(askedAt, this.state.sightedAt)
+      !ArrivalLedger.isFresh(item.askedAt, this.state.sightedAt)
     );
   }
 

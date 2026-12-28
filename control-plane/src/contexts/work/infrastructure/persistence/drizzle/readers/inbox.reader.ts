@@ -753,6 +753,7 @@ const conversationPiece = (
         awaitsAPerson(conversation.notes) &&
         ConversationAudience.notifies(item.standing),
       seenByViewer,
+      openedAt: lastAskIn(conversation.notes)?.readAt ?? null,
       unread: item.unread,
       asks: 1,
       unreadSince: firstUnread?.at ?? null,
@@ -1664,6 +1665,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           waits: row.resolvedAt === null,
           waitsForViewer: row.resolvedAt === null,
           seenByViewer: !unread,
+          openedAt: null,
           unread,
           asks: row.asks,
           unreadSince: unread ? row.requestOpenedAt : null,

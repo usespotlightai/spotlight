@@ -29,10 +29,12 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
             ? (entry.lastNote?.body ?? entry.description)
             : entry.description,
         unread: part.unread,
+        openedAt: part.openedAt,
         seenByThem: part.seenByViewer,
         waitsForThem: part.waitsForViewer,
         // A message of a person moves the item, but asks nothing.
         askedAt: part.arrivedAt,
+        movedAt: part.interactedAt,
       }));
     case 'notice':
       return [
@@ -43,9 +45,11 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           title: entry.headline,
           summary: entry.points[0] ?? null,
           unread: entry.unread,
+          openedAt: null,
           seenByThem: !entry.unread,
           waitsForThem: !entry.resolved,
           askedAt: entry.askedAt,
+          movedAt: entry.askedAt,
         },
       ];
     case 'chat':

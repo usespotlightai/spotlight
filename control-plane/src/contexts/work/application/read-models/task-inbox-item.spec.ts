@@ -66,6 +66,7 @@ const piece = (
     waits: overrides.open ?? true,
     waitsForViewer: overrides.open ?? true,
     seenByViewer: false,
+    openedAt: null,
     unread: true,
     asks: 1,
     unreadSince: at(minute),

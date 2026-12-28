@@ -31,7 +31,9 @@ const sightingsOf = (inbox: MemberInbox): InboxSighting[] =>
     summary: item.summary,
     asks: ArrivalStanding.asks(item),
     opened: !item.unread,
+    openedAt: item.openedAt,
     askedAt: item.askedAt,
+    movedAt: item.movedAt,
   }));
 
 export class ArrivalRecounts implements PendingJobsPort {

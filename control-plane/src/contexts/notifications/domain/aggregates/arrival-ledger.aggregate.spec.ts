@@ -27,7 +27,9 @@ const sighting = (
   summary: null,
   asks,
   opened,
+  openedAt: null,
   askedAt,
+  movedAt: askedAt,
 });
 
 // As its table stores it: each write counts its version up.
@@ -168,8 +170,20 @@ describe('ArrivalLedger', () => {
       workspaceId: WorkspaceId.of('ws_1'),
       watching: ['user_1/team_1'],
       announced: [
-        { person: 'user_1', itemId: 'a', askedAt: at(4), opened: false },
-        { person: 'user_1', itemId: 'b', askedAt: at(4), opened: false },
+        {
+          person: 'user_1',
+          itemId: 'a',
+          askedAt: null,
+          movedAt: at(4),
+          opened: false,
+        },
+        {
+          person: 'user_1',
+          itemId: 'b',
+          askedAt: null,
+          movedAt: at(4),
+          opened: false,
+        },
       ],
       sightedAt: at(5),
       sightedFrom: null,
@@ -232,6 +246,32 @@ describe('ArrivalLedger', () => {
         read(next, at(7), [sighting('opened', at(-20), SAM, true, true)]),
       ),
     ).toEqual([]);
+  });
+
+  it('announces what was opened after a count that noted no version to whoever is given it', () => {
+    const old = ArrivalLedger.rehydrate({
+      workspaceId: WorkspaceId.of('ws_1'),
+      watching: ['user_1/team_1', 'user_2/team_1'],
+      announced: [
+        {
+          person: 'user_2',
+          itemId: 'a',
+          askedAt: null,
+          movedAt: at(0),
+          opened: false,
+        },
+      ],
+      sightedAt: at(15),
+      sightedFrom: null,
+      recount: null,
+      version: 7,
+    });
+    const givenTo = (openedAt: Date) => [
+      { ...sighting('a', at(0), SAM, true, true), openedAt },
+    ];
+
+    expect(arrivedIn(read(old, at(18), givenTo(at(16))))).toEqual(['user_1 a']);
+    expect(arrivedIn(read(old, at(18), givenTo(at(14))))).toEqual([]);
   });
 
   it('counts once more when a count that noted no version was stored meanwhile', () => {
@@ -377,8 +417,20 @@ describe('ArrivalLedger', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         watching: [],
         announced: [
-          { person: 'user_1', itemId: 'a', askedAt: NOW, opened: false },
-          { person: 'user_1', itemId: 'a', askedAt: NOW, opened: false },
+          {
+            person: 'user_1',
+            itemId: 'a',
+            askedAt: NOW,
+            movedAt: NOW,
+            opened: false,
+          },
+          {
+            person: 'user_1',
+            itemId: 'a',
+            askedAt: NOW,
+            movedAt: NOW,
+            opened: false,
+          },
         ],
         sightedAt: null,
         sightedFrom: null,

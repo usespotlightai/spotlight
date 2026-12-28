@@ -3,13 +3,12 @@ import { ArrivalLedger } from '@notifications/domain/aggregates/arrival-ledger.a
 import { ArrivalLedgerVersionConflictError } from '@notifications/domain/exceptions/arrival-ledger-version-conflict.error';
 import type { ArrivalLedgerRepository } from '@notifications/domain/repositories/arrival-ledger.repository';
 import {
-  announcementKey,
-  type InboxAnnouncement,
-} from '@notifications/domain/value-objects/inbox-sighting.vo';
-import {
-  arrivalLedger,
-  type InboxAnnouncementRow,
-} from '@notifications/infrastructure/persistence/drizzle/schemas/arrival-ledger.schema';
+  announcedColumnsOf,
+  announcedIn,
+  sightedColumnsOf,
+  sightedFromIn,
+} from '@notifications/infrastructure/persistence/drizzle/last-version-rows';
+import { arrivalLedger } from '@notifications/infrastructure/persistence/drizzle/schemas/arrival-ledger.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -21,47 +20,13 @@ import { and, asc, eq, isNotNull, isNull, lte, or } from 'drizzle-orm';
 
 type Row = typeof arrivalLedger.$inferSelect;
 
-const toAnnouncement = (
-  row: InboxAnnouncementRow,
-  opened: boolean,
-): InboxAnnouncement => ({
-  person: row.person,
-  itemId: row.itemId,
-  askedAt: new Date(row.askedAt),
-  opened,
-});
-
-const toAnnouncementRow = (each: InboxAnnouncement): InboxAnnouncementRow => ({
-  person: each.person,
-  itemId: each.itemId,
-  askedAt: each.askedAt.toISOString(),
-});
-
-// A server of the version before leaves the opened ones as they were, so what it announced since comes first.
-const announcedIn = (row: Row): readonly InboxAnnouncement[] => {
-  const unopened = row.announced.map((each) => toAnnouncement(each, false));
-  const known = new Set(
-    unopened.map((each) => announcementKey(each.person, each.itemId)),
-  );
-
-  return [
-    ...unopened,
-    ...(row.announcedOpened ?? [])
-      .filter((each) => !known.has(announcementKey(each.person, each.itemId)))
-      .map((each) => toAnnouncement(each, true)),
-  ];
-};
-
 const toLedger = (row: Row): ArrivalLedger =>
   ArrivalLedger.rehydrate({
     workspaceId: WorkspaceId.of(row.workspaceId),
     watching: row.watching,
     announced: announcedIn(row),
     sightedAt: row.sightedAt,
-    sightedFrom:
-      row.sightedFromAt?.getTime() === row.sightedAt?.getTime()
-        ? row.sightedFrom
-        : null,
+    sightedFrom: sightedFromIn(row),
     recount: row.recountRequestedAt
       ? {
           requestedAt: row.recountRequestedAt,
@@ -75,15 +40,8 @@ const toLedger = (row: Row): ArrivalLedger =>
 
 const changing = (ledger: ArrivalLedger) => ({
   watching: [...ledger.watching],
-  announced: ledger.announced
-    .filter((each) => !each.opened)
-    .map(toAnnouncementRow),
-  announcedOpened: ledger.announced
-    .filter((each) => each.opened)
-    .map(toAnnouncementRow),
-  sightedAt: ledger.sightedAt,
-  sightedFrom: ledger.sightedFrom,
-  sightedFromAt: ledger.sightedFrom === null ? null : ledger.sightedAt,
+  ...announcedColumnsOf(ledger.announced),
+  ...sightedColumnsOf(ledger),
   recountRequestedAt: ledger.recount?.requestedAt ?? null,
   jobAttempts: ledger.recount?.attempts ?? 0,
   jobDueAt: ledger.recount?.dueAt ?? null,

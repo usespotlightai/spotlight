@@ -31,7 +31,8 @@ export class PushReceipts {
       subscriptions.map((each) => this.effects.find(receiptIn(scope, each))),
     );
 
-    return subscriptions.filter((_, at) => receipts[at]?.state !== 'settled');
+    // A receipt is claimed only after the push, so one that was never settled counts too.
+    return subscriptions.filter((_, at) => receipts[at]?.state === 'none');
   }
 
   async keep(subscriptions: readonly PushSubscription[]): Promise<void> {

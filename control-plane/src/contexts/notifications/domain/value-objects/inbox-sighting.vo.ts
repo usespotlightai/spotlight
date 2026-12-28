@@ -14,13 +14,19 @@ export interface InboxSighting {
   readonly asks: boolean;
   // Somebody has opened it, though perhaps not this person.
   readonly opened: boolean;
+  // When that was, where it is known.
+  readonly openedAt: Date | null;
   readonly askedAt: Date;
+  // When anything last happened to it, such as a message, which asks nothing.
+  readonly movedAt: Date;
 }
 
 export interface InboxAnnouncement {
   readonly person: string;
   readonly itemId: string;
-  readonly askedAt: Date;
+  // Null when a server of the last version counted it, which notes only when it last moved.
+  readonly askedAt: Date | null;
+  readonly movedAt: Date;
   // Somebody had opened it when it was counted last.
   readonly opened: boolean;
 }

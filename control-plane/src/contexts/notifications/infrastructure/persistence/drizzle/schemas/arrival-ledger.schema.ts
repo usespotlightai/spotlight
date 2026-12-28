@@ -5,7 +5,10 @@ import { check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
 export interface InboxAnnouncementRow {
   readonly person: string;
   readonly itemId: string;
+  // When it last moved. Servers of the last version take that for the time it asked.
   readonly askedAt: string;
+  // Missing from what a server of the last version wrote.
+  readonly lastAskedAt?: string;
 }
 
 export const arrivalLedger = pgTable(

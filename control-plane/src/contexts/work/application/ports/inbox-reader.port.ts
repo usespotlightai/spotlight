@@ -117,6 +117,8 @@ export interface InboxPartSummary extends InboxPart {
   readonly waitsForViewer: boolean;
   // Whoever opens a question first reads it for everybody it asks, so only of that person it is known that they saw it.
   readonly seenByViewer: boolean;
+  // When the question it asked last was opened first. Null for one that nobody opened, and for a request.
+  readonly openedAt: Date | null;
 }
 
 interface InboxFirstUnread {

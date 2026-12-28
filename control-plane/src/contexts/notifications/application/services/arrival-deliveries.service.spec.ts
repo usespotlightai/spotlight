@@ -37,7 +37,9 @@ const INBOXED = {
   unread: true,
   seenByThem: false,
   waitsForThem: true,
+  openedAt: null,
   askedAt: new Date('2026-11-08T10:00:00.000Z'),
+  movedAt: new Date('2026-11-08T10:00:00.000Z'),
 };
 
 const subscriptionAt = (endpoint: string) =>
@@ -54,6 +56,7 @@ const deliveriesWith = (input: {
   subscriptions?: PushSubscription[];
   takenOverMeanwhile?: boolean;
   inboxed?: Partial<MemberInboxItem> | null;
+  effects?: InMemoryEffects;
 }) => {
   const published: { personId: string; notification: NotificationDto }[] = [];
   const stream: NotificationStreamPort = {
@@ -101,7 +104,10 @@ const deliveriesWith = (input: {
       stream,
       push,
       subscriptions,
-      new PushReceipts(new InMemoryEffects(), new EveryScope()),
+      new PushReceipts(
+        input.effects ?? new InMemoryEffects(),
+        new EveryScope(),
+      ),
       inboxes,
       workspaces,
       { pathTo: (slug, kind, id) => `/${slug}/${kind}/${id}` },
@@ -256,6 +262,26 @@ describe('ArrivalDeliveries', () => {
     await deliveries.pushed(ITEM);
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not push again to a browser when its server stopped as it noted that it has it', async () => {
+    const effects = new InMemoryEffects();
+    vi.spyOn(effects, 'settle').mockRejectedValue(new Error('It stopped'));
+    const { deliveries, send } = deliveriesWith({
+      effects,
+      subscriptions: [
+        subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
+        subscriptionAt('https://web.push.apple.com/two'),
+      ],
+    });
+    send.mockRejectedValueOnce(new Error('The push service answered 503'));
+
+    await expect(deliveries.pushed(ITEM)).rejects.toThrow('It stopped');
+    await deliveries.pushed(ITEM);
+
+    expect(
+      send.mock.calls.map(([{ endpoint }]) => endpoint.split('/').pop()),
+    ).toEqual(['one', 'two', 'one']);
   });
 
   it('tries again only the browsers that did not get it', async () => {

@@ -8,6 +8,7 @@
 //   a question asks; its server stops as it counts   // → told once, half an hour later
 //   a question asks; it asks again on a server whose clock is behind // → told twice
 //   a question asks; it settles as its count is read // → told: the count had read it before
+//   a question asks; a message comes; a server of the last version counts // → told once
 import type { ArrivalRecounts } from '@notifications/application/services/arrival-recounts.service';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -44,7 +45,10 @@ const CHANGES = [
 type Change = (typeof CHANGES)[number];
 
 // The changes that bring something, after which Spotlight counts what is in the inboxes.
-const COUNTED: readonly Change[] = [
+const COUNTED: readonly (Change | MixedChange)[] = [
+  'an old question asks ada',
+  'the question gets a message',
+  'the question is handed to bea',
   'the question comes back unopened',
   'a question asks',
   'the question asks with an earlier time',
@@ -53,6 +57,23 @@ const COUNTED: readonly Change[] = [
   'a notice to the admins',
   'something else happens',
 ];
+
+// What happens in the days in which servers of the last version still count.
+const MIXED = [
+  'a question asks',
+  'an old question asks ada',
+  'the question gets a message',
+  'ada opens the question',
+  'the question comes back unopened',
+  'the question is handed to bea',
+  'something else happens',
+  'a quiet quarter of an hour',
+] as const satisfies readonly (Change | MixedChange)[];
+
+type MixedChange =
+  | 'an old question asks ada'
+  | 'the question gets a message'
+  | 'the question is handed to bea';
 
 const TROUBLES = [
   'both servers hear of it',
@@ -67,7 +88,12 @@ type Trouble = (typeof TROUBLES)[number];
 
 interface History {
   readonly isCountedBefore: boolean;
-  readonly changes: readonly Change[];
+  readonly changes: readonly (Change | MixedChange)[];
+  // The changes that a server of the last version hears of, and whether it also counts what they brought.
+  readonly byLastVersion?: {
+    readonly at: readonly number[];
+    readonly counts: boolean;
+  };
   readonly trouble: { readonly at: number; readonly is: Trouble } | null;
   // How far the clock of the second server is ahead. The two take turns.
   readonly ahead: number;
@@ -88,6 +114,9 @@ interface Item {
   readonly askedAt: number;
   readonly to: readonly Person[];
   readonly openedBy: readonly Person[];
+  readonly openedAt?: number;
+  // When anything last happened to it, where that is not when it asked.
+  readonly movedAt?: number;
 }
 
 interface World {
@@ -110,7 +139,11 @@ const oldTask = (to: Person): Item => ({
   openedBy: [],
 });
 
-const changed = (world: World, change: Change, now: number): World => {
+const changed = (
+  world: World,
+  change: Change | MixedChange,
+  now: number,
+): World => {
   switch (change) {
     case 'a question asks':
       return having(world, {
@@ -124,7 +157,7 @@ const changed = (world: World, change: Change, now: number): World => {
         ...world,
         items: world.items.map((each) =>
           each.id === 'question' && !world.isAway
-            ? { ...each, openedBy: ['ada'] }
+            ? { ...each, openedBy: ['ada'], openedAt: each.openedAt ?? now }
             : each,
         ),
       };
@@ -133,7 +166,9 @@ const changed = (world: World, change: Change, now: number): World => {
       return {
         ...world,
         items: world.items.map((each) =>
-          each.id === 'question' ? { ...each, openedBy: [] } : each,
+          each.id === 'question'
+            ? { ...each, openedBy: [], openedAt: undefined }
+            : each,
         ),
       };
     case 'the question settles':
@@ -148,6 +183,28 @@ const changed = (world: World, change: Change, now: number): World => {
         to: PEOPLE,
         openedBy: [],
       });
+    case 'an old question asks ada':
+      return having(world, {
+        id: 'question',
+        askedAt: START - 60 * MINUTE,
+        to: ['ada'],
+        openedBy: [],
+      });
+    // A message asks nothing, and nobody has opened the question by it.
+    case 'the question gets a message':
+      return {
+        ...world,
+        items: world.items.map((each) =>
+          each.id === 'question' ? { ...each, movedAt: now } : each,
+        ),
+      };
+    case 'the question is handed to bea':
+      return {
+        ...world,
+        items: world.items.map((each) =>
+          each.id === 'question' ? { ...each, to: ['bea'] } : each,
+        ),
+      };
     case 'an old task is handed to ada':
       return having(world, oldTask('ada'));
     case 'the old task is handed to bea':
@@ -171,7 +228,7 @@ const changed = (world: World, change: Change, now: number): World => {
   }
 };
 
-const waitFor = (change: Change): number =>
+const waitFor = (change: Change | MixedChange): number =>
   change === 'a quiet quarter of an hour' ? 15 * MINUTE : MINUTE;
 
 const here = (world: World): readonly Person[] =>
@@ -184,13 +241,48 @@ const isShown = (world: World, item: Item, person: Person): boolean =>
 
 const canMeet = (
   trouble: Trouble,
-  changes: readonly Change[],
+  changes: readonly (Change | MixedChange)[],
   at: number,
 ): boolean =>
   trouble !== 'the next change comes as it is counted' ||
   (at + 1 < changes.length && changes[at + 1] !== 'a quiet quarter of an hour');
 
+// The question is noted as opened.
+const COUNTED_OPENED = [
+  'a question asks',
+  'ada opens the question',
+  'something else happens',
+] as const satisfies readonly Change[];
+
+// Each way in which a server of the last version can take some of the changes that are counted.
+const sharesOf = (
+  changes: readonly (Change | MixedChange)[],
+): readonly (readonly number[])[] =>
+  changes
+    .reduce<readonly (readonly number[])[]>(
+      (shares, change, at) =>
+        COUNTED.includes(change)
+          ? shares.flatMap((each) => [each, [...each, at]])
+          : shares,
+      [[]],
+    )
+    .filter((each) => each.length > 0);
+
 const HISTORIES: readonly History[] = [
+  ...[true, false].flatMap((counts) =>
+    [
+      ...sequences(MIXED, counts ? 4 : 3),
+      ...sequences(MIXED, 2).map((then) => [...COUNTED_OPENED, ...then]),
+    ].flatMap((changes) =>
+      sharesOf(changes).map((at) => ({
+        isCountedBefore: true,
+        changes,
+        byLastVersion: { at, counts },
+        trouble: null,
+        ahead: 0,
+      })),
+    ),
+  ),
   ...sequences(CHANGES, 4).map((changes) => ({
     isCountedBefore: true,
     changes,
@@ -258,11 +350,11 @@ class Arrivals {
   #waits: { at: number; tries: number } | null = null;
   #failing = 0;
   #isStopping = false;
-  #meanwhile: Change | null = null;
+  #meanwhile: Change | MixedChange | null = null;
 
   constructor(private readonly ahead: number) {}
 
-  take(change: Change, now: number, by: number): void {
+  take(change: Change | MixedChange, now: number, by: number): void {
     this.#world = changed(this.#world, change, asOf(now, by, this.ahead));
 
     if (COUNTED.includes(change)) {
@@ -270,7 +362,7 @@ class Arrivals {
     }
   }
 
-  meet(trouble: Trouble, next: Change | null): void {
+  meet(trouble: Trouble, next: Change | MixedChange | null): void {
     this.#failing =
       trouble === 'its count cannot read the inboxes'
         ? 1
@@ -356,12 +448,123 @@ class Arrivals {
   }
 }
 
+// What a ledger holds of one item for one person.
+interface Noted {
+  // Unknown once a server of the last version wrote it.
+  readonly askedAt: number | null;
+  readonly movedAt: number;
+}
+
+// What each person hears while servers of two versions count in turn. Both people were counted before, and stay.
+const heardWithLastVersion = (
+  changes: History['changes'],
+  { at: shares, counts }: NonNullable<History['byLastVersion']>,
+): readonly string[] => {
+  const told: string[] = [];
+  let world = BEGUN;
+  let now = START;
+  // A server of the last version knows only of what nobody had opened.
+  let unopened = new Map<string, Noted>();
+  let opened = new Map<string, Noted>();
+  let countedByIt: number | null = null;
+
+  for (const [at, change] of changes.entries()) {
+    now += waitFor(change);
+    world = changed(world, change, now);
+
+    if (!COUNTED.includes(change)) {
+      continue;
+    }
+
+    const shown = PEOPLE.flatMap((person) =>
+      world.items
+        .filter((item) => isShown(world, item, person))
+        .map((item) => ({
+          person,
+          item,
+          key: `${person} ${item.id}`,
+          movedAt: Math.max(item.askedAt, item.movedAt ?? 0),
+        })),
+    );
+
+    if (shares.includes(at)) {
+      unopened = new Map(
+        [...unopened].map(([key, { movedAt }]) => [
+          key,
+          { askedAt: null, movedAt },
+        ]),
+      );
+    }
+
+    if (shares.includes(at) && counts) {
+      const unread = shown.filter(({ item }) => item.openedBy.length === 0);
+
+      for (const { person, item, key, movedAt } of unread) {
+        const last = unopened.get(key);
+
+        if (!last || movedAt > last.movedAt) {
+          told.push(heard(now, person, item.id, movedAt));
+        }
+      }
+
+      unopened = new Map(
+        unread.map(({ key, movedAt }) => [key, { askedAt: null, movedAt }]),
+      );
+      countedByIt = now;
+      continue;
+    }
+
+    const asked = shown.filter(
+      ({ item, person }) => !item.openedBy.includes(person),
+    );
+
+    for (const { person, item, key } of asked) {
+      const isOpened = item.openedBy.length > 0;
+      const last = unopened.get(key) ?? opened.get(key);
+      const isNews = last
+        ? (!unopened.has(key) && !isOpened) ||
+          (last.askedAt === null
+            ? item.askedAt > last.movedAt
+            : item.askedAt !== last.askedAt)
+        : // Whether it told of what was opened before it counted is not known. What was new then is rather told twice.
+          countedByIt === null ||
+          (item.openedAt ?? Number.POSITIVE_INFINITY) > countedByIt ||
+          countedByIt - item.askedAt < NEW_FOR_MS;
+
+      if (isNews) {
+        told.push(heard(now, person, item.id, item.askedAt));
+      }
+    }
+
+    const notedWhere = (isOpened: boolean): Map<string, Noted> =>
+      new Map(
+        asked
+          .filter(({ item }) => item.openedBy.length > 0 === isOpened)
+          .map(({ key, item, movedAt }) => [
+            key,
+            { askedAt: item.askedAt, movedAt },
+          ]),
+      );
+
+    unopened = notedWhere(false);
+    opened = notedWhere(true);
+    countedByIt = null;
+  }
+
+  return told.sort();
+};
+
 const everHeard = ({
   isCountedBefore,
   changes,
+  byLastVersion,
   trouble,
   ahead,
 }: History): readonly string[] => {
+  if (byLastVersion) {
+    return heardWithLastVersion(changes, byLastVersion);
+  }
+
   const arrivals = new Arrivals(ahead);
   let now = START;
 
@@ -404,9 +607,11 @@ const itemIn = (item: Item, person: Person): MemberInboxItem => ({
   title: `The ${item.id}`,
   summary: SUMMARY[item.id],
   unread: item.openedBy.length === 0,
+  openedAt: item.openedAt === undefined ? null : new Date(item.openedAt),
   seenByThem: item.openedBy.includes(person),
   waitsForThem: true,
   askedAt: new Date(item.askedAt),
+  movedAt: new Date(Math.max(item.askedAt, item.movedAt ?? 0)),
 });
 
 const inboxesIn = (world: World): readonly MemberInbox[] =>
@@ -449,14 +654,17 @@ class Servers {
   #isSlow = false;
   #stopped: (() => void) | null = null;
   #ends: (() => Promise<void>) | null = null;
-  #meanwhile: Change | null = null;
+  #meanwhile: Change | MixedChange | null = null;
 
   constructor(private readonly ahead: number) {
     this.#servers = [this.arrivals.server(), this.arrivals.server(ahead)];
   }
 
   // The first of them asks, and each of them hears of it.
-  async take(change: Change, by: readonly number[]): Promise<void> {
+  async take(
+    change: Change | MixedChange,
+    by: readonly number[],
+  ): Promise<void> {
     this.#world = changed(
       this.#world,
       change,
@@ -472,7 +680,20 @@ class Servers {
     }
   }
 
-  meet(trouble: Trouble, next: Change | null): void {
+  async takenByLastVersion(
+    change: Change | MixedChange,
+    counts: boolean,
+  ): Promise<void> {
+    this.#world = changed(this.#world, change, this.second());
+
+    this.arrivals.requestedByLastVersion();
+
+    if (counts) {
+      await this.arrivals.countedByLastVersion();
+    }
+  }
+
+  meet(trouble: Trouble, next: Change | MixedChange | null): void {
     this.#failing =
       trouble === 'its count cannot read the inboxes'
         ? 1
@@ -580,11 +801,11 @@ oracleProperty({
   id: 'notifications-arrivals',
   law: {
     statement:
-      'Each time that something comes into the inboxes of a workspace, Spotlight counts what is in them. A person hears once of each item that waits for them and that they have not opened, and once more each time that it asks again. That somebody else opened it first holds nothing back. A failure that happens again after a count found it opened is told again to everybody it waits for. They hear of an item that was handed to them however old it is. A person whose inbox was not counted before, since they are new, came back or just became an admin, hears only of what asked in the last ten minutes. Nobody hears of what they opened, of what settled before it was counted, of what is not theirs, or of anything that comes in after they left. None of this changes when the clock of one server is ahead of or behind that of another, when two servers hear of the same thing, when a count cannot read the inboxes, when its server stops, when a slow server ends its count after another one has counted, or when something else comes in as it reads: what came in is told once, by a later count.',
+      'Each time that something comes into the inboxes of a workspace, Spotlight counts what is in them. A person hears once of each item that waits for them and that they have not opened, and once more each time that it asks again. That somebody else opened it first holds nothing back. A failure that happens again after a count found it opened is told again to everybody it waits for. They hear of an item that was handed to them however old it is. A person whose inbox was not counted before, since they are new, came back or just became an admin, hears only of what asked in the last ten minutes. Nobody hears of what they opened, of what settled before it was counted, of what is not theirs, or of anything that comes in after they left. None of this changes when the clock of one server is ahead of or behind that of another, when two servers hear of the same thing, when a count cannot read the inboxes, when its server stops, when a slow server ends its count after another one has counted, or when something else comes in as it reads: what came in is told once, by a later count. While servers of the last version still count, such a server tells of what nobody has opened, once more each time that something moves it, and a message moves it too. It does not count as new again for the servers after it, whichever they are. What such a server did not tell because somebody had opened it, the next server of this version tells, unless it was opened before that count and had asked more than ten minutes before it.',
     authority:
-      "arrival-ledger.aggregate.spec.ts: 'takes a silent baseline of a person it sees for the first time, except items that just came in', 'announces any new item to a person it already ledgers, however old the item is', 'announces an item once, however often it is read', 'announces an item again when it asks again', 'takes a count that began later on a server whose clock is behind', 'does not announce an item that asks the person nothing', 'announces a question that a colleague opened before it was counted, once', 'announces a failure again that comes back after somebody opened it', 'leaves a due recount when one was asked for after the count began, whatever the clocks say', 'ignores a second count that began from the same version' and 'announces a notice about the whole workspace to an admin it already ledgers as one, however old it is'. When a count is tried again is from pending-job.vo.ts. That an item which left somebody and comes back is told again is the code's own.",
+      "arrival-ledger.aggregate.spec.ts: 'takes a silent baseline of a person it sees for the first time, except items that just came in', 'announces any new item to a person it already ledgers, however old the item is', 'announces an item once, however often it is read', 'announces an item again when it asks again', 'takes a count that began later on a server whose clock is behind', 'does not announce an item that asks the person nothing', 'announces a question that a colleague opened before it was counted, once', 'announces a failure again that comes back after somebody opened it', 'leaves a due recount when one was asked for after the count began, whatever the clocks say', 'ignores a second count that began from the same version' and 'announces a notice about the whole workspace to an admin it already ledgers as one, however old it is'. When a count is tried again is from pending-job.vo.ts. How servers of two versions count one ledger is from last-version-counts.ts and last-version-rows.ts. That an item which left somebody and comes back is told again is the code's own.",
     limits:
-      'One workspace, one team, two people and three items, up to four changes, or three with one trouble. Changes are a minute apart, or a quarter of an hour. Clocks are at most two and a half minutes apart, in histories of up to three changes without a failed count: a retry, and what counts as the last ten minutes, still go by the clock of the server that looks. An item that asks again at the very time, by its clock, at which it asked before is not here. An item exactly ten minutes old, a count given up after four tries, somebody on more than one team and a deleted workspace are not here. For whom an item waits, and who opened it first, is taken from the inbox, which inbox-readings.e2e-spec.mts holds. That a second person opened a question is not stored, so they can hear of it. Reaching the browser is in notifications-pushes.oracle.test.mts.',
+      'One workspace, one team, two people and three items, up to four changes, or three with one trouble. Changes are a minute apart, or a quarter of an hour. Clocks are at most two and a half minutes apart, in histories of up to three changes without a failed count: a retry, and what counts as the last ten minutes, still go by the clock of the server that looks. An item that asks again at the very time, by its clock, at which it asked before is not here. An item exactly ten minutes old, a count given up after four tries, somebody on more than one team and a deleted workspace are not here. For whom an item waits, and who opened it first, is taken from the inbox, which inbox-readings.e2e-spec.mts holds. That a second person opened a question is not stored, so they can hear of it. A server of the last version is a copy of its rules, in last-version-arrivals.ts, and counts at once, without a trouble and with the same clock. Its histories hold one question and two people who stay. Reaching the browser is in notifications-pushes.oracle.test.mts.',
   },
   owns: [
     'src/contexts/notifications/domain/aggregates/arrival-ledger.aggregate.ts#ArrivalLedger.sighted',
@@ -593,19 +814,30 @@ oracleProperty({
     'src/contexts/notifications/application/services/arrival-recounts.service.ts#ArrivalRecounts.requested',
     'src/contexts/notifications/application/services/arrival-recounts.service.ts#ArrivalRecounts.recounted',
     'src/contexts/notifications/domain/value-objects/inbox-sighting.vo.ts#watcherKeysOf',
+    'src/contexts/notifications/domain/services/last-version-counts.ts#LastVersionCounts.hasAskedSince',
+    'src/contexts/notifications/domain/services/last-version-counts.ts#LastVersionCounts.mayHaveForgotten',
+    'src/contexts/notifications/infrastructure/persistence/drizzle/last-version-rows.ts#announcedIn',
+    'src/contexts/notifications/infrastructure/persistence/drizzle/last-version-rows.ts#announcedColumnsOf',
   ],
   histories: HISTORIES,
-  label: ({ isCountedBefore, changes, trouble, ahead }) =>
+  label: ({ isCountedBefore, changes, byLastVersion, trouble, ahead }) =>
     `${isCountedBefore ? '' : 'never counted before; '}${ahead === 0 ? '' : `the clock of the second server is ${ahead / SECOND}s ahead; `}${
       changes
         .map((each, at) =>
-          trouble?.at === at ? `${each} (${trouble.is})` : each,
+          trouble?.at === at
+            ? `${each} (${trouble.is})`
+            : byLastVersion?.at.includes(at)
+              ? `${each} (a server of the last version ${byLastVersion.counts ? 'counts' : 'hears of it'})`
+              : each,
         )
         .join('; ') || 'nothing happens'
     }`,
   model: everHeard,
   driver: noting(
-    async ({ isCountedBefore, changes, trouble, ahead }, observe) => {
+    async (
+      { isCountedBefore, changes, byLastVersion, trouble, ahead },
+      observe,
+    ) => {
       const servers = new Servers(ahead);
       let now = START;
 
@@ -624,7 +856,11 @@ oracleProperty({
             ? [at % 2, 1 - (at % 2)]
             : [at % 2];
 
-        await servers.take(changes[at], by);
+        if (byLastVersion?.at.includes(at)) {
+          await servers.takenByLastVersion(changes[at], byLastVersion.counts);
+        } else {
+          await servers.take(changes[at], by);
+        }
 
         if (isHit) {
           servers.meet(trouble.is, changes[at + 1] ?? null);
