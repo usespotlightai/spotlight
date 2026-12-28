@@ -39,6 +39,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { TaskViewDto } from '@work/application/ports/task-views.port';
+import { openingsInMemory } from '@work/application/services/later-push-hook.fake-spec';
 import { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { PullRequestHookDeniedError } from '@work/domain/exceptions/pull-request-hook-denied.error';
@@ -83,6 +84,9 @@ const RULES = {
   },
   'a condition about another repository': {
     when: "event.repository == 'acme/web'",
+  },
+  'a condition about a path and another repository': {
+    when: "event.repository == 'acme/web' && event.changed.exists(path, path.startsWith('db/'))",
   },
 } as const satisfies Record<string, object>;
 
@@ -380,6 +384,7 @@ class World {
     try {
       await new PullRequestOpeningHook(
         {
+          teamOf: async () => VIEW.teamId,
           of: async () => VIEW,
           ofNew: async () => VIEW,
           ofPullRequest: async () => VIEW,
@@ -390,6 +395,10 @@ class World {
           partial<LifecycleHookTriggers>({}),
         ),
         this.#pullRequests,
+        openingsInMemory(),
+        { generate: () => 'opening_1' },
+        clock,
+        logger,
       ).allows({
         task: partial<Task>({
           id: TaskId.of('task_1'),
@@ -481,13 +490,14 @@ oracleProperty({
     authority:
       "docs.github.com, REST API, 'Compare two commits': the changed files are shown only on the first page of results, up to 300 for the whole comparison; 'List pull requests files': responses include a maximum of 3000 files. hook-match.vo.spec.ts: 'matches paths when some may have changed that nobody named, and goes by the rest as ever'. hook-resource.response.dto.ts, on paths and when.",
     limits:
-      'One hook with one step, one guarded file, and a service behind the hook that denies whatever it is asked. At exactly 300 and 3000 files GitHub may have named all of them, and does not say so: that counts as some missing. A condition that reads the changed paths and something else is left out: with some missing, its hook may be asked although the other part does not hold (changed-path-reads.ts). What a service makes of being told that paths are missing is its own affair, as is a body that a team writes without event.changedComplete. Commits that are pushed once the pull request is open are not asked about at all.',
+      'One hook with one step, one guarded file, and a service behind the hook that denies whatever it is asked. At exactly 300 and 3000 files GitHub may have named all of them, and does not say so: that counts as some missing. Of a condition that reads the changed paths and something else, only one with a part beside && that does not hold is here: with some paths missing, others may be asked although they do not hold (condition-parts.ts). What a service makes of being told that paths are missing is its own affair, as is a body that a team writes without event.changedComplete. Commits that are pushed once the pull request is open are the matter of pushes-onto-open-pull-requests.',
   },
   owns: [
     'src/contexts/github/infrastructure/github/github-pull-requests.ts#GitHubPullRequests.changedOn',
     'src/contexts/github/infrastructure/github/github-pull-requests.ts#GitHubPullRequests.changedIn',
     'src/contexts/integrations/domain/value-objects/hook-match.vo.ts#HookMatch.matches',
     'src/contexts/integrations/domain/value-objects/hook.vo.ts#Hook.mayHoldForMore',
+    'src/contexts/integrations/infrastructure/hooks/hook.runtime.ts#CompiledHookRuntime.isFalseForAnyPaths',
     'src/contexts/work/application/services/pull-request-opening-hook.ts#PullRequestOpeningHook.allows',
   ],
   histories: [...HISTORIES],

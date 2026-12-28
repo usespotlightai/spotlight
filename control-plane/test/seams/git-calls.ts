@@ -23,6 +23,7 @@ import type { ReceivePackPort } from '@work/application/ports/receive-pack.port'
 import type { LeasedReviewWork } from '@work/application/ports/review-work-access.port';
 import { runLeasesOver } from '@work/application/ports/runs.fake-spec';
 import { CarryGitCall } from '@work/application/services/carry-git-call.service';
+import { laterPushes } from '@work/application/services/later-push-hook.fake-spec';
 import {
   dispatchesOf,
   leasedRunFor,
@@ -150,6 +151,7 @@ export const carrying = (input: {
     },
     { leaseOf: async (runner) => (runner.equals(RUNNER) ? held : null) },
     input.receivePack,
+    laterPushes().hook,
     input.clock,
     input.logger,
   );

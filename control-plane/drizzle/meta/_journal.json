@@ -1765,6 +1765,13 @@
       "when": 1798486969947,
       "tag": "20261228194249_search_iteration_unwritable",
       "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "7",
+      "when": 1798490663447,
+      "tag": "20261228204423_hooks_of_later_pushes",
+      "breakpoints": true
     }
   ]
 }

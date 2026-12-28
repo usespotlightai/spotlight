@@ -236,11 +236,17 @@ export const runtimeOf = (
 ): Mocked<HookRuntimePort> =>
   ({
     listening: vi.fn<HookRuntimePort['listening']>(async () => hooks),
+    revisionOf: vi.fn<HookRuntimePort['revisionOf']>(async () =>
+      hooks.length === 0 ? null : 'revision_1',
+    ),
     hook: vi.fn<HookRuntimePort['hook']>(
       async (id: HookDefinitionId) =>
         hooks.find((each) => each.id.equals(id)) ?? null,
     ),
     condition: vi.fn<HookRuntimePort['condition']>(condition),
+    isFalseForAnyPaths: vi.fn<HookRuntimePort['isFalseForAnyPaths']>(
+      () => false,
+    ),
     written: vi.fn<HookRuntimePort['written']>((): WrittenStep => {
       throw new Error('This test writes out no step.');
     }),

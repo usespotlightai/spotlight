@@ -42,6 +42,7 @@ export const HOOK_EVENT_CEL_FIELDS: {
   'run.ended': { outcome: TEXT },
   'handover.submitting': { to: { cel: OUTSIDE }, note: TEXT },
   'pull-request.opening': {
+    pullRequest: TEXT,
     repository: TEXT,
     branch: TEXT,
     title: TEXT,
@@ -86,6 +87,7 @@ export const recordOfEvent = (facts: HookEventFacts): HookEventRecord => {
       return { to: fields.to, note: fields.note };
     case 'pull-request.opening':
       return {
+        pullRequest: fields.pullRequest?.value ?? '',
         repository: fields.repository.value,
         branch: fields.branch,
         title: fields.title,
@@ -140,6 +142,15 @@ const inputsAt = (
   return isJsonObject(value) ? value : unreadable(on, 'inputs');
 };
 
+// Empty while the pull request is being opened, and missing in a record from before hooks heard of later pushes.
+const pullRequestAt = (
+  record: HookEventRecord,
+  on: HookEventName,
+): PullRequestUrl | null =>
+  (record.pullRequest ?? '') === ''
+    ? null
+    : PullRequestUrl.of(textAt(record, on, 'pullRequest'));
+
 const readable = <T>(read: () => T, on: HookEventName, field: string): T => {
   try {
     return read();
@@ -184,6 +195,11 @@ export const eventOfRecord = (
     case 'pull-request.opening':
       return HookEventFacts.of({
         on,
+        pullRequest: readable(
+          () => pullRequestAt(record, on),
+          on,
+          'pullRequest',
+        ),
         repository: readable(
           () => Repository.of(textAt(record, on, 'repository')),
           on,

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -50,6 +51,23 @@ var errMissing = errors.New("the repository does not have the object")
 type checkout struct {
 	dir string
 	as  account.Owner
+	// env names another place to read objects from.
+	env map[string]string
+}
+
+// has says whether git finds an object. Whether it is the one its id names shows only when it is read.
+func (c checkout) has(ctx context.Context, id string) bool {
+	asked, err := c.git(ctx, "cat-file", "-e", id)
+	return err == nil && asked.Run() == nil
+}
+
+// gets makes a folder the owner's.
+func (c checkout) gets(folder string) error {
+	as, err := c.as.User()
+	if err != nil || as == nil {
+		return err
+	}
+	return os.Lchown(folder, int(as.UID), int(as.GID))
 }
 
 // git is a git command on the checkout. It reads the objects as they are stored, and neither replacements, grafts and
@@ -64,9 +82,11 @@ func (c checkout) git(ctx context.Context, args ...string) (*exec.Cmd, error) {
 		"--no-replace-objects",
 	}, args...)...)
 	command.Dir = c.dir
-	command.Env = account.Environment(map[string]string{
+	env := map[string]string{
 		"GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.DevNull, "GIT_NO_LAZY_FETCH": "1", "GIT_PROTOCOL_FROM_USER": "0",
-	}, as)
+	}
+	maps.Copy(env, c.env)
+	command.Env = account.Environment(env, as)
 	command.SysProcAttr = as.SysProcAttr()
 	command.WaitDelay = time.Second
 

@@ -40,6 +40,10 @@ import {
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
 import {
+  REPOSITORY_CONTENTS,
+  type RepositoryContentsPort,
+} from '@github/application/ports/repository-contents.port';
+import {
   REPOSITORY_GIT,
   type RepositoryGitPort,
 } from '@github/application/ports/repository-git.port';
@@ -314,6 +318,7 @@ import { StartTaskOverHandler } from '@work/application/commands/handlers/start-
 import { StartTaskRunHandler } from '@work/application/commands/handlers/start-task-run.handler';
 import { StopChatHandler } from '@work/application/commands/handlers/stop-chat.handler';
 import { StopRunHandler } from '@work/application/commands/handlers/stop-run.handler';
+import { TellPushFilesHandler } from '@work/application/commands/handlers/tell-push-files.handler';
 import { UseToolHandler } from '@work/application/commands/handlers/use-tool.handler';
 import { KeepTaskDraftCommand } from '@work/application/commands/keep-task-draft.command';
 import { MarkConversationReadCommand } from '@work/application/commands/mark-conversation-read.command';
@@ -333,6 +338,7 @@ import { StartServerCommand } from '@work/application/commands/start-server.comm
 import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
+import { TellPushFilesCommand } from '@work/application/commands/tell-push-files.command';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
 import { CancelDetachedRun } from '@work/application/events/handlers/cancel-detached-run.handler';
 import { ChatOutcomes } from '@work/application/events/handlers/chat-outcomes.handler';
@@ -490,6 +496,14 @@ import {
   PULL_REQUEST_REVIEWING,
   type PullRequestReviewingPort,
 } from '@work/application/ports/pull-request-reviewing.port';
+import {
+  PULL_REQUESTS_BEING_OPENED,
+  type PullRequestsBeingOpenedPort,
+} from '@work/application/ports/pull-requests-being-opened.port';
+import {
+  PUSH_ANSWERS,
+  type PushAnswersPort,
+} from '@work/application/ports/push-answers.port';
 import {
   RECEIVE_PACK,
   type ReceivePackPort,
@@ -722,6 +736,7 @@ import { ReadTaskDraftHandler } from '@work/application/queries/handlers/read-ta
 import { ReadTaskJournalHandler } from '@work/application/queries/handlers/read-task-journal.handler';
 import { ReadTaskNotesHandler } from '@work/application/queries/handlers/read-task-notes.handler';
 import { ReadTaskTraceHandler } from '@work/application/queries/handlers/read-task-trace.handler';
+import { WantedPushFilesHandler } from '@work/application/queries/handlers/wanted-push-files.handler';
 import { ListAgentPresenceQuery } from '@work/application/queries/list-agent-presence.query';
 import {
   ListInboxQuery,
@@ -766,6 +781,7 @@ import {
   JoinTaskDraftQuery,
   ReadTaskDraftQuery,
 } from '@work/application/queries/task-draft.queries';
+import { WantedPushFilesQuery } from '@work/application/queries/wanted-push-files.query';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { AgentTags } from '@work/application/services/agent-tags.service';
@@ -808,6 +824,7 @@ import { InboxRequestLoader } from '@work/application/services/inbox-request-loa
 import { InboxRequests } from '@work/application/services/inbox-requests.service';
 import { IntegrationTaskViews } from '@work/application/services/integration-task-views.service';
 import { IntegrationTools } from '@work/application/services/integration-tools.service';
+import { LaterPushHook } from '@work/application/services/later-push-hook';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { MemberInboxes } from '@work/application/services/member-inboxes.service';
@@ -826,6 +843,7 @@ import { PullRequestOpeningHook } from '@work/application/services/pull-request-
 import { PullRequestToolUse } from '@work/application/services/pull-request.tool-use';
 import { PurgeProcessedEvents } from '@work/application/services/purge-processed-events.service';
 import { PurgeToolUses } from '@work/application/services/purge-tool-uses.service';
+import { PushFiles } from '@work/application/services/push-files.service';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import { ReconcileTaskPullRequests } from '@work/application/services/reconcile-task-pull-requests.service';
@@ -922,6 +940,8 @@ import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/le
 import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
+import { DrizzlePullRequestsBeingOpened } from '@work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger';
+import { DrizzlePushAnswers } from '@work/infrastructure/persistence/drizzle/ledgers/push-answers.ledger';
 import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/ledgers/team-welcomes.ledger';
 import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledgers/tool-uses.ledger';
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
@@ -2157,6 +2177,60 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     ) => new CarryBaseGitCall(builds, lines, workspaces, git),
   },
 
+  { provide: PUSH_ANSWERS, useClass: DrizzlePushAnswers },
+  {
+    provide: PULL_REQUESTS_BEING_OPENED,
+    useClass: DrizzlePullRequestsBeingOpened,
+  },
+  {
+    provide: LaterPushHook,
+    inject: [
+      TASK_REPOSITORY,
+      TASK_VIEWS,
+      LIFECYCLE_HOOKS,
+      PUSH_ANSWERS,
+      PULL_REQUESTS_BEING_OPENED,
+      PULL_REQUESTS,
+      PULL_REQUEST_SUMMARIES,
+      REPOSITORY_CONTENTS,
+      REPOSITORY_SETTINGS,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      tasks: TaskRepository,
+      taskViews: TaskViewsPort,
+      hooks: LifecycleHooksPort,
+      answers: PushAnswersPort,
+      openings: PullRequestsBeingOpenedPort,
+      pullRequests: PullRequestPort,
+      summaries: PullRequestSummariesPort,
+      contents: RepositoryContentsPort,
+      settings: RepositorySettingsPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new LaterPushHook(
+        tasks,
+        taskViews,
+        hooks,
+        answers,
+        openings,
+        pullRequests,
+        summaries,
+        contents,
+        settings,
+        clock,
+        logger,
+      ),
+  },
+  {
+    provide: PushFiles,
+    inject: [RunWorks, LaterPushHook],
+    useFactory: (works: RunWorks, hook: LaterPushHook) =>
+      new PushFiles(works, hook),
+  },
+
   {
     provide: CarryGitCall,
     inject: [
@@ -2166,6 +2240,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       REVIEW_WORK_ACCESS,
       RUNNER_LEASES,
       RECEIVE_PACK,
+      LaterPushHook,
       CLOCK,
       LOGGER,
     ],
@@ -2176,6 +2251,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       checking: ReviewWorkAccessPort,
       leases: RunnerLeasesPort,
       receivePack: ReceivePackPort,
+      laterPushes: LaterPushHook,
       clock: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -2186,6 +2262,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         checking,
         leases,
         receivePack,
+        laterPushes,
         clock,
         logger,
       ),
@@ -3613,12 +3690,33 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: PullRequestOpeningHook,
-    inject: [TASK_VIEWS, LIFECYCLE_HOOKS, PULL_REQUESTS],
+    inject: [
+      TASK_VIEWS,
+      LIFECYCLE_HOOKS,
+      PULL_REQUESTS,
+      PULL_REQUESTS_BEING_OPENED,
+      ID_GENERATOR,
+      CLOCK,
+      LOGGER,
+    ],
     useFactory: (
       taskViews: TaskViewsPort,
       hooks: LifecycleHooksPort,
       pullRequests: PullRequestPort,
-    ) => new PullRequestOpeningHook(taskViews, hooks, pullRequests),
+      openings: PullRequestsBeingOpenedPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new PullRequestOpeningHook(
+        taskViews,
+        hooks,
+        pullRequests,
+        openings,
+        ids,
+        clock,
+        logger,
+      ),
   },
 
   {
@@ -3785,6 +3883,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   ...bindCommandHandler(CarryGitCallCommand, CarryGitCallHandler, [
     CarryGitCall,
+  ]),
+  ...bindQueryHandler(WantedPushFilesQuery, WantedPushFilesHandler, [
+    PushFiles,
+  ]),
+  ...bindCommandHandler(TellPushFilesCommand, TellPushFilesHandler, [
+    PushFiles,
   ]),
 
   ...bindCommandHandler(CarryBaseGitCallCommand, CarryBaseGitCallHandler, [

@@ -91,15 +91,22 @@ func (o oneAtATime) fastForwards(ctx context.Context, l limits, repository check
 	ctx, cancel := context.WithTimeout(ctx, l.time)
 	defer cancel()
 
-	select {
-	case o.busy <- struct{}{}:
-		defer func() { <-o.busy }()
-	case <-ctx.Done():
-	}
-	if ctx.Err() != nil {
+	over, inTime := o.turn(ctx)
+	defer over()
+	if !inTime {
 		return nil, errBusy
 	}
 	return l.fastForwards(ctx, repository, updates)
+}
+
+// turn waits until nothing else is read for the run. The caller always ends it, also when the time was over first.
+func (o oneAtATime) turn(ctx context.Context) (over func(), inTime bool) {
+	select {
+	case o.busy <- struct{}{}:
+		return func() { <-o.busy }, ctx.Err() == nil
+	case <-ctx.Done():
+		return func() {}, false
+	}
 }
 
 // fastForwards names the refs whose push keeps every commit they had. It fails only when the checkout holds an object

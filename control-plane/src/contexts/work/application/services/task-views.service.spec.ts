@@ -164,7 +164,10 @@ const viewing = (
     views: new TaskViews(
       partial<TaskRepository>(tasks),
       partial<LineMapsPort>({
-        findByStation: async () => DELIVERY,
+        findByStation: async (id) =>
+          DELIVERY.stations.some((each) => each.id.equals(id))
+            ? DELIVERY
+            : null,
       }),
       partial<WorkspaceReaderPort>({
         slugOf: async () => (over.slug === undefined ? 'acme' : over.slug),
@@ -262,6 +265,27 @@ describe('TaskViews', () => {
     expect((await views.of('task_1', null))?.repositories).toEqual([
       'acme/web',
     ]);
+  });
+
+  it('names the team of the station the run works at, as its view does', async () => {
+    const { views, currentTask } = viewing();
+    expect(await views.teamOf(currentTask(), null)).toBe('team_1');
+
+    const { views: gone } = viewing({
+      ranAs: partial<Dispatch>({
+        subject: {
+          kind: 'trial',
+          basedOn: RUN,
+          taskId: TaskId.of('task_1'),
+          stationId: StationId.of('station_gone'),
+          asOf: null,
+          repositories: [],
+          followUp: null,
+        },
+      }),
+    });
+    expect(await gone.teamOf(currentTask(), 'run_9')).toBeNull();
+    expect(await gone.of('task_1', 'run_9')).toBeNull();
   });
 
   it('shows hooks the station a trial of the task replays', async () => {

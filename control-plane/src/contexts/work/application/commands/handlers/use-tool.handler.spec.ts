@@ -494,6 +494,7 @@ const using = (
   const hooked: Hooked = { before: [], after: [], asked: [] };
   const recorded: ToolUsed[] = [];
   const taskViews: TaskViewsPort = {
+    teamOf: async () => TASK_VIEW.teamId,
     of: async (taskId: string, runId: string | null) => {
       hooked.asked.push({ taskId, runId });
       return TASK_VIEW;
@@ -503,6 +504,8 @@ const using = (
   };
   const hooks: LifecycleHooksPort = {
     listens: async () => true,
+    revisionOf: async () => null,
+    beforePush: async () => ({ denial: null, afterFailure: false }),
     beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
     beforeReplayStart: async () => ({
       kind: 'allowed',

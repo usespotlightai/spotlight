@@ -485,6 +485,17 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     return null;
   }
 
+  async tipOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<string | null> {
+    return (
+      (await this.head(repository, branch, await this.tokenFor(workspaceId)))
+        ?.object?.sha ?? null
+    );
+  }
+
   async headOfBranch(
     workspaceId: WorkspaceId,
     repository: Repository,
@@ -492,6 +503,21 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     mark: CommitMark,
   ): Promise<BranchHead | null> {
     const token = await this.tokenFor(workspaceId);
+    const commit = (await this.head(repository, branch, token))?.object?.sha;
+
+    return nonEmpty(commit)
+      ? {
+          commit,
+          isMarked: await this.marked(repository, commit, mark, token),
+        }
+      : null;
+  }
+
+  private async head(
+    repository: Repository,
+    branch: string,
+    token: string,
+  ): Promise<Ref | null> {
     const response = await call(
       `${this.at(repository)}/git/ref/heads/${pathIn(branch)}`,
       token,
@@ -501,19 +527,10 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       return null;
     }
 
-    const head = (
-      await answered<Ref>(
-        response,
-        `GitHub would not return the latest commit of ${branch}`,
-      )
-    ).object?.sha;
-
-    return nonEmpty(head)
-      ? {
-          commit: head,
-          isMarked: await this.marked(repository, head, mark, token),
-        }
-      : null;
+    return answered<Ref>(
+      response,
+      `GitHub would not return the latest commit of ${branch}`,
+    );
   }
 
   private async pointed(

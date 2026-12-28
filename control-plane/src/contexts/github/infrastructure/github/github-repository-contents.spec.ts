@@ -211,6 +211,22 @@ describe('GitHubRepositoryContents', () => {
     });
   });
 
+  it('names the latest commit of a branch, and none for a branch GitHub does not have', async () => {
+    const asked = vi
+      .fn<(url: string) => Promise<unknown>>()
+      .mockResolvedValueOnce(answering(200, { object: { sha: 'tip_1' } }))
+      .mockResolvedValueOnce(answering(404, { message: 'Not Found' }));
+    vi.stubGlobal('fetch', asked);
+
+    expect(await contents().tipOf(WORKSPACE, PLATFORM, 'release/2')).toBe(
+      'tip_1',
+    );
+    expect(await contents().tipOf(WORKSPACE, PLATFORM, 'gone')).toBeNull();
+    expect(asked.mock.calls[0]?.[0]).toContain(
+      '/acme/platform/git/ref/heads/release/2',
+    );
+  });
+
   it('reads a file too large to inline through its blob', async () => {
     github({ large: true });
 

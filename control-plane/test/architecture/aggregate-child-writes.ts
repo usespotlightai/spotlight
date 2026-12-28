@@ -210,6 +210,19 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/change-review/infrastructure/persistence/drizzle/repositories/review-deliveries.repository.ts',
     ],
   },
+  pull_request_being_opened: {
+    why: 'Work ledger of the branches whose pull request is being opened, so no push adds a file its hooks are not told about; a mark ends with its opening, and counts for five minutes at most',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger.ts',
+    ],
+  },
+  push_answer: {
+    why: 'Work ledger of what the hooks said to a push onto an open pull request, kept for ten minutes, so the same push asks them once',
+    childOf: 'task',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/push-answers.ledger.ts',
+    ],
+  },
   pull_request_opening_hold: {
     why: 'Work ledger of pull requests GitHub’s API limit kept runs from opening, until Spotlight opens them once it resets',
     childOf: 'task',

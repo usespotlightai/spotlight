@@ -129,6 +129,7 @@ import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
@@ -165,9 +166,11 @@ import {
 } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { PushAnswer } from '@work/domain/value-objects/push-answer.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
@@ -268,7 +271,10 @@ export const WORK_PAYLOAD_TYPES = [
   OwnedPullRequest,
   PullRequestChecks,
   PushedHead,
+  PullRequestBeingOpened,
   PullRequestOpeningHold,
+  FilesOfPush,
+  PushAnswer,
   PullRequestTitle,
   AppGrants,
   Mark,

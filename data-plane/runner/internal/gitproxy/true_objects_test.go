@@ -27,6 +27,12 @@ type host struct {
 
 func hosted(t *testing.T, format string) host {
 	t.Helper()
+	return hostedBehind(t, format, func(http.ResponseWriter, *http.Request) bool { return false })
+}
+
+// hostedBehind first shows each request to a control plane, which says whether it answered.
+func hostedBehind(t *testing.T, format string, answers func(http.ResponseWriter, *http.Request) bool) host {
+	t.Helper()
 
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -42,6 +48,9 @@ func hosted(t *testing.T, format string) host {
 		Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "HOME=" + os.Getenv("HOME")},
 	}
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if answers(w, r) {
+			return
+		}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git-receive-pack") &&
 			r.Header.Get(gitproxy.FastForwardsHeader) == "" {
 			_, _ = io.Copy(io.Discard, r.Body)

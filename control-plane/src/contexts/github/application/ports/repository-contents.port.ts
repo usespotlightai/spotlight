@@ -72,6 +72,13 @@ export interface RepositoryContentsPort {
     repository: Repository,
   ): Promise<RepositoryHead>;
 
+  /** The latest commit of a branch; null when there is no such branch. */
+  tipOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<string | null>;
+
   /** The files right inside a folder at a commit, leaving out the folders in it; empty when it has no such folder. */
   filesIn(
     workspaceId: WorkspaceId,

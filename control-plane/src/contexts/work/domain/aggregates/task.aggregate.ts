@@ -1,6 +1,6 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt, lastOf } from '@shared-kernel/domain/item-at';
 import type { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -2082,6 +2082,17 @@ export class Task extends EventRecorder {
         newestFirst.find((each) => each.open) ??
         newestFirst.find((each) => each.merged)
       )?.url ?? null
+    );
+  }
+
+  /** The pull request a push to the task's branch in the repository adds to. */
+  openPullRequestIn(repository: Repository): PullRequestUrl | null {
+    return (
+      lastOf(
+        this.openPullRequests.filter(
+          (each) => each.repository?.equals(repository) ?? false,
+        ),
+      ) ?? null
     );
   }
 

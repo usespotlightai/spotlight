@@ -325,6 +325,7 @@ const repositoryContents: RepositoryContentsPort = {
 
     return { commit: 'commit_1', defaultBranch: 'main' };
   },
+  tipOf: async () => 'commit_1',
   pathsAt: async () =>
     [...github.files.keys()].map((path) => ({ path, isLink: false })),
   filesUnder: async (_workspace, _repository, directory) =>
