@@ -84,6 +84,8 @@ const PROMPT_FORMS: readonly (readonly [string, true?])[] = [
 ];
 
 const PROMPTS: readonly string[] = [
+  'Build it.',
+  'Build it.\n\n',
   'Ship.\n',
   'Ship.',
   '',

@@ -31,7 +31,7 @@ export interface TerraformBody {
 export type Files = Readonly<Record<string, string>>;
 
 export interface TerraformEdited {
-  // Terraform refuses the file as it is now.
+  // Terraform refuses the file, before or after.
   readonly refused?: true;
   // Of the attributes asked about, null where one is left out.
   readonly values?: readonly unknown[];

@@ -12,18 +12,22 @@ import {
   type Fields,
   fileText,
   isKept,
+  LINE,
   type Lines,
   outcomeIn,
   type Request,
+  STATION,
   type Written,
 } from './config-file-edits';
 import { noting, saying, seen } from './histories';
-import type { Files } from './terraform-answers';
+import { type Files, terraformAfter } from './terraform-answers';
 
 const D = '$';
 const PATH = 'spotlight/main.tf';
 
 interface Change {
+  // What the edit writes, by where Terraform finds it.
+  readonly says: Fields;
   readonly name: string;
   // The attributes that change, as a refusal names them.
   readonly of: readonly string[];
@@ -91,6 +95,9 @@ const fields = (...names: readonly string[]): Change => ({
       ...Object.fromEntries(names.map((each) => [each, WANTED[each]])),
     },
   },
+  says: Object.fromEntries(
+    names.map((each) => [`${STATION}/${each}`, WANTED[each]]),
+  ),
   marked: (text) =>
     names.reduce(
       (marked, each) =>
@@ -108,6 +115,12 @@ const judged = (
   of: [name],
   on: 'station',
   request: { from: APPLIED, to: { ...APPLIED, judge: { ...JUDGE, ...judge } } },
+  says: Object.fromEntries(
+    Object.values(judge).map((each) => [
+      `${STATION}/${name.replace('.', '/')}`,
+      each,
+    ]),
+  ),
   marked,
 });
 
@@ -116,6 +129,7 @@ const CEILING: Change = {
   of: ['search.ceiling'],
   on: 'line',
   request: { raise: { ceiling: 'search', onStation: false, from: 5, to: 12 } },
+  says: { [`${LINE}/search/ceiling`]: 12 },
   marked: (text) => text.replace(/(\n {2}search \{\s*ceiling = )5/, '$1«5»'),
 };
 const MONTH: Change = {
@@ -125,6 +139,7 @@ const MONTH: Change = {
   request: {
     raise: { ceiling: 'search_month', onStation: false, from: null, to: 200 },
   },
+  says: { [`${LINE}/search/monthly_ceiling`]: 200 },
   marked: (text) => text.replace(/(\n {2}search \{\n {4}ceiling = .*)/, '$1«»'),
 };
 const CHECK_CEILING: Change = {
@@ -134,6 +149,7 @@ const CHECK_CEILING: Change = {
   request: {
     raise: { ceiling: 'replay_check', onStation: false, from: 10, to: 12 },
   },
+  says: { [`${LINE}/replay_check/ceiling`]: 12 },
   marked: (text) =>
     text.replace(/(replay_check \{\n {4}ceiling = )10/, '$1«10»'),
 };
@@ -142,6 +158,7 @@ const STATION_CEILING: Change = {
   of: ['station.search.ceiling'],
   on: 'station',
   request: { raise: { ceiling: 'search', onStation: true, from: 2.5, to: 12 } },
+  says: { [`${STATION}/search/ceiling`]: 12 },
   marked: (text) => text.replace('ceiling = 2.5', 'ceiling = «2.5»'),
 };
 
@@ -374,6 +391,9 @@ const MOVED: readonly Trouble[] = [
       '["quick", "careful"]',
       '["careful", "quick", "new"]',
     ].map((text) => inField(field, text, 'base-changed')),
+  ),
+  ...['"Build it."', '"Build it.\\n\\n"'].map((text) =>
+    inField('prompt', text, 'base-changed'),
   ),
   inField('decisions', 'false', 'base-changed'),
   inField('decisions', 'null', 'base-changed'),
@@ -701,11 +721,11 @@ oracleProperty({
   id: 'config-files-refused',
   law: {
     statement:
-      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there or is there twice, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, or a prompt file is missing or outside the repository. What is wrong with a value that the edit does not change is not in the way: the edit is made, touches only its own attribute, and names what it could not check and what changed since.',
+      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there or is there twice, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, or a prompt file is missing or outside the repository. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since.',
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:
-      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: for_each or count on the line is not refused, so an edit reaches every instance; a file with \\U00110000 ends in an error instead of a refusal; and the broken files that Spotlight reads anyway, which config-files-read names.',
+      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. A ceiling is raised also in a file that sets an attribute of the station twice, which Terraform refuses. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: for_each or count on the line is not refused, so an edit reaches every instance; a file with \\U00110000 ends in an error instead of a refusal; and the broken files that Spotlight reads anyway, which config-files-read names.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
@@ -738,6 +758,7 @@ oracleProperty({
     observe('edit', await asked(PATH, files, changeOf(history).request));
   }),
   check: (history, observations, owed): Verdict => {
+    const { says } = changeOf(history);
     const edit = outcomeIn(observations, 'edit');
     const error = seen(observations, 'error');
 
@@ -781,6 +802,19 @@ oracleProperty({
         Object.keys(edit.files).length === 1 &&
           isKept(edit.files[PATH] ?? '', partsOf(history)),
         true,
+      ) ??
+      differs(
+        'edit',
+        'Terraform says what was meant',
+        terraformAfter({
+          before: { [PATH]: partsOf(history).join('') },
+          after: { [PATH]: edit.files[PATH] ?? '' },
+          asked: Object.keys(says).map((each) => `${PATH}/${each}`),
+        }),
+        // Terraform refuses these before the edit as well.
+        troublesOf(history).some((each) => TWICE.includes(each))
+          ? { refused: true }
+          : { values: Object.values(says) },
       ) ??
       pass
     );

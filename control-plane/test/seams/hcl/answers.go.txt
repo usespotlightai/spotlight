@@ -333,10 +333,7 @@ func everyAttribute(at string, from *hclsyntax.Body, text []byte, in *hcl.EvalCo
 
 func outcome(asked question) edited {
 	before, after := said(asked.Before), said(asked.After)
-	if before == nil {
-		panic("Terraform refuses the file from before: " + asked.Key)
-	}
-	if after == nil {
+	if before == nil || after == nil {
 		return edited{Refused: true}
 	}
 	out := edited{}

@@ -125,6 +125,9 @@ resource "spotlight_team" "core" {
   key  = "core"
   name = "Core"   
 }
+resource "spotlight_agent" "careful" { key = "reckless" }
+resource "spotlight_agent" "big" { key = "huge" }
+resource "spotlight_agent" "github" { integration = "gitlab" }
 resource "spotlight_skill" "careful" { key = "careful" }
 resource "spotlight_skill" "core_new" {
   key = "new"
@@ -144,6 +147,16 @@ resource "spotlight_integration" "github" {
   key = "delivery"
   ${TRAP}
 } */
+data "spotlight_line" "core_delivery" {
+  team_id = spotlight_team.core.id
+  key     = "delivery"
+  ${TRAP}
+}
+resource "spotlight_agent" "core_delivery" {
+  team_id = spotlight_team.core.id
+  key     = "delivery"
+  ${TRAP}
+}
 resource "spotlight_line" "growth_delivery" {
   team_id = spotlight_team.growth.id
   key     = "delivery"
@@ -161,6 +174,10 @@ resource   "spotlight_line"   "core_delivery"   {
   key="delivery"
   name = "\${var.name} 😀" // the name
   ${written.line ?? LINE_BLOCKS}
+  gate {
+    key   = "build"
+    model = "sonnet"
+  }
   station {
     key    = "plan"
     kind   = "backlog"
