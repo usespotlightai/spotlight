@@ -92,21 +92,24 @@ const grouped = groupedWith([
 
 const inboxesWith = (entries: InboxEntrySummary[] = [notice, chat]) => {
   const opened: InboxScope[] = [];
+  const members = [
+    {
+      workspaceId: WorkspaceId.of('ws_1'),
+      viewer: UserId.of('admin_1'),
+      isAdmin: true,
+      teams: [{ teamId: PLATFORM, sees: true, actsOn: true, joined: false }],
+    },
+    {
+      workspaceId: WorkspaceId.of('ws_1'),
+      viewer: UserId.of('member_1'),
+      isAdmin: false,
+      teams: [{ teamId: PLATFORM, sees: true, actsOn: false, joined: false }],
+    },
+  ];
   const access = partial<WorkspaceAccessPort>({
-    teamAccessOfMembers: async () => [
-      {
-        workspaceId: WorkspaceId.of('ws_1'),
-        viewer: UserId.of('admin_1'),
-        isAdmin: true,
-        teams: [{ teamId: PLATFORM, sees: true, actsOn: true, joined: false }],
-      },
-      {
-        workspaceId: WorkspaceId.of('ws_1'),
-        viewer: UserId.of('member_1'),
-        isAdmin: false,
-        teams: [{ teamId: PLATFORM, sees: true, actsOn: false, joined: false }],
-      },
-    ],
+    teamAccessOfMembers: async () => members,
+    teamAccessOfMember: async (_, viewer) =>
+      members.find((each) => each.viewer.equals(viewer)) ?? null,
   });
   const reader: InboxReaderPort = partial<InboxReaderPort>({
     open: async (scope: InboxScope) => {
