@@ -73,6 +73,8 @@ interface Hold {
 interface InPlace {
   // The title of the open one on GitHub.
   readonly gitHub: Title | null;
+  // It was there for 30 minutes or more.
+  readonly isOlder: boolean;
   readonly isTasks: boolean;
   readonly hold: Hold | null;
 }
@@ -83,7 +85,12 @@ interface Facts {
   // The minutes that GitHub's limit lasts.
   readonly limit: number;
   readonly isSilent: boolean;
-  readonly unanswered: { readonly place: Place; readonly title: Title } | null;
+  readonly unanswered: {
+    readonly place: Place;
+    readonly title: Title;
+    // The pull request was older than the ask.
+    readonly isOfBefore: boolean;
+  } | null;
   readonly isFinished: boolean;
   readonly notes: number;
 }
@@ -93,7 +100,12 @@ interface After {
   readonly says: string;
 }
 
-const NOTHING: InPlace = { gitHub: null, isTasks: false, hold: null };
+const NOTHING: InPlace = {
+  gitHub: null,
+  isOlder: false,
+  isTasks: false,
+  hold: null,
+};
 
 const BEGUN: Facts = {
   web: NOTHING,
@@ -153,7 +165,11 @@ const asks = (
 
   if (facts.isSilent) {
     return {
-      facts: { ...opened, isSilent: false, unanswered: { place, title } },
+      facts: {
+        ...opened,
+        isSilent: false,
+        unanswered: { place, title, isOfBefore: facts[place].isOlder },
+      },
       says: 'an error',
     };
   }
@@ -210,7 +226,7 @@ const findsOut = (facts: Facts): After => {
   if (!unanswered) {
     return { facts, says: 'nothing to find out' };
   }
-  const { place, title } = unanswered;
+  const { place, title, isOfBefore } = unanswered;
   const { gitHub, isTasks } = facts[place];
 
   if (isTasks) {
@@ -220,7 +236,7 @@ const findsOut = (facts: Facts): After => {
     return { facts, says: 'an error' };
   }
 
-  return gitHub === title
+  return gitHub === title && !isOfBefore
     ? {
         facts: inPlace(facts, place, { isTasks: true }),
         says: `the one in ${place}`,
@@ -254,6 +270,7 @@ const after = (facts: Facts, step: Step, meanwhile = asIs): After => {
     case '30 minutes pass': {
       const pass = (each: InPlace): InPlace => ({
         ...each,
+        isOlder: each.gitHub !== null,
         hold: each.hold && {
           ...each.hold,
           due: Math.max(each.hold.due - 30, 0),
@@ -299,14 +316,22 @@ const WALKS = walksFrom<Facts, Step>({
   // The other repository in full only while there is nothing in the first.
   apart: ({ web, api, limit, isSilent, unanswered, isFinished, notes }) => [
     web.gitHub,
+    web.isOlder && !web.isTasks,
     web.isTasks,
-    web.hold && [web.hold.title, isDue(web), web.hold.tries],
+    web.hold && [
+      web.hold.title,
+      isDue(web),
+      // The first, the last two, and one between them.
+      web.hold.tries < 4 ? Math.min(web.hold.tries, 1) : web.hold.tries,
+    ],
     web.gitHub === null && web.hold === null
       ? [api.gitHub, api.isTasks, isDue(api)]
       : null,
     limit > 0,
     isSilent,
-    unanswered?.place === 'web' && !web.isTasks ? unanswered.title : null,
+    unanswered?.place === 'web' && !web.isTasks
+      ? [unanswered.title, unanswered.isOfBefore]
+      : null,
     isFinished,
     notes,
   ],
@@ -661,11 +686,11 @@ oracleProperty({
   id: 'work-opened-pull-requests',
   law: {
     statement:
-      'A task has one pull request in each repository at most, however often its run asks, and whoever else opens it at the same moment: asking again changes the one there is. What GitHub’s limit stops is held, once for each repository with the last title, and Spotlight opens it when the limit is over. It gives up after six refusals, and the task says so. A task that has finished takes no more. An ask that got no answer is settled by what GitHub has, and only a pull request with the title that was asked for counts as opened.',
+      'A task has one pull request in each repository at most, however often its run asks, and whoever else opens it at the same moment: asking again changes the one there is. What GitHub’s limit stops is held, once for each repository with the last title, and Spotlight opens it when the limit is over. It gives up after six refusals, and the task says so. A task that has finished takes no more. An ask that got no answer is settled by what GitHub has, and only a pull request that is no older than the ask, with the title that was asked for, counts as opened.',
     authority:
       "open-pull-request.service.ts: 'Opens the task's pull request, or edits the one open; GitHub's API limit holds an opening for Spotlight to make once it resets.' pull-request-opening-holds.port.ts: 'one a task and repository, until Spotlight opens them'. pull-request-opening-hold.vo.ts: 'A limit GitHub keeps past this many resets is no limit Spotlight waits out.'",
     limits:
-      'One task on a line with two repositories, and pull requests that nobody closes. That GitHub has one open pull request for a branch is the rule of the stand-in, as of GitHub, and the port returns that one. If the task finishes while one is opened, that one stays on GitHub without a task; GitHub’s webhook brings it. Hooks allow every opening. Which pull requests a task owns is in work-task-pull-requests.',
+      'One task on a line with two repositories, and pull requests that nobody closes. That GitHub has one open pull request for a branch is the rule of the stand-in, as of GitHub, and the port returns that one. If the task finishes while one is opened, that one stays on GitHub without a task; GitHub’s webhook brings it. Hooks allow every opening, and the database never fails. Which pull requests a task owns is in work-task-pull-requests.',
   },
   owns: [
     'src/contexts/work/application/services/open-pull-request.service.ts#OpenPullRequest',
