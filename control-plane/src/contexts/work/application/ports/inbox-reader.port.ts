@@ -110,6 +110,8 @@ export interface InboxPartSummary extends InboxPart {
   readonly id: string;
   readonly form: InboxRequestForm | null;
   readonly about: string | null;
+  // Nobody has answered or settled what it asked last, though it may be unread still.
+  readonly unanswered: boolean;
 }
 
 interface InboxFirstUnread {
@@ -299,4 +301,10 @@ export interface InboxReaderPort {
     scope: InboxScope,
     noticeId: string,
   ): Promise<InboxNoticeSummary | null>;
+
+  // The open entry that holds the item, or null when none in this inbox does.
+  openWith(
+    scope: InboxScope,
+    item: { readonly kind: 'task' | 'notice'; readonly id: string },
+  ): Promise<InboxEntrySummary | null>;
 }

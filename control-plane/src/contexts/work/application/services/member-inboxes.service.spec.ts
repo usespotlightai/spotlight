@@ -8,6 +8,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   InboxEntrySummary,
+  InboxItemSummary,
   InboxNote,
   InboxPartSummary,
   InboxReaderPort,
@@ -27,6 +28,7 @@ const notice = partial<InboxEntrySummary>({
   headline: 'The station drifted',
   points: ['The pass rate fell.'],
   unread: true,
+  resolved: false,
   askedAt: ASKED_AT,
 });
 
@@ -50,6 +52,7 @@ const part = (
   about: `about_${id}`,
   open: true,
   waits: true,
+  unanswered: true,
   unread: true,
   asks: 1,
   unreadSince: ASKED_AT,
@@ -61,28 +64,31 @@ const part = (
   ...over,
 });
 
-const grouped = partial<InboxEntrySummary>({
-  kind: 'task',
-  id: 'task_1',
-  taskId: 'task_1',
-  teamId: PLATFORM.value,
-  title: 'Fix the queue',
-  description: 'The queue stalls.',
-  conversationId: 'task_1:2',
-  lastNote: partial<InboxNote>({ body: 'Which queue?' }),
-  unread: true,
-  askedAt: LATER,
-  parts: [
-    part('request_1'),
-    part('request_2', { unread: false, open: false }),
-    part('task_1:2', {
-      kind: 'question',
-      form: null,
-      about: null,
-      interactedAt: LATER,
-    }),
-  ],
-});
+const groupedWith = (parts: InboxPartSummary[]) =>
+  partial<InboxItemSummary>({
+    kind: 'task',
+    id: 'task_1',
+    taskId: 'task_1',
+    teamId: PLATFORM.value,
+    title: 'Fix the queue',
+    description: 'The queue stalls.',
+    conversationId: 'task_1:2',
+    lastNote: partial<InboxNote>({ body: 'Which queue?' }),
+    unread: true,
+    askedAt: LATER,
+    parts,
+  });
+
+const grouped = groupedWith([
+  part('request_1'),
+  part('request_2', { unread: false, open: false }),
+  part('task_1:2', {
+    kind: 'question',
+    form: null,
+    about: null,
+    interactedAt: LATER,
+  }),
+]);
 
 const inboxesWith = (entries: InboxEntrySummary[] = [notice, chat]) => {
   const opened: InboxScope[] = [];
@@ -106,6 +112,10 @@ const inboxesWith = (entries: InboxEntrySummary[] = [notice, chat]) => {
     open: async (scope: InboxScope) => {
       opened.push(scope);
       return entries;
+    },
+    openWith: async (scope: InboxScope, item) => {
+      opened.push(scope);
+      return entries.find((each) => each.kind === item.kind) ?? null;
     },
   });
 
@@ -141,6 +151,7 @@ describe('MemberInboxes', () => {
           title: 'The station drifted',
           summary: 'The pass rate fell.',
           unread: true,
+          waits: true,
           askedAt: ASKED_AT,
         },
       ],
@@ -177,5 +188,50 @@ describe('MemberInboxes', () => {
         askedAt: LATER,
       }),
     ]);
+  });
+
+  it('reads one item as it is in the inbox of one person', async () => {
+    const { inboxes, opened } = inboxesWith([grouped]);
+    const item = { workspaceId: 'ws_1', personId: 'member_1' };
+
+    expect(
+      await inboxes.itemOf({ ...item, kind: 'task', id: 'task_1:2' }),
+    ).toMatchObject({ id: 'task_1:2', unread: true, waits: true });
+    expect(
+      await inboxes.itemOf({ ...item, kind: 'task', id: 'task_1:9' }),
+    ).toBeNull();
+    expect(opened.map(({ viewer }) => viewer.value)).toEqual([
+      'member_1',
+      'member_1',
+    ]);
+  });
+
+  it('finds nothing for a person who is not in the workspace', async () => {
+    const { inboxes, opened } = inboxesWith([grouped]);
+
+    expect(
+      await inboxes.itemOf({
+        workspaceId: 'ws_1',
+        personId: 'gone_1',
+        kind: 'task',
+        id: 'task_1:2',
+      }),
+    ).toBeNull();
+    expect(opened).toEqual([]);
+  });
+
+  it('says that an unread question somebody answered waits no more', async () => {
+    const { inboxes } = inboxesWith([
+      groupedWith([part('task_1:2', { kind: 'question', unanswered: false })]),
+    ]);
+
+    expect(
+      await inboxes.itemOf({
+        workspaceId: 'ws_1',
+        personId: 'member_1',
+        kind: 'task',
+        id: 'task_1:2',
+      }),
+    ).toMatchObject({ unread: true, waits: false });
   });
 });

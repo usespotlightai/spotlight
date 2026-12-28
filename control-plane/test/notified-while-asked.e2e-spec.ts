@@ -1,0 +1,349 @@
+import { randomUUID } from 'node:crypto';
+
+import type { INestApplication } from '@nestjs/common';
+import {
+  WEB_PUSH,
+  type WebPushPort,
+} from '@notifications/application/ports/web-push.port';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import {
+  NOTICES,
+  type NoticesPort,
+} from '@work/application/ports/notices.port';
+import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf, parsedAs } from './support/body';
+import { allDelivered } from './support/event-deliveries';
+import { eventually } from './support/eventually';
+import * as schema from './support/schema';
+import { createTeam } from './support/team';
+
+const KEYS = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) };
+
+interface Entry {
+  readonly kind: string;
+  readonly id: string;
+  readonly taskId?: string;
+  readonly conversationId?: string | null;
+}
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: Awaited<ReturnType<typeof createTeam>>;
+
+// What happens while the push service has not answered the first push of a title to a browser. It then answers 503.
+const meanwhile = new Map<string, () => Promise<void>>();
+
+const pushOf = (endpoint: string, title: string): string =>
+  `${title} to ${endpoint}`;
+
+const sent: string[] = [];
+
+const push: WebPushPort = {
+  publicKey: 'key',
+  send: async ({ endpoint }, payload) => {
+    const { title } = parsedAs<{ readonly title: string }>(payload);
+    const pushed = pushOf(endpoint, title);
+    const change = meanwhile.get(pushed);
+
+    sent.push(pushed);
+
+    if (change) {
+      meanwhile.delete(pushed);
+      await change();
+      throw new Error('The push service answered 503');
+    }
+
+    return 'delivered';
+  },
+};
+
+const turnsOn = async (person: UserId, endpoint: string): Promise<void> => {
+  await served(app)
+    .put('/api/me/push-subscriptions')
+    .set(TEST_USER_HEADER, person.value)
+    .send({ endpoint, keys: KEYS })
+    .expect(204);
+};
+
+interface Seat {
+  readonly person: UserId;
+  readonly endpoint: string;
+}
+
+const member = async (): Promise<Seat> => {
+  const id = randomUUID();
+  const person = UserId.of(id);
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${id}`;
+
+  await db
+    .insert(schema.user)
+    .values({ id, name: 'Ben', email: `${id}@example.com` });
+  await db.insert(schema.workspaceMember).values({
+    workspaceId: team.workspaceId.value,
+    userId: id,
+    role: 'member',
+  });
+  await db.insert(schema.teamMember).values({
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    userId: id,
+  });
+  await turnsOn(person, endpoint);
+
+  return { person, endpoint };
+};
+
+const asked = async (title: string): Promise<string> => {
+  const now = new Date();
+  const task = Task.add({
+    line: team.line,
+    at: team.stationId,
+    title: TaskTitle.of(title),
+    rank: TaskRank.of(randomUUID().replaceAll('-', '')),
+    now,
+    newId: () => randomUUID(),
+  }).askedAbout(
+    {
+      line: team.line,
+      body: TaskNoteBody.of('Which region does the alert come from?'),
+      at: now,
+      voice: Voice.station(),
+    },
+    null,
+  );
+
+  await app.get(DrizzleTaskRepository).add(task);
+
+  return task.id.value;
+};
+
+const noticed = (title: string, addressee: UserId) =>
+  app.get<NoticesPort>(NOTICES).create({
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    addressee,
+    form: 'advice',
+    autoResolve: false,
+    subject: title,
+    link: 'insights',
+    linkLabel: 'Open Insights',
+    externalLink: null,
+    headline: title,
+    points: ['The pass rate fell by 12 points.'],
+  });
+
+const inboxOf = async (viewer: UserId): Promise<readonly Entry[]> =>
+  bodyOf<{ readonly items: Entry[] }>(
+    await served(app)
+      .get(`/api/workspaces/${team.slug}/inbox`)
+      .set(TEST_USER_HEADER, viewer.value)
+      .expect(200),
+  ).items;
+
+const entryOf = async (
+  viewer: UserId,
+  of: (entry: Entry) => boolean,
+): Promise<Entry> => {
+  const entry = (await inboxOf(viewer)).find(of);
+
+  if (!entry) {
+    throw new Error('It is not in the inbox');
+  }
+
+  return entry;
+};
+
+const onConversation = async (
+  viewer: UserId,
+  taskId: string,
+  what: 'answer' | 'resolve' | 'read',
+): Promise<void> => {
+  const { conversationId } = await entryOf(
+    viewer,
+    (each) => each.taskId === taskId,
+  );
+
+  await served(app)
+    .post(`/api/workspaces/${team.slug}/inbox/${conversationId}/${what}`)
+    .set(TEST_USER_HEADER, viewer.value)
+    .send(what === 'answer' ? { body: 'From eu-west-1.' } : undefined)
+    .expect(204);
+};
+
+// How often the browser gets the title, once no push waits to be tried again.
+const timesPushed = async (
+  title: string,
+  endpoint: string,
+): Promise<number> => {
+  const pushed = pushOf(endpoint, title);
+
+  await eventually(
+    async () =>
+      sent.includes(pushed) &&
+      (await allDelivered(db, [
+        'notifications.recount-inbox-arrivals',
+        'notifications.push-arrived-item',
+      ])),
+    60_000,
+  );
+
+  return sent.filter((each) => each === pushed).length;
+};
+
+beforeAll(async () => {
+  app = await openApp((module) =>
+    module.overrideProvider(WEB_PUSH).useValue(push),
+  );
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `asked-${randomUUID().slice(0, 8)}`,
+  );
+}, 60_000);
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('a push that is tried again', { timeout: 120_000 }, () => {
+  it('goes out again while the question still waits for the person', async () => {
+    const ben = await member();
+    meanwhile.set(pushOf(ben.endpoint, 'Still asked'), async () => {});
+
+    await asked('Still asked');
+
+    expect(await timesPushed('Still asked', ben.endpoint)).toBe(2);
+  });
+
+  const questions: readonly (readonly [
+    string,
+    (ben: Seat, taskId: string) => Promise<void>,
+  ])[] = [
+    [
+      'left the team',
+      async ({ person }) => {
+        await db
+          .delete(schema.teamMember)
+          .where(
+            and(
+              eq(schema.teamMember.teamId, team.teamId.value),
+              eq(schema.teamMember.userId, person.value),
+            ),
+          );
+      },
+    ],
+    [
+      'was suspended from the workspace',
+      async ({ person }) => {
+        await served(app)
+          .put(
+            `/api/workspaces/${team.slug}/members/${person.value}/suspension`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect((answer) => expect(answer.status).toBeLessThan(300));
+      },
+    ],
+    [
+      'is in the workspace no more',
+      async ({ person }) => {
+        await db
+          .delete(schema.teamMember)
+          .where(eq(schema.teamMember.userId, person.value));
+        await db
+          .delete(schema.workspaceMember)
+          .where(eq(schema.workspaceMember.userId, person.value));
+      },
+    ],
+    [
+      'gave the browser to somebody else',
+      async ({ endpoint }) => {
+        const other = UserId.of(randomUUID());
+
+        await db.insert(schema.user).values({
+          id: other.value,
+          name: 'Cy',
+          email: `${other.value}@example.com`,
+        });
+        await turnsOn(other, endpoint);
+      },
+    ],
+    [
+      'answered the question without opening it',
+      ({ person }, taskId) => onConversation(person, taskId, 'answer'),
+    ],
+    [
+      'read the question',
+      ({ person }, taskId) => onConversation(person, taskId, 'read'),
+    ],
+    [
+      'lost the question to a colleague who answered it',
+      (_, taskId) => onConversation(team.owner, taskId, 'answer'),
+    ],
+    [
+      'resolved the question',
+      ({ person }, taskId) => onConversation(person, taskId, 'resolve'),
+    ],
+    [
+      'has a question on a task that was deleted',
+      async (_, taskId) => {
+        await served(app)
+          .delete(`/api/teams/${team.teamId.value}/tasks/${taskId}`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect((answer) => expect(answer.status).toBeLessThan(300));
+      },
+    ],
+  ];
+
+  it.each(questions)(
+    'stays away from a person who %s',
+    async (title, change) => {
+      const ben = await member();
+      const changed: string[] = [];
+      let taskId = '';
+      meanwhile.set(pushOf(ben.endpoint, title), async () => {
+        await change(ben, taskId);
+        changed.push(title);
+      });
+
+      taskId = await asked(title);
+
+      expect(await timesPushed(title, ben.endpoint)).toBe(1);
+      expect(changed).toEqual([title]);
+    },
+  );
+
+  it('stays away from a person whose notice is settled', async () => {
+    const ben = await member();
+    const title = 'The station drifted';
+    let settled = false;
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      const { id } = await entryOf(
+        ben.person,
+        (each) => each.kind === 'notice',
+      );
+
+      await served(app)
+        .post(`/api/workspaces/${team.slug}/inbox/notices/${id}/resolve`)
+        .set(TEST_USER_HEADER, ben.person.value)
+        .expect(204);
+      settled = true;
+    });
+
+    await noticed(title, ben.person);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    expect(settled).toBe(true);
+  });
+});

@@ -8,6 +8,8 @@ export interface MemberInboxItem {
   readonly title: string;
   readonly summary: string | null;
   readonly unread: boolean;
+  // Nobody has answered or settled it yet.
+  readonly waits: boolean;
   readonly askedAt: Date;
 }
 
@@ -19,6 +21,16 @@ export interface MemberInbox {
   readonly items: readonly MemberInboxItem[];
 }
 
+export interface MemberItem {
+  readonly workspaceId: string;
+  readonly personId: string;
+  readonly kind: 'task' | 'notice';
+  readonly id: string;
+}
+
 export interface MemberInboxesPort {
   of(workspaceId: string): Promise<readonly MemberInbox[]>;
+
+  // As their inbox has it now. Null when they lost access to it, or it is not in their inbox any more.
+  itemOf(item: MemberItem): Promise<MemberInboxItem | null>;
 }

@@ -88,6 +88,7 @@ export class ArrivalsInMemory {
           workspaceId === WORKSPACE
             ? this.inboxes()
             : Promise.reject(new Error(`No workspace ${workspaceId}`)),
+        itemOf: () => Promise.reject(new Error('A count reads all inboxes')),
       },
       { now: () => new Date((this.#now += 1)), sleep: async () => {} },
       transaction,

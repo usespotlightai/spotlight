@@ -5,6 +5,7 @@
 //   the service says that the laptop is gone                  // → Spotlight forgets it
 //   it says so while ada turns it on again                    // → Spotlight keeps it
 //   the service of the laptop fails                           // → the phone still gets it, and the laptop when it is tried again
+//   it fails, and ada answers the question meanwhile          // → nothing more goes out, and it is not tried again
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import { SubscribeToPushHandler } from '@notifications/application/commands/handlers/subscribe-to-push.handler';
 import { UnsubscribeFromPushHandler } from '@notifications/application/commands/handlers/unsubscribe-from-push.handler';
@@ -21,6 +22,7 @@ import type { PushSubscriptionRepository } from '@notifications/domain/repositor
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import type { MemberInboxesPort } from '@work/application/ports/member-inboxes.port';
 
 import { noting, saying, seen, sequences } from './histories';
 
@@ -74,10 +76,27 @@ const MEANWHILE: readonly (Change | null)[] = [
   { kind: 'off', by: 'ada', browser: 'laptop' },
 ];
 
+// How the notice is over: it is not in the inbox of its person any more, as they left or lost it, or it is there but read, or answered.
+const ENDS = ['gone', 'read', 'answered'] as const;
+
+interface Over {
+  readonly how: (typeof ENDS)[number];
+  // Before it goes out at all, or before it is tried again.
+  readonly before: 'the first try' | 'the next try';
+}
+
+const OVERS: readonly Over[] = ENDS.flatMap((how) =>
+  (['the first try', 'the next try'] as const).map((before): Over => ({
+    how,
+    before,
+  })),
+);
+
 interface History {
   readonly changes: readonly Change[];
   readonly answers: Readonly<Record<Browser, Answer>>;
   readonly meanwhile: Change | null;
+  readonly over: Over | null;
   // No VAPID key, or a workspace that was deleted before the notice went out.
   readonly without: 'key' | 'workspace' | null;
 }
@@ -92,14 +111,25 @@ const HISTORIES: readonly History[] = [
           changes,
           answers: { laptop, phone },
           meanwhile,
+          over: null,
           without: null,
         })),
       ),
+    ),
+    ...OVERS.flatMap((over) =>
+      (['delivered', 'fails'] as const).map((phone): History => ({
+        changes,
+        answers: { laptop: 'fails', phone },
+        meanwhile: null,
+        over,
+        without: null,
+      })),
     ),
     ...(['key', 'workspace'] as const).map((without): History => ({
       changes,
       answers: DELIVERED,
       meanwhile: null,
+      over: null,
       without,
     })),
   ]),
@@ -109,6 +139,7 @@ const HISTORIES: readonly History[] = [
       changes,
       answers: DELIVERED,
       meanwhile: null,
+      over: null,
       without: null,
     })),
 ];
@@ -150,6 +181,7 @@ interface Expected {
   readonly pushed: readonly string[];
   readonly isTriedAgain: boolean;
   readonly triedAgain: readonly string[];
+  readonly isTriedOnceMore: boolean;
   readonly left: readonly string[];
 }
 
@@ -157,11 +189,18 @@ const expectedOf = (history: History): Expected => {
   const book = history.changes.reduce(changed, {});
   const own = NAMES.filter((name) => book[name]?.by === 'ada');
 
-  if (own.length === 0 || history.without !== null) {
+  const { over } = history;
+
+  if (
+    own.length === 0 ||
+    history.without !== null ||
+    over?.before === 'the first try'
+  ) {
     return {
       pushed: [],
       isTriedAgain: false,
       triedAgain: [],
+      isTriedOnceMore: false,
       left: written(book),
     };
   }
@@ -186,8 +225,9 @@ const expectedOf = (history: History): Expected => {
     isTriedAgain: failed.length > 0,
     // What a browser that already has it gets then is not said.
     triedAgain: failed
-      .filter((name) => left[name]?.by === 'ada')
+      .filter((name) => over === null && left[name]?.by === 'ada')
       .map((name) => `${name}, ${left[name]?.keys} keys`),
+    isTriedOnceMore: false,
     left: written(left),
   };
 };
@@ -296,26 +336,28 @@ oracleProperty({
   id: 'notifications-pushes',
   law: {
     statement:
-      'A notice goes to each browser on which its person has notifications on, once, sealed with the keys that the browser has now, and to no browser of anybody else. A browser belongs to whoever turned them on last, and only they can turn them off. A push service that says a browser is gone makes Spotlight forget it, but not one that was subscribed anew or taken over since it was asked. One that refuses keeps the browser and the notice is not tried again. One that fails does not keep the notice from the other browsers, and the notice is tried again for the browser that did not get it. Without a key of its own, or for a workspace that is no more, Spotlight pushes nothing.',
+      'A notice goes to each browser on which its person has notifications on, once, sealed with the keys that the browser has now, and to no browser of anybody else. A browser belongs to whoever turned them on last, and only they can turn them off. A push service that says a browser is gone makes Spotlight forget it, but not one that was subscribed anew or taken over since it was asked. One that refuses keeps the browser and the notice is not tried again. One that fails does not keep the notice from the other browsers, and the notice is tried again for the browser that did not get it. Before each try Spotlight looks whether the item is in the inbox of its person still, unread and unanswered; if not, nothing goes out and it is not tried again. Without a key of its own, or for a workspace that is no more, Spotlight pushes nothing.',
     authority:
       "arrival-deliveries.service.spec.ts: 'pushes to each browser of the person', 'forgets a browser whose push service says the subscription is gone', 'pushes to the other browsers when one push service fails, then fails to be tried again' and 'pushes nothing when this Spotlight has no VAPID key'; inbox-notifications.e2e-spec.ts: 'keeps a browser subscription for its person only'. That whoever turned them on last has the browser, that one renewed meanwhile is kept, and what a refusal does, are the code's own.",
     limits:
-      'Two people, two browsers and one notice, for one of them; up to three changes before it goes out, and one while the service of the laptop has not answered. It is tried again once. Left out: a browser that already got the notice gets it again when it is tried again; and the notice still goes out then, also to somebody who left the workspace or answered it since. Which status of a push service means what is in vapid-web-push.spec.ts, retired push services are in arrival-deliveries.service.spec.ts, and the texts that are cut in notification-text.spec.ts.',
+      'Two people, two browsers and one notice, for one of them; up to three changes before it goes out, and one while the service of the laptop has not answered. It is tried again once. Left out: a browser that already got the notice gets it again when it is tried again. Who has the item in their inbox is given here, and notified-while-asked.e2e-spec.ts holds it. Which status of a push service means what is in vapid-web-push.spec.ts, retired push services are in arrival-deliveries.service.spec.ts, and the texts that are cut in notification-text.spec.ts.',
   },
   owns: [
     'src/contexts/notifications/application/services/arrival-deliveries.service.ts#ArrivalDeliveries.pushed',
     'src/contexts/notifications/application/services/arrival-deliveries.service.ts#ArrivalDeliveries.pushedTo',
     'src/contexts/notifications/application/services/arrival-deliveries.service.ts#ArrivalDeliveries.forgotten',
+    'src/contexts/notifications/domain/services/notice-standing.ts#NoticeStanding.goesOut',
     'src/contexts/notifications/domain/aggregates/push-subscription.aggregate.ts#PushSubscription.renewedFor',
     'src/contexts/notifications/application/commands/handlers/subscribe-to-push.handler.ts#SubscribeToPushHandler.execute',
     'src/contexts/notifications/application/commands/handlers/unsubscribe-from-push.handler.ts#UnsubscribeFromPushHandler.execute',
   ],
   histories: HISTORIES,
-  label: ({ changes, answers, meanwhile, without: missing }) =>
+  label: ({ changes, answers, meanwhile, over, without: missing }) =>
     [
       ...changes.map(says),
       `the laptop's service: ${answers.laptop}, the phone's: ${answers.phone}`,
       ...(meanwhile ? [`meanwhile ${says(meanwhile)}`] : []),
+      ...(over ? [`${over.how} before ${over.before}`] : []),
       ...(missing ? [`no ${missing}`] : []),
     ].join('; '),
   model: expectedOf,
@@ -378,6 +420,27 @@ oracleProperty({
       partial({}),
       { publicKey: history.without === 'key' ? null : 'key', send },
       subscriptions,
+      partial<MemberInboxesPort>({
+        itemOf: async ({ workspaceId, personId, kind, id }) => {
+          const { over } = history;
+          const isOver =
+            over !== null && (isAgain || over.before === 'the first try');
+
+          return `${workspaceId} ${personId} ${kind} ${id}` ===
+            'ws_1 ada task task_1:0' && !(isOver && over.how === 'gone')
+            ? {
+                kind,
+                id,
+                teamId: 'team_1',
+                title: NOTICE.title,
+                summary: NOTICE.summary,
+                unread: !(isOver && over.how === 'read'),
+                waits: !(isOver && over.how === 'answered'),
+                askedAt: new Date(NOTICE.askedAt),
+              }
+            : null;
+        },
+      }),
       partial<WorkspaceReaderPort>({
         slugOf: async (id) =>
           id.value === 'ws_1' && history.without !== 'workspace'
@@ -403,9 +466,14 @@ oracleProperty({
     pushed.length = 0;
     isAgain = true;
 
-    if (failed) {
-      await deliveries.pushed(NOTICE);
-    }
+    observe(
+      'isTriedOnceMore',
+      failed &&
+        (await deliveries.pushed(NOTICE).then(
+          () => false,
+          () => true,
+        )),
+    );
 
     observe('triedAgain', [...pushed].sort());
     observe(
@@ -453,6 +521,12 @@ oracleProperty({
         expected.triedAgain,
       ) ??
       differs(
+        'isTriedOnceMore',
+        'a notice that went out, or is over, is not tried once more',
+        seen(observations, 'isTriedOnceMore'),
+        expected.isTriedOnceMore,
+      ) ??
+      differs(
         'payloads',
         'each push says what the notice says',
         seen(observations, 'payloads'),
@@ -487,6 +561,20 @@ oracleProperty({
         ),
       },
       corrupt: saying('left', ['laptop of ada, first keys']),
+    },
+    {
+      name: 'somebody who answered the question gets it once more',
+      law: 'the browser that did not get it gets it now',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          ({ changes, over }) =>
+            changes.map(says).join() ===
+              'ada turns on the laptop, first keys' &&
+            over?.how === 'answered' &&
+            over.before === 'the next try',
+        ),
+      },
+      corrupt: saying('triedAgain', ['laptop, first keys']),
     },
   ],
 });

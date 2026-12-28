@@ -7,10 +7,12 @@ import { NotificationText } from '@notifications/application/services/notificati
 import type { PushSubscription } from '@notifications/domain/aggregates/push-subscription.aggregate';
 import { PushSubscriptionVersionConflictError } from '@notifications/domain/exceptions/push-subscription-version-conflict.error';
 import type { PushSubscriptionRepository } from '@notifications/domain/repositories/push-subscription.repository';
+import { NoticeStanding } from '@notifications/domain/services/notice-standing';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { MemberInboxesPort } from '@work/application/ports/member-inboxes.port';
 
 export interface ArrivedItem {
   readonly workspaceId: string;
@@ -27,6 +29,7 @@ export class ArrivalDeliveries {
     private readonly stream: NotificationStreamPort,
     private readonly push: WebPushPort,
     private readonly subscriptions: PushSubscriptionRepository,
+    private readonly inboxes: MemberInboxesPort,
     private readonly workspaces: WorkspaceReaderPort,
     private readonly links: InboxLinksPort,
     private readonly logger: LoggerPort,
@@ -45,9 +48,7 @@ export class ArrivalDeliveries {
       return;
     }
 
-    const subscriptions = await this.servedSubscriptionsOf(item.personId);
-
-    if (subscriptions.length === 0) {
+    if ((await this.servedSubscriptionsOf(item.personId)).length === 0) {
       return;
     }
 
@@ -57,6 +58,8 @@ export class ArrivalDeliveries {
       return;
     }
 
+    // Read again, since somebody else may have taken a browser over meanwhile.
+    const subscriptions = await this.servedSubscriptionsOf(item.personId);
     const payload = JSON.stringify(notification);
     const outcomes = await Promise.allSettled(
       subscriptions.map((each) => this.pushedTo(each, payload, item.personId)),
@@ -135,6 +138,17 @@ export class ArrivalDeliveries {
   private async notificationOf(
     item: ArrivedItem,
   ): Promise<NotificationDto | null> {
+    const inboxed = await this.inboxes.itemOf({
+      workspaceId: item.workspaceId,
+      personId: item.personId,
+      kind: item.itemKind,
+      id: item.itemId,
+    });
+
+    if (!NoticeStanding.goesOut(inboxed)) {
+      return null;
+    }
+
     const slug = await this.workspaces.slugOf(WorkspaceId.of(item.workspaceId));
 
     if (!nonEmpty(slug)) {

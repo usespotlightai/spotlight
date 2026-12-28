@@ -119,6 +119,17 @@ export class WorkAccess {
     );
   }
 
+  async inboxOfMember(
+    workspaceId: WorkspaceId,
+    viewer: UserId,
+  ): Promise<InboxScope | null> {
+    return (
+      (await this.inboxesIn(workspaceId)).find((each) =>
+        each.viewer.equals(viewer),
+      ) ?? null
+    );
+  }
+
   async inboxOf(slug: string, viewer: UserId): Promise<InboxScope | null> {
     const access = await this.access.teamAccessIn(slug, viewer);
 

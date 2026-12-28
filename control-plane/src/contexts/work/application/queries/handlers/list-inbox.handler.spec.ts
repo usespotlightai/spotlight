@@ -96,6 +96,7 @@ const item = (failure: InboxItemSummary['failure']): InboxItemSummary => ({
       about: null,
       open: true,
       waits: true,
+      unanswered: true,
       unread: true,
       asks: 1,
       unreadSince: asked,
@@ -118,6 +119,7 @@ const reader = (
   resolved: vi.fn().mockResolvedValue({ items: resolved, next: 'cursor' }),
   item: vi.fn().mockResolvedValue(null),
   notice: vi.fn().mockResolvedValue(null),
+  openWith: vi.fn().mockResolvedValue(null),
 });
 
 const SCOPE: InboxScope = {
