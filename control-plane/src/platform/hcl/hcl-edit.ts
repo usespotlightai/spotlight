@@ -6,6 +6,7 @@ import {
   HclExpression,
   HclLines,
   type HclValue,
+  joinedAccents,
 } from '@platform/hcl/hcl';
 import {
   listWithComments,
@@ -194,10 +195,22 @@ const fail = (
 
 const normalised = (value: HclLiteral): HclLiteral =>
   typeof value === 'string'
-    ? value.replace(/\r\n/g, '\n')
+    ? joinedAccents(value).replace(/\r\n/g, '\n')
     : Array.isArray(value)
       ? value.map(normalised)
       : value;
+
+// Terraform takes both ways to write an accent for the same, so a line that stays keeps the one it has.
+const withAccentsOf = (before: string, after: string): string => {
+  const lines = new Map(
+    before.split('\n').map((each) => [joinedAccents(each), each]),
+  );
+
+  return joinedAccents(after)
+    .split('\n')
+    .map((each) => lines.get(each) ?? each)
+    .join('\n');
+};
 
 const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
@@ -1133,9 +1146,12 @@ class Editing {
 
           this.pendingFiles.set(
             target,
-            expected.includes('\r\n')
-              ? desired.replace(/\r?\n/g, '\r\n')
-              : desired,
+            withAccentsOf(
+              expected,
+              expected.includes('\r\n')
+                ? desired.replace(/\r?\n/g, '\r\n')
+                : desired,
+            ),
           );
 
           if (chosen !== null) {
@@ -1512,6 +1528,18 @@ const resourcesIn = (parsed: ParsedBody): readonly ParsedBlock[] =>
       each.labels.every((label) => label !== null),
   );
 
+// The time to read a file grows with its size, and files that people write have a few kilobytes.
+const LARGEST_FILE_BYTES = 1_000_000;
+
+const checkSize = ({ path, content }: HclFile): void => {
+  if (Buffer.byteLength(content) > LARGEST_FILE_BYTES) {
+    fail(
+      'unparsable',
+      `The file ${quotedKey(path)} is larger than 1 MB, and Spotlight doesn't read Terraform files above that size. Split it into smaller files, or make the change manually in the Terraform source.`,
+    );
+  }
+};
+
 const moduleOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
   const sources: TerraformSource[] = [];
 
@@ -1519,6 +1547,7 @@ const moduleOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
     const content = path === edit.file.path ? null : await edit.read(path);
 
     if (content !== null) {
+      checkSize({ path, content });
       sources.push({ path, body: await parsedOrFailed(content, path) });
     }
   }
@@ -1537,6 +1566,8 @@ const insideOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
       isTerraform(path) &&
       !path.endsWith('.json')
     ) {
+      checkSize({ path, content });
+
       try {
         sources.push({ path, body: await parsedHcl(content) });
       } catch (error) {
@@ -1551,6 +1582,8 @@ const insideOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
 };
 
 const edited = async (edit: HclBlockEdit) => {
+  checkSize(edit.file);
+
   const module = await moduleOf(edit);
   const inside = await insideOf(edit);
   const editing = new Editing(

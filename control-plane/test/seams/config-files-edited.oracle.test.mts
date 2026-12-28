@@ -55,6 +55,10 @@ interface History {
   readonly change: Change;
 }
 
+// Terraform joins a letter and its accent.
+const joined = (value: unknown): unknown =>
+  typeof value === 'string' ? value.normalize('NFC') : value;
+
 const changed = (
   written: Written,
   from: Fields,
@@ -68,8 +72,8 @@ const changed = (
     Object.keys({ ...from, ...to }).map((field) => [
       `${STATION}/${field}`,
       [
-        (field in from ? from : APPLIED)[field] ?? null,
-        (field in to ? to : APPLIED)[field] ?? null,
+        joined((field in from ? from : APPLIED)[field] ?? null),
+        joined((field in to ? to : APPLIED)[field] ?? null),
       ],
     ]),
   ),
@@ -98,10 +102,17 @@ const PROMPTS: readonly string[] = [
   '\n\n',
   'Say "hi" \\ \\n \\u0041.\n',
   `Use ${D}{x} and %{if y}, ${D}5 at 100% ${D} %.`,
+  `Use ${D}${D}{x}, ${D}${D}${D}{x} and %%{if y}, ${D}%{ %${D}{ ${D}${D} %%.`,
+  `${D}${D}{x}\n%%{if y}\n%%%{ ${D}${D}${D}${D}{\n`,
+  `%${D}`,
+  String.raw`\u0024{x} \${D}{x}`,
   `Use ${D}{x}\nand %{if y}, ${D}5 at 100% ${D} %.\n`,
   '# a\n}\n"\n*/\n',
   'EOT\n  EOT1\nEOT2 \n',
   '  indented\n\ttab  \n   \nend\n',
+  '  Build it. ',
+  ' ',
+  '\tTab. \t',
   'é 😀\n\u2028x\u00a0\ny\n',
   'a\r\nb\r\n',
   'a\u0000\u001b\u007f\nb\n',
@@ -109,6 +120,8 @@ const PROMPTS: readonly string[] = [
   'station {\n  key = "build"\n}\n',
   `${D}\n{x}\n`,
   '« »',
+  'Cafe\u0301 e\u0302.\nCaf\u00e9.\n',
+  'Cafe\u0301',
 ];
 
 const list = (...items: readonly string[]): string =>
@@ -121,16 +134,34 @@ const NEW_SKILL = { names: 'spotlight_skill.core_new.key' };
 
 const CHANGES: readonly Change[] = [
   ...PROMPT_FORMS.flatMap(([prompt, undoes]) =>
-    PROMPTS.filter(
-      // Beside a comment a text is quoted, and spaces at the start of a quoted text are a known fault.
-      (to) => prompt.endsWith('»') || !to.startsWith(' '),
-    ).map((to) =>
+    PROMPTS.map((to) =>
       changed(
         { station: { prompt } },
         { prompt: PROMPT },
         { prompt: to },
         undoes && { undoes },
       ),
+    ),
+  ),
+  // The live config has the accent in either form, as somebody applied it or typed it into the web app.
+  ...['"Caf\u00e9.\\n"', '"Cafe\u0301.\\n"', '<<EOT\nCafe\u0301.\nEOT'].flatMap(
+    (text) =>
+      ['Caf\u00e9.\n', 'Cafe\u0301.\n'].map((prompt) =>
+        changed(
+          { station: { prompt: `«${text}»` } },
+          { prompt },
+          { prompt: 'Tea.\n' },
+        ),
+      ),
+  ),
+  ...[
+    '<<-EOT\n      One.\n\n\t  \n\t\n      Two.\n    EOT',
+    '<<-EOT\n      One.\n\n\t  \n\t\n      Two.\n      EOT',
+  ].map((text) =>
+    changed(
+      { station: { prompt: `«${text}»` } },
+      { prompt: 'One.\n\n\t  \n\t\nTwo.\n' },
+      { prompt: 'One.\n' },
     ),
   ),
   ...PROMPTS.map((to) =>
@@ -604,7 +635,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
