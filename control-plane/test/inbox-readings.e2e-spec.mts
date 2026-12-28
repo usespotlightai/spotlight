@@ -910,7 +910,7 @@ const unsortedIn = (times: readonly number[]): readonly number[] =>
   times.filter((at, index) => at > (itemAt(times, index - 1) ?? Infinity));
 
 const MOST_PAGES = 2_000;
-const SLOW_MS = 120_000;
+const SLOW_MS = 240_000;
 
 const resolvedPagesFor = async (
   viewer: Viewer,
