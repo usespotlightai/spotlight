@@ -2,6 +2,7 @@
 //
 //   the answer to a call is lost               // → the same call again gets the same candidate and replay
 //   a third candidate where two may be         // → refused, with no replay
+//   the change can't be written in the file    // → the reason, with no replay
 //   a person stops the search during a call    // → nothing is replayed for that call
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
@@ -48,6 +49,7 @@ const CALLS = {
   'one with another prompt': { name: 'one', prompt: 'Try one again.' },
   // It has the name of the live config, which none may have.
   'a wrong one': { name: 'seed', prompt: 'Try it.' },
+  'one that cannot be written': { name: 'four', prompt: 'Try four.' },
 } as const satisfies Record<string, { name: string; prompt: string }>;
 
 type Call = keyof typeof CALLS;
@@ -86,6 +88,7 @@ const callNames: readonly Call[] = [
   'three',
   'one with another prompt',
   'a wrong one',
+  'one that cannot be written',
 ];
 
 const INCIDENTS: readonly Incident[] = KINDS.flatMap((kind) =>
@@ -101,6 +104,7 @@ const histories: readonly History[] = [
     [
       [...times(count, 'a wrong one'), 'one', 'two'] as const,
       ['one', ...times(count, 'a wrong one'), 'two', 'one'] as const,
+      [...times(count, 'one that cannot be written'), 'two', 'one'] as const,
     ].map((calls) => ({ calls, incidents: [] })),
   ),
   ...[
@@ -136,7 +140,7 @@ const toldInTurn = (calls: readonly Call[]): readonly Told[] => {
     }
 
     tries += 1;
-    if (call === 'a wrong one') {
+    if (call === 'a wrong one' || call === 'one that cannot be written') {
       return 'wrong';
     }
     names.add(name);
@@ -149,7 +153,7 @@ oracleProperty({
   id: 'search-candidates-proposed',
   law: {
     statement:
-      'An agent of a search gets one replay for each candidate it names, and for no more of them than an iteration may have, also when its calls cross or come again after a server died. The same name again gets the same candidate and the same replay, whatever config comes with it. A wrong proposal gets none and uses one of the tries, three for each candidate that may be proposed. From when the search is stopped or deleted, or the run of the agent ended, no call gets a replay, not even one that had begun.',
+      'An agent of a search gets one replay for each candidate it names, and for no more of them than an iteration may have, also when its calls cross or come again after a server died. The same name again gets the same candidate and the same replay, whatever config comes with it. A wrong proposal gets none, nor does one that Spotlight could not write into the file of the station, and it uses one of the tries, three for each candidate that may be proposed. From when the search is stopped or deleted, or the run of the agent ended, no call gets a replay, not even one that had begun.',
     authority:
       "propose-search-candidate.handler.ts, at proposedBy and acceptProposal; search-iteration.vo.ts, at ATTEMPTS_PER_PROPOSAL; search-flow.spec.ts: 'replays a valid proposal on the searched runs only, within a search replay’s ceiling, once however often it is sent' and 'rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search'.",
     limits:
@@ -233,6 +237,18 @@ oracleProperty({
               return checked;
             },
           }),
+          {
+            of: async (_line, _station, candidate) =>
+              candidate?.value.prompt ===
+              CALLS['one that cannot be written'].prompt
+                ? {
+                    kind: 'unwritable',
+                    repository: 'acme/platform',
+                    path: 'main.tf',
+                    reason: 'It holds a comment.',
+                  }
+                : { kind: 'matches' },
+          },
           partial<SearchRunDispatching>({
             leasedSearchRun: async (its, runner) => {
               const isLeased = its.value === run && runner === RUNNER;

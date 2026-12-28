@@ -7,6 +7,7 @@ import type {
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import type {
   StationConfigs,
   ValidatedCandidate,
@@ -33,6 +34,8 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
+import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const textOf = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
@@ -52,6 +55,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     private readonly people: PeoplePort,
     private readonly lines: LinesPort,
     private readonly configs: StationConfigs,
+    private readonly drifts: StationSourceDrifts,
     private readonly searchRuns: SearchRunDispatching,
     private readonly searches: SearchRepository,
     private readonly candidates: CandidateRepository,
@@ -127,6 +131,14 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         };
       }
 
+      const unwritable = await this.unwritable(seen, validated.block);
+
+      if (unwritable) {
+        await this.rejected(seen, run);
+
+        return { outcome: 'invalid', problems: [unwritable] };
+      }
+
       return await this.acceptProposal(seen, run, station, teamKey, {
         name: proposal.name,
         hypothesis: proposal.hypothesis,
@@ -136,6 +148,23 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  // Replays of a change that can't become a pull request would be paid for nothing. Where the file takes no edit at all, or differs from the live config, a person searches knowing that, and the pick waits for the file.
+  private async unwritable(
+    { station: { lineId, stationId } }: Search,
+    block: StationBlock,
+  ): Promise<ConfigurationProblem | null> {
+    const drift = await this.drifts.of(lineId, stationId, block);
+
+    return drift.kind === 'unwritable' &&
+      (await this.drifts.of(lineId, stationId)).kind === 'matches'
+      ? ConfigurationProblem.of({
+          path: '',
+          at: FieldPath.of(['station']),
+          reason: `can't be written into ${drift.path} in ${drift.repository}, so Spotlight doesn't replay it. A person would be told: “${drift.reason}” Don't edit that file yourself: propose a change that leaves this part as it is`,
+        })
+      : null;
   }
 
   private proposedBy(

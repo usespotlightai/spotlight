@@ -49,6 +49,7 @@ import {
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
@@ -389,11 +390,16 @@ const cause = (
     ),
   );
 
+const MATCHES: StationSourceDrifts['of'] = async () => ({ kind: 'matches' });
+
+let drift = MATCHES;
+
 const proposing = () =>
   new ProposeSearchCandidateHandler(
     peopleWho(true),
     suppliers.lines,
     suppliers.configs,
+    { of: (...asked) => drift(...asked) },
     suppliers.dispatch,
     memory.searchRepository,
     memory.candidateRepository,
@@ -537,6 +543,7 @@ const seeded = async (budget = BUDGET) => {
 };
 
 beforeEach(async () => {
+  drift = MATCHES;
   standard = CalibrationStandard.of({ refuses: false });
   noticed = [];
   advised = [];
@@ -1204,6 +1211,53 @@ describe('ProposeSearchCandidateHandler', () => {
         quote: 'Use a test timeout of 120 s.',
       },
     ]);
+  });
+
+  it('tells the agent why a change can’t be written into the station’s file, before a replay is paid for', async () => {
+    await seeded();
+    const run = activeRun();
+    const before = memory.events.length;
+
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'The value holds a comment.',
+          }
+        : { kind: 'matches' };
+
+    await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          reason:
+            "can't be written into main.tf in acme/platform, so Spotlight doesn't replay it. A person would be told: “The value holds a comment.” Don't edit that file yourself: propose a change that leaves this part as it is",
+        },
+      ],
+    });
+    expect(memory.events).toHaveLength(before);
+
+    drift = MATCHES;
+    await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a proposal for a file that no edit can be written into, as a person searches it anyway', async () => {
+    await seeded();
+
+    drift = async () => ({
+      kind: 'unwritable',
+      repository: 'acme/platform',
+      path: 'main.tf',
+      reason: 'The file does not parse.',
+    });
+
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
   });
 
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {
