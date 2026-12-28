@@ -121,15 +121,34 @@ const losesItsCommit = (incidents: readonly Incident[]): boolean => {
     ['its server dies', 'the step fails', overtakes].includes(each.kind);
   const isBefore = (each: Incident): boolean =>
     ['before the file is read', 'before the commit'].includes(each.point);
+  const ends = (each: Incident | undefined): boolean =>
+    each !== undefined &&
+    ['its server dies', 'the step fails'].includes(each.kind);
+  // Its commit was kept by then, or is kept at once, so that nothing comes at that point again.
+  const isPast =
+    first !== undefined &&
+    ['another server looks', 'somebody changes the file'].includes(
+      first.kind,
+    ) &&
+    [
+      'once the commit is on the host',
+      'before it is opened',
+      'once it is opened',
+    ].includes(first.point);
+  // The one that overtook ended before it had claimed anything.
+  const isAlone =
+    first?.kind === overtakes &&
+    ends(second) &&
+    second?.point === 'before it is claimed';
 
   return (
-    lost(first) ||
-    lost(second) ||
+    (lost(first) && !isAlone) ||
+    (lost(second) && !isPast) ||
     // The one that overtook gave up, and the first goes on without its claim.
     (first?.kind === overtakes &&
       isBefore(first) &&
       second !== undefined &&
-      ['its server dies', 'the step fails'].includes(second.kind) &&
+      ends(second) &&
       isBefore(second))
   );
 };
@@ -177,7 +196,7 @@ oracleProperty({
     authority:
       "open-config-pull-requests.service.ts, at CLAIM_MS and at committed; config-pull-requests.spec.ts: 'opens one pull request as Spotlight however often the pick is heard', 'records the pull request a lost answer already opened when it tries again', 'opens a blocked pick once the line is applied or a pull request merges into its repository and the file lets it', 'fails a blocked pick once the live config moved on from the one it was tested against', 'opens nothing once the live ceiling already pays for the start'.",
     limits:
-      'One pick or one raise of the replay_check ceiling, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. Pull requests of judge claims and of reverts go the same way through committed and opened and are not here. A pull request that a person closes or merges on the host before Spotlight knows of it is not here. Nor is a commit that reached the host while Spotlight did not keep which it is, as when the server dies between the two: the next try finds a branch it does not know as its own and gives the change up as branch-taken, which it should not.',
+      'One pick or one raise of the replay_check ceiling, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. Pull requests of judge claims and of reverts go the same way through committed and opened and are not here. A pull request that a person closes or merges on the host before Spotlight knows of it is not here. How long a claim lasts is not held: a much shorter one would pass too. Not here either is a commit that reached the host while Spotlight did not keep which it is, as when the server dies between the two: the next try finds a branch it does not know as its own and gives the change up as branch-taken, which it should not.',
   },
   owns: [
     'src/contexts/replays/application/services/open-config-pull-requests.service.ts#OpenConfigPullRequests.processDue',

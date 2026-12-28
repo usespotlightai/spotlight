@@ -314,7 +314,7 @@ oracleProperty({
           return isJudged(MORE);
         case 'a person stops it':
           return shared.change('replay_1', (each) =>
-            each.stop(NOW, BY, 'stale'),
+            each.stop(NOW, BY, 'requested'),
           );
         case 'another run ends': {
           const third = RunId.of('replay_run_2');

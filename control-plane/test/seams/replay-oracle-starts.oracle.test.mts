@@ -141,7 +141,7 @@ const statesOf = (steps: readonly Step[]): readonly State[] =>
     [BEGUN],
   );
 
-// The last live replay had a replay of the answer that did not finish, and its news comes again: see the limits.
+// The last live replay had a replay of the answer that did not finish, and its news comes again while another could start: see the limits.
 const paysAgain = (steps: readonly Step[]): boolean => {
   const states = statesOf(steps);
 
@@ -149,6 +149,9 @@ const paysAgain = (steps: readonly Step[]): boolean => {
     (step, at) =>
       step === 'the news of the last comes again' &&
       states[at].last?.started === true &&
+      states[at].last.config === states[at].config &&
+      states[at].judge &&
+      states[at].answers &&
       !states[at].held.includes(states[at].last.config),
   );
 };
@@ -189,7 +192,7 @@ oracleProperty({
     authority:
       "start-oracle-replay.service.spec.ts: 'starts one for each live config, however often its live replays finish', 'tries again after the next live replay when the last one did not finish', 'starts nothing when the live config moves on while it is starting', 'starts none for a replay of part of the set, one that did not finish, a config no longer live, or a set with no answers'. start-oracle-replay.service.ts: 'Held judging skips the start rather than failing the event; nothing asks for it again.'",
     limits:
-      'One set. That the lock of the set holds until its transaction ends is assumed of the database. The share a search keeps for its answer is in the spec. Not held today, so these histories are left out: when the replay of the answer was stopped or reached its ceiling, and the news of the live replay that started it comes again, a second one is started and paid for the same reason.',
+      'One set. That the lock of the set holds until its transaction ends is assumed of the database. The share a search keeps for its answer is in the spec. Not held today, so these histories are left out: when the replay of the answer was stopped or reached its ceiling, and the news of the live replay that started it comes again while its config is live, a second one is started and paid for the same reason.',
   },
   owns: [
     'src/contexts/replays/application/services/start-oracle-replay.service.ts#StartOracleReplay.baselineEnded',

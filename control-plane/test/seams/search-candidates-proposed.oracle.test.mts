@@ -153,7 +153,7 @@ oracleProperty({
     authority:
       "propose-search-candidate.handler.ts, at proposedBy and acceptProposal; search-iteration.vo.ts, at ATTEMPTS_PER_PROPOSAL; search-flow.spec.ts: 'replays a valid proposal on the searched runs only, within a search replay’s ceiling, once however often it is sent' and 'rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search'.",
     limits:
-      'The first iteration of one search, with room for all its candidates under its ceiling. What makes a config wrong is in the specs of searched proposals; here it is a name none may have. That the lock of a search holds until its transaction ends is assumed. A candidate that a dead server left without a replay costs nothing and is not looked for.',
+      'The first iteration of one search, with room for all its candidates under its ceiling. What makes a config wrong is in the specs of searched proposals; here it is a name none may have. That the lock of a search holds until its transaction ends is assumed. A candidate that a dead server left without a replay, or that stays behind when a call is refused, costs nothing and is not looked for.',
   },
   owns: [
     'src/contexts/replays/application/commands/handlers/propose-search-candidate.handler.ts#ProposeSearchCandidateHandler.execute',
