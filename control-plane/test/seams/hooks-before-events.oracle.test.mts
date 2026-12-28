@@ -562,10 +562,8 @@ const DENIED_AT_THE_END = `{"findings":"${LONG}","deny":"no"}`;
 const TOO_LONG = `{"deny":"no","findings":"${'x'.repeat(1024 * 1024 - 26)}"}`;
 
 const HOST_SENDS_BYTES = 256 * 1024;
-const CUT_BY_HOST = `{"findings":"${'x'.repeat(HOST_SENDS_BYTES)}`.slice(
-  0,
-  HOST_SENDS_BYTES,
-);
+// It reads as whole, but nobody knows whether more came.
+const CUT_BY_HOST = '{}'.padEnd(HOST_SENDS_BYTES);
 
 const NETWORK_ANSWERS: Partial<Record<Doing, string>> = {
   'denies it from the network': '{"deny":"no"}',

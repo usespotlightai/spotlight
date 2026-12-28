@@ -140,18 +140,16 @@ describe('CompiledHookRuntime', () => {
     };
     const { hooked, directory } = setUp(reading);
     const hook = await listened(hooked);
-    const planned = firstOf(
-      await hooked.listening(TEAM, 'tool.used', [
-        {
-          key: HookKey.of('other'),
-          definition: {
-            ...reading,
-            key: 'other',
-            when: "hook.address == 'core/other'",
-          },
+    const both = await hooked.listening(TEAM, 'tool.used', [
+      {
+        key: HookKey.of('other'),
+        definition: {
+          ...reading,
+          key: 'other',
+          when: "hook.address == 'core/other'",
         },
-      ]),
-    );
+      },
+    ]);
 
     expect(hooked.condition(hook, INSTANCE)).toBe('holds');
     expect(
@@ -159,7 +157,12 @@ describe('CompiledHookRuntime', () => {
     ).toMatchObject({
       url: new URL('https://a.example.com/core/grafana-reads'),
     });
-    expect(planned?.key.value).toBe('grafana-reads');
+    expect(
+      both.map((each) => [each.key.value, hooked.condition(each, INSTANCE)]),
+    ).toEqual([
+      ['grafana-reads', 'holds'],
+      ['other', 'holds'],
+    ]);
     await hooked.hook(hook.id);
     expect(directory.find).toHaveBeenCalledTimes(1);
   });
