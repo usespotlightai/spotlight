@@ -600,12 +600,17 @@ export type ConversationMark = Pick<
   | 'agent'
 >;
 
+interface MarkedNote extends ConversationMark {
+  // Who opened a question first, which reads it for everybody it asks.
+  readonly readBy: string | null;
+}
+
 export const marksFor = async (
   db: DrizzleDatabase,
   taskIds: readonly string[],
-): Promise<Map<string, ConversationMark[]>> => {
+): Promise<Map<string, MarkedNote[]>> => {
   const named = [...new Set(taskIds)];
-  const marks = new Map<string, ConversationMark[]>();
+  const marks = new Map<string, MarkedNote[]>();
 
   if (named.length === 0) {
     return marks;
@@ -617,6 +622,7 @@ export const marksFor = async (
       position: taskNote.position,
       kind: taskNote.kind,
       readAt: taskNote.readAt,
+      readBy: taskNote.readBy,
       at: taskNote.at,
       station: taskNote.station,
       stationColor: workStation.color,

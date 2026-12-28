@@ -1465,6 +1465,7 @@ describe('Task, what it is doing', () => {
 
   describe('reading what was put to a person', () => {
     const READ = new Date('2026-08-29T12:30:00.000Z');
+    const READER = UserId.of('user_1');
     const asked = () => added().askedAbout(newNote, null);
 
     it('leaves an ask unread until the person opens it', () => {
@@ -1472,25 +1473,30 @@ describe('Task, what it is doing', () => {
     });
 
     it('marks it read when they do', () => {
-      expect(asked().read(NotePosition.of(0), READ).notes[0]?.readAt).toEqual(
-        READ,
-      );
+      expect(
+        asked().read(NotePosition.of(0), READ, READER).notes[0]?.readAt,
+      ).toEqual(READ);
     });
 
     it('says a conversation has something unseen, until it is read', () => {
       expect(asked().unreadFrom(NotePosition.of(0))).toBe(true);
       expect(
-        asked().read(NotePosition.of(0), READ).unreadFrom(NotePosition.of(0)),
+        asked()
+          .read(NotePosition.of(0), READ, READER)
+          .unreadFrom(NotePosition.of(0)),
       ).toBe(false);
     });
 
     it('leaves what was already read when it was first read', () => {
-      const read = asked().read(NotePosition.of(0), READ);
+      const read = asked().read(NotePosition.of(0), READ, READER);
 
       expect(
-        read.read(NotePosition.of(0), new Date('2026-08-29T13:00:00.000Z'))
-          .notes[0]?.readAt,
-      ).toEqual(READ);
+        read.read(
+          NotePosition.of(0),
+          new Date('2026-08-29T13:00:00.000Z'),
+          UserId.of('user_2'),
+        ).notes[0],
+      ).toMatchObject({ readAt: READ, readBy: READER });
     });
 
     it('reads the whole conversation, not only the note it opens with', () => {
@@ -1500,7 +1506,7 @@ describe('Task, what it is doing', () => {
           voice: Voice.person(UserId.of('user_1')),
         })
         .askedAbout(newNote, null)
-        .read(NotePosition.of(0), READ);
+        .read(NotePosition.of(0), READ, READER);
 
       expect(carried.notes.map((note) => note.unread)).toEqual([
         false,
@@ -1511,7 +1517,7 @@ describe('Task, what it is doing', () => {
 
     it('is unread again when the station asks something new', () => {
       const again = asked()
-        .read(NotePosition.of(0), READ)
+        .read(NotePosition.of(0), READ, READER)
         .answerAs(OWNER, NotePosition.of(0), {
           ...newNote,
           voice: Voice.person(UserId.of('user_1')),
@@ -1522,7 +1528,7 @@ describe('Task, what it is doing', () => {
     });
 
     it('will not read a conversation that does not begin there', () => {
-      expect(() => asked().read(NotePosition.of(1), READ)).toThrow(
+      expect(() => asked().read(NotePosition.of(1), READ, READER)).toThrow(
         InvalidTaskTransitionError,
       );
     });

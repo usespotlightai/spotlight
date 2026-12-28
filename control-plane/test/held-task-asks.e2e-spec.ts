@@ -588,7 +588,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
       .putToAPerson(turn, said('Which queue?', Voice.station(turn)));
     const from = asking.openConversation?.from ?? NotePosition.of(0);
     const answered = asking
-      .read(from, NOW)
+      .read(from, NOW, holder)
       .answerAs(
         onTeam(holder),
         from,

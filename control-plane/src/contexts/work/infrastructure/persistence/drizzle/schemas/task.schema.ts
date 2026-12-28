@@ -277,6 +277,7 @@ export const taskNote = pgTable(
     suggestsClosing: boolean('suggests_closing').notNull().default(false),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
+    readBy: text('read_by'),
     acknowledgedAt: timestamptz('acknowledged_at'),
   },
   (table) => [

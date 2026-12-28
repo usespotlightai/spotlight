@@ -175,6 +175,7 @@ const pieceOf = (facts: PartFacts, follows: boolean): Piece => {
       open: facts.open,
       waits: facts.open && !facts.isWorkedOn,
       waitsForViewer: facts.open && !facts.isWorkedOn,
+      seenByViewer: !facts.unread,
       unread: facts.unread,
       asks: facts.asks,
       unreadSince:

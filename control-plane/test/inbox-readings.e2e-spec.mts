@@ -130,6 +130,8 @@ interface Shown {
   readonly reopens: string;
   // The parts that somebody still has to answer, where the viewer is one of those they ask.
   readonly waiting: string;
+  // Those of them that the viewer has opened, where that is known.
+  readonly seen: string;
   readonly mayAnswer: boolean;
   readonly mayStop: boolean;
 }
@@ -151,6 +153,7 @@ const plain = (
   resolves: '',
   reopens: '',
   waiting: '',
+  seen: '',
   mayAnswer: false,
   mayStop: false,
   ...shown,
@@ -181,6 +184,14 @@ const shownBy = (entry: InboxEntrySummary): Shown => ({
         parts: entry.parts.map(({ id }) => id).join(),
         waiting: entry.parts
           .filter(({ waitsForViewer }) => waitsForViewer)
+          .map(({ id }) => id)
+          .sort()
+          .join(),
+        seen: entry.parts
+          .filter(
+            ({ waitsForViewer, seenByViewer }) =>
+              waitsForViewer && seenByViewer,
+          )
           .map(({ id }) => id)
           .sort()
           .join(),
@@ -377,7 +388,7 @@ const requestPartsOf = (
     });
 };
 
-type Allowed = Pick<Shown, 'waiting' | 'mayAnswer' | 'mayStop'>;
+type Allowed = Pick<Shown, 'waiting' | 'seen' | 'mayAnswer' | 'mayStop'>;
 
 // A question asks who has the task, or the whole team while nobody has it, and who it asks by name. Who only wrote in the task is not asked. A
 // request asks everybody who finds it.
@@ -402,6 +413,17 @@ const waitingFor = (
   ].filter((id) => item.parts.includes(id));
 };
 
+// Only leon opens questions here, and whoever does it first is the one of whom it is known.
+const hasOpened = (id: string, task: PlacedTask, viewer: Viewer): boolean =>
+  task.requests.some(
+    (each) => each.id === id && each.readBy.includes(viewer.person),
+  ) ||
+  (viewer.person === PEOPLE.leon.value &&
+    conversationsIn(task.notes).some(
+      (each) =>
+        `${task.id}:${each.from}` === id && newestAsk(each)?.isRead === true,
+    ));
+
 // Who the question waits for may answer it, and who is on the team may stop the run that the item shows. An admin counts as on every team.
 const allowedOn = (
   item: ShownItem,
@@ -409,13 +431,15 @@ const allowedOn = (
   viewer: Viewer,
   showsRun: boolean,
 ): Allowed => {
+  const waiting = [...waitingFor(item, task, viewer)].sort();
   const acts = viewer.actsOn.includes(task.team);
   const isOpen = conversationsIn(task.notes).some(
     ({ from, to }) => `${task.id}:${from}` === item.opensOn && to === null,
   );
 
   return {
-    waiting: [...waitingFor(item, task, viewer)].sort().join(),
+    waiting: waiting.join(),
+    seen: waiting.filter((id) => hasOpened(id, task, viewer)).join(),
     mayAnswer: isOpen && acts && standingOf(task, viewer) !== 'following',
     mayStop: acts && task.run !== null && (isOpen || showsRun),
   };
@@ -875,6 +899,7 @@ const inWords = (each: Shown): string =>
     `first unread ${each.firstUnread ?? 'none'}`,
     `parts ${each.parts}`,
     `waiting ${each.waiting}`,
+    `seen ${each.seen}`,
     `resolves ${each.resolves}`,
     `reopens ${each.reopens}`,
     each.mayAnswer ? 'may answer' : 'may not answer',

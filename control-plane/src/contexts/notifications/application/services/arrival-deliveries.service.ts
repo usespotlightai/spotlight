@@ -150,7 +150,7 @@ export class ArrivalDeliveries {
       id: item.itemId,
     });
 
-    if (!inboxed || !ArrivalStanding.goesOut(inboxed)) {
+    if (!inboxed || !ArrivalStanding.asks(inboxed)) {
       return null;
     }
 

@@ -35,7 +35,7 @@ const INBOXED = {
   title: 'Which database?',
   summary: 'Postgres or SQLite\nfor the cache?',
   unread: true,
-  isReadTogether: false,
+  seenByThem: false,
   waitsForThem: true,
   askedAt: new Date('2026-11-08T10:00:00.000Z'),
 };
@@ -214,7 +214,7 @@ describe('ArrivalDeliveries', () => {
 
   it.each([
     ['is not in their inbox any more', null],
-    ['was read by the person', { unread: false }],
+    ['was read by the person', { unread: false, seenByThem: true }],
     ['is answered', { waitsForThem: false }],
   ])(
     'says nothing, and tries nothing again, when the item %s',
@@ -237,7 +237,7 @@ describe('ArrivalDeliveries', () => {
 
   it('still tells of a question that somebody else read', async () => {
     const { deliveries, seenBy } = deliveriesWith({
-      inboxed: { unread: false, isReadTogether: true },
+      inboxed: { unread: false },
     });
 
     await deliveries.streamed(ITEM);

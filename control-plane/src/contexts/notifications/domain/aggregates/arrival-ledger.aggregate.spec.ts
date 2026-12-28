@@ -16,15 +16,15 @@ const sighting = (
   itemId: string,
   askedAt: Date,
   person = SAM,
-  unread = true,
+  asks = true,
+  opened = false,
 ): InboxSighting => ({
   person,
   teamId: TeamId.of('team_1'),
   itemId,
   kind: 'task',
-  title: `Item ${itemId}`,
-  summary: null,
-  unread,
+  asks,
+  opened,
   askedAt,
 });
 
@@ -111,7 +111,7 @@ describe('ArrivalLedger', () => {
     ]);
   });
 
-  it('does not announce an item that is already read', () => {
+  it('does not announce an item that asks the person nothing', () => {
     expect(
       arrivedIn(read(watched(), at(1), [sighting('a', at(0), SAM, false)])),
     ).toEqual([]);
@@ -166,8 +166,8 @@ describe('ArrivalLedger', () => {
       workspaceId: WorkspaceId.of('ws_1'),
       watching: ['user_1/team_1'],
       announced: [
-        { person: 'user_1', itemId: 'a', askedAt: at(4) },
-        { person: 'user_1', itemId: 'b', askedAt: at(4) },
+        { person: 'user_1', itemId: 'a', askedAt: at(4), opened: false },
+        { person: 'user_1', itemId: 'b', askedAt: at(4), opened: false },
       ],
       sightedAt: at(5),
       sightedFrom: null,
@@ -178,6 +178,57 @@ describe('ArrivalLedger', () => {
     expect(
       arrivedIn(read(old, at(6), [sighting('a', at(3)), sighting('b', at(5))])),
     ).toEqual(['user_1 b']);
+  });
+
+  it('announces a question that a colleague opened before it was counted, once', () => {
+    const opened = sighting('a', at(0), SAM, true, true);
+    const once = read(watched(), at(1), [opened]);
+
+    expect(arrivedIn(once)).toEqual(['user_1 a']);
+    expect(arrivedIn(read(once, at(2), [opened]))).toEqual([]);
+  });
+
+  it('says nothing more when a colleague opens what it announced', () => {
+    const once = read(watched(), at(1), [sighting('a', at(0))]);
+    once.pullEvents();
+
+    expect(
+      arrivedIn(read(once, at(2), [sighting('a', at(0), SAM, true, true)])),
+    ).toEqual([]);
+  });
+
+  it('announces a failure again that comes back after somebody opened it', () => {
+    const once = read(watched(), at(1), [
+      sighting('a', at(0), SAM, true, true),
+    ]);
+    once.pullEvents();
+
+    expect(arrivedIn(read(once, at(2), [sighting('a', at(0))]))).toEqual([
+      'user_1 a',
+    ]);
+  });
+
+  it('stays silent about what was opened when the count before it noted no version', () => {
+    const old = ArrivalLedger.rehydrate({
+      workspaceId: WorkspaceId.of('ws_1'),
+      watching: ['user_1/team_1'],
+      announced: [],
+      sightedAt: at(5),
+      sightedFrom: null,
+      recount: null,
+      version: 7,
+    });
+    const next = read(old, at(6), [
+      sighting('opened', at(4), SAM, true, true),
+      sighting('unopened', at(4)),
+    ]);
+
+    expect(arrivedIn(next)).toEqual(['user_1 unopened']);
+    expect(
+      arrivedIn(
+        read(next, at(7), [sighting('opened', at(4), SAM, true, true)]),
+      ),
+    ).toEqual([]);
   });
 
   it('announces one item to each person who sees it', () => {
@@ -295,8 +346,8 @@ describe('ArrivalLedger', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         watching: [],
         announced: [
-          { person: 'user_1', itemId: 'a', askedAt: NOW },
-          { person: 'user_1', itemId: 'a', askedAt: NOW },
+          { person: 'user_1', itemId: 'a', askedAt: NOW, opened: false },
+          { person: 'user_1', itemId: 'a', askedAt: NOW, opened: false },
         ],
         sightedAt: null,
         sightedFrom: null,

@@ -3409,10 +3409,10 @@ export class Task extends EventRecorder {
     return anyUnread(this.conversationAt(from));
   }
 
-  read(from: NotePosition, at: Date): Task {
+  read(from: NotePosition, at: Date, by: UserId): Task {
     const read = this.conversationAt(from);
     const notes = this.notes.map((note) =>
-      read.some((each) => each.equals(note)) ? note.read(at) : note,
+      read.some((each) => each.equals(note)) ? note.read(at, by) : note,
     );
 
     if (notes.every((note, index) => note === this.notes[index])) {

@@ -1,6 +1,7 @@
 import { ArrivalLedger } from '@notifications/domain/aggregates/arrival-ledger.aggregate';
 import { ArrivalLedgerVersionConflictError } from '@notifications/domain/exceptions/arrival-ledger-version-conflict.error';
 import type { ArrivalLedgerRepository } from '@notifications/domain/repositories/arrival-ledger.repository';
+import { ArrivalStanding } from '@notifications/domain/services/arrival-standing';
 import type { InboxSighting } from '@notifications/domain/value-objects/inbox-sighting.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -26,9 +27,8 @@ const sightingsOf = (inbox: MemberInbox): InboxSighting[] =>
     teamId: item.teamId === null ? null : TeamId.of(item.teamId),
     itemId: item.id,
     kind: item.kind,
-    title: item.title,
-    summary: item.summary,
-    unread: item.unread,
+    asks: ArrivalStanding.asks(item),
+    opened: !item.unread,
     askedAt: item.askedAt,
   }));
 

@@ -9,9 +9,9 @@ export interface InboxSighting {
   readonly teamId: TeamId | null;
   readonly itemId: string;
   readonly kind: InboxArrivalKind;
-  readonly title: string;
-  readonly summary: string | null;
-  readonly unread: boolean;
+  readonly asks: boolean;
+  // Somebody has opened it, though perhaps not this person.
+  readonly opened: boolean;
   readonly askedAt: Date;
 }
 
@@ -19,6 +19,8 @@ export interface InboxAnnouncement {
   readonly person: string;
   readonly itemId: string;
   readonly askedAt: Date;
+  // Somebody had opened it when it was counted last.
+  readonly opened: boolean;
 }
 
 export interface InboxRecount {

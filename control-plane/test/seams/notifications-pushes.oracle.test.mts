@@ -84,7 +84,7 @@ const MEANWHILE: readonly (Change | null)[] = [
   { kind: 'off', by: 'ada', browser: 'laptop' },
 ];
 
-// What becomes of the item. It is over when it is not in the inbox of its person any more, as they left or lost it, when they read it, when it is answered, or when it waits for somebody else, as the task was given to them. It is not when somebody read a question, which they read for everybody, or when its title changes.
+// What becomes of the item. It is over when it is not in the inbox of its person any more, as they left or lost it, when they read it, when it is answered, or when it waits for somebody else, as the task was given to them. It is not when somebody read a question, which is known of the first who opens it, or when its title changes.
 const ENDS = ['gone', 'read', 'answered', 'asks somebody else'] as const;
 const FATES = [...ENDS, 'read for everybody', 'renamed'] as const;
 
@@ -458,8 +458,7 @@ oracleProperty({
                 title: how === 'renamed' ? RENAMED : PAYLOAD.title,
                 summary: 'The upload queue\nor the mail queue?',
                 unread: how === null || how === 'renamed' || how === 'answered',
-                isReadTogether:
-                  how === 'read for everybody' || how === 'asks somebody else',
+                seenByThem: how === 'read',
                 waitsForThem:
                   how !== 'answered' && how !== 'asks somebody else',
                 askedAt: new Date(PAYLOAD.at),

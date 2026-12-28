@@ -211,15 +211,19 @@ export class ArrivalLedger
     const before = new Map(
       this.state.announced.map((each) => [
         announcementKey(each.person, each.itemId),
-        each.askedAt.getTime(),
+        each,
       ]),
     );
-    const unread = input.sightings.filter((each) => each.unread);
-    const arrivals = unread.filter((each) => {
+    const asking = input.sightings.filter((each) => each.asks);
+    const arrivals = asking.filter((each) => {
       const last = before.get(announcementKey(each.person.value, each.itemId));
 
       if (last !== undefined) {
-        return this.hasAskedAgain(each.askedAt.getTime(), last);
+        return this.hasAskedAgain(each, last);
+      }
+
+      if (each.opened && this.forgetsWhatWasOpened) {
+        return false;
       }
 
       return (
@@ -231,10 +235,11 @@ export class ArrivalLedger
 
     const next = this.with({
       watching: input.people.flatMap(watcherKeysOf),
-      announced: unread.map((each) => ({
+      announced: asking.map((each) => ({
         person: each.person.value,
         itemId: each.itemId,
         askedAt: each.askedAt,
+        opened: each.opened,
       })),
       sightedAt: input.readAt,
       sightedFrom: input.readFrom,
@@ -249,8 +254,6 @@ export class ArrivalLedger
           each.person,
           each.itemId,
           each.kind,
-          each.title,
-          each.summary,
           each.askedAt,
         ),
       );
@@ -261,8 +264,22 @@ export class ArrivalLedger
 
   // At another time, not only at a later one: the server that asked again may have a clock behind. What a count without a
   // version announced can have the time of another note, so there only a later time is a new question.
-  private hasAskedAgain(askedAt: number, last: number): boolean {
-    return this.state.sightedFrom === null ? askedAt > last : askedAt !== last;
+  // A failure that comes again keeps its time, but nobody has opened it any more.
+  private hasAskedAgain(now: InboxSighting, last: InboxAnnouncement): boolean {
+    const askedAt = now.askedAt.getTime();
+    const lastAskedAt = last.askedAt.getTime();
+
+    return (
+      (last.opened && !now.opened) ||
+      (this.state.sightedFrom === null
+        ? askedAt > lastAskedAt
+        : askedAt !== lastAskedAt)
+    );
+  }
+
+  // A count without a version kept no question that somebody had opened, so whether it was announced is not known.
+  private get forgetsWhatWasOpened(): boolean {
+    return this.state.sightedAt !== null && this.state.sightedFrom === null;
   }
 
   private recountAfterReadingFrom(version: number): Recount | null {

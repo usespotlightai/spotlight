@@ -18,6 +18,7 @@ import {
   type NoticesPort,
 } from '@work/application/ports/notices.port';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -146,14 +147,19 @@ const storedTask = async (title: string): Promise<Task> => {
   return task;
 };
 
-const asked = async (title: string): Promise<string> => {
+const asked = async (
+  title: string,
+  openedBy: UserId | null = null,
+): Promise<string> => {
   const now = new Date();
   const task = taskTitled(title, now).askedAbout(
     questionOf('Which region does the alert come from?', now),
     null,
   );
 
-  await app.get(DrizzleTaskRepository).add(task);
+  await app
+    .get(DrizzleTaskRepository)
+    .add(openedBy ? task.read(NotePosition.of(0), now, openedBy) : task);
 
   return task.id.value;
 };
@@ -300,16 +306,13 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     expect(await timesPushed('Still asked', ben.endpoint)).toBe(2);
   });
 
-  // Whoever opens a question reads it for the whole team, so nobody can tell who has seen it.
-  it.each([
-    ['a colleague opens it', () => team.owner],
-    ['the person opens it', ({ person }: Seat) => person],
-  ])('goes out again when %s without an answer', async (title, reader) => {
+  it('goes out again when a colleague opens the question without an answer', async () => {
     const ben = await member();
+    const title = 'Opened by a colleague';
     let opened = false;
     const task = asked(title);
     meanwhile.set(pushOf(ben.endpoint, title), async () => {
-      await onConversation(reader(ben), await task, 'read');
+      await onConversation(team.owner, await task, 'read');
       opened = true;
     });
 
@@ -317,6 +320,31 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
 
     expect(await timesPushed(title, ben.endpoint)).toBe(2);
     expect(opened).toBe(true);
+  });
+
+  it('tells the others of a question that somebody opened before it was counted', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Opened at once';
+
+    await asked(title, cy.person);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    expect(sent).not.toContain(pushOf(cy.endpoint, title));
+  });
+
+  it('tells the person who is given a task whose question somebody opened', async () => {
+    const ben = await member();
+    const title = 'Opened, then given away';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) =>
+      askedOnceMore(task)
+        .assign(team.owner, TeamMembers.of([team.owner]))
+        .read(NotePosition.of(0), new Date(), team.owner),
+    );
+
+    await givenTo(ben.person, taskId.value);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
   });
 
   it('says what is asked then, not what is answered already', async () => {
@@ -468,6 +496,10 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
         });
         await turnsOn(other, endpoint);
       },
+    ],
+    [
+      'opened the question first',
+      ({ person }, taskId) => onConversation(person, taskId, 'read'),
     ],
     [
       'answered the question without opening it',

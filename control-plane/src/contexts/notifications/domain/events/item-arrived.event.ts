@@ -14,8 +14,6 @@ export class ItemArrived implements DomainEvent {
     readonly person: UserId,
     readonly itemId: string,
     readonly itemKind: InboxArrivalKind,
-    readonly title: string,
-    readonly summary: string | null,
     readonly askedAt: Date,
   ) {}
 }

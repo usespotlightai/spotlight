@@ -220,6 +220,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     answeredAt: row.answeredAt,
     kind: row.kind,
     readAt: row.readAt,
+    readBy: nonEmpty(row.readBy) ? UserId.of(row.readBy) : null,
     acknowledgedAt: row.acknowledgedAt,
     form: row.form,
     approval: row.approval ? ApprovalMapper.toDomain(row.approval) : null,
@@ -1349,6 +1350,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           kind: note.kind,
           closesConversation: saved.closesAConversationAt(note.position),
           readAt: note.readAt,
+          readBy: note.readBy?.value ?? null,
           acknowledgedAt: note.acknowledgedAt,
           form: note.form,
           approval: note.approval ? ApprovalMapper.toRow(note.approval) : null,
@@ -1380,6 +1382,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         target: [taskNote.taskId, taskNote.position],
         set: {
           readAt: sql`excluded.read_at`,
+          readBy: sql`excluded.read_by`,
           acknowledgedAt: sql`excluded.acknowledged_at`,
           answeredAt: sql`excluded.answered_at`,
           approval: sql`excluded.approval`,

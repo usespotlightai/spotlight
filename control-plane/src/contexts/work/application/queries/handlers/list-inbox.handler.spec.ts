@@ -99,6 +99,7 @@ const item = (failure: InboxItemSummary['failure']): InboxItemSummary => ({
       open: true,
       waits: true,
       waitsForViewer: true,
+      seenByViewer: false,
       unread: true,
       asks: 1,
       unreadSince: asked,

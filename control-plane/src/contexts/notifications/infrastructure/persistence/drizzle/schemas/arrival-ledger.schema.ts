@@ -6,6 +6,8 @@ export interface InboxAnnouncementRow {
   readonly person: string;
   readonly itemId: string;
   readonly askedAt: string;
+  // Missing on what was stored before a count noted it.
+  readonly opened?: boolean;
 }
 
 export const arrivalLedger = pgTable(

@@ -53,6 +53,7 @@ const part = (
   open: true,
   waits: true,
   waitsForViewer: true,
+  seenByViewer: false,
   unread: true,
   asks: 1,
   unreadSince: ASKED_AT,
@@ -155,7 +156,7 @@ describe('MemberInboxes', () => {
           title: 'The station drifted',
           summary: 'The pass rate fell.',
           unread: true,
-          isReadTogether: false,
+          seenByThem: false,
           waitsForThem: true,
           askedAt: ASKED_AT,
         },
@@ -182,7 +183,7 @@ describe('MemberInboxes', () => {
         id: 'request_1',
         summary: 'The queue stalls.',
         unread: true,
-        isReadTogether: false,
+        seenByThem: false,
         askedAt: ASKED_AT,
       }),
       expect.objectContaining({ id: 'request_2', unread: false }),
@@ -191,7 +192,7 @@ describe('MemberInboxes', () => {
         title: 'Fix the queue',
         summary: 'Which queue?',
         unread: true,
-        isReadTogether: true,
+        seenByThem: false,
         askedAt: ASKED_AT,
       }),
     ]);
@@ -225,6 +226,29 @@ describe('MemberInboxes', () => {
       }),
     ).toBeNull();
     expect(opened).toEqual([]);
+  });
+
+  it('says of a question who has seen it, not only that it was opened', async () => {
+    const opened = (seenByViewer: boolean) =>
+      inboxesWith([
+        groupedWith([
+          part('task_1:2', { kind: 'question', unread: false, seenByViewer }),
+        ]),
+      ]).inboxes.itemOf({
+        workspaceId: 'ws_1',
+        personId: 'member_1',
+        kind: 'task',
+        id: 'task_1:2',
+      });
+
+    expect(await opened(true)).toMatchObject({
+      unread: false,
+      seenByThem: true,
+    });
+    expect(await opened(false)).toMatchObject({
+      unread: false,
+      seenByThem: false,
+    });
   });
 
   it('says that a question which waits for somebody else does not wait for the person', async () => {
