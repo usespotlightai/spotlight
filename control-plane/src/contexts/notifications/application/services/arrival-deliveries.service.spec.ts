@@ -40,6 +40,7 @@ const INBOXED = {
   openedAt: null,
   askedAt: new Date('2026-11-08T10:00:00.000Z'),
   movedAt: new Date('2026-11-08T10:00:00.000Z'),
+  standsIn: false,
 };
 
 const subscriptionAt = (endpoint: string) =>

@@ -76,6 +76,7 @@ const piece = (
     resolvable: true,
     reopenable: false,
     ...overrides,
+    standsIn: false,
   };
 
   return {

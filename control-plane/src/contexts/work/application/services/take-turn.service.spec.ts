@@ -65,6 +65,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -195,7 +196,7 @@ const heldWithATurn = () =>
         voice: Voice.person(UserId.of('user_1')),
       },
       StationId.of('station_1'),
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
     )
     .assignRun(RUN, line())
     .acknowledgeUpTo(RUN, NotePosition.of(1), NOW);
@@ -433,7 +434,7 @@ describe('TakeTurn', () => {
           voice: Voice.station(RUN),
         })
         .answerAs(
-          { person: UserId.of('user_1'), team: MEMBER },
+          { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
           NotePosition.of(0),
           {
             line: null,

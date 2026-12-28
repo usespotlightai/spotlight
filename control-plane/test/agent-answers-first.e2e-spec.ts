@@ -17,6 +17,8 @@ import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -119,6 +121,7 @@ const asMember = () => ({
     actsOnTeam: true,
     memberOfTeam: true,
   }),
+  actors: everybodyActs,
 });
 
 const inboxHas = async (task: Task): Promise<boolean> => {
@@ -130,6 +133,7 @@ const inboxHas = async (task: Task): Promise<boolean> => {
     teamsActedOn: teams,
     teamsJoined: teams,
     isAdmin: false,
+    teamActors: new Map([[line.teamId.value, TeamActors.of([member])]]),
   };
 
   return (await reader.open(scope)).some(

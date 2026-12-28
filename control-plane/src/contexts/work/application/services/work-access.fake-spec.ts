@@ -7,6 +7,8 @@ import type {
   WorkAccess,
 } from '@work/application/services/work-access.service';
 import type { ChatOwnership } from '@work/domain/services/chat-access';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
@@ -15,6 +17,7 @@ export const workAccessSeeing = (
   over: {
     readonly members?: readonly UserId[];
     readonly admin?: boolean;
+    readonly actors?: TeamActors;
     readonly onTeam?: (teamId: TeamId, viewer: UserId) => boolean;
   } = {},
 ): WorkAccess => {
@@ -35,18 +38,25 @@ export const workAccessSeeing = (
         }
       : null;
 
+  const standingOn = async (teamId: TeamId, viewer: UserId) =>
+    TeamStanding.of({
+      seesTeam: sees(teamId, viewer),
+      actsOnTeam: actsOnTeam(teamId, viewer),
+      memberOfTeam:
+        actsOnTeam(teamId, viewer) &&
+        (over.members ?? []).some((each) => each.equals(viewer)),
+    });
+
   return partial<WorkAccess>({
     seenTeam,
     seesTeam: async (teamId: TeamId, viewer: UserId) =>
       (await seenTeam(teamId, viewer)) !== null,
-    standingOn: async (teamId: TeamId, viewer: UserId) =>
-      TeamStanding.of({
-        seesTeam: sees(teamId, viewer),
-        actsOnTeam: actsOnTeam(teamId, viewer),
-        memberOfTeam:
-          actsOnTeam(teamId, viewer) &&
-          (over.members ?? []).some((each) => each.equals(viewer)),
-      }),
+    standingOn,
+    viewerOn: async (teamId: TeamId, person: UserId) => ({
+      person,
+      team: await standingOn(teamId, person),
+      actors: over.actors ?? everybodyActs,
+    }),
     seesWorkspace: async () => true,
     seesWorkspaceOfTeam: async () => true,
     memberWorkspaceAt: async () => WorkspaceId.of('ws_1'),

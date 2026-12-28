@@ -237,15 +237,24 @@ export class ArrivalLedger
       }
 
       return (
-        watched.has(
-          watcherKey(each.person.value, each.teamId?.value ?? null),
-        ) || ArrivalLedger.isFresh(each.askedAt, input.readAt)
+        ArrivalLedger.isFresh(each.askedAt, input.readAt) ||
+        (!each.standsIn &&
+          watched.has(
+            watcherKey(each.person.value, each.teamId?.value ?? null),
+          ))
       );
     });
 
+    // Old questions of somebody who can no longer act would otherwise all be announced to the whole team at once. They are
+    // not noted, so whoever is given such a task is told of it.
+    const isKept = (each: InboxSighting): boolean =>
+      !each.standsIn ||
+      before.has(announcementKey(each.person.value, each.itemId)) ||
+      arrivals.includes(each);
+
     const next = this.with({
       watching: input.people.flatMap(watcherKeysOf),
-      announced: asking.map((each) => ({
+      announced: asking.filter(isKept).map((each) => ({
         person: each.person.value,
         itemId: each.itemId,
         askedAt: each.askedAt,

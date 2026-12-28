@@ -219,6 +219,7 @@ import type { TaskPushRefusal } from '@work/domain/value-objects/task-push-refus
 import type { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -1357,7 +1358,7 @@ export class Task extends EventRecorder {
     const conversant = this.conversantOf(viewer);
 
     if (!may(viewer.team, conversant)) {
-      throw this.assignee
+      throw viewer.actors.assigneeWhoCounts(this.assignee)
         ? new AssignedToAnotherPersonError(this.id.value)
         : new NotOnTheTeamAskedError(this.id.value, action);
     }
@@ -1378,8 +1379,21 @@ export class Task extends EventRecorder {
     }
   }
 
-  private claimedOnAnswer(person: UserId | null, members: TeamMembers): Task {
-    return person && this.assignee === null
+  // A task on hold stays with the person who holds it, whoever answers.
+  private claimedOnAnswer(
+    person: UserId | null,
+    members: TeamMembers,
+    actors: TeamActors | null,
+  ): Task {
+    if (this.onHold) {
+      return this;
+    }
+
+    const assignee = actors
+      ? actors.assigneeWhoCounts(this.assignee)
+      : this.assignee;
+
+    return person && assignee === null
       ? this.assignedIfMember(person, members)
       : this;
   }
@@ -2496,6 +2510,8 @@ export class Task extends EventRecorder {
       readonly attachments: readonly Attachment[];
       readonly ranksAtDestination: readonly TaskRank[];
       readonly members: TeamMembers;
+      // Known where a person may have answered.
+      readonly actors?: TeamActors | null;
     },
   ): Task | null {
     if (outcome.kind === 'nothing') {
@@ -2548,7 +2564,7 @@ export class Task extends EventRecorder {
 
         return aside
           .answer(outcome.to, newNote)
-          .claimedOnAnswer(on.voice.author, on.members);
+          .claimedOnAnswer(on.voice.author, on.members, on.actors ?? null);
       }
       case 'moves': {
         const moved = this.react(
@@ -3423,6 +3439,7 @@ export class Task extends EventRecorder {
       takesTasks: viewer.team.takesTasks,
       wroteIn: this.wroteIn(viewer.person),
       asked: this.asks(viewer.person),
+      actors: viewer.actors,
     });
   }
 
@@ -3921,10 +3938,9 @@ export class Task extends EventRecorder {
       { ...newNote, form: 'agent-talk', tagged: agents },
       'message',
     );
-    const tagged =
-      this.awaitingReview && !this.onHold
-        ? noted.claimedOnAnswer(sender.person, members)
-        : noted;
+    const tagged = this.awaitingReview
+      ? noted.claimedOnAnswer(sender.person, members, sender.actors)
+      : noted;
 
     tagged.record(
       new TaskAgentsTagged(
@@ -4024,9 +4040,11 @@ export class Task extends EventRecorder {
     const noted = asked
       ? this.answer(asked.from, words)
       : this.noted(words, 'message');
-    const corrected = this.onHold
-      ? noted
-      : noted.claimedOnAnswer(sender.person, members);
+    const corrected = noted.claimedOnAnswer(
+      sender.person,
+      members,
+      sender.actors,
+    );
 
     corrected.record(
       new TaskToldAgent(

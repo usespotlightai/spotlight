@@ -35,6 +35,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
         // A message of a person moves the item, but asks nothing.
         askedAt: part.arrivedAt,
         movedAt: part.interactedAt,
+        standsIn: part.standsIn,
       }));
     case 'notice':
       return [
@@ -50,6 +51,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           waitsForThem: !entry.resolved,
           askedAt: entry.askedAt,
           movedAt: entry.askedAt,
+          standsIn: false,
         },
       ];
     case 'chat':

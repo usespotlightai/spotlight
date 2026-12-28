@@ -84,6 +84,7 @@ const connecting = (
       permissionsAsTeamMember: vi.fn(),
       actorOnTeam: vi.fn(),
       accessOnTeam: vi.fn(),
+      accessAmongActors: vi.fn(),
       mayPlan: vi.fn(),
     } satisfies WorkspaceAccessPort,
     partial<WorkspaceReaderPort>({

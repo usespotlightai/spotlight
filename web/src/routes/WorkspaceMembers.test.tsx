@@ -822,7 +822,7 @@ describe('WorkspaceMembers', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(dialog).toHaveTextContent(
-      `You’ll lose permission to change workspace settings. ${back} Your tokens, OIDC trusts and invites remain active.`,
+      `You’ll lose permission to change workspace settings. Questions waiting for you in teams you’re not on go to those teams. ${back} Your tokens, OIDC trusts and invites remain active.`,
     );
     expect(changeRole).not.toHaveBeenCalled();
     await userEvent.click(

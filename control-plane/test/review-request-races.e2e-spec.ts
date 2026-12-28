@@ -26,6 +26,7 @@ import {
   reviewsOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
@@ -111,7 +112,11 @@ const reactions = (): ReactToHappenings =>
     { of: async () => [] },
     {
       membersOf: async () => TeamMembers.of([owner]),
-      standingOn: async () => TeamStanding.outside(),
+      viewerOn: async (_teamId, person) => ({
+        person,
+        team: TeamStanding.outside(),
+        actors: everybodyActs,
+      }),
     },
     new DrizzlePullRequestReviewLocks(context),
     { comment: async () => {} },

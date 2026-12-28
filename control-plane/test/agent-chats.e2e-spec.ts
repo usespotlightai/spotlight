@@ -32,6 +32,7 @@ import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
@@ -299,6 +300,7 @@ describe('the chats of an agent', () => {
       teamsActedOn: new Set([TEAM.value]),
       teamsJoined: new Set([TEAM.value]),
       isAdmin: true,
+      teamActors: new Map([[TEAM.value, TeamActors.of([ADA])]]),
     });
 
     expect(shown.filter((each) => each.kind === 'chat')).toEqual([]);

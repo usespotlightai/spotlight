@@ -4,7 +4,7 @@
 //   a run asks, leon resolves it, memories come  // → leon has one item with both, unread for the memories
 //   the task is deleted                          // → nobody has it
 //
-// Not here: a task on hold, a move that waits, a run that was stopped or suspended, a message with several authors, a question about a task
+// Not here: a task on hold, a move that waits, a run that was stopped or suspended, a question about a task
 // that was completed and opened again, what else an opened item shows than its notes, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
 //
 // A conversation is shown as what was asked last in it, a question or a failure. A failure that is told while it waits counts too.
@@ -26,6 +26,7 @@ import type {
 import { LINE, PEOPLE } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import type { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/drizzle/repositories/inbox-request.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
@@ -35,6 +36,7 @@ import { type PartFacts, type ShownItem, shownOf } from './seams/inbox-items';
 import { openDatabase, type TestDatabase } from './support/database';
 import {
   factsOf,
+  KIM,
   inboxHistories,
   inboxStateAfter,
   type InboxStep,
@@ -62,7 +64,19 @@ interface Viewer {
   readonly actsOn: readonly string[];
   readonly joined: readonly string[];
   readonly isAdmin: boolean;
+  // Who can act on the team of the tasks. Nobody on them has another team.
+  readonly actors: readonly string[];
 }
+
+const ACTORS = [
+  PEOPLE.leon.value,
+  PEOPLE.maya.value,
+  PEOPLE.ola.value,
+  'user_ada',
+];
+
+const without = (person: string): readonly string[] =>
+  ACTORS.filter((each) => each !== person);
 
 const member = (person: string): Viewer => ({
   person,
@@ -71,6 +85,7 @@ const member = (person: string): Viewer => ({
   actsOn: [TEAM],
   joined: [TEAM],
   isAdmin: false,
+  actors: ACTORS,
 });
 
 const VIEWERS: Readonly<Record<string, Viewer>> = {
@@ -88,21 +103,60 @@ const VIEWERS: Readonly<Record<string, Viewer>> = {
     actsOn: [],
     joined: [],
   },
+  'kim, who only sees the team and wrote with ola': {
+    ...member(KIM.value),
+    actsOn: [],
+    joined: [],
+  },
   'ola, once no admin any more': {
     ...member(PEOPLE.ola.value),
     actsOn: [],
     joined: [],
+    actors: without(PEOPLE.ola.value),
+  },
+  'leon, who had each task first, once no admin any more': {
+    ...member(PEOPLE.leon.value),
+    actsOn: [],
+    joined: [],
+    actors: without(PEOPLE.leon.value),
+  },
+  'ada, while leon is suspended': {
+    ...member('user_ada'),
+    actors: without(PEOPLE.leon.value),
+  },
+  'maya, while leon is suspended': {
+    ...member(PEOPLE.maya.value),
+    actors: without(PEOPLE.leon.value),
+  },
+  'ola, an admin who is not on the team, while leon is suspended': {
+    ...member(PEOPLE.ola.value),
+    actsOn: [TEAM, OTHER_TEAM],
+    joined: [],
+    isAdmin: true,
+    actors: without(PEOPLE.leon.value),
+  },
+  'nora, who only sees the team, while leon is suspended': {
+    ...member('user_nora'),
+    actsOn: [],
+    joined: [],
+    actors: without(PEOPLE.leon.value),
+  },
+  'leon, while maya is suspended': {
+    ...member(PEOPLE.leon.value),
+    actors: without(PEOPLE.maya.value),
   },
   'maya, on another team now': {
     ...member(PEOPLE.maya.value),
     actsOn: [OTHER_TEAM],
     joined: [OTHER_TEAM],
+    actors: without(PEOPLE.maya.value),
   },
   'leon, once the team is gone': {
     ...member(PEOPLE.leon.value),
     sees: [OTHER_TEAM],
     actsOn: [],
     joined: [],
+    actors: [],
   },
   'leon, in another workspace': {
     ...member(PEOPLE.leon.value),
@@ -117,6 +171,10 @@ const scopeOf = (viewer: Viewer): InboxScope => ({
   teamsActedOn: new Set(viewer.actsOn),
   teamsJoined: new Set(viewer.joined),
   isAdmin: viewer.isAdmin,
+  teamActors: new Map([
+    [TEAM, TeamActors.of(viewer.actors.map((each) => UserId.of(each)))],
+    [OTHER_TEAM, TeamActors.of([PEOPLE.ola])],
+  ]),
 });
 
 // What a list shows of one entry.
@@ -293,16 +351,25 @@ type PlacedTask = TaskFacts & Place & { readonly told: readonly Told[] };
 
 type Standing = 'assignee' | 'team' | 'asked' | 'following';
 
+// Who has the task, if they can act on its team now. Otherwise it is as if nobody had it.
+const whoCounts = (task: PlacedTask, viewer: Viewer): string | null => {
+  const actors = task.team === TEAM ? viewer.actors : [PEOPLE.ola.value];
+
+  return actors.find((each) => each === task.assignee) ?? null;
+};
+
 const standingOf = (task: PlacedTask, viewer: Viewer): Standing | null => {
   if (!viewer.sees.includes(task.team)) {
     return null;
   }
 
-  if (task.assignee === viewer.person) {
+  const assignee = whoCounts(task, viewer);
+
+  if (assignee === viewer.person) {
     return 'assignee';
   }
 
-  if (task.assignee === null && viewer.joined.includes(task.team)) {
+  if (assignee === null && viewer.joined.includes(task.team)) {
     return 'team';
   }
 
@@ -312,7 +379,7 @@ const standingOf = (task: PlacedTask, viewer: Viewer): Standing | null => {
     return 'asked';
   }
 
-  return task.assignee !== null &&
+  return assignee !== null &&
     task.notes.some(({ by }) => by.includes(viewer.person))
     ? 'following'
     : null;
@@ -383,14 +450,15 @@ const requestPartsOf = (
   viewer: Viewer,
 ): readonly PartFacts[] => {
   const acts = viewer.actsOn.includes(task.team);
+  const assignee = whoCounts(task, viewer);
 
   return task.requests
     .filter(({ form }) =>
       form === 'alert'
         ? acts
-        : task.assignee === null
+        : assignee === null
           ? viewer.sees.includes(task.team)
-          : task.assignee === viewer.person,
+          : assignee === viewer.person,
     )
     .map((each) => {
       const open = each.closedAt === null;
@@ -415,7 +483,7 @@ const requestPartsOf = (
 type Allowed = Pick<Shown, 'waiting' | 'seen' | 'mayAnswer' | 'mayStop'>;
 
 // A question asks who has the task, or the whole team while nobody has it, and who it asks by name. Who only wrote in the task is not asked. A
-// request asks everybody who finds it.
+// request asks everybody who sees it and can act on the team.
 const waitingFor = (
   item: ShownItem,
   task: PlacedTask,
@@ -429,7 +497,9 @@ const waitingFor = (
         (each) => each.to === null && waitsOnAPerson(each.notes),
       )
     : [];
-  const requests = task.requests.filter(({ closedAt }) => closedAt === null);
+  const requests = task.requests.filter(
+    ({ closedAt }) => closedAt === null && viewer.actsOn.includes(task.team),
+  );
 
   return [
     ...questions.map(({ from }) => `${task.id}:${from}`),
@@ -596,21 +666,50 @@ const openedBy = (
     return null;
   }
 
-  const standing = standingOf(task, viewer);
-  const alone = conversationPartsOf(task, viewer, standing).find(
+  const theirs = standingOf(task, viewer);
+  // While whoever has the task cannot act on it, a link still shows them, and those who followed it, what they had. It asks them nothing.
+  const had: Standing | null =
+    task.assignee === null ||
+    whoCounts(task, viewer) !== null ||
+    !viewer.sees.includes(task.team)
+      ? null
+      : task.assignee === viewer.person
+        ? 'assignee'
+        : task.notes.some(({ by }) => by.includes(viewer.person))
+          ? 'following'
+          : null;
+  const isKept = theirs === null && had !== null;
+  const standing = theirs ?? had;
+  const conversations = conversationPartsOf(task, viewer, standing).map(
+    (each) => (isKept ? { ...each, unread: false } : each),
+  );
+  const alone = conversations.find(
     (each) => each.id === link && !isOnItem(each, task, standing),
   );
   const item =
     alone &&
-    shownOf([alone], { follows: standing === 'following', isRunning: false });
+    shownOf([alone], { follows: theirs === 'following', isRunning: false });
+  const kept = isKept
+    ? shownOf(
+        [
+          ...conversations.filter((each) => isOnItem(each, task, standing)),
+          ...requestPartsOf(task, viewer),
+        ],
+        { follows: false, isRunning: false },
+        link,
+      )
+    : null;
   const shown = item
     ? {
         ...ofTask(link, item, allowedOn(item, task, viewer, false)),
         // Nobody is told of what opens only by its own link.
         seen: '',
       }
-    : expectedOf(task, viewer, link).find((each) => each.shown.kind === 'task')
-        ?.shown;
+    : kept
+      ? ofTask(task.id, kept, allowedOn(kept, task, viewer, false))
+      : expectedOf(task, viewer, link).find(
+          (each) => each.shown.kind === 'task',
+        )?.shown;
 
   if (!shown) {
     return null;

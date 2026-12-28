@@ -33,6 +33,7 @@ const presenceFor = async (
             sees: true,
             actsOn: true,
             joined: true,
+            actors: [],
             ...team,
           }),
         ],

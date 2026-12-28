@@ -50,6 +50,7 @@ import { Mark } from '@work/domain/value-objects/mark.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
@@ -692,7 +693,12 @@ export class SpotlightHearing {
       }),
       {
         membersOf: () => Promise.resolve(TeamMembers.of([])),
-        standingOn: () => Promise.resolve(TeamStanding.outside()),
+        viewerOn: (_teamId, person) =>
+          Promise.resolve({
+            person,
+            team: TeamStanding.outside(),
+            actors: everybodyActs,
+          }),
       },
       { lock: () => Promise.resolve() },
       { comment: () => Promise.resolve() },

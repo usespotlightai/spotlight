@@ -41,16 +41,16 @@
     },
     "leave": {
       "title": "Leave this workspace?",
-      "description": "You’ll lose access immediately but stay on the member list. An admin or owner can restore your access.",
+      "description": "You’ll lose access immediately but stay on the member list. Questions waiting for you go to the task’s team. An admin or owner can restore your access.",
       "confirm": "Leave workspace",
       "pending": "Leaving…",
-      "descriptionForOwner": "You’ll lose access immediately but stay on the member list. Another owner can restore your access."
+      "descriptionForOwner": "You’ll lose access immediately but stay on the member list. Questions waiting for you go to the task’s team. Another owner can restore your access."
     },
     "whatKeepsWorking": "Your tokens, OIDC trusts and invites remain active.",
     "lowerOwnRole": {
       "title": "Make yourself a member?",
-      "descriptionForOwner": "You’ll lose permission to change workspace settings. Only another owner can restore your role.",
-      "descriptionForAdmin": "You’ll lose permission to change workspace settings. Only another admin or an owner can restore your role.",
+      "descriptionForOwner": "You’ll lose permission to change workspace settings. Questions waiting for you in teams you’re not on go to those teams. Only another owner can restore your role.",
+      "descriptionForAdmin": "You’ll lose permission to change workspace settings. Questions waiting for you in teams you’re not on go to those teams. Only another admin or an owner can restore your role.",
       "confirm": "Change role",
       "pending": "Changing the role…"
     }
@@ -154,7 +154,7 @@
     "checkWorkloads_other": "These trusts still issue tokens to the workloads. Verify that you own them.",
     "suspend": {
       "title": "Suspend {{name}}?",
-      "description": "They’ll lose access immediately. Their team memberships and work stay intact, and they’ll remain on the member list. You can restore access later.",
+      "description": "They’ll lose access immediately. Their team memberships and work stay intact, and they’ll remain on the member list. Questions waiting for them go to the task’s team. You can restore access later.",
       "confirm": "Suspend",
       "confirmAndRevoke_one": "Suspend and revoke {{count}} token",
       "confirmAndRevoke_other": "Suspend and revoke {{count}} tokens",
@@ -168,7 +168,7 @@
     },
     "makeMember": {
       "title": "Make {{name}} a member?",
-      "description": "They’ll lose permission to change workspace settings.",
+      "description": "They’ll lose permission to change workspace settings. Questions waiting for them in teams they’re not on go to those teams.",
       "confirm": "Change role",
       "confirmAndRevoke_one": "Change role and revoke {{count}} token",
       "confirmAndRevoke_other": "Change role and revoke {{count}} tokens",

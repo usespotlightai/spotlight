@@ -76,10 +76,7 @@ export class MessageSending {
       throw new UnknownTaskError(target.named);
     }
 
-    const sender = {
-      person: sentBy,
-      team: await this.access.standingOn(line.teamId, sentBy),
-    };
+    const sender = await this.access.viewerOn(line.teamId, sentBy);
 
     if (!sender.team.seesTasks) {
       throw new UnknownTaskError(target.named);

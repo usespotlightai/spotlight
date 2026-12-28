@@ -190,8 +190,11 @@ const answeredBy =
         )
       : task;
 
+// Kim takes part only as a second author of what ola writes.
+export const KIM = UserId.of('user_kim');
+
 const written = (task: Task, now: Date): Task => {
-  const voice = Voice.person(PEOPLE.ola);
+  const voice = Voice.person(PEOPLE.ola, [KIM]);
 
   return task.holdsOnMessage(task.currentRunId, voice, task.stationId, LINE)
     ? task

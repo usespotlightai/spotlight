@@ -5,6 +5,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { BoardChangesDto } from '@work/application/dto/board-changes.dto';
 import { TaskMapper } from '@work/application/mappers/task.mapper';
 import type { BoardChangesPort } from '@work/application/ports/board-changes.port';
+import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskReaderPort } from '@work/application/ports/task-reader.port';
 import type { ReadBoardChangesQuery } from '@work/application/queries/read-board-changes.query';
@@ -25,6 +26,7 @@ export class ReadBoardChangesHandler implements QueryHandlerPort<
     private readonly changes: BoardChangesPort,
     private readonly access: WorkAccess,
     private readonly lines: LineMapsPort,
+    private readonly hash: ContentHashPort,
   ) {}
 
   async execute(query: ReadBoardChangesQuery): Promise<BoardChangesDto | null> {
@@ -38,22 +40,22 @@ export class ReadBoardChangesHandler implements QueryHandlerPort<
         teamId,
         held?.sequences ?? null,
       );
-      const [standing, lines] = await Promise.all([
-        this.access.standingOn(teamId, viewer),
+      const [person, lines] = await Promise.all([
+        this.access.viewerOn(teamId, viewer),
         this.lines.ofTeam(teamId),
       ]);
 
-      if (!standing.seesTasks) {
+      if (!person.team.seesTasks) {
         return null;
       }
 
-      const position = ListPosition.at(sequences, [layout, rightsOf(standing)]);
+      const position = ListPosition.at(sequences, [
+        layout,
+        ...rightsOf(person, this.hash),
+      ]);
       const changed = held?.drawnAs(position) === true ? taskIds : null;
       const found = await this.tasks.onBoard(teamId, changed);
-      const reading = messageReadingOf(
-        { person: viewer, team: standing },
-        lines,
-      );
+      const reading = messageReadingOf(person, lines);
       const teamsSeen = await blockerTeamsSeen(
         this.access,
         teamId,

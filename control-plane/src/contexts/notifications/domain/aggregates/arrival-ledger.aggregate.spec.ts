@@ -30,6 +30,7 @@ const sighting = (
   openedAt: null,
   askedAt,
   movedAt: askedAt,
+  standsIn: false,
 });
 
 // As its table stores it: each write counts its version up.
@@ -97,6 +98,46 @@ describe('ArrivalLedger', () => {
     const moved = read(watched(), at(1), [sighting('reassigned', at(-120))]);
 
     expect(arrivedIn(moved)).toEqual(['user_1 reassigned']);
+  });
+
+  it('stays silent about an old item that asks a person only because its assignee cannot act', () => {
+    const fallen = { ...sighting('a', at(-120)), standsIn: true };
+    const first = read(watched(), at(1), [fallen]);
+
+    expect(arrivedIn(first)).toEqual([]);
+    expect(arrivedIn(read(first, at(2), [fallen]))).toEqual([]);
+  });
+
+  it('announces such an item to whoever is given its task, however old it is', () => {
+    const fallen = { ...sighting('a', at(-120)), standsIn: true };
+    const first = read(watched(), at(1), [fallen]);
+
+    expect(first.announced).toEqual([]);
+    expect(
+      arrivedIn(read(first, at(2), [{ ...fallen, standsIn: false }])),
+    ).toEqual(['user_1 a']);
+  });
+
+  it('announces such an item once, though its task is given to a person who was told', () => {
+    const fallen = { ...sighting('a', at(-1)), standsIn: true };
+    const first = read(watched(), at(1), [fallen]);
+    const later = read(first, at(30), [fallen]);
+    later.pullEvents();
+
+    expect(
+      arrivedIn(read(later, at(31), [{ ...fallen, standsIn: false }])),
+    ).toEqual([]);
+  });
+
+  it('announces such an item when it asked a moment ago, or asks again', () => {
+    const fallen = { ...sighting('a', at(-1)), standsIn: true };
+    const old = { ...sighting('b', at(-120)), standsIn: true };
+    const first = read(watched(), at(1), [fallen, old]);
+
+    expect(arrivedIn(first)).toEqual(['user_1 a']);
+    expect(
+      arrivedIn(read(first, at(3), [fallen, { ...old, askedAt: at(2) }])),
+    ).toEqual(['user_1 b']);
   });
 
   it('announces an item once, however often it is read', () => {

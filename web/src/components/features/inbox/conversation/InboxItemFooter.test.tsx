@@ -131,6 +131,42 @@ describe('InboxItemFooter', () => {
     expect(stop).toHaveBeenCalledWith({ teamId: 'team_1', runId: 'run_1' });
   });
 
+  it.each([
+    ['a proposal', 'memories'],
+    ['a question that was theirs', null],
+  ] as const)(
+    'tells a person whom %s does not ask that it is for the team, while the task has no assignee who can act',
+    (_what, form) => {
+      showing({
+        ...ITEM,
+        kind: 'task',
+        standing: null,
+        answerable: false,
+        parts: [partial<InboxItem['parts'][number]>({ form, open: true })],
+      });
+
+      expect(
+        screen.getByText('Only team members can reply here.'),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('tells a person who sees the alert of a colleague that it is for the assignee', () => {
+    showing({
+      ...ITEM,
+      kind: 'task',
+      standing: null,
+      answerable: false,
+      parts: [
+        partial<InboxItem['parts'][number]>({ form: 'alert', open: true }),
+      ],
+    });
+
+    expect(
+      screen.getByText('Only the assignee can reply here.'),
+    ).toBeInTheDocument();
+  });
+
   it('offers a follower no Stop where the server does not let them stop the run', () => {
     showing(
       {
