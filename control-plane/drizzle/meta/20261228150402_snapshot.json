@@ -1,5 +1,5 @@
 {
-  "id": "52de1ea4-e11e-48ac-87d6-22395c1e010a",
+  "id": "badfc055-0bd2-419f-b634-ea0b6aafbac9",
   "prevId": "51b0d8ea-a5e4-411b-973b-d16a7d9aaacb",
   "version": "7",
   "dialect": "postgresql",
@@ -15581,26 +15581,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "announced_opened": {
-          "name": "announced_opened",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "sighted_at": {
           "name": "sighted_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sighted_from": {
-          "name": "sighted_from",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sighted_from_at": {
-          "name": "sighted_from_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -16402,6 +16384,12 @@
         "last_commit": {
           "name": "last_commit",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "made_files": {
+          "name": "made_files",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -28491,18 +28479,6 @@
         },
         "read_at": {
           "name": "read_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_by": {
-          "name": "read_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_by_at": {
-          "name": "read_by_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false

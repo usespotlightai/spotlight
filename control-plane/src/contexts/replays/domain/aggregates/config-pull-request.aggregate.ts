@@ -237,6 +237,8 @@ interface State {
   readonly stage: ConfigPullRequestStage;
   readonly retries: number;
   readonly lastCommit: CommitSha | null;
+  // The files that commit adds to the repository for the station.
+  readonly madeFiles: readonly string[];
   // Fixed when it opens, for a change proposed for a canary.
   readonly canaryRoute: CanaryRoute | null;
   readonly createdAt: Date;
@@ -301,6 +303,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -340,6 +343,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -380,6 +384,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -425,6 +430,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -663,6 +669,10 @@ export class ConfigPullRequest extends EventRecorder {
     return this.state.lastCommit;
   }
 
+  get madeFiles(): readonly string[] {
+    return this.state.madeFiles;
+  }
+
   get dueAt(): Date | null {
     const { stage } = this.state;
 
@@ -713,10 +723,14 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ stage: { ...due, dueAt: until } });
   }
 
-  commit(commit: CommitSha, at: Date): ConfigPullRequest {
+  commit(
+    commit: CommitSha,
+    madeFiles: readonly string[],
+    at: Date,
+  ): ConfigPullRequest {
     this.stageIn(['opening', 'blocked']);
 
-    return this.with({ lastCommit: commit, updatedAt: at });
+    return this.with({ lastCommit: commit, madeFiles, updatedAt: at });
   }
 
   open(

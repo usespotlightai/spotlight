@@ -50,7 +50,7 @@ const openedWith = (route: CanaryRoute): ConfigPullRequest =>
     at: NOW,
     by: BY,
   })
-    .commit(CommitSha.of('c'.repeat(40)), later(4))
+    .commit(CommitSha.of('c'.repeat(40)), [], later(4))
     .open(
       {
         url: PullRequestUrl.of('https://github.com/acme/config/pull/7'),

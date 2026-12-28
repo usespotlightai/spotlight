@@ -169,6 +169,7 @@ const editOf = (
     path,
     isLink: false,
   })),
+  made: [],
   read: async (path) => files[path] ?? null,
   ...more,
 });
@@ -510,6 +511,49 @@ describe('editedHclBlock', () => {
           },
         ),
       ).toBe(FRESH);
+    });
+
+    it('goes on in a file it made when only Terraform outside the folder was not read', async () => {
+      const pathOf = (made: readonly string[], unread: string) =>
+        promptPathBeside(
+          {},
+          {
+            made,
+            repository: ['teams/core/lines.tf', OWN_PROMPT, unread].map(
+              (path) => ({ path, isLink: false }),
+            ),
+          },
+        );
+
+      expect(await pathOf([OWN_PROMPT], 'modules/line/main.tf')).toBe(
+        OWN_PROMPT,
+      );
+      expect(await pathOf([FRESH], 'modules/line/main.tf')).toBe(FRESH);
+      expect(await pathOf([OWN_PROMPT], 'teams/core/more/main.tf')).toBe(FRESH);
+    });
+
+    it('warns of Terraform outside the folder that may read a file it made and changes', async () => {
+      const cautionsBeside = async (unread: readonly string[]) =>
+        (
+          await editedTo(
+            editOf(
+              { prompt: 'Ship it.\n' },
+              {
+                file: { path: 'teams/core/lines.tf', content: own },
+                made: [OWN_PROMPT],
+                repository: ['teams/core/lines.tf', OWN_PROMPT, ...unread].map(
+                  (path) => ({ path, isLink: false }),
+                ),
+              },
+              { ...FILES, [OWN_PROMPT]: 'Build it.\n' },
+            ),
+          )
+        ).cautions;
+
+      expect(await cautionsBeside(['modules/line/main.tf'])).toContain(
+        'made-file-shared',
+      );
+      expect(await cautionsBeside([])).not.toContain('made-file-shared');
     });
 
     it('changes nothing when nobody can say which file name is free', async () => {

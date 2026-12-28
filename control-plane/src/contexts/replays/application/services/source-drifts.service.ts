@@ -4,6 +4,7 @@ import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type { StationSourceEditorPort } from '@replays/application/ports/station-source-editor.port';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import {
   SOURCE_DRIFT_READS,
   type SourceDrift,
@@ -26,6 +27,10 @@ export class SourceDrifts implements StationSourceDrifts {
     private readonly people: PeoplePort,
     private readonly configs: ConfigRepositoryPort,
     private readonly editor: StationSourceEditorPort,
+    private readonly pullRequests: Pick<
+      ConfigPullRequestRepository,
+      'madeFilesAt'
+    >,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -86,6 +91,10 @@ export class SourceDrifts implements StationSourceDrifts {
           station.workspaceId,
           source.repository,
           file.commit,
+        ),
+        madeFiles: await this.pullRequests.madeFilesAt(
+          stationId,
+          source.repository,
         ),
       });
 

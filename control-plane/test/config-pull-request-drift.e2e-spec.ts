@@ -6,7 +6,7 @@ import {
 } from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { autoSearched } from './support/app';
 import {
@@ -64,6 +64,9 @@ const harnessIs = (harness: string) =>
     ),
   );
 
+// The prompt's file is not named as the station's own, so its new text gets one that is.
+const made = () => [`teams/core/prompts/${team.slug}/delivery/build.md`];
+
 const pullRequestOf = async (searchId: string) =>
   firstOf(
     await db
@@ -73,12 +76,15 @@ const pullRequestOf = async (searchId: string) =>
   );
 
 describe('a picked change whose config pull request the repository stops (DOP-15)', () => {
-  it('spends nothing on a search while the declared source differs from the live config, keeps a pick the file conflicts with, and opens it on the file once the file lets it, noting the drift', async () => {
+  beforeAll(async () => {
     const tasks = [];
     for (let each = 0; each < PROVABLE_TASKS; each += 1) {
       tasks.push(await anOriginal());
     }
     await createSet(tasks);
+  }, 120_000);
+
+  it('spends nothing on a search while the declared source differs from the live config', async () => {
     harnessIs('codex');
     github.files.set(PROMPT_FILE, 'Build it.');
 
@@ -96,8 +102,11 @@ describe('a picked change whose config pull request the repository stops (DOP-15
         .from(schema.replaySearch)
         .where(eq(schema.replaySearch.stationId, BUILD)),
     ).toEqual([]);
+  }, 60_000);
 
+  it('keeps a pick the file conflicts with, and opens it on the file once the file lets it, noting the drift', async () => {
     harnessIs('claude-code');
+    github.files.set(PROMPT_FILE, 'Build it.');
 
     const { id, seedReplayId } = await startSearch(TERMS);
 
@@ -189,6 +198,7 @@ describe('a picked change whose config pull request the repository stops (DOP-15
       blockedSince: null,
       errorCode: null,
       url: `https://github.com/${CONFIG}/pull/1`,
+      madeFiles: made(),
     });
     expect(github.opened).toHaveLength(1);
     expect(
@@ -224,5 +234,9 @@ describe('a picked change whose config pull request the repository stops (DOP-15
     expect(github.commits[0]?.files[0]?.content).toContain(
       'harness   = "codex"',
     );
+    expect(github.commits[0]?.files.map((each) => each.path)).toEqual([
+      CONFIG_FILE,
+      ...made(),
+    ]);
   }, 400_000);
 });

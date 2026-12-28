@@ -28,6 +28,8 @@ const PLACES = [
 interface Reader {
   // Whether it may read the file of the prompt; what cannot be told counts.
   readonly reads: boolean;
+  // All that may read it is outside the folder, where Spotlight does not read.
+  readonly isOutside?: true;
   // It reads the file of the description instead.
   readonly ofDescription?: true;
   // In the station itself.
@@ -59,6 +61,8 @@ interface History {
   readonly wanted: string;
   // The change before this one, if there was one.
   readonly first?: string;
+  // The files that the changes before made.
+  readonly made?: readonly string[];
 }
 
 const WANTED: readonly string[] = [
@@ -71,6 +75,7 @@ const WANTED: readonly string[] = [
 ];
 // What the station says after that.
 const NEXT = 'Then this.\n';
+const LAST = 'And this.\n';
 
 const inFolder = (folder: string, path: string): string =>
   path.startsWith('../')
@@ -278,12 +283,14 @@ const READERS: Readonly<Record<string, Reader>> = {
   },
   'a module elsewhere': {
     reads: true,
+    isOutside: true,
     files: (place) => ({
       '../elsewhere/main.tf': other(file(`../spotlight/${place}`)),
     }),
   },
   'a file that Spotlight does not read': {
     reads: true,
+    isOutside: true,
     files: () => ({ '../elsewhere/main.tofu': '' }),
   },
   'a file in JSON': { reads: true, files: () => ({ 'more.tf.json': '{}' }) },
@@ -422,6 +429,7 @@ const namesOf = (own: string): readonly string[] =>
 
 const isRead = (history: History, path: string): boolean =>
   readerOf(history).reads &&
+  !(readerOf(history).isOutside && history.made?.includes(path)) &&
   (path === readFile(history) || READS_ALL.has(history.reader));
 
 // The file each new text belongs in: the station's own if nothing else can read it, with a number or without, else the
@@ -503,8 +511,14 @@ const after = (history: History): History => {
         (each) => each !== prompt && each !== description,
       ),
     ],
-    wanted: NEXT,
-    first: history.wanted,
+    wanted: history.wanted === NEXT ? LAST : NEXT,
+    first: history.first ?? history.wanted,
+    made: [
+      ...(history.made ?? []),
+      ...[prompt, description ?? prompt].filter(
+        (each) => each !== history.place && each !== history.description,
+      ),
+    ],
   };
 };
 
@@ -563,7 +577,7 @@ oracleProperty({
   id: 'config-files-prompt-file',
   law: {
     statement:
-      'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else can read it: its name stands nowhere else in the files that Spotlight read, not even in a comment, and no path that Terraform works out can lead to it. What Spotlight cannot tell counts as a reader, such as Terraform outside the folder. The name does not count in a Markdown or .txt file, which nobody runs, unless Terraform reads that file, nor in the path of a file() that is certainly another file, such as the rubric of the same name. Otherwise the text goes into a new file under the station’s own name, with a number behind it while the repository has a file of that name, also one that Spotlight does not read, and the station reads that one. The edit says which file stays behind. The next change goes into the new file, so numbers do not pile up. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
+      'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else can read it: its name stands nowhere else in the files that Spotlight read, not even in a comment, and no path that Terraform works out can lead to it. What Spotlight cannot tell counts as a reader, such as Terraform outside the folder. The name does not count in a Markdown or .txt file, which nobody runs, unless Terraform reads that file, nor in the path of a file() that is certainly another file, such as the rubric of the same name. Otherwise the text goes into a new file under the station’s own name, with a number behind it while the repository has a file of that name, also one that Spotlight does not read, and the station reads that one. The edit says which file stays behind. The next change goes into the new file, so numbers do not pile up. Once that file is merged, Terraform outside the folder, which Spotlight does not read, no longer counts as its reader. What Spotlight reads in the folder still does. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
     authority:
       "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
@@ -579,6 +593,7 @@ oracleProperty({
   model: (history) => ({
     first: owedOf(history),
     next: owedOf(after(history)),
+    last: owedOf(after(after(history))),
   }),
   driver: noting(async (history: History, observe) => {
     const path = `${history.folder}main.tf`;
@@ -597,35 +612,49 @@ oracleProperty({
 
     if ('files' in edit) {
       const written = { ...before, ...edit.files };
-
-      observe('settled', await asked(path, written, { from: to, to }, unread));
-      observe(
-        'next',
-        await asked(
-          path,
-          written,
-          {
-            from: to,
-            to: {
-              ...to,
-              ...Object.fromEntries(
-                history.changes.map((each) => [
-                  each,
-                  candidateOf(after(history))[each],
-                ]),
-              ),
-            },
-          },
-          unread,
+      const changed = (one: History): Fields => ({
+        ...to,
+        ...Object.fromEntries(
+          history.changes.map((each) => [each, candidateOf(one)[each]]),
         ),
-      );
+      });
+      const second = changed(after(history));
+      // Merged, its new files are known as Spotlight's.
+      const since = {
+        ...unread,
+        made: edit.left.flatMap(([, , instead]) => instead ?? []),
+      };
+
+      observe('settled', await asked(path, written, { from: to, to }, since));
+
+      const next = await asked(path, written, { from: to, to: second }, since);
+
+      observe('next', next);
+
+      if ('files' in next) {
+        observe(
+          'last',
+          await asked(
+            path,
+            { ...written, ...next.files },
+            { from: second, to: changed(after(after(history))) },
+            {
+              ...since,
+              made: [
+                ...since.made,
+                ...next.left.flatMap(([, , instead]) => instead ?? []),
+              ],
+            },
+          ),
+        );
+      }
       observe(
         'undone',
-        await asked(path, written, { from: to, to: from }, unread),
+        await asked(path, written, { from: to, to: from }, since),
       );
     }
   }),
-  check: (history, observations, { first: owed, next }): Verdict => {
+  check: (history, observations, { first: owed, next, last }): Verdict => {
     const before = filesOf(history);
     const filesIn = (name: string): Files | null => {
       const outcome = outcomeIn(observations, name);
@@ -687,6 +716,12 @@ oracleProperty({
         'it says which file stays behind',
         leftIn('next'),
         next.left,
+      ) ??
+      differs(
+        'last',
+        'and so does every one after it',
+        filesIn('last'),
+        last.files,
       ) ??
       differs(
         'undone',

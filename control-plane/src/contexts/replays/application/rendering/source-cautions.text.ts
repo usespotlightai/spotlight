@@ -24,6 +24,8 @@ const sectionOf = (
       return `## Check whose line this is\n\nTerraform works out which team the \`${lineKey}\` line in this file belongs to, so Spotlight can't tell whether it's the \`${teamKey}\` team's. It may also stand for lines of other teams, for example when two teams use this folder as a module. Then this change reaches all of them. Check that before you merge.`;
     case 'dynamic-stations':
       return `## Check the generated stations\n\nA \`dynamic "station"\` block adds more stations to the \`${lineKey}\` line. Spotlight can't tell which ones, and this change doesn't reach them. If one of them has the same key, edit it manually in the Terraform source.`;
+    case 'made-file-shared':
+      return `## Check who else reads the file\n\nThis change updates a file that Spotlight made for this station. Terraform outside this folder, which Spotlight doesn't read, may read that file too.`;
   }
 };
 

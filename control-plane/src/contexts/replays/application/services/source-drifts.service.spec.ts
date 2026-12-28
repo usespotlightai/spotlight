@@ -82,6 +82,7 @@ const drifts = () =>
         return answer;
       },
     },
+    { madeFilesAt: async () => ['teams/core/prompts/build-2.md'] },
     logger,
   ).of(STATION_VIEW.lineId, STATION_VIEW.stationId);
 
@@ -117,6 +118,7 @@ describe('SourceDrifts', () => {
           { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
         ],
         repositoryPaths: [{ path: 'teams/core/delivery.tf@c1', isLink: false }],
+        madeFiles: ['teams/core/prompts/build-2.md'],
       }),
     ]);
     expect(edits[0]?.candidate).toBe(edits[0]?.seed);

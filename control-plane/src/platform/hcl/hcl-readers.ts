@@ -59,13 +59,24 @@ const LOCK_FILE = '.terraform.lock.hcl';
 export const isTerraform = (path: string): boolean =>
   TERRAFORM.test(path) && posix.basename(path) !== LOCK_FILE;
 
-/** Whether the repository has Terraform files whose text Spotlight did not read; true when it cannot tell. */
-const hasUnreadTerraform = (
+/** Whether the repository, or a folder of it, has Terraform files whose text Spotlight did not read; true when it cannot tell. */
+export const hasUnreadTerraform = (
   repository: readonly RepositoryPath[] | null,
-  read: ReadonlySet<string>,
-): boolean =>
-  repository === null ||
-  repository.some((each) => isTerraform(each.path) && !read.has(each.path));
+  files: readonly NamedFile[],
+  folder = '.',
+): boolean => {
+  const read = new Set(files.map((each) => each.path));
+
+  return (
+    repository === null ||
+    repository.some(
+      (each) =>
+        isTerraform(each.path) &&
+        !read.has(each.path) &&
+        isAt(each.path, folder),
+    )
+  );
+};
 
 const TEXTS = new Set(['string_lit', 'quoted_template', 'heredoc_template']);
 
@@ -349,10 +360,12 @@ const without = (
  * Whether anything besides the attribute at own may read the file: its name stands anywhere else in the files that
  * were read, even in a comment, or Terraform works out a path that can lead to it. What Spotlight cannot tell counts
  * as a reader. What does not: the name in a text that nobody runs and that no Terraform file reads, and in the path of
- * a file() that is certainly another file.
+ * a file() that is certainly another file. Nor does Terraform outside the folder of its own file that was not read, if
+ * Spotlight made the target.
  */
 export const mayBeReadElsewhere = async (input: {
   readonly target: string;
+  readonly isMade: boolean;
   readonly own: {
     readonly path: string;
     readonly start: number;
@@ -368,7 +381,11 @@ export const mayBeReadElsewhere = async (input: {
   const files = input.files.filter((each) => isTerraform(each.path));
 
   if (
-    hasUnreadTerraform(repository, new Set(files.map((each) => each.path))) ||
+    hasUnreadTerraform(
+      repository,
+      files,
+      input.isMade ? posix.dirname(own.path) : '.',
+    ) ||
     files.some((each) => each.path.endsWith('.json')) ||
     input.files.some(
       (each) =>

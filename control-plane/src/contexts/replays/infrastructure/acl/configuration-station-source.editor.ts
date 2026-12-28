@@ -70,6 +70,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
       fields: SEARCHABLE_FIELDS.map((each) => SOURCE_FIELDS[each]),
       configFiles: edit.configFiles,
       repositoryPaths: edit.repositoryPaths,
+      madeFiles: edit.madeFiles,
     });
 
     return outcomeOf(edited);
