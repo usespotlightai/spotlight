@@ -174,6 +174,13 @@ const READERS: Readonly<Record<string, Reader>> = {
     reads: true,
     beside: (place) => other(file(`judges/../${place}`)),
   },
+  // Where linked leads to prompts/x, this is the prompt.
+  'the same name by a detour through a link': {
+    reads: true,
+    beside: (place) =>
+      other(file(`linked/../${place.replace(/^prompts\//, '')}`)),
+    links: ['linked'],
+  },
   'the same name behind a link': {
     reads: true,
     beside: (place) => other(file(`judges/${nameOf(place)}`)),

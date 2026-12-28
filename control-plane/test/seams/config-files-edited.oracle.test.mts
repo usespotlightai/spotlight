@@ -169,6 +169,27 @@ const CHANGES: readonly Change[] = [
     { harness: 'dev', model: 'opus' },
     { undoes: true },
   ),
+  changed(
+    { station: { decisions: null }, end: '«»' },
+    {},
+    { decisions: false },
+    { undoes: true },
+  ),
+  changed(
+    { station: { tools: null, skills: null }, end: '«»' },
+    { tools: [], skills: [] },
+    { tools: ['slack.post'], skills: ['quick'] },
+    { undoes: true },
+  ),
+  changed(
+    {
+      station: { effort: null },
+      end: '\n\n    effort = («"low"» /* the least */)',
+    },
+    {},
+    { effort: null },
+    { undoes: true },
+  ),
   // What an edit added goes away again, and what somebody wrote stays, as null.
   changed(
     {

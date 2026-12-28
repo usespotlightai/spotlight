@@ -63,7 +63,6 @@ export const listWithComments = (
       end === 0 ||
       end > closing ||
       !rest ||
-      commentIn(comments, item) ||
       (rest[1] === '' && lines.length < items.length - 1)
     ) {
       return null;
@@ -93,7 +92,16 @@ export const listWithComments = (
     );
   });
 
-  if (isLost) {
+  // Of an item that another one takes the place of.
+  const isInside = wanted.some(({ text: value, was }) => {
+    const before = was === null ? null : items[was];
+
+    return (
+      before && before.sourceText !== value && commentIn(comments, before.span)
+    );
+  });
+
+  if (isLost || isInside) {
     return null;
   }
 

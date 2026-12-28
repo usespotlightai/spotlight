@@ -846,6 +846,31 @@ describe('editedHclBlock', () => {
       message:
         '`skills` has a comment that this edit would remove. Edit it manually in the Terraform source.',
     });
+    // The comma of the first item is on the line of the second.
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = [\n      "a" # first\n      , "b"\n    ]\n  }',
+            ),
+            ...skills(['a', 'b'], ['a', 'b', 'c']),
+          },
+        ),
+      ),
+    ).toMatchObject({ code: 'edit-failed', attribute: 'skills' });
+
+    const inside = withStation(
+      'station {\n    key = "build"\n    skills = [\n      ("a" /* first */),\n    ]\n  }',
+    );
+
+    expect(
+      await mainOf(editOf({}, { ...inside, ...skills(['a'], ['a', 'b']) })),
+    ).toContain('      ("a" /* first */),\n      "b",\n');
+    expect(
+      await errorOf(editOf({}, { ...inside, ...skills(['a'], ['b']) })),
+    ).toMatchObject({ code: 'edit-failed', attribute: 'skills' });
     expect(
       await errorOf(
         editOf(
