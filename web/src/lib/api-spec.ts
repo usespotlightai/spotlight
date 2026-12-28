@@ -9,9 +9,6 @@ const SPEC_KINDS: Readonly<Record<ApiSpecViewResponseDto['kind'], string>> = {
   mcp: t('common.apiSpec.kind.mcp'),
 };
 
-export const toolsCounted = (tools: number): string =>
-  t('common.apiSpec.toolCount', { count: tools });
-
 export const formatReadProblem = ({
   kind,
   problem,

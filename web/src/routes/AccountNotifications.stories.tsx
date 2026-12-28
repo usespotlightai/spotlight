@@ -67,7 +67,7 @@ export const ErrorState: Story = {
       await canvas.findByText('Couldn’t load your notification settings.'),
     ).toBeVisible();
     await expect(
-      canvas.queryByRole('heading', { name: 'This browser' }),
+      canvas.queryByRole('switch', { name: 'New inbox items' }),
     ).toBeNull();
   },
 };

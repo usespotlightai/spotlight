@@ -80,21 +80,24 @@ type Story = StoryObj<typeof meta>;
 export const Secrets: Story = {
   play: async () => {
     const linear = await rowOf('LINEAR_API_KEY');
-    await expect(linear.getByText('Set by Terraform')).toBeVisible();
-    await expect(linear.queryByRole('button')).toBeNull();
-    await expect(linear.queryByRole('link', { name: TO_RUNNERS })).toBeNull();
-    const password = await rowOf('STAGING_LOGIN_PASSWORD');
-    await expect(password.queryByText('Awaiting a value')).toBeNull();
     await expect(
-      password.getByRole('button', { name: SETTING }),
+      linear.getByText('LINEAR_API_KEY'),
     ).toHaveAccessibleDescription(
-      'Runs that require this secret will fail until you set a value.',
+      'Hosts: api.linear.app. Value: Change value_wo_version in Terraform.',
     );
     await expect(
-      (await rowOf('STAGING_VIEWER_TOKEN')).getByRole('button', {
-        name: 'Replace value of STAGING_VIEWER_TOKEN',
-      }),
-    ).toBeVisible();
+      linear.getByRole('button', { name: 'Manage in Terraform' }),
+    ).toBeDisabled();
+    await expect(linear.queryByRole('link', { name: TO_RUNNERS })).toBeNull();
+    const password = await rowOf('STAGING_LOGIN_PASSWORD');
+    await expect(
+      password.getByRole('button', { name: SETTING }),
+    ).toHaveTextContent('Set value');
+    await expect(
+      (await rowOf('DEV_GITHUB_APP_KEY')).getByText('DEV_GITHUB_APP_KEY'),
+    ).toHaveAccessibleDescription(
+      /^Hosts: None\. Value: Set .+\. Sandbox: Harness profiles can expose the value\.$/,
+    );
   },
 };
 
@@ -205,9 +208,29 @@ export const ValueSet: Story = {
     await userEvent.type(field, 'staging-password');
     await userEvent.click(screen.getByRole('button', { name: 'Save value' }));
     const password = await rowOf('STAGING_LOGIN_PASSWORD');
-    await expect(await password.findByText('Set just now')).toBeVisible();
-    await expect(password.queryByRole('button', { name: SETTING })).toBeNull();
+    await waitFor(() =>
+      expect(password.queryByRole('button', { name: SETTING })).toBeNull(),
+    );
+    await expect(
+      password.getByText('STAGING_LOGIN_PASSWORD'),
+    ).toHaveAccessibleDescription(
+      'Hosts: staging.acme.dev. Value: Set just now.',
+    );
     await expect(screen.queryByText('staging-password')).toBeNull();
+  },
+};
+
+export const ReplacingAValue: Story = {
+  play: async ({ userEvent }) => {
+    await userEvent.click(
+      (await rowOf('STAGING_VIEWER_TOKEN')).getByRole('button', {
+        name: 'Replace value of STAGING_VIEWER_TOKEN',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Replace value of STAGING_VIEWER_TOKEN',
+    });
+    await waitFor(() => expect(dialog).toBeVisible());
   },
 };
 
