@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { PostChangeStackComment } from '@change-review/application/services/post-change-stack-comment.service';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, lastOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { oracleProperty } from '@tanstack/oracles';
@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { type Files, gitRepository } from './support/git-repository';
 import { judgedBy, racedPremises } from './support/laws.mjs';
 import * as schema from './support/schema';
-import { and, eq, inArray, like, sql } from './support/sql';
+import { and, eq, inArray, isNull, like, or, sql } from './support/sql';
 import {
   type Change,
   type Drafting,
@@ -320,7 +320,7 @@ const quiet = async (taskId: string): Promise<boolean> => {
 
   return (
     (await awaitsPerson(taskId)) &&
-    itemAt(stacks, stacks.length - 1)?.held === false &&
+    lastOf(stacks)?.held === false &&
     stacks.every(
       (each) => (each.state !== 'generating' || each.held) && !each.redrafting,
     ) &&
@@ -528,12 +528,45 @@ const learnStacks = async (): Promise<void> => {
   }
 };
 
+/** The events of the task and of its run that no server has delivered, such as the order of a run. */
+const undelivered = async (taskId: string): Promise<readonly object[]> => {
+  const [task] = await flow.db
+    .select({ runId: schema.task.currentRunId })
+    .from(schema.task)
+    .where(eq(schema.task.id, taskId));
+  const ids = [taskId, present(task).runId ?? taskId];
+
+  return flow.db
+    .select({
+      subscriber: schema.eventDelivery.subscriber,
+      attempts: schema.eventDelivery.attempts,
+      dueAt: schema.eventDelivery.dueAt,
+      lastError: schema.eventDelivery.lastError,
+    })
+    .from(schema.eventDelivery)
+    .innerJoin(
+      schema.eventOutbox,
+      eq(schema.eventOutbox.id, schema.eventDelivery.eventId),
+    )
+    .where(
+      and(
+        isNull(schema.eventDelivery.deliveredAt),
+        or(
+          ...ids.map((id) =>
+            like(sql`${schema.eventOutbox.payload}::text`, `%${id}%`),
+          ),
+        ),
+      ),
+    );
+};
+
 const stillWaits = async (
   taskId: string,
   history: History,
 ): Promise<object> => ({
   history,
   awaitsPerson: await awaitsPerson(taskId),
+  undelivered: await undelivered(taskId),
   checks: await flow.db
     .select()
     .from(schema.stackCheck)
@@ -577,7 +610,8 @@ const lookedAt = async (
 
   return {
     history,
-    isHeld: present(stacks[stacks.length - 1]).held,
+    // A task without a stack never came to rest, which `restless` tells.
+    isHeld: lastOf(stacks)?.held === true,
     misplaced,
     redrafts: await Promise.all(stacks.map(({ id }) => redraftsOf(id))),
     checks: stacks.map(
