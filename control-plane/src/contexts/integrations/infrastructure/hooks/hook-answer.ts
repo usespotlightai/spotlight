@@ -152,28 +152,39 @@ const isUtf8 = (bytes: Uint8Array): boolean => {
   }
 };
 
-export const replyIn = (answer: HookAnswer, redact: Redact): HookReply => {
-  const { bytes, isWhole } = answer;
-  const text = new TextDecoder().decode(bytes);
-  // Before it is cut, so that no part of a secret is left at the end.
-  const shown = redact(text, { isCut: !isWhole });
+// What is stored of a text, and its value where it is JSON.
+const storedOf = (
+  shown: string,
+  size: number,
+): { readonly json: { readonly value: unknown } | null; kept: unknown } => {
   const value = parsed(shown);
   // The text stays a text where it is no JSON.
-  const isJson = value !== shown;
-  const isStorable = isJson && !isDeeperThan(value, MOST_RECEIVED_LEVELS);
+  const isStorable =
+    value !== shown && !isDeeperThan(value, MOST_RECEIVED_LEVELS);
 
-  return HookReply.said({
+  return {
+    json: isStorable ? { value } : null,
+    kept: isStorable && size <= MAX_STORED_BYTES ? value : startOfBytes(shown),
+  };
+};
+
+export const replyIn = (answer: HookAnswer, redact: Redact): HookReply => {
+  const { bytes } = answer;
+  const text = new TextDecoder().decode(bytes);
+  // Before it is cut, so that no part of a secret is left at the end.
+  const reply = HookReply.said({
+    ...storedOf(redact(text), bytes.length),
     status: answer.status,
     text,
-    json: isStorable ? { value } : null,
-    kept:
-      isStorable && bytes.length <= MAX_STORED_BYTES
-        ? value
-        : startOfBytes(shown),
-    isWhole,
+    isWhole: answer.isWhole,
     isDoubted: answer.isDoubted,
     isText: isUtf8(bytes),
     claimsJson: claimsJson(answer.type),
     packing: answer.packing,
   });
+
+  // What nobody can read may have broken off anywhere, also inside a secret.
+  return reply.unread === null
+    ? reply
+    : reply.keeping(storedOf(redact(text, { isCut: true }), bytes.length).kept);
 };

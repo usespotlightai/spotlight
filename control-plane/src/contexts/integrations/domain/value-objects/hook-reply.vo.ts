@@ -123,6 +123,11 @@ export class HookReply {
     return new HookReply(null, null, null, null);
   }
 
+  /** The same answer, with something else stored of it. */
+  keeping(kept: unknown): HookReply {
+    return new HookReply(this.status, this.body, kept, this.unread);
+  }
+
   get succeeded(): boolean {
     return this.status !== null && this.status >= 200 && this.status < 300;
   }
