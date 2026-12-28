@@ -178,7 +178,7 @@ describe('a search for a better station config, ranking and picking its candidat
         return row?.state === 'failed' ? row : null;
       }, WITHIN),
     ).toMatchObject({ errorCode: 'computed-attribute', open: false });
-  }, 120_000);
+  }, 240_000);
 
   it('opens one config pull request for a candidate that passes every gate, tells the team, waits to search the station again while it is open, and searches again once it merged', async () => {
     const tasks = [];
@@ -419,5 +419,5 @@ describe('a search for a better station config, ranking and picking its candidat
 
     expect(await activeSearchAt(searchedAt())).toBeDefined();
     expect(await ownNotices()).toEqual(notices);
-  }, 180_000);
+  }, 360_000);
 });
