@@ -51,6 +51,13 @@ const pessimisticCeiling = ({ version, segments }: Clause): CatalogVersion =>
     ? CatalogVersion.at(version.major, version.minor + 1)
     : CatalogVersion.at(version.major + 1);
 
+/** A `~> 1` that alone keeps out a version that exists. Terraform would take it, Spotlight stops at the next major. */
+export interface MajorCeiling {
+  readonly written: string;
+  readonly below: CatalogVersion;
+  readonly instead: string;
+}
+
 const satisfies = (clause: Clause, version: CatalogVersion): boolean => {
   const against = version.compare(clause.version);
 
@@ -93,6 +100,29 @@ export class VersionConstraint {
 
   matches(version: CatalogVersion): boolean {
     return this.clauses.every((each) => satisfies(each, version));
+  }
+
+  majorCeilingBelow(versions: readonly CatalogVersion[]): MajorCeiling | null {
+    for (const clause of this.clauses) {
+      const { major } = clause.version;
+      const below = pessimisticCeiling(clause);
+
+      if (
+        clause.operator === '~>' &&
+        clause.segments === 1 &&
+        versions.some(
+          (version) =>
+            version.compare(below) >= 0 &&
+            this.clauses.every(
+              (each) => each === clause || satisfies(each, version),
+            ),
+        )
+      ) {
+        return { written: `~> ${major}`, below, instead: `>= ${major}.0` };
+      }
+    }
+
+    return null;
   }
 
   toString(): string {

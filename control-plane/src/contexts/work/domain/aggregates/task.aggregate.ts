@@ -3447,6 +3447,19 @@ export class Task extends EventRecorder {
     return seen;
   }
 
+  /** Who answers has read what was asked, and nobody else needs to: all of the open conversation up to now. */
+  private askedNotesRead(at: Date, by: UserId | null): Task {
+    const open = this.trail.open;
+
+    return open
+      ? this.with({
+          notes: this.notes.map((note) =>
+            open.from.isAtOrBefore(note.position) ? note.read(at, by) : note,
+          ),
+        })
+      : this;
+  }
+
   private conversationAt(from: NotePosition): readonly TaskNote[] {
     const conversation = this.trail.within(from);
 
@@ -4403,7 +4416,7 @@ export class Task extends EventRecorder {
       );
     }
 
-    const noted = this.noted(
+    const noted = this.askedNotesRead(newNote.at, newNote.voice.author).noted(
       decision ? { ...newNote, form: 'decision' } : newNote,
       'answered',
     );

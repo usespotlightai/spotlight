@@ -73,6 +73,18 @@ export const lastAskIn = <T extends { readonly kind: TaskNoteKind }>(
   [...notes].reverse().find((each) => each.kind === OPENS_A_CONVERSATION) ??
   null;
 
+// A conversation is about what was asked last. Another note changes that only if it carries a failure.
+export const failureIn = <F>(
+  notes: readonly { readonly kind: TaskNoteKind; readonly failure: F | null }[],
+): F | null =>
+  notes.reduce<F | null>(
+    (about, note) =>
+      note.kind === OPENS_A_CONVERSATION
+        ? note.failure
+        : (note.failure ?? about),
+    null,
+  );
+
 // Whoever opens a question first has seen it, and so has whoever last opened its conversation again, unless something failed
 // since. Of nobody else it is known.
 export const hasSeenLastAskIn = (

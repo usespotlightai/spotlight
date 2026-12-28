@@ -1,6 +1,7 @@
 // Which version of a catalog item a team gets for the version constraint it wrote.
 //
 //   ~> 1.2, of 1.2.0, 1.10.0 and 2.0.0       // → 1.10.0
+//   ~> 1, of 1.2.0, 1.10.0 and 2.0.0         // → 1.10.0, where Terraform takes 2.0.0
 //   ~> 1.2.3, of 1.2.0, 1.2.10 and 1.3.0     // → 1.2.10
 //   >= 1.0, < 1.3, of 1.2.10, 1.3.0 and 1.2.3 // → 1.2.10
 //   1.2, of 1.2.3 and 1.3.0                  // → none: 1.2 is 1.2.0
@@ -39,11 +40,9 @@ interface History {
 }
 
 // Terraform gives ~> with one number no ceiling, and Spotlight stops at the next major version.
-const ONE_NUMBER = /^~> \d+$/;
+const ONE_NUMBER = /^~> (\d+)$/;
 
-const CLAUSES = Object.keys(LETS_THROUGH).filter(
-  (each) => !ONE_NUMBER.test(each),
-);
+const CLAUSES = Object.keys(LETS_THROUGH);
 
 // The catalog lists them in no order.
 const SHUFFLED = [...VERSIONS].sort((one, other) =>
@@ -100,12 +99,22 @@ const HISTORIES: readonly History[] = [
   ),
 ];
 
-const letsThrough = (clause: string): readonly string[] =>
-  clause === '>= 0'
-    ? VERSIONS
-    : clause === '!= 2'
-      ? VERSIONS.filter((each) => each !== '2.0.0')
-      : LETS_THROUGH[clause].split(' ');
+const letsThrough = (clause: string): readonly string[] => {
+  if (clause === '>= 0') {
+    return VERSIONS;
+  }
+
+  if (clause === '!= 2') {
+    return VERSIONS.filter((each) => each !== '2.0.0');
+  }
+
+  const inTerraform = LETS_THROUGH[clause].split(' ');
+  const major = ONE_NUMBER.exec(clause)?.[1];
+
+  return major === undefined
+    ? inTerraform
+    : inTerraform.filter((each) => each.startsWith(`${major}.`));
+};
 
 const itemOf = (
   kind: CatalogKind,
@@ -175,11 +184,11 @@ oracleProperty({
   id: 'catalog-version-constraint',
   law: {
     statement:
-      'A version constraint lets through the versions that Terraform lets through, and a team gets the newest of them that its catalog has under that name, in whatever order the catalog lists them. Where that one is not there, the team gets the next newest, down to none; it never gets a version outside of its constraint. Clauses joined by a comma hold all at once, however they are spaced. A constraint of which Spotlight cannot read a part is refused as a whole: a pre-release, a leading v, a leading zero, a fourth number and all that Terraform cannot read either.',
+      'A version constraint lets through the versions that Terraform lets through, but ~> with a single number, such as ~> 1, stops at the next major version, where Terraform sets no upper limit. A team gets the newest of them that its catalog has under that name, in whatever order the catalog lists them. Where that one is not there, the team gets the next newest, down to none; it never gets a version outside of its constraint. Clauses joined by a comma hold all at once, however they are spaced. A constraint of which Spotlight cannot read a part is refused as a whole: a pre-release, a leading v, a leading zero, a fourth number and all that Terraform cannot read either.',
     authority:
       "version-constraint.vo.spec.ts: 'a version constraint, written as Terraform writes one', 'satisfies every clause at once' and 'rejects what is not a constraint, naming the part it could not read'. The answers are those of Terraform's own library, in terraform-version-answers.ts. That the newest one is taken is what newestMatching is for, in newest-matching.ts.",
     limits:
-      'One or two clauses, twelve written versions and fifteen listed ones. Left out is ~> with a single number, such as ~> 1: Terraform lets 2.0.0 through there, and Spotlight does not. A catalog holds no pre-releases, since a catalog version is three numbers, and Spotlight knows no yanked versions, so neither can be picked. Numbers of more than two digits are not here. What the refusal or the lack of a version says is not said.',
+      'One or two clauses, twelve written versions and fifteen listed ones. A catalog holds no pre-releases, since a catalog version is three numbers, and Spotlight knows no yanked versions, so neither can be picked. Numbers of more than two digits are not here. What the refusal or the lack of a version says is not said.',
   },
   owns: [
     'src/contexts/catalog/domain/value-objects/version-constraint.vo.ts#VersionConstraint.of',
@@ -239,6 +248,19 @@ oracleProperty({
         ),
       },
       corrupt: saying('picked', ['1.3.0', '1.2.10', '1.2.3', 'unmatched']),
+    },
+    {
+      name: '~> 1 goes on past 2.0.0, as in Terraform',
+      law: 'the newest version inside the constraint, then the next',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          (each) => each.clauses?.join() === '~> 1',
+        ),
+      },
+      corrupt: saying('picked', [
+        ...LETS_THROUGH['~> 1'].split(' ').reverse(),
+        'unmatched',
+      ]),
     },
     {
       name: 'a pre-release is taken for its release',

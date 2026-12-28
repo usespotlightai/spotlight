@@ -25,6 +25,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq } from 'drizzle-orm';
@@ -185,6 +186,14 @@ const askedOnceMore = (task: Task): Task =>
   task.askedAbout(
     questionOf('And which account?', new Date()),
     task.currentRunId,
+  );
+
+const hookFailed = (task: Task): Task =>
+  task.failed(
+    TaskFailure.fromHook('notify', 'loop'),
+    questionOf('The hook ran in a loop.', new Date()),
+    null,
+    team.line,
   );
 
 const givenTo = async (
@@ -392,6 +401,51 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     expect(await timesPushed(title, ben.endpoint)).toBe(1);
   });
 
+  it('tells of a failure that comes again below a question that somebody opened', async () => {
+    const ben = await member();
+    const title = 'Fails again';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) =>
+      askedOnceMore(
+        hookFailed(task).answerAs(
+          {
+            person: team.owner,
+            team: TeamStanding.of({
+              seesTeam: true,
+              actsOnTeam: true,
+              memberOfTeam: true,
+            }),
+          },
+          NotePosition.of(0),
+          {
+            ...questionOf('Try again.', new Date()),
+            voice: Voice.person(team.owner),
+          },
+        ),
+      ).unassign(),
+    );
+    await timesPushed(title, ben.endpoint);
+    await onConversation(ben.person, taskId.value, 'read');
+    // Opening it counts nothing, so something else has to.
+    await asked('Asked in between');
+    await recounted();
+    const before = textsOf(title, ben.endpoint).length;
+
+    await changedAtOnce(taskId.value, hookFailed);
+    await recounted();
+
+    const entry = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId.value,
+    );
+    expect(before).toBe(1);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(2);
+    expect(entry).toMatchObject({
+      unread: true,
+      failure: { source: 'hook:notify', code: 'loop', occurrences: 2 },
+    });
+  });
+
   it('tells the others, and not the person who opens the conversation again', async () => {
     const [ben, cy, dan] = [await member(), await member(), await member()];
     const title = 'Opened again';
@@ -422,14 +476,7 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     const ben = await member();
     const title = 'Opened again, fails again';
     const { id: taskId } = await storedTask(title);
-    const failed = (task: Task): Task =>
-      task.failed(
-        TaskFailure.fromHook('notify', 'loop'),
-        questionOf('The hook ran in a loop.', new Date()),
-        null,
-        team.line,
-      );
-    await changedAtOnce(taskId.value, (task) => failed(task).unassign());
+    await changedAtOnce(taskId.value, (task) => hookFailed(task).unassign());
     await timesPushed(title, ben.endpoint);
     const { conversationId } = await entryOf(
       ben.person,
@@ -441,7 +488,7 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     await recounted();
     const before = textsOf(title, ben.endpoint).length;
 
-    await changedAtOnce(taskId.value, failed);
+    await changedAtOnce(taskId.value, hookFailed);
     await recounted();
 
     expect(before).toBe(1);

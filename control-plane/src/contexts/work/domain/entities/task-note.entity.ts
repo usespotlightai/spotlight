@@ -76,7 +76,7 @@ export class TaskNote {
     readonly answeredAt: Date | null,
     readonly kind: TaskNoteKind,
     readonly readAt: Date | null,
-    // Null also for what was read before Spotlight noted who does.
+    // Null too where Spotlight did not note yet who reads, and where the answer came from an agent, a rule of the line or somebody without an account.
     readonly readBy: UserId | null,
     readonly acknowledgedAt: Date | null,
     readonly form: TaskNoteForm,
@@ -400,7 +400,7 @@ export class TaskNote {
       : this.with({ acknowledgedAt: null });
   }
 
-  read(at: Date, by: UserId): TaskNote {
+  read(at: Date, by: UserId | null): TaskNote {
     return this.unread ? this.with({ readAt: at, readBy: by }) : this;
   }
 
