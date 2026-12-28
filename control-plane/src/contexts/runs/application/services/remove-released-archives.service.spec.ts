@@ -207,6 +207,26 @@ describe('RemoveReleasedArchives', () => {
     expect([...archives.stored.keys()]).toEqual(['owned']);
   });
 
+  it('keeps the archive of a task that was opened again after the page was read', async () => {
+    const task = { released: true, changedAt: later(0) };
+    const held = { 'task-task_1': task };
+    const { archives, store, service } = await setUp(
+      async () => ({ due: [dueAs('gone'), dueAs('owned')], next: null }),
+      holdingWork(held),
+      () => later(30 * DAY),
+    );
+    const remove = store.remove.bind(store);
+    store.remove = async (archive) => {
+      await remove(archive);
+      held['task-task_1'] = { released: false, changedAt: later(0) };
+    };
+
+    await service.processDue();
+
+    expect(store.removed).toEqual(['gone']);
+    expect([...archives.stored.keys()]).toEqual(['owned']);
+  });
+
   it('keeps a snapshot archive when its removal cannot be queued, so the snapshot is never left behind', async () => {
     const { archives, service, logger, failQueue } = await setUp(async () => ({
       due: [dueAs('branched', 'task-task_9')],
