@@ -499,6 +499,7 @@ const aCall = async () => {
       body: new Uint8Array([1, 2, 3]),
       timeoutMs: 10 * SECOND,
       secrets: ['AUDIT_TOKEN'],
+      confidentialHeaders: [],
       runners: ['vpc'],
     },
     new Date(at + EXPIRES_AFTER),

@@ -29,6 +29,7 @@ const factsOf = (
 ): ArchiveFacts => ({
   holder,
   supersededAt: due.supersededAt,
+  olderStored: due.olderStored,
   lastStartedFromAt: due.lastStartedFromAt,
   pinned: due.pinned,
 });

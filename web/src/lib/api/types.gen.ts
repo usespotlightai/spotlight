@@ -12821,6 +12821,10 @@ export type ChangeStackResponseDto = {
    * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
    */
   awaitingDraftSince: string | null;
+  /**
+   * Whether the caller can generate this failed change stack again. Doing so uses at most one new session
+   */
+  canGenerateAgain: boolean;
 };
 
 export type ChangeStacksResponseDto = {
@@ -27737,6 +27741,44 @@ export type ReadChangeStackResponses = {
 
 export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
 
+export type GenerateChangeStackAgainData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}/generate-again';
+};
+
+export type GenerateChangeStackAgainErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * Only team members and workspace admins can generate a change stack again
+   */
+  403: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+  /**
+   * The stack is already generating or ready, or its change is too large
+   */
+  409: unknown;
+};
+
+export type GenerateChangeStackAgainResponses = {
+  /**
+   * The change stack, which is generating again
+   */
+  200: ChangeStackResponseDto;
+};
+
+export type GenerateChangeStackAgainResponse = GenerateChangeStackAgainResponses[keyof GenerateChangeStackAgainResponses];
+
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;
   path: {
@@ -28475,6 +28517,9 @@ export type SetMyToolRuleResponses = {
 export type SetMyToolRuleResponse = SetMyToolRuleResponses[keyof SetMyToolRuleResponses];
 
 export type CreateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };
@@ -28644,6 +28689,9 @@ export type ReadIntegrationResponses = {
 export type ReadIntegrationResponse = ReadIntegrationResponses[keyof ReadIntegrationResponses];
 
 export type UpdateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };

@@ -1,6 +1,6 @@
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import {
-  latestShownPerRepository,
+  latestFollowedPerRepository,
   newestFirst,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
@@ -41,7 +41,7 @@ const shownOf = (each: Row): ShownStack => ({
 });
 
 const latest = (rows: readonly Row[]) =>
-  latestShownPerRepository(rows, shownOf).map((each) => each.id);
+  latestFollowedPerRepository(rows, shownOf).map((each) => each.id);
 
 describe('newestFirst', () => {
   it('puts the stack started last first, and the greater id first when two started at once', () => {
@@ -54,7 +54,7 @@ describe('newestFirst', () => {
   });
 });
 
-describe('latestShownPerRepository', () => {
+describe('latestFollowedPerRepository', () => {
   it('keeps the newest stack of each repository, newest first', () => {
     expect(
       latest([

@@ -85,6 +85,7 @@ describe('ChangeStackHttpMapper', () => {
           push: null,
           waiting: null,
           awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -152,6 +153,7 @@ describe('ChangeStackHttpMapper', () => {
           push: { head: 'b'.repeat(40), pushedBy: 'octocat' },
           waiting: null,
           awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -188,6 +190,7 @@ describe('ChangeStackHttpMapper', () => {
           push: null,
           waiting: 'usage-limit',
           awaitingDraftSince: '2026-12-10T11:46:00.000Z',
+          canGenerateAgain: false,
         },
         {
           ...stack,
@@ -195,6 +198,7 @@ describe('ChangeStackHttpMapper', () => {
           push: { head: 'b'.repeat(40), pushedBy: null },
           waiting: null,
           awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -207,6 +211,7 @@ describe('ChangeStackHttpMapper', () => {
             push: each.push,
             waiting: each.waiting,
             awaitingDraftSince: each.awaitingDraftSince,
+            canGenerateAgain: false,
           })),
         ),
       ),
@@ -216,12 +221,14 @@ describe('ChangeStackHttpMapper', () => {
         push: null,
         waiting: 'Waiting for the usage limit to reset.',
         awaitingDraftSince: '2026-12-10T11:46:00.000Z',
+        canGenerateAgain: false,
       },
       {
         runId: null,
         push: { head: 'b'.repeat(40), pushedBy: null },
         waiting: null,
         awaitingDraftSince: null,
+        canGenerateAgain: false,
       },
     ]);
   });
@@ -313,7 +320,7 @@ describe('ChangeStackHttpMapper for the public', () => {
 
   it.each([
     ['too-large', 'The change is too large for one change stack.'],
-    ['insufficient-credits', 'Spotlight couldn’t generate the change stack.'],
+    ['insufficient-credits', 'Spotlight didn’t get a usable draft.'],
   ] as const)(
     'says why a stack failed (%s), but nothing about the workspace’s model provider',
     (failure, text) => {

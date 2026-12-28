@@ -32,6 +32,7 @@ const dueAs = (id: string, name = 'task-task_1'): ArchiveDue => ({
   workingCopyKey: WorkingCopyKey.of('work', name),
   grantedAt: GRANTED_AT,
   supersededAt: null,
+  olderStored: false,
   lastStartedFromAt: null,
   pinned: false,
 });
@@ -220,6 +221,22 @@ describe('RemoveReleasedArchives', () => {
       await remove(archive);
       held['task-task_1'] = { released: false, changedAt: later(0) };
     };
+
+    await service.processDue();
+
+    expect(store.removed).toEqual(['gone']);
+    expect([...archives.stored.keys()]).toEqual(['owned']);
+  });
+
+  it('keeps the newest archive of a closed task while an older one is stored', async () => {
+    const { archives, store, service } = await setUp(
+      async () => ({
+        due: [dueAs('gone'), { ...dueAs('owned'), olderStored: true }],
+        next: null,
+      }),
+      holdingWork({ 'task-task_1': { released: true, changedAt: later(0) } }),
+      () => later(30 * DAY),
+    );
 
     await service.processDue();
 

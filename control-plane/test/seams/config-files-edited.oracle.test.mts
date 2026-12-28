@@ -1,0 +1,627 @@
+// The search found a better station, and Spotlight writes it into the customer's Terraform file. The pull request
+// holds that change, and nothing else.
+//
+//   station {
+//     model  = "sonnet"   # cheap      →  model  = "opus"   # cheap
+//     prompt = <<EOT                   →  as it was, and so is every other byte
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import {
+  APPLIED,
+  asked,
+  BESIDE,
+  type Fields,
+  fileText,
+  isKept,
+  withoutCarriage,
+  LINE,
+  outcomeIn,
+  PROMPT,
+  type Raise,
+  type Request,
+  STATION,
+  type Written,
+} from './config-file-edits';
+import { noting, saying, seen } from './histories';
+import { terraformAfter } from './terraform-answers';
+
+const PATH = 'spotlight/main.tf';
+const D = '$';
+
+interface Style {
+  readonly crlf: boolean;
+  readonly indent: '  ' | '\t' | '    ';
+  // With a byte order mark and no line break at its end, as some editors leave it.
+  readonly bare: boolean;
+}
+
+interface Change {
+  readonly name: string;
+  // The file, with « and » around what the edit may write anew; « and » alone where it may add.
+  readonly written: Written;
+  readonly request: Request;
+  // What Terraform says of the changed attributes, before and after.
+  readonly says: Readonly<Record<string, readonly [unknown, unknown]>>;
+  // Undone, the file is byte for byte the one from before.
+  readonly undoes?: true;
+  // What a new value is written as: the name of the resource that has it.
+  readonly names?: string;
+  // Adds a text of several lines.
+  readonly addsLines?: true;
+}
+
+interface History {
+  readonly style: Style;
+  readonly change: Change;
+}
+
+const changed = (
+  written: Written,
+  from: Fields,
+  to: Fields,
+  more: Pick<Change, 'undoes' | 'names' | 'addsLines'> = {},
+): Change => ({
+  name: `${JSON.stringify(written)} from ${JSON.stringify(from)} to ${JSON.stringify(to)}`,
+  written,
+  request: { from: { ...APPLIED, ...from }, to: { ...APPLIED, ...to } },
+  says: Object.fromEntries(
+    Object.keys({ ...from, ...to }).map((field) => [
+      `${STATION}/${field}`,
+      [
+        (field in from ? from : APPLIED)[field] ?? null,
+        (field in to ? to : APPLIED)[field] ?? null,
+      ],
+    ]),
+  ),
+  ...more,
+});
+
+const PROMPT_FORMS: readonly (readonly [string, true?])[] = [
+  ['«"Build it.\\n"»', true],
+  ['«"Build it.\\n"» # as before'],
+  ['«"Build it.\\n"» /* as\n before */'],
+  ['«"\\u0042uild it.\\n"»//'],
+  ['«("Build it.\\n")»'],
+  ['«<<EOT\nBuild it.\nEOT»'],
+  ['«<<-EOT\n      Build it.\n    EOT»'],
+];
+
+const PROMPTS: readonly string[] = [
+  'Build it.',
+  'Build it.\n\n',
+  'Ship.\n',
+  'Ship.',
+  '',
+  'One.\nTwo.\n',
+  'One.\n\n\nTwo.',
+  '\n',
+  '\n\n',
+  'Say "hi" \\ \\n \\u0041.\n',
+  `Use ${D}{x} and %{if y}, ${D}5 at 100% ${D} %.`,
+  `Use ${D}{x}\nand %{if y}, ${D}5 at 100% ${D} %.\n`,
+  '# a\n}\n"\n*/\n',
+  'EOT\n  EOT1\nEOT2 \n',
+  '  indented\n\ttab  \n   \nend\n',
+  'é 😀\n\u2028x\u00a0\ny\n',
+  'a\r\nb\r\n',
+  'a\u0000\u001b\u007f\nb\n',
+  '<<EOT\nx\nEOT\n',
+  'station {\n  key = "build"\n}\n',
+  `${D}\n{x}\n`,
+  '« »',
+];
+
+const list = (...items: readonly string[]): string =>
+  items.length === 0
+    ? '[]'
+    : `[\n${items.map((each) => `      ${each},\n`).join('')}    ]`;
+
+// In another file of the module.
+const NEW_SKILL = { names: 'spotlight_skill.core_new.key' };
+
+const CHANGES: readonly Change[] = [
+  ...PROMPT_FORMS.flatMap(([prompt, undoes]) =>
+    PROMPTS.filter(
+      // Beside a comment a text is quoted, and spaces at the start of a quoted text are a known fault.
+      (to) => prompt.endsWith('»') || !to.startsWith(' '),
+    ).map((to) =>
+      changed(
+        { station: { prompt } },
+        { prompt: PROMPT },
+        { prompt: to },
+        undoes && { undoes },
+      ),
+    ),
+  ),
+  ...PROMPTS.map((to) =>
+    changed(
+      { station: { prompt: null }, end: '«»' },
+      { prompt: null },
+      { prompt: to },
+      /\n[^]*\n$/.test(to) ? { addsLines: true } : {},
+    ),
+  ),
+  changed(
+    { station: { prompt: '«null»' } },
+    { prompt: null },
+    { prompt: 'Ship.' },
+    { undoes: true },
+  ),
+  changed(
+    { station: { prompt: '«"Build it.\\n"»' } },
+    {},
+    { prompt: null },
+    { undoes: true },
+  ),
+  ...['«"sonnet"»', '  «"sonnet"»   # cheap', '/* now */ «"sonnet"»'].flatMap(
+    (model) =>
+      ['opus', null].map((to) =>
+        changed({ station: { model } }, {}, { model: to }, { undoes: true }),
+      ),
+  ),
+  changed(
+    { station: { effort: null }, end: '«»' },
+    { effort: null },
+    { effort: 'high' },
+  ),
+  changed(
+    { station: { harness: null, model: null }, end: '«»' },
+    { harness: null, model: null },
+    { harness: 'dev', model: 'opus' },
+  ),
+  changed(
+    // Undone, it names the resource instead of its key.
+    { station: { profile: '«"big"»' } },
+    {},
+    { profile: 'tiny' },
+  ),
+  changed(
+    { station: { profile: '«spotlight_harness_profile.big.key»' } },
+    {},
+    { profile: 'small' },
+    { names: 'spotlight_harness_profile.core_small.key' },
+  ),
+  changed(
+    { station: { profile: '«spotlight_harness_profile.big.key»' } },
+    {},
+    { profile: 'tiny' },
+    { undoes: true },
+  ),
+  ...[
+    '[spotlight_skill.careful.key, "quick"]',
+    '[ spotlight_skill.careful.key , "quick" , ] # both',
+    '["careful", "quick"]',
+    list('spotlight_skill.careful.key', '"quick"'),
+    '[\n      "careful"\n      , "quick"]',
+  ].flatMap((skills) =>
+    [
+      [],
+      ['careful'],
+      ['quick', 'careful'],
+      ['careful', 'quick', 'new'],
+      ['new', 'other'],
+      ['a"b', `${D}{x}`],
+    ].map((to) =>
+      changed(
+        { station: { skills: skills.replace(/\[.*\]/su, '«$&»') } },
+        {},
+        { skills: to },
+        to.includes('new') ? NEW_SKILL : {},
+      ),
+    ),
+  ),
+  changed(
+    { station: { skills: '«[spotlight_skill.careful.key, "quick"]»' } },
+    {},
+    { skills: ['quick'] },
+    { undoes: true },
+  ),
+  changed(
+    { station: { skills: '«[]»' } },
+    { skills: [] },
+    { skills: ['new'] },
+    { undoes: true, ...NEW_SKILL },
+  ),
+  changed(
+    {
+      station: {
+        tools: `«["${D}{spotlight_integration.github.integration}.comment"]»`,
+      },
+    },
+    {},
+    { tools: ['github.comment', 'github.merge', 'slack.post'] },
+  ),
+  changed(
+    { station: { tools: '«[]»' } },
+    { tools: [] },
+    { tools: ['github.merge'] },
+  ),
+  changed(
+    { station: { decisions: '«true»' } },
+    {},
+    { decisions: false },
+    { undoes: true },
+  ),
+  changed(
+    { station: { decisions: '«false» # none' } },
+    { decisions: false },
+    { decisions: true },
+    { undoes: true },
+  ),
+  changed(
+    {
+      station: {
+        model: '«"sonnet"»',
+        effort: '«"low"» # low',
+        prompt: '«"Build it.\\n"»',
+        skills: '«[spotlight_skill.careful.key, "quick"]»',
+      },
+    },
+    {},
+    {
+      model: 'opus',
+      effort: 'high',
+      prompt: 'One.\nTwo.\n',
+      skills: ['quick'],
+    },
+    { undoes: true },
+  ),
+  changed(
+    { station: { model: '«"sonnet"»', effort: null }, end: '«»' },
+    { effort: null },
+    { model: 'opus', effort: 'high' },
+  ),
+];
+
+// A station on one line is spread over several before anything is added to it.
+const SPREAD: readonly Change[] = [
+  '«station { key = "build" }»',
+  '«station   {   key="build"   }»',
+].map((whole) => ({
+  name: JSON.stringify(whole),
+  written: { whole },
+  request: {
+    from: { key: 'build', kind: 'work', decisions: true, memories: true },
+    to: {
+      key: 'build',
+      kind: 'work',
+      decisions: true,
+      memories: true,
+      model: 'opus',
+    },
+  },
+  says: { [`${STATION}/model`]: [null, 'opus'] },
+}));
+
+const judged = (
+  written: Written,
+  to: {
+    readonly claims: readonly string[];
+    readonly mustHold?: readonly string[];
+  },
+  from: readonly string[] = [],
+  undoes?: true,
+): Change => {
+  const applied = {
+    claims: ['It builds.', 'It runs.'],
+    passThreshold: 1,
+    mustHold: from,
+  };
+  const wanted = { ...applied, mustHold: [], ...to };
+
+  return {
+    name: `${JSON.stringify(written)} to claims ${JSON.stringify(to)}`,
+    written,
+    request: {
+      from: { ...APPLIED, judge: applied },
+      to: { ...APPLIED, judge: wanted },
+    },
+    says: {
+      [`${STATION}/judge/claims`]: [applied.claims, wanted.claims],
+      [`${STATION}/judge/must_hold`]: [from, wanted.mustHold],
+    },
+    ...(undoes && { undoes }),
+  };
+};
+
+const CLAIMS = '["It builds.", "It runs."]';
+const JUDGES: readonly Change[] = [
+  ...[
+    `«${CLAIMS}»`,
+    `«${CLAIMS}» # both`,
+    '«[\n        "It builds.",\n        "It runs.",\n      ]»',
+  ].flatMap((claims) =>
+    [
+      ['It builds.'],
+      ['It runs.', 'It builds.'],
+      ['It builds.', 'It runs.', 'Say "é" 😀'],
+      [`${D}{x}\n# no`],
+    ].map((to) => judged({ judge: { claims } }, { claims: to })),
+  ),
+  judged(
+    { judge: { claims: `«${CLAIMS}»` } },
+    { claims: ['It runs.'] },
+    [],
+    true,
+  ),
+  judged(
+    { judge: { claims: `${CLAIMS}«»` } },
+    { claims: ['It builds.', 'It runs.'], mustHold: ['It runs.'] },
+  ),
+  judged(
+    { judge: { claims: `«${CLAIMS}» # both«»` } },
+    { claims: ['a', 'b'], mustHold: ['a', 'b'] },
+  ),
+  judged(
+    { judge: { claims: CLAIMS, must_hold: '«["It runs."]»' } },
+    { claims: ['It builds.', 'It runs.'], mustHold: ['It builds.'] },
+    ['It runs.'],
+    true,
+  ),
+];
+
+const raised = (written: Written, raise: Raise, path: string): Change => ({
+  name: `${JSON.stringify(written)}, ${path} from ${raise.from} to ${raise.to}`,
+  written,
+  request: { raise },
+  says: { [path]: [raise.from, raise.to] },
+});
+
+const RAISES: readonly Change[] = [
+  ...['«5»', '«5.0» # a week', '/* a week */ «5»'].map((text) =>
+    raised(
+      {
+        line: `search {\n    ceiling = ${text}\n    monthly_ceiling = 5\n  }\n  replay_check {\n    ceiling = 5\n  }`,
+      },
+      { ceiling: 'search', onStation: false, from: 5, to: 12 },
+      `${LINE}/search/ceiling`,
+    ),
+  ),
+  raised(
+    {
+      line: 'search {\n    ceiling = 10\n  }\n  replay_check {\n    ceiling = «10»\n  }',
+    },
+    { ceiling: 'replay_check', onStation: false, from: 10, to: 11 },
+    `${LINE}/replay_check/ceiling`,
+  ),
+  raised(
+    { search: 'ceiling = «2.5»' },
+    { ceiling: 'search', onStation: true, from: 2.5, to: 1000 },
+    `${STATION}/search/ceiling`,
+  ),
+  raised(
+    { line: 'search {\n    ceiling = 5\n    monthly_ceiling = «100»\n  }' },
+    { ceiling: 'search_month', onStation: false, from: 100, to: 250 },
+    `${LINE}/search/monthly_ceiling`,
+  ),
+  raised(
+    { line: 'search {\n    ceiling = 5 # a week«»\n\n    # no month\n  }' },
+    { ceiling: 'search_month', onStation: false, from: null, to: 250 },
+    `${LINE}/search/monthly_ceiling`,
+  ),
+];
+
+const STYLES: readonly Style[] = [
+  { crlf: false, indent: '  ', bare: false },
+  { crlf: false, indent: '\t', bare: true },
+  { crlf: true, indent: '    ', bare: false },
+];
+
+const histories: readonly History[] = [
+  ...CHANGES,
+  ...SPREAD,
+  ...JUDGES,
+  ...RAISES,
+].flatMap((change) =>
+  STYLES.filter(({ crlf }) => !(crlf && change.addsLines)).map((style) => ({
+    style,
+    change,
+  })),
+);
+
+// The parts of the file that no edit may touch, in their order.
+const keptOf = ({ style, change }: History): readonly string[] => {
+  const text = fileText(change.written).replace(/^ +/gm, (spaces) =>
+    style.indent === '  '
+      ? spaces
+      : style.indent.repeat(Math.floor(spaces.length / 2)) +
+        ' '.repeat(spaces.length % 2),
+  );
+  const whole = style.bare ? `\ufeff${text}` : `${text}\n`;
+
+  return (style.crlf ? whole.replace(/\n/g, '\r\n') : whole).split(/[«»]/);
+};
+
+const contentOf = (history: History): string => keptOf(history).join('');
+
+// Spotlight takes a list without items for one that is left out.
+const sameEmpty = (values: readonly unknown[]): readonly unknown[] =>
+  values.map((each) =>
+    Array.isArray(each) && each.length === 0 ? null : each,
+  );
+
+oracleProperty({
+  id: 'config-files-edited',
+  law: {
+    statement:
+      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. A new value that a resource of the team has, in any file of the module, is written as its name. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the old value was written as Spotlight writes it.",
+    authority:
+      "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
+    limits:
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. Left out are the known faults. Comments inside a list that is written anew are lost, and so are those inside a station on one line that something is added to. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none. With for_each or count on the line, the edit reaches every instance.',
+  },
+  owns: [
+    'src/platform/hcl/hcl-edit.ts#editedHclBlock',
+    'src/contexts/configuration/infrastructure/terraform/hcl-station-source-edits.ts#HclStationSourceEdits',
+    'src/contexts/replays/infrastructure/acl/configuration-station-source.editor.ts#ConfigurationStationSourceEditor',
+  ],
+  histories,
+  label: ({ style, change }) =>
+    `${change.name}, ${JSON.stringify(style.indent)}${style.crlf ? ', CRLF' : ''}${style.bare ? ', bare' : ''}`,
+  model: (history) => {
+    const { says } = history.change;
+
+    return {
+      kept: keptOf(history),
+      before: Object.values(says).map(([was]) => was),
+      after: Object.values(says).map(([, is]) => is),
+    };
+  },
+  driver: noting(async (history: History, observe) => {
+    const { change } = history;
+    const before = contentOf(history);
+    const edit = async (content: string, request: Request) =>
+      asked(PATH, { [PATH]: content, ...BESIDE }, request);
+    const first = await edit(before, change.request);
+
+    observe('edit', first);
+
+    const after = 'files' in first ? (first.files[PATH] ?? before) : before;
+
+    observe('again', await edit(after, change.request));
+
+    if ('from' in change.request) {
+      const { from, to } = change.request;
+
+      observe('settled', await edit(after, { from: to, to }));
+      observe('undone', await edit(after, { from: to, to: from }));
+    }
+  }),
+  check: (history, observations, owed): Verdict => {
+    const { style, change } = history;
+    const before = contentOf(history);
+    const said = (name: string) => outcomeIn(observations, name);
+    const contentIn = (name: string): string => {
+      const outcome = said(name);
+
+      return outcome && 'files' in outcome ? (outcome.files[PATH] ?? '') : '';
+    };
+    const written = (name: string) => {
+      const outcome = said(name);
+
+      return outcome && 'files' in outcome
+        ? { ...outcome, files: Object.keys(outcome.files) }
+        : outcome;
+    };
+    const refused = (name: string): string | null => {
+      const outcome = said(name);
+
+      return outcome && 'refused' in outcome ? outcome.refused : null;
+    };
+    const ONE_FILE = { files: [PATH], unchecked: [], drifted: [] };
+    const NOTHING = { files: [], unchecked: [], drifted: [] };
+    const inStyle = (content: string) =>
+      !style.crlf || !/(?<!\r)\n/.test(content);
+    const inTerraform = (values: readonly unknown[]) => ({
+      values: sameEmpty(style.crlf ? values.map(withoutCarriage) : values),
+    });
+    const says = (content: string) => {
+      const { values, ...more } = terraformAfter({
+        before: { [PATH]: before, ...BESIDE },
+        after: { [PATH]: content, ...BESIDE },
+        asked: Object.keys(change.says).map((each) => `${PATH}/${each}`),
+      });
+
+      return { ...inTerraform(values ?? []), ...more };
+    };
+    const after = contentIn('edit');
+    const undone = contentIn('undone');
+    const saidAfter = says(after);
+    const ofEdit =
+      differs('error', 'no errors', seen(observations, 'error'), null) ??
+      differs('edit', 'it writes the one file', written('edit'), ONE_FILE) ??
+      differs('edit', 'not one byte else', isKept(after, owed.kept), true) ??
+      differs('edit', 'the line ends of the file', inStyle(after), true) ??
+      differs(
+        'edit',
+        'it names the resource that has the value',
+        change.names === undefined || after.includes(change.names),
+        true,
+      ) ??
+      differs(
+        'edit',
+        'Terraform says what was meant',
+        saidAfter,
+        inTerraform(owed.after),
+      ) ??
+      differs(
+        'again',
+        'the same edit again writes nothing',
+        refused('again'),
+        'base-changed',
+      ) ??
+      null;
+
+    // Nothing takes a raised ceiling back.
+    if ('raise' in change.request) {
+      return ofEdit ?? pass;
+    }
+
+    const saidUndone = says(undone);
+    const undoing = change.undoes
+      ? differs('undone', 'undone, the bytes from before', undone, before)
+      : (differs(
+          'undone',
+          'not one byte else',
+          isKept(undone, owed.kept),
+          true,
+        ) ??
+        differs('undone', 'the line ends of the file', inStyle(undone), true) ??
+        differs(
+          'undone',
+          'Terraform says what it said',
+          saidUndone,
+          inTerraform(owed.before),
+        ));
+
+    return (
+      ofEdit ??
+      differs(
+        'settled',
+        'nothing is left to do',
+        written('settled'),
+        NOTHING,
+      ) ??
+      differs(
+        'undone',
+        'it writes the one file',
+        written('undone'),
+        ONE_FILE,
+      ) ??
+      undoing ??
+      pass
+    );
+  },
+  calibrations: [
+    {
+      name: 'nothing is written',
+      law: 'it writes the one file',
+      history: { enumerated: 0 },
+      corrupt: saying('edit', {
+        files: {},
+        unchecked: [],
+        drifted: [],
+      }),
+    },
+    {
+      name: 'the rest of the file is gone',
+      law: 'not one byte else',
+      history: { enumerated: 0 },
+      corrupt: saying('edit', {
+        files: { [PATH]: 'model = "opus"' },
+        unchecked: [],
+        drifted: [],
+      }),
+    },
+    {
+      name: 'the same edit is written twice',
+      law: 'the same edit again writes nothing',
+      history: { enumerated: 0 },
+      corrupt: saying('again', {
+        files: {},
+        unchecked: [],
+        drifted: [],
+      }),
+    },
+  ],
+});

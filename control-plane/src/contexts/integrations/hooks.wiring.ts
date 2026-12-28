@@ -395,12 +395,18 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HOOK_RUNTIME,
-    inject: [DrizzleHookDefinitionsReader, EXPRESSION_ENGINE, ID_GENERATOR],
+    inject: [
+      DrizzleHookDefinitionsReader,
+      EXPRESSION_ENGINE,
+      ID_GENERATOR,
+      TEAM_DIRECTORY,
+    ],
     useFactory: (
       hooks: DrizzleHookDefinitionsReader,
       expressions: ExpressionEnginePort,
       ids: IdGeneratorPort,
-    ) => new CompiledHookRuntime(hooks, expressions, ids),
+      teams: TeamDirectoryPort,
+    ) => new CompiledHookRuntime(hooks, expressions, ids, teams),
   },
 
   {

@@ -113,6 +113,7 @@ oracleProperty({
               workingCopyKey: archive.workingCopyKey,
               grantedAt: archive.grantedAt,
               supersededAt: null,
+              olderStored: false,
               lastStartedFromAt: null,
               pinned: false,
             }

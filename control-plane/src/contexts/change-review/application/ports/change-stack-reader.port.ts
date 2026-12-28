@@ -22,6 +22,7 @@ export interface ChangeStackSummary {
   readonly id: string;
   readonly repository: string | null;
   readonly state: ChangeStackDto['state'];
+  readonly failure: ChangeStackDto['failure'];
   readonly cohorts: readonly OutlinedCohortDto[];
   readonly check: StackCheckDto | null;
   readonly added: number;

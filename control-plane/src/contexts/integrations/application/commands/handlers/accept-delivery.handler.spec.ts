@@ -1,6 +1,7 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
+import { DeliveryTokenOutOfTimeError } from '@integrations/application/errors/delivery-token-out-of-time.error';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
@@ -344,6 +345,27 @@ describe('AcceptDeliveryHandler', () => {
       'bad-signature',
     );
   });
+
+  it.each([
+    ['token-without-end', 'not milliseconds'],
+    ['token-over', 'its exp is in the past'],
+    ['token-not-begun', 'its nbf is in the future'],
+  ] as const)(
+    'says in the log that a JWT is refused as %s, and nothing to its sender',
+    async (reason, why) => {
+      const { handler, logger } = accepting([
+        provider(() => {
+          throw new DeliveryTokenOutOfTimeError(reason);
+        }),
+      ]);
+
+      expect(await handler.execute(accept())).toEqual({ kind: 'refused' });
+      const logged = JSON.stringify(logger.warn.mock.calls);
+      expect(logged).toContain(why);
+      expect(logged).toContain(`"${reason}"`);
+      expect(logged).not.toContain('bad-signature');
+    },
+  );
 
   it('tells the sender of a signed delivery that it is too large to store', async () => {
     const { handler, deliveries, logger } = accepting();
