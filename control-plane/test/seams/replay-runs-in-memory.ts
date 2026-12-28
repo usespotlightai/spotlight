@@ -35,6 +35,7 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
+import { RunOrderConflictError } from '@runs/domain/exceptions/run-order-conflict.error';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -79,6 +80,8 @@ export class SharedReplayRuns {
   // Runs that were queued though their cancellation had been heard.
   readonly queuedAfterAll: string[] = [];
   private readonly cancelHeard = new Set<string>();
+  // What each run was ordered with.
+  private readonly orders = new Map<string, string>();
   // How many runs the workspace's hosts take at once.
   hostCapacity: number | null = null;
   // Called at each point, with the past run where the point is one of a run.
@@ -215,12 +218,19 @@ export class SharedReplayRuns {
   });
 
   private readonly runsPort = partial<RunsPort>({
-    // A run that was queued before is not queued twice, whatever became of it.
-    enqueueTrial: async ({ run }) => {
+    // A run that was queued before is not queued twice, whatever became of it, and another order for it is refused.
+    enqueueTrial: async (order) => {
+      const { run } = order;
+      const known = JSON.stringify(order);
+
       if (this.cancelHeard.has(run.value)) {
         this.queuedAfterAll.push(run.value);
       }
       await this.at('before it is queued', run);
+      if ((this.orders.get(run.value) ?? known) !== known) {
+        throw new RunOrderConflictError(run.value);
+      }
+      this.orders.set(run.value, known);
       if (!this.runs.has(run.value)) {
         this.runs.set(run.value, this.quickRunners ? 'claimed' : 'queued');
         this.mostAtOnce = Math.max(this.mostAtOnce, this.live.length);

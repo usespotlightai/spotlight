@@ -158,7 +158,7 @@ oracleProperty({
     authority:
       "replay-run-dispatch.service.ts, where a decision per run is kept, and dispatch-replay-runs.service.ts; replay-reactions.spec.ts: 'requests Work to cancel a run reserved for a replay stopped before it was queued', 'gives up on a run Work failed to queue 10 times only once Work says it never queued it, and keeps one it queued', 'cancels a run it queued for a replay stopped meanwhile'. replay-dispatch.ts, at REPLAY_RUNS_AT_ONCE: 'The fewest replay runs a team's replays outside a search take at once, and all they take when the workspace's runner capacity is unknown.'",
     limits:
-      'One replay outside a search, no hosts, and up to two incidents. That a second order of a known run adds none is assumed of the runs, and that a write over a changed replay or a taken slot is refused is assumed of the database. A run that a runner has when the ceiling is reached is left out: search-stops holds that one. What ends a run of its own is not here.',
+      'One replay outside a search, no hosts, and up to two incidents. That a run is ordered once is assumed of the runs: the same order again adds none, and another one is refused, though a trial is always ordered the same here. Whether the trial of a run that could not be queued is withdrawn is not looked for. That a write over a changed replay or a taken slot is refused is assumed of the database. A run that a runner has when the ceiling is reached is left out: search-stops holds that one. What ends a run of its own is not here.',
   },
   owns: [
     'src/contexts/replays/application/services/dispatch-replay-runs.service.ts#DispatchReplayRuns.processDue',

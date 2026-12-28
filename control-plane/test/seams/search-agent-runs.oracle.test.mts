@@ -20,6 +20,7 @@ import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { aSearch, BY, NOW, SEARCH_ID } from '@replays/domain/replays.fake-spec';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { ReplaysRequester } from '@replays/domain/value-objects/replays-requester.vo';
+import { RunOrderConflictError } from '@runs/domain/exceptions/run-order-conflict.error';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -153,7 +154,7 @@ oracleProperty({
     authority:
       "dispatch-search-iteration.service.ts, at requested, which asks whether the run is 'stillWanted' once it is queued, and search-run-dispatch.service.ts, at alreadyQueued. search.aggregate.ts, at runToCancel: 'The agent run that the end of the search left going.' search-stops holds the same for a search that ended before anybody looked.",
     limits:
-      'The first iteration of a search, with no reflection. A run that is refused, as its harness is unknown, is not here: search-rounds holds what comes of a failed one. That the lock of a search holds until its transaction ends, and that a second order of a known run adds none, are assumed. The runs of the replays are in replay-runs-queued-once.',
+      'The first iteration of a search, with no reflection. A run that is refused, as its harness is unknown, is not here: search-rounds holds what comes of a failed one. That the lock of a search holds until its transaction ends, and that a run is ordered once, the same order again adding none and another one being refused, are assumed. The briefing is another one each time it is written. The runs of the replays are in replay-runs-queued-once.',
   },
   owns: [
     'src/contexts/replays/application/services/dispatch-search-iteration.service.ts#DispatchSearchIteration.requested',
@@ -200,12 +201,17 @@ oracleProperty({
     const events: DomainEvent[] = [];
     const runs = new Map<
       string,
-      { going: Going; readonly requester: ReplaysRequester }
+      {
+        going: Going;
+        readonly requester: ReplaysRequester;
+        readonly order: string;
+      }
     >();
     const taken = new Set<string>();
     const lines = new FakeLines();
     let stationLeft = false;
     let told = 0;
+    let briefings = 0;
     // The server that holds the lock of the search; nothing comes between while one does.
     let locked = false;
 
@@ -243,12 +249,20 @@ oracleProperty({
               ]
             : [];
         }),
-      enqueueSearch: async ({ run, requester }) => {
+      enqueueSearch: async (order) => {
+        const { run, requester } = order;
+        const known = JSON.stringify(order);
+
         await at('before the run is queued');
+        // As the runs do: the same order again adds none, and another one for the same run is refused.
+        if ((runs.get(run.value)?.order ?? known) !== known) {
+          throw new RunOrderConflictError(run.value);
+        }
         if (!runs.has(run.value)) {
           runs.set(run.value, {
             going: quickRunners ? 'claimed' : 'queued',
             requester,
+            order: known,
           });
         }
         await at('once the run is queued');
@@ -363,8 +377,18 @@ oracleProperty({
           partial<SearchLessonsPort>({
             forSearch: async () => {
               await at('while its briefing is written');
+              briefings += 1;
 
-              return [];
+              // The team learns meanwhile, so no two briefings are the same.
+              return [
+                {
+                  cue: 'A test fails',
+                  lesson: `Lesson ${briefings}`,
+                  verdict: 'confirmed',
+                  confidence: 'high',
+                  notes: [],
+                },
+              ];
             },
           }),
           IDS,
@@ -399,7 +423,7 @@ oracleProperty({
         case 'its server dies':
           return servers.working ? servers.dies() : undefined;
         case 'another server hears the news too':
-          return asked();
+          return failing();
         case 'queueing fails':
           if (servers.working) {
             throw new Error('The store answered 503');
@@ -417,9 +441,12 @@ oracleProperty({
       }
     };
     // News that fails is told again later.
-    const told503 = async (): Promise<void> => {
+    const failing = async (): Promise<void> => {
       await asked().catch((error: unknown) => {
-        if (!String(error).includes('503')) {
+        if (
+          !(error instanceof RunOrderConflictError) &&
+          !String(error).includes('503')
+        ) {
           throw error;
         }
       });
@@ -427,7 +454,7 @@ oracleProperty({
     const goingNow = (): number =>
       [...runs.values()].filter(({ going }) => isGoing(going)).length;
 
-    await told503();
+    await failing();
     for (const each of left.splice(0)) {
       await happens(each.kind).catch(() => {});
     }
@@ -442,8 +469,9 @@ oracleProperty({
       },
     );
     await hearFresh();
-    await told503();
-    await told503();
+    await failing();
+    // Nothing comes between any more, so it is heard to its end.
+    await asked();
     await hearFresh();
     await heard(events);
     observe('going', goingNow());
