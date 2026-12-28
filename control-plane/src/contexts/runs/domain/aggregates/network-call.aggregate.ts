@@ -14,6 +14,7 @@ import type { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
 import type { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import type { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import type { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
+import { MOST_ADDRESS_CHARACTERS } from '@shared-kernel/domain/address-without-password';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -104,6 +105,13 @@ export class NetworkCall extends EventRecorder {
 
     if (input.placement.image || !input.placement.workingCopies.isAny) {
       throw new InvalidNetworkCallError('must name its hosts by labels only');
+    }
+
+    // Only here, so that a call that was stored before the limit can still be sent, and be removed.
+    if (input.request.url.length > MOST_ADDRESS_CHARACTERS) {
+      throw new InvalidNetworkCallError(
+        `address, once encoded, can have at most ${MOST_ADDRESS_CHARACTERS} characters`,
+      );
     }
 
     const queued = new NetworkCall({

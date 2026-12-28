@@ -167,7 +167,7 @@ const addressOf = (text: string): URL => {
 
   if (address.href.length > MOST_ADDRESS_CHARACTERS) {
     throw new Error(
-      `its address has more than ${MOST_ADDRESS_CHARACTERS} characters`,
+      `its address, once encoded, has more than ${MOST_ADDRESS_CHARACTERS} characters`,
     );
   }
 

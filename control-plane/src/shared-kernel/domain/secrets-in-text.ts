@@ -27,10 +27,18 @@ interface Needle {
 
 type Escapes = 'json' | 'address' | 'both';
 
+// Undoing both at once can undo what belongs to a secret, such as a percent sign in it.
+const WAYS: readonly Escapes[] = ['both', 'json', 'address'];
+
 // How often an escape can be written with escapes, as in JSON inside JSON inside an address.
 const MOST_NESTED = 5;
 
+// What an escape inside an escape is written with.
+const WRITES_ESCAPES = '%\\"/u0123456789abcdefABCDEFnrt';
+
 const NO_ESCAPE = -1;
+
+const NOWHERE = -1;
 
 const codeOf = (char: string): number => char.charCodeAt(0);
 
@@ -99,7 +107,11 @@ const escapedAt = (
   at: number,
   escapes: Escapes,
 ): number => {
-  if (units[at] === PERCENT && escapes !== 'json') {
+  if (units[at] === PERCENT) {
+    if (escapes === 'json') {
+      return NO_ESCAPE;
+    }
+
     // One byte. A secret is looked for in its bytes too.
     return hexAt(units, at + 1, 2);
   }
@@ -132,16 +144,19 @@ const asWritten = (text: string): Reading => {
 };
 
 // Undoes each escape once. Null where there is none.
+// One that stands for nothing sought stays, as it may be none: the start of a secret behind a percent sign.
 const unescaped = (
   { units, starts }: Reading,
   escapes: Escapes,
+  sought: ReadonlySet<number>,
 ): Reading | null => {
   const read = new Uint16Array(units.length);
   const from = new Int32Array(units.length + 1);
   let size = 0;
 
   for (let at = 0; at < units.length; size += 1) {
-    const escaped = escapedAt(units, at, escapes);
+    const undone = escapedAt(units, at, escapes);
+    const escaped = sought.has(undone) ? undone : NO_ESCAPE;
 
     from[size] = starts[at];
     read[size] = escaped === NO_ESCAPE ? units[at] : escaped;
@@ -159,18 +174,19 @@ const unescaped = (
 
 const readingsOf = function* (
   text: string,
-  ways: readonly Escapes[],
+  sought: ReadonlySet<number>,
 ): Generator<Reading> {
   const written = asWritten(text);
 
   yield written;
 
-  for (const escapes of ways) {
-    let reading = unescaped(written, escapes);
+  for (const escapes of WAYS) {
+    let reading = unescaped(written, escapes, sought);
 
     for (let nested = 1; reading !== null; nested += 1) {
       yield reading;
-      reading = nested < MOST_NESTED ? unescaped(reading, escapes) : null;
+      reading =
+        nested < MOST_NESTED ? unescaped(reading, escapes, sought) : null;
     }
   }
 };
@@ -212,8 +228,8 @@ const found = (
   { units, starts }: Reading,
   { units: secret, borders }: Needle,
   spans: Span[],
+  broken: number,
 ): number => {
-  const broken = brokenEscapeIn(units);
   let cut = starts[units.length];
   let last: Span | null = null;
   let same = 0;
@@ -254,15 +270,23 @@ const found = (
   return Math.min(cut, starts[units.length - same]);
 };
 
-// A letter behind an odd number of backslashes is part of an escape, so the escape goes with it. What is left stays JSON.
-const beforeEscape = (text: string, start: number): number => {
-  let at = start;
+// How far each place is inside an escape of JSON, which nobody can cut apart and still read the rest.
+const insideEscapes = (text: string): Uint8Array => {
+  const units = unitsOf(text);
+  const inside = new Uint8Array(units.length + 1);
 
-  while (at > 0 && text.charCodeAt(at - 1) === BACKSLASH) {
-    at -= 1;
+  for (let at = 0; at < units.length;) {
+    const isEscape = escapedAt(units, at, 'json') !== NO_ESCAPE;
+    const width = isEscape ? widthAt(units, at) : 1;
+
+    for (let step = 1; step < width; step += 1) {
+      inside[at + step] = step;
+    }
+
+    at += width;
   }
 
-  return (start - at) % 2 === 0 ? start : start - 1;
+  return inside;
 };
 
 const withoutSpans = (
@@ -270,6 +294,11 @@ const withoutSpans = (
   spans: readonly Span[],
   cut: number,
 ): string => {
+  if (spans.length === 0) {
+    return text.slice(0, cut);
+  }
+
+  const inside = insideEscapes(text);
   const kept: string[] = [];
   let from = 0;
 
@@ -277,10 +306,15 @@ const withoutSpans = (
     (one, other) => one.start - other.start || other.end - one.end,
   )) {
     if (start >= from && start < cut) {
-      kept.push(text.slice(from, beforeEscape(text, start)), REDACTED);
-      from = end;
-    } else if (start < from) {
+      kept.push(text.slice(from, start - inside[start]), REDACTED);
+    }
+
+    if (start < cut) {
       from = Math.max(from, end);
+
+      while (inside[from] > 0) {
+        from += 1;
+      }
     }
   }
 
@@ -307,18 +341,20 @@ export const redacting = (secrets: readonly string[]): Redact => {
   }
 
   const needles = writings.map(needleOf);
-  // Undoing both at once could undo what belongs to a secret with such letters in it.
-  const ways: readonly Escapes[] = writings.some((each) => /[%\\]/.test(each))
-    ? ['both', 'json', 'address']
-    : ['both'];
+  const sought = new Set([
+    ...needles.flatMap(({ units }) => [...units]),
+    ...unitsOf(WRITES_ESCAPES),
+  ]);
 
   return (text, { isCut } = { isCut: false }) => {
     const spans: Span[] = [];
     let cut = text.length;
 
-    for (const reading of readingsOf(text, ways)) {
+    for (const reading of readingsOf(text, sought)) {
+      const broken = isCut ? brokenEscapeIn(reading.units) : NOWHERE;
+
       for (const needle of needles) {
-        cut = Math.min(cut, found(reading, needle, spans));
+        cut = Math.min(cut, found(reading, needle, spans, broken));
       }
     }
 

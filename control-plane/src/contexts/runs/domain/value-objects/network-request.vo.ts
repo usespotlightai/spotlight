@@ -1,7 +1,6 @@
 import { InvalidNetworkCallError } from '@runs/domain/exceptions/invalid-network-call.error';
 import {
   addressWithoutPassword,
-  MOST_ADDRESS_CHARACTERS,
   passwordsIn,
 } from '@shared-kernel/domain/address-without-password';
 import { secretsInHeaders } from '@shared-kernel/domain/secrets-in-headers';
@@ -78,12 +77,6 @@ export class NetworkRequest implements Secret {
 
     if (!METHOD.test(method)) {
       throw new InvalidNetworkCallError(`cannot be sent with ${input.method}`);
-    }
-
-    if (input.url.length > MOST_ADDRESS_CHARACTERS) {
-      throw new InvalidNetworkCallError(
-        `address can be at most ${MOST_ADDRESS_CHARACTERS} characters`,
-      );
     }
 
     if (!isHttpUrl(input.url)) {

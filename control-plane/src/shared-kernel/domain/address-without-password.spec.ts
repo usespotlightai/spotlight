@@ -42,6 +42,16 @@ describe('addressWithoutPassword', () => {
     expect(addressWithoutPassword(address)).toBe('https://a.example.com/x');
   });
 
+  it('shows none of an address inside it either', () => {
+    for (const user of ['', 'me:password9@']) {
+      expect(
+        addressWithoutPassword(
+          `https://${user}a.example.com/x?next=https://u:pa55word9@b.example.com/`,
+        ),
+      ).toBe('https://a.example.com/x?next=https://b.example.com/');
+    }
+  });
+
   it('leaves any other address as it is written', () => {
     expect(addressWithoutPassword('https://A.example.com')).toBe(
       'https://A.example.com',

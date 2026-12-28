@@ -7,7 +7,7 @@ const SHORTEST = 8;
 // Far more than anybody needs, and little enough for each header, log and page that shows one.
 export const MOST_ADDRESS_CHARACTERS = 8_192;
 
-/** Takes the user and the password out of an address, however it is written. */
+/** Takes the user and the password out of an address, however it is written, and out of each address inside it. */
 export const addressWithoutPassword = (address: string): string => {
   if (!URL.canParse(address)) {
     return withoutPasswords(address);
@@ -16,13 +16,13 @@ export const addressWithoutPassword = (address: string): string => {
   const url = new URL(address);
 
   if (url.username === '' && url.password === '') {
-    return address;
+    return withoutPasswords(address);
   }
 
   url.username = '';
   url.password = '';
 
-  return url.href;
+  return withoutPasswords(url.href);
 };
 
 /** Takes the user and the password out of each address in free text, where nobody can tell where an address with spaces ends. */

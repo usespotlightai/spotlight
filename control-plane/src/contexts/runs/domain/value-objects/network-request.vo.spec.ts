@@ -34,19 +34,4 @@ describe('NetworkRequest', () => {
   it('is a secret, for the bearer tokens its headers carry', () => {
     expect(isSecret(signed())).toBe(true);
   });
-
-  it('goes to an address of at most 8,192 characters', () => {
-    const goingTo = (length: number) => () =>
-      NetworkRequest.of({
-        method: 'GET',
-        url: 'https://a.example.com/'.padEnd(length, 'x'),
-        headers: {},
-        body: new Uint8Array(),
-        timeoutMs: 5_000,
-        confidentialHeaders: [],
-      });
-
-    expect(goingTo(8_192)).not.toThrow();
-    expect(goingTo(8_193)).toThrow('address can be at most 8192 characters');
-  });
 });

@@ -56,6 +56,61 @@ describe('redacting', () => {
     expect(redacting(['callback_token'])(`<${spelled}>`)).toBe('<[secret]>');
   });
 
+  it.each([
+    ['100%', String.raw`call\u0062ack_token`],
+    ['100%', String.raw`ab12cd34\/x9`],
+    ['100%', String.raw`62cd34ef\/x9`],
+    ['100%', 'call%62ack_token'],
+    [String.raw`\n`, 'callback%5Ftoken'],
+  ])('takes out what follows %s: %s', (before, spelled) => {
+    const redact = redacting(['callback_token', 'ab12cd34/x9', '62cd34ef/x9']);
+
+    expect(redact(`${before}${spelled}.`)).toBe(`${before}[secret].`);
+  });
+
+  it('undoes escapes in escapes five times, and no more', () => {
+    const redact = redacting(['callback_token']);
+    const escaped = (times: number) =>
+      `%${'25'.repeat(times - 1)}63allback_token`;
+
+    expect(redact(escaped(5))).toBe('[secret]');
+    expect(redact(escaped(6))).toBe(escaped(6));
+  });
+
+  it('takes out a secret with a line or page end in it', () => {
+    const redact = redacting(['page\f1\r\n\t\b.']);
+
+    expect(redact(JSON.stringify('<page\f1\r\n\t\b.>'))).toBe('"<[secret]>"');
+  });
+
+  it('drops the longest start of any secret at the end of a text that was cut', () => {
+    for (const secrets of [
+      ['callback_token', 'x-callback', 'back_token'],
+      ['back_token', 'x-callback', 'callback_token'],
+    ]) {
+      expect(redacting(secrets)('no x-callback', { isCut: true })).toBe(
+        'no [secret]',
+      );
+      expect(redacting(secrets)('no x-call', { isCut: true })).toBe('no ');
+      expect(redacting(secrets)('no callback', { isCut: true })).toBe('no ');
+    }
+  });
+
+  it.each([
+    [String.raw`{"a":"\uabcd1234 b"}`, 'abcd1234'],
+    [String.raw`{"a":"\u00abcdef12 b"}`, 'abcdef12'],
+    [String.raw`{"a":"\u0061bcdef12 b"}`, '61bcdef12'],
+    [String.raw`{"a":"password\\"}`, 'password\\'],
+    [String.raw`{"a":"password\" b"}`, 'password\\'],
+    [String.raw`{"a":"password\u0062 b"}`, String.raw`password\u00`],
+  ])('leaves valid JSON of %s without %s', (text, secret) => {
+    const left = redacting([secret])(text);
+
+    expect(JSON.parse(left)).toEqual({
+      a: expect.stringContaining('[secret]') as unknown,
+    });
+  });
+
   it('leaves valid JSON behind backslashes', () => {
     const plain = redacting(['nabc_token', String.raw`tail\token\\`]);
 

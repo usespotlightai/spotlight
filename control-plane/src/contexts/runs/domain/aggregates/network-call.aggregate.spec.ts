@@ -77,6 +77,30 @@ describe('NetworkCall', () => {
     ).toThrow(InvalidNetworkCallError);
   });
 
+  it('is queued with an address of at most 8,192 characters', () => {
+    const queuedTo = (length: number) => () =>
+      NetworkCall.queue({
+        placement: RunnerPlacement.anywhere(),
+        id: NetworkCallId.of('call_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        request: NetworkRequest.of({
+          method: 'GET',
+          url: 'https://a.example.com/'.padEnd(length, 'x'),
+          headers: {},
+          body: new Uint8Array(),
+          timeoutMs: 5_000,
+          confidentialHeaders: [],
+        }),
+        expiresAt: later(15_000),
+        now: NOW,
+      });
+
+    expect(queuedTo(8_192)).not.toThrow();
+    expect(queuedTo(8_193)).toThrow(
+      'address, once encoded, can have at most 8192 characters',
+    );
+  });
+
   it('names its hosts by labels only', () => {
     expect(() =>
       queued(RunnerPlacement.anywhere().in(RunnerImage.of('runner:1'))),

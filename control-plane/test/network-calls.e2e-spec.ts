@@ -17,7 +17,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { pushSchema } from 'drizzle-kit/api';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -106,6 +106,34 @@ describe('DrizzleNetworkCallRepository', () => {
     );
     expect(found?.stateAt(NOW)).toBe('waiting');
     expect(found?.expiresAt).toEqual(call.expiresAt);
+  });
+
+  it('claims, expires and purges a call that was stored with a longer address', async () => {
+    const long = await queued();
+    const other = await queued({ at: later(1) });
+    await database.db
+      .update(networkCall)
+      .set({ url: 'https://a.example.com/'.padEnd(10_000, 'x') })
+      .where(eq(networkCall.id, long.id.value));
+
+    for (const { id } of [long, other]) {
+      const claimed = await claims.next(
+        WorkspaceId.of('ws_1'),
+        HOST,
+        NO_LABELS,
+        NOW,
+        TOKEN,
+      );
+
+      expect(claimed?.id).toEqual(id);
+    }
+
+    await calls.save(present(await calls.find(long.id)).expire(later(60_000)));
+    const expired = present(await calls.find(long.id));
+
+    expect(expired.stateAt(later(60_000))).toBe('expired');
+    await calls.save(expired.purge(later(8 * 24 * 60 * 60_000)));
+    await expect(calls.find(long.id)).resolves.toBeNull();
   });
 
   it('stores which headers are confidential, and no password once it is answered', async () => {
