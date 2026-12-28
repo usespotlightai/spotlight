@@ -1758,6 +1758,13 @@
       "when": 1798484458489,
       "tag": "20261228190058_arrivals_opened_first",
       "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1798486969947,
+      "tag": "20261228194249_search_iteration_unwritable",
+      "breakpoints": true
     }
   ]
 }
