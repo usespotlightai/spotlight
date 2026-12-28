@@ -210,7 +210,8 @@ const dedent = (lines: readonly string[]): string[] => {
   const indents = lines
     .filter((each) => each.trim().length > 0)
     .map((each) => (LEADING.exec(each)?.[0] ?? '').length);
-  const common = indents.length > 0 ? Math.min(...indents) : 0;
+  const least = indents.reduce((one, other) => Math.min(one, other), Infinity);
+  const common = indents.length > 0 ? least : 0;
 
   return lines.map((each) => each.slice(Math.min(common, each.length)));
 };

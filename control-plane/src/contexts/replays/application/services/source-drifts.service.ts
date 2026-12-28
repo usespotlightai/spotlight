@@ -8,7 +8,6 @@ import {
   SOURCE_DRIFT_READS,
   type SourceDrift,
 } from '@replays/domain/value-objects/source-drift';
-import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -17,12 +16,7 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 const UNKNOWN: SourceDrift = { kind: 'unknown' };
 
 export interface StationSourceDrifts {
-  // With a change that is known already, also whether that one can be written.
-  of(
-    lineId: LineId,
-    stationId: StationId,
-    candidate?: StationBlock,
-  ): Promise<SourceDrift>;
+  of(lineId: LineId, stationId: StationId): Promise<SourceDrift>;
 }
 
 export class SourceDrifts implements StationSourceDrifts {
@@ -35,12 +29,8 @@ export class SourceDrifts implements StationSourceDrifts {
     private readonly logger: LoggerPort,
   ) {}
 
-  // An edit that changes nothing, or what the candidate changes, run against the file at the head of the default branch: what it finds drifted is what the live config was not applied from.
-  async of(
-    lineId: LineId,
-    stationId: StationId,
-    candidate?: StationBlock,
-  ): Promise<SourceDrift> {
+  // An edit that changes nothing, run against the file at the head of the default branch: what it finds drifted is what the live config was not applied from.
+  async of(lineId: LineId, stationId: StationId): Promise<SourceDrift> {
     const [station, live] = await Promise.all([
       this.lines.station(lineId, stationId),
       this.stations.live(lineId, stationId),
@@ -82,7 +72,7 @@ export class SourceDrifts implements StationSourceDrifts {
         lineKey: station.lineKey,
         stationKey: station.key,
         seed: live.block,
-        candidate: candidate ?? live.block,
+        candidate: live.block,
         configFiles: (
           await this.configs.filesUnder(
             station.workspaceId,

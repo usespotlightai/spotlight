@@ -67,3 +67,18 @@ describe('a file that is nested deeply', () => {
     },
   );
 });
+
+describe('a heredoc with very many lines', () => {
+  const MANY = 250_000;
+
+  it('is read', async () => {
+    const { attributes } = await parsedHcl(
+      `a = <<-EOT\n${'  b\n'.repeat(MANY)}EOT\n`,
+    );
+
+    expect(attributes[0]?.read).toEqual({
+      kind: 'literal',
+      value: 'b\n'.repeat(MANY),
+    });
+  });
+});

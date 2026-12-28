@@ -710,6 +710,33 @@ describe('editedHclBlock', () => {
     });
   });
 
+  it('goes on with very many comments in a list, or labels in a file beside it', async () => {
+    const comments = '      # why\n'.repeat(150_000);
+    const other = 'teams/core/other.tf';
+    const edited = await editedTo(
+      editOf(
+        { skills: ['oncall'] },
+        {
+          file: {
+            path: 'teams/core/lines.tf',
+            content: LINES.replace(
+              '[spotlight_skill.core_grafana.key]',
+              () =>
+                `[\n${comments}      spotlight_skill.core_grafana.key,\n    ]`,
+            ),
+          },
+          module: [other],
+        },
+        { ...FILES, [other]: `locals ${'a '.repeat(150_000)}{}\n` },
+      ),
+    );
+
+    expect(edited.files[0]?.content).toContain(
+      `${comments}      spotlight_skill.core_oncall.key,\n`,
+    );
+    expect(edited.movedComments).toHaveLength(150_000);
+  });
+
   it('keeps CRLF line endings in the file and in a rewritten prompt', async () => {
     const crlf = LINES.replace(/\n/g, '\r\n');
     const edited = await editedTo(

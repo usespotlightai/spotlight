@@ -198,7 +198,7 @@ const normalised = (value: HclLiteral): HclLiteral =>
 const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
 
-const labelKey = (...names: readonly (string | null)[]): string =>
+const labelKey = (names: readonly (string | null)[]): string =>
   JSON.stringify(names);
 
 const isLiteralList = (value: HclLiteral): value is readonly HclLiteral[] =>
@@ -349,7 +349,7 @@ class Editing {
     this.resources = this.sources.flatMap(({ body }) => resourcesIn(body));
 
     for (const block of this.sources.flatMap(({ body }) => body.blocks)) {
-      const key = labelKey(block.type, ...block.labels);
+      const key = labelKey([block.type, ...block.labels]);
 
       if (!this.labelled.has(key)) {
         this.labelled.set(key, block);
@@ -387,7 +387,7 @@ class Editing {
     kind: string,
     name: string,
   ): ParsedBlock | undefined {
-    return this.labelled.get(labelKey(type, kind, name));
+    return this.labelled.get(labelKey([type, kind, name]));
   }
 
   // Null when only Terraform can tell. The name of a resource says nothing.
@@ -811,9 +811,9 @@ class Editing {
       return this.commentLost(existing, name, desired);
     }
 
-    this.movedComments.push(
-      ...list.moved.map((each) => ({ ...each, attribute: name })),
-    );
+    for (const each of list.moved) {
+      this.movedComments.push({ ...each, attribute: name });
+    }
 
     return { ...span, text: list.text };
   }
@@ -1159,7 +1159,9 @@ class Editing {
       );
     }
 
-    edits.push(...this.removals(block.body, gone));
+    for (const each of this.removals(block.body, gone)) {
+      edits.push(each);
+    }
 
     const rewritten: GuardedChange[] = [];
 
@@ -1336,7 +1338,9 @@ class Editing {
       changes.push({ type: guarded.type, name, desired });
     }
 
-    edits.push(...this.removals(nested.body, gone));
+    for (const each of this.removals(nested.body, gone)) {
+      edits.push(each);
+    }
 
     const { attributes } = nested.body;
     const last = itemAt(attributes, attributes.length - 1);
