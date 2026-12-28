@@ -30,6 +30,8 @@ export interface SearchBriefingFacts {
   readonly objective: SearchObjective;
   // The fields the search leaves as they are.
   readonly keep: readonly SearchableField[];
+  // Why Spotlight could not write an earlier candidate into the station's file, or null.
+  readonly unwritable: string | null;
   readonly configCauses: readonly FailureCause[];
   readonly asks: readonly string[];
   readonly pattern: PatternEvidence | null;
@@ -187,6 +189,14 @@ const keptOf = (keep: readonly SearchableField[]): string[] =>
         `The team keeps these fields as they are: ${named(keep)}. Do not change them, also where a problem, a lesson or a suggestion above asks for it. Look for the improvement in the fields that may change.`,
       ];
 
+const unwritableOf = (reason: string | null): string[] =>
+  reason === null
+    ? []
+    : [
+        '',
+        `Spotlight could not write an earlier candidate of this search into the station's config file: “${reason}” Leave that part of the block as it is.`,
+      ];
+
 const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
 
@@ -225,6 +235,7 @@ export const SearchBriefing = {
         '',
         `A candidate may change only the station's ${named(changeableFields(facts.keep))}. Keep every other field exactly as the block above has it: its key, name, kind, check, judge, alerts, passesTo, ends, runners and the rest. Spotlight rejects a candidate that changes one of them.`,
         ...keptOf(facts.keep),
+        ...unwritableOf(facts.unwritable),
       ].join('\n'),
       HIDING_FIXES,
       [

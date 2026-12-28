@@ -1739,6 +1739,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       REPLAYS_LINES,
       StationConfigs,
+      SourceDrifts,
       SearchRunDispatch,
       DrizzleSearchRepository,
       DrizzleCandidateRepository,
