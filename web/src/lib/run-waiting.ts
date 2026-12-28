@@ -5,23 +5,33 @@ import { workspacePath } from '@/lib/workspace';
 
 export type RunWaiting = RunWaitingResponseDto;
 
+// A wait of other work than a run may say less of it.
+type WaitWith<K extends keyof RunWaiting> = Pick<RunWaiting, K> &
+  Partial<RunWaiting>;
+
 export type QuietHosts = QuietHostsResponseDto;
 
 // The queued work a wait is about, as its words name it.
-export type WaitingWork = 'chat' | 'run' | 'judging run' | 'replay run';
+export type WaitingWork =
+  | 'chat'
+  | 'run'
+  | 'judging run'
+  | 'replay run'
+  | 'drafting run';
 
 const WORK_NAMES: Record<WaitingWork, string> = {
   chat: t('runs.runWaiting.work.chat'),
   run: t('runs.runWaiting.work.run'),
   'judging run': t('runs.runWaiting.work.judgingRun'),
   'replay run': t('runs.runWaiting.work.replayRun'),
+  'drafting run': t('runs.runWaiting.work.draftingRun'),
 };
 
 export const workName = (work: WaitingWork): string => WORK_NAMES[work];
 
 // The control plane says a queued run waits for hosts that are all offline, and names them.
 export const quietHostsOf = (
-  waiting: RunWaiting | null | undefined,
+  waiting: WaitWith<'reason' | 'quiet'> | null | undefined,
 ): QuietHosts | null =>
   waiting?.reason === 'hosts-offline' ? waiting.quiet : null;
 
@@ -36,7 +46,8 @@ const offlineAt = (at: string): string => {
     : formatDate(since, { month: 'short', day: 'numeric' });
 };
 
-const resetAt = (at: string): string => {
+// The time, with its day unless that is today.
+export const untilOf = (at: string): string => {
   const until = new Date(at);
 
   return sameDay(until, new Date())
@@ -51,7 +62,7 @@ const resetAt = (at: string): string => {
 
 // A queued run whose model account met its usage limit says when it starts by itself; one whose credential the model provider rejected says so (R11-P3-14).
 export const pausedWordsOf = (
-  waiting: RunWaiting | null | undefined,
+  waiting: WaitWith<'reason' | 'until'> | null | undefined,
 ): string | null => {
   if (waiting?.reason === 'rejected-credential') {
     return t('runs.runWaiting.pausedCredentialRejected');
@@ -59,7 +70,7 @@ export const pausedWordsOf = (
 
   return waiting?.reason === 'usage-limit' && waiting.until !== null
     ? t('runs.runWaiting.pausedUsageLimit', {
-        until: resetAt(waiting.until),
+        until: untilOf(waiting.until),
       })
     : null;
 };

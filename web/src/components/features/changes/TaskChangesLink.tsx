@@ -26,6 +26,8 @@ export function TaskChangesLink({
       generating={latest.state === 'generating'}
       added={latest.added}
       removed={latest.removed}
+      // An old server does not send it.
+      waitsFor={latest.waitsFor ?? null}
     />
   );
 }

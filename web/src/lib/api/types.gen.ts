@@ -13556,6 +13556,40 @@ export type PushOriginResponseDto = {
   pushedBy: string | null;
 };
 
+export type StackQuietHostsResponseDto = {
+  /**
+   * The hosts that could take the session, none of which reports in; empty when none is left
+   */
+  hosts: Array<string>;
+  /**
+   * When Spotlight last heard from one of them; null when none is left to hear from
+   */
+  since: string | null;
+};
+
+export type StackWaitResponseDto = {
+  /**
+   * The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits
+   */
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'platform-pool-disabled' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential' | 'shared-draft' | 'next-try';
+  /**
+   * When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential
+   */
+  until: string | null;
+  /**
+   * The offline hosts it waits for; set for hosts-offline
+   */
+  quiet: StackQuietHostsResponseDto | null;
+  /**
+   * The image that no online host can start; set for image-unavailable
+   */
+  image: string | null;
+  /**
+   * The harness that is held, or that no online host has in the image of the session
+   */
+  harness: string | null;
+};
+
 export type ChangeStackResponseDto = {
   id: string;
   repository: string | null;
@@ -13580,9 +13614,13 @@ export type ChangeStackResponseDto = {
    */
   push: PushOriginResponseDto | null;
   /**
-   * What the stack still drafting waits for, in one sentence, or null
+   * The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait
    */
   waiting: string | null;
+  /**
+   * What the stack still drafting waits for; null when it does not wait, as while a session drafts it
+   */
+  waitsFor: StackWaitResponseDto | null;
   /**
    * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
    */
@@ -13623,6 +13661,10 @@ export type LatestChangeStackResponseDto = {
    * Lines removed across the stack
    */
   removed: number;
+  /**
+   * What the stack still drafting waits for; null when it does not wait, as while a session drafts it
+   */
+  waitsFor: StackWaitResponseDto | null;
 };
 
 export type NewestChangeStackResponseDto = {

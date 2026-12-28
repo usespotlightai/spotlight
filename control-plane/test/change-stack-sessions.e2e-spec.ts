@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
 import { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
+import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
+import type { NewestChangeStackResponseDto } from '@change-review/presentation/http/dto/change-stack.response.dto';
+import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { bodyOf } from './support/body';
 import { type Files, gitRepository } from './support/git-repository';
 import * as schema from './support/schema';
 import {
@@ -153,6 +157,64 @@ describe('the session that drafts a change stack', () => {
       'draft:3',
       'draft:4',
     ]);
+  }, 60_000);
+
+  it('says on both pages that it waits for a runner, nothing while it is drafted, and when it is tried again', async () => {
+    const taskId = await started(flow, {
+      keeps: (drafting) => attemptOf(drafting) === 1,
+      draft: (drafting) =>
+        attemptOf(drafting) === 1 ? twice(drafting) : layered(drafting.hunks),
+    });
+    const waitsFor = async () => {
+      const { waitsFor: said } = present(firstOf(await flow.page(taskId)));
+      const { latest } = bodyOf<NewestChangeStackResponseDto>(
+        await flow
+          .asOwner(
+            'get',
+            `/api/teams/${flow.team.teamId.value}/tasks/${taskId}/change-stack`,
+          )
+          .expect(200),
+      );
+
+      expect(present(latest).waitsFor).toEqual(said);
+      return said;
+    };
+    const looked = async () => {
+      await flow.delivered();
+      await flow.app.get(WorkChangeStacks).processDue();
+      await flow.app.get(WorkChangeStacks).idle();
+      await flow.delivered();
+    };
+    const kept = flow.kept.length;
+
+    await flow.until(async () => (await flow.stored(taskId)).length > 0);
+    await flow.page(taskId);
+    await looked();
+    expect(await keysOf(flow, (await onlyStackOf(flow, taskId)).id)).toEqual([
+      'draft:1',
+    ]);
+    await flow.app.get(ProvisionWork).due();
+    expect(await waitsFor()).toMatchObject({
+      reason: 'hosts-pull',
+      until: null,
+    });
+
+    await flow.until(async () => flow.kept.length > kept);
+    expect(await waitsFor()).toBeNull();
+
+    await present(flow.kept[kept]).finish();
+    await looked();
+    expect(await waitsFor()).toEqual({
+      reason: 'next-try',
+      until: (await onlyStackOf(flow, taskId)).jobDueAt?.toISOString(),
+      quiet: null,
+      image: null,
+      harness: null,
+    });
+
+    const { id } = await settled(flow, taskId, 'ready');
+    expect(await waitsFor()).toBeNull();
+    expect(await keysOf(flow, id)).toEqual(['draft:1', 'draft:2']);
   }, 60_000);
 
   it('ends in a failed stack with a reason when all four rounds break the rules', async () => {

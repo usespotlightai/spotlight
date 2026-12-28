@@ -88,6 +88,32 @@ export const awaitsTwin = (
   );
 };
 
+/** What a stack waits for before a session is asked for: the draft of another one, or its next try after one that failed. */
+export type DraftRest =
+  | { readonly reason: 'shared-draft' }
+  | { readonly reason: 'next-try'; readonly until: Date };
+
+/**
+ * Why `stack` rests, null when it does not. One that was never tried only rests to let another go first. After a failed
+ * draft it rests for either reason, so it is told by what the server that takes it up then would decide.
+ */
+export const draftRestOf = (
+  stack: ChangeStack,
+  taskStacks: readonly ChangeStack[],
+  now: Date,
+): DraftRest | null => {
+  const until = stack.restsUntil(now);
+
+  if (!until) {
+    return null;
+  }
+
+  return stack.job.attempts === 0 ||
+    awaitsTwin(stack.leaseJob(until), taskStacks, until)
+    ? { reason: 'shared-draft' }
+    : { reason: 'next-try', until };
+};
+
 /** Whether a newer stack of its task and repository came after it, so nobody looks at its layers by default. */
 export const supersededIn = (
   stack: ChangeStack,

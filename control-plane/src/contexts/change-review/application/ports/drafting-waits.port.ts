@@ -1,0 +1,13 @@
+import type { StackWaitDto } from '@change-review/application/dto/change-stack.dto';
+import type { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export const DRAFTING_WAITS = Symbol('DRAFTING_WAITS');
+
+export interface DraftingWaitsPort {
+  /** Why the run of the session that drafts in this round waits for a runner, null once a runner took it. */
+  of(
+    workspaceId: WorkspaceId,
+    round: DraftingRound,
+  ): Promise<StackWaitDto | null>;
+}

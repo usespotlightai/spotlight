@@ -1,5 +1,6 @@
 import {
   awaitsTwin,
+  draftRestOf,
   heldTwinsOf,
   readyTwinOf,
   settledStacks,
@@ -11,8 +12,10 @@ import {
   heldStack,
 } from '@change-review/testing/held-stacks.fake-spec';
 import {
+  JOB_BACKOFF_MS,
   JOB_LEASE_MS,
   MAX_WAIT_MS,
+  WAIT_MS,
 } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -131,6 +134,67 @@ describe('held stacks', () => {
     expect(waitsAt(later(TWIN_DRAFT_MS))).toBe(true);
     expect(waitsAt(later(MAX_WAIT_MS - 1))).toBe(true);
     expect(waitsAt(later(MAX_WAIT_MS))).toBe(false);
+  });
+
+  describe('what a stack rests for', () => {
+    const drafts = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+    const failedOnce = heldStack('failed')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON);
+
+    it('is the draft of the stack it let go first, tried before or not', () => {
+      const first = heldStack('first').want().leaseJob(NOON).stepBack(NOON);
+      const again = failedOnce.leaseJob(later(40_000)).stepBack(later(40_000));
+
+      for (const each of [first, again]) {
+        expect(draftRestOf(each, [each, drafts], later(41_000))).toEqual({
+          reason: 'shared-draft',
+        });
+      }
+    });
+
+    it('is its next try after a draft that failed, until that is due', () => {
+      const other = heldStack('other', { line: 'something else' })
+        .want()
+        .leaseJob(NOON)
+        .waitJob(NOON);
+
+      expect(draftRestOf(failedOnce, [failedOnce, other], NOON)).toEqual({
+        reason: 'next-try',
+        until: later(JOB_BACKOFF_MS),
+      });
+      expect(
+        draftRestOf(failedOnce, [failedOnce], later(JOB_BACKOFF_MS)),
+      ).toBeNull();
+    });
+
+    it('is its next try again once the stack it let go first gave nothing', () => {
+      const again = failedOnce.leaseJob(later(40_000)).stepBack(later(40_000));
+      const gone = drafts.stopUndrafted(later(41_000));
+
+      expect(draftRestOf(again, [again, gone], later(42_000))).toEqual({
+        reason: 'next-try',
+        until: later(40_000 + WAIT_MS),
+      });
+    });
+
+    it('is nothing while it is held, starts, is drafted or is mended', () => {
+      const wanted = heldStack('wanted').want();
+
+      for (const each of [
+        heldStack('held'),
+        wanted,
+        wanted.leaseJob(NOON),
+        wanted.leaseJob(NOON).waitJob(NOON),
+        draftedStack(heldStack('mended'))
+          .requestRedraft()
+          .leaseJob(NOON)
+          .scheduleRetry(NOON),
+      ]) {
+        expect(draftRestOf(each, [each, drafts], later(1000))).toBeNull();
+      }
+    });
   });
 
   it('waits while another one pauses between two sessions that mend it, once its own draft failed', () => {

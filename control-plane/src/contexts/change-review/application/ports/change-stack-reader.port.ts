@@ -20,6 +20,7 @@ export interface StackRepository {
 
 export interface ChangeStackSummary {
   readonly id: string;
+  readonly runId: string | null;
   readonly repository: string | null;
   readonly state: ChangeStackDto['state'];
   readonly failure: ChangeStackDto['failure'];

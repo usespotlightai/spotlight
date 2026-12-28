@@ -5,7 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangeStackNotice } from '@/components/features/changes/ChangeStackNotice';
 import type { ChangeStack } from '@/lib/change-stack';
 import { StackTeamContext } from '@/lib/review-context';
+import { stackWait } from '@/test/fixtures/change-stack-cases';
 import { partial } from '@/test/partial';
+
+vi.mock('@/hooks/api/useHarnesses', () => ({ useHarnesses: () => ({}) }));
 
 const mutate = vi.fn();
 const mutation = vi.fn<() => object>();
@@ -26,6 +29,7 @@ const drafting = (
   runId: 'run_1',
   push: null,
   waiting,
+  waitsFor: null,
   awaitingDraftSince:
     minutesAwaited === null
       ? null
@@ -41,12 +45,27 @@ const drafting = (
 });
 
 describe('ChangeStackNotice', () => {
-  it('says the stack waits for the usage limit where the stack would appear (R11-P3-4)', () => {
+  it('says what it waits for in place of what it drafts, however long that takes', () => {
     render(
       <ChangeStackNotice
-        stack={drafting('Waiting for the usage limit to reset.')}
+        stack={{ ...drafting(null, 90), waitsFor: stackWait('shared-draft') }}
         back={null}
       />,
+    );
+
+    expect(screen.getByText('Change stack waiting')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Waiting for another change stack/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Organizing|longer than usual/)).toBeNull();
+  });
+
+  it('says what an old server says of a hold (R11-P3-4)', () => {
+    const { waitsFor: _, ...sent } = drafting(
+      'Waiting for the usage limit to reset.',
+    );
+    render(
+      <ChangeStackNotice stack={partial<ChangeStack>(sent)} back={null} />,
     );
 
     expect(

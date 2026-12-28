@@ -3,6 +3,7 @@
 //   nobody looked at it yet    // → no session is ordered
 //   the draft breaks the rules    // → another session drafts it, four at the most
 //   a server is gone before it saved what its session gave    // → the next one reads the same session, and its cost is counted
+//   a draft failed, and the next session is not asked for yet    // → the page says that it is tried again
 //   a session never answers    // → the stack is given up after a day
 //   a server is gone, and the session it left gives nothing    // → the next server asks for another one
 //   a slow server saves after another one took over    // → it changes nothing
@@ -20,6 +21,7 @@ import type { WorkPort } from '@change-review/application/ports/work.port';
 import { GenerateChangeStack } from '@change-review/application/services/generate-change-stack.service';
 import { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import { RedraftChangeStack } from '@change-review/application/services/redraft-change-stack.service';
+import { StackWaits } from '@change-review/application/services/stack-waits.service';
 import { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
 import type { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
@@ -222,6 +224,8 @@ interface Stood {
     readonly mended: number;
     readonly ended: number;
   };
+  // Its last look found a draft that failed, and it waits a little before the next session is ordered.
+  readonly rests: boolean;
   // Another stack of the same change.
   readonly twin: 'none' | 'waits' | 'ready';
 }
@@ -244,6 +248,7 @@ const HELD: Stood = {
   layers: 'none',
   failure: null,
   told: { completed: 0, mended: 0, ended: 0 },
+  rests: false,
   twin: 'none',
 };
 
@@ -341,7 +346,7 @@ const taken = (before: Stood, found: 'open' | Settling): Stood => {
       }
 
       return now.tries < MOST_TRIES
-        ? { ...now, session: 'none', waited: false, broke }
+        ? { ...now, session: 'none', waited: false, broke, rests: true }
         : givenUp(
             now,
             found === 'the session fails' ? 'not-generated' : 'broke-rules',
@@ -410,7 +415,9 @@ const lookedOnce = (now: Stood): Stood =>
       )
     : read(now, now.session === 'none' ? 'open' : now.session);
 
-const after = (now: Stood, step: Step): Stood | null => {
+const after = (before: Stood, step: Step): Stood | null => {
+  const now: Stood = { ...before, rests: false };
+
   switch (step) {
     case 'someone looks at it':
       return now.phase === 'held' ? { ...now, phase: 'drafting' } : null;
@@ -457,7 +464,8 @@ const after = (now: Stood, step: Step): Stood | null => {
 
       return now.slow.holds === 'no more'
         ? { ...now, slow: null, late: now.late + 1 }
-        : { ...read(now, now.slow.saw), slow: null };
+        : // The wait for the next try counts from when it started, so that is over by now.
+          { ...read(now, now.slow.saw), slow: null, rests: false };
     case 'half an hour passes':
       return now.slow?.holds === 'yes'
         ? { ...now, slow: { ...now.slow, holds: 'too long' } }
@@ -481,7 +489,7 @@ const after = (now: Stood, step: Step): Stood | null => {
       const looked = lookedOnce(now);
 
       return isWorkedOn(looked) && looked.session === 'none'
-        ? { ...looked, leftAlone: true }
+        ? { ...looked, leftAlone: true, rests: false }
         : null;
     }
     case 'a server is back, and hears first that the session drafted it':
@@ -868,11 +876,11 @@ oracleProperty({
   id: 'change-review-stack-drafting',
   law: {
     statement:
-      'A change stack is drafted once someone looks at it, in at most four tries, each ordered once and told what the last draft broke, and never in more sessions than when each server ordered its own. The first draft that keeps the rules gives it its layers, and that is told once. Without one it fails, at once when no harness can run a session. A layer that fails gets the stack drafted again in the same way; when nothing mends it, the layers stay and that is told once. A server that does not come back within half an hour, or whose session is done in its last minute, is followed by another, at the cost of one try, that reads the same session: none is ordered twice, what a draft cost is counted once, and what the first server brings later changes nothing. When the session it left failed or broke the rules, that same try orders another one at once. One that no harness could run gets one more at the most, and so does one that no server was there to order for a day. The stack waits a day for a session, from the first time a server finds it running: then it is read a last time, a good draft is used, and without one the stack is given up. A server that nobody followed is never turned away. Another stack of the same change takes the layers and needs no session.',
+      'A change stack is drafted once someone looks at it, in at most four tries, each ordered once and told what the last draft broke, and never in more sessions than when each server ordered its own. The first draft that keeps the rules gives it its layers, and that is told once. Without one it fails, at once when no harness can run a session. A layer that fails gets the stack drafted again in the same way; when nothing mends it, the layers stay and that is told once. A server that does not come back within half an hour, or whose session is done in its last minute, is followed by another, at the cost of one try, that reads the same session: none is ordered twice, what a draft cost is counted once, and what the first server brings later changes nothing. When the session it left failed or broke the rules, that same try orders another one at once. One that no harness could run gets one more at the most, and so does one that no server was there to order for a day. The stack waits a day for a session, from the first time a server finds it running: then it is read a last time, a good draft is used, and without one the stack is given up. A server that nobody followed is never turned away. Another stack of the same change takes the layers and needs no session. Between a draft that failed and the session that follows, and at no other time, the page says that it is tried again.',
     authority:
       "work-change-stacks.service.spec.ts and change-stack.aggregate.spec.ts: 'drafts again' in a new round, 'broke-rules' and 'not-generated' once the attempts run out, and the layers of a stack stay when its redraft fails. pending-job.vo.ts holds the four attempts and the half hour. That late servers change nothing is the promise of the version of a stack.",
     limits:
-      'One stack of two layers and a second one of the same change, with one slow server at a time, up to five steps from each of ten starts, mostly five minutes apart; every read builds the stack from its rows. A server that comes back after a day before any other is left out. How much of a day is left to wait when a server is lost is in drafting-job.vo.spec.ts, also that a session ordered anew after the day is over, but less than a day after it was decided, is looked at once and given up. Rows that an old server left, without the number of the session, are not here: one that waited for a second or later session when no server was there for a day gets one session more. When a job is woken early or loses its database is in job-loop.spec.ts and pending-job.vo.spec.ts. What a check runs and when it asks for a redraft is in change-review-stack-checks. A stack whose fourth try or last look is cut off is given up without a look at its session, so what that one cost is not counted; nor is the cost of a session that gave no draft. The rule for the number of sessions before is written here, and was held against the code before.',
+      'One stack of two layers and a second one of the same change, with one slow server at a time, up to five steps from each of ten starts, mostly five minutes apart; every read builds the stack from its rows. A server that comes back after a day before any other is left out. How much of a day is left to wait when a server is lost is in drafting-job.vo.spec.ts, also that a session ordered anew after the day is over, but less than a day after it was decided, is looked at once and given up. Rows that an old server left, without the number of the session, are not here: one that waited for a second or later session when no server was there for a day gets one session more. When a job is woken early or loses its database is in job-loop.spec.ts and pending-job.vo.spec.ts. What a check runs and when it asks for a redraft is in change-review-stack-checks. A stack whose fourth try or last look is cut off is given up without a look at its session, so what that one cost is not counted; nor is the cost of a session that gave no draft. That a stack says when it waits for a runner, a hold or the draft of another one is in stack-waits.service.spec.ts and held-stacks.spec.ts. The rule for the number of sessions before is written here, and was held against the code before.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.leaseJob',
@@ -884,13 +892,24 @@ oracleProperty({
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.stopRedrafting',
     'src/contexts/change-review/domain/aggregates/change-stack.aggregate.ts#ChangeStack.reusedFrom',
     'src/contexts/change-review/application/services/work-change-stacks.service.ts#WorkChangeStacks.processDue',
+    'src/contexts/change-review/application/services/stack-waits.service.ts#StackWaits.of',
   ],
   histories,
   label: ({ start, steps }) =>
     [`${start}:`, steps.join('; ') || 'nothing more'].join(' '),
   model: (history) => {
-    const { phase, failure, layers, late, ordered, briefed, cost, told, twin } =
-      stoodAfter(history);
+    const {
+      phase,
+      failure,
+      layers,
+      late,
+      ordered,
+      briefed,
+      cost,
+      told,
+      rests,
+      twin,
+    } = stoodAfter(history);
 
     return {
       stands: { phase, failure },
@@ -901,6 +920,8 @@ oracleProperty({
       briefed,
       cost,
       told,
+      // One with layers shows those meanwhile.
+      says: phase === 'drafting' && rests ? 'next-try' : null,
       twin,
     };
   },
@@ -1118,6 +1139,17 @@ oracleProperty({
     }
 
     const stack = await shown(FIRST);
+    const waits = new StackWaits(
+      stacks.repository,
+      { of: async () => null },
+      { heldFor: async () => new Map() },
+      clock,
+    );
+    const says = await waits.of({
+      id: FIRST.value,
+      state: stack.state,
+      runId: null,
+    });
     const twin = stacks.all().find((each) => !each.id.equals(FIRST));
     const told = (kind: string) =>
       stacks.events.filter(
@@ -1140,6 +1172,7 @@ oracleProperty({
       'layers',
       stack.cohorts.flatMap((each) => each.layers).map((each) => each.title),
     );
+    observe('says', says?.reason ?? null);
     observe('late', late());
     observe('ordered', sessions.length);
     observe('drafts', sessions.filter((each) => !each.round.redrafting).length);
@@ -1216,6 +1249,12 @@ oracleProperty({
       expected.told,
     ) ??
     differs(
+      'says',
+      'it says that it is tried again only while it waits for that',
+      seen(observations, 'says'),
+      expected.says,
+    ) ??
+    differs(
       'twin',
       'the same change takes its layers',
       seen(observations, 'twin'),
@@ -1252,6 +1291,12 @@ oracleProperty({
       law: 'never more sessions than before it kept their number',
       history: { enumerated: 0 },
       corrupt: saying('drafts', 9),
+    },
+    {
+      name: 'a next try nobody waits for',
+      law: 'it says that it is tried again only while it waits for that',
+      history: { enumerated: 0 },
+      corrupt: saying('says', 'next-try'),
     },
     {
       name: 'a server turned away for nothing',

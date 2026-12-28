@@ -625,6 +625,13 @@ export class ChangeStack
     );
   }
 
+  /** When a server takes it up for its next session. Null when one is asked for already, when it is due, or none follows. */
+  restsUntil(now: Date): Date | null {
+    return this.awaitsDraft && !this.job.isDue(now)
+      ? this.job.nextAttemptAt
+      : null;
+  }
+
   /** Since when a session drafts or redrafts it, null when none does. */
   get draftedSince(): Date | null {
     return this.hasPendingJob ? this.drafting.askedAt : null;

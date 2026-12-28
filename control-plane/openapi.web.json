@@ -24148,6 +24148,87 @@
           "pushedBy"
         ]
       },
+      "StackQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "description": "The hosts that could take the session, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "StackWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-pull",
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "harness-unavailable",
+              "no-pool-has-room",
+              "platform-pool-not-allowed",
+              "platform-pool-disabled",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential",
+              "shared-draft",
+              "next-try"
+            ],
+            "example": "next-try",
+            "description": "The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts it waits for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The harness that is held, or that no online host has in the image of the session"
+          }
+        },
+        "required": [
+          "reason",
+          "until",
+          "quiet",
+          "image",
+          "harness"
+        ]
+      },
       "ChangeStackResponseDto": {
         "type": "object",
         "properties": {
@@ -24218,7 +24299,17 @@
             "type": "string",
             "nullable": true,
             "example": "Waiting for the usage limit to reset.",
-            "description": "What the stack still drafting waits for, in one sentence, or null"
+            "description": "The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           },
           "awaitingDraftSince": {
             "type": "string",
@@ -24243,6 +24334,7 @@
           "runId",
           "push",
           "waiting",
+          "waitsFor",
           "awaitingDraftSince",
           "canGenerateAgain"
         ]
@@ -24315,6 +24407,16 @@
             "type": "number",
             "example": 11,
             "description": "Lines removed across the stack"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -24322,7 +24424,8 @@
           "state",
           "checkStatus",
           "added",
-          "removed"
+          "removed",
+          "waitsFor"
         ]
       },
       "NewestChangeStackResponseDto": {

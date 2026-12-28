@@ -9,6 +9,9 @@ import { choice, type PageArgs, pageStory } from '@/stories/application';
 import {
   CHECKOUT,
   CHECKOUT_FAILED,
+  CHECKOUT_FOR_ANOTHER_DRAFT,
+  CHECKOUT_FOR_A_POOL,
+  CHECKOUT_FOR_ITS_NEXT_TRY,
   CHECKOUT_GENERATING,
   CHECKOUT_NOT_GENERATED,
   CHECKOUT_REDRAFTING,
@@ -150,12 +153,36 @@ export const WaitingForTheUsageLimit: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Change stack on hold')).toBeVisible();
     await expect(
-      canvas.getByText(
-        'Claude Code reached its usage limit. It continues at 14:00.',
-      ),
+      canvas.getByText(/^Paused until .+ due to a usage limit\.$/),
     ).toBeVisible();
   },
 };
+
+const waitingFor = (
+  stack: ChangeStackResponseDto,
+  words: RegExp | string,
+): Story => ({
+  beforeEach: () => serving(stack),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Change stack waiting')).toBeVisible();
+    await expect(canvas.getByText(words)).toBeVisible();
+  },
+});
+
+export const WaitingForAnotherDraft = waitingFor(
+  CHECKOUT_FOR_ANOTHER_DRAFT,
+  'Waiting for another change stack of the same change, so Spotlight can reuse its layers.',
+);
+
+export const WaitingForItsNextTry = waitingFor(
+  CHECKOUT_FOR_ITS_NEXT_TRY,
+  /^Spotlight didn’t get a usable draft and will try again at .+\.$/,
+);
+
+export const WaitingForAPool = waitingFor(
+  CHECKOUT_FOR_A_POOL,
+  'All compatible pools are busy or waiting for the image. This drafting run will start when a pool is ready.',
+);
 
 export const Redrafting: Story = {
   beforeEach: () => serving(CHECKOUT_REDRAFTING),
