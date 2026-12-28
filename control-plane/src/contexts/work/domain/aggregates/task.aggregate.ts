@@ -2295,6 +2295,16 @@ export class Task extends EventRecorder {
       : WorkingCopyRelease.held();
   }
 
+  // Whether an agent is to look what it left behind. A review changes nothing, and neither does work that was not merged. An agent that
+  // follows a task from a chat hears there how it ended, and looks then.
+  get callsForALookBack(): boolean {
+    return (
+      this.finished &&
+      this.ownedPullRequests.some((each) => each.knownMerged) &&
+      !(this.follower && this.proposedIn?.kind === 'chat')
+    );
+  }
+
   get isSetup(): boolean {
     return this.notes.some((note) => note.form === 'setup');
   }

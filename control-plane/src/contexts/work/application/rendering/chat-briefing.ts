@@ -161,7 +161,7 @@ const proposedSoFar = (
         );
         const station = line?.stationAt(proposal.placement.stationId);
 
-        return `${number}. ${proposal.title.value} (${station?.name.value ?? 'a station that is gone'}, ${proposal.state})`;
+        return `${number}. ${proposal.title.value} (${station?.name.value ?? 'a station that is gone'}, ${proposal.state}${proposal.dismissedBecause ? `: ${JSON.stringify(proposal.dismissedBecause.value)}` : ''})`;
       })
       .join('\n'),
   ].join('\n\n');

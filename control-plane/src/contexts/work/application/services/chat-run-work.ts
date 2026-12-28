@@ -48,7 +48,7 @@ export class ChatRunWork implements RunWork {
   get artifactSource(): ArtifactSource {
     return {
       chatId: this.chat.id,
-      wokenFromOutside: this.chat.followsTextFromOutside,
+      limit: this.chat.limit,
     };
   }
 
@@ -107,6 +107,7 @@ export class ChatRunWork implements RunWork {
           : null,
         repository,
         followsTextFromOutside: this.chat.followsTextFromOutside,
+        onlyLooksBack: this.chat.onlyLooksBack,
       });
 
       if (refusal) {

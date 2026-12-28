@@ -177,6 +177,7 @@ describe('momentsOf', () => {
         blockedBy: [],
         blockedByTasks: [],
         replacedBy: null,
+        dismissedBecause: null,
       },
     });
     const running = (ms: number) =>
@@ -273,6 +274,7 @@ describe('momentsOf', () => {
             blockedBy: [],
             blockedByTasks: [],
             replacedBy: null,
+            dismissedBecause: null,
           },
         }),
       ],
@@ -800,6 +802,7 @@ describe('a proposal that waits for others', () => {
         blockedBy,
         blockedByTasks,
         replacedBy: null,
+        dismissedBecause: null,
       },
     });
 
@@ -845,6 +848,7 @@ describe('a proposal that a later one replaced', () => {
     description: null,
     state: replacedBy === null ? ('open' as const) : ('replaced' as const),
     taskId: null,
+    dismissedBecause: null,
     blockedBy: [],
     blockedByTasks: [],
     replacedBy,

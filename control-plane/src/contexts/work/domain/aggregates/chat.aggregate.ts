@@ -41,6 +41,7 @@ import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event'
 import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
+import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
 import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
@@ -87,6 +88,7 @@ import type { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import type { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
+import type { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
@@ -100,7 +102,10 @@ import type { TaskDescription } from '@work/domain/value-objects/task-descriptio
 import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import type { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 import { WorkingCopyRelease } from '@work/domain/value-objects/working-copy-release.vo';
+
+const PROPOSALS_PER_COMPLETED_TASK = 2;
 
 export interface ChatRunEnding {
   readonly session: HarnessSession | null;
@@ -725,6 +730,11 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // It looks back at tasks of the team that nobody asked it about. A person who writes to the run lifts this.
+  get onlyLooksBack(): boolean {
+    return this.actsOnItsOwn && (this.currentWakeUp?.onlyLooksBack ?? false);
+  }
+
   // A plan that waits for text from outside has a chat of its own. A task tells its text in the chat that the team
   // uses, where the agent's other work goes on as before once it read what a person wrote after that text. People go
   // first, so what they wrote after it can be read before it. And what they wrote before it can be read after it, when
@@ -749,16 +759,34 @@ export class Chat extends EventRecorder {
   // It still makes a call that a person approved.
   toolRefusal(declared: DeclaredTool): ChatRefusal | null {
     if (
-      this.followsTextFromOutside &&
-      !declared.readOnly &&
-      !this.approverOf(declared.tool) &&
-      !declared.tool.equals(PROPOSE_TASK) &&
-      !declared.tool.equals(START_TASK)
+      declared.readOnly ||
+      this.approverOf(declared.tool) ||
+      declared.tool.equals(PROPOSE_TASK) ||
+      declared.tool.equals(START_TASK)
     ) {
-      return { kind: 'woken-from-outside', tool: declared.tool };
+      return null;
     }
 
-    return null;
+    const limit = this.limit;
+
+    return limit ? { kind: limit, tool: declared.tool } : null;
+  }
+
+  // Whether the run in progress gets the tool. A person can still join a run that looks back, and then it needs its tools for them. Until
+  // then each call is refused.
+  offers(declared: DeclaredTool): boolean {
+    const refusal = this.toolRefusal(declared);
+
+    return refusal === null || refusal.kind === 'only-looks-back';
+  }
+
+  // Why the run in progress may only read and propose.
+  get limit(): UnattendedLimit | null {
+    if (this.followsTextFromOutside) {
+      return 'woken-from-outside';
+    }
+
+    return this.onlyLooksBack ? 'only-looks-back' : null;
   }
 
   // Who approved a call of the tool that it did not make yet. A run that acts for nobody makes that one call as them.
@@ -1736,6 +1764,8 @@ export class Chat extends EventRecorder {
       .with({ messages: [...replaced.chat.messages, message] })
       .notResolvedFrom(input.at);
 
+    proposed.assertLooksBackWithinBounds(input.runId);
+
     if (replaced.positions.length > 0) {
       proposed.record(
         new ProposalsReplaced(
@@ -1759,6 +1789,25 @@ export class Chat extends EventRecorder {
     );
 
     return proposed;
+  }
+
+  // A run that nobody asked for must not flood the team. One that takes the place of another counts once.
+  private assertLooksBackWithinBounds(runId: RunId): void {
+    if (!this.onlyLooksBack) {
+      return;
+    }
+
+    const looksAt = this.currentWakeUp?.completedTasks.length ?? 0;
+    const open = this.messages.filter(
+      (message) =>
+        message.proposal?.isOpen && message.runId?.equals(runId) === true,
+    ).length;
+
+    if (open > looksAt * PROPOSALS_PER_COMPLETED_TASK) {
+      throw new InvalidTaskProposalError(
+        `This run looks back at ${looksAt === 1 ? 'one completed task' : `${looksAt} completed tasks`}, so it proposes at most ${looksAt * PROPOSALS_PER_COMPLETED_TASK} tasks. Replace a weaker proposal with --replaces, or stop here.`,
+      );
+    }
   }
 
   private replacedBy(
@@ -1812,7 +1861,7 @@ export class Chat extends EventRecorder {
     if (
       !this.running ||
       !this.scope.agent?.equals(start.agent.id) ||
-      this.followsTextFromOutside ||
+      this.limit !== null ||
       start.onItsOwn !== this.actsOnItsOwn
     ) {
       throw new InvalidChatTransitionError(
@@ -1895,11 +1944,16 @@ export class Chat extends EventRecorder {
     return reopened;
   }
 
-  dismiss(position: MessagePosition, by: UserId, at: Date): Chat {
+  dismiss(
+    position: MessagePosition,
+    by: UserId,
+    at: Date,
+    because: DismissalReason | null = null,
+  ): Chat {
     this.assertTakesPart(by);
 
     const next = this.replaceProposal(
-      this.proposalAt(position).dismiss(at),
+      this.proposalAt(position).dismiss(at, because),
     ).resolvedOnceAnswered(at);
 
     next.record(

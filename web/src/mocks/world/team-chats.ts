@@ -191,6 +191,7 @@ export const proposalAt = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   };
 };
@@ -527,12 +528,10 @@ const proposalStatesChat = (): ChatRecord => {
           ),
           replacedBy: 4,
         }),
-        proposed(
-          2,
-          'run_chat_proposal_states_1',
-          secondsAfter(proposedAt, 2),
-          proposal('Log every rejected webhook', 'dismissed'),
-        ),
+        proposed(2, 'run_chat_proposal_states_1', secondsAfter(proposedAt, 2), {
+          ...proposal('Log every rejected webhook', 'dismissed'),
+          dismissedBecause: 'Our logs are already too noisy',
+        }),
         messageBy(
           SAM,
           3,

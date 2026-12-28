@@ -120,6 +120,7 @@ const proposed = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   },
 });

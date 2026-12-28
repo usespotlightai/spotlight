@@ -126,6 +126,7 @@ import { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DeniedCatalogItem } from '@work/domain/value-objects/denied-catalog-item.vo';
 import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
+import { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
@@ -254,6 +255,7 @@ export const WORK_PAYLOAD_TYPES = [
   ConversationId,
   Handover,
   DeclaredTool,
+  DismissalReason,
   DeniedCatalogItem,
   HarnessPermission,
   ProfileMissing,

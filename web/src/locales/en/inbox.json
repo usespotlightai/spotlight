@@ -29,12 +29,6 @@
     "dismissLabel": "Dismiss {{name}}",
     "approverOnly": "Only {{onlyFor}} can approve this"
   },
-  "approvalDismissal": {
-    "dismiss": "Dismiss",
-    "reasonLabel": "Reason for dismissing {{name}}",
-    "dismissLabel": "Dismiss {{name}}",
-    "reasonPlaceholder": "Tell the agent why (optional)"
-  },
   "approvalEditControls": {
     "inputsRequired": "Complete all fields to approve"
   },

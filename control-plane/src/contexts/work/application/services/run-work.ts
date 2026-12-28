@@ -13,6 +13,7 @@ import type { HarnessSession } from '@work/domain/value-objects/harness-session.
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 
 export type Cleared =
   | {
@@ -32,7 +33,7 @@ export type ConnectionAsked =
 // Where a run publishes an artifact. The one place that says whether an event from outside the team started it.
 export interface ArtifactSource {
   readonly chatId: ChatId;
-  readonly wokenFromOutside: boolean;
+  readonly limit: UnattendedLimit | null;
 }
 
 export interface RunWork {

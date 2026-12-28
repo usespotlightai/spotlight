@@ -21,6 +21,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
@@ -199,5 +200,48 @@ describe('how a task ended, for the chat that proposed it', () => {
 
     expect(reported(task(null).deleted(LINE, LATER))).toEqual([]);
     expect(reported(task(byTask).deleted(LINE, LATER))).toEqual([]);
+  });
+});
+
+describe('whether an agent looks what a task left behind', () => {
+  const JUNO = SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' });
+  const opened = (proposedIn: ProposalOrigin | null = null) =>
+    task(proposedIn)
+      .assignRun(RUN, LINE)
+      .recordPullRequest(RUN, URL, NOW, LINE);
+  const finished = (each: Task) => each.finishHere(RUN, LINE, note('Done.'));
+  const merged = (each: Task) =>
+    each.pullRequestClosed(
+      URL,
+      LATER,
+      { line: null, ranksAtHeldMove: [] },
+      true,
+    );
+
+  it('does once it merged a change and is completed', () => {
+    expect(merged(opened()).callsForALookBack).toBe(false);
+    expect(merged(finished(opened())).callsForALookBack).toBe(true);
+  });
+
+  it('does not when nothing was merged', () => {
+    const closed = finished(opened()).pullRequestClosed(
+      URL,
+      LATER,
+      { line: null, ranksAtHeldMove: [] },
+      false,
+    );
+
+    expect(finished(opened()).callsForALookBack).toBe(false);
+    expect(closed.callsForALookBack).toBe(false);
+  });
+
+  it('leaves it to the chat when its agent hears there how it ended', () => {
+    const followed = (proposedIn: ProposalOrigin | null) =>
+      merged(finished(opened(proposedIn))).handedTo(JUNO, LATER)
+        .callsForALookBack;
+
+    expect(followed(IN_CHAT)).toBe(false);
+    expect(followed(null)).toBe(true);
+    expect(merged(finished(opened(IN_CHAT))).callsForALookBack).toBe(true);
   });
 });

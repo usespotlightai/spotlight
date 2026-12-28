@@ -333,5 +333,11 @@
   },
   "useCorrectAnswer": {
     "error": "Couldn’t send the correction. Try again."
+  },
+  "dismissalForm": {
+    "dismiss": "Dismiss",
+    "reasonLabel": "Reason for dismissing {{name}}",
+    "dismissLabel": "Dismiss {{name}}",
+    "reasonPlaceholder": "Tell the agent why (optional)"
   }
 }

@@ -5235,6 +5235,10 @@ export type ProposalResponseDto = {
    * The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this
    */
   replacedBy: number | null;
+  /**
+   * Why a person dismissed it. Null unless it is dismissed and they said why
+   */
+  dismissedBecause: string | null;
 };
 
 export type TaskProposalResponseDto = {
@@ -5249,6 +5253,13 @@ export type TaskProposalResponseDto = {
   proposedAt: string;
   attachments: Array<AttachmentResponseDto>;
   proposal: ProposalResponseDto;
+};
+
+export type DismissProposalRequestDto = {
+  /**
+   * Why. Agents read it before they propose something similar again
+   */
+  because?: string;
 };
 
 export type AddTaskRequestDto = {
@@ -6261,7 +6272,7 @@ export type WakeUpPlaceResponseDto = {
 };
 
 export type WakeUpCauseResponseDto = {
-  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'routine' | 'follow-up' | 'resumed';
+  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
   /**
    * The title of the task or routine
    */
@@ -23052,7 +23063,7 @@ export type RestoreTaskProposalResponses = {
 export type RestoreTaskProposalResponse = RestoreTaskProposalResponses[keyof RestoreTaskProposalResponses];
 
 export type DismissTaskProposalData = {
-  body?: never;
+  body?: DismissProposalRequestDto;
   path: {
     teamId: string;
     taskId: string;
@@ -23901,7 +23912,7 @@ export type RestoreProposalResponses = {
 export type RestoreProposalResponse = RestoreProposalResponses[keyof RestoreProposalResponses];
 
 export type DismissProposalData = {
-  body?: never;
+  body?: DismissProposalRequestDto;
   path: {
     teamId: string;
     chatId: string;

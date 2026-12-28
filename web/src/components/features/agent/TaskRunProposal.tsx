@@ -55,9 +55,9 @@ export function TaskRunProposal({
         outcome.sent();
         void accept.mutateAsync(about).then(outcome.accepted, outcome.refused);
       }}
-      onDismiss={() => {
+      onDismiss={(because) => {
         decided();
-        dismiss.mutate(about);
+        dismiss.mutate({ ...about, because });
       }}
       onRestore={() => {
         decided();

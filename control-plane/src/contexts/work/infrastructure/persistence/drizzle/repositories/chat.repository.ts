@@ -111,6 +111,7 @@ const toProposal = (
           decidedAt: nonEmpty(row.decidedAt) ? new Date(row.decidedAt) : null,
           replacedBy:
             typeof row.replacedBy === 'number' ? row.replacedBy : null,
+          dismissedBecause: row.dismissedBecause ?? null,
         }),
         blockedBy: (row.blockedBy ?? []).map((each) =>
           ProposalPosition.of(each),
@@ -135,6 +136,7 @@ const fromProposal = (proposal: TaskProposal | null): ProposalRow | null =>
         blockedBy: proposal.blockedBy.map((each) => each.value),
         blockedByTasks: proposal.blockedByTasks.map((each) => each.value),
         replacedBy: proposal.replacedBy?.value ?? null,
+        dismissedBecause: proposal.dismissedBecause?.value ?? null,
       }
     : null;
 

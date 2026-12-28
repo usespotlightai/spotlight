@@ -5,6 +5,7 @@ export const WAKE_UP_CAUSES = [
   'task-tagged',
   'task-asked',
   'task-ended',
+  'team-task-ended',
   'routine',
   'follow-up',
   'resumed',

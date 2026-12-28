@@ -61,9 +61,9 @@ export function ChatProposal({
           .mutateAsync({ teamId, chatId, position })
           .then(outcome.accepted, outcome.refused);
       }}
-      onDismiss={() => {
+      onDismiss={(because) => {
         decided();
-        dismiss.mutate({ teamId, chatId, position });
+        dismiss.mutate({ teamId, chatId, position, because });
       }}
       onRestore={() => {
         decided();

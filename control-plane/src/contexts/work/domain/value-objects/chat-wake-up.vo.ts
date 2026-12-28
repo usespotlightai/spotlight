@@ -7,6 +7,7 @@ type WakeUpCauseKind =
   | 'task-tagged'
   | 'task-asked'
   | 'task-ended'
+  | 'team-task-ended'
   | 'routine'
   | 'follow-up'
   | 'resumed';
@@ -75,8 +76,21 @@ export class ChatWakeUp {
       ({ kind }) =>
         kind === 'task-tagged' ||
         kind === 'task-asked' ||
-        kind === 'task-ended',
+        kind === 'task-ended' ||
+        kind === 'team-task-ended',
     );
+  }
+
+  /** The completed tasks to look back at. */
+  get completedTasks(): readonly WakeUpCause[] {
+    return this.causes.filter(
+      ({ kind }) => kind === 'task-ended' || kind === 'team-task-ended',
+    );
+  }
+
+  /** It looks back at tasks that the agent does not follow, and has nothing else to do. */
+  get onlyLooksBack(): boolean {
+    return this.causes.every(({ kind }) => kind === 'team-task-ended');
   }
 
   get isQuiet(): boolean {

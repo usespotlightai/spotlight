@@ -149,6 +149,7 @@ import { NOTICED_TASK_EVENT_KINDS } from '@work/application/mappers/bindable-tas
 import type { AgentChats } from '@work/application/services/agent-chats.service';
 import type { AgentInbox } from '@work/application/services/agent-inbox.service';
 import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import type { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
@@ -247,6 +248,7 @@ export const workSubscribers = (reactions: {
   agentWakeUps: AgentWakeUps;
   agentInbox: AgentInbox;
   taskQuestions: TaskQuestions;
+  lookBack: LookBackAtTasks;
   agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
   artifacts: LetGoArtifacts;
@@ -751,6 +753,12 @@ export const workSubscribers = (reactions: {
     'work.release-tasks-blocked-by-deleted-task',
     ['task.deleted'],
     (event) => reactions.blockedTasks.onDeleted(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskFinished>(
+    'work.look-back-at-finished-task',
+    ['task.finished'],
+    (event) => reactions.lookBack.onFinished(event),
     { callsOut: true },
   ),
   subscribing<TaskFinished | TaskReopened>(

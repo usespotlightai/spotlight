@@ -73,7 +73,8 @@
     "restoreLabel": "Restore {{title}}",
     "copy": "Copy {{title}}",
     "restore": "Restore",
-    "proposal": "the proposal"
+    "proposal": "the proposal",
+    "because": "Reason: {{reason}}"
   },
   "proposedTaskFacts": {
     "descriptionLabel": "Description of {{title}}",

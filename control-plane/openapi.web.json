@@ -3997,6 +3997,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissProposalRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "The proposal was dismissed"
@@ -5383,6 +5393,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissProposalRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "The proposal was dismissed"
@@ -16704,6 +16724,12 @@
             "nullable": true,
             "example": 9,
             "description": "The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this"
+          },
+          "dismissedBecause": {
+            "type": "string",
+            "nullable": true,
+            "example": "Too risky before the release",
+            "description": "Why a person dismissed it. Null unless it is dismissed and they said why"
           }
         },
         "required": [
@@ -16720,7 +16746,8 @@
           "taskId",
           "blockedBy",
           "blockedByTasks",
-          "replacedBy"
+          "replacedBy",
+          "dismissedBecause"
         ]
       },
       "TaskProposalResponseDto": {
@@ -16757,6 +16784,17 @@
           "attachments",
           "proposal"
         ]
+      },
+      "DismissProposalRequestDto": {
+        "type": "object",
+        "properties": {
+          "because": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why. Agents read it before they propose something similar again",
+            "example": "Too risky before the release"
+          }
+        }
       },
       "AddTaskRequestDto": {
         "type": "object",
@@ -18852,6 +18890,7 @@
               "task-tagged",
               "task-asked",
               "task-ended",
+              "team-task-ended",
               "routine",
               "follow-up",
               "resumed"

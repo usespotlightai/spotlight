@@ -67,6 +67,7 @@ const proposed = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   },
 });
@@ -150,11 +151,13 @@ describe('RunProposedTasks', () => {
     showing([proposed(4, 'Back off on a 503')]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.type(screen.getByRole('textbox'), 'Not now{Enter}');
 
     expect(dismiss.mutate).toHaveBeenCalledWith({
       teamId: 'team_1',
       taskId: 'task_1',
       number: 4,
+      because: 'Not now',
     });
   });
 

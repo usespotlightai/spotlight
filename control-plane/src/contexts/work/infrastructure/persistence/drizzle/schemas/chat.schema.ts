@@ -40,6 +40,7 @@ export interface ProposalRow {
   readonly blockedBy?: readonly number[];
   readonly blockedByTasks?: readonly string[];
   readonly replacedBy?: number | null;
+  readonly dismissedBecause?: string | null;
 }
 
 export interface TraceRow {

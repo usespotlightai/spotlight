@@ -41,6 +41,7 @@ const OPEN: Proposal = {
   blockedBy: [],
   blockedByTasks: [],
   replacedBy: null,
+  dismissedBecause: null,
 };
 
 const MOCKUP: Attachment = {
@@ -168,12 +169,48 @@ describe('ChatProposal', () => {
     showing();
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Dismiss Back off exponentially' }),
+    );
 
     expect(dismissed).toHaveBeenCalledWith({
       teamId: 'team_1',
       chatId: 'chat_1',
       position: 3,
+      because: '',
     });
+  });
+
+  it('takes a reason with it, and keeps the proposal when the person cancels', async () => {
+    showing();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(dismissed).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.type(
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      }),
+      'Too risky{Enter}',
+    );
+
+    expect(dismissed).toHaveBeenCalledWith(
+      expect.objectContaining({ because: 'Too risky' }),
+    );
+  });
+
+  it('shows why it was dismissed, until it is open again', () => {
+    const reasoned = { ...OPEN, dismissedBecause: 'Too risky' };
+    const shown = showing({ ...reasoned, state: 'dismissed' });
+
+    expect(screen.getByText('Reason: Too risky')).toBeInTheDocument();
+
+    shown.rerender(proposing(reasoned));
+
+    expect(screen.queryByText('Reason: Too risky')).not.toBeInTheDocument();
   });
 
   it('links to the task once it is created, offering nothing more to do', () => {
@@ -283,6 +320,7 @@ describe('ChatProposal', () => {
     const shown = showing();
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.keyboard('{Enter}');
     shown.rerender(proposing({ ...OPEN, state: 'dismissed' }));
 
     expect(

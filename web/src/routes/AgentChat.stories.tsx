@@ -153,6 +153,36 @@ export const ReplacedProposalOpened: Story = {
   },
 };
 
+export const ProposalDismissing: Story = {
+  args: { chat: 'chat_proposal_states' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', {
+        name: /Check webhook signatures on the raw body/,
+      }),
+    );
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Dismiss' }),
+    );
+    await expect(
+      await canvas.findByPlaceholderText('Tell the agent why (optional)'),
+    ).toHaveFocus();
+  },
+};
+
+export const DismissedProposalOpened: Story = {
+  args: { chat: 'chat_proposal_states' },
+  play: async ({ canvas, userEvent }) => {
+    const toggles = await canvas.findAllByRole('button', {
+      name: 'Show the proposal',
+    });
+    await userEvent.click(toggles[1]);
+    await expect(
+      await canvas.findByText('Reason: Our logs are already too noisy'),
+    ).toBeVisible();
+  },
+};
+
 export const ProposalRestored: Story = {
   args: { chat: 'chat_proposal_states' },
   play: async ({ canvas, userEvent }) => {

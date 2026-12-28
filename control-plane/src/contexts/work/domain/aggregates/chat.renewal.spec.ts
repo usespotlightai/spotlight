@@ -1,8 +1,11 @@
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
@@ -12,18 +15,27 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { AgentWoken } from '@work/domain/events/agent-woken.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
+import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { QUIET_AFTER_MS } from '@work/domain/services/session-renewal';
-import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import {
+  PROPOSE_TASK,
+  START_TASK,
+} from '@work/domain/value-objects/built-in-tools';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import {
   ChatWakeUp,
   type WakeUpTrust,
+  type WakeUpCause,
 } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -671,5 +683,87 @@ describe('the run that greets the team', () => {
 
     expect(idle().greetedIn(run(1))).toBe(true);
     expect(answers.greetedIn(run(2))).toBe(false);
+  });
+});
+
+describe('a run that only looks back at completed tasks', () => {
+  const lookingBack = (...more: readonly WakeUpCause[]) =>
+    idle()
+      .woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'internal',
+          causes: [
+            {
+              kind: 'team-task-ended',
+              subject: 'Remove the old login',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+            ...more,
+          ],
+        }),
+        SOON,
+      )
+      .assignRun(run(2), SOON);
+
+  const proposes = (chat: Chat, replaces: readonly number[] = []) =>
+    chat.propose({
+      runId: run(2),
+      placement: ProposalPlacement.of({
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_1'),
+      }),
+      title: TaskTitle.of('Remove the old sign-up too'),
+      description: null,
+      base: null,
+      replaces,
+      at: SOON,
+    });
+
+  it('can only read and propose, until a person writes to it', () => {
+    const issue = tool('github.create-issue', false);
+    const chat = lookingBack();
+
+    expect(chat.toolRefusal(issue)).toMatchObject({ kind: 'only-looks-back' });
+    expect(chat.toolRefusal(tool('github.list-issues', true))).toBeNull();
+    expect(chat.toolRefusal(tool(START_TASK.value, false))).toBeNull();
+
+    const joined = said(chat, 'Open an issue for it');
+    const last = itemAt(joined.messages, joined.messages.length - 1);
+
+    expect(
+      last &&
+        joined.acknowledgeUpTo(run(2), last.position, SOON).toolRefusal(issue),
+    ).toBeNull();
+  });
+
+  it('is not limited when it also woke for a plan of the team', () => {
+    expect(lookingBack(...wakeUp().causes).onlyLooksBack).toBe(false);
+  });
+
+  it('proposes at most two tasks for each completed task, and can replace one', () => {
+    const two = proposes(proposes(lookingBack()));
+
+    expect(() => proposes(two)).toThrow(InvalidTaskProposalError);
+    expect(proposes(two, [1]).openProposals).toHaveLength(2);
+  });
+
+  it('cannot start what it proposed', () => {
+    const chat = proposes(lookingBack());
+    const position = itemAt(chat.messages, chat.messages.length - 1)?.position;
+
+    expect(
+      () =>
+        position &&
+        chat.startedByAgent(
+          position,
+          AgentStart.onItsOwn(
+            SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' }),
+          ),
+          SOON,
+        ),
+    ).toThrow(InvalidChatTransitionError);
   });
 });

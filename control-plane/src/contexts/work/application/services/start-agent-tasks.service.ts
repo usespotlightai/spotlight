@@ -60,10 +60,10 @@ export class StartAgentTasks {
 
     const speaking = SpeakingAgent.of({ id: agent.id.value, name: agent.name });
 
-    if (chat.followsTextFromOutside) {
+    if (chat.limit) {
       return {
         answer: await this.proposer.propose(context, request),
-        onlyProposed: 'woken-from-outside',
+        onlyProposed: chat.limit,
       };
     }
 
