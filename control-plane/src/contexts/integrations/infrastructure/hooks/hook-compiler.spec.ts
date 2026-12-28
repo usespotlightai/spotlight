@@ -8,7 +8,10 @@ const expressions = new CelExpressionEngine();
 const NO_SCHEME =
   'must start with https://. Use http:// only for requests that a host in the team’s network sends';
 const PASSWORD =
-  'must not have a user or a password in it. Send them in a header instead';
+  'must not have a user or a password in it, because Spotlight cannot send such a request. To know that a request comes from Spotlight, let the receiver check its signature or its OIDC token';
+const HTTPS = 'must be https unless sent from the team’s network';
+const NO_ADDRESS =
+  'is not a complete address. Write the host without spaces, as in https://acme.com/hooks';
 const LINE_BREAK = 'has a line break in it. A header must be on one line';
 
 const hookOf = (request: Readonly<Record<string, unknown>>) => ({
@@ -22,7 +25,9 @@ const hookOf = (request: Readonly<Record<string, unknown>>) => ({
 const refused = (request: Readonly<Record<string, unknown>>) => {
   const read = new HookCompiler(expressions).compile(hookOf(request));
 
-  return read.ok ? [] : read.problems.map((each) => each.reason);
+  return (read.ok ? read.refusedOnSaving : read.problems).map(
+    (each) => each.reason,
+  );
 };
 
 const network = { from: 'network' };
@@ -40,7 +45,13 @@ describe('HookCompiler', () => {
     [{ url: 'https:user:pa55@acme.com/x' }, PASSWORD],
     [{ url: String.raw`https:\\user:pa55@acme.com/x` }, PASSWORD],
     [{ url: `https://user:\${{ vars.host }}@acme.com/x` }, PASSWORD],
-    [{ url: 'http://user:pa55@acme.internal', ...network }, PASSWORD],
+    [{ url: `https://user:pa55@acme.com:\${{ vars.host }}/` }, PASSWORD],
+    [{ url: `http://\${{ vars.host }}/x` }, HTTPS],
+    [{ url: `HTTP:\${{ vars.host }}/x` }, HTTPS],
+    [{ url: 'https://' }, NO_ADDRESS],
+    [{ url: 'http://', ...network }, NO_ADDRESS],
+    [{ url: 'https://acme .com/x' }, NO_ADDRESS],
+    [{ url: `https://acme .com/\${{ vars.host }}` }, NO_ADDRESS],
     [
       { url: 'https://acme.com', headers: { 'x-note': 'one\ntwo' } },
       LINE_BREAK,
@@ -56,10 +67,36 @@ describe('HookCompiler', () => {
       { url: 'https://acme.com', headers: { 'x-note': 'one\n' }, ...network },
       LINE_BREAK,
     ],
-  ])('refuses %j where it is written', (request, reason) => {
+    [
+      { url: 'https://acme.com', headers: { 'x-note': 'one\rtwo' } },
+      LINE_BREAK,
+    ],
+  ])('refuses %j where it is saved', (request, reason) => {
     expect(refused(request)).toEqual([reason]);
     expect(compileHook(hookOf(request), expressions).ok).toBe(true);
     expect(reason).not.toContain('pa55');
+  });
+
+  it('names all that is wrong at once', () => {
+    const read = new HookCompiler(expressions).compile({
+      ...hookOf({
+        url: `http://user:pa55@acme.com/\${{ vars.host }}`,
+        headers: { 'x-note': 'one\ntwo' },
+      }),
+      on: 'pull-request.opening',
+      when: 'event.nobody',
+      match: { paths: ['db/**', './docs/'] },
+    });
+
+    expect(
+      read.ok ? [] : read.problems.map((each) => each.field.rendered),
+    ).toEqual([
+      'when',
+      'match.paths[1]',
+      'steps[0].request.url',
+      'steps[0].request.url',
+      'steps[0].request.headers.x-note',
+    ]);
   });
 
   it.each(['/db/', 'db/', '/', '**/db/**'])(
@@ -72,7 +109,7 @@ describe('HookCompiler', () => {
         vars: {},
       });
 
-      expect(read).toMatchObject({ ok: true });
+      expect(read).toMatchObject({ ok: true, refusedOnSaving: [] });
     },
   );
 
@@ -97,6 +134,13 @@ describe('HookCompiler', () => {
     { url: 'https://acme.com//a@b?next=https://a@b.c' },
     { url: ' HTTPS://acme.com' },
     { url: 'http://acme.internal:8443/x', ...network },
+    { url: 'http://user:pa55@acme.internal', ...network },
+    { url: 'https://user:pa 55@acme.com', ...network },
+    { url: `https://user:\${{ vars.host }}@acme.com`, ...network },
+    { url: `http://\${{ vars.host }}/x`, ...network },
+    { url: `https://acme.com:\${{ vars.host }}/?to=https://a@b.c` },
+    { url: `https://[\${{ vars.host }}]/x` },
+    { url: `https://\${{ vars.host }}/a b` },
     { url: `\${{ vars.host }}/x` },
     { url: `https://\${{ vars.host }}/@me` },
     { url: `https://acme.com/\${{ "a//b@c" }}` },

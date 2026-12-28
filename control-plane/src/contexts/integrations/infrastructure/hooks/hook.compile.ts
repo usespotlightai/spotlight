@@ -162,7 +162,7 @@ const signingOf = (file: HookFile): HookSigningIR | null => {
     : { kind: 'hmac' };
 };
 
-class HookCompiler {
+class HookReading {
   readonly problems: ConfigurationProblem[] = [];
   readonly places = new Map<string, HookPlace>();
 
@@ -407,7 +407,7 @@ export const compileHook = (
   const file = read.data;
   const on = file.on;
   const event = HookEvent.of(on);
-  const compiler = new HookCompiler(expressions, path);
+  const reading = new HookReading(expressions, path);
   let hook: Hook | null = null;
 
   try {
@@ -436,16 +436,16 @@ export const compileHook = (
       throw error;
     }
 
-    compiler.problem(error.at, error.because);
+    reading.problem(error.at, error.because);
   }
 
   const scope = firingScope(on);
   const when =
     file.when === undefined
       ? null
-      : compiler.expression(file.when, FieldPath.of(['when']), scope, 'bool');
+      : reading.expression(file.when, FieldPath.of(['when']), scope, 'bool');
   const steps = file.steps.map((step, index) =>
-    compiler.step(
+    reading.step(
       step,
       index,
       on,
@@ -456,7 +456,7 @@ export const compileHook = (
   const brief =
     file.brief === undefined
       ? null
-      : compiler.templated(
+      : reading.templated(
           file.brief,
           FieldPath.of(['brief']),
           steppingScope(
@@ -465,8 +465,8 @@ export const compileHook = (
           ),
         );
 
-  if (!hook || compiler.problems.length > 0) {
-    return { ok: false, problems: compiler.problems };
+  if (!hook || reading.problems.length > 0) {
+    return { ok: false, problems: reading.problems };
   }
 
   return {
@@ -481,7 +481,7 @@ export const compileHook = (
       signing: signingOf(file),
     },
     document: documented(file, raw),
-    places: compiler.places,
+    places: reading.places,
   };
 };
 

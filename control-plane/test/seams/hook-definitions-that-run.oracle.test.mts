@@ -9,6 +9,7 @@ import type {
 } from '@integrations/application/ports/hook-runtime.port';
 import { taskViewOf } from '@integrations/application/ports/tasks-for-hooks.fake-spec';
 import { hookMatching } from '@integrations/application/services/hook-matching';
+import { hookToSave } from '@integrations/application/services/hooks-to-save';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import {
   HookEventFacts,
@@ -307,6 +308,34 @@ const RULES: Readonly<Record<string, Rule>> = {
     isTaken: (on) => ABOUT_CHANGES.includes(on),
     isForOthers: true,
   },
+  'matches a path from the root': {
+    over: { match: { paths: ['/db/'] } },
+    isTaken: (on) => ABOUT_CHANGES.includes(on),
+  },
+  'matches a path from here': {
+    over: { match: { paths: ['./db/'] } },
+    isTaken: never,
+  },
+  'matches a path with two slashes': {
+    over: { match: { paths: ['db/**', 'db//'] } },
+    isTaken: never,
+  },
+  'matches one of two folders in braces': {
+    over: { match: { paths: ['{db,docs}/**'] } },
+    isTaken: never,
+  },
+  'matches all but a folder': {
+    over: { match: { paths: ['!docs/'] } },
+    isTaken: never,
+  },
+  'matches a path with a backslash': {
+    over: { match: { paths: [String.raw`db\1.sql`] } },
+    isTaken: never,
+  },
+  'matches a path with a space at its end': {
+    over: { match: { paths: ['db/ '] } },
+    isTaken: never,
+  },
   'matches another line': {
     over: { match: { lines: ['others'] } },
     isTaken: always,
@@ -414,6 +443,36 @@ const RULES: Readonly<Record<string, Rule>> = {
   'has a user and a password in its address': {
     over: requesting({ url: 'https://user:word@desk.example.com/' }),
     isTaken: never,
+  },
+  'has a user and a password in its address, from the network': {
+    over: requesting({
+      url: 'http://user:word@desk.internal/',
+      from: 'network',
+    }),
+    isTaken: always,
+  },
+  'sends in the clear to what an expression names': {
+    over: requesting({ url: `http://desk.example.com/${read('task.id')}` }),
+    isTaken: never,
+  },
+  'sends in the clear to what an expression names, from the network': {
+    over: requesting({
+      url: `http://desk.internal/${read('task.id')}`,
+      from: 'network',
+    }),
+    isTaken: always,
+  },
+  'has an address without a host': {
+    over: requesting({ url: 'https://' }),
+    isTaken: never,
+  },
+  'has a space in the host': {
+    over: requesting({ url: `https://desk .example.com/${read('task.id')}` }),
+    isTaken: never,
+  },
+  'has a space in the path': {
+    over: requesting({ url: `https://desk.example.com/a b${read('task.id')}` }),
+    isTaken: always,
   },
   'has a password from an expression in its address': {
     over: requesting({
@@ -539,7 +598,7 @@ const storedOf = async (
   on: HookEventName,
   document: Document,
 ): Promise<Listening | null> => {
-  const compiled = new HookCompiler(expressions).compile(document);
+  const compiled = hookToSave(new HookCompiler(expressions), document);
 
   if (!compiled.ok) {
     if (compiled.problems.length === 0) {
@@ -713,15 +772,17 @@ oracleProperty({
   id: 'hook-definitions-that-run',
   law: {
     statement:
-      'A hook is taken exactly if each of its expressions reads only what its event, its task, its run, its variables and its earlier steps have, and if its addresses start with https://, or http:// from the network, and hold no user or password, its headers are on one line, and it keeps the rules for its event: only a hook before an event blocks, only one on run.starting has a brief, and tools and paths are matched only where there are some. What is taken is read back as it was written, without its secret, matches its event exactly if it is for that task and that change, and writes each step with what the expression names.',
+      'A hook is taken exactly if each of its expressions reads only what its event, its task, its run, its variables and its earlier steps have, and if its addresses start with https://, or http:// from the network, name a host, and hold no user or password unless the network sends them, its headers are on one line, and it keeps the rules for its event: only a hook before an event blocks, only one on run.starting has a brief, tools and paths are matched only where there are some, and no path is written in a way that no file has, such as ./db/ or db//. What is taken is read back as it was written, without its secret, matches its event exactly if it is for that task and that change, and writes each step with what the expression names.',
     authority:
       "hook.compile.spec.ts: 'lets a step read only the steps before it', 'does not let a hook after an event read a run it has none of', 'rejects a brief on any event but run.starting', 'rejects a block on an event that has already happened', 'rejects reading a secret', 'rejects a request with no signing', 'rejects plain http unless the team’s network sends it', 'takes runners only on a request the network sends'. hook.vo.spec.ts for the timeout and the headers. What each event has is in the fields of HookEventFacts, written out here.",
     limits:
-      'One expression at a time in a hook with up to two steps, on one event of each kind that has a value for every field, and one rule at a time for the rest. A line break that an expression brings into a header, other characters that HTTP does not allow there, and an address that starts well but is none, such as https://, are left out: Spotlight takes them, and the request fails. Left out too: whether the tools exist and the hosts are allowed (hook-definition.aggregate.spec.ts), an address without a scheme that an expression writes, and a merged pull request whose changed files are not known yet.',
+      'One expression at a time in a hook with up to two steps, on one event of each kind that has a value for every field, and one rule at a time for the rest. A list in braces, a ! at the start, a \\ and a space at an end are refused too, although a file can have such a name: ? stands for it, or / before the !. What a stored hook with something of this is told is in hook-views.service.spec.ts. A line break that an expression brings into a header, other characters that HTTP does not allow there and an address that an expression spoils are left out: Spotlight takes them, and the request fails. Left out too: whether the tools exist and the hosts are allowed (hook-definition.aggregate.spec.ts), an address without a scheme that an expression writes, and a merged pull request whose changed files are not known yet.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/hooks/hook.compile.ts#compileHook',
     'src/contexts/integrations/infrastructure/hooks/hook-compiler.ts#HookCompiler.compile',
+    'src/contexts/integrations/application/services/hooks-to-save.ts#hookToSave',
+    'src/contexts/integrations/domain/services/hook-refusals.ts#hookRefusals',
     'src/contexts/integrations/infrastructure/hooks/hook-scopes.ts#firingScope',
     'src/contexts/integrations/infrastructure/hooks/hook-scopes.ts#steppingScope',
     'src/contexts/integrations/infrastructure/hooks/hook.runtime.ts#CompiledHookRuntime.written',

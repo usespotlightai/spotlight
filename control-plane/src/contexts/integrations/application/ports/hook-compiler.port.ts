@@ -15,6 +15,8 @@ export type ParsedHookDefinition =
       readonly hook: Hook;
       readonly document: DefinitionDocument;
       readonly secret: SigningSecretInput | null;
+      /** What a stored hook stays as it is with, but none is saved with. */
+      readonly refusedOnSaving: readonly ConfigurationProblem[];
     }
   | { readonly ok: false; readonly problems: readonly ConfigurationProblem[] };
 

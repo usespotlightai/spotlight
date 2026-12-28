@@ -70,6 +70,7 @@ const compiling = (secret: SigningSecretInput): HookCompilerPort => ({
     }),
     document: DefinitionDocument.of({ key: KEY.value }),
     secret,
+    refusedOnSaving: [],
   }),
 });
 

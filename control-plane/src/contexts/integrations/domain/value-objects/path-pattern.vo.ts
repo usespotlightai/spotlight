@@ -10,6 +10,8 @@ const FROM_ROOT = /^\//;
 
 const BELOW = /(?:\/\*\*)+$/;
 
+const LIST_IN_BRACES = /\{[^{}]*,[^{}]*\}/;
+
 const pieceOf = (written: string): Piece => {
   switch (written) {
     case '**':
@@ -107,6 +109,37 @@ export class PathPattern {
     return new PathPattern(
       named === whole ? pieces : [...pieces, { kind: 'below' }],
     );
+  }
+
+  /** Why no changed file matches the pattern, or null. Its author most likely took it for another kind of pattern. */
+  static refusalOf(glob: string): string | null {
+    const folders = glob.replace(FROM_ROOT, '');
+
+    if (glob.trim() !== glob) {
+      return 'has a space at its start or end. Leave it out. For a file name that has one there, write ? in its place';
+    }
+
+    if (glob.startsWith('!')) {
+      return 'starts with !, which does not leave files out here. Write only the files that the hook is for, as in db/**. For a file name that starts with !, write / before it';
+    }
+
+    if (LIST_IN_BRACES.test(glob)) {
+      return 'has a list in braces, which is not read as a list. Write one pattern for each, as in db/** and docs/**. For a file name that has a brace, write ? in its place';
+    }
+
+    if (glob.includes('\\')) {
+      return 'has a \\ in it. Write / between folders, as in db/1.sql. For a file name that has a \\, write ? in its place';
+    }
+
+    if (
+      folders.split(SEPARATOR).some((each) => each === '.' || each === '..')
+    ) {
+      return 'has a folder named . or .., which no changed file has. Start at the root of the repository, as in db/';
+    }
+
+    return folders.startsWith(SEPARATOR) || folders.includes('//')
+      ? 'has two / in a row, which no changed file has. Write one, as in db/'
+      : null;
   }
 
   // Follows every way to match at once, so more `*` in a pattern do not multiply the work.
