@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { RepliesLost } from '@/components/features/agent/RepliesLost';
 import { AgentEntryItem } from '@/components/features/agents/AgentEntryItem';
@@ -21,13 +21,15 @@ import {
   type AgentEntry,
   saidIn,
   threadPlacesOf,
+  turnsOf,
 } from '@/lib/agent-entries';
 import type { ArtifactResponseDto, ChatSummaryResponseDto } from '@/lib/api';
 import { answersSomeone, type Chat } from '@/lib/chat';
 import { DecisionTrayContext } from '@/lib/decision-tray';
+import { STICKY_AT_TOP } from '@/lib/inbox';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
-import { busy, sameDay, type TeamAgent } from '@/lib/team-agent';
+import { busy, type TeamAgent } from '@/lib/team-agent';
 import { cn } from '@/lib/utils';
 
 type AgentConversationProps = {
@@ -97,12 +99,22 @@ function Conversation({
   const progress = chat && answersSomeone(chat) ? chat.progress : null;
   const here = chat?.scope === 'main';
   const working = progress !== null || (here && busy(agent.mood));
-  const lastSaid = entries.findLastIndex((entry) => entry.kind === 'agent');
+  const turns = turnsOf(entries);
+  const lastSaid = entries.findLast((entry) => entry.kind === 'agent');
   const newest = entries.at(-1);
   const lastMoment =
     newest?.kind === 'agent' && progress === 'in-progress'
       ? newest.moments.at(-1)
       : undefined;
+  const now = (
+    <AgentRunNow
+      slug={slug}
+      agent={agent}
+      chat={chat}
+      journals={journals}
+      progress={progress}
+    />
+  );
 
   return (
     <DecisionTrayContext value={tray}>
@@ -132,57 +144,63 @@ function Conversation({
             )}
 
             {chat &&
-              entries.map((entry, at) => {
-                const before = at === 0 ? undefined : entries.at(at - 1);
-                const newDay = !before || !sameDay(before.at, entry.at);
+              turns.map(({ entries: said, newDay }, at) => (
+                <section key={said[0].id} className="flex flex-col gap-6">
+                  {newDay && start === undefined && (
+                    <EntryDay entry={said[0]} />
+                  )}
 
-                return (
-                  <Fragment key={entry.id}>
-                    {newDay && start === undefined && (
-                      <EntryDay entry={entry} />
-                    )}
-                    <AgentEntryItem
-                      ref={
-                        entry.kind === 'agent' && entry.runId !== null
-                          ? sight([entry.runId])
-                          : undefined
-                      }
-                      slug={slug}
-                      teamId={teamId}
-                      agent={agent}
-                      chat={chat}
-                      entry={entry}
-                      artifacts={artifacts}
-                      continued={
-                        !newDay &&
-                        before.kind === 'agent' &&
-                        entry.kind === 'agent'
-                      }
-                      mood={
-                        here && !working && at === lastSaid ? agent.mood : null
-                      }
-                      live={lastMoment?.kind === 'worked' ? lastMoment : null}
-                      threadId={threadId}
-                      cardOf={cardOf}
-                    >
-                      <EntryThread
+                  {said.map((entry, place) => {
+                    const item = (
+                      <AgentEntryItem
+                        key={entry.id}
+                        ref={
+                          entry.kind === 'agent' && entry.runId !== null
+                            ? sight([entry.runId])
+                            : undefined
+                        }
+                        slug={slug}
+                        teamId={teamId}
                         agent={agent}
+                        chat={chat}
                         entry={entry}
-                        threads={threads}
-                        places={places}
-                      />
-                    </AgentEntryItem>
-                  </Fragment>
-                );
-              })}
+                        artifacts={artifacts}
+                        continued={said[place - 1]?.kind === 'agent'}
+                        mood={
+                          here && !working && entry === lastSaid
+                            ? agent.mood
+                            : null
+                        }
+                        live={lastMoment?.kind === 'worked' ? lastMoment : null}
+                        threadId={threadId}
+                        cardOf={cardOf}
+                      >
+                        <EntryThread
+                          agent={agent}
+                          entry={entry}
+                          threads={threads}
+                          places={places}
+                        />
+                      </AgentEntryItem>
+                    );
 
-            <AgentRunNow
-              slug={slug}
-              agent={agent}
-              chat={chat}
-              journals={journals}
-              progress={progress}
-            />
+                    return entry.kind === 'person' ? (
+                      <div
+                        key={entry.id}
+                        className={cn(STICKY_AT_TOP, '-mt-2 px-3')}
+                      >
+                        {item}
+                      </div>
+                    ) : (
+                      item
+                    );
+                  })}
+
+                  {at === turns.length - 1 && now}
+                </section>
+              ))}
+
+            {turns.length === 0 && now}
 
             <RepliesLost journal={journal} />
 

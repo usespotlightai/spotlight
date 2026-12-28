@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { agentEntriesOf, saidIn, threadPlacesOf } from '@/lib/agent-entries';
+import {
+  agentEntriesOf,
+  saidIn,
+  threadPlacesOf,
+  turnsOf,
+} from '@/lib/agent-entries';
 import type { ChatMessageResponseDto } from '@/lib/api';
 import { chatWith } from '@/mocks/world/agent-pages';
 import { FLAKY_TESTS } from '@/mocks/world/artifacts';
@@ -111,5 +116,35 @@ describe('saidIn', () => {
     });
 
     expect(saidIn(waiting)).toBe(3);
+  });
+});
+
+describe('turnsOf', () => {
+  const NEXT_DAY = '2026-12-03T09:00:00.000Z';
+
+  it('keeps an answer below its message', () => {
+    const turns = turnsOf(
+      entries([asked(0, AT, 'run_1'), asked(1, LATER, null)], [TURN]),
+    );
+
+    expect(
+      turns.map((turn) => turn.entries.map((entry) => entry.kind)),
+    ).toEqual([['person', 'agent'], ['person']]);
+    expect(turns.map((turn) => turn.newDay)).toEqual([true, false]);
+  });
+
+  it('puts what the agent says on another day in a turn of its own', () => {
+    const turns = turnsOf(
+      entries(
+        [asked(0, AT, 'run_1')],
+        [
+          chatTurn('run_1', NEXT_DAY, [
+            { kind: 'message', text: 'Two tests.' },
+          ]),
+        ],
+      ),
+    );
+
+    expect(turns.map((turn) => turn.newDay)).toEqual([true, true]);
   });
 });

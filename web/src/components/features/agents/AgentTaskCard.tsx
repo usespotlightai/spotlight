@@ -50,10 +50,10 @@ export function AgentTaskCard({
   };
 
   return (
-    <div className="flex items-center rounded-xl border border-border bg-card pr-1.5 shadow-xs">
+    <div className="relative flex items-center rounded-xl border border-border bg-card pr-1.5 shadow-xs transition-colors hover:bg-muted/50">
       <TrailLink
         to={taskPath(slug, teamId, taskId)}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="flex min-w-0 flex-1 items-center gap-2 px-3.5 py-2.5 text-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
       >
         <StationIcon
           share={ended ? 1 : (place + 1) / Math.max(count, 1)}
@@ -74,6 +74,7 @@ export function AgentTaskCard({
           <Button
             variant="ghost"
             size="sm"
+            className="relative"
             aria-label={t('agents.agentTask.cancelNamed', {
               title: task.title,
             })}

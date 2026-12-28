@@ -117,8 +117,8 @@ export function AgentThreadPane({
         backTo={backTo}
         onLeave={onLeave}
       />
-      {/* What scrolls under the composer fades into the panel, not into the page. */}
-      <div className="@container/pane flex min-h-0 flex-1 flex-col [--color-surface:var(--card)]">
+      {/* What scrolls under the composer or a message fades into the panel, not into the page. */}
+      <div className="@container/pane flex min-h-0 flex-1 flex-col [--color-surface:var(--card)] [--surface:var(--card)]">
         {threadId === undefined ? (
           conversation()
         ) : (

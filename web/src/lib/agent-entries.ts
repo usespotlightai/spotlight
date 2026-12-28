@@ -8,6 +8,7 @@ import {
   momentsOf,
 } from '@/lib/chat';
 import type { JournalledRun, RunJournal } from '@/lib/inbox';
+import { sameDay } from '@/lib/team-agent';
 
 type LineKind = 'task-ended' | 'woke' | 'checked' | 'renewed';
 
@@ -188,3 +189,31 @@ export const saidIn = (entries: readonly AgentEntry[]): number =>
       (entry.kind === 'agent' &&
         entry.moments.some((moment) => moment.kind !== 'pending')),
   ).length;
+
+export type AgentTurn = {
+  readonly entries: readonly [AgentEntry, ...AgentEntry[]];
+  // Whether it is the first of its day.
+  readonly newDay: boolean;
+};
+
+/**
+ * Entries by what the agent answers in them. A message has only its own answer
+ * below it: a wake-up or a new day opens a turn of its own.
+ */
+export const turnsOf = (entries: readonly AgentEntry[]): AgentTurn[] => {
+  const turns: AgentTurn[] = [];
+
+  for (const entry of entries) {
+    const turn = turns.at(-1);
+    const before = turn?.entries.at(-1);
+    const newDay = !before || !sameDay(before.at, entry.at);
+
+    if (turn && !newDay && entry.kind === 'agent') {
+      turns.splice(-1, 1, { ...turn, entries: [...turn.entries, entry] });
+    } else {
+      turns.push({ entries: [entry], newDay });
+    }
+  }
+
+  return turns;
+};
