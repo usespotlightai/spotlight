@@ -53,6 +53,7 @@ const fmtClean = (text: string) =>
 const editedTo = (now: Partial<LineDefinitionStation>) =>
   new HclStationSourceEdits().edited({
     file: LINE,
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: StationKey.of('implementation'),

@@ -510,7 +510,12 @@ oracleProperty({
       name: 'nothing is written',
       law: 'only the files that are its own',
       history: { enumerated: 0 },
-      corrupt: saying('edit', { files: {}, unchecked: [], drifted: [] }),
+      corrupt: saying('edit', {
+        files: {},
+        unchecked: [],
+        drifted: [],
+        cautions: [],
+      }),
     },
     {
       name: 'it is written once more',
@@ -520,6 +525,7 @@ oracleProperty({
         files: { 'main.tf': '' },
         unchecked: [],
         drifted: [],
+        cautions: [],
       }),
     },
   ],

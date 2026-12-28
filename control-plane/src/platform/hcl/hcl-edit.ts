@@ -8,6 +8,13 @@ import {
   type HclValue,
 } from '@platform/hcl/hcl';
 import {
+  isOverride,
+  overriding,
+  severalInstances,
+  type TerraformSource,
+} from '@platform/hcl/hcl-instances';
+import {
+  isTerraform,
   mayBeReadElsewhere,
   type RepositoryPath,
 } from '@platform/hcl/hcl-readers';
@@ -60,8 +67,7 @@ export interface HclBlockEdit {
     readonly attribute: string;
     readonly type: string;
     readonly key: string;
-    readonly label: string;
-    readonly labelOf: (key: string) => string;
+    readonly id: string;
   };
   readonly resource: { readonly type: string; readonly key: string };
   // Null edits the resource's own attributes and blocks.
@@ -102,12 +108,19 @@ interface HclDrift {
   } | null;
 }
 
+/**
+ * What Spotlight could not tell from the files: whose the resource is, as Terraform works its owner out, or which blocks
+ * a dynamic block beside the edited one adds.
+ */
+type HclCaution = 'owner-unknown' | 'dynamic-blocks';
+
 export type HclBlockEdited =
   | {
       readonly ok: true;
       readonly files: readonly HclFile[];
       readonly unchecked: readonly string[];
       readonly drifted: readonly HclDrift[];
+      readonly cautions: readonly HclCaution[];
     }
   | { readonly ok: false; readonly error: HclEditError };
 
@@ -249,6 +262,15 @@ const withSuffix = (path: string, suffix: number): string => {
     : `${path}-${suffix}`;
 };
 
+// The resource may be in another workspace then.
+const hasOwnProvider = (block: ParsedBlock): boolean =>
+  block.body.attributes.some(
+    (each) => each.name === 'provider' && each.sourceText.includes('.'),
+  );
+
+const nameOf = (each: HclField | HclGuardedBlock): string =>
+  'name' in each ? each.name : each.type;
+
 class Editing {
   private readonly eol: string;
   private readonly reads = new Map<string, Promise<string | null>>();
@@ -257,7 +279,8 @@ class Editing {
   constructor(
     private readonly edit: HclBlockEdit,
     private readonly parsed: ParsedBody,
-    private readonly module: readonly ParsedBlock[],
+    private readonly module: readonly TerraformSource[],
+    private readonly inside: readonly TerraformSource[],
   ) {
     this.eol = edit.file.content.includes('\r\n') ? '\r\n' : '\n';
   }
@@ -287,37 +310,72 @@ class Editing {
     return [file, ...files.filter((each) => each.path !== file.path)];
   }
 
-  private get resources(): readonly ParsedBlock[] {
-    return [...resourcesIn(this.parsed), ...this.module];
+  private get sources(): readonly TerraformSource[] {
+    return [{ path: this.edit.file.path, body: this.parsed }, ...this.module];
   }
 
-  private ownedBy(block: ParsedBlock, key: string): boolean | null {
+  private get resources(): readonly ParsedBlock[] {
+    return this.sources.flatMap(({ body }) => resourcesIn(body));
+  }
+
+  private declared(
+    type: 'resource' | 'data',
+    kind: string,
+    name: string,
+  ): ParsedBlock | undefined {
+    return this.sources
+      .flatMap(({ body }) => body.blocks)
+      .find(
+        (each) =>
+          each.type === type &&
+          each.labels[0] === kind &&
+          each.labels[1] === name,
+      );
+  }
+
+  // Null when only Terraform can tell. The name of a resource says nothing.
+  private ownedBy(block: ParsedBlock): boolean | null {
     const { owner } = this.edit;
-    const existing = block.body.attributes.find(
+    const named = block.body.attributes.find(
       (each) => each.name === owner.attribute,
     );
 
-    if (
-      existing?.read.kind === 'reference' &&
-      existing.read.type === owner.type &&
-      existing.read.suffix === null
-    ) {
-      return existing.read.name === owner.label;
+    if (!named || hasOwnProvider(block)) {
+      return null;
     }
 
-    return block.labels[1] === owner.labelOf(key) ? true : null;
+    const { read, sourceText } = named;
+
+    if (read.kind === 'literal') {
+      return read.value === owner.id;
+    }
+
+    const data = new RegExp(`^data\\.${owner.type}\\.([\\w-]+)\\.id$`).exec(
+      sourceText,
+    )?.[1];
+    const declared =
+      read.kind === 'reference' &&
+      read.type === owner.type &&
+      read.attribute === 'id' &&
+      read.suffix === null
+        ? this.declared('resource', owner.type, read.name)
+        : nonEmpty(data)
+          ? this.declared('data', owner.type, data)
+          : undefined;
+    const key =
+      declared && !hasOwnProvider(declared)
+        ? literalAt(declared.body, 'key')
+        : null;
+
+    return key === null ? null : key === owner.key;
   }
 
-  private ours(
-    candidates: readonly ParsedBlock[],
-    keyOf: (block: ParsedBlock) => string | null,
-  ): { readonly found: ParsedBlock | null; readonly unknown: number } {
-    const mine = candidates.filter(
-      (each) => this.ownedBy(each, keyOf(each) ?? '') === true,
-    );
-    const unknown = candidates.filter(
-      (each) => this.ownedBy(each, keyOf(each) ?? '') === null,
-    );
+  private ours(candidates: readonly ParsedBlock[]): {
+    readonly found: ParsedBlock | null;
+    readonly unknown: number;
+  } {
+    const mine = candidates.filter((each) => this.ownedBy(each) === true);
+    const unknown = candidates.filter((each) => this.ownedBy(each) === null);
 
     if (mine.length === 1) {
       return { found: mine[0], unknown: unknown.length };
@@ -333,34 +391,95 @@ class Editing {
     return this.edit.block?.type ?? this.edit.resource.type;
   }
 
-  located(parsed = this.parsed): ParsedBlock {
-    const { resource, block, owner } = this.edit;
-    const typed = parsed.blocks.filter(
-      (each) => each.type === 'resource' && each.labels[0] === resource.type,
-    );
+  // The resource that is edited, or that holds the edited block. Another file of the module may hold it as well.
+  private holder(): ParsedBlock {
+    const { resource, owner } = this.edit;
+    const typed = this.sources
+      .filter(({ path }) => path === this.edit.file.path || !isOverride(path))
+      .flatMap(({ body }) => resourcesIn(body))
+      .filter((each) => each.labels[0] === resource.type);
     const keyed = typed.filter(
       (each) => literalAt(each.body, 'key') === resource.key,
     );
-    const { found, unknown } = this.ours(keyed, () => resource.key);
+    const { found, unknown } = this.ours(keyed);
 
-    if (!found) {
-      const counted = `${countOf(typed.length, `resource "${resource.type}"`, `resources "${resource.type}"`)} in the file, ${keyed.length} with key ${quotedKey(resource.key)}`;
-
-      return keyed.length === 0
-        ? fail(
-            'block-not-found',
-            `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)}. Found: ${counted}`,
-          )
-        : unknown > 0
-          ? fail(
-              'blocks-ambiguous',
-              `More than one resource "${resource.type}" with key ${quotedKey(resource.key)} can belong to ${owner.noun} ${owner.key}. Found: ${counted}`,
-            )
-          : fail(
-              'block-not-found',
-              `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)} for ${owner.noun} ${owner.key}. Found: ${counted}`,
-            );
+    if (found && this.parsed.blocks.includes(found)) {
+      return found;
     }
+
+    const place = this.module.length > 0 ? 'folder' : 'file';
+    const counted = `${countOf(typed.length, `resource "${resource.type}"`, `resources "${resource.type}"`)} in the ${place}, ${keyed.length} with key ${quotedKey(resource.key)}`;
+
+    return found || keyed.length === 0
+      ? fail(
+          'block-not-found',
+          `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)}. Found: ${counted}`,
+        )
+      : unknown > 0
+        ? fail(
+            'blocks-ambiguous',
+            `More than one resource "${resource.type}" with key ${quotedKey(resource.key)} can belong to ${owner.noun} ${owner.key}. Found: ${counted}`,
+          )
+        : fail(
+            'block-not-found',
+            `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)} for ${owner.noun} ${owner.key}. Found: ${counted}`,
+          );
+  }
+
+  // An edit has to reach one resource, and that one.
+  private reached(holder: ParsedBlock): void {
+    const { file, resource, block, owner, fields, blocks } = this.edit;
+    const named = `The resource "${resource.type}" with key ${quotedKey(resource.key)}`;
+    const several = severalInstances({ path: file.path, block: holder }, [
+      ...this.sources,
+      ...this.inside,
+    ]);
+
+    if (several !== null) {
+      fail(
+        'blocks-ambiguous',
+        `${named} ${several}. One block can then create several of them, and an edit would change them all. Edit it manually in the Terraform source.`,
+      );
+    }
+
+    const over = overriding(
+      holder,
+      [
+        'key',
+        owner.attribute,
+        'provider',
+        'for_each',
+        'count',
+        ...(block ? [block.type] : [...fields, ...blocks].map(nameOf)),
+      ],
+      this.module,
+    );
+
+    if (over) {
+      fail(
+        'edit-failed',
+        `${quotedKey(over.path)} overrides \`${over.name}\` of the resource "${resource.type}" with key ${quotedKey(resource.key)}, so an edit of this file may have no effect. Edit it manually in the Terraform source.`,
+      );
+    }
+  }
+
+  private cautions(holder: ParsedBlock): readonly HclCaution[] {
+    const { block } = this.edit;
+
+    return [
+      ...(this.ownedBy(holder) === null ? (['owner-unknown'] as const) : []),
+      ...(block &&
+      holder.body.blocks.some(
+        (each) => each.type === 'dynamic' && each.labels[0] === block.type,
+      )
+        ? (['dynamic-blocks'] as const)
+        : []),
+    ];
+  }
+
+  private located(): ParsedBlock {
+    const { resource, block } = this.edit;
+    const found = this.holder();
 
     if (block === null) {
       return found;
@@ -491,7 +610,6 @@ class Editing {
           each.labels[0] === rule.type &&
           literalAt(each.body, rule.storedAt) === key,
       ),
-      (each) => literalAt(each.body, rule.storedAt),
     );
 
     const name = found?.labels[1];
@@ -556,7 +674,6 @@ class Editing {
   ): Promise<string> {
     if (
       inRepository(this.edit.file.path, fresh) === current &&
-      !this.pendingFiles.has(current) &&
       !(await mayBeReadElsewhere({
         target: current,
         own: { path: this.edit.file.path, ...attribute.value },
@@ -642,7 +759,13 @@ class Editing {
     readonly files: readonly HclFile[];
     readonly unchecked: readonly string[];
     readonly drifted: readonly HclDrift[];
+    readonly cautions: readonly HclCaution[];
   }> {
+    const holder = this.holder();
+
+    this.reached(holder);
+
+    const cautions = this.cautions(holder);
     const block = this.located();
     const keyLine = block.body.attributes.find((each) => each.name === 'key');
     const indent = keyLine ? indentAt(this.text, keyLine.span.start) : '';
@@ -788,7 +911,7 @@ class Editing {
     }));
 
     if (edits.length === 0) {
-      return { files, unchecked, drifted };
+      return { files, unchecked, drifted, cautions };
     }
 
     const content = [...edits]
@@ -805,6 +928,7 @@ class Editing {
       files: [{ path: this.edit.file.path, content }, ...files],
       unchecked,
       drifted,
+      cautions,
     };
   }
 
@@ -968,6 +1092,7 @@ class Editing {
       { ...this.edit, file: { ...this.edit.file, content } },
       parsed,
       this.module,
+      this.inside,
     );
 
     for (const [path, text] of this.pendingFiles) {
@@ -1063,26 +1188,52 @@ const resourcesIn = (parsed: ParsedBody): readonly ParsedBlock[] =>
       each.labels.every((label) => label !== null),
   );
 
-const moduleOf = async (edit: HclBlockEdit): Promise<ParsedBlock[]> => {
-  const resources: ParsedBlock[] = [];
+const moduleOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
+  const sources: TerraformSource[] = [];
 
   for (const path of edit.module) {
-    const content = await edit.read(path);
+    const content = path === edit.file.path ? null : await edit.read(path);
 
     if (content !== null) {
-      resources.push(...resourcesIn(await parsedOrFailed(content, path)));
+      sources.push({ path, body: await parsedOrFailed(content, path) });
     }
   }
 
-  return resources;
+  return sources;
+};
+
+// The files of the folders in the module, except those that Terraform could not read either.
+const insideOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
+  const sources: TerraformSource[] = [];
+
+  for (const { path, content } of edit.files) {
+    if (
+      path !== edit.file.path &&
+      !edit.module.includes(path) &&
+      isTerraform(path) &&
+      !path.endsWith('.json')
+    ) {
+      try {
+        sources.push({ path, body: await parsedHcl(content) });
+      } catch (error) {
+        if (!(error instanceof HclSyntaxError)) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  return sources;
 };
 
 const edited = async (edit: HclBlockEdit) => {
   const module = await moduleOf(edit);
+  const inside = await insideOf(edit);
   const editing = new Editing(
     edit,
     await parsedOrFailed(edit.file.content),
     module,
+    inside,
   );
 
   try {
@@ -1098,6 +1249,7 @@ const edited = async (edit: HclBlockEdit) => {
       { ...edit, file: { ...edit.file, content } },
       await parsedOrFailed(content),
       module,
+      inside,
     ).edited();
   }
 };

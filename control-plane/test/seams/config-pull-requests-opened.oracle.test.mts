@@ -251,6 +251,7 @@ oracleProperty({
             ],
             unchecked: [],
             drifted: [],
+            cautions: [],
           };
     const healths = new SetHealths(
       suppliers.configs,

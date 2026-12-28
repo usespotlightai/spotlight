@@ -148,8 +148,7 @@ const ownedBy = (key: string): HclBlockEdit['owner'] => ({
   attribute: 'team_id',
   type: 'spotlight_team',
   key,
-  label: key,
-  labelOf: (owned) => `${key}_${owned}`,
+  id: `id-of-${key}`,
 });
 
 const editOf = (
@@ -347,6 +346,94 @@ describe('editedHclBlock', () => {
     ]);
   });
 
+  it('says why it changes nothing when one block stands for several lines', async () => {
+    const rest =
+      ' One block can then create several of them, and an edit would change them all. Edit it manually in the Terraform source.';
+    const withLine = (attributes: string): HclBlockEdit['file'] => ({
+      path: 'teams/core/lines.tf',
+      content: LINES.replace(
+        /^resource "spotlight_line" .*$/m,
+        `$&\n  ${attributes}`,
+      ),
+    });
+
+    expect(
+      await errorOf(
+        editOf({ model: 'opus' }, { file: withLine('for_each = var.teams') }),
+      ),
+    ).toMatchObject({
+      code: 'blocks-ambiguous',
+      message: `The resource "spotlight_line" with key "delivery" uses \`for_each\`.${rest}`,
+    });
+    expect(
+      await errorOf(
+        editOf(
+          { model: 'opus' },
+          {},
+          {
+            ...FILES,
+            'teams/core/example/main.tf':
+              'module "each" {\n  source   = "../"\n  for_each = var.teams\n}\n',
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'blocks-ambiguous',
+      message: `The resource "spotlight_line" with key "delivery" is in a Terraform module that \`module.each\` uses with \`for_each\`.${rest}`,
+    });
+  });
+
+  it('says why it changes nothing when an override file sets the station again', async () => {
+    const path = 'teams/core/lines_override.tf';
+
+    expect(
+      await errorOf(
+        editOf(
+          { model: 'opus' },
+          { module: [path] },
+          {
+            ...FILES,
+            [path]:
+              'resource "spotlight_line" "core_delivery" {\n  station {\n    key = "build"\n  }\n}\n',
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      message:
+        '"teams/core/lines_override.tf" overrides `station` of the resource "spotlight_line" with key "delivery", so an edit of this file may have no effect. Edit it manually in the Terraform source.',
+    });
+  });
+
+  it('goes by the key or the id of the team, not by the names of the resources', async () => {
+    const declaring = (team: string, key: string): HclBlockEdit['file'] => ({
+      path: 'teams/core/lines.tf',
+      content: `resource "spotlight_team" "core" {\n  key = "${key}"\n}\n${LINES.replaceAll('spotlight_team.core.id', team)}`,
+    });
+
+    for (const [team, key] of [
+      ['spotlight_team.core.id', 'growth'],
+      ['"id-of-growth"', 'core'],
+    ] as const) {
+      expect(
+        await errorOf(
+          editOf({ model: 'opus' }, { file: declaring(team, key) }),
+        ),
+      ).toMatchObject({ code: 'block-not-found' });
+    }
+    for (const [team, cautions] of [
+      ['spotlight_team.core.id', []],
+      ['"id-of-core"', []],
+      ['var.team_id', ['owner-unknown']],
+    ] as const) {
+      expect(
+        await editedTo(
+          editOf({ model: 'opus' }, { file: declaring(team, 'core') }),
+        ),
+      ).toMatchObject({ cautions });
+    }
+  });
+
   describe('beside another reader of the station’s own prompt file', () => {
     const OWN_PROMPT = 'teams/core/prompts/core/delivery/build.md';
     const own = LINES.replace(
@@ -452,6 +539,16 @@ describe('editedHclBlock', () => {
       );
 
       expect(edited.files.map((each) => each.path)).toContain(FRESH);
+    });
+
+    it('takes no name that a file reads already, though it is not there', async () => {
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = try(file("${path.module}/prompts/core/delivery/build-2.md"), file("build.md"))\n}\n',
+        }),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
     });
 
     it('edits it in place beside files that cannot read it', async () => {
@@ -665,10 +762,10 @@ describe('editedHclBlock', () => {
   });
 
   it('finds the line of the edit’s team when two teams share a line key', async () => {
-    const growth = LINES.replace(
+    const growth = `resource "spotlight_team" "core" {\n  key = "core"\n}\n\nresource "spotlight_team" "growth" {\n  key = "growth"\n}\n\n${LINES.replace(
       'resource "spotlight_line" "review" {',
       'resource "spotlight_line" "growth_delivery" {\n  team_id = spotlight_team.growth.id\n  key     = "delivery"\n  name    = "Delivery"\n}\n\nresource "spotlight_line" "review" {',
-    );
+    )}`;
 
     expect(
       await mainOf(
@@ -690,11 +787,11 @@ describe('editedHclBlock', () => {
       ),
     ).toMatchObject({ code: 'block-not-found' });
 
-    const literal = `resource "spotlight_line" "a" {\n  team_id = "t1"\n  key = "delivery"\n  station {\n    key = "build"\n    model = "sonnet"\n  }\n}\n`;
+    const unknown = `resource "spotlight_line" "a" {\n  team_id = var.t1\n  key = "delivery"\n  station {\n    key = "build"\n    model = "sonnet"\n  }\n}\n`;
     const only = editOf(
       {},
       {
-        file: { path: 'main.tf', content: literal },
+        file: { path: 'main.tf', content: unknown },
         fields: fieldsOf({ model: 'sonnet' }, { model: 'opus' }),
         blocks: [],
       },
@@ -706,7 +803,7 @@ describe('editedHclBlock', () => {
         ...only,
         file: {
           path: 'main.tf',
-          content: `${literal}${literal.replace('"a"', '"b"').replace('"t1"', '"t2"')}`,
+          content: `${unknown}${unknown.replace('"a"', '"b"').replace('var.t1', 'var.t2')}`,
         },
       }),
     ).toMatchObject({ code: 'blocks-ambiguous' });

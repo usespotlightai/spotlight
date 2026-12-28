@@ -217,6 +217,7 @@ class FakeEditor implements StationSourceEditorPort {
     files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
     unchecked: [],
     drifted: [],
+    cautions: [],
   };
 
   readonly raises: CeilingRaiseEdit[] = [];
@@ -592,12 +593,35 @@ describe('picking a search candidate', () => {
     expect(configs.commits).toEqual([]);
   });
 
+  it('says in the body that Spotlight cannot tell whose line it changes, and that a dynamic block adds stations', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown', 'dynamic-stations'],
+    };
+    await pick();
+    await opening().processDue();
+
+    const [first, ...sections] = configs.openings[0]?.body.split('\n\n') ?? [];
+
+    expect(first).toContain('Spotlight searched for a better config');
+    expect(sections.slice(0, 4)).toEqual([
+      '## Check whose line this is',
+      "Terraform works out which team the `delivery` line in this file belongs to, so Spotlight can't tell whether it's the `core` team's. Check that before you merge.",
+      '## Check the generated stations',
+      'A `dynamic "station"` block adds more stations to the `delivery` line. Spotlight can\'t tell which ones, and this change doesn\'t reach them. If one of them has the same key, edit it manually in the Terraform source.',
+    ]);
+  });
+
   it('lists in the body what the edit could not check', async () => {
     editor.answer = {
       ok: true,
       files: [],
       unchecked: ['judge.claims'],
       drifted: [],
+      cautions: [],
     };
     await pick();
     await opening().processDue();
@@ -1725,6 +1749,7 @@ describe('a pick the file in the repository stops', () => {
       ok: true,
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
+      cautions: [],
       drifted: [
         { field: 'model', values: { applied: 'sonnet', inFile: 'opus' } },
         {
@@ -1795,6 +1820,7 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       drifted: [],
+      cautions: [],
     };
     await closedOnHost(true, { repository: 'acme/other', number: 7 });
     await opening().processDue();
@@ -1819,6 +1845,7 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       drifted: [],
+      cautions: [],
     };
     await following().lineChanged(search.station.lineId);
     await opening().processDue();

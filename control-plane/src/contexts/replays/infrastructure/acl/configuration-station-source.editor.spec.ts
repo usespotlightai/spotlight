@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 const edit = {
   file: { path: 'main.tf', content: '' },
+  teamId: 'team-core',
   teamKey: 'core',
   lineKey: 'delivery',
   stationKey: 'build',
@@ -30,7 +31,13 @@ describe('ConfigurationStationSourceEditor', () => {
       },
       edited: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [], drifted: [] };
+        return {
+          ok: true,
+          files: [],
+          unchecked: [],
+          drifted: [],
+          cautions: [],
+        };
       },
     };
 
@@ -69,7 +76,13 @@ describe('ConfigurationStationSourceEditor', () => {
     const edits: StationSourceEditsPort = {
       raised: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [], drifted: [] };
+        return {
+          ok: true,
+          files: [],
+          unchecked: [],
+          drifted: [],
+          cautions: [],
+        };
       },
       edited: async () => {
         throw new Error('unused');
@@ -89,6 +102,7 @@ describe('ConfigurationStationSourceEditor', () => {
       }
       await editor.raised({
         file: edit.file,
+        teamId: 'team-core',
         teamKey: 'core',
         lineKey: 'delivery',
         stationKey: null,

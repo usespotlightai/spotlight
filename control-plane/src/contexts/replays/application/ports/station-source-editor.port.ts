@@ -9,6 +9,7 @@ import type { StationBlock } from '@replays/domain/value-objects/station-block.v
 
 export interface StationSourceEdit {
   readonly file: ConfigFileChange;
+  readonly teamId: string;
   readonly teamKey: string;
   readonly lineKey: string;
   readonly stationKey: string;
@@ -22,6 +23,7 @@ export interface StationSourceEdit {
 // A written ceiling raised where it is written: the station's own search block when stationKey is given, else the line's.
 export interface CeilingRaiseEdit {
   readonly file: ConfigFileChange;
+  readonly teamId: string;
   readonly teamKey: string;
   readonly lineKey: string;
   readonly stationKey: string | null;
@@ -42,12 +44,16 @@ interface DriftedField {
   } | null;
 }
 
+// What Spotlight could not tell from the files: whether the line is the team's, or which stations a dynamic block of the line adds.
+export type SourceCaution = 'owner-unknown' | 'dynamic-stations';
+
 export type StationSourceEdited =
   | {
       readonly ok: true;
       readonly files: readonly ConfigFileChange[];
       readonly unchecked: readonly string[];
       readonly drifted: readonly DriftedField[];
+      readonly cautions: readonly SourceCaution[];
     }
   | { readonly ok: false; readonly reason: ConfigPullRequestReason };
 

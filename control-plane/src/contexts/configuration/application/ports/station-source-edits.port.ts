@@ -30,6 +30,7 @@ interface StationSourcePath {
 
 export interface StationSourceEditRequest {
   readonly file: StationSourceFile;
+  readonly teamId: string;
   readonly teamKey: string;
   readonly lineKey: LineKey;
   readonly stationKey: StationKey;
@@ -43,6 +44,7 @@ export interface StationSourceEditRequest {
 // A written ceiling of the line's, or of the station's own search block, raised from what the file says to a new amount.
 export interface CeilingRaiseRequest {
   readonly file: StationSourceFile;
+  readonly teamId: string;
   readonly teamKey: string;
   readonly lineKey: LineKey;
   readonly stationKey: StationKey | null;
@@ -89,12 +91,16 @@ interface StationSourceDrift {
   } | null;
 }
 
+// Nothing that Spotlight could tell from the files: whether the line is the team's, or which stations a dynamic block of the line adds.
+type StationSourceCaution = 'owner-unknown' | 'dynamic-stations';
+
 export type StationSourceEdited =
   | {
       readonly ok: true;
       readonly files: readonly StationSourceFile[];
       readonly unchecked: readonly string[];
       readonly drifted: readonly StationSourceDrift[];
+      readonly cautions: readonly StationSourceCaution[];
     }
   | { readonly ok: false; readonly failure: StationSourceEditFailure };
 

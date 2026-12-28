@@ -49,7 +49,7 @@ const FOLDER_READ = 'fileset';
 const TERRAFORM = /\.(?:tf|tofu|hcl)(?:\.json)?$/;
 const LOCK_FILE = '.terraform.lock.hcl';
 
-const isTerraform = (path: string): boolean =>
+export const isTerraform = (path: string): boolean =>
   TERRAFORM.test(path) && posix.basename(path) !== LOCK_FILE;
 
 /** Whether the repository has Terraform files whose text Spotlight did not read; true when it cannot tell. */

@@ -51,6 +51,7 @@ const edited = (
 ) =>
   new HclStationSourceEdits().edited({
     file: { path: 'main.tf', content: file },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: StationKey.of('build'),
@@ -101,6 +102,7 @@ describe('HclStationSourceEdits', () => {
   it('writes only the fields the request may change', async () => {
     const answer = await new HclStationSourceEdits().edited({
       file: { path: 'main.tf', content: LINE },
+      teamId: 'team-core',
       teamKey: 'core',
       lineKey: LineKey.of('delivery'),
       stationKey: StationKey.of('build'),
@@ -114,7 +116,13 @@ describe('HclStationSourceEdits', () => {
       ],
     });
 
-    expect(answer).toEqual({ ok: true, files: [], unchecked: [], drifted: [] });
+    expect(answer).toEqual({
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown'],
+    });
   });
 
   it('names the error', async () => {
@@ -386,6 +394,7 @@ const raised = (
 ) =>
   new HclStationSourceEdits().raised({
     file: { path: 'main.tf', content: CEILINGS },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: station === null ? null : StationKey.of(station),
@@ -400,6 +409,7 @@ const raised = (
 const monthRaised = (content: string, from: number | null) =>
   new HclStationSourceEdits().raised({
     file: { path: 'main.tf', content },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: null,

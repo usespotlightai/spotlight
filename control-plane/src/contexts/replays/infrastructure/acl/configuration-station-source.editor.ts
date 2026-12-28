@@ -61,6 +61,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
   async edited(edit: StationSourceEdit): Promise<StationSourceEdited> {
     const edited = await this.edits.edited({
       file: edit.file,
+      teamId: edit.teamId,
       teamKey: edit.teamKey,
       lineKey: LineKey.of(edit.lineKey),
       stationKey: StationKey.of(edit.stationKey),
@@ -80,6 +81,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
     return outcomeOf(
       await this.edits.raised({
         file: edit.file,
+        teamId: edit.teamId,
         teamKey: edit.teamKey,
         lineKey: LineKey.of(edit.lineKey),
         stationKey:
@@ -101,6 +103,7 @@ const outcomeOf = (edited: EditsOutcome): StationSourceEdited =>
         files: edited.files,
         unchecked: edited.unchecked,
         drifted: edited.drifted,
+        cautions: edited.cautions,
       }
     : {
         ok: false,

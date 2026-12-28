@@ -125,6 +125,7 @@ resource "spotlight_team" "core" {
   key  = "core"
   name = "Core"   
 }
+resource "spotlight_team" "growth" { key = "growth" }
 resource "spotlight_agent" "careful" { key = "reckless" }
 resource "spotlight_agent" "big" { key = "huge" }
 resource "spotlight_agent" "github" { integration = "gitlab" }
@@ -219,6 +220,7 @@ const OUTCOME = z.union([
     files: z.record(z.string(), z.string()),
     unchecked: NAMES,
     drifted: NAMES,
+    cautions: NAMES,
   }),
   z.object({ refused: z.string(), of: z.string().nullable() }),
 ]);
@@ -252,6 +254,7 @@ export const asked = async (
 ): Promise<Outcome> => {
   const where = {
     file: { path, content: files[path] ?? '' },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: 'delivery',
     // As Spotlight reads them: what is in the folder of the edited file and below, without the file itself.
@@ -288,6 +291,7 @@ export const asked = async (
         ),
         unchecked: edited.unchecked,
         drifted: edited.drifted.map((each) => each.field),
+        cautions: edited.cautions,
       }
     : { refused: edited.reason.code, of: edited.reason.attribute };
 };
