@@ -7,6 +7,7 @@ describe('WorldMessage', () => {
   it('shows the integration it came from', () => {
     render(
       <WorldMessage
+        at="2026-08-29T12:00:00.000Z"
         body="The checks failed."
         attachments={[]}
         authors={[]}
@@ -15,14 +16,13 @@ describe('WorldMessage', () => {
       />,
     );
 
-    expect(
-      screen.getByRole('img', { name: 'From GitHub' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('GitHub')).toBeInTheDocument();
   });
 
-  it('shows the member who wrote it beside the integration', () => {
+  it('names the member who wrote it and the integration', () => {
     render(
       <WorldMessage
+        at="2026-08-29T12:00:00.000Z"
         body="Cap it at 500."
         attachments={[]}
         authors={[{ id: 'user_1', name: 'Anna', image: null }]}
@@ -31,14 +31,13 @@ describe('WorldMessage', () => {
       />,
     );
 
-    expect(
-      screen.getByRole('img', { name: 'Anna wrote this in Slack' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Anna in Slack')).toBeInTheDocument();
   });
 
   it('says where the task moves when the run ends, outside the message, while the move waits', () => {
     render(
       <WorldMessage
+        at="2026-08-29T12:00:00.000Z"
         body="The checks failed."
         attachments={[]}
         authors={[]}

@@ -1,10 +1,6 @@
+import type { ReactNode } from 'react';
+
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 
 type Person = {
   readonly name: string;
@@ -13,36 +9,23 @@ type Person = {
 
 type AvatarStackProps = {
   people: readonly Person[];
-  label: string;
-  className?: string;
+  // Shown before the people, such as the logo of where they wrote.
+  children?: ReactNode;
 };
 
-export function AvatarStack({ people, label, className }: AvatarStackProps) {
-  if (people.length === 0) {
-    return null;
-  }
-
+/** The avatars of people whose names are beside them. */
+export function AvatarStack({ people, children }: AvatarStackProps) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={label}
-            className={cn('flex -space-x-1.5 outline-none', className)}
-          />
-        }
-      >
-        {people.map((person, at) => (
-          <PersonAvatar
-            // oxlint-disable-next-line react/no-array-index-key -- two people can share a name, and the order does not change while shown
-            key={at}
-            person={person}
-            className="after:hidden"
-          />
-        ))}
-      </TooltipTrigger>
-      <TooltipContent className="text-xs">{label}</TooltipContent>
-    </Tooltip>
+    <span aria-hidden className="flex shrink-0 -space-x-1.5">
+      {children}
+      {people.map((person, at) => (
+        <PersonAvatar
+          // oxlint-disable-next-line react/no-array-index-key -- two people can share a name, and the order does not change while shown
+          key={at}
+          person={person}
+          className="data-[size=sm]:size-[22px]"
+        />
+      ))}
+    </span>
   );
 }

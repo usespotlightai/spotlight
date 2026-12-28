@@ -126,6 +126,7 @@ export function ChatThread({
                         attachments={[]}
                         authors={[]}
                         source={null}
+                        at={turn.message.at}
                         deferredTo={null}
                       />
                     ) : (

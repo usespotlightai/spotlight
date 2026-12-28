@@ -25,7 +25,7 @@ export function PersonEntry({
   const { message } = entry;
 
   return (
-    <article className="group/entry relative flex flex-col gap-1.5">
+    <article className="group/entry relative flex flex-col gap-3">
       <div className="-mx-3">
         {entry.kind === 'happened' ? (
           <WorldMessage
@@ -33,6 +33,7 @@ export function PersonEntry({
             attachments={message.attachments}
             authors={[]}
             source={null}
+            at={entry.at}
             deferredTo={null}
           />
         ) : chat.scope === 'private' ? (
@@ -47,6 +48,7 @@ export function PersonEntry({
             body={message.body}
             attachments={message.attachments}
             authors={message.author ? [message.author] : []}
+            at={entry.at}
           />
         )}
       </div>

@@ -4,9 +4,8 @@ import { ChatMomentItem } from '@/components/features/agent/ChatMomentItem';
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentTaskCard } from '@/components/features/agents/AgentTaskCard';
 import { ArtifactCard } from '@/components/features/agents/ArtifactCard';
-import { EntryHeader } from '@/components/features/agents/EntryHeader';
 import { PersonEntry } from '@/components/features/agents/PersonEntry';
-import { SignedMessage } from '@/components/features/agents/SignedMessage';
+import { MessageHeader } from '@/components/shared/MessageHeader';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import type { useChatDecisions } from '@/hooks/useChatDecisions';
@@ -66,18 +65,6 @@ export function AgentEntryItem({
     );
   }
 
-  if (entry.kind === 'person' && entry.signedBy) {
-    return (
-      <SignedMessage
-        message={entry.message}
-        author={entry.signedBy}
-        at={entry.at}
-      >
-        {children}
-      </SignedMessage>
-    );
-  }
-
   if (entry.kind !== 'agent') {
     return (
       <PersonEntry slug={slug} teamId={teamId} chat={chat} entry={entry}>
@@ -93,7 +80,8 @@ export function AgentEntryItem({
   return (
     <article ref={ref} className="group/entry relative flex flex-col gap-3">
       {!continued && (
-        <EntryHeader
+        <MessageHeader
+          className="-mb-1.5"
           avatar={
             <AgentAvatar
               look={agent.look}

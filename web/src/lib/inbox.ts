@@ -69,6 +69,11 @@ export type RunPrompt = {
 export const authorsOf = (note: Note): Person[] =>
   note.author ? [note.author, ...note.coAuthors] : note.coAuthors;
 
+/** Whether a message shows who wrote it, and when, above it. */
+export const signed = (note: Note): boolean =>
+  authorsOf(note).length > 0 ||
+  (note.voice === 'world' && note.source !== null);
+
 export type ConversationItem = {
   readonly id: string;
   readonly taskId: string;

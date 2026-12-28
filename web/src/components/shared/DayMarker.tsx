@@ -1,4 +1,4 @@
-import { dayOf } from '@/lib/team-agent';
+import { dayOf } from '@/lib/day';
 
 // Above an entry that shows its own time.
 export function DayMarker({ at }: { at: string }) {

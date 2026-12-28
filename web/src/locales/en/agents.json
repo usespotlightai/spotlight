@@ -116,9 +116,6 @@
     "to": "Reply to {{name}}, {{time}}",
     "reply": "Reply in a thread"
   },
-  "dayMarker": {
-    "today": "Today"
-  },
   "agentPanel": {
     "resize": "Resize the panel",
     "close": "Close",

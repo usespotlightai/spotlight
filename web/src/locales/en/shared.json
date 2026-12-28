@@ -141,6 +141,9 @@
     "send": "Send",
     "stop": "Stop"
   },
+  "dayMarker": {
+    "today": "Today"
+  },
   "shortcutKeys": {
     "separator": "then"
   },

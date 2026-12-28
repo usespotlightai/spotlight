@@ -10,6 +10,7 @@ import { noteDecisions } from '@/components/features/inbox/conversation/noteDeci
 import { ThreadMessage } from '@/components/features/inbox/conversation/ThreadMessage';
 import { TimeMarker } from '@/components/features/inbox/conversation/TimeMarker';
 import { ComposerFooter } from '@/components/shared/ComposerFooter';
+import { DayMarker } from '@/components/shared/DayMarker';
 import { DecisionTray } from '@/components/shared/decision-tray/DecisionTray';
 import { DecisionTraySpace } from '@/components/shared/decision-tray/DecisionTraySpace';
 import { PaneScroller } from '@/components/shared/PaneScroller';
@@ -21,8 +22,10 @@ import { useConversationScroll } from '@/hooks/useConversationScroll';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
 import { byAgent, lastAgentAnswer, taggedAtWork } from '@/lib/agent-note';
 import type { AskDecision } from '@/lib/approval';
+import { sameDay } from '@/lib/day';
 import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import { placeVisits } from '@/lib/folded-visit';
+import { marksHold } from '@/lib/hold';
 import {
   ARRIVING,
   type ConversationItem,
@@ -33,6 +36,7 @@ import {
   type RunPrompt,
   STICKY_AT_TOP,
   showsInThread,
+  signed,
   workedOn,
 } from '@/lib/inbox';
 import { lastNoteOf } from '@/lib/run-notes';
@@ -95,17 +99,23 @@ const closingPlaceOf = (
   return place;
 };
 
+// Whether it shows its own time, so that only a new day has to show above it.
+const timed = (note: Note): boolean => signed(note) && !marksHold(note);
+
 const marksIn = (item: ConversationItem): Set<number> => {
-  let current = openedAt(item.createdAt);
+  let before = item.createdAt;
   const marked = new Set<number>();
 
   for (const note of item.notes.filter(showsInThread)) {
-    const reads = openedAt(note.at);
+    const same = timed(note)
+      ? sameDay(before, note.at)
+      : openedAt(before) === openedAt(note.at);
 
-    if (reads !== current) {
-      current = reads;
+    if (!same) {
       marked.add(note.position);
     }
+
+    before = note.at;
   }
 
   return marked;
@@ -261,7 +271,11 @@ export function Conversation({
                         turn.prompt &&
                         marked.has(turn.prompt.position) && (
                           <div className={cn('mb-3', !afterAnother && 'mt-6')}>
-                            <TimeMarker at={turn.prompt.at} />
+                            {timed(turn.prompt) ? (
+                              <DayMarker at={turn.prompt.at} />
+                            ) : (
+                              <TimeMarker at={turn.prompt.at} />
+                            )}
                           </div>
                         )}
 

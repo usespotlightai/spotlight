@@ -7,8 +7,8 @@ import {
   hiddenRunsOf,
   momentsOf,
 } from '@/lib/chat';
+import { sameDay } from '@/lib/day';
 import type { JournalledRun, RunJournal } from '@/lib/inbox';
-import { sameDay } from '@/lib/team-agent';
 
 type LineKind = 'task-ended' | 'woke' | 'checked' | 'renewed';
 

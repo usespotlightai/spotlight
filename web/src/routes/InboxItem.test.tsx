@@ -521,13 +521,11 @@ describe('InboxItem', () => {
       'Try again, the CI results are readable now.',
     );
     expect(
-      within(htmlElement(shown.closest('[data-note]'))).getByLabelText(
-        'Maya wrote this',
-      ),
+      within(htmlElement(shown.closest('[data-note]'))).getByText('Maya'),
     ).toBeInTheDocument();
   });
 
-  it('shows the message of a person without naming them', () => {
+  it('names the person who wrote a message', () => {
     waiting.mockReturnValue(
       item([
         note(),
@@ -545,7 +543,7 @@ describe('InboxItem', () => {
     renderItem();
 
     expect(screen.getByText('The retry queue.')).toBeInTheDocument();
-    expect(screen.queryByText('Maya')).not.toBeInTheDocument();
+    expect(screen.getByText('Maya')).toBeInTheDocument();
   });
 
   it('keeps the prompt the station was given behind a disclosure', async () => {
@@ -610,7 +608,7 @@ describe('InboxItem', () => {
       expect(visit).toHaveTextContent('Limit per token.');
       expect(visit).not.toHaveTextContent('Return 429.');
       expect(screen.getByText('Per token.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Sam wrote this')).toBeInTheDocument();
+      expect(screen.getByText('Sam')).toBeInTheDocument();
       expect(
         screen.queryByText('Per workspace or per token?'),
       ).not.toBeInTheDocument();
@@ -660,7 +658,7 @@ describe('InboxItem', () => {
       await waitFor(() =>
         expect(screen.getAllByText('Per token.')).toHaveLength(1),
       );
-      expect(screen.getByLabelText('Sam wrote this')).toBeInTheDocument();
+      expect(screen.getByText('Sam')).toBeInTheDocument();
     });
 
     it('says when a visit passed the task back', () => {

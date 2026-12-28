@@ -19,6 +19,7 @@ export function ThreadMessage({ note, teamId }: ThreadMessageProps) {
         body={note.body}
         attachments={note.attachments}
         authors={authorsOf(note)}
+        at={note.at}
         source={sourceOf(note.source)}
         deferredTo={note.deferredTo}
       />
@@ -34,6 +35,7 @@ export function ThreadMessage({ note, teamId }: ThreadMessageProps) {
       body={note.body}
       attachments={note.attachments}
       authors={authorsOf(note)}
+      at={note.at}
     />
   );
 }

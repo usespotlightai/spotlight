@@ -1,29 +1,25 @@
 import type { ReactNode } from 'react';
 
-import { timeOf } from '@/lib/team-agent';
+import { timeOf } from '@/lib/day';
 import { cn } from '@/lib/utils';
 
-type EntryHeaderProps = {
+type MessageHeaderProps = {
   avatar: ReactNode;
   name: string;
   at: string;
-  // People are on the right, agents on the left.
-  side?: 'left' | 'right';
+  className?: string;
 };
 
-/** Says who wrote an entry, a person or an agent, and when. */
-export function EntryHeader({
+/** Says who wrote a message, and when. */
+export function MessageHeader({
   avatar,
   name,
   at,
-  side = 'left',
-}: EntryHeaderProps) {
+  className,
+}: MessageHeaderProps) {
   return (
     <header
-      className={cn(
-        '-mb-1.5 flex h-6 min-w-0 items-center gap-2 text-xs',
-        side === 'right' && 'justify-end',
-      )}
+      className={cn('flex h-6 min-w-0 items-center gap-2 text-xs', className)}
     >
       {avatar}
       <span className="min-w-0 truncate font-medium text-foreground text-sm">

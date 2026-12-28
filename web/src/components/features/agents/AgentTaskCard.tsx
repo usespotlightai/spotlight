@@ -74,7 +74,7 @@ export function AgentTaskCard({
           <Button
             variant="ghost"
             size="sm"
-            className="relative"
+            className="relative hover:bg-foreground/8 dark:hover:bg-foreground/10"
             aria-label={t('agents.agentTask.cancelNamed', {
               title: task.title,
             })}

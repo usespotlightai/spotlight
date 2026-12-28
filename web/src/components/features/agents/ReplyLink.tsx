@@ -8,8 +8,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { newThreadId, panelSearch } from '@/lib/agent-view';
+import { timeOf } from '@/lib/day';
 import { t } from '@/lib/i18n';
-import { timeOf } from '@/lib/team-agent';
 import { cn } from '@/lib/utils';
 
 type ReplyLinkProps = {

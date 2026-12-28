@@ -256,9 +256,6 @@
   "noticeSkeleton": {
     "loading": "Loading notice"
   },
-  "personMessage": {
-    "writtenBy": "{{authors}} wrote this"
-  },
   "promptDisclosure": {
     "label": "Prompt"
   },
@@ -344,9 +341,7 @@
   "worldMessage": {
     "deferredTo": "Received during a run. If the run doesn’t move the task, it will move to {{deferredTo}} when the run ends.",
     "bodyLabel": "Update from {{from}}",
-    "receivedFrom": "From {{from}}",
-    "writtenByWithSource": "{{authors}} wrote this in {{from}}",
-    "writtenBy": "{{authors}} wrote this",
+    "authorsIn": "{{authors}} in {{from}}",
     "bodyLabelUnknownSource": "What came in"
   },
   "connectionSentence": {
