@@ -234,6 +234,11 @@ export class Hook {
     return this.fields.failure === 'block';
   }
 
+  /** Whether it is asked although its condition did not say whether it applies. */
+  get isAskedInDoubt(): boolean {
+    return this.blocks;
+  }
+
   get signing(): HookSigning | null {
     return this.fields.signing;
   }

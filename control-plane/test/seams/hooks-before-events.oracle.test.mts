@@ -91,7 +91,8 @@ interface Behaviour {
     | 'another tool'
     | 'another task'
     | 'does not hold'
-    | 'a condition';
+    | 'a condition'
+    | 'in doubt';
   readonly steps: readonly Step[];
 }
 
@@ -182,8 +183,12 @@ const BEHAVIOURS = {
     reads: 'a condition',
     steps: step('request', 'denied').steps,
   },
+  'has a condition that says neither': {
+    reads: 'in doubt',
+    steps: step('request', 'denied').steps,
+  },
   'has a condition that fails': {
-    reads: 'does not hold',
+    reads: 'in doubt',
     steps: step('request', 'denied').steps,
   },
   'has a condition about a name that cannot be read': {
@@ -387,7 +392,8 @@ const decidedBy = (history: History): Expected => {
     if (
       reads === 'another tool' ||
       reads === 'another task' ||
-      reads === 'does not hold'
+      reads === 'does not hold' ||
+      (reads === 'in doubt' && mode === 'continue')
     ) {
       continue;
     }
@@ -473,6 +479,7 @@ const urlOf = (key: Key, does: Doing, name: StepName): string => {
 const CONDITIONS: Partial<Record<Doing, string>> = {
   'has a condition that does not hold': "event.inputs.query == 'memory'",
   'has a condition on its address': "hook.address.startsWith('core/')",
+  'has a condition that says neither': 'event.inputs.query',
   'has a condition that fails': "event.inputs.missing == 'memory'",
   [UNREADABLE]: "event.inputs.query == 'cpu'",
 };
@@ -1192,11 +1199,11 @@ oracleProperty({
   id: 'hooks-before-events',
   law: {
     statement:
-      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads or that it cannot read, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature, its token to call back with and a password in its address are in nothing that is recorded, logged or answered.',
+      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. A hook whose condition fails, as over an input that is not there, or says neither true nor false, is asked if it blocks and not asked if it continues. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads or that it cannot read, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature, its token to call back with and a password in its address are in nothing that is recorded, logged or answered.',
     authority:
       "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
     limits:
-      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. Plain words, an empty body that was not compressed, a 204 and other keys than deny, such as Deny, let the call go on. So does a denial that is no field of the answer: in a list, in a text inside JSON, or in words without deny in quotes and a colon, such as a form or XML. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token, the signature and the password of the address are stored in network_call until the call completes. A password of fewer than eight characters is taken out of addresses, but not out of an answer. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends a secret back in another way than JSON and addresses write it, one inside the other or not (secrets-in-text.spec.ts), what is taken out of an answer from the network before it is stored (network-call.aggregate.spec.ts), replays, the other events, and what the callers do where the hooks cannot be read at all.',
+      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. Plain words, an empty body that was not compressed, a 204 and other keys than deny, such as Deny, let the call go on. So does a denial that is no field of the answer: in a list, in a text inside JSON, or in words without deny in quotes and a colon, such as a form or XML. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token, the signature and the password of the address are stored in network_call until the call completes. A password of fewer than eight characters is taken out of addresses, but not out of an answer. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends a secret back in another way than JSON and addresses write it, one inside the other or not (secrets-in-text.spec.ts), what is taken out of an answer from the network before it is stored (network-call.aggregate.spec.ts), replays, the other events, and what the callers do where the hooks cannot be read at all.',
   },
   owns: [
     'src/contexts/integrations/application/services/run-before-hooks.service.ts#RunBeforeHooks.decide',

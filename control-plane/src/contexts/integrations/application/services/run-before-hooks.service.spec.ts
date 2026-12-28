@@ -188,6 +188,43 @@ describe('RunBeforeHooks', () => {
     expect(take).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      'failed' as const,
+      'The condition could not be evaluated, so the hook was asked. If an input can be missing, check for it first, as in has(event.inputs.sql).',
+    ],
+    [
+      'neither' as const,
+      'The condition gave neither true nor false, so the hook was asked. Compare the value, as in event.inputs.force == true.',
+    ],
+  ])(
+    'asks a hook that blocks where its condition %s, and says why',
+    async (condition, note) => {
+      const blocking = setUp(
+        [hookNamed('dba', ['check'], { blocks: true })],
+        () => ({ ...done('check'), denyReason: 'no' }),
+        () => condition,
+      );
+      const continuing = setUp(
+        [hookNamed('audit', ['check'])],
+        () => done('check'),
+        () => condition,
+      );
+
+      await expect(blocking.before.decide(TASK, USING)).resolves.toEqual(
+        HookDecision.denied('Hook dba denied the event. Reason: no'),
+      );
+      expect(blocking.calls.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ note }),
+      );
+      await expect(continuing.before.decide(TASK, USING)).resolves.toEqual(
+        ALLOWED,
+      );
+      expect(continuing.take).not.toHaveBeenCalled();
+    },
+  );
+
   it('hands later steps the outputs of earlier ones', async () => {
     const seen: number[] = [];
     const { before } = setUp([hookNamed('audit', ['a', 'b'])], (request) => {
