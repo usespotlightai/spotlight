@@ -1,11 +1,10 @@
 import { join } from 'node:path';
 
 import { refusedIn } from '@platform/hcl/hcl.check';
+import { type HclNode, hclTree } from '@platform/hcl/hcl.tree';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Language, type Node, Parser } from '@vscode/tree-sitter-wasm';
-
-export type { Node } from '@vscode/tree-sitter-wasm';
 
 export interface HclSpan {
   readonly start: number;
@@ -107,27 +106,63 @@ const language = (): Promise<Language> => {
   return loading;
 };
 
-const childrenOf = (node: Node): Node[] =>
-  node.children.filter((each): each is Node => each !== null);
+export const namedOf = (node: HclNode): HclNode[] =>
+  node.children.filter((each) => each.isNamed && each.type !== 'comment');
 
-export const namedOf = (node: Node): Node[] =>
-  childrenOf(node).filter((each) => each.isNamed && each.type !== 'comment');
-
-const spanOf = (node: Node): HclSpan => ({
+const spanOf = (node: HclNode): HclSpan => ({
   start: node.startIndex,
   end: node.endIndex,
 });
 
-const commentsIn = (node: Node): HclSpan[] =>
-  childrenOf(node).flatMap((each) =>
-    each.type === 'comment' ? [spanOf(each)] : commentsIn(each),
-  );
+// The comments of a file in their order, so that those of a part are found without a look at the others.
+class Comments {
+  private readonly all: HclSpan[] = [];
 
-const partsOf = (nodes: readonly Node[]): readonly (Node | undefined)[] =>
+  constructor(root: HclNode) {
+    const left = [root];
+
+    for (let node = left.pop(); node; node = left.pop()) {
+      if (node.type === 'comment') {
+        this.all.push(spanOf(node));
+      }
+      for (let at = node.children.length - 1; at >= 0; at -= 1) {
+        left.push(node.children[at]);
+      }
+    }
+  }
+
+  in({ start, end }: HclSpan): readonly HclSpan[] {
+    return this.all.slice(this.before(start), this.before(end));
+  }
+
+  countIn({ start, end }: HclSpan): number {
+    return this.before(end) - this.before(start);
+  }
+
+  // How many begin before the place.
+  private before(place: number): number {
+    let low = 0;
+    let high = this.all.length;
+
+    while (low < high) {
+      const middle = (low + high) >> 1;
+
+      if (this.all[middle].start < place) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+
+    return low;
+  }
+}
+
+const partsOf = (nodes: readonly HclNode[]): readonly (HclNode | undefined)[] =>
   nodes;
 
-export const childOf = (node: Node, type: string): Node | null =>
-  childrenOf(node).find((each) => each.type === type) ?? null;
+export const childOf = (node: HclNode, type: string): HclNode | null =>
+  node.children.find((each) => each.type === type) ?? null;
 
 const ESCAPES: Readonly<Record<string, string>> = {
   n: '\n',
@@ -152,14 +187,14 @@ export const unescapedQuoted = (text: string): string =>
   );
 
 const literalTemplate = (
-  parts: readonly Node[],
+  parts: readonly HclNode[],
   unescaped: (text: string) => string,
 ): string | null =>
   parts.every((each) => each.type === 'template_literal')
     ? parts.map((each) => unescaped(each.text)).join('')
     : null;
 
-const quotedTemplate = (node: Node): string | null =>
+const quotedTemplate = (node: HclNode): string | null =>
   literalTemplate(
     namedOf(node).filter(
       (each) =>
@@ -180,7 +215,7 @@ const dedent = (lines: readonly string[]): string[] => {
   return lines.map((each) => each.slice(Math.min(common, each.length)));
 };
 
-const heredoc = (node: Node, text: string): string | null => {
+const heredoc = (node: HclNode, text: string): string | null => {
   const named = namedOf(node);
   const [start, opening] = partsOf(named);
   const closing = itemAt(named, named.length - 1);
@@ -215,7 +250,27 @@ const heredoc = (node: Node, text: string): string | null => {
   return unescapedTemplate(unindented.map((each) => `${each}\n`).join(''));
 };
 
-const literalOf = (node: Node, text: string): HclLiteral | undefined => {
+// A list in a list is asked for as a part of each list around it.
+const LITERALS = new WeakMap<
+  HclNode,
+  { readonly value: HclLiteral | undefined }
+>();
+
+const literalOf = (node: HclNode, text: string): HclLiteral | undefined => {
+  const known = LITERALS.get(node);
+
+  if (known) {
+    return known.value;
+  }
+
+  const value = literalIn(node, text);
+
+  LITERALS.set(node, { value });
+
+  return value;
+};
+
+const literalIn = (node: HclNode, text: string): HclLiteral | undefined => {
   switch (node.type) {
     case 'expression':
     case 'literal_value':
@@ -251,7 +306,7 @@ const literalOf = (node: Node, text: string): HclLiteral | undefined => {
   }
 };
 
-const inner = (node: Node): Node => {
+const inner = (node: HclNode): HclNode => {
   const named = namedOf(node);
   const [only] = partsOf(named);
 
@@ -262,7 +317,7 @@ const inner = (node: Node): Node => {
     : node;
 };
 
-const isModulePath = (node: Node): boolean => {
+const isModulePath = (node: HclNode): boolean => {
   const named = namedOf(node);
   const [start, interpolation, rest, end] = partsOf(named);
 
@@ -282,7 +337,7 @@ const isModulePath = (node: Node): boolean => {
   return expression?.text.replace(/\s+/g, '') === 'path.module';
 };
 
-const fileOf = (node: Node): ParsedValue | null => {
+const fileOf = (node: HclNode): ParsedValue | null => {
   const called = inner(node);
 
   if (
@@ -324,11 +379,11 @@ const fileOf = (node: Node): ParsedValue | null => {
 };
 
 const traversalOf = (
-  node: Node,
+  node: HclNode,
 ): Omit<HclReference, 'kind' | 'suffix'> | null => {
   const named = namedOf(node);
   const [root, name, attribute] = partsOf(named);
-  const nameOf = (step: Node | undefined): string | null =>
+  const nameOf = (step: HclNode | undefined): string | null =>
     step?.type === 'get_attr'
       ? (childOf(step, 'identifier')?.text ?? null)
       : null;
@@ -348,7 +403,7 @@ const traversalOf = (
     : null;
 };
 
-const referenceOf = (node: Node): HclReference | null => {
+const referenceOf = (node: HclNode): HclReference | null => {
   const direct = traversalOf(node);
 
   if (direct) {
@@ -377,7 +432,7 @@ const referenceOf = (node: Node): HclReference | null => {
     : null;
 };
 
-function itemsOf(node: Node, text: string): HclListItem[] | null {
+function itemsOf(node: HclNode, text: string): HclListItem[] | null {
   const tuple = inner(node);
   const list =
     tuple.type === 'collection_value' ? namedOf(tuple)[0] : undefined;
@@ -394,7 +449,7 @@ function itemsOf(node: Node, text: string): HclListItem[] | null {
 }
 
 function entriesOf(
-  node: Node,
+  node: HclNode,
   text: string,
 ): Record<string, ParsedValue> | null {
   const object = inner(node);
@@ -427,7 +482,7 @@ function entriesOf(
   );
 }
 
-function readOf(node: Node, text: string): ParsedValue {
+function readOf(node: HclNode, text: string): ParsedValue {
   const file = fileOf(node);
 
   if (file) {
@@ -455,14 +510,18 @@ function readOf(node: Node, text: string): ParsedValue {
     : { kind: 'computed' };
 }
 
-const labelOf = (node: Node): string | null =>
+const labelOf = (node: HclNode): string | null =>
   node.type === 'identifier'
     ? node.text
     : node.type === 'string_lit'
       ? quotedTemplate(node)
       : null;
 
-const attributeOf = (node: Node, text: string): ParsedAttribute | null => {
+const attributeOf = (
+  node: HclNode,
+  comments: Comments,
+  text: string,
+): ParsedAttribute | null => {
   const name = childOf(node, 'identifier');
   const value = childOf(node, 'expression');
 
@@ -473,7 +532,7 @@ const attributeOf = (node: Node, text: string): ParsedAttribute | null => {
         value: spanOf(value),
         sourceText: value.text,
         core: spanOf(inner(value)),
-        comments: commentsIn(value),
+        comments: comments.in(spanOf(value)),
         read: readOf(value, text),
         items: itemsOf(value, text),
         entries: entriesOf(value, text),
@@ -482,37 +541,38 @@ const attributeOf = (node: Node, text: string): ParsedAttribute | null => {
 };
 
 const bodyOf = (
-  node: Node | null,
-  comments: readonly HclSpan[],
+  node: HclNode | null,
+  comments: Comments,
   opensAt: number,
   closesAt: number,
   text: string,
 ): ParsedBody => {
   const items = node ? namedOf(node) : [];
   const attributes = items.flatMap((each) => {
-    const read = each.type === 'attribute' ? attributeOf(each, text) : null;
+    const read =
+      each.type === 'attribute' ? attributeOf(each, comments, text) : null;
 
     return read ? [read] : [];
   });
 
   return {
     opensAt,
-    commented: comments.some(
-      (each) =>
-        each.start >= opensAt &&
-        !attributes.some(
-          ({ value }) => each.start >= value.start && each.end <= value.end,
-        ),
-    ),
+    commented:
+      comments.countIn({ start: opensAt, end: closesAt }) >
+      attributes.reduce((sum, each) => sum + each.comments.length, 0),
     attributes,
     blocks: items.flatMap((each) =>
-      each.type === 'block' ? [blockOf(each, text)] : [],
+      each.type === 'block' ? [blockOf(each, comments, text)] : [],
     ),
     closesAt,
   };
 };
 
-const blockOf = (node: Node, text: string): ParsedBlock => {
+const blockOf = (
+  node: HclNode,
+  comments: Comments,
+  text: string,
+): ParsedBlock => {
   const named = namedOf(node);
   const [type] = partsOf(named);
   const labels = named
@@ -527,7 +587,7 @@ const blockOf = (node: Node, text: string): ParsedBlock => {
     span: spanOf(node),
     body: bodyOf(
       childOf(node, 'body'),
-      commentsIn(node),
+      comments,
       start?.endIndex ?? node.startIndex,
       end?.startIndex ?? node.endIndex,
       text,
@@ -535,30 +595,41 @@ const blockOf = (node: Node, text: string): ParsedBlock => {
   };
 };
 
-const firstError = (node: Node): number => {
-  if (node.isError || node.isMissing) {
-    return node.startIndex;
+const firstError = (root: Node): number => {
+  let node = root;
+
+  while (!node.isError && !node.isMissing) {
+    const broken = node.children.find((each) => each?.hasError);
+
+    if (!broken) {
+      break;
+    }
+    node = broken;
   }
 
-  const broken = childrenOf(node).find((each) => each.hasError);
-
-  return broken ? firstError(broken) : node.startIndex;
+  return node.startIndex;
 };
 
-/** Reads the syntax tree of a file, which is gone once read returns. */
+// The grammar takes ever longer for templates in templates. A file that people wrote takes a few milliseconds.
+const LONGEST_PARSE_MS = 2_000;
+
+/** Reads the syntax tree of a file that Terraform would read. */
 export const readingHcl = async <T>(
   text: string,
-  read: (root: Node) => T,
+  read: (root: HclNode) => T,
 ): Promise<T> => {
   const loaded = await language();
   const parser = new Parser();
 
   try {
     parser.setLanguage(loaded);
-    const tree = parser.parse(text);
+    const until = performance.now() + LONGEST_PARSE_MS;
+    const tree = parser.parse(text, null, {
+      progressCallback: () => performance.now() > until,
+    });
 
     if (!tree) {
-      throw new HclSyntaxError(0);
+      throw new HclSyntaxError(0, 'takes too long to read');
     }
 
     try {
@@ -566,13 +637,16 @@ export const readingHcl = async <T>(
         throw new HclSyntaxError(firstError(tree.rootNode));
       }
 
-      const refused = refusedIn(tree.rootNode, text);
+      const root = hclTree(tree, text, (at) => {
+        throw new HclSyntaxError(at, 'is nested too deeply');
+      });
+      const refused = refusedIn(root, text);
 
       if (refused) {
         throw new HclSyntaxError(refused.at, refused.why);
       }
 
-      return read(tree.rootNode);
+      return read(root);
     } finally {
       tree.delete();
     }
@@ -583,5 +657,5 @@ export const readingHcl = async <T>(
 
 export const parsedHcl = (text: string): Promise<ParsedBody> =>
   readingHcl(text, (root) =>
-    bodyOf(childOf(root, 'body'), commentsIn(root), 0, text.length, text),
+    bodyOf(childOf(root, 'body'), new Comments(root), 0, text.length, text),
   );

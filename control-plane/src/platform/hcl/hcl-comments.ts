@@ -14,15 +14,31 @@ interface Lines {
   readonly item: HclSpan;
 }
 
+// The comments are in their order, and none is in another.
 const commentIn = (
   comments: readonly HclSpan[],
   { start, end }: HclSpan,
-): boolean => comments.some((each) => each.start < end && each.end > start);
+): boolean => {
+  let low = 0;
+  let high = comments.length;
+
+  while (low < high) {
+    const middle = (low + high) >> 1;
+
+    if (comments[middle].end > start) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+
+  return low < comments.length && comments[low].start < end;
+};
 
 const SPACE = '(?:[ \\t]|/\\*(?:(?!\\*/)[^\\n])*\\*/)*';
 
 // Behind the item on its line: a comma, comments, and nothing else.
-const REST = new RegExp(`^${SPACE}(,?)${SPACE}(?:(?:#|//)[^\\n]*)?\\r?$`);
+const REST = new RegExp(`^${SPACE}((?:,${SPACE})?)(?:(?:#|//)[^\\n]*)?\\r?$`);
 
 /**
  * The list with other items and every comment of it. Null when that takes more than moving, adding and removing whole

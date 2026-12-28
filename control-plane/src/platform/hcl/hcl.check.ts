@@ -1,5 +1,5 @@
+import type { HclNode } from '@platform/hcl/hcl.tree';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import type { Node } from '@vscode/tree-sitter-wasm';
 
 interface Refused {
   readonly at: number;
@@ -13,26 +13,21 @@ const ESCAPED = /\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|[^])/g;
 
 const TEXTS = new Set(['heredoc_template', 'quoted_template', 'string_lit']);
 
-const partsOf = (node: Node): Node[] =>
-  node.children.filter(
-    (each): each is Node => each !== null && each.type !== 'comment',
-  );
+// What has to go on in the same line, outside of brackets: an attribute, an element of an object, or what stands in
+// front of the body of a block.
+interface Stretch {
+  // Of the brackets that are open.
+  depth: number;
+  // Where the last token ended.
+  end: number | null;
+}
 
-// The words and signs of a node. A text is one of them, whatever it holds.
-const tokensOf = (node: Node): Node[] => {
-  const parts = TEXTS.has(node.type) ? [] : partsOf(node);
+const STRETCHES = new Set(['attribute', 'block', 'object_elem']);
 
-  return parts.length === 0 ? [node] : parts.flatMap(tokensOf);
-};
+const partsOf = (node: HclNode): HclNode[] =>
+  node.children.filter((each) => each.type !== 'comment');
 
-// The smallest parts of a node, also those of its texts.
-const leavesOf = (node: Node): Node[] => {
-  const parts = partsOf(node);
-
-  return parts.length === 0 ? [node] : parts.flatMap(leavesOf);
-};
-
-const childOf = (node: Node, type: string): Node | undefined =>
+const childOf = (node: HclNode, type: string): HclNode | undefined =>
   partsOf(node).find((each) => each.type === type);
 
 const isCharacter = (code: number): boolean =>
@@ -40,9 +35,9 @@ const isCharacter = (code: number): boolean =>
 
 /**
  * What Terraform refuses in a file that the grammar takes: its reader minds where lines end. Null when there is
- * nothing.
+ * nothing. It goes through the file once.
  */
-export const refusedIn = (root: Node, text: string): Refused | null => {
+export const refusedIn = (root: HclNode, text: string): Refused | null => {
   // What stands between two places, with spaces instead of comments.
   const between = (from: number, to: number): string =>
     text
@@ -53,37 +48,12 @@ export const refusedIn = (root: Node, text: string): Refused | null => {
   const hasLineEnd = (from: number, to: number): boolean =>
     between(from, to).includes('\n');
 
-  // The first of the tokens that begins a line although the one before it has to go on, outside of brackets.
-  const broken = (tokens: readonly Node[]): Refused | null => {
-    let depth = 0;
-
-    for (const [at, each] of tokens.entries()) {
-      const previous = itemAt(tokens, at - 1);
-
-      if (
-        previous &&
-        depth === 0 &&
-        hasLineEnd(previous.endIndex, each.startIndex)
-      ) {
-        return { at: each.startIndex };
-      }
-      if (/^[([{]$/.test(each.text)) {
-        depth += 1;
-      }
-      if (/^[)\]}]$/.test(each.text)) {
-        depth -= 1;
-      }
-    }
-
-    return null;
-  };
-
   const refusedBody = (
-    body: Node | undefined,
-    around: { readonly opens: Node; readonly closes: Node } | null,
+    body: HclNode | undefined,
+    around: { readonly opens: HclNode; readonly closes: HclNode } | null,
   ): Refused | null => {
     const items = body ? partsOf(body) : [];
-    const [first] = items as readonly (Node | undefined)[];
+    const [first] = items as readonly (HclNode | undefined)[];
     const last = itemAt(items, items.length - 1);
     const names = new Set<string>();
 
@@ -120,7 +90,7 @@ export const refusedIn = (root: Node, text: string): Refused | null => {
       : { at: around.closes.startIndex };
   };
 
-  const refusedText = (node: Node): Refused | null => {
+  const refusedText = (node: HclNode): Refused | null => {
     if (
       node.type === 'template_interpolation' &&
       !childOf(node, 'expression')
@@ -156,20 +126,15 @@ export const refusedIn = (root: Node, text: string): Refused | null => {
     return wrong ? { at: node.startIndex + wrong.index } : null;
   };
 
-  const refusedNode = (node: Node): Refused | null => {
+  const refusedNode = (node: HclNode): Refused | null => {
     switch (node.type) {
       case 'config_file':
         return refusedBody(childOf(node, 'body'), null);
       case 'block': {
         const opens = childOf(node, 'block_start');
         const closes = childOf(node, 'block_end');
-        const parts = partsOf(node);
-        const header = parts.slice(
-          0,
-          parts.findIndex((each) => each.type === 'block_start') + 1,
-        );
         // The grammar takes a reference in a label for text.
-        const worked = header.find(
+        const worked = partsOf(node).find(
           (each) =>
             each.type === 'string_lit' &&
             /[$%]\{/.test(each.text.replace(/\$\$\{|%%\{/g, '')),
@@ -178,13 +143,9 @@ export const refusedIn = (root: Node, text: string): Refused | null => {
         return worked
           ? { at: worked.startIndex }
           : opens && closes
-            ? (broken(header.flatMap(tokensOf)) ??
-              refusedBody(childOf(node, 'body'), { opens, closes }))
+            ? refusedBody(childOf(node, 'body'), { opens, closes })
             : null;
       }
-      case 'attribute':
-      case 'object_elem':
-        return broken(tokensOf(node));
       case 'object': {
         const elements = partsOf(node).filter(
           (each) => each.type === 'object_elem',
@@ -206,36 +167,88 @@ export const refusedIn = (root: Node, text: string): Refused | null => {
     }
   };
 
-  const search = (node: Node): Refused | null => {
-    const here = refusedNode(node);
+  const stretches: Stretch[] = [];
+  // Of the last part that has no parts.
+  let end = 0;
 
-    if (here) {
-      return here;
-    }
-    for (const each of partsOf(node)) {
-      const within = search(each);
+  // A token that begins a line although the one before it has to go on.
+  const refusedToken = ({ startIndex, endIndex, type }: HclNode) => {
+    const stretch = itemAt(stretches, stretches.length - 1);
 
-      if (within) {
-        return within;
-      }
+    if (!stretch) {
+      return null;
     }
 
-    return null;
+    const isBroken =
+      stretch.depth === 0 &&
+      stretch.end !== null &&
+      hasLineEnd(stretch.end, startIndex);
+
+    // A text is one token, whatever it holds.
+    if (!TEXTS.has(type) && endIndex - startIndex === 1) {
+      const sign = text.charAt(startIndex);
+
+      stretch.depth += '([{'.includes(sign) ? 1 : ')]}'.includes(sign) ? -1 : 0;
+    }
+    stretch.end = endIndex;
+
+    return isBroken ? { at: startIndex } : null;
   };
 
   // A carriage return alone ends no line.
-  let end = 0;
+  const refusedGap = (from: number, to: number): Refused | null => {
+    const found = /\r(?!\n)/.exec(between(from, to));
 
-  for (const next of [...leavesOf(root), null]) {
-    const found = /\r(?!\n)/.exec(
-      between(end, next?.startIndex ?? text.length),
-    );
+    return found ? { at: from + found.index } : null;
+  };
 
-    if (found) {
-      return { at: end + found.index };
+  const entered = (node: HclNode, isLeaf: boolean): Refused | null => {
+    const gap = isLeaf ? refusedGap(end, node.startIndex) : null;
+
+    if (isLeaf) {
+      end = node.endIndex;
     }
-    end = next?.endIndex ?? end;
+
+    return (
+      gap ??
+      (isLeaf || TEXTS.has(node.type) ? refusedToken(node) : null) ??
+      refusedNode(node)
+    );
+  };
+
+  // What is in a text does not count for what is around it.
+  const isApart = ({ type }: HclNode): boolean =>
+    STRETCHES.has(type) || TEXTS.has(type);
+
+  // A list instead of calls within calls. Null stands for the end of what is apart.
+  const left: (HclNode | null)[] = [root];
+
+  for (let node = left.pop(); node !== undefined; node = left.pop()) {
+    if (node === null) {
+      const inside = stretches.pop();
+      const around = itemAt(stretches, stretches.length - 1);
+
+      if (around && inside && inside.end !== null) {
+        around.end = Math.max(around.end ?? 0, inside.end);
+      }
+      continue;
+    }
+
+    const parts = partsOf(node);
+    const refused = entered(node, parts.length === 0);
+
+    if (refused) {
+      return refused;
+    }
+    if (parts.length > 0 && isApart(node)) {
+      // Nothing is checked in a text, but for the elements of objects in it.
+      stretches.push({ depth: TEXTS.has(node.type) ? Infinity : 0, end: null });
+      left.push(null);
+    }
+    for (let at = parts.length - 1; at >= 0; at -= 1) {
+      left.push(parts[at]);
+    }
   }
 
-  return search(root);
+  return refusedGap(end, text.length);
 };

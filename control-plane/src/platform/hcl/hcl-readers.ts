@@ -4,10 +4,10 @@ import {
   childOf,
   HclSyntaxError,
   namedOf,
-  type Node,
   readingHcl,
   unescapedQuoted,
 } from '@platform/hcl/hcl.parse';
+import type { HclNode } from '@platform/hcl/hcl.tree';
 
 export interface RepositoryPath {
   readonly path: string;
@@ -70,8 +70,11 @@ const hasUnreadTerraform = (
 const TEXTS = new Set(['string_lit', 'quoted_template', 'heredoc_template']);
 
 // Of path.module and the like, which name a folder.
-const pathNamed = (node: Node): string | null => {
-  const [root, name, ...more] = namedOf(node) as readonly (Node | undefined)[];
+const pathNamed = (node: HclNode): string | null => {
+  const [root, name, ...more] = namedOf(node) as readonly (
+    | HclNode
+    | undefined
+  )[];
 
   return root?.type === 'variable_expr' &&
     root.text === 'path' &&
@@ -83,7 +86,7 @@ const pathNamed = (node: Node): string | null => {
 
 const WRAPPERS = new Set(['expression', 'literal_value', 'template_expr']);
 
-const unwrapped = (node: Node): Node => {
+const unwrapped = (node: HclNode): HclNode => {
   let within = node;
   let named = namedOf(within);
 
@@ -112,7 +115,7 @@ const WORKED_OUT = {
   isSpelledOut: false,
 } as const;
 
-const textUse = (node: Node, as: Use['as']): Use => {
+const textUse = (node: HclNode, as: Use['as']): Use => {
   const parts = namedOf(node).filter(
     ({ type }) =>
       type !== 'quoted_template_start' && type !== 'quoted_template_end',
@@ -156,7 +159,7 @@ const textUse = (node: Node, as: Use['as']): Use => {
   };
 };
 
-const argumentUse = (argument: Node | undefined, as: Use['as']): Use[] => {
+const argumentUse = (argument: HclNode | undefined, as: Use['as']): Use[] => {
   const text = argument ? unwrapped(argument) : null;
 
   return text === null
@@ -174,7 +177,7 @@ const argumentUse = (argument: Node | undefined, as: Use['as']): Use[] => {
 };
 
 // Those of one node, without what is in it.
-const usesOf = (node: Node, parent: Node | null): Use[] => {
+const usesOf = (node: HclNode, parent: HclNode | null): Use[] => {
   if (node.type === 'function_call') {
     const name = childOf(node, 'identifier')?.text ?? '';
     const args = childOf(node, 'function_arguments');
@@ -217,9 +220,9 @@ const usesOf = (node: Node, parent: Node | null): Use[] => {
 };
 
 // A list instead of calls within calls, as a file can be nested as deep as it likes.
-const usesIn = (root: Node): Use[] => {
+const usesIn = (root: HclNode): Use[] => {
   const uses: Use[] = [];
-  const left: { readonly node: Node; readonly parent: Node | null }[] = [
+  const left: { readonly node: HclNode; readonly parent: HclNode | null }[] = [
     { node: root, parent: null },
   ];
 
