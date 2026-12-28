@@ -2,6 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ArrivalLedger } from '@notifications/domain/aggregates/arrival-ledger.aggregate';
 import { ArrivalLedgerVersionConflictError } from '@notifications/domain/exceptions/arrival-ledger-version-conflict.error';
 import type { ArrivalLedgerRepository } from '@notifications/domain/repositories/arrival-ledger.repository';
+import {
+  announcedColumnsOf,
+  announcedIn,
+  sightedColumnsOf,
+  sightedFromIn,
+} from '@notifications/infrastructure/persistence/drizzle/last-version-rows';
 import { arrivalLedger } from '@notifications/infrastructure/persistence/drizzle/schemas/arrival-ledger.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
@@ -18,12 +24,9 @@ const toLedger = (row: Row): ArrivalLedger =>
   ArrivalLedger.rehydrate({
     workspaceId: WorkspaceId.of(row.workspaceId),
     watching: row.watching,
-    announced: row.announced.map((each) => ({
-      person: each.person,
-      itemId: each.itemId,
-      askedAt: new Date(each.askedAt),
-    })),
+    announced: announcedIn(row),
     sightedAt: row.sightedAt,
+    sightedFrom: sightedFromIn(row),
     recount: row.recountRequestedAt
       ? {
           requestedAt: row.recountRequestedAt,
@@ -37,12 +40,8 @@ const toLedger = (row: Row): ArrivalLedger =>
 
 const changing = (ledger: ArrivalLedger) => ({
   watching: [...ledger.watching],
-  announced: ledger.announced.map((each) => ({
-    person: each.person,
-    itemId: each.itemId,
-    askedAt: each.askedAt.toISOString(),
-  })),
-  sightedAt: ledger.sightedAt,
+  ...announcedColumnsOf(ledger.announced),
+  ...sightedColumnsOf(ledger),
   recountRequestedAt: ledger.recount?.requestedAt ?? null,
   jobAttempts: ledger.recount?.attempts ?? 0,
   jobDueAt: ledger.recount?.dueAt ?? null,

@@ -4,7 +4,10 @@ import { RepositoryFileUnwritableError } from '@github/application/errors/reposi
 import { RepositoryFolderTooLargeError } from '@github/application/errors/repository-folder-too-large.error';
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import type {
+  CommitMark,
+  RepositoryContentsPort,
+} from '@github/application/ports/repository-contents.port';
 import { ConfigFolderTooLargeError } from '@replays/application/errors/config-folder-too-large.error';
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
 import type {
@@ -17,6 +20,7 @@ import type {
   ConfigPullRequestStatus,
   ConfigRepositoryPort,
   OpenedConfigPullRequest,
+  EarlierConfigPullRequest,
 } from '@replays/application/ports/config-repository.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -47,6 +51,8 @@ const withRepositoryErrors = async <T>(call: () => Promise<T>): Promise<T> => {
     throw error;
   }
 };
+
+const sealedBy = (line: string): CommitMark => ({ line, sealed: true });
 
 export class ConfigRepository implements ConfigRepositoryPort {
   constructor(
@@ -97,24 +103,48 @@ export class ConfigRepository implements ConfigRepositoryPort {
     );
   }
 
+  async ownHead(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+    { mark, kept }: { readonly mark: string; readonly kept: string | null },
+  ): Promise<string | null> {
+    const head = await withRepositoryErrors(() =>
+      this.contents.headOfBranch(
+        workspaceId,
+        repository,
+        branch,
+        sealedBy(mark),
+      ),
+    );
+
+    return head && (head.isMarked || head.commit === kept) ? head.commit : null;
+  }
+
   async committed(
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: ConfigCommit,
-  ): Promise<string> {
-    return withRepositoryErrors(() =>
-      this.contents.committed(workspaceId, repository, {
-        branch: commit.branch,
-        base: commit.base,
-        replacing: commit.replacing,
-        message: commit.message,
-        files: commit.files.map((each) => ({
-          path: each.path,
-          content: each.content,
-        })),
-        deleting: [],
-        mark: null,
-      }),
+    keep: (commit: string) => Promise<void>,
+  ): Promise<void> {
+    await withRepositoryErrors(() =>
+      this.contents.committed(
+        workspaceId,
+        repository,
+        {
+          branch: commit.branch,
+          base: commit.base,
+          replacing: commit.replacing,
+          message: commit.message,
+          files: commit.files.map((each) => ({
+            path: each.path,
+            content: each.content,
+          })),
+          deleting: [],
+          mark: sealedBy(commit.mark),
+        },
+        keep,
+      ),
     );
   }
 
@@ -139,6 +169,36 @@ export class ConfigRepository implements ConfigRepositoryPort {
       number: opened.number,
       hostId: opened.id,
       repository: opened.repository,
+    };
+  }
+
+  async newestFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<EarlierConfigPullRequest | null> {
+    const newest = await withRepositoryErrors(() =>
+      this.pullRequests.newestFromBranch(workspaceId, repository, branch),
+    );
+
+    if (newest === null) {
+      return null;
+    }
+    // Read as none, Spotlight would open a second one.
+    if (newest.gitHubId === null) {
+      throw new UpstreamError(
+        'GitHub',
+        `named the pull request ${newest.url.value} without its id`,
+      );
+    }
+
+    return {
+      url: newest.url.value,
+      number: newest.number,
+      hostId: newest.gitHubId,
+      repository: newest.repository.value,
+      state: newest.state,
+      closedAt: newest.closedAt,
     };
   }
 

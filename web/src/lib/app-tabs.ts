@@ -1,9 +1,8 @@
 import {
   ChartNoAxesColumn,
   Inbox,
-  MessagesSquare,
   type LucideIcon,
-  MousePointer2,
+  MessagesSquare,
   Package,
   Play,
   Settings2,
@@ -17,7 +16,7 @@ import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { fieldOf, isRecord } from '@/lib/record';
-import { type Team, teamSectionPath } from '@/lib/team';
+import { type Team, teamPath, teamSectionPath } from '@/lib/team';
 import { isTrail } from '@/lib/trail';
 import { workspacePath } from '@/lib/workspace';
 
@@ -319,9 +318,13 @@ export const newTabPath = (
   const here = teamIdAt(from);
   const team = teams.find((each) => each.id === here) ?? teams.at(0);
 
-  return team !== undefined
-    ? teamSectionPath(slug, team.id, 'agent')
-    : inboxPath(slug);
+  if (team === undefined) {
+    return inboxPath(slug);
+  }
+
+  return team.agents?.length === 0
+    ? teamPath(slug, team.id)
+    : teamSectionPath(slug, team.id, 'agent');
 };
 
 export const tabPathOf = (
@@ -387,7 +390,7 @@ const TAB_ICONS: readonly (readonly [string, LucideIcon])[] = [
   ['/w/:slug/inbox/*', Inbox],
   ['/w/:slug/agents', Shapes],
   ['/w/:slug/settings/*', Settings2],
-  ['/w/:slug/team/:teamId/agent/*', MousePointer2],
+  ['/w/:slug/team/:teamId/agent/*', MessagesSquare],
   ['/w/:slug/team/:teamId/agents/:agentId/settings', Settings2],
   ['/w/:slug/team/:teamId/agents/*', MessagesSquare],
   ['/w/:slug/team/:teamId/runs/*', Play],

@@ -14,6 +14,7 @@ export class ItemArrived implements DomainEvent {
     readonly person: UserId,
     readonly itemId: string,
     readonly itemKind: InboxArrivalKind,
+    // Only servers of the last version read these two, while a release replaces them. They can go once every server reads the item anew.
     readonly title: string,
     readonly summary: string | null,
     readonly askedAt: Date,

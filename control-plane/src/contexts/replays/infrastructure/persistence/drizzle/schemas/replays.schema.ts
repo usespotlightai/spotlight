@@ -959,6 +959,7 @@ export const replaySearchIteration = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     attempts: integer('attempts').notNull().default(0),
+    unwritable: text('unwritable'),
     agentSpent: jsonb('agent_spent').$type<StoredModelSpent>(),
     incumbent: text('incumbent'),
     result: replaySearchReflectionResult('result'),

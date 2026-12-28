@@ -33,7 +33,7 @@ const OPEN_TABS = {
     {
       id: 'tab_agent',
       path: teamSectionPath(SLUG, GROWTH_ID, 'agent'),
-      title: 'Agent',
+      title: 'Chats',
     },
   ],
   activeId: 'tab_inbox',
@@ -187,7 +187,7 @@ export const OpenTabs: Story = {
       tabs.getByRole('button', { name: 'Inbox', current: 'page' }),
     ).toBeVisible();
     await expect(tabs.getByRole('button', { name: 'Runs' })).toBeVisible();
-    await expect(tabs.getByRole('button', { name: 'Agent' })).toBeVisible();
+    await expect(tabs.getByRole('button', { name: 'Chats' })).toBeVisible();
   },
 };
 

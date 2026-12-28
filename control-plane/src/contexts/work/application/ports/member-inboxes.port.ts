@@ -7,12 +7,17 @@ export interface MemberInboxItem {
   readonly teamId: string | null;
   readonly title: string;
   readonly summary: string | null;
+  // Of a question: nobody has opened it.
   readonly unread: boolean;
-  // Whoever reads it reads it for everybody who is asked, so it can wait for a person who never saw it.
-  readonly isReadTogether: boolean;
+  // When a question was opened first, where that is known.
+  readonly openedAt: Date | null;
+  // This person has opened it. Of a question that is known only of the first who did.
+  readonly seenByThem: boolean;
   // Nobody has answered or settled it yet, and this person is one of those it asks.
   readonly waitsForThem: boolean;
   readonly askedAt: Date;
+  // When anything last happened to it, such as a message, which asks nothing.
+  readonly movedAt: Date;
 }
 
 export interface MemberInbox {

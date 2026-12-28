@@ -7,6 +7,7 @@ import {
 } from '@notifications/application/ports/web-push.port';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import {
@@ -18,10 +19,13 @@ import {
   type NoticesPort,
 } from '@work/application/ports/notices.port';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq } from 'drizzle-orm';
@@ -146,14 +150,19 @@ const storedTask = async (title: string): Promise<Task> => {
   return task;
 };
 
-const asked = async (title: string): Promise<string> => {
+const asked = async (
+  title: string,
+  openedBy: UserId | null = null,
+): Promise<string> => {
   const now = new Date();
   const task = taskTitled(title, now).askedAbout(
     questionOf('Which region does the alert come from?', now),
     null,
   );
 
-  await app.get(DrizzleTaskRepository).add(task);
+  await app
+    .get(DrizzleTaskRepository)
+    .add(openedBy ? task.read(NotePosition.of(0), now, openedBy) : task);
 
   return task.id.value;
 };
@@ -177,6 +186,14 @@ const askedOnceMore = (task: Task): Task =>
   task.askedAbout(
     questionOf('And which account?', new Date()),
     task.currentRunId,
+  );
+
+const hookFailed = (task: Task): Task =>
+  task.failed(
+    TaskFailure.fromHook('notify', 'loop'),
+    questionOf('The hook ran in a loop.', new Date()),
+    null,
+    team.line,
   );
 
 const givenTo = async (
@@ -247,12 +264,38 @@ const onConversation = async (
     (each) => each.taskId === taskId,
   );
 
+  await putTo(viewer, conversationId ?? '', what);
+};
+
+const putTo = async (
+  viewer: UserId,
+  conversationId: string,
+  what: 'answer' | 'resolve' | 'read' | 'reopen',
+): Promise<void> => {
   await served(app)
     .post(`/api/workspaces/${team.slug}/inbox/${conversationId}/${what}`)
     .set(TEST_USER_HEADER, viewer.value)
     .send(what === 'answer' ? { body: 'From eu-west-1.' } : undefined)
     .expect(204);
 };
+
+// Nothing that happened so far waits to be counted or told.
+const recounted = () =>
+  eventually(async () => {
+    const heard = await allDelivered(db, [
+      'notifications.recount-inbox-arrivals',
+    ]);
+    const [ledger] = await db
+      .select({ requestedAt: schema.arrivalLedger.recountRequestedAt })
+      .from(schema.arrivalLedger)
+      .where(eq(schema.arrivalLedger.workspaceId, team.workspaceId.value));
+
+    return (
+      heard &&
+      ledger.requestedAt === null &&
+      (await allDelivered(db, ['notifications.push-arrived-item']))
+    );
+  }, 60_000);
 
 // How often the browser gets the title, once no push waits to be tried again.
 const timesPushed = async (
@@ -300,16 +343,13 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     expect(await timesPushed('Still asked', ben.endpoint)).toBe(2);
   });
 
-  // Whoever opens a question reads it for the whole team, so nobody can tell who has seen it.
-  it.each([
-    ['a colleague opens it', () => team.owner],
-    ['the person opens it', ({ person }: Seat) => person],
-  ])('goes out again when %s without an answer', async (title, reader) => {
+  it('goes out again when a colleague opens the question without an answer', async () => {
     const ben = await member();
+    const title = 'Opened by a colleague';
     let opened = false;
     const task = asked(title);
     meanwhile.set(pushOf(ben.endpoint, title), async () => {
-      await onConversation(reader(ben), await task, 'read');
+      await onConversation(team.owner, await task, 'read');
       opened = true;
     });
 
@@ -317,6 +357,142 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
 
     expect(await timesPushed(title, ben.endpoint)).toBe(2);
     expect(opened).toBe(true);
+  });
+
+  it('tells the others of a question that somebody opened before it was counted', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Opened at once';
+
+    await asked(title, cy.person);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    expect(sent).not.toContain(pushOf(cy.endpoint, title));
+  });
+
+  it('tells somebody whose name an older server left on the read of a colleague', async () => {
+    const cy = await member();
+    const title = 'Read by an older server';
+
+    await app.get(DrizzleContext).inTransaction(async () => {
+      const taskId = await asked(title, cy.person);
+
+      await app
+        .get(DrizzleContext)
+        .db.update(schema.taskNote)
+        .set({ readAt: new Date(Date.now() + 1_000) })
+        .where(eq(schema.taskNote.taskId, taskId));
+    });
+
+    expect(await timesPushed(title, cy.endpoint)).toBe(1);
+  });
+
+  it('tells the person who is given a task whose question somebody opened', async () => {
+    const ben = await member();
+    const title = 'Opened, then given away';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) =>
+      askedOnceMore(task)
+        .assign(team.owner, TeamMembers.of([team.owner]))
+        .read(NotePosition.of(0), new Date(), team.owner),
+    );
+
+    await givenTo(ben.person, taskId.value);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+  });
+
+  it('tells of a failure that comes again below a question that somebody opened', async () => {
+    const ben = await member();
+    const title = 'Fails again';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) =>
+      askedOnceMore(
+        hookFailed(task).answerAs(
+          {
+            person: team.owner,
+            team: TeamStanding.of({
+              seesTeam: true,
+              actsOnTeam: true,
+              memberOfTeam: true,
+            }),
+          },
+          NotePosition.of(0),
+          {
+            ...questionOf('Try again.', new Date()),
+            voice: Voice.person(team.owner),
+          },
+        ),
+      ).unassign(),
+    );
+    await timesPushed(title, ben.endpoint);
+    await onConversation(ben.person, taskId.value, 'read');
+    // Opening it counts nothing, so something else has to.
+    await asked('Asked in between');
+    await recounted();
+    const before = textsOf(title, ben.endpoint).length;
+
+    await changedAtOnce(taskId.value, hookFailed);
+    await recounted();
+
+    const entry = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId.value,
+    );
+    expect(before).toBe(1);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(2);
+    expect(entry).toMatchObject({
+      unread: true,
+      failure: { source: 'hook:notify', code: 'loop', occurrences: 2 },
+    });
+  });
+
+  it('tells the others, and not the person who opens the conversation again', async () => {
+    const [ben, cy, dan] = [await member(), await member(), await member()];
+    const title = 'Opened again';
+    const taskId = await asked(title);
+    await timesPushed(title, ben.endpoint);
+    await timesPushed(title, cy.endpoint);
+    await onConversation(dan.person, taskId, 'read');
+    const { conversationId } = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId,
+    );
+    await onConversation(ben.person, taskId, 'resolve');
+    await givenTo(null, taskId);
+    await recounted();
+    const before = [ben, cy].map(
+      ({ endpoint }) => textsOf(title, endpoint).length,
+    );
+
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await recounted();
+
+    expect(before).toEqual([1, 1]);
+    expect(textsOf(title, cy.endpoint)).toHaveLength(2);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(1);
+  });
+
+  it('tells also the person who opened the conversation again, once it fails as before', async () => {
+    const ben = await member();
+    const title = 'Opened again, fails again';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) => hookFailed(task).unassign());
+    await timesPushed(title, ben.endpoint);
+    const { conversationId } = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId.value,
+    );
+    await onConversation(ben.person, taskId.value, 'read');
+    await onConversation(ben.person, taskId.value, 'resolve');
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await recounted();
+    const before = textsOf(title, ben.endpoint).length;
+
+    await changedAtOnce(taskId.value, hookFailed);
+    await recounted();
+
+    expect(before).toBe(1);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(2);
   });
 
   it('says what is asked then, not what is answered already', async () => {
@@ -404,6 +580,19 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     ]);
   });
 
+  it('leaves out the browser that has it already', async () => {
+    const ben = await member();
+    const phone = `${ben.endpoint}-phone`;
+    const title = 'Which browser?';
+    await turnsOn(ben.person, phone);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {});
+
+    await asked(title);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+    expect(await timesPushed(title, phone)).toBe(1);
+  });
+
   const questions: readonly (readonly [
     string,
     (ben: Seat, taskId: string) => Promise<void>,
@@ -455,6 +644,10 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
         });
         await turnsOn(other, endpoint);
       },
+    ],
+    [
+      'opened the question first',
+      ({ person }, taskId) => onConversation(person, taskId, 'read'),
     ],
     [
       'answered the question without opening it',

@@ -246,6 +246,19 @@ describe('StartProposedCanaries (DOP-16)', () => {
     },
   );
 
+  it('starts no canary and says why on a pull request that holds another commit than Spotlight wrote', async () => {
+    const theirs = proposed({
+      route: { kind: 'person', because: 'other-commit', days: 9 },
+    });
+
+    await theirs.opened();
+
+    expect(theirs.starts).toEqual([]);
+    expect(theirs.comments).toEqual([
+      'Spotlight did not start the canary this pull request describes: its latest commit is not the one Spotlight wrote, so the canary would not test what you merge. Judge the change yourself and merge it, or close it.',
+    ]);
+  });
+
   it('does nothing for a removal the line only suggests, a change left to a person, or one GitHub already settled', async () => {
     for (const each of [
       proposed({ route: { ...REMOVAL, onPass: 'suggest' } }),

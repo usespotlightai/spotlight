@@ -5,7 +5,9 @@ import {
   type HclItem,
   HclLines,
   type HclValue,
+  joinedAccents,
   quoted,
+  trimmedLine,
   withoutInterpolation,
 } from '@platform/hcl/hcl';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -43,7 +45,7 @@ const isMultiLine = (text: string): boolean =>
   !UNPRINTABLE.test(text);
 
 const markerFor = (text: string): string => {
-  const lines = new Set(text.split('\n').map((each) => each.trim()));
+  const lines = new Set(text.split('\n').map(trimmedLine));
   let marker = HEREDOC_MARKER;
 
   for (let suffix = 1; lines.has(marker); suffix += 1) {
@@ -53,7 +55,8 @@ const markerFor = (text: string): string => {
   return marker;
 };
 
-const heredoc = (text: string): string => {
+const heredoc = (meant: string): string => {
+  const text = joinedAccents(meant);
   const marker = markerFor(text);
 
   return `<<${marker}\n${withoutInterpolation(text)}${marker}`;

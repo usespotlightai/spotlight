@@ -43,7 +43,7 @@
   "agentChat": {
     "notFoundDescription": "Chat not found for this team.",
     "notFoundTitle": "Chat not found",
-    "openAgent": "Open the agent",
+    "openChats": "Open chats",
     "loadErrorSubject": "Couldn’t load the chat.",
     "repliesLoadErrorSubject": "Couldn’t load the agent’s replies.",
     "partialLoadErrorSubject": "Couldn’t load some of the agent’s replies.",

@@ -4,6 +4,8 @@ import { RepositoryFolderTooLargeError } from '@github/application/errors/reposi
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import type {
+  BranchHead,
+  CommitMark,
   RepositoryCommit,
   RepositoryContentsPort,
   RepositoryFileContent,
@@ -23,6 +25,7 @@ import {
 } from '@github/infrastructure/github/recent-reads';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -92,14 +95,30 @@ interface BlobContents {
 
 interface Commit {
   readonly tree?: Sha;
+  readonly parents?: readonly Sha[];
   readonly message?: string;
 }
 
-const messageOf = (commit: RepositoryCommit): string =>
-  commit.mark === null ? commit.message : `${commit.message}\n\n${commit.mark}`;
+// The mark as the commit on that parent with that tree carries it.
+const lineOf = (
+  { line, sealed }: CommitMark,
+  parent: string | undefined,
+  tree: string | undefined,
+): string => (sealed ? `${line} ${parent ?? ''} ${tree ?? ''}` : line);
 
-const carries = (message: string | undefined, mark: string | null): boolean =>
-  mark !== null && (message ?? '').trimEnd().endsWith(`\n${mark}`);
+const messageOf = (
+  { message, mark, base }: RepositoryCommit,
+  tree: string,
+): string =>
+  mark === null ? message : `${message}\n\n${lineOf(mark, base, tree)}`;
+
+const carries = (
+  { message, parents, tree }: Commit,
+  mark: CommitMark,
+): boolean =>
+  (message ?? '')
+    .trimEnd()
+    .endsWith(`\n${lineOf(mark, firstOf(parents ?? [])?.sha, tree?.sha)}`);
 
 const decoded = (base64: string): string =>
   Buffer.from(base64, 'base64').toString('utf8');
@@ -357,6 +376,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: RepositoryCommit,
+    keep?: (commit: string) => Promise<void>,
   ): Promise<string> {
     const token = await this.tokenFor(workspaceId);
     const base = await answered<Commit>(
@@ -417,7 +437,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
           `${this.at(repository)}/git/commits`,
           token,
           sending({
-            message: messageOf(commit),
+            message: messageOf(commit, written),
             tree: written,
             parents: [commit.base],
           }),
@@ -427,6 +447,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       'writing a commit',
     );
 
+    await keep?.(committed);
     await this.pointed(repository, commit, committed, token);
 
     return committed;
@@ -464,12 +485,12 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     return null;
   }
 
-  async headCarries(
+  async headOfBranch(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-    mark: string,
-  ): Promise<boolean | null> {
+    mark: CommitMark,
+  ): Promise<BranchHead | null> {
     const token = await this.tokenFor(workspaceId);
     const response = await call(
       `${this.at(repository)}/git/ref/heads/${pathIn(branch)}`,
@@ -487,7 +508,12 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       )
     ).object?.sha;
 
-    return this.marked(repository, head, mark, token);
+    return nonEmpty(head)
+      ? {
+          commit: head,
+          isMarked: await this.marked(repository, head, mark, token),
+        }
+      : null;
   }
 
   private async pointed(
@@ -539,7 +565,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
   private async marked(
     repository: Repository,
     head: string | undefined,
-    mark: string | null,
+    mark: CommitMark | null,
     token: string,
   ): Promise<boolean> {
     if (mark === null || !nonEmpty(head)) {
@@ -551,7 +577,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       `GitHub would not return commit ${head}`,
     );
 
-    return carries(found.message, mark);
+    return carries(found, mark);
   }
 
   private async blob(

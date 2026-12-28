@@ -17616,7 +17616,7 @@ export type ReadCatalogToolData = {
      */
     name: unknown;
     /**
-     * The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches
+     * The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.
      */
     version: unknown;
   };
@@ -17674,7 +17674,7 @@ export type ReadCatalogSkillData = {
      */
     name: unknown;
     /**
-     * The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches
+     * The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.
      */
     version: unknown;
   };
@@ -28860,7 +28860,7 @@ export type ProposeSearchCandidateErrors = {
    */
   409: ProblemResponseDto;
   /**
-   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path
+   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not, or, in a search that nobody asked for, a change that Spotlight can’t write into the station’s config file; errors name each problem’s path
    */
   422: ProblemResponseDto;
 };

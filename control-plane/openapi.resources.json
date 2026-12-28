@@ -4216,7 +4216,7 @@
             "name": "version",
             "required": true,
             "in": "query",
-            "description": "The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches",
+            "description": "The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.",
             "schema": {
               "example": "~> 1.0"
             }
@@ -4337,7 +4337,7 @@
             "name": "version",
             "required": true,
             "in": "query",
-            "description": "The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches",
+            "description": "The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.",
             "schema": {
               "example": "~> 1.0"
             }

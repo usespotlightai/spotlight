@@ -11,6 +11,7 @@ import {
 } from '@platform/hcl/hcl.parse';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
+import { parsedAs } from '../support/body';
 import { noting, saying, seen, sequences } from './histories';
 import {
   type TerraformBody,
@@ -79,8 +80,24 @@ const VALUES: readonly string[] = [
   `"${D}{x.y.z}"`,
   `"${D}{x.y.z}.k"`,
   `"${D}{ x.y.z }.k"`,
+  // Terraform takes the spaces away on the side of a ~.
+  `"${D}{x.y.z ~} .k"`,
+  `"${D}{x.y.z ~}.k"`,
+  `"${D}{~ x.y.z}.k "`,
+  `["${D}{x.y.z~} .k", "a"]`,
+  `file("${D}{path.module ~} /p")`,
+  `file("${D}{path.module ~}/p")`,
   `"${D}{x.y.z}.${D}{x.y.z}"`,
   `"k.${D}{x.y.z}"`,
+  `"${D}{x.y.z} .k "`,
+  `" ${D}{x.y.z}"`,
+  `"${D}{x.y.z} "`,
+  `"  ${D}{upper(" a ")}  "`,
+  '" a b "',
+  '["a ", " b"]',
+  'file(" p ")',
+  `file("${D}{path.module}/p ")`,
+  `<<EOT\n${D}{upper(" }' ")}\nEOT`,
   `"${D}{x.y}.k"`,
   '"%{ if x }a%{ endif }"',
   'x.y.z',
@@ -94,6 +111,60 @@ const VALUES: readonly string[] = [
   '1',
   '1.0',
   '1.50',
+  '"e\u0301"',
+  '"\u2028a\u0085"',
+  '"\u00a0\u3000"',
+  '"e\\u0301"',
+  '["e\u0301", "\u00e9"]',
+  '{ e\u0301 = "e\u0301" }',
+  '{ "e\u0301" = 1 }',
+  'file("e\u0301")',
+  `file("${D}{path.module}/e\u0301")`,
+  `"${D}{x.y.z}.e\u0301"`,
+  '<<EOT\ne\u0301\nEOT',
+  '<<-EOT\n  a\n  \u0301b\nEOT',
+  '<<-EOT\n  \u0301a\n    b\nEOT',
+  '<<-EOT\n\u00a0\u3000a\n \u2028\n  b\nEOT',
+  '<<-EOT\n\ufeff a\n  b\nEOT',
+  '<<-EOT\n\u0085 a\n  b\nEOT',
+  '<<EOT\na\n\u0085EOT',
+  '<<EOT\na\n\ufeffEOT\nEOT',
+  `<<-EOT\n  a\n ${D} b\n   ${D}\nEOT`,
+  '1e3',
+  '1E3',
+  '1.5e3',
+  '1e+3',
+  '25e-1',
+  '-1e3',
+  '1.e3',
+  '1.2.3e4',
+  '1e3.5',
+  '1e',
+  '1e3e4',
+  '1e3 + 1',
+  '[1e3, a1e3, x.e3, 2e2]',
+  'x[1e0]',
+  '"1e3"',
+  `"${D}{1e3 + 1}"`,
+  `"${D}${D}${D}{x}"`,
+  `"${D}${D}${D}${D}{x}"`,
+  `"${D}${D}${D}{"`,
+  `"${D}${D}{"`,
+  `"${D}${D}${D}${D}${D}{x"`,
+  '"%%%{ if x }"',
+  '"%%%{"',
+  `"${D}%{ if x }a%{ endif }"`,
+  `"%${D}{x}"`,
+  `"%%${D}{x}"`,
+  '"\\u0024\\u0024{x}"',
+  '"\\u0025{x}"',
+  `"\\u0024{x} ${D}${D}{y}"`,
+  '"\\u0024\\u007bx}"',
+  `<<EOT\n${D}${D}${D}{x} %%%{ y } ${D}%%{\nEOT`,
+  `<<EOT\n%${D}{x} a\nEOT`,
+  `file("a${D}${D}${D}{b}")`,
+  `file("${D}{path.module}/a${D}${D}${D}{b")`,
+  `"${D}{x.y.z}${D}${D}${D}{k"`,
   '0.1',
   '-1',
   '1 + 1',
@@ -187,6 +258,14 @@ const FILES: readonly string[] = [
   'q "a""b" {}',
   'q "a\\"b" {}',
   `q "${D}${D}{x}" {}`,
+  'q "e\u0301" {}',
+  'q "\u2028a " {}',
+  'q "\n" {}',
+  'q "a\r\nb" {}',
+  'e\u0301 = 1',
+  `q "${D}${D}${D}{x}" {}`,
+  'q "%%%{" {}',
+  `q "${D}${D}${D}{{" {}`,
   'q "é😀" {\n  a = "b"\n}',
   'resource "a" "b" {\n  for_each = x\n  dynamic "s" {\n    for_each = y\n    content {\n      a = s.value\n    }\n  }\n}\n',
   'q { q=1 }\nq=2\n',
@@ -250,6 +329,8 @@ const FILES: readonly string[] = [
   'a = { for b in c :\n  b => b }',
   'a = [for b in c :\n  b\n  if b]',
   'a = "b\nc"',
+  'a = "\n"',
+  'a = "b\r\n"',
   `a = "${D}{\nx\n}"`,
   `a = "${D}{"b\nc"}"`,
   `a = "${D}{}"`,
@@ -290,26 +371,19 @@ const around = (value: string): readonly string[] => [
 
 const PIECES = [D, '%', '{', '}', '\\\\', '\\"', '\\n', ' ', 'a', '😀'];
 
-// Spaces at either end and an empty ${} are known faults.
+// An empty ${} is refused.
 const quoted = sequences(PIECES, 3)
   .map((pieces) => pieces.join(''))
-  .filter((text) => text === text.trim() && text !== `${D}{}`)
+  .filter((text) => text !== `${D}{}`)
   .map((text) => `a = "${text}"\n`);
 
-// A line of nothing but spaces under <<- is a known fault.
 const heredocs = ['<<', '<<-'].flatMap((opening) =>
-  sequences(['', '  a', ' b', '\tc', '    ', ' '], 3)
-    .filter(
-      (lines) =>
-        opening === '<<' ||
-        lines.every((each) => each === '' || each.trim() !== ''),
-    )
-    .flatMap((lines) =>
-      ['', '  '].map(
-        (indent) =>
-          `a = ${opening}EOT\n${lines.map((each) => `${each}\n`).join('')}${indent}EOT\n`,
-      ),
+  sequences(['', '  a', ' b', '\tc', '    ', ' '], 3).flatMap((lines) =>
+    ['', '  '].map(
+      (indent) =>
+        `a = ${opening}EOT\n${lines.map((each) => `${each}\n`).join('')}${indent}EOT\n`,
     ),
+  ),
 );
 
 const histories: readonly History[] = [
@@ -408,6 +482,19 @@ const agrees = (read: Read, owed: TerraformRead): boolean => {
   return 'literal' in read && 'value' in owed && is(read.literal, owed.value);
 };
 
+// A text with a ~ counts as something that Terraform works out, whatever it names.
+const owedFor = (text: string): TerraformBody | null => {
+  const owed = terraformReads(text);
+
+  return text.includes('~')
+    ? parsedAs<TerraformBody | null>(
+        JSON.stringify(owed, (key, value: unknown) =>
+          key === 'reference' || key === 'file' ? undefined : value,
+        ),
+      )
+    : owed;
+};
+
 const misreadIn = (
   body: Seen,
   owed: TerraformBody,
@@ -462,12 +549,12 @@ oracleProperty({
   id: 'config-files-read',
   law: {
     statement:
-      'Spotlight finds in a Terraform file what Terraform finds: the same attributes and blocks at the same places, and the same value for each text, number, switch and list written out in full. It follows a name such as spotlight_skill.x.key and file() of a path that is written out. For everything else it says that Terraform works it out, or the same value. A file that Terraform refuses is refused.',
+      'Spotlight finds in a Terraform file what Terraform finds: the same attributes and blocks at the same places, and the same value for each text, number, switch and list written out in full. It follows a name such as spotlight_skill.x.key and file() of a path that is written out, unless a ~ in the text takes spaces away. For everything else it says that Terraform works it out, or the same value. A file that Terraform refuses is refused.',
     authority:
       "The answers in hcl/answers.jsonl come from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how. hcl-edit.spec.ts: 'reads literals, heredocs, file() calls and references, and leaves other expressions computed'.",
     limits:
       // oxlint-disable-next-line no-template-curly-in-string -- what a customer may write
-      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It loses spaces at either end of a quoted text, and those beside a reference in it. With <<- it passes over lines of nothing but spaces, and drops the carriage return of an empty line. It takes $$${ in a text, and ${1}, for something that Terraform works out. It refuses a whole file for a number such as 1e3 or for the text %%%{. It does not join a letter with a separate accent as Terraform does, and reads \\u0024\\u0024{ as ${. It takes [for a inb: a] for [for a in b: a].',
+      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It takes ${1} for something that Terraform works out. It takes a heredoc whose line begins with its own marker and goes on with a reference, such as EOT${x.y.z}, for plain text. It takes [for a inb: a] for [for a in b: a].',
   },
   owns: [
     'src/platform/hcl/hcl.parse.ts#parsedHcl',
@@ -475,7 +562,7 @@ oracleProperty({
   ],
   histories,
   label: ({ text }) => JSON.stringify(text),
-  model: ({ text }) => terraformReads(text),
+  model: ({ text }) => owedFor(text),
   driver: noting(async ({ text }: History, observe) => {
     try {
       observe('read', seenIn(await parsedHcl(text)));

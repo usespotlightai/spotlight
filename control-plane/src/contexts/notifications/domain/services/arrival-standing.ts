@@ -1,16 +1,14 @@
 // An item as the inbox of its person has it now.
 export interface InboxedItem {
-  readonly unread: boolean;
-  // Whoever reads it reads it for everybody who is asked.
-  readonly isReadTogether: boolean;
+  readonly seenByThem: boolean;
   // Nobody has answered or settled it, and this person is one of those it asks.
   readonly waitsForThem: boolean;
 }
 
 export const ArrivalStanding = {
-  // Whether a notification about an item that arrived for a person still goes out. That a colleague read it does not
-  // tell whether this person did, so it holds nothing back.
-  goesOut(item: InboxedItem): boolean {
-    return item.waitsForThem && (item.unread || item.isReadTogether);
+  // Whether a person is told of an item, when it is counted and when a notification about it goes out. That a colleague
+  // opened it does not tell whether this person did, so it holds nothing back.
+  asks(item: InboxedItem): boolean {
+    return item.waitsForThem && !item.seenByThem;
   },
 };

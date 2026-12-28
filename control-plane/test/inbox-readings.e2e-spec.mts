@@ -7,9 +7,11 @@
 // Not here: a task on hold, a move that waits, a run that was stopped or suspended, a message with several authors, a question about a task
 // that was completed and opened again, what else an opened item shows than its notes, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
 //
-// As it is today, which nothing else says: a question that was answered before anybody opened it stays unread, and a conversation in which a run
-// failed is shown as a failure, also once a later run asks a question in it. Who has a task finds its memories and proposals also once they no
-// longer see its team.
+// A conversation is shown as what was asked last in it, a question or a failure. A failure that is told while it waits counts too.
+// An answer reads every question before it, whoever gave it. A question that was closed without an answer stays unread. Which questions are read,
+// and by whom, comes from the task here; test/seams/work-questions-read.oracle.test.mts works it out from the steps.
+//
+// As it is today, which nothing else says: who has a task finds its memories and proposals also once they no longer see its team.
 //
 // The expected inbox comes from plain facts of each task, chat and notice and from the rules in test/seams/inbox-items.ts, never from the reader.
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -40,6 +42,8 @@ import {
   storePlaces,
   storeResolvedAt,
   type TaskFacts,
+  toldBy,
+  type Told,
 } from './support/inbox-histories';
 import { runReadModelIn } from './support/run-facts';
 import * as schema from './support/schema';
@@ -130,6 +134,8 @@ interface Shown {
   readonly reopens: string;
   // The parts that somebody still has to answer, where the viewer is one of those they ask.
   readonly waiting: string;
+  // Those of them that the viewer has opened, where that is known.
+  readonly seen: string;
   readonly mayAnswer: boolean;
   readonly mayStop: boolean;
 }
@@ -151,6 +157,7 @@ const plain = (
   resolves: '',
   reopens: '',
   waiting: '',
+  seen: '',
   mayAnswer: false,
   mayStop: false,
   ...shown,
@@ -181,6 +188,14 @@ const shownBy = (entry: InboxEntrySummary): Shown => ({
         parts: entry.parts.map(({ id }) => id).join(),
         waiting: entry.parts
           .filter(({ waitsForViewer }) => waitsForViewer)
+          .map(({ id }) => id)
+          .sort()
+          .join(),
+        seen: entry.parts
+          .filter(
+            ({ waitsForViewer, seenByViewer }) =>
+              waitsForViewer && seenByViewer,
+          )
           .map(({ id }) => id)
           .sort()
           .join(),
@@ -236,7 +251,7 @@ const newestAsk = ({ notes }: Conversation): NoteFacts | null => {
   return itemAt(asks, asks.length - 1) ?? null;
 };
 
-const waitsOnAPerson = ({ notes }: Conversation): boolean => {
+const waitsOnAPerson = (notes: readonly NoteFacts[]): boolean => {
   let waits = false;
 
   for (const { kind } of notes) {
@@ -250,12 +265,31 @@ const waitsOnAPerson = ({ notes }: Conversation): boolean => {
   return waits;
 };
 
+// By what the run did last while it was open, not by the order of its notes. While something waits, a run that asks on asks nothing new.
+const isAboutAFailure = (
+  { notes, to }: Conversation,
+  told: readonly Told[],
+): boolean => {
+  const begun = itemAt(notes, 0)?.at ?? 0;
+  const ended =
+    to === null ? Infinity : (itemAt(notes, notes.length - 1)?.at ?? 0);
+  const during = told.filter(
+    ({ at, what }) =>
+      at >= begun &&
+      at <= ended &&
+      (what === 'failure' ||
+        !waitsOnAPerson(notes.filter((note) => note.at < at))),
+  );
+
+  return itemAt(during, during.length - 1)?.what === 'failure';
+};
+
 interface Place {
   readonly workspace: string;
   readonly team: string;
 }
 
-type PlacedTask = TaskFacts & Place;
+type PlacedTask = TaskFacts & Place & { readonly told: readonly Told[] };
 
 type Standing = 'assignee' | 'team' | 'asked' | 'following';
 
@@ -300,17 +334,18 @@ const conversationPartsOf = (
     const open = each.to === null;
     const closing = itemAt(each.notes, each.notes.length - 1);
     const unread = each.notes.filter(
-      ({ kind, isRead }) => kind === 'asked' && !isRead,
+      ({ kind, isRead }, place) =>
+        kind === 'asked' &&
+        !isRead &&
+        !each.notes.slice(place).some((later) => later.kind === 'answered'),
     );
     const last = open ? itemAt(task.notes, task.notes.length - 1) : closing;
 
     return {
       id: `${task.id}:${each.from}`,
-      kind: each.notes.some(({ isFailure }) => isFailure)
-        ? 'failure'
-        : 'question',
+      kind: isAboutAFailure(each, task.told) ? 'failure' : 'question',
       open,
-      isWorkedOn: open && task.run !== null && !waitsOnAPerson(each),
+      isWorkedOn: open && task.run !== null && !waitsOnAPerson(each.notes),
       unread: unread.length > 0 && !task.isFinished && standing !== 'following',
       asks: 1,
       unreadSince: itemAt(unread, 0)?.at ?? null,
@@ -377,7 +412,7 @@ const requestPartsOf = (
     });
 };
 
-type Allowed = Pick<Shown, 'waiting' | 'mayAnswer' | 'mayStop'>;
+type Allowed = Pick<Shown, 'waiting' | 'seen' | 'mayAnswer' | 'mayStop'>;
 
 // A question asks who has the task, or the whole team while nobody has it, and who it asks by name. Who only wrote in the task is not asked. A
 // request asks everybody who finds it.
@@ -391,7 +426,7 @@ const waitingFor = (
     standing === 'assignee' || standing === 'team' || standing === 'asked';
   const questions = isAsked
     ? conversationsIn(task.notes).filter(
-        (each) => each.to === null && waitsOnAPerson(each),
+        (each) => each.to === null && waitsOnAPerson(each.notes),
       )
     : [];
   const requests = task.requests.filter(({ closedAt }) => closedAt === null);
@@ -402,6 +437,30 @@ const waitingFor = (
   ].filter((id) => item.parts.includes(id));
 };
 
+const hasSeenTheAsk = (
+  { notes }: Conversation,
+  { person }: Viewer,
+): boolean => {
+  const asked = notes.map(({ kind }) => kind).lastIndexOf('asked');
+  const reopenings = notes
+    .slice(asked + 1)
+    .filter(({ kind }) => kind === 'reopened');
+
+  return (
+    itemAt(notes, asked)?.readBy === person ||
+    itemAt(reopenings, reopenings.length - 1)?.by.includes(person) === true
+  );
+};
+
+// Whoever opens or answers a question first is the one of whom it is known, and so is whoever opened its conversation again last.
+const hasOpened = (id: string, task: PlacedTask, viewer: Viewer): boolean =>
+  task.requests.some(
+    (each) => each.id === id && each.readBy.includes(viewer.person),
+  ) ||
+  conversationsIn(task.notes).some(
+    (each) => `${task.id}:${each.from}` === id && hasSeenTheAsk(each, viewer),
+  );
+
 // Who the question waits for may answer it, and who is on the team may stop the run that the item shows. An admin counts as on every team.
 const allowedOn = (
   item: ShownItem,
@@ -409,13 +468,15 @@ const allowedOn = (
   viewer: Viewer,
   showsRun: boolean,
 ): Allowed => {
+  const waiting = [...waitingFor(item, task, viewer)].sort();
   const acts = viewer.actsOn.includes(task.team);
   const isOpen = conversationsIn(task.notes).some(
     ({ from, to }) => `${task.id}:${from}` === item.opensOn && to === null,
   );
 
   return {
-    waiting: [...waitingFor(item, task, viewer)].sort().join(),
+    waiting: waiting.join(),
+    seen: waiting.filter((id) => hasOpened(id, task, viewer)).join(),
     mayAnswer: isOpen && acts && standingOf(task, viewer) !== 'following',
     mayStop: acts && task.run !== null && (isOpen || showsRun),
   };
@@ -543,7 +604,11 @@ const openedBy = (
     alone &&
     shownOf([alone], { follows: standing === 'following', isRunning: false });
   const shown = item
-    ? ofTask(link, item, allowedOn(item, task, viewer, false))
+    ? {
+        ...ofTask(link, item, allowedOn(item, task, viewer, false)),
+        // Nobody is told of what opens only by its own link.
+        seen: '',
+      }
     : expectedOf(task, viewer, link).find((each) => each.shown.kind === 'task')
         ?.shown;
 
@@ -683,23 +748,21 @@ interface History {
 
 const OURS: Place = { workspace: WORKSPACE, team: TEAM };
 
-// Every sequence of up to three steps that can come to a task, and of four where a question comes first. The short ones come to a task of another
+// Every sequence of up to three steps that can come to a task, and of four where a question or a failure comes first. The short ones come to a task of another
 // team and to one of another workspace too.
 const HISTORIES: readonly History[] = [
   ...[
     ...inboxHistories(3),
     ...inboxHistories(4, 'the run asks').filter(({ length }) => length === 4),
+    ...inboxHistories(4, 'the run fails').filter(({ length }) => length === 4),
   ].map((steps) => ({ steps, place: OURS })),
   ...[
     { workspace: WORKSPACE, team: OTHER_TEAM },
     { workspace: 'ws_2', team: TEAM },
   ].flatMap((place) => inboxHistories(2).map((steps) => ({ steps, place }))),
 ].map(({ steps, place }, index) => {
-  const state = inboxStateAfter(
-    `task_${index}`,
-    steps,
-    START + index * 20 * SECOND,
-  );
+  const at = START + index * 20 * SECOND;
+  const state = inboxStateAfter(`task_${index}`, steps, at);
 
   if (!state) {
     throw new Error(`${steps.join(', ')} cannot come twice`);
@@ -707,7 +770,7 @@ const HISTORIES: readonly History[] = [
 
   return {
     steps,
-    facts: { ...factsOf(state), ...place },
+    facts: { ...factsOf(state), ...place, told: toldBy(steps, at) },
     task: state.task,
     requests: state.requests,
   };
@@ -875,6 +938,7 @@ const inWords = (each: Shown): string =>
     `first unread ${each.firstUnread ?? 'none'}`,
     `parts ${each.parts}`,
     `waiting ${each.waiting}`,
+    `seen ${each.seen}`,
     `resolves ${each.resolves}`,
     `reopens ${each.reopens}`,
     each.mayAnswer ? 'may answer' : 'may not answer',
@@ -990,7 +1054,7 @@ it('reads as many tasks, chats and notices as it says', () => {
     elsewhere: HISTORIES.length - ours.length,
     chats: CHATS.length,
     notices: NOTICES.length,
-  }).toEqual({ ours: 3233, elsewhere: 282, chats: 192, notices: 36 });
+  }).toEqual({ ours: 4106, elsewhere: 282, chats: 192, notices: 36 });
 });
 
 describe.each(Object.entries(VIEWERS))(

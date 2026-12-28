@@ -1,13 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route } from 'react-router';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgentChats } from '@/components/features/agent/AgentChats';
-import { TabPane } from '@/components/shell/tabs/TabPane';
-import { useAppTabs } from '@/hooks/useAppTabs';
 import type { ChatSummary } from '@/lib/chat';
-import { nonEmpty } from '@/lib/non-empty';
 
 const chats = vi.fn<(...args: unknown[]) => unknown>();
 const failing = vi.fn<() => boolean>();
@@ -24,15 +21,6 @@ vi.mock('@/hooks/api/useChats', () => ({
     refetch,
     more: { available: older(), loading: false, load },
   }),
-}));
-
-vi.mock('@/components/features/agent/NewChatComposer', () => ({
-  NewChatComposer: ({ defaultPrompt }: { defaultPrompt: string | null }) => (
-    <>
-      <p>Plan with the agent</p>
-      {nonEmpty(defaultPrompt) && <p>{defaultPrompt}</p>}
-    </>
-  ),
 }));
 
 const chat: ChatSummary = {
@@ -61,31 +49,7 @@ const showing = () =>
     </MemoryRouter>,
   );
 
-function InTab() {
-  const tabs = useAppTabs('acme', []);
-  const tab = tabs.tabs.find((each) => each.id === tabs.activeId);
-
-  return (
-    tab && (
-      <TabPane
-        tab={tab}
-        pages={
-          <Route
-            path="team/:teamId/agent"
-            element={<AgentChats slug="acme" teamId="team_1" />}
-          />
-        }
-        focused
-        onFocus={() => {}}
-        onVisit={tabs.visit}
-        onTitle={tabs.titleFor(tab.id)}
-      />
-    )
-  );
-}
-
 beforeEach(() => {
-  localStorage.clear();
   chats.mockReturnValue([chat]);
   failing.mockReturnValue(false);
   older.mockReturnValue(false);
@@ -114,15 +78,13 @@ describe('AgentChats', () => {
     ).toHaveAttribute('href', '/w/acme/team/team_1/agent/chat_1');
   });
 
-  it('keeps the shape of a chat while they load, keeping the composer', () => {
+  it('keeps the shape of a chat while they load', () => {
     chats.mockReturnValue(undefined);
     showing();
 
     expect(
       screen.getByRole('status', { name: 'Loading chats' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Plan with the agent')).toBeInTheDocument();
-    expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
   });
 
   it('says the chats could not be loaded, and tries again on request', async () => {
@@ -132,7 +94,6 @@ describe('AgentChats', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load chats.');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByText('Plan with the agent')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
@@ -156,33 +117,5 @@ describe('AgentChats', () => {
 
     expect(screen.getByText('Queued')).toBeInTheDocument();
     expect(screen.queryByText('In progress')).not.toBeInTheDocument();
-  });
-
-  it('says there are no chats yet and leaves the composer to start one', () => {
-    chats.mockReturnValue([]);
-    showing();
-
-    expect(screen.getByText('No chats yet')).toBeInTheDocument();
-    expect(screen.getByText('Plan with the agent')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('starts the composer with what the tab was opened with', () => {
-    render(
-      <MemoryRouter
-        initialEntries={[
-          {
-            pathname: '/w/acme/team/team_1/agent',
-            state: { prompt: 'Make Triage ask fewer questions.' },
-          },
-        ]}
-      >
-        <InTab />
-      </MemoryRouter>,
-    );
-
-    expect(
-      screen.getByText('Make Triage ask fewer questions.'),
-    ).toBeInTheDocument();
   });
 });

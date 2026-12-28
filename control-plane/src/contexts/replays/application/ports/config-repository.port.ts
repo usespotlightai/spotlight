@@ -26,6 +26,8 @@ export interface ConfigCommit {
   readonly branch: string;
   readonly base: string;
   readonly replacing: string | null;
+  // The line by which a later try knows this commit as Spotlight's own, also when another was kept after it.
+  readonly mark: string;
   readonly message: string;
   readonly files: readonly ConfigFileChange[];
 }
@@ -41,6 +43,11 @@ export interface OpenedConfigPullRequest {
   readonly number: number;
   readonly hostId: number;
   readonly repository: string;
+}
+
+export interface EarlierConfigPullRequest extends OpenedConfigPullRequest {
+  readonly state: ConfigPullRequestStatus['state'];
+  readonly closedAt: Date | null;
 }
 
 export interface ConfigPullRequestAt {
@@ -81,17 +88,34 @@ export interface ConfigRepositoryPort {
     commit: string,
   ): Promise<readonly ConfigPath[] | null>;
 
+  /** The commit at the head of the branch when Spotlight wrote it, known by its mark, or as the one it kept: commits from before there were marks have none. Null when somebody else did, or there is no such branch. */
+  ownHead(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+    own: { readonly mark: string; readonly kept: string | null },
+  ): Promise<string | null>;
+
+  // The branch moves to the new commit only after keep took it; when keep throws, the branch stays as it was.
   committed(
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: ConfigCommit,
-  ): Promise<string>;
+    keep: (commit: string) => Promise<void>,
+  ): Promise<void>;
 
   opened(
     workspaceId: WorkspaceId,
     repository: Repository,
     opening: ConfigPullRequestOpening,
   ): Promise<OpenedConfigPullRequest>;
+
+  // The newest pull request from the branch, also when somebody closed or merged it.
+  newestFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<EarlierConfigPullRequest | null>;
 
   statusOf(
     workspaceId: WorkspaceId,

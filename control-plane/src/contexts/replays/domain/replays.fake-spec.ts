@@ -447,6 +447,7 @@ export const aSearch = (
     requestedBy?: string;
     at?: Date;
     aim?: PatternAim;
+    asks?: readonly SearchAsk[];
     keep?: readonly SearchableField[];
   } = {},
 ): Search => {
@@ -471,7 +472,10 @@ export const aSearch = (
       replayId: ReplayId.of('replay_seed'),
     },
     // A search aims at a pattern only for an ask.
-    trigger: nonEmpty(input.requestedBy) || input.aim ? 'request' : 'schedule',
+    trigger:
+      nonEmpty(input.requestedBy) || input.aim || input.asks
+        ? 'request'
+        : 'schedule',
     ...(input.aim
       ? {
           asks: [
@@ -487,6 +491,7 @@ export const aSearch = (
           ],
         }
       : {}),
+    ...(input.asks ? { asks: input.asks } : {}),
     requests: nonEmpty(input.requestedBy)
       ? [
           SearchRequest.of({

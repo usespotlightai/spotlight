@@ -240,7 +240,7 @@ const BY_PEOPLE: Readonly<Partial<Record<InboxStep, Change>>> = {
   'leon reads it': (task, now) => {
     const from = lastFrom(task);
 
-    return from ? task.read(from, now) : task;
+    return from ? task.read(from, now, PEOPLE.leon) : task;
   },
   'maya gets it': (task) => task.assign(PEOPLE.maya, TEAM),
   'nobody has it': (task) => task.unassign(),
@@ -445,13 +445,40 @@ export const storeResolvedAt = async (
     .where(eq(inboxRequest.id, requestId));
 };
 
+const ASKING: readonly InboxStep[] = [
+  'the run asks',
+  'the run asks maya to approve',
+  'the run asks maya to connect',
+];
+
+export interface Told {
+  readonly at: number;
+  readonly what: 'question' | 'failure';
+}
+
+// What the run told people, and when, by the steps alone and without a word of the notes.
+export const toldBy = (
+  steps: readonly InboxStep[],
+  at: number,
+): readonly Told[] =>
+  steps.flatMap((step, index): readonly Told[] => {
+    const when = at + (index + 1) * MINUTE;
+
+    return step === 'the run fails'
+      ? [{ at: when, what: 'failure' }]
+      : ASKING.includes(step)
+        ? [{ at: when, what: 'question' }]
+        : [];
+  });
+
 export interface NoteFacts {
   readonly kind: string;
   readonly at: number;
   readonly isRead: boolean;
+  // Who opened or answered it first.
+  readonly readBy: string | null;
   readonly by: readonly string[];
   readonly isResolving: boolean;
-  readonly isFailure: boolean;
   // Whom it asks by name, while it waits for them.
   readonly asksOf: string | null;
 }
@@ -493,11 +520,11 @@ export const factsOf = ({
       kind: note.kind,
       at: note.at.getTime(),
       isRead: note.readAt !== null,
+      readBy: note.readBy?.value ?? null,
       by: [note.voice.author, ...note.voice.coAuthors].flatMap((each) =>
         each instanceof UserId ? [each.value] : [],
       ),
       isResolving: note.form === 'resolved',
-      isFailure: note.failure !== null,
       asksOf: approval?.open
         ? (approval.askedOf?.value ?? null)
         : connectionAsk && !connectionAsk.met

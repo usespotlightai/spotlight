@@ -1,12 +1,17 @@
+import { createHash } from 'node:crypto';
+
 // The code host for the oracles of config pull requests: one repository with the file of a line, behind Spotlight's own adapter.
 import { BranchTakenError } from '@github/application/errors/branch-taken.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import type { PullRequestSnapshot } from '@github/domain/aggregates/pull-request.aggregate';
 import { STATION_VIEW } from '@replays/application/services/replays.fake-spec';
 import { ConfigRepository } from '@replays/infrastructure/acl/config-repository.adapter';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -19,17 +24,29 @@ export interface ConfigPull {
   readonly hostId: number;
   readonly branch: string;
   state: 'open' | 'closed' | 'merged';
+  // When somebody settled it.
+  closedAt: Date | null;
   readonly comments: string[];
 }
 
 interface Commit {
   readonly message: string;
   readonly text: string;
+  readonly parent: string | null;
+  // Written by somebody, not by Spotlight.
+  readonly isTheirs: boolean;
+  // The files it has beside that of the line.
+  readonly made?: readonly string[];
 }
+
+// What git names by what is in it.
+const treeOf = (text: string): string =>
+  createHash('sha1').update(text).digest('hex');
 
 export type HostPoint =
   | 'before the file is read'
   | 'before the commit'
+  | 'before its branch moves'
   | 'once the commit is on the host'
   | 'before it is opened'
   | 'once it is opened'
@@ -37,12 +54,25 @@ export type HostPoint =
   | 'before it is merged'
   | 'once it is merged';
 
+// When a person closes or merges a pull request, as GitHub says it.
+export const SETTLED_AT = new Date('2026-10-01T09:07:07.000Z');
+
 export class ConfigHost {
   readonly pulls: ConfigPull[] = [];
   // The commit each merge was asked for.
   readonly merges: string[] = [];
+  // The commits of somebody that Spotlight wrote over.
+  readonly overwritten: string[] = [];
   private readonly commits = new Map<string, Commit>([
-    ['main_1', { message: 'Initial', text: 'the line\n' }],
+    [
+      'main_1',
+      {
+        message: 'Initial',
+        text: 'the line\n',
+        parent: null,
+        isTheirs: true,
+      },
+    ],
   ]);
   private readonly heads = new Map<string, string>([['main', 'main_1']]);
 
@@ -71,6 +101,14 @@ export class ConfigHost {
     return found.text;
   }
 
+  madeBy(commit: string): readonly string[] {
+    return this.commits.get(commit)?.made ?? [];
+  }
+
+  isTheirs(commit: string): boolean {
+    return this.commits.get(commit)?.isTheirs === true;
+  }
+
   // Somebody commits to the branch.
   pushed(branch: string, message: string): void {
     const head = this.headOf(branch);
@@ -79,13 +117,62 @@ export class ConfigHost {
       this.put(branch, {
         message,
         text: `${this.textOf(head)}${message}\n`,
+        parent: head,
+        isTheirs: true,
       });
+    }
+  }
+
+  // Somebody commits on top of the last commit, and says what that one says.
+  repeated(branch: string): void {
+    const head = this.commitAt(branch);
+
+    if (head) {
+      this.put(branch, {
+        ...head.commit,
+        parent: head.name,
+        isTheirs: true,
+      });
+    }
+  }
+
+  // Somebody changes the last commit itself and forces it onto the branch, with its message as it was.
+  amended(branch: string): void {
+    const head = this.commitAt(branch);
+
+    if (head) {
+      this.put(branch, {
+        ...head.commit,
+        text: `${head.commit.text}a line of a person\n`,
+        isTheirs: true,
+      });
+    }
+  }
+
+  // Somebody settles the open pull request from the branch.
+  settled(branch: string, state: 'closed' | 'merged'): void {
+    const pull = this.pulls.find(
+      (each) => each.branch === branch && each.state === 'open',
+    );
+    const head = this.commitAt(branch);
+
+    if (pull && head) {
+      pull.state = state;
+      pull.closedAt = SETTLED_AT;
+      if (state === 'merged') {
+        this.put('main', { ...head.commit, message: 'Merge' });
+      }
     }
   }
 
   // A pull request that is there already.
   opens(branch: string, text: string): ConfigPull {
-    this.put(branch, { message: 'As it was opened', text });
+    this.put(branch, {
+      message: 'As it was opened',
+      text,
+      parent: this.headOf('main'),
+      isTheirs: false,
+    });
 
     return this.added(branch);
   }
@@ -119,10 +206,48 @@ export class ConfigHost {
 
         return [{ path: FILE, isLink: false }];
       },
-      committed: async (workspace, repository, commit) => {
+      headOfBranch: async (workspace, repository, branch, mark) => {
+        this.here(workspace, repository);
+
+        const head = this.headOf(branch);
+
+        return head === null
+          ? null
+          : {
+              commit: head,
+              isMarked: mark.sealed && this.isSealed(head, mark.line),
+            };
+      },
+      committed: async (workspace, repository, commit, keep) => {
         this.here(workspace, repository);
         await this.reached('before the commit');
         this.textOf(commit.base);
+
+        const text = commit.files
+          .filter((each) => each.path === FILE)
+          .map((each) => each.content)
+          .join('');
+        const { mark } = commit;
+
+        if (mark === null || !nonEmpty(mark.line) || !mark.sealed) {
+          throw new Error('A commit that could not be known again');
+        }
+        if (!keep) {
+          throw new Error('A commit that nobody keeps');
+        }
+
+        const written = this.stored(commit.branch, {
+          message: `${commit.message}\n\n${mark.line} ${commit.base} ${treeOf(text)}`,
+          text,
+          parent: commit.base,
+          isTheirs: false,
+          made: commit.files.flatMap(({ path }) =>
+            path === FILE ? [] : [path],
+          ),
+        });
+
+        await keep(written);
+        await this.reached('before its branch moves');
 
         const head = this.headOf(commit.branch);
 
@@ -131,21 +256,16 @@ export class ConfigHost {
           head !== null &&
           head !== commit.base &&
           head !== commit.replacing &&
-          !(
-            nonEmpty(commit.mark) &&
-            this.messageOf(head).endsWith(`\n${commit.mark}`)
-          )
+          !this.isSealed(head, mark.line)
         ) {
           throw new BranchTakenError(commit.branch);
         }
 
-        const written = this.put(commit.branch, {
-          message: `${commit.message}\n\n${commit.mark ?? ''}`,
-          text: commit.files
-            .filter((each) => each.path === FILE)
-            .map((each) => each.content)
-            .join(''),
-        });
+        if (head !== null && this.isTheirs(head)) {
+          this.overwritten.push(head);
+        }
+
+        this.heads.set(commit.branch, written);
 
         await this.reached('once the commit is on the host');
 
@@ -175,6 +295,27 @@ export class ConfigHost {
           repository: REPOSITORY,
         };
       },
+      newestFromBranch: async (workspace, repository, branch) => {
+        this.here(workspace, repository);
+        await this.reached('before its state is read');
+
+        const newest = firstOf(
+          this.pulls.filter((each) => each.branch === branch).reverse(),
+        );
+
+        return newest
+          ? partial<PullRequestSnapshot>({
+              url: PullRequestUrl.of(
+                `https://github.com/${REPOSITORY}/pull/${newest.number}`,
+              ),
+              repository,
+              number: newest.number,
+              gitHubId: newest.hostId,
+              state: newest.state,
+              closedAt: newest.closedAt,
+            })
+          : null;
+      },
       statusOf: async ({ workspaceId, repository, number }) => {
         const pull = this.at(workspaceId, repository, number);
 
@@ -199,7 +340,12 @@ export class ConfigHost {
 
         this.merges.push(head);
         pull.state = 'merged';
-        this.put('main', { message: 'Merge', text: this.textOf(head) });
+        this.put('main', {
+          message: 'Merge',
+          text: this.textOf(head),
+          parent: head,
+          isTheirs: false,
+        });
         await this.reached('once it is merged');
       },
       comment: async ({ workspaceId, repository, number }, body) => {
@@ -208,13 +354,17 @@ export class ConfigHost {
     }),
   );
 
-  private put(branch: string, commit: Commit): string {
+  // On no branch yet.
+  private stored(branch: string, commit: Commit): string {
     const name = `${branch.replaceAll('/', '_')}_${this.commits.size + 1}`;
 
     this.commits.set(name, commit);
-    this.heads.set(branch, name);
 
     return name;
+  }
+
+  private put(branch: string, commit: Commit): void {
+    this.heads.set(branch, this.stored(branch, commit));
   }
 
   private added(branch: string): ConfigPull {
@@ -225,6 +375,7 @@ export class ConfigHost {
       hostId: 1_000 + number,
       branch,
       state: 'open',
+      closedAt: null,
       comments: [],
     };
 
@@ -233,8 +384,24 @@ export class ConfigHost {
     return pull;
   }
 
-  private messageOf(commit: string): string {
-    return this.commits.get(commit)?.message ?? '';
+  private commitAt(
+    branch: string,
+  ): { readonly name: string; readonly commit: Commit } | null {
+    const name = this.headOf(branch);
+    const commit = name === null ? undefined : this.commits.get(name);
+
+    return name === null || !commit ? null : { name, commit };
+  }
+
+  // Its message names the parent and the files it has.
+  private isSealed(name: string, mark: string): boolean {
+    const commit = this.commits.get(name);
+
+    return (
+      commit?.message.endsWith(
+        `\n${mark} ${commit.parent ?? ''} ${treeOf(commit.text)}`,
+      ) === true
+    );
   }
 
   private at(

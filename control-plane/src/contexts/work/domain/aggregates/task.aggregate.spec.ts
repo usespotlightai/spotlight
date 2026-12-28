@@ -1465,6 +1465,7 @@ describe('Task, what it is doing', () => {
 
   describe('reading what was put to a person', () => {
     const READ = new Date('2026-08-29T12:30:00.000Z');
+    const READER = UserId.of('user_1');
     const asked = () => added().askedAbout(newNote, null);
 
     it('leaves an ask unread until the person opens it', () => {
@@ -1472,25 +1473,30 @@ describe('Task, what it is doing', () => {
     });
 
     it('marks it read when they do', () => {
-      expect(asked().read(NotePosition.of(0), READ).notes[0]?.readAt).toEqual(
-        READ,
-      );
+      expect(
+        asked().read(NotePosition.of(0), READ, READER).notes[0]?.readAt,
+      ).toEqual(READ);
     });
 
     it('says a conversation has something unseen, until it is read', () => {
       expect(asked().unreadFrom(NotePosition.of(0))).toBe(true);
       expect(
-        asked().read(NotePosition.of(0), READ).unreadFrom(NotePosition.of(0)),
+        asked()
+          .read(NotePosition.of(0), READ, READER)
+          .unreadFrom(NotePosition.of(0)),
       ).toBe(false);
     });
 
     it('leaves what was already read when it was first read', () => {
-      const read = asked().read(NotePosition.of(0), READ);
+      const read = asked().read(NotePosition.of(0), READ, READER);
 
       expect(
-        read.read(NotePosition.of(0), new Date('2026-08-29T13:00:00.000Z'))
-          .notes[0]?.readAt,
-      ).toEqual(READ);
+        read.read(
+          NotePosition.of(0),
+          new Date('2026-08-29T13:00:00.000Z'),
+          UserId.of('user_2'),
+        ).notes[0],
+      ).toMatchObject({ readAt: READ, readBy: READER });
     });
 
     it('reads the whole conversation, not only the note it opens with', () => {
@@ -1500,7 +1506,7 @@ describe('Task, what it is doing', () => {
           voice: Voice.person(UserId.of('user_1')),
         })
         .askedAbout(newNote, null)
-        .read(NotePosition.of(0), READ);
+        .read(NotePosition.of(0), READ, READER);
 
       expect(carried.notes.map((note) => note.unread)).toEqual([
         false,
@@ -1511,7 +1517,7 @@ describe('Task, what it is doing', () => {
 
     it('is unread again when the station asks something new', () => {
       const again = asked()
-        .read(NotePosition.of(0), READ)
+        .read(NotePosition.of(0), READ, READER)
         .answerAs(OWNER, NotePosition.of(0), {
           ...newNote,
           voice: Voice.person(UserId.of('user_1')),
@@ -1522,7 +1528,7 @@ describe('Task, what it is doing', () => {
     });
 
     it('will not read a conversation that does not begin there', () => {
-      expect(() => asked().read(NotePosition.of(1), READ)).toThrow(
+      expect(() => asked().read(NotePosition.of(1), READ, READER)).toThrow(
         InvalidTaskTransitionError,
       );
     });
@@ -3464,6 +3470,99 @@ describe('Task, a failure reported on it', () => {
 
     expect(failed.notes.map((each) => each.kind)).toEqual(['asked', 'message']);
     expect(failed.openConversation?.from).toEqual(NotePosition.of(0));
+  });
+
+  describe('that comes again after something else', () => {
+    const minute = (minutes: number) => new Date(+NOW + minutes * 60_000);
+    const run = RunId.of('run_2');
+    const failedOnce = (raised: TaskFailure, by: RunId | null) =>
+      (by ? withRun() : added()).failed(
+        raised,
+        failure('It failed.'),
+        by,
+        LINE,
+      );
+    const askedAgain = (raised: TaskFailure, by: RunId | null) =>
+      failedOnce(raised, by)
+        .answerAs(OWNER, NotePosition.of(0), {
+          ...newNote,
+          body: TaskNoteBody.of('Try again.'),
+          voice: Voice.person(UserId.of('user_1')),
+        })
+        .assignRun(run, LINE)
+        .putToAPerson(run, {
+          ...newNote,
+          at: minute(1),
+          body: TaskNoteBody.of('Which queue?'),
+        });
+    const told = (task: Task) =>
+      task.notes.map(({ kind, failure: of, unread }) => [
+        kind,
+        of?.occurrences ?? 0,
+        unread,
+      ]);
+
+    it.each([
+      ['the run', RUN_EXITED, RUN, run],
+      ['a hook', LOOPED, null, null],
+    ])(
+      'is said after a later question, which is unread again: %s',
+      (_what, raised, first, second) => {
+        const failed = askedAgain(raised, first)
+          .read(NotePosition.of(0), minute(2), UserId.of('user_1'))
+          .failed(
+            raised,
+            { ...failure('It failed again.'), at: minute(3) },
+            second,
+            LINE,
+          );
+
+        expect(told(failed)).toEqual([
+          ['asked', 1, false],
+          ['answered', 0, false],
+          ['asked', 0, true],
+          ['message', 2, false],
+        ]);
+        expect(failed.notes[3]?.at).toEqual(minute(3));
+        expect(failed.notes[2]?.readBy).toBeNull();
+      },
+    );
+
+    it('is said after somebody opened the conversation again, and is unread again', () => {
+      const by = UserId.of('user_1');
+      const said = { ...newNote, voice: Voice.person(by) };
+      const reopened = failedOnce(LOOPED, null)
+        .read(NotePosition.of(0), minute(1), by)
+        .resolveAs(OWNER, NotePosition.of(0), said)
+        .reopenAs(OWNER, NotePosition.of(0), said);
+      const failed = reopened.failed(
+        LOOPED,
+        failure('Stopped it again.'),
+        null,
+        LINE,
+      );
+
+      expect(told(failed)).toEqual([
+        ['asked', 1, true],
+        ['passed', 0, false],
+        ['reopened', 0, false],
+        ['message', 2, false],
+      ]);
+    });
+
+    it('is counted on that note when it comes once more, and is unread again', () => {
+      const failed = askedAgain(LOOPED, null)
+        .failed(LOOPED, failure('Stopped it again.'), null, LINE)
+        .read(NotePosition.of(0), minute(2), UserId.of('user_1'))
+        .failed(LOOPED, failure('Stopped it once more.'), null, LINE);
+
+      expect(told(failed)).toEqual([
+        ['asked', 1, false],
+        ['answered', 0, false],
+        ['asked', 0, true],
+        ['message', 3, false],
+      ]);
+    });
   });
 
   it('detaches the run working it when the failure is not that run’s', () => {

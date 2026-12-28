@@ -1,8 +1,11 @@
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
 import {
   awaitsAPerson,
   conversationsOf,
+  failureIn,
+  hasSeenLastAskIn,
   lastAskIn,
   notesIn,
   pendingIn,
@@ -73,6 +76,75 @@ describe('unreadIn', () => {
 
   it('counts no ask of a finished task as unread', () => {
     expect(unreadIn({ notes: [unseen] }, true)).toBe(false);
+  });
+});
+
+describe('hasSeenLastAskIn', () => {
+  const [ADA, BEA, CY] = ['ada', 'bea', 'cy'].map((each) => UserId.of(each));
+  const asked = (readBy: UserId | null = null) => ({
+    kind: 'asked' as const,
+    readBy: readBy?.value ?? null,
+    authorId: null,
+    failure: null,
+  });
+  const by = (kind: 'answered' | 'passed' | 'reopened', person: UserId) => ({
+    kind,
+    readBy: null,
+    authorId: person.value,
+    failure: null,
+  });
+  const failed = {
+    kind: 'message' as const,
+    readBy: null,
+    authorId: null,
+    failure: 'exited',
+  };
+
+  it('is so for who opened the question first', () => {
+    expect(hasSeenLastAskIn([asked(ADA)], ADA)).toBe(true);
+    expect(hasSeenLastAskIn([asked(ADA)], BEA)).toBe(false);
+    expect(hasSeenLastAskIn([asked()], ADA)).toBe(false);
+  });
+
+  it('is so for who opened the conversation again, as for who opened the question', () => {
+    const notes = [asked(ADA), by('passed', CY), by('reopened', BEA)];
+
+    expect(hasSeenLastAskIn(notes, BEA)).toBe(true);
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(true);
+    expect(hasSeenLastAskIn(notes, CY)).toBe(false);
+  });
+
+  it('is so only for the last one who opened it again', () => {
+    const notes = [
+      asked(),
+      by('passed', CY),
+      by('reopened', BEA),
+      by('passed', CY),
+      by('reopened', ADA),
+    ];
+
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(true);
+    expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
+  });
+
+  it('is not so once something else is asked', () => {
+    const notes = [asked(ADA), by('passed', CY), by('reopened', BEA), asked()];
+
+    expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+  });
+
+  it('is not so for who opened it again before it failed, and is so for who does after', () => {
+    const notes = [asked(), by('passed', ADA), by('reopened', ADA), failed];
+
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+    expect(
+      hasSeenLastAskIn([...notes, by('passed', BEA), by('reopened', BEA)], BEA),
+    ).toBe(true);
+  });
+
+  it('is so for nobody where nothing was asked', () => {
+    expect(hasSeenLastAskIn([], ADA)).toBe(false);
   });
 });
 
@@ -337,5 +409,41 @@ describe('lastAskIn', () => {
 
   it('finds nothing where nobody was asked', () => {
     expect(lastAskIn([{ kind: 'passed' }] as const)).toBeNull();
+  });
+});
+
+describe('failureIn', () => {
+  const note = (kind: TaskNoteKind, failure: string | null = null) => ({
+    kind,
+    failure,
+  });
+
+  it('is the failure that was told last, whatever people say about it', () => {
+    expect(
+      failureIn([
+        note('asked', 'exited'),
+        note('message', 'looped'),
+        note('message'),
+        note('answered'),
+      ]),
+    ).toBe('looped');
+  });
+
+  it('is a failure that is told while a question waits', () => {
+    expect(failureIn([note('asked'), note('message', 'looped')])).toBe(
+      'looped',
+    );
+  });
+
+  it('is nothing once a later question asks for something else', () => {
+    const asked = [note('asked', 'exited'), note('answered'), note('asked')];
+
+    expect(failureIn([...asked, note('message')])).toBeNull();
+    expect(failureIn([...asked, note('asked', 'exited')])).toBe('exited');
+    expect(failureIn([...asked, note('message', 'exited')])).toBe('exited');
+  });
+
+  it('is nothing where the conversation is not about a failure', () => {
+    expect(failureIn([note('asked'), note('asked')])).toBeNull();
   });
 });

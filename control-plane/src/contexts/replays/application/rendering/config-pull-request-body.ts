@@ -172,6 +172,20 @@ export interface ConfigPullRequestFacts {
 const daysOf = (days: number | null): string =>
   days === null ? 'over a year' : `about ${plural(days, 'day')}`;
 
+const noCanaryAs = ({
+  because,
+  days,
+}: Extract<CanaryRoute, { kind: 'person' }>): string => {
+  switch (because) {
+    case 'canary-off':
+      return 'the line runs no canaries at this station, or the station has no spending ceiling for one.';
+    case 'undecidable':
+      return `at this station's volume one would need ${daysOf(days)} to decide, longer than the line's canary window.`;
+    case 'other-commit':
+      return 'the latest commit of this pull request is not the one Spotlight wrote, so one would not test what you merge.';
+  }
+};
+
 const UNPROVABLE =
   "so it replayed the change only on the station's other tasks, to bound how much success it could lose there.";
 
@@ -218,11 +232,9 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
         "After the merge, Spotlight compares how often the station's runs are corrected before and after it, and proposes a revert if that gets worse.",
       ].join(' ');
     case 'person':
-      return `Spotlight proposes it for a person to judge. ${pattern} No canary runs: ${
-        route.because === 'canary-off'
-          ? 'the line runs no canaries at this station, or the station has no spending ceiling for one.'
-          : `at this station's volume one would need ${daysOf(route.days)} to decide, longer than the line's canary window.`
-      } Judge the change yourself before you merge it, from the gates and checks below.`;
+      return `Spotlight proposes it for a person to judge. ${pattern} No canary runs: ${noCanaryAs(
+        route,
+      )} Judge the change yourself before you merge it, from the gates and checks below.`;
   }
 };
 
