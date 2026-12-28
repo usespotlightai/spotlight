@@ -197,7 +197,13 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       opening.base?.value ?? null,
     );
 
-    if (changed.length === 0) {
+    if (changed.paths.length === 0 && !changed.complete) {
+      throw new InvalidChatTransitionError(
+        `GitHub didn’t list the files that branch ${branch.value} of ${repository.value} changes, so no pull request was opened. The branch may still have changes. Try opening the pull request again.`,
+      );
+    }
+
+    if (changed.paths.length === 0) {
       throw new InvalidChatTransitionError(
         `Branch ${branch.value} has no changes from ${opening.base ? `branch ${opening.base.value}` : 'the default branch'} of ${repository.value}. Commit the change on its own branch, push it, then open the pull request.`,
       );

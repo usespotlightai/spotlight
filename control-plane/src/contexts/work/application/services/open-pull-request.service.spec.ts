@@ -141,6 +141,7 @@ const opening = (
     decision?: HookDecision;
     viewed?: boolean;
     listening?: boolean;
+    comparedInFull?: boolean;
     limitedUntil?: Date;
     newest?: NewestPullRequest | null | 'unreachable';
   } = {},
@@ -189,7 +190,10 @@ const opening = (
     },
     changedOn: async (...on: unknown[]) => {
       compared.push(on);
-      return ['db/migrations/0042_add_index.sql', 'src/queue.ts'];
+      return {
+        paths: ['db/migrations/0042_add_index.sql', 'src/queue.ts'],
+        complete: over.comparedInFull ?? true,
+      };
     },
   });
   const tasks = partial<TaskRepository>({
@@ -632,8 +636,17 @@ describe('OpenPullRequest', () => {
           branch: 'fix/fix-the-queue-task_1',
           title: 'Fix the queue',
           changed: ['db/migrations/0042_add_index.sql', 'src/queue.ts'],
+          changedComplete: true,
         },
       ]);
+    });
+
+    it('tells the hooks when GitHub may have left changed files out', async () => {
+      const { open, hookCalls } = opening({ comparedInFull: false });
+
+      await open(task());
+
+      expect(hookCalls).toMatchObject([{ changedComplete: false }]);
     });
 
     it('opens nothing and tells the agent why when a hook denies it', async () => {

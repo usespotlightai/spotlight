@@ -9,6 +9,7 @@ const signed = (body = new Uint8Array([1, 2, 3])) =>
     headers: { authorization: 'Bearer ghs_token' },
     body,
     timeoutMs: 5_000,
+    confidentialHeaders: [],
   });
 
 describe('NetworkRequest', () => {

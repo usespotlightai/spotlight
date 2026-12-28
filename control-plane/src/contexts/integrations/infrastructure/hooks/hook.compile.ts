@@ -424,6 +424,7 @@ export const compileHook = (
         },
         event,
       ),
+      when: file.when ?? null,
       steps: file.steps.map(domainStep),
       signing: signingKind(file),
       failure: file.failure,

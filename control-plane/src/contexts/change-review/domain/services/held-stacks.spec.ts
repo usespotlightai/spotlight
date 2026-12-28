@@ -55,6 +55,38 @@ describe('held stacks', () => {
     expect(readyTwinOf(other, stacks)).toBeNull();
   });
 
+  it('releases no held stack for one a person generated again, which it can still copy once it is wanted', () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(NOON)
+        .generateAgain(),
+    );
+    const newer = heldStack('newer', { minute: 2 });
+    const older = heldStack('older', { minute: 0 });
+    const stacks = [older, again, newer];
+
+    expect(heldTwinsOf(again, stacks)).toEqual([]);
+    expect(readyTwinOf(newer.want(), stacks)?.id.value).toBe('again');
+    expect(readyTwinOf(older.want(), stacks)?.id.value).toBe('again');
+    expect(idsOf(settledStacks(stacks))).toEqual(['newer']);
+  });
+
+  it('releases held stacks for one with layers of its own, also next to one a person generated again', () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(NOON)
+        .generateAgain(),
+    );
+    const own = draftedStack(heldStack('own', { minute: 2 }));
+    const held = heldStack('held');
+    const stacks = [held, again, own];
+
+    expect(heldTwinsOf(again, stacks)).toEqual([]);
+    expect(heldTwinsOf(own, stacks)).toEqual([held]);
+  });
+
   it('tells a stack a newer one of its repository superseded from the newest', () => {
     const older = heldStack('older', { minute: 1 });
     const newer = heldStack('newer', { minute: 2 });
@@ -185,5 +217,48 @@ describe('held stacks', () => {
     expect(awaitsTwin(taken, [retried, taken], now)).toBe(false);
     expect(awaitsTwin(taken, [retried.stepBack(now), taken], now)).toBe(false);
     expect(awaitsTwin(retried, [retried, heldStack('held')], now)).toBe(false);
+  });
+
+  it('counts a newer stack that failed, as people look at that one', () => {
+    const older = heldStack('older', { minute: 1 });
+    const failed = heldStack('failed', { minute: 2 })
+      .want()
+      .stopUndrafted(NOON);
+
+    expect(settledStacks([older, failed])).toEqual([]);
+    expect(supersededIn(older, [older, failed])).toBe(true);
+  });
+
+  it('lets one a person generates again wait for a draft under way, and keep its one session', () => {
+    const again = heldStack('again').want().stopUndrafted(NOON).generateAgain();
+    const asks = again.leaseJob(NOON);
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+
+    expect(awaitsTwin(asks, [asks, drafted], NOON)).toBe(true);
+    const back = asks.stepBack(NOON);
+    expect(back.awaitsDraft).toBe(true);
+    expect(back.session).toBe(again.session);
+    expect(back.job.attempts).toBe(0);
+    expect(awaitsTwin(asks, [asks, drafted], later(TWIN_DRAFT_MS))).toBe(false);
+  });
+
+  it('lets a retried one wait for one a person generates again, and of two of those only one', () => {
+    const failed = (id: string) => heldStack(id).want().stopUndrafted(NOON);
+    const now = later(TWIN_DRAFT_MS);
+    const again = failed('again').generateAgain();
+    const other = failed('other').generateAgain();
+    const retried = heldStack('retried')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON)
+      .leaseJob(now);
+
+    expect(awaitsTwin(retried, [retried, again], now)).toBe(true);
+    expect(awaitsTwin(retried, [retried, failed('failed')], now)).toBe(false);
+    const both = [again.leaseJob(now), other.leaseJob(now)] as const;
+    expect(awaitsTwin(both[0], both, now)).toBe(true);
+    expect(awaitsTwin(both[1], [both[0].stepBack(now), both[1]], now)).toBe(
+      false,
+    );
   });
 });

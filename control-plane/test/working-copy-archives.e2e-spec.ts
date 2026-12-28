@@ -27,7 +27,9 @@ import { DrizzleGoneArchiveHolders } from '@runs/infrastructure/persistence/driz
 import { DrizzleSnapshotRemovals } from '@runs/infrastructure/persistence/drizzle/ledgers/snapshot-removals.ledger';
 import { DrizzleArchiveReferences } from '@runs/infrastructure/persistence/drizzle/readers/archive-references.reader';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import {
@@ -37,6 +39,8 @@ import {
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { DrizzleWorkArchiveHolders } from '@work/infrastructure/persistence/drizzle/readers/work-archive-holders.reader';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -75,7 +79,7 @@ beforeAll(async () => {
   });
   references = new DrizzleArchiveReferences(new DrizzleContext(db));
   holders = new ArchiveHolders();
-  holders.register(new DrizzleWorkArchiveHolders(db));
+  holders.register(new DrizzleWorkArchiveHolders(new DrizzleContext(db)));
   goneHolders = new DrizzleGoneArchiveHolders(new DrizzleContext(db));
 
   const lineId = randomUUID();
@@ -533,6 +537,124 @@ describe('storing working copy archives', () => {
     expect(removedFromStore).toContain(finished.id.value);
     expect(await archives.find(reopened.id)).not.toBeNull();
     expect(removedFromStore).not.toContain(reopened.id.value);
+  });
+
+  it('keeps the archive of a task opened again while the removal waits for the lock', async () => {
+    const context = new DrizzleContext(db);
+    const locks = new DrizzleArchiveReferenceLocks(context);
+    const taskId = await aTask({
+      finishedAt: ago(9 * DAY),
+      updatedAt: ago(9 * DAY),
+    });
+    const archive = await archived(forTask(taskId), {
+      grantedAt: ago(10 * DAY),
+      completedAt: ago(10 * DAY),
+    });
+    let startsWaiting = (): void => {};
+    const waits = new Promise<void>((resolve) => {
+      startsWaiting = resolve;
+    });
+    const failures: unknown[] = [];
+    const inTheTransaction: boolean[] = [];
+    const ownHolders = new ArchiveHolders();
+    const work = new DrizzleWorkArchiveHolders(context);
+    ownHolders.register({
+      owner: work.owner,
+      heldOf: async (names) => {
+        inTheTransaction.push(context.transacting);
+
+        return work.heldOf(names);
+      },
+    });
+    const removal = new RemoveReleasedArchives(
+      {
+        due: async () => ({
+          due: [present(await references.of(archive.id))],
+          next: null,
+        }),
+        of: (id) => references.of(id),
+      },
+      {
+        referencing: (workspace, each) => locks.referencing(workspace, each),
+        removing: (workspace, each) => {
+          startsWaiting();
+
+          return locks.removing(workspace, each);
+        },
+      },
+      ownHolders,
+      archives,
+      partial<WorkingCopyArchiveStorePort>({}),
+      partial<SnapshotRemovalsPort>({}),
+      { now: () => NOW, sleep: async () => {} },
+      partial<LoggerPort>({
+        error: (fields) => failures.push(fields),
+      }),
+    );
+
+    const { pass } = await new DrizzleArchiveReferenceLocks(
+      new DrizzleContext(db),
+    ).referencing(archive.workspaceId, async () => {
+      const removing = removal.processDue();
+      await waits;
+      await db
+        .update(schema.task)
+        .set({ finishedAt: null, workingCopyReleasedAt: null })
+        .where(eq(schema.task.id, taskId));
+
+      return { pass: removing };
+    });
+    await pass;
+
+    expect(await archives.find(archive.id)).not.toBeNull();
+    expect(inTheTransaction).toEqual([true]);
+    expect(failures).toEqual([]);
+  });
+
+  it('reads the task on the connection of the removal, so that it needs no second one', async () => {
+    const archive = await archived(
+      forTask(
+        await aTask({ finishedAt: ago(9 * DAY), updatedAt: ago(9 * DAY) }),
+      ),
+      { grantedAt: ago(10 * DAY), completedAt: ago(10 * DAY) },
+    );
+    const only = new Pool({
+      connectionString: database.url,
+      max: 1,
+      connectionTimeoutMillis: 1_000,
+    });
+
+    try {
+      const context = new DrizzleContext(drizzle({ client: only }));
+      const ownReferences = new DrizzleArchiveReferences(context);
+      const ownHolders = new ArchiveHolders();
+      ownHolders.register(new DrizzleWorkArchiveHolders(context));
+      const failures: unknown[] = [];
+
+      await new RemoveReleasedArchives(
+        {
+          due: async () => ({
+            due: [present(await ownReferences.of(archive.id))],
+            next: null,
+          }),
+          of: (id) => ownReferences.of(id),
+        },
+        new DrizzleArchiveReferenceLocks(context),
+        ownHolders,
+        new DrizzleWorkingCopyArchiveRepository(context, {
+          dispatch: async () => {},
+        }),
+        partial<WorkingCopyArchiveStorePort>({ remove: async () => {} }),
+        new DrizzleSnapshotRemovals(context),
+        { now: () => NOW, sleep: async () => {} },
+        partial<LoggerPort>({ error: (fields) => failures.push(fields) }),
+      ).processDue();
+
+      expect(failures).toEqual([]);
+    } finally {
+      await only.end();
+    }
+    expect(await archives.find(archive.id)).toBeNull();
   });
 
   describe('removing the snapshot of an archive kept in a store of the hosts', () => {

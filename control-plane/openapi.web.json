@@ -8224,7 +8224,7 @@
             "description": "No such task for this caller"
           }
         },
-        "summary": "The newest change stack of each repository that did not fail",
+        "summary": "The newest change stack of each repository",
         "tags": [
           "change-stacks"
         ]
@@ -8270,6 +8270,58 @@
           }
         },
         "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
+    "/teams/{teamId}/change-stacks/{stackId}/generate-again": {
+      "post": {
+        "description": "Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.",
+        "operationId": "generateChangeStackAgain",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The change stack, which is generating again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only team members and workspace admins can generate a change stack again"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          },
+          "409": {
+            "description": "The stack is already generating or ready, or its change is too large"
+          }
+        },
+        "summary": "Generate a failed change stack again",
         "tags": [
           "change-stacks"
         ]
@@ -24183,6 +24235,10 @@
             "nullable": true,
             "format": "date-time",
             "description": "Since when the stack waits for the session that drafts it, or null. After a day it stops waiting"
+          },
+          "canGenerateAgain": {
+            "type": "boolean",
+            "description": "Whether the caller can generate this failed change stack again. Doing so uses at most one new session"
           }
         },
         "required": [
@@ -24197,7 +24253,8 @@
           "runId",
           "push",
           "waiting",
-          "awaitingDraftSince"
+          "awaitingDraftSince",
+          "canGenerateAgain"
         ]
       },
       "ChangeStacksResponseDto": {

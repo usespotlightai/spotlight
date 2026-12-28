@@ -128,9 +128,10 @@ const using = (
     (held ?? []).map((each) => [each.id.value, each]),
   );
   const open = vi.fn(async () => opened(URL));
-  const changedOn = vi.fn(async (): Promise<readonly string[]> => [
-    'web/src/icons.ts',
-  ]);
+  const changedOn = vi.fn(async () => ({
+    paths: ['web/src/icons.ts'],
+    complete: true,
+  }));
   const defaultBranchNameOf = vi.fn(async () => 'main');
   const allows = vi.fn(async () => {});
   const allowsNew = vi.fn(async () => {});
@@ -263,7 +264,7 @@ describe('ChatPullRequestToolUse', () => {
       }) as unknown,
       repository: expect.objectContaining({ value: 'acme/web' }) as unknown,
       title: 'Show video icons',
-      changed: ['web/src/icons.ts'],
+      changed: { paths: ['web/src/icons.ts'], complete: true },
     });
   });
 
@@ -317,11 +318,24 @@ describe('ChatPullRequestToolUse', () => {
 
   it('creates no task from a branch with no changes', async () => {
     const { tool, context, changedOn, open, created } = using();
-    changedOn.mockResolvedValueOnce([]);
+    changedOn.mockResolvedValueOnce({ paths: [], complete: true });
 
     await expect(
       tool.call(context, ToolInputs.of({ branch: 'fix/empty', title: 'Fix' })),
     ).rejects.toThrow(/has no changes from the default branch of acme\/web/);
+    expect(created).toEqual([]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('does not say that a branch has no changes when GitHub did not name its files', async () => {
+    const { tool, context, changedOn, open, created } = using();
+    changedOn.mockResolvedValueOnce({ paths: [], complete: false });
+
+    await expect(
+      tool.call(context, ToolInputs.of({ branch: 'fix/some', title: 'Fix' })),
+    ).rejects.toThrow(
+      /GitHub didn’t list the files that branch fix\/some of acme\/web changes/,
+    );
     expect(created).toEqual([]);
     expect(open).not.toHaveBeenCalled();
   });

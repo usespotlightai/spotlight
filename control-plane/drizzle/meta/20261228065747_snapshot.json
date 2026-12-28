@@ -1,6 +1,6 @@
 {
-  "id": "704227a4-c1ca-4085-9594-3210264694d9",
-  "prevId": "cedc1f7e-d9bc-4efb-ad5c-e4ec843ed9e8",
+  "id": "525113e5-cd04-4150-b4f2-9ca1361d7303",
+  "prevId": "704227a4-c1ca-4085-9594-3210264694d9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -22552,6 +22552,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "confidential_headers": {
+          "name": "confidential_headers",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         }
       },
       "indexes": {
@@ -30323,7 +30330,8 @@
         "held",
         "resumed",
         "reported",
-        "agent-talk"
+        "agent-talk",
+        "correction"
       ]
     },
     "public.task_note_kind": {

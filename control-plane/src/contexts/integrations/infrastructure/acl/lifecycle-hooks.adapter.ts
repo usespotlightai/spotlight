@@ -42,6 +42,7 @@ const beforeFactsOf = (event: GatedHookEvent): HookEventFacts => {
         branch: event.branch,
         title: event.title,
         changed: event.changed,
+        changedComplete: event.changedComplete,
       });
   }
 };

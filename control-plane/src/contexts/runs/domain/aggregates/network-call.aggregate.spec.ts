@@ -30,6 +30,7 @@ const REQUEST = NetworkRequest.of({
   headers: { 'content-type': 'application/json' },
   body: new TextEncoder().encode('{"hook":"core/audit"}'),
   timeoutMs: 10_000,
+  confidentialHeaders: [],
 });
 
 const OK = NetworkResponse.of({
@@ -74,6 +75,30 @@ describe('NetworkCall', () => {
         now: NOW,
       }),
     ).toThrow(InvalidNetworkCallError);
+  });
+
+  it('is queued with an address of at most 8,192 characters', () => {
+    const queuedTo = (length: number) => () =>
+      NetworkCall.queue({
+        placement: RunnerPlacement.anywhere(),
+        id: NetworkCallId.of('call_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        request: NetworkRequest.of({
+          method: 'GET',
+          url: 'https://a.example.com/'.padEnd(length, 'x'),
+          headers: {},
+          body: new Uint8Array(),
+          timeoutMs: 5_000,
+          confidentialHeaders: [],
+        }),
+        expiresAt: later(15_000),
+        now: NOW,
+      });
+
+    expect(queuedTo(8_192)).not.toThrow();
+    expect(queuedTo(8_193)).toThrow(
+      'address, once encoded, can have at most 8192 characters',
+    );
   });
 
   it('names its hosts by labels only', () => {
@@ -130,6 +155,100 @@ describe('NetworkCall', () => {
       claimedAt: later(1_000),
       at: later(2_000),
     });
+  });
+
+  it('keeps none of what it was signed with, where the service sends it back', () => {
+    const answered = NetworkCall.queue({
+      placement: RunnerPlacement.anywhere(),
+      id: NetworkCallId.of('call_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      request: NetworkRequest.of({
+        method: 'POST',
+        url: 'http://audit.internal:8080/hooks',
+        headers: { 'x-token': 'token_1234', 'x-other': 'other_1234' },
+        body: new Uint8Array(),
+        timeoutMs: 10_000,
+        confidentialHeaders: ['x-token'],
+      }),
+      expiresAt: later(15_000),
+      now: NOW,
+    })
+      .claimedBy(HOST, OFFER, later(1_000))
+      .recordResponse(
+        HOST,
+        NetworkResponse.of({
+          status: 200,
+          body: new TextEncoder().encode(
+            String.raw`{"got":"token_1234 \u0074oken_1234 \u0074\u006F\u006b\u0065\u006e_1234 other_1234"}`,
+          ),
+          ms: 5,
+        }),
+        later(2_000),
+      );
+
+    expect(new TextDecoder().decode(answered.response?.body)).toBe(
+      '{"got":"[secret] [secret] [secret] other_1234"}',
+    );
+  });
+
+  it('keeps no authorization that an action of an integration sent', () => {
+    const { confidential } = NetworkRequest.of({
+      method: 'GET',
+      url: 'http://audit.internal/me',
+      headers: { Authorization: 'Basic bWU6cGE1NXdvcmQ=' },
+      body: new Uint8Array(),
+      timeoutMs: 10_000,
+      confidentialHeaders: ['authorization'],
+    });
+    const echoed = NetworkResponse.of({
+      status: 200,
+      body: Buffer.from('got Basic bWU6cGE1NXdvcmQ='),
+      ms: 5,
+    }).without(confidential);
+
+    expect(Buffer.from(echoed.body).toString()).toBe('got [secret]');
+  });
+
+  it('keeps no password of its address, once answered, expired or cancelled', () => {
+    const waiting = NetworkCall.queue({
+      placement: RunnerPlacement.anywhere(),
+      id: NetworkCallId.of('call_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      request: NetworkRequest.of({
+        method: 'POST',
+        url: 'http://me:pä55word@audit.internal/hooks',
+        headers: {},
+        body: new Uint8Array(),
+        timeoutMs: 10_000,
+        confidentialHeaders: [],
+      }),
+      expiresAt: later(15_000),
+      now: NOW,
+    });
+    const claimed = waiting.claimedBy(HOST, OFFER, later(1_000));
+    const answered = claimed.recordResponse(
+      HOST,
+      NetworkResponse.of({
+        status: 401,
+        body: new TextEncoder().encode(
+          'no pä55word, p%C3%A4%35%35word or Basic bWU6cMOkNTV3b3Jk',
+        ),
+        ms: 5,
+      }),
+      later(2_000),
+    );
+
+    expect(claimed.request.url).toContain('me:p');
+    expect(new TextDecoder().decode(answered.response?.body)).toBe(
+      'no [secret], [secret] or Basic [secret]',
+    );
+    for (const each of [
+      answered,
+      claimed.expire(later(15_000)),
+      waiting.cancel(later(2_000)),
+    ]) {
+      expect(each.request.url).toBe('http://audit.internal/hooks');
+    }
   });
 
   it('gets a response once', () => {
@@ -302,6 +421,7 @@ describe('NetworkRequest', () => {
       body: new Uint8Array(),
       timeoutMs: 1_000,
       ...over,
+      confidentialHeaders: [],
     });
 
   it('sends with the method named, in capitals', () => {
@@ -463,6 +583,68 @@ describe('NetworkAnswer', () => {
       ms: 5,
     });
 
+    expect(response.body.byteLength).toBe(256 * 1024);
+  });
+
+  it('may be cut where it is as long as a host sends at most', () => {
+    const cutAt = (bytes: number): boolean =>
+      NetworkResponse.of({ status: 200, body: new Uint8Array(bytes), ms: 5 })
+        .mayBeCut;
+
+    expect(cutAt(256 * 1024 - 1)).toBe(false);
+    expect(cutAt(256 * 1024)).toBe(true);
+    expect(cutAt(300_000)).toBe(true);
+  });
+
+  it('leaves out what the request was signed with', () => {
+    const response = NetworkResponse.of({
+      status: 200,
+      headers: { 'x-echo': 'token_1234' },
+      body: Uint8Array.of(0xff, ...Buffer.from('<token_1234>')),
+      ms: 5,
+      error: 'no token_1234',
+    }).without(['token_1234']);
+
+    expect(response.headers).toEqual({ 'x-echo': '[secret]' });
+    expect(response.body).toEqual(
+      Uint8Array.of(0xff, ...Buffer.from('<[secret]>')),
+    );
+    expect(response.error).toBe('no [secret]');
+  });
+
+  it('ends in no part of a secret where it was cut', () => {
+    const response = NetworkResponse.of({
+      status: 200,
+      body: Buffer.from(`${'x'.repeat(256 * 1024 - 6)}token_1234`),
+      ms: 5,
+      error: `${'x'.repeat(994)}token_1234`,
+    }).without(['token_1234']);
+
+    expect(Buffer.from(response.body).toString().trimEnd()).toBe(
+      'x'.repeat(256 * 1024 - 6),
+    );
+    expect(response.mayBeCut).toBe(true);
+    expect(response.error).toBe('x'.repeat(994));
+  });
+
+  it('ends an error in no part of a secret, also where a letter does not fit', () => {
+    const { error } = NetworkResponse.of({
+      status: 0,
+      ms: 5,
+      error: `${'x'.repeat(989)}token_1234👩‍👩‍👧‍👦`,
+    }).without(['token_1234👩‍👩‍👧‍👦']);
+
+    expect(error).toBe('x'.repeat(989));
+  });
+
+  it('may still be cut once less is left of it', () => {
+    const response = NetworkResponse.of({
+      status: 200,
+      body: Buffer.from(`token_1234${'x'.repeat(300_000)}`),
+      ms: 5,
+    }).without(['token_1234']);
+
+    expect(response.mayBeCut).toBe(true);
     expect(response.body.byteLength).toBe(256 * 1024);
   });
 

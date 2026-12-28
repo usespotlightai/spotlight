@@ -29347,7 +29347,7 @@
             "description": "No such task for this caller"
           }
         },
-        "summary": "The newest change stack of each repository that did not fail",
+        "summary": "The newest change stack of each repository",
         "tags": [
           "change-stacks"
         ]
@@ -29393,6 +29393,58 @@
           }
         },
         "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
+    "/teams/{teamId}/change-stacks/{stackId}/generate-again": {
+      "post": {
+        "description": "Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.",
+        "operationId": "generateChangeStackAgain",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The change stack, which is generating again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only team members and workspace admins can generate a change stack again"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          },
+          "409": {
+            "description": "The stack is already generating or ready, or its change is too large"
+          }
+        },
+        "summary": "Generate a failed change stack again",
         "tags": [
           "change-stacks"
         ]
@@ -63802,6 +63854,10 @@
             "nullable": true,
             "format": "date-time",
             "description": "Since when the stack waits for the session that drafts it, or null. After a day it stops waiting"
+          },
+          "canGenerateAgain": {
+            "type": "boolean",
+            "description": "Whether the caller can generate this failed change stack again. Doing so uses at most one new session"
           }
         },
         "required": [
@@ -63816,7 +63872,8 @@
           "runId",
           "push",
           "waiting",
-          "awaitingDraftSince"
+          "awaitingDraftSince",
+          "canGenerateAgain"
         ]
       },
       "ChangeStacksResponseDto": {
@@ -65830,7 +65887,7 @@
             "example": [
               "db/migrations/**"
             ],
-            "description": "Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged",
+            "description": "Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db/** match db and everything in it. **/*.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing",
             "type": "array",
             "items": {
               "type": "string"
@@ -66010,7 +66067,8 @@
           },
           "when": {
             "type": "string",
-            "example": "event.changed.exists(path, path.startsWith(vars.migrations))"
+            "example": "event.changed.exists(path, path.startsWith(vars.migrations))",
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met."
           },
           "vars": {
             "type": "object",
@@ -66137,7 +66195,7 @@
           "when": {
             "type": "string",
             "example": "event.changed.size() > 0",
-            "description": "A CEL condition the event must meet, besides match"
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met."
           },
           "vars": {
             "type": "object",

@@ -4,6 +4,7 @@ import { expect, fn } from 'storybook/test';
 import { NewerStackNotice } from '@/components/features/changes/NewerStackNotice';
 import { ReviewContext } from '@/lib/review-context';
 import {
+  CHECKOUT_NOT_GENERATED,
   CHECKOUT_REPLACED,
   CHECKOUT_WAITING,
 } from '@/test/fixtures/change-stack-cases';
@@ -35,6 +36,15 @@ export const Generating: Story = {
   },
 };
 
+export const NotGenerated: Story = {
+  args: { newer: CHECKOUT_NOT_GENERATED },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'A newer change is here. Its change stack couldn’t be generated. Spotlight didn’t get a usable draft.',
+    );
+  },
+};
+
 export const TooLarge: Story = {
   args: {
     newer: {
@@ -45,7 +55,7 @@ export const TooLarge: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent(
-      'A newer change is here. The change is too large for one change stack.',
+      'A newer change is here. Its change stack couldn’t be generated. The change is too large for one change stack.',
     );
     await expect(
       canvas.getByRole('button', { name: 'Show it' }),

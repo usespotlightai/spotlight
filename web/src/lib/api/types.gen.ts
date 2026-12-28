@@ -13591,6 +13591,10 @@ export type ChangeStackResponseDto = {
    * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
    */
   awaitingDraftSince: string | null;
+  /**
+   * Whether the caller can generate this failed change stack again. Doing so uses at most one new session
+   */
+  canGenerateAgain: boolean;
 };
 
 export type ChangeStacksResponseDto = {
@@ -14456,7 +14460,7 @@ export type HookMatchDto = {
    */
   repositories: Array<string>;
   /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing
    */
   paths: Array<string>;
 };
@@ -14531,6 +14535,9 @@ export type HookDefinitionRequestDto = {
   key: string;
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   */
   when?: string;
   vars?: {
     [key: string]: string;
@@ -14587,7 +14594,7 @@ export type HookResourceResponseDto = {
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
    */
   when?: string;
   /**
@@ -14666,6 +14673,9 @@ export type HookDefinitionRequestDtoWritable = {
   key: string;
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   */
   when?: string;
   vars?: {
     [key: string]: string;
@@ -29949,6 +29959,44 @@ export type ReadChangeStackResponses = {
 };
 
 export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
+export type GenerateChangeStackAgainData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}/generate-again';
+};
+
+export type GenerateChangeStackAgainErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * Only team members and workspace admins can generate a change stack again
+   */
+  403: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+  /**
+   * The stack is already generating or ready, or its change is too large
+   */
+  409: unknown;
+};
+
+export type GenerateChangeStackAgainResponses = {
+  /**
+   * The change stack, which is generating again
+   */
+  200: ChangeStackResponseDto;
+};
+
+export type GenerateChangeStackAgainResponse = GenerateChangeStackAgainResponses[keyof GenerateChangeStackAgainResponses];
 
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;

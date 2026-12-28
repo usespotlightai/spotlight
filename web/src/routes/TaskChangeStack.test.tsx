@@ -9,6 +9,7 @@ import { TaskChangeStack } from '@/routes/TaskChangeStack';
 import { INVITATIONS } from '@/test/fixtures/change-stack';
 import {
   CHECKOUT,
+  CHECKOUT_FAILED,
   CHECKOUT_GENERATING,
   CHECKOUT_REDRAFTED,
   CHECKOUT_REPLACED,
@@ -332,5 +333,16 @@ describe('the place on the page', () => {
     rerender(page());
 
     expect(reading('Count the cart')).toBeInTheDocument();
+  });
+
+  it('still leads to the other repositories when the change stack of one failed', async () => {
+    const worker = { ...INVITATIONS, repository: 'worker' };
+    serving({ stacks: [CHECKOUT_FAILED, worker] });
+    renderAt();
+    expect(screen.getByText(/too large/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'worker' })[0]);
+
+    expect(screen.queryByText(/too large/)).toBeNull();
   });
 });

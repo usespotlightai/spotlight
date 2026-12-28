@@ -1,6 +1,6 @@
 {
-  "id": "cedc1f7e-d9bc-4efb-ad5c-e4ec843ed9e8",
-  "prevId": "999cc04c-c29e-4a45-9e83-737e1a2c596b",
+  "id": "704227a4-c1ca-4085-9594-3210264694d9",
+  "prevId": "cedc1f7e-d9bc-4efb-ad5c-e4ec843ed9e8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -22552,6 +22552,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "confidential_headers": {
+          "name": "confidential_headers",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         }
       },
       "indexes": {
@@ -25741,6 +25748,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "from_outside": {
+          "name": "from_outside",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "acknowledged_at": {
           "name": "acknowledged_at",
           "type": "timestamp (3) with time zone",
@@ -25805,6 +25819,10 @@
         "chat_message_opened_names_a_pull_request": {
           "name": "chat_message_opened_names_a_pull_request",
           "value": "(\"chat_message\".\"kind\"::text = 'opened') = (\"chat_message\".\"pull_request\" is not null)"
+        },
+        "chat_message_only_a_task_tells_from_outside": {
+          "name": "chat_message_only_a_task_tells_from_outside",
+          "value": "not \"chat_message\".\"from_outside\" or \"chat_message\".\"kind\"::text = 'happened'"
         },
         "chat_message_task_ended_names_an_ending": {
           "name": "chat_message_task_ended_names_an_ending",

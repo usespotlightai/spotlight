@@ -161,6 +161,7 @@ export class NetworkCalls implements NetworkCallsPort {
         status: response.status,
         headers: response.headers,
         body: response.body,
+        mayBeCut: response.mayBeCut,
         ms: response.ms,
         error: response.error,
       },

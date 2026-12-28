@@ -356,8 +356,8 @@ const pullRequests: PullRequestPort = {
 
     github.comments.push({ number: at.number, body });
   },
-  changedOn: async () => [],
-  changedIn: async () => [],
+  changedOn: async () => ({ paths: [], complete: true }),
+  changedIn: async () => ({ paths: [], complete: true }),
   ofCommit: async () => [],
 };
 
