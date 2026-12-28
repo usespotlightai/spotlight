@@ -151,3 +151,37 @@ func TestEveryGitInTheWorkspaceRunsAsTheAgent(t *testing.T) {
 		onlyTheAgentIn(t, root, agent, said())
 	})
 }
+
+func TestAPushOfARunIsCheckedAsTheAgent(t *testing.T) {
+	agent := imagesAgent(t)
+	served, root := servingGit(t, "run_1"), t.TempDir()
+	reachableByAll(t, root)
+	inRepository(t, served.bare, "config", "http.receivepack", "true")
+	inRepository(t, served.bare, "branch", "spotlight/task-1", served.commit)
+	program := harness(t, `execSync("git -c user.name=a -c user.email=a@b.c commit --quiet --allow-empty -m mine && git push --quiet origin HEAD:refs/heads/spotlight/task-1", { cwd: "api" }); output = "pushed";`, "end_turn")
+	reachableByAll(t, filepath.Dir(program))
+	said := loggingGit(t)
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1", Attempt: 1,
+		Spec: protocol.Spec{
+			Command:   protocol.Command{Executable: program},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Branch: "spotlight/task-1"}},
+		},
+	}, session.Options{
+		Workspace: root, Journal: &journal{}, AgentUser: agent, ControlPlane: served.url, Token: "runner-token",
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := inRepository(t, served.bare, "rev-parse", "spotlight/task-1~1"); got != served.commit {
+		t.Errorf("the push did not arrive: the branch has %s before its last commit", got)
+	}
+	ran := said()
+	if !strings.Contains(ran, " cat-file --batch") {
+		t.Errorf("the push was not checked:\n%s", ran)
+	}
+	onlyTheAgentIn(t, root, agent, ran)
+}

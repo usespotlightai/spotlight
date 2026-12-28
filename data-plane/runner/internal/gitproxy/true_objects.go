@@ -40,6 +40,9 @@ func (e *falseObjectError) Error() string {
 	return fmt.Sprintf("the content of %s does not match its id", e.id)
 }
 
+// errBusy is a push that waited for others for as long as its own check may take.
+var errBusy = errors.New("other pushes were checked for too long")
+
 var errMissing = errors.New("the repository does not have the object")
 
 // checkout is a repository the agent can write to, and who it belongs to. Git reads it as its owner, so what git
@@ -194,7 +197,7 @@ func parentsIn(commit []byte) []string {
 }
 
 // mostListed is how much of a list of commits the runner holds, far more than the most commits of a push need.
-const mostListed = 64 << 20
+const mostListed = 32 << 20
 
 // chainTo is the shortest way git tells of from descendant back to ancestor, without the ancestor. It is nil when git
 // knows none, or more than most commits lie between them. Git reads the commits without hashing them, so the chain still has to be checked.

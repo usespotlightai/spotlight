@@ -89,7 +89,7 @@ func TestAListOfCommitsHasALargestSize(t *testing.T) {
 	ids := inARow(t, dir, "0", "1")
 	saying(t, `line=$(yes "`+ids[0]+`" | head -c 900000 | tr '\n' ' '); line=${line% *}
 for at in $(seq "${LINES_FIRST}"); do echo "$line"; done; echo "`+ids[1]+` `+ids[0]+`"`)
-	for lines, found := range map[string]bool{"2": true, "90": false} {
+	for lines, found := range map[string]bool{"2": true, "33": true, "40": false} {
 		t.Setenv("LINES_FIRST", lines)
 		if chain := chainTo(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], ids[1], 1000); (chain != nil) != found {
 			t.Errorf("after %s long lines the chain is %q", lines, chain)
@@ -100,17 +100,35 @@ for at in $(seq "${LINES_FIRST}"); do echo "$line"; done; echo "`+ids[1]+` `+ids
 func TestAGitThatNeverAnswersEndsWithTheTime(t *testing.T) {
 	dir := aRepo(t)
 	ids := inARow(t, dir, "0", "1")
-	// What it starts holds its output, also once git is gone.
-	saying(t, `sleep 60 & sleep 60`)
-	within := pushLimits
-	within.time = time.Second
-	began := time.Now()
-	verified, err := within.fastForwards(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, []update{{from: ids[0], to: ids[1], ref: "a"}})
-	if len(verified) != 0 || err != nil {
-		t.Errorf("verified %q, %v", verified, err)
+	// What git starts holds its output, also once git is gone.
+	for name, hangs := range map[string]string{
+		"the list of commits": `sleep 60 & sleep 60`,
+		"the commits":         `case "$*" in *cat-file*) sleep 60 & sleep 60;; esac; exec "$GIT" "$@"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			saying(t, hangs)
+			within := pushLimits
+			within.time = 3 * time.Second
+			began := time.Now()
+			verified, err := within.fastForwards(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, []update{{from: ids[0], to: ids[1], ref: "a"}})
+			if len(verified) != 0 || err != nil {
+				t.Errorf("verified %q, %v", verified, err)
+			}
+			if took := time.Since(began); took > 20*time.Second {
+				t.Errorf("held the runner for %s", took)
+			}
+		})
 	}
-	if took := time.Since(began); took > 15*time.Second {
-		t.Errorf("held the runner for %s", took)
+}
+
+func TestAListWithAnIdOfAnotherLengthIsNone(t *testing.T) {
+	dir := aRepo(t)
+	ids := inARow(t, dir, "0", "1")
+	for extra, found := range map[string]bool{ids[0]: true, ids[0][:12]: false, ids[0] + ids[0]: false} {
+		saying(t, `echo "`+ids[1]+` `+ids[0]+`"; echo "`+extra+`"`)
+		if chain := chainTo(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], ids[1], 1000); (chain != nil) != found {
+			t.Errorf("with %s the chain is %q", extra, chain)
+		}
 	}
 }
 

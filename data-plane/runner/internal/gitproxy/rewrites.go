@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -74,6 +75,33 @@ func readCommands(body io.Reader) (commands, []byte, error) {
 	}
 }
 
+// oneAtATime checks one push of a run after the other. The runner holds up to a whole list of commits, or a whole commit,
+// while it checks one, so an agent that pushes many times at once would fill its memory.
+type oneAtATime struct{ busy chan struct{} }
+
+func newOneAtATime() oneAtATime {
+	return oneAtATime{busy: make(chan struct{}, 1)}
+}
+
+// fastForwards waits for its turn. The time it waits counts as time of the check; it is errBusy when no turn came.
+func (o oneAtATime) fastForwards(ctx context.Context, l limits, repository checkout, updates []update) ([]string, error) {
+	if !slices.ContainsFunc(updates, update.changes) {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, l.time)
+	defer cancel()
+
+	select {
+	case o.busy <- struct{}{}:
+		defer func() { <-o.busy }()
+	case <-ctx.Done():
+	}
+	if ctx.Err() != nil {
+		return nil, errBusy
+	}
+	return l.fastForwards(ctx, repository, updates)
+}
+
 // fastForwards names the refs whose push keeps every commit they had. It fails only when the checkout holds an object
 // that is not what its id names.
 func (l limits) fastForwards(ctx context.Context, repository checkout, updates []update) ([]string, error) {
@@ -82,7 +110,7 @@ func (l limits) fastForwards(ctx context.Context, repository checkout, updates [
 
 	var verified []string
 	for _, each := range updates {
-		if isNoObject(each.from) || isNoObject(each.to) {
+		if !each.changes() {
 			continue
 		}
 		keeps, err := l.contains(ctx, repository, each.from, each.to)
@@ -94,6 +122,11 @@ func (l limits) fastForwards(ctx context.Context, repository checkout, updates [
 		}
 	}
 	return verified, nil
+}
+
+// changes says whether the push moves a branch, and neither makes nor deletes it.
+func (u update) changes() bool {
+	return !isNoObject(u.from) && !isNoObject(u.to)
 }
 
 func isNoObject(id string) bool {

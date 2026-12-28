@@ -23,6 +23,7 @@ type Serving struct {
 	server   *http.Server
 	frozen   *atomic.Bool
 	local    *localRepositories
+	checking oneAtATime
 }
 
 // Serve passes on what git asks of the named repositories, and nothing else, with the token of the runner. It checks
@@ -49,16 +50,18 @@ func Serve(
 	prefix := "/" + subject + "/"
 	frozen := &atomic.Bool{}
 	local := &localRepositories{}
+	checking := newOneAtATime()
 
 	served := &Serving{
 		Remote:   fmt.Sprintf("http://%s/%s", listener.Addr().String(), subject),
 		listener: listener,
 		server: &http.Server{
-			Handler:           forwarding(base, token, prefix, workspace, repositories, as, fetchOnly, frozen, local, transport),
+			Handler:           forwarding(base, token, prefix, workspace, repositories, as, fetchOnly, frozen, local, checking, transport),
 			ReadHeaderTimeout: 30 * time.Second,
 		},
-		frozen: frozen,
-		local:  local,
+		frozen:   frozen,
+		local:    local,
+		checking: checking,
 	}
 
 	go func() {
@@ -94,7 +97,7 @@ const receivePack = "git-receive-pack"
 
 func forwarding(
 	base *url.URL, token, prefix, workspace string, repositories []string, as account.Owner, fetchOnly bool,
-	frozen *atomic.Bool, local *localRepositories, transport http.RoundTripper,
+	frozen *atomic.Bool, local *localRepositories, checking oneAtATime, transport http.RoundTripper,
 ) http.Handler {
 	client := &http.Client{
 		Transport: transport,
@@ -132,12 +135,16 @@ func forwarding(
 				push, read, err := readCommands(r.Body)
 				body = io.MultiReader(bytes.NewReader(read), r.Body)
 				if err == nil {
-					verified, err = pushLimits.fastForwards(r.Context(), checkout{dir: dir, as: as}, push.updates)
+					verified, err = checking.fastForwards(r.Context(), pushLimits, checkout{dir: dir, as: as}, push.updates)
 					if wrong := (*falseObjectError)(nil); errors.As(err, &wrong) {
 						refusePush(w, r.Body, push, fmt.Sprintf(
 							"Nothing was pushed. Commit %.12s in the checkout is damaged: its content does not match its ID. Move the checkout aside, clone the repository again in its place, and commit your changes there.",
 							wrong.id,
 						))
+						return
+					}
+					if errors.Is(err, errBusy) {
+						refusePush(w, r.Body, push, "Nothing was pushed. Spotlight was still checking another push. Push again in a minute.")
 						return
 					}
 				}
