@@ -85,7 +85,9 @@ export function StartCalibration({
                 data-slot="judged-by"
                 className="text-muted-foreground text-xs"
               >
-                {shown.judge.judgedBy}
+                {t('stations.startCalibration.judgedBy', {
+                  judge: shown.judge.judgedBy,
+                })}
               </p>
             )}
             {said !== null && (

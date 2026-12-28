@@ -22,7 +22,7 @@ describe('calibrationPlanText', () => {
         refusal: null,
         raise: null,
         judge: {
-          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          judgedBy: 'claude-opus-5-5 (high) on profile careful',
           heldBecause: null,
         },
       }),
@@ -49,7 +49,7 @@ describe('calibrationPlanText', () => {
         refusal: null,
         raise: null,
         judge: {
-          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          judgedBy: 'claude-opus-5-5 (high) on profile careful',
           heldBecause: null,
         },
       }),
@@ -76,7 +76,7 @@ describe('calibrationPlanText', () => {
           'A calibration needs about 31.82 USD, over the 8.00 USD replay_check ceiling.',
         raise: null,
         judge: {
-          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          judgedBy: 'claude-opus-5-5 (high) on profile careful',
           heldBecause: null,
         },
       }),
@@ -102,7 +102,7 @@ describe('calibrationPlanText', () => {
         refusal: null,
         raise: null,
         judge: {
-          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          judgedBy: 'claude-opus-5-5 (high) on profile careful',
           heldBecause: null,
         },
       }),
@@ -127,7 +127,7 @@ describe('calibrationPlanText', () => {
       refusal: null,
       raise: null,
       judge: {
-        judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+        judgedBy: 'claude-opus-5-5 (high) on profile careful',
         heldBecause: null,
       },
     };

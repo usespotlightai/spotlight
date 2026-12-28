@@ -204,6 +204,7 @@
     "title": "Judge",
     "asks": "Asks",
     "passCondition": "Passes when",
+    "judgedBy": "Judged by",
     "claims": "claims"
   },
   "lineProperties": {
@@ -396,6 +397,7 @@
   "startCalibration": {
     "title": "Calibrate the station?",
     "calibrate": "Calibrate",
+    "judgedBy": "Judged by {{judge}}.",
     "loadError": "Couldn’t read the plan.",
     "loading": "Reading the plan…",
     "pending": "Starting…",

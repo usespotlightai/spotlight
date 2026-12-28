@@ -61568,7 +61568,7 @@
           "judgedBy": {
             "type": "string",
             "nullable": true,
-            "example": "Judged by claude-opus-5-5 (high) on profile careful.",
+            "example": "claude-opus-5-5 (high) on profile careful",
             "description": "Who judges the team's readings; null while judging is held"
           },
           "heldBecause": {

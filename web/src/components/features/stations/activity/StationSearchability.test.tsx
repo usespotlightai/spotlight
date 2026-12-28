@@ -110,7 +110,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     judgeWait: null,
     paused: null,
     judge: {
-      judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+      judgedBy: 'claude-opus-5-5 (high) on profile careful',
       heldBecause: null,
     },
   },
