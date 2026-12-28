@@ -56,7 +56,7 @@ func Serve(
 		Remote:   fmt.Sprintf("http://%s/%s", listener.Addr().String(), subject),
 		listener: listener,
 		server: &http.Server{
-			Handler:           forwarding(base, token, prefix, workspace, repositories, as, fetchOnly, frozen, local, checking, transport),
+			Handler:           forwarding(base, token, prefix, workspace, repositories, as, fetchOnly, frozen, local, checking, newOneAtATime(), transport),
 			ReadHeaderTimeout: 30 * time.Second,
 		},
 		frozen:   frozen,
@@ -97,7 +97,8 @@ const receivePack = "git-receive-pack"
 
 func forwarding(
 	base *url.URL, token, prefix, workspace string, repositories []string, as account.Owner, fetchOnly bool,
-	frozen *atomic.Bool, local *localRepositories, checking oneAtATime, transport http.RoundTripper,
+	frozen *atomic.Bool, local *localRepositories, checking, telling oneAtATime,
+	transport http.RoundTripper,
 ) http.Handler {
 	client := &http.Client{
 		Transport: transport,
@@ -148,7 +149,7 @@ func forwarding(
 						return
 					}
 					pushTeller{
-						client: client, token: token, limits: changeLimits, checking: checking,
+						client: client, token: token, limits: changeLimits, checking: checking, telling: telling,
 						at:     onward(base, prefix+asked.repository).String(),
 						remote: "http://" + r.Context().Value(http.LocalAddrContextKey).(net.Addr).String() + prefix + asked.repository,
 					}.told(r.Context(), checkout{dir: dir, as: as}, push.updates, verified)

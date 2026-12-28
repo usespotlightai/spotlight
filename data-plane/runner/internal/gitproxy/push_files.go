@@ -70,6 +70,15 @@ func (p pushTeller) told(ctx context.Context, repository checkout, updates []upd
 		return
 	}
 
+	waiting, stop := context.WithTimeout(ctx, answerTime)
+	defer stop()
+	over, inTime := p.telling.turn(waiting)
+	defer over()
+	if !inTime {
+		slog.Warn("could not say which files a push changes, because other pushes took too long")
+		return
+	}
+
 	var wanted struct {
 		Lists []wantedList `json:"lists"`
 	}
@@ -121,6 +130,8 @@ type pushTeller struct {
 	limits listLimits
 	// checking is shared with the checks of pushes, as listing files holds memory too.
 	checking oneAtATime
+	// telling lets one push of a run after the other ask the hooks, so the same push twice at once asks them once.
+	telling oneAtATime
 }
 
 func (p pushTeller) filesOf(ctx context.Context, repository checkout, push pushedRef, base string) (pushFiles, error) {
