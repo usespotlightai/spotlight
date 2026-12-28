@@ -1,6 +1,6 @@
 const REDACTED = '[secret]';
 
-export interface CutText {
+interface CutText {
   // The text goes on where it ends here, so it can end in the start of a secret.
   readonly isCut: boolean;
 }

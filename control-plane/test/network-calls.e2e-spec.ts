@@ -141,7 +141,9 @@ describe('DrizzleNetworkCallRepository', () => {
       ),
     );
 
-    const stored = present(firstOf(await database.db.select().from(networkCall)));
+    const stored = present(
+      firstOf(await database.db.select().from(networkCall)),
+    );
     expect(stored.url).toBe('http://audit.internal/hooks');
     expect(Buffer.from(stored.responseBody ?? '', 'base64').toString()).toBe(
       '[secret] [secret]',
