@@ -1,6 +1,7 @@
 // The runs a station's searches replay, while a plain search and those of up to two patterns ask for them in turn.
 //
 //   a pattern's search takes in runs of its tasks, the plain one evens the set out  // → soon neither changes it
+//   the set took one other run in a minute ago, and is filled up now                // → that one's room is held 15 minutes, then the pattern's run is in
 import {
   REPLAY_SET_SIZE,
   type Replayable,
@@ -38,6 +39,9 @@ const ASKED_APART_MS = 2_000;
 // Something else asks them again this often: a search settles, a calibration is read.
 const TIMES_ASKED = 8;
 
+// A run the set took in keeps its room this long, whatever a pattern wants.
+const ROOM_HELD_MS = 15 * MINUTE_MS;
+
 // A lone pattern's searches have settled for good by then.
 const SETTLED_AFTER = 3;
 
@@ -64,6 +68,8 @@ interface Station {
   readonly newestFirst: readonly Replayable[];
   readonly originals: Parameters<typeof refreshOf>[2];
   readonly entries: readonly ReplaySetEntry[];
+  // The set took runs in at different moments, and some keep their room until after the searches have all asked.
+  readonly isRoomHeld: boolean;
 }
 
 const stationOf = (history: History): Station => {
@@ -77,7 +83,19 @@ const stationOf = (history: History): Station => {
   const tasksOf = (pattern: number): readonly TaskId[] =>
     runs.filter((each) => each.pattern === pattern).map((each) => each.taskId);
 
+  const held = runs.filter((each) => each.inSet).slice(0, REPLAY_SET_SIZE);
+  // When the runs the set starts with came in, and that it is filled up now if it has room.
+  const takenIn = new Set([
+    ...held.map((each) => each.addedMinutesAgo),
+    ...(held.length < REPLAY_SET_SIZE && held.length < runs.length ? [0] : []),
+  ]);
+
   return {
+    // A set filled at one moment holds no room: it gives up runs of that fill.
+    isRoomHeld:
+      takenIn.size > 1 &&
+      Math.min(...takenIn) * MINUTE_MS < ROOM_HELD_MS &&
+      history.askedAgainAfterMs * TIMES_ASKED < ROOM_HELD_MS,
     searches: [tasksOf(1), [], history.rivals ? tasksOf(2) : []],
     askedAgainAfterMs: history.askedAgainAfterMs,
     newestFirst: [...runs]
@@ -97,18 +115,15 @@ const stationOf = (history: History): Station => {
       ),
       firstRuns: new Set(runs.map((each) => each.runId.value)),
     },
-    entries: runs
-      .filter((each) => each.inSet)
-      .slice(0, REPLAY_SET_SIZE)
-      .map(({ runId, taskId, endedAt, addedMinutesAgo }) =>
-        ReplaySetEntry.of({
-          runId,
-          taskId,
-          endedAt,
-          addedAt: new Date(NOW.getTime() - addedMinutesAgo * MINUTE_MS),
-          reference: acceptedOf(runId),
-        }),
-      ),
+    entries: held.map(({ runId, taskId, endedAt, addedMinutesAgo }) =>
+      ReplaySetEntry.of({
+        runId,
+        taskId,
+        endedAt,
+        addedAt: new Date(NOW.getTime() - addedMinutesAgo * MINUTE_MS),
+        reference: acceptedOf(runId),
+      }),
+    ),
   };
 };
 
@@ -119,6 +134,7 @@ const LONE = 'one pattern is searched for';
 const TWO = 'two patterns are searched for at once';
 const FULL = 'the set was full';
 const LATELY = 'the set was filled minutes ago';
+const HELD = 'the room of some runs is held for as long as the searches ask';
 
 const runOf = (over: Partial<Run>): Run => ({
   outcome: 'accepted',
@@ -145,11 +161,11 @@ oracleProperty({
   id: 'replays-pattern-sets',
   law: {
     statement:
-      'When searches ask for a station’s runs again after each change, the set stops changing within one round for each run it can hold. With one pattern it settles for good after a few rounds, with a run of the pattern’s tasks in it.',
+      'When searches ask for a station’s runs again after each change, the set stops changing within one round for each run it can hold. With one pattern it settles for good after a few rounds, with a run of the pattern’s tasks in it. Only where the set took other runs in at different moments, some of them less than 15 minutes ago, may that run come later, as those keep their room: it is in with the first search that asks once the 15 minutes are over, and the set settles again.',
     authority:
-      "pattern-set-refresh.ts, at withPatternTasks: 'the pattern takes in only as many runs as a plain refresh right after would keep, so the two never undo each other' and 'two patterns' searches never take each other's runs out in turn'. pattern-set-refresh.property.spec.ts, which this replaces, says the same (R11 replay stall).",
+      "pattern-set-refresh.ts, at withPatternTasks: 'the pattern takes in only as many runs as a plain refresh right after would keep, so the two never undo each other' and 'two patterns' searches never take each other's runs out in turn'; at givable: 'those the set has held a while, else, in a set it filled lately, the runs of that fill', as replays-pattern-room holds. pattern-set-refresh.property.spec.ts, which this replaces, says the same (R11 replay stall).",
     limits:
-      'Whether it settles, not which runs it settles on: refreshes themselves are in plain tests. Two patterns may want more room than there is, so the set can change again after a while. No run grows too old meanwhile.',
+      'Whether it settles, not which runs it settles on: refreshes themselves are in plain tests. Where room is held, a run of the pattern that could have come in at once is not missed, only one that is not in after the 15 minutes. That somebody asks again by then is up to those who search. Two patterns may want more room than there is, so the set can change again after a while. No run grows too old meanwhile.',
   },
   owns: [
     'src/contexts/replays/domain/services/pattern-set-refresh.ts#withPatternTasks',
@@ -174,7 +190,7 @@ oracleProperty({
       askedAgainAfterMs: fc.constantFrom(...APART),
       rivals: fc.boolean(),
     }),
-    states: [LONE, TWO, FULL, LATELY],
+    states: [LONE, TWO, FULL, LATELY, HELD],
     runs: 250,
     fixedSeeds: [20261224],
     constructed: [
@@ -200,6 +216,46 @@ oracleProperty({
           ],
         }),
       },
+      {
+        // The set fills up with 15 of each outcome, so what stays out is the oldest of the 16 sent back: the pattern's. Only the accepted run may go for it, and a plain refresh would undo that at once.
+        name: 'one accepted run taken in a minute ago, 14 more, and 16 sent back with the pattern’s the oldest',
+        enters: [LONE, LATELY, HELD],
+        build: (generated: History): History => ({
+          ...generated,
+          askedAgainAfterMs: ASKED_APART_MS,
+          rivals: false,
+          runs: [
+            runOf({ pattern: 1, outcome: 'sent-back', days: 2 }),
+            runOf({ inSet: true, days: 1, addedMinutesAgo: 1 }),
+            ...Array.from({ length: 29 }, (_, at) =>
+              runOf({ outcome: at < 15 ? 'sent-back' : 'accepted', days: 1 }),
+            ),
+          ],
+        }),
+      },
+      {
+        name: 'one run taken in minutes ago, and one old run of the pattern',
+        enters: [LONE, LATELY, HELD],
+        build: (generated: History): History => ({
+          ...generated,
+          askedAgainAfterMs: ASKED_APART_MS,
+          rivals: false,
+          runs: [
+            runOf({ pattern: 1, outcome: generated.runs[0].outcome, days: 50 }),
+            runOf({
+              ...generated.runs[1],
+              pattern: 0,
+              inSet: true,
+              addedMinutesAgo: 1,
+            }),
+            ...generated.runs.map((each) => ({
+              ...each,
+              pattern: 0,
+              inSet: false,
+            })),
+          ],
+        }),
+      },
     ],
   },
   resolve: stationOf,
@@ -213,11 +269,18 @@ oracleProperty({
     )
       ? [LATELY]
       : []),
+    ...(station.isRoomHeld ? [HELD] : []),
   ],
   model: (station) =>
     patternsOf(station).length === 1
-      ? { stops: true, settles: true, holdsItsTasks: true }
-      : { stops: true, settles: null, holdsItsTasks: null },
+      ? {
+          set: { stops: true, settles: true, holdsItsTasks: true },
+          isInAtOnce: !station.isRoomHeld,
+        }
+      : {
+          set: { stops: true, settles: null, holdsItsTasks: null },
+          isInAtOnce: false,
+        },
   driver: noting((station, observe) => {
     let set = ReplaySet.rehydrate({
       id: ReplaySetId.of('set_1'),
@@ -261,7 +324,7 @@ oracleProperty({
     const rounds: number[] = [];
     let at = NOW.getTime();
 
-    for (let time = 0; time < TIMES_ASKED; time += 1) {
+    const askedUntilQuiet = (): void => {
       let round = 0;
       let changed = true;
 
@@ -276,25 +339,54 @@ oracleProperty({
       }
 
       rounds.push(round);
+    };
+    const patterns = patternsOf(station);
+    const lone = patterns.length === 1 ? patterns[0] : null;
+    const holdsItsTasks = (): boolean | null =>
+      lone &&
+      set.entries.some((entry) =>
+        lone.some((task) => task.equals(entry.taskId)),
+      );
+
+    for (let time = 0; time < TIMES_ASKED; time += 1) {
+      askedUntilQuiet();
       at += station.askedAgainAfterMs;
     }
 
-    const patterns = patternsOf(station);
-    const lone = patterns.length === 1 ? patterns[0] : null;
+    const settledRounds = rounds.slice(SETTLED_AFTER);
+
+    observe('at once', holdsItsTasks());
+    // From here on no run keeps its room any more.
+    at += ROOM_HELD_MS;
+    askedUntilQuiet();
+    // Where none did before, nothing changes now.
+    if (!station.isRoomHeld) {
+      settledRounds.push(...rounds.slice(-1));
+    }
+
+    const isIn = holdsItsTasks();
+
+    at += ROOM_HELD_MS;
+    askedUntilQuiet();
+    settledRounds.push(...rounds.slice(-1));
 
     observe('set', {
       stops: rounds.every((each) => each <= REPLAY_SET_SIZE),
-      settles: lone && rounds.slice(SETTLED_AFTER).every((each) => each === 1),
-      holdsItsTasks:
-        lone &&
-        set.entries.some((entry) =>
-          lone.some((task) => task.equals(entry.taskId)),
-        ),
+      settles: lone && settledRounds.every((each) => each === 1),
+      holdsItsTasks: isIn && holdsItsTasks(),
     });
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
-    differs('set', 'it settles', seen(observations, 'set'), expected) ??
+    differs('set', 'it settles', seen(observations, 'set'), expected.set) ??
+    (expected.isInAtOnce
+      ? differs(
+          'at once',
+          'the pattern’s run is in at once',
+          seen(observations, 'at once'),
+          true,
+        )
+      : null) ??
     pass,
   calibrations: [
     {
@@ -314,6 +406,15 @@ oracleProperty({
           'a full set of accepted runs, and a pattern of accepted ones',
       },
       corrupt: saying('set', { stops: false }),
+    },
+    {
+      name: 'the pattern’s run comes late though nothing holds its room',
+      law: 'the pattern’s run is in at once',
+      history: {
+        constructed:
+          'a full set of accepted runs, and a pattern of accepted ones',
+      },
+      corrupt: saying('at once', false),
     },
   ],
 });
