@@ -213,6 +213,20 @@ describe('StartOracleReplay', () => {
     },
   );
 
+  it('starts no second one for the live replay it answers when the clock of the server that stopped it runs behind', async () => {
+    insights.accepted.add('original_0');
+    const ended = await finishedLive({ endedAt: later(100_000) });
+
+    await oracles().baselineEnded(ended);
+    const [first] = oracleReplays();
+    await memory.replayRepository.save(
+      first.stop(later(99_000), BY, 'requested'),
+    );
+    await oracles().baselineEnded(ended);
+
+    expect(oracleReplays()).toHaveLength(1);
+  });
+
   it('starts none for a replay of part of the set, one that did not finish, a config no longer live, or a set with no answers', async () => {
     insights.accepted.add('original_0');
     const partial = await finishedLive({ runSubset: [RunId.of('original_0')] });

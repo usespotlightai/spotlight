@@ -183,7 +183,7 @@ export class StartOracleReplay {
     baseline: Replay,
   ): Promise<boolean> {
     const valid = (await this.replays.ofSet(set.id)).filter((each) =>
-      each.leavesNoOracleAfter(baseline),
+      each.settlesOracleFor(baseline),
     );
     const candidates = await this.candidates.findMany(
       valid.map((each) => each.candidateId),

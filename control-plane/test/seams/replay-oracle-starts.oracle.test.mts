@@ -180,12 +180,13 @@ oracleProperty({
     authority:
       "start-oracle-replay.service.spec.ts: 'starts one for each live config, however often its live replays finish', 'tries again after the next live replay when the last one did not finish', 'starts nothing when the live config moves on while it is starting', 'starts none for a replay of part of the set, one that did not finish, a config no longer live, or a set with no answers'. start-oracle-replay.service.ts: 'Held judging skips the start rather than failing the event; nothing asks for it again.'",
     limits:
-      'One set. That the lock of the set holds until its transaction ends is assumed of the database. The share a search keeps for its answer is in the spec.',
+      'One set. That the lock of the set holds until its transaction ends is assumed of the database. The share a search keeps for its answer is in the spec. So are replays that end at the same moment, servers whose clocks differ, and news of a live replay older than the last.',
   },
   owns: [
     'src/contexts/replays/application/services/start-oracle-replay.service.ts#StartOracleReplay.baselineEnded',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.isOracleReference',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.endedEarly',
+    'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.settlesOracleFor',
   ],
   histories,
   label: (steps) => steps.join(' → ') || 'nothing',
