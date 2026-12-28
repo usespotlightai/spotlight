@@ -98,8 +98,9 @@ func TestKeepsTheCommitsOfOthersWhenTheCheckoutHoldsAFalseCommit(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			h := hosted(t, format)
 			seed := filepath.Join(t.TempDir(), "seed")
-			gitIn(t, h.space, "clone", "--quiet", h.origin, seed)
-			gitIn(t, seed, "switch", "--quiet", "--create", "main")
+			// A clone of an empty repository does not take its object format before git 2.41.
+			gitIn(t, h.space, "init", "--quiet", "--object-format", format, "--initial-branch", "main", seed)
+			gitIn(t, seed, "remote", "add", "origin", h.origin)
 			start := h.commit(seed, "start")
 			theirs := h.commit(seed, "theirs")
 			gitIn(t, seed, "push", "--quiet", "origin", "main")

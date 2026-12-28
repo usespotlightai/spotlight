@@ -118,7 +118,7 @@ func forwarding(
 				push, read, err := readCommands(r.Body)
 				body = io.MultiReader(bytes.NewReader(read), r.Body)
 				if err == nil {
-					verified, err = fastForwards(r.Context(), repository, push.updates)
+					verified, err = pushLimits.fastForwards(r.Context(), repository, push.updates)
 					if wrong := (*falseObjectError)(nil); errors.As(err, &wrong) {
 						refusePush(w, r.Body, push, fmt.Sprintf(
 							"Nothing was pushed. Commit %.12s in the checkout is damaged: its content does not match its ID. Move the checkout aside, clone the repository again in its place, and commit your changes there.",
