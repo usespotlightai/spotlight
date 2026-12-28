@@ -147,14 +147,17 @@ func forwarding(
 						refusePush(w, r.Body, push, "Nothing was pushed. Spotlight was still checking another push. Push again in a minute.")
 						return
 					}
+					pushTeller{
+						client: client, token: token, limits: changeLimits, checking: checking,
+						at:     onward(base, prefix+asked.repository).String(),
+						remote: "http://" + r.Context().Value(http.LocalAddrContextKey).(net.Addr).String() + prefix + asked.repository,
+					}.told(r.Context(), checkout{dir: dir, as: as}, push.updates)
 				}
 			}
 		}
 
 		path, query := asked.address()
-		upstream := *base
-		upstream.Path = strings.TrimRight(base.Path, "/") + "/api/git" + prefix + path
-		upstream.RawPath = ""
+		upstream := onward(base, prefix+path)
 		upstream.RawQuery = query
 
 		forwarded, err := http.NewRequestWithContext(
@@ -174,6 +177,9 @@ func forwarding(
 		if len(verified) > 0 {
 			forwarded.Header.Set(FastForwardsHeader, strings.Join(verified, ","))
 		}
+		if pushes {
+			forwarded.Header.Set(ListsFilesHeader, "1")
+		}
 		forwarded.Header.Set("Authorization", "Bearer "+token)
 
 		answered, err := client.Do(forwarded)
@@ -192,6 +198,15 @@ func forwarding(
 
 		_, _ = io.Copy(flushing{w}, answered.Body)
 	})
+}
+
+// onward is where the control plane takes what git asks at a path.
+func onward(base *url.URL, path string) *url.URL {
+	at := *base
+	at.Path = strings.TrimRight(base.Path, "/") + "/api/git" + path
+	at.RawPath = ""
+	at.RawQuery = ""
+	return &at
 }
 
 var carried = []string{
