@@ -97,7 +97,13 @@ const INVITES: WorkspaceInviteResponseDto[] = [
   invite('invite_dana', 'dana.wright@contractors.io', 'member', [], TOM, 6),
 ];
 
-export type InvitePreview = InvitePreviewResponseDto & { token: string };
+export type InvitePreview = Omit<
+  InvitePreviewResponseDto,
+  'viewerIsInvitee'
+> & {
+  token: string;
+  email: string;
+};
 
 const preview = (
   token: string,

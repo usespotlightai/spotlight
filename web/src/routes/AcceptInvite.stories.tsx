@@ -107,7 +107,9 @@ export const ForAnotherAccount: Story = {
   args: { invite: 'invite_platform' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^This invitation is for jordan\.lee@acme\.dev/),
+      await canvas.findByText(
+        'This invitation isn’t for sam@example.com. Sign in with the invited address.',
+      ),
     ).toBeVisible();
     await expect(
       canvas.queryByRole('button', { name: 'Accept invitation' }),

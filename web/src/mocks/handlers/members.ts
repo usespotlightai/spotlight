@@ -20,6 +20,7 @@ import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { scenario } from '@/mocks/scenario';
 import { world } from '@/mocks/world';
+import { SIGN_IN_EMAIL } from '@/mocks/world/emails';
 import {
   type EndedInvite,
   INVITE_DAYS,
@@ -308,8 +309,14 @@ const inviteHandlers = [
       return notFound();
     }
 
-    const { token: _token, ...preview } = found;
-    return json(preview);
+    const { token: _token, email, ...preview } = found;
+    return json({
+      ...preview,
+      viewerIsInvitee:
+        scenario().account === 'signed-out'
+          ? null
+          : sameAddress(email, SIGN_IN_EMAIL),
+    });
   }),
 
   api.post('/invites/:token/accept', ({ params }) => {

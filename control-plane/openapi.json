@@ -35169,10 +35169,11 @@
       "InvitePreviewResponseDto": {
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "description": "The address it was sent to, which is who may accept it.",
-            "example": "ada@example.com"
+          "viewerIsInvitee": {
+            "type": "boolean",
+            "description": "Whether it was sent to the signed-in account, or null when nobody is signed in.",
+            "nullable": true,
+            "example": true
           },
           "workspaceName": {
             "type": "string",
@@ -35216,7 +35217,7 @@
           }
         },
         "required": [
-          "email",
+          "viewerIsInvitee",
           "workspaceName",
           "invitedBy",
           "role",

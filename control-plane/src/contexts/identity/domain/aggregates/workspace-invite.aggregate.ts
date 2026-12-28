@@ -173,6 +173,13 @@ export class WorkspaceInvite extends EventRecorder implements State {
     return invite.expiresAt <= now ? 'expired' : 'pending';
   }
 
+  static isInvitee(
+    invite: { readonly email: EmailAddress },
+    signedInAs: EmailAddress,
+  ): boolean {
+    return invite.email.equals(signedInAs);
+  }
+
   static rehydrate(input: State): WorkspaceInvite {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
@@ -245,8 +252,8 @@ export class WorkspaceInvite extends EventRecorder implements State {
       throw inviteNotPending('expired');
     }
 
-    if (!this.email.equals(signedInAs)) {
-      throw new NotYourInviteError(this.email.value);
+    if (!WorkspaceInvite.isInvitee(this, signedInAs)) {
+      throw new NotYourInviteError();
     }
 
     const accepted = this.with({ stage: { kind, at: now, by: who } });

@@ -9,6 +9,8 @@ import { required } from '@/lib/required';
 export const inviteKeys = {
   forWorkspace: (slug?: string) => ['invites', slug ?? null] as const,
   byToken: (token?: string) => ['invite', token ?? null] as const,
+  preview: (token?: string, viewerId?: string) =>
+    [...inviteKeys.byToken(token), viewerId ?? null] as const,
 };
 
 export const readWorkspaceInvites = async (

@@ -125,14 +125,15 @@ describe('AcceptInviteHandler', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('rejects somebody signed in as anybody but the person invited, naming who to sign in as', async () => {
+  it('rejects somebody signed in as anybody but the person invited, without naming who that is', async () => {
     const { handler, save } = accepting();
 
     await expect(
       handler.execute(accept('grace@example.com')),
     ).rejects.toMatchObject({
       kind: 'not-allowed',
-      message: expect.stringMatching(/Sign in as ada@example.com/) as unknown,
+      message:
+        'This invitation is for another account. Sign in with the invited address.',
     });
     expect(save).not.toHaveBeenCalled();
   });

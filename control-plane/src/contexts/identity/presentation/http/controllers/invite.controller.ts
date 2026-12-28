@@ -42,7 +42,10 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { AllowAnonymous } from '@platform/http/decorators/allow-anonymous.decorator';
-import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+import {
+  CurrentUser,
+  OptionalUser,
+} from '@platform/http/decorators/current-user.decorator';
 import { InAudience } from '@platform/http/decorators/in-audience.decorator';
 import { RateLimited } from '@platform/http/decorators/rate-limited.decorator';
 
@@ -193,7 +196,7 @@ export class InviteController {
   ) {}
 
   @Get(':token')
-  @AllowAnonymous()
+  @AllowAnonymous({ readsSession: true })
   @RateLimited({ name: 'invite-preview', max: 30, windowSeconds: 60 })
   @ApiOperation({
     operationId: 'readInvite',
@@ -202,11 +205,14 @@ export class InviteController {
   @ApiParam({ name: 'token' })
   @ApiOkResponse({ type: InvitePreviewResponseDto })
   @ApiNotFoundResponse({ description: 'No invitation by that link' })
-  async read(@Param('token') token: string): Promise<InvitePreviewResponseDto> {
+  async read(
+    @Param('token') token: string,
+    @OptionalUser() viewer: AuthenticatedUser | null,
+  ): Promise<InvitePreviewResponseDto> {
     const preview = await this.queryBus.execute<
       ReadInviteQuery,
       InvitePreviewDto | null
-    >(new ReadInviteQuery(token));
+    >(new ReadInviteQuery(token, viewer?.email ?? null));
 
     if (!preview) {
       throw new NotFoundException();
