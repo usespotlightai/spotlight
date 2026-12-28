@@ -1,0 +1,675 @@
+// Which deliveries Spotlight takes for one that the service really sent, for each way in which a service can sign.
+//
+//   signed with the secret, sent just now            // → taken
+//   the same, with another word in the body          // → refused
+//   the same, sent again after five minutes          // → refused
+import {
+  createHmac,
+  createPublicKey,
+  generateKeyPairSync,
+  type KeyObject,
+  sign,
+} from 'node:crypto';
+
+import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
+import type { UnverifiedDelivery } from '@integrations/application/ports/webhook-provider.port';
+import {
+  compileIntegration,
+  type ReadableIntegration,
+} from '@integrations/infrastructure/integrations/integration.compile';
+import { WebhookRuntime } from '@integrations/infrastructure/integrations/webhook.runtime';
+import type { HttpOutbound } from '@integrations/infrastructure/outbound/http-outbound';
+import { unlimited } from '@integrations/infrastructure/outbound/outbound-limits.fake-spec';
+import { credentialsFor } from '@integrations/integrations.secrets.fake-spec';
+import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import { VerifyingSecret } from '@secrets/application/contracts/verifying-secret.contract';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, saying, seen } from './histories';
+
+const NOW = 1_800_000_000;
+const WITHIN = 300;
+
+const SECRET = 'the-secret-of-the-service';
+const ANOTHER = 'the-secret-of-somebody-else';
+
+const BODY = '{"text":"hello","at":1800000000}';
+const CHANGED = '{"text":"hullo","at":1800000000}';
+
+const JWKS = 'https://keys.example.com/jwks';
+
+const ED25519 = {
+  ours: generateKeyPairSync('ed25519'),
+  others: generateKeyPairSync('ed25519'),
+};
+const RSA = {
+  ours: generateKeyPairSync('rsa', { modulusLength: 2048 }),
+  second: generateKeyPairSync('rsa', { modulusLength: 2048 }),
+  others: generateKeyPairSync('rsa', { modulusLength: 2048 }),
+};
+
+const pemOf = (key: KeyObject): string =>
+  key.export({ type: 'spki', format: 'pem' });
+
+const ED25519_HEX = ED25519.ours.publicKey
+  .export({ type: 'spki', format: 'der' })
+  .subarray(-32)
+  .toString('hex');
+
+const read = (expression: string): string => `\${{ ${expression} }}`;
+
+const STAMPED = read('headers["x-time"] + "." + raw');
+const FRESHNESS = { at: read('headers["x-time"]'), within: `${WITHIN}s` };
+
+type Family = 'bytes' | 'stamped' | 'token' | 'key' | 'jwt' | 'open jwt';
+
+interface Way {
+  readonly family: Family;
+  readonly verify: Readonly<Record<string, unknown>>;
+  // The header with the signature over the text, by the service or by somebody else.
+  readonly signed: (text: string, by: 'ours' | 'others') => string;
+}
+
+const hmacWay = (
+  algorithm: 'sha256' | 'sha1' | 'sha512',
+  encoding: 'hex' | 'base64',
+  prefix: string,
+  isStamped: boolean,
+): Way => ({
+  family: isStamped ? 'stamped' : 'bytes',
+  verify: {
+    hmac: {
+      algorithm,
+      encoding,
+      prefix,
+      secret: 'secret.SIGNING',
+      header: 'X-Signature',
+      ...(isStamped ? { signed: STAMPED, freshness: FRESHNESS } : {}),
+    },
+  },
+  signed: (text, by) =>
+    prefix +
+    createHmac(algorithm, by === 'ours' ? SECRET : ANOTHER)
+      .update(text)
+      .digest(encoding),
+});
+
+const ALGORITHMS = ['sha256', 'sha1', 'sha512'] as const;
+const ENCODINGS = ['hex', 'base64'] as const;
+
+const jwtWay = (family: 'jwt' | 'open jwt'): Way => ({
+  family,
+  verify: {
+    jwt: {
+      jwks: JWKS,
+      ...(family === 'jwt'
+        ? { audience: 'spotlight', issuer: 'https://service.example.com' }
+        : {}),
+    },
+  },
+  signed: () => '',
+});
+
+const WAYS: Readonly<Record<string, Way>> = {
+  ...Object.fromEntries(
+    ALGORITHMS.flatMap((algorithm) =>
+      ENCODINGS.flatMap((encoding) =>
+        ['', `${algorithm}=`].flatMap((prefix) =>
+          [false, true].map((isStamped) => [
+            `${algorithm} in ${encoding} after "${prefix}"${isStamped ? ', with the time' : ''}`,
+            hmacWay(algorithm, encoding, prefix, isStamped),
+          ]),
+        ),
+      ),
+    ),
+  ),
+  'a token': {
+    family: 'token',
+    verify: { token: { secret: 'secret.SIGNING', header: 'X-Signature' } },
+    signed: (_text, by) => (by === 'ours' ? SECRET : ANOTHER),
+  },
+  ...Object.fromEntries(
+    ENCODINGS.flatMap((encoding): readonly [string, Way][] => [
+      [
+        `ed25519 in ${encoding}`,
+        {
+          family: 'key',
+          verify: {
+            asymmetric: {
+              algorithm: 'ed25519',
+              encoding,
+              key: ED25519_HEX,
+              header: 'X-Signature',
+              signed: STAMPED,
+              freshness: FRESHNESS,
+            },
+          },
+          signed: (text, by) =>
+            sign(null, Buffer.from(text), ED25519[by].privateKey).toString(
+              encoding,
+            ),
+        },
+      ],
+      [
+        `rsa-sha256 in ${encoding}`,
+        {
+          family: 'key',
+          verify: {
+            asymmetric: {
+              algorithm: 'rsa-sha256',
+              encoding,
+              key: pemOf(RSA.ours.publicKey),
+              header: 'X-Signature',
+              signed: STAMPED,
+              freshness: FRESHNESS,
+            },
+          },
+          signed: (text, by) =>
+            sign('sha256', Buffer.from(text), RSA[by].privateKey).toString(
+              encoding,
+            ),
+        },
+      ],
+    ]),
+  ),
+  'a JWT for us': jwtWay('jwt'),
+  'a JWT for anybody': jwtWay('open jwt'),
+};
+
+interface Sent {
+  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  readonly raw: string | null;
+}
+
+interface Alteration {
+  readonly of: readonly Family[];
+  readonly sent: (way: Way) => Sent;
+  readonly isTaken: boolean | ((family: Family) => boolean);
+  // The workspace does not have the secret that the definition names.
+  readonly isSecretGone?: true;
+}
+
+const HMAC: readonly Family[] = ['bytes', 'stamped'];
+const WITH_TIME: readonly Family[] = ['stamped', 'key'];
+const SIGNED: readonly Family[] = [...HMAC, 'token', 'key'];
+const BY_JWT: readonly Family[] = ['jwt', 'open jwt'];
+
+const signedAt = (
+  way: Way,
+  time: string,
+  by: 'ours' | 'others' = 'ours',
+): Sent => ({
+  headers: {
+    'x-time': time,
+    'x-signature': way.signed(
+      way.family === 'bytes' ? BODY : `${time}.${BODY}`,
+      by,
+    ),
+  },
+  raw: BODY,
+});
+
+const genuine = (way: Way): Sent => signedAt(way, String(NOW));
+
+const signatureIn = (sent: Sent): string => String(sent.headers['x-signature']);
+
+const withSignature = (
+  sent: Sent,
+  signature: string | string[] | undefined,
+): Sent => ({
+  ...sent,
+  headers: { ...sent.headers, 'x-signature': signature },
+});
+
+const flipped = (text: string, at: number): string =>
+  `${text.slice(0, at)}${text[at] === 'a' ? 'b' : 'a'}${text.slice(at + 1)}`;
+
+const SIGNATURES: Readonly<Record<string, Alteration>> = {
+  'as it was sent': { of: SIGNED, sent: genuine, isTaken: true },
+  'signed by somebody else': {
+    of: SIGNED,
+    sent: (way) => signedAt(way, String(NOW), 'others'),
+    isTaken: false,
+  },
+  'with another body': {
+    of: SIGNED,
+    sent: (way) => ({ ...genuine(way), raw: CHANGED }),
+    // A token says who sends, and nothing about what.
+    isTaken: (family) => family === 'token',
+  },
+  'without a signature': {
+    of: SIGNED,
+    sent: (way) => withSignature(genuine(way), undefined),
+    isTaken: false,
+  },
+  'with an empty signature': {
+    of: SIGNED,
+    sent: (way) => withSignature(genuine(way), ''),
+    isTaken: false,
+  },
+  'with another letter in the signature': {
+    of: SIGNED,
+    sent: (way) =>
+      withSignature(genuine(way), flipped(signatureIn(genuine(way)), 12)),
+    isTaken: false,
+  },
+  'with half the signature': {
+    of: SIGNED,
+    sent: (way) => {
+      const signature = signatureIn(genuine(way));
+
+      return withSignature(
+        genuine(way),
+        signature.slice(0, Math.floor(signature.length / 2)),
+      );
+    },
+    isTaken: false,
+  },
+  'with more after the signature': {
+    of: [...HMAC, 'token'],
+    sent: (way) => withSignature(genuine(way), `${signatureIn(genuine(way))}a`),
+    isTaken: false,
+  },
+  'with the signature in a list': {
+    of: SIGNED,
+    sent: (way) =>
+      withSignature(genuine(way), [signatureIn(genuine(way)), 'another']),
+    isTaken: true,
+  },
+  'with the signature second in a list': {
+    of: SIGNED,
+    sent: (way) =>
+      withSignature(genuine(way), ['another', signatureIn(genuine(way))]),
+    isTaken: false,
+  },
+  'without its bytes': {
+    of: SIGNED,
+    sent: (way) => ({ ...genuine(way), raw: null }),
+    isTaken: false,
+  },
+  'while the secret is gone': {
+    of: [...HMAC, 'token'],
+    sent: genuine,
+    isTaken: false,
+    isSecretGone: true,
+  },
+  'as late as it may be': {
+    of: WITH_TIME,
+    sent: (way) => signedAt(way, String(NOW - WITHIN)),
+    isTaken: true,
+  },
+  'a second too late': {
+    of: WITH_TIME,
+    sent: (way) => signedAt(way, String(NOW - WITHIN - 1)),
+    isTaken: false,
+  },
+  'as early as it may be': {
+    of: WITH_TIME,
+    sent: (way) => signedAt(way, String(NOW + WITHIN)),
+    isTaken: true,
+  },
+  'a second too early': {
+    of: WITH_TIME,
+    sent: (way) => signedAt(way, String(NOW + WITHIN + 1)),
+    isTaken: false,
+  },
+  'an old one with the time of now': {
+    of: WITH_TIME,
+    sent: (way) => {
+      const old = signedAt(way, String(NOW - WITHIN - 1));
+
+      return { ...old, headers: { ...old.headers, 'x-time': String(NOW) } };
+    },
+    isTaken: false,
+  },
+  'without its time': {
+    of: WITH_TIME,
+    sent: (way) => {
+      const { headers, raw } = genuine(way);
+
+      return { headers: { ...headers, 'x-time': undefined }, raw };
+    },
+    isTaken: false,
+  },
+  'with words for its time': {
+    of: WITH_TIME,
+    sent: (way) => signedAt(way, 'now'),
+    isTaken: false,
+  },
+};
+
+const encoded = (part: unknown): string =>
+  Buffer.from(JSON.stringify(part)).toString('base64url');
+
+const CLAIMS = {
+  iss: 'https://service.example.com',
+  aud: 'spotlight',
+  exp: NOW + 60,
+};
+
+const jwtOf = (
+  claims: Readonly<Record<string, unknown>> = {},
+  header: Readonly<Record<string, unknown>> = {},
+  key: KeyObject = RSA.ours.privateKey,
+): string => {
+  const signed = `${encoded({ alg: 'RS256', kid: 'one', ...header })}.${encoded({ ...CLAIMS, ...claims })}`;
+
+  return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
+};
+
+const jwtAlteration = (
+  token: string | undefined,
+  isTaken: Alteration['isTaken'],
+): Alteration => ({
+  of: BY_JWT,
+  sent: () => ({ headers: { authorization: token }, raw: BODY }),
+  isTaken,
+});
+
+const onlyForAnybody = (family: Family): boolean => family === 'open jwt';
+
+const GOOD = jwtOf();
+const [HEAD, CLAIMED, SIGNATURE] = GOOD.split('.');
+
+const JWTS: Readonly<Record<string, Alteration>> = {
+  'as it was issued': jwtAlteration(`Bearer ${GOOD}`, true),
+  'in small letters, as bearer': jwtAlteration(`bearer ${GOOD}`, true),
+  'alone in its header': jwtAlteration(GOOD, true),
+  'in no header': jwtAlteration(undefined, false),
+  'in an empty header': jwtAlteration('', false),
+  'signed by somebody else': jwtAlteration(
+    `Bearer ${jwtOf({}, {}, RSA.others.privateKey)}`,
+    false,
+  ),
+  'by the second key': jwtAlteration(
+    `Bearer ${jwtOf({}, { kid: 'two' }, RSA.second.privateKey)}`,
+    true,
+  ),
+  'by the second key in the name of the first': jwtAlteration(
+    `Bearer ${jwtOf({}, {}, RSA.second.privateKey)}`,
+    false,
+  ),
+  'by a key that nobody published': jwtAlteration(
+    `Bearer ${jwtOf({}, { kid: 'three' })}`,
+    false,
+  ),
+  'by the first key, unnamed': jwtAlteration(
+    `Bearer ${jwtOf({}, { kid: undefined })}`,
+    true,
+  ),
+  'signed by nobody': jwtAlteration(
+    `Bearer ${encoded({ alg: 'none', kid: 'one' })}.${CLAIMED}.${SIGNATURE}`,
+    false,
+  ),
+  'signed well, but in the name of no algorithm': jwtAlteration(
+    `Bearer ${jwtOf({}, { alg: 'none' })}`,
+    false,
+  ),
+  'signed well, but in the name of another algorithm': jwtAlteration(
+    `Bearer ${jwtOf({}, { alg: 'RS512' })}`,
+    false,
+  ),
+  'with an empty signature': jwtAlteration(`Bearer ${HEAD}.${CLAIMED}.`, false),
+  'with other claims': jwtAlteration(
+    `Bearer ${HEAD}.${encoded({ ...CLAIMS, exp: NOW + 61 })}.${SIGNATURE}`,
+    false,
+  ),
+  'signed with the public key as a secret': jwtAlteration(
+    (() => {
+      const signed = `${encoded({ alg: 'HS256', kid: 'one' })}.${CLAIMED}`;
+      const by = createHmac('sha256', pemOf(RSA.ours.publicKey));
+
+      return `Bearer ${signed}.${by.update(signed).digest('base64url')}`;
+    })(),
+    false,
+  ),
+  'that is no JSON': jwtAlteration('Bearer a.b.c', false),
+  'that is no JWT': jwtAlteration('Bearer hello', false),
+  'in its last second': jwtAlteration(
+    `Bearer ${jwtOf({ exp: NOW + 1 })}`,
+    true,
+  ),
+  'when its time is over': jwtAlteration(
+    `Bearer ${jwtOf({ exp: NOW })}`,
+    false,
+  ),
+  'for others too': jwtAlteration(
+    `Bearer ${jwtOf({ aud: ['others', 'spotlight'] })}`,
+    true,
+  ),
+  'for others': jwtAlteration(
+    `Bearer ${jwtOf({ aud: 'others' })}`,
+    onlyForAnybody,
+  ),
+  'for a name that holds ours': jwtAlteration(
+    `Bearer ${jwtOf({ aud: 'spotlight-staging' })}`,
+    onlyForAnybody,
+  ),
+  'for nobody': jwtAlteration(
+    `Bearer ${jwtOf({ aud: undefined })}`,
+    onlyForAnybody,
+  ),
+  'by another issuer': jwtAlteration(
+    `Bearer ${jwtOf({ iss: 'https://others.example.com' })}`,
+    onlyForAnybody,
+  ),
+  'by no issuer': jwtAlteration(
+    `Bearer ${jwtOf({ iss: undefined })}`,
+    onlyForAnybody,
+  ),
+};
+
+const ALTERATIONS: Readonly<Record<string, Alteration>> = {
+  ...SIGNATURES,
+  ...Object.fromEntries(
+    Object.entries(JWTS).map(([name, each]) => [`a JWT ${name}`, each]),
+  ),
+};
+
+interface History {
+  readonly way: string;
+  readonly altered: string;
+}
+
+const HISTORIES: readonly History[] = Object.entries(WAYS).flatMap(
+  ([way, { family }]) =>
+    Object.entries(ALTERATIONS)
+      .filter(([, each]) => each.of.includes(family))
+      .map(([altered]) => ({ way, altered })),
+);
+
+const expressions = new CelExpressionEngine();
+
+const readableOf = (way: string): ReadableIntegration => {
+  const compiled = compileIntegration(
+    {
+      integration: 'desk',
+      name: 'Desk',
+      webhook: {
+        verify: WAYS[way].verify,
+        events: [
+          {
+            when: read('true'),
+            raise: {
+              happening: 'desk.thing',
+              label: 'A thing',
+              summary: 'A thing happened.',
+              marks: [{ kind: 'desk.thing', value: read('"one"') }],
+            },
+          },
+        ],
+      },
+    },
+    expressions,
+  );
+
+  if (!compiled.ok) {
+    throw new Error(compiled.problems.map((each) => each.reason).join(', '));
+  }
+
+  return compiled.readable;
+};
+
+const READABLE = new Map(
+  Object.keys(WAYS).map((way) => [way, readableOf(way)]),
+);
+
+const deliveryOf = ({ headers, raw }: Sent): UnverifiedDelivery => ({
+  headers,
+  raw: raw === null ? null : Buffer.from(raw),
+  hasMoreValuesThan: (most) => most < 3,
+  read: (): unknown => (raw === null ? {} : JSON.parse(raw)),
+});
+
+const runtimeOf = (
+  readable: ReadableIntegration,
+  isSecretGone: boolean,
+): WebhookRuntime => {
+  let scoped: string | null = null;
+
+  return new WebhookRuntime(
+    readable,
+    WorkspaceId.of('ws_1'),
+    {
+      named: async (name) => {
+        if (isSecretGone || name.value !== 'SIGNING') {
+          throw new Error(`Secret ${name.value} not found. Create it first.`);
+        }
+
+        return VerifyingSecret.of(SECRET);
+      },
+    },
+    { now: () => new Date(NOW * 1000), sleep: async () => {} },
+    {
+      keys: async (url) => {
+        if (url !== JWKS || scoped !== 'ws_1') {
+          throw new Error(`the keys of ${url} for ${scoped ?? 'nobody'}`);
+        }
+
+        return new Map([
+          ['one', createPublicKey(pemOf(RSA.ours.publicKey))],
+          ['two', createPublicKey(pemOf(RSA.second.publicKey))],
+        ]);
+      },
+    },
+    partial<HttpOutbound>({}),
+    credentialsFor(),
+    unlimited,
+    {
+      within: async (workspaceId, work) => {
+        scoped = workspaceId.value;
+
+        try {
+          return await scopedTo().within(workspaceId, work);
+        } finally {
+          scoped = null;
+        }
+      },
+      withinFresh: async () => {
+        throw new Error('nobody reads the hosts afresh here');
+      },
+    },
+    async () => {
+      throw new Error('nobody connects before the signature is checked');
+    },
+    () => callingNothing,
+  );
+};
+
+type Answer = 'taken' | 'refused' | 'no secret';
+
+oracleProperty({
+  id: 'webhook-signatures',
+  law: {
+    statement:
+      'A delivery is taken for the service only with the signature that the definition asks for: over exactly what came, with the secret or the key of the service, whole, and in the header that is named. Where the definition has a time, it is signed too and is at most as far from now as the definition says. A JWT is signed with RS256 by a published key, is not over, and is for the audience and from the issuer that the definition names, if it names them. Where the workspace does not have the secret, checking fails and nothing is taken, and no error holds a secret.',
+    authority:
+      "webhook.runtime.crypto.spec.ts and webhook.runtime.slack.spec.ts: 'rejects one signed by another key', 'rejects an expired one', 'rejects one for another audience', 'rejects one from another issuer', 'rejects a token tampered after signing', 'rejects a replay outside the freshness window', 'takes one still inside it' and 'fails one where the workspace has no such secret'. webhook.runtime.ts: 'Without an answer nothing was signed'. RFC 7519 for a JWT: exp is the time on or after which it is not taken.",
+    limits:
+      'One delivery at a time, with one thing altered. That a token says nothing about the body, that only the first of several headers of one name counts and that a JWT without a kid is checked with the first key is the code’s own. The same delivery again within its time is taken here: that it is read once is for its id. Left out: a JWT that has no exp, or one that is no number, which Spotlight takes at any time; nbf, which it does not read; a definition whose signed text leaves the time out; more after an ed25519 or RSA signature, which the decoding drops; expressions that are too slow or read too much (webhook.runtime.limits.spec.ts); how the keys are fetched and kept (jwks.ts); the webhooks of GitHub, which have their own provider.',
+  },
+  owns: [
+    'src/contexts/integrations/infrastructure/integrations/webhook.runtime.ts#WebhookRuntime.verifies',
+  ],
+  histories: [...HISTORIES],
+  label: ({ way, altered }) => `${way}: ${altered}`,
+  resolve: (history: History) => history,
+  model: ({ way, altered }): Answer => {
+    const { isTaken, isSecretGone } = ALTERATIONS[altered];
+
+    if (isSecretGone) {
+      return 'no secret';
+    }
+
+    return (typeof isTaken === 'boolean' ? isTaken : isTaken(WAYS[way].family))
+      ? 'taken'
+      : 'refused';
+  },
+  driver: noting(async ({ way, altered }, observe) => {
+    const { sent, isSecretGone } = ALTERATIONS[altered];
+    const readable = READABLE.get(way);
+
+    if (!readable) {
+      throw new Error(`no definition for ${way}`);
+    }
+
+    const runtime = runtimeOf(readable, isSecretGone ?? false);
+    let answer: Answer;
+    let error = '';
+
+    try {
+      answer = (await runtime.verifies(deliveryOf(sent(WAYS[way]))))
+        ? 'taken'
+        : 'refused';
+    } catch (thrown) {
+      error = `${String(thrown)} ${JSON.stringify(thrown)}`;
+
+      if (!error.includes('Secret SIGNING not found')) {
+        throw thrown;
+      }
+
+      answer = 'no secret';
+    }
+
+    observe('delivery', answer);
+    observe('error holds a secret', error.includes(SECRET));
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'delivery',
+      'only what the service signed is taken',
+      seen(observations, 'delivery'),
+      expected,
+    ) ??
+    differs(
+      'error holds a secret',
+      'no error holds a secret',
+      seen(observations, 'error holds a secret'),
+      false,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'a good one is refused',
+      law: 'only what the service signed is taken',
+      history: { enumerated: 0 },
+      corrupt: saying('delivery', 'refused'),
+    },
+    {
+      name: 'an error holds a secret',
+      law: 'no error holds a secret',
+      history: { enumerated: 0 },
+      corrupt: saying('error holds a secret', true),
+    },
+  ],
+});
