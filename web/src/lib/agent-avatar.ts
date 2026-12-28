@@ -54,6 +54,7 @@ export const COLOR_WORDS: Record<AgentColor, string> = {
 
 export const AGENT_MOODS = [
   'idle',
+  'queued',
   'thinking',
   'working',
   'waiting',
@@ -204,6 +205,7 @@ const eased = (share: number): number =>
 
 export const MOOD_STATES: Record<AgentMood, AvatarStateDefinition> = {
   idle: { id: 'agent-idle', pose: (at) => at.rest() },
+  queued: { id: 'agent-queued', pose: (at) => at.rest() },
   thinking: {
     id: 'agent-thinking',
     pose: (at) => ({
@@ -300,27 +302,27 @@ const breathing = (breath: number) => ({
   sy: 1 + 0.03 * breath,
 });
 
+const restingInAList: AvatarStateDefinition['pose'] = (at) => {
+  const now = within(at.t, 10);
+  const aside = held(now, 5, 6.6) - held(now, 2, 3.6);
+
+  return {
+    ...at.rest(1.4),
+    yaw: at.base.yaw + FACING + 0.4 * aside,
+    roll: 3 * aside,
+    ...breathing(at.wave(4.5)),
+    gazeX: aside,
+    gazeY: 0,
+  };
+};
+
 /**
  * The same moods for a list, slow and in one place: the eyes lead and the body
  * follows, so that a list beside what someone reads does not distract.
  */
 export const SMALL_MOOD_STATES: Record<AgentMood, AvatarStateDefinition> = {
-  idle: {
-    id: 'agent-small-idle',
-    pose: (at) => {
-      const now = within(at.t, 10);
-      const aside = held(now, 5, 6.6) - held(now, 2, 3.6);
-
-      return {
-        ...at.rest(1.4),
-        yaw: at.base.yaw + FACING + 0.4 * aside,
-        roll: 3 * aside,
-        ...breathing(at.wave(4.5)),
-        gazeX: aside,
-        gazeY: 0,
-      };
-    },
-  },
+  idle: { id: 'agent-small-idle', pose: restingInAList },
+  queued: { id: 'agent-small-queued', pose: restingInAList },
   thinking: {
     id: 'agent-small-thinking',
     pose: (at) => ({

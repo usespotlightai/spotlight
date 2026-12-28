@@ -35,8 +35,8 @@ describe('agentMood', () => {
     ).toBe('working');
   });
 
-  it('thinks while its runs only wait for a runner', () => {
-    expect(moodOf({ runs: ['queued'] })).toBe('thinking');
+  it('is queued while its runs only wait for a runner', () => {
+    expect(moodOf({ runs: ['queued', 'queued'] })).toBe('queued');
   });
 
   it('waits for a person rather than being stuck or asleep', () => {

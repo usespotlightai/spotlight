@@ -480,6 +480,35 @@ export const withAgentPages = (): void => {
   ];
 };
 
+/** Juno with a message in the team chat, and one in a private chat, that no runner took yet. */
+export const withQueuedAgent = (): void => {
+  withAgentPages();
+  // As the server names it.
+  agentPages().presence.juno = { mood: 'thinking', doing: null };
+
+  const chats = teamChats()[PLATFORM_ID] ?? [];
+  teamChats()[PLATFORM_ID] = chats.map((each) =>
+    ['chat_juno', 'chat_cache'].includes(each.chat.id)
+      ? {
+          ...each,
+          chat: {
+            ...each.chat,
+            progress: 'queued',
+            runId: null,
+            waiting: {
+              reason: 'image-unavailable',
+              since: hoursAgo(0.1),
+              until: null,
+              quiet: null,
+              image: 'ghcr.io/acme/runner:2',
+              harness: null,
+            },
+          },
+        }
+      : each,
+  );
+};
+
 type Exchange = readonly [
   author: ChatMessageResponseDto['author'],
   asked: string,

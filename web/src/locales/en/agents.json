@@ -1,6 +1,7 @@
 {
   "mood": {
     "idle": "Ready",
+    "queued": "Queued",
     "thinking": "Thinking",
     "working": "Working",
     "waiting": "Waiting for you",

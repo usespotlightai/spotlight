@@ -104,6 +104,18 @@ describe('ListAgentPresenceHandler', () => {
     ]);
   });
 
+  it('says what it does only of a run that a runner has', async () => {
+    const queued = { progress: 'queued', about: 'Fix the login' } as const;
+    const runs = { progress: 'in-progress', about: 'Read the builds' } as const;
+
+    expect(await presenceFor({ atWork: [queued] })).toMatchObject([
+      { mood: 'queued', doing: null },
+    ]);
+    expect(await presenceFor({ atWork: [queued, runs] })).toMatchObject([
+      { mood: 'working', doing: 'Read the builds' },
+    ]);
+  });
+
   it('leaves out the teams that the person does not see', async () => {
     expect(
       await presenceFor({}, { sees: false, actsOn: false, joined: false }),

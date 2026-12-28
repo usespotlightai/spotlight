@@ -5,6 +5,7 @@ import {
   agentPages,
   withAgentPages,
   withLongAgentChats,
+  withQueuedAgent,
 } from '@/mocks/world/agent-pages';
 import { withAgents } from '@/mocks/world/agents';
 import { choice, pageStory, type PageArgs } from '@/stories/application';
@@ -47,6 +48,37 @@ export const Working: Story = {
     await expect(
       await canvas.findByText(/^Two tests cause most of it/),
     ).toBeVisible();
+  },
+};
+
+export const Queued: Story = {
+  beforeEach: () => withQueuedAgent(),
+  play: async ({ canvas }) => {
+    const about = within(
+      await canvas.findByRole('complementary', { name: 'About Juno' }),
+    );
+    await expect(await about.findByText('Queued')).toBeVisible();
+    await expect(
+      await canvas.findByText(/^Queued\. No online host can start image/),
+    ).toBeVisible();
+    await expect(canvas.queryByText('Thinking…')).toBeNull();
+  },
+};
+
+export const PrivateChatQueued: Story = {
+  args: { where: 'juno/chats/chat_cache' },
+  beforeEach: () => {
+    withQueuedAgent();
+    agentPages().presence.juno = { mood: 'idle' };
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Queued\. No online host can start image/),
+    ).toBeVisible();
+    const about = within(
+      canvas.getByRole('complementary', { name: 'About Juno' }),
+    );
+    await expect(about.getByText('Ready')).toBeVisible();
   },
 };
 
