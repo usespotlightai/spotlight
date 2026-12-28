@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TeamNav } from '@/components/shell/layout/TeamNav';
+import { teamAgentOf } from '@/lib/agent-response';
+import type { Team } from '@/lib/team';
+import { teamAgent } from '@/mocks/world/agents';
 import { htmlElement } from '@/test/elements';
 
 const lines = vi.fn<(...args: unknown[]) => unknown>();
@@ -24,15 +27,21 @@ vi.mock('@/hooks/api/useTasks', () => ({
   }),
 }));
 
-const teams = [
-  { id: 'team_1', name: 'Platform' },
-  { id: 'team_2', name: 'Örebro Co' },
+const hasChats = vi.fn<() => boolean>();
+
+vi.mock('@/hooks/api/useHasChats', () => ({
+  useHasChats: () => ({ data: hasChats() }),
+}));
+
+const teams: Team[] = [
+  { id: 'team_1', name: 'Platform', agents: [] },
+  { id: 'team_2', name: 'Örebro Co', agents: [] },
 ];
 
-const renderNav = (path = '/w/acme-inc') =>
+const renderNav = (path = '/w/acme-inc', shown = teams) =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <TeamNav slug="acme-inc" teams={teams} />
+      <TeamNav slug="acme-inc" teams={shown} />
     </MemoryRouter>,
   );
 
@@ -51,6 +60,7 @@ beforeEach(() => {
   localStorage.clear();
   lines.mockReturnValue([{ id: 'line_1', name: 'Default', stations: [] }]);
   tasks.mockReturnValue([]);
+  hasChats.mockReturnValue(false);
 });
 
 describe('TeamNav', () => {
@@ -156,19 +166,40 @@ describe('TeamNav', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('orders a team’s sections: agent, lines, runs, insights, memory', () => {
-    renderNav();
-
-    const panel = htmlElement(panels()[0]);
-    const named = within(panel)
+  const sectionsOf = (index: number) =>
+    within(htmlElement(panels()[index]))
       .getAllByRole('link')
       .map((link) => link.textContent);
 
-    expect(named).toEqual(['Agent', 'Default', 'Runs', 'Insights', 'Memory']);
-    expect(within(panel).getByRole('link', { name: 'Agent' })).toHaveAttribute(
+  it('orders a team’s sections: lines, runs, insights, memory', () => {
+    renderNav();
+
+    expect(sectionsOf(0)).toEqual(['Default', 'Runs', 'Insights', 'Memory']);
+  });
+
+  it('keeps the chats of a team without an agent in reach', () => {
+    hasChats.mockReturnValue(true);
+    renderNav();
+
+    expect(sectionsOf(0)[0]).toBe('Chats');
+    expect(screen.getAllByRole('link', { name: 'Chats' })[0]).toHaveAttribute(
       'href',
       '/w/acme-inc/team/team_1/agent',
     );
+  });
+
+  it('leaves the chats out of a team with an agent, or while its agents load', () => {
+    hasChats.mockReturnValue(true);
+    renderNav('/w/acme-inc', [
+      {
+        id: 'team_1',
+        name: 'Platform',
+        agents: [teamAgentOf(teamAgent('Juno', { teamId: 'team_1' }))],
+      },
+      { id: 'team_2', name: 'Örebro Co' },
+    ]);
+
+    expect(screen.queryByRole('link', { name: 'Chats' })).toBeNull();
   });
 
   it('only opens and closes, leaving the page where it is', () => {
