@@ -234,6 +234,22 @@ oracleProperty({
         }),
       },
       {
+        // The same runs, all taken in at one moment: the fill makes room for the pattern's run at once.
+        name: 'an empty set, 15 accepted runs, and 16 sent back with the pattern’s the oldest',
+        enters: [LONE],
+        build: (generated: History): History => ({
+          ...generated,
+          askedAgainAfterMs: ASKED_APART_MS,
+          rivals: false,
+          runs: [
+            runOf({ pattern: 1, outcome: 'sent-back', days: 2 }),
+            ...Array.from({ length: 30 }, (_, at) =>
+              runOf({ outcome: at < 15 ? 'sent-back' : 'accepted', days: 1 }),
+            ),
+          ],
+        }),
+      },
+      {
         name: 'one run taken in minutes ago, and one old run of the pattern',
         enters: [LONE, LATELY, HELD],
         build: (generated: History): History => ({
