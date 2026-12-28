@@ -2,17 +2,34 @@
 
 // How Terraform's own reader answers what the oracles of the config files ask it: hashicorp/hcl v2.24.0 and
 // go-cty v1.18.1, the versions inside Terraform 1.17.0. The answers are committed beside this file, so the oracles
-// need neither Go nor a network. To ask again after a change of the histories:
+// need neither Go nor a network. To ask again after a change of the histories or of this file, in control-plane:
 //
+//	rm -f /tmp/questions.jsonl
 //	HCL_QUESTIONS=/tmp/questions.jsonl npx vitest run --config vitest.oracles.config.ts config-files
+//	mkdir -p /tmp/answers && cp test/seams/hcl/answers.go.txt /tmp/answers/answers.go && cd /tmp/answers
 //	go run answers.go < /tmp/questions.jsonl > answers.jsonl
 //
-// in a folder with a go.mod that requires these two versions. The first command says what it could not answer, and
-// writes every question down.
+// and copy answers.jsonl back. The first run says what it could not answer, and writes every question down. The
+// go.mod in /tmp/answers, for which go mod tidy writes the go.sum:
+//
+//	module answers
+//
+//	go 1.26.0
+//
+//	require (
+//		github.com/agext/levenshtein v1.2.3
+//		github.com/hashicorp/hcl/v2 v2.24.0
+//		github.com/zclconf/go-cty v1.18.1
+//		golang.org/x/text v0.45.0
+//	)
+//
+// It is kept as a text, so that nothing takes this folder for a Go program.
 package main
 
 import (
 	"bufio"
+	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +46,11 @@ import (
 	"github.com/zclconf/go-cty/cty/function/stdlib"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 )
+
+// This file. The answers begin with its hash, so that those of another version are noticed.
+//
+//go:embed answers.go
+var program []byte
 
 type question struct {
 	Key    string            `json:"key"`
@@ -363,6 +385,9 @@ func main() {
 	sort.Strings(keys)
 	out := json.NewEncoder(os.Stdout)
 	out.SetEscapeHTML(false)
+	if err := out.Encode([]any{"answers.go", fmt.Sprintf("%x", sha256.Sum256(program))}); err != nil {
+		panic(err)
+	}
 	for _, key := range keys {
 		if err := out.Encode([]any{key, answers[key]}); err != nil {
 			panic(err)

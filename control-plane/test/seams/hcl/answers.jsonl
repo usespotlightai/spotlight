@@ -1,3 +1,4 @@
+["answers.go","fa3bed33ad561dbc62defe7e1dfb45ee86b85f68cbe25e9db61f3aab44e0917c"]
 ["000f2d2adfd89b74",{"attributes":[{"name":"a","start":4,"end":9,"read":{"literal":true,"value":"$\n"}}],"blocks":[]}]
 ["002ee6c32718b6bf",{"attributes":[{"name":"a","start":4,"end":10,"read":{"literal":true,"value":"%😀%"}}],"blocks":[]}]
 ["002f3c73c0a1ca66",{"attributes":[{"name":"a","start":4,"end":22,"read":{"literal":true,"value":"  a\n \n\tc\n"}}],"blocks":[]}]

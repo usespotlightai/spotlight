@@ -252,7 +252,7 @@ oracleProperty({
     statement:
       'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else in the same Terraform file reads it. Otherwise it goes into a new file under the station’s own name, with a number behind it while the name is taken, and the station reads that one. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
     authority:
-      "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go says how.",
+      "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
       'One station with a prompt and at most one description, one other reader, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Left out is the known fault: when the station’s own file is also read by another file of the module, by another module, or inside a function such as trimspace, it is written all the same, and the other reader changes with it.',
   },
