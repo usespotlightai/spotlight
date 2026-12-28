@@ -2,6 +2,7 @@ import {
   HookReply,
   type Packing,
 } from '@integrations/domain/value-objects/hook-reply.vo';
+import { fieldOf } from '@platform/json/field-of';
 import { isDeeperThan, MOST_RECEIVED_LEVELS } from '@platform/json/json-depth';
 import type { NetworkResponse } from '@runs/application/ports/network-calls.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -65,13 +66,23 @@ const packingOf = (
   return codings.every((each) => unpacked.has(each)) ? 'unpacked' : 'packed';
 };
 
+// How Node's own unpacking names its errors: of zlib, zstd and brotli. A connection that is lost or too slow has others.
+const UNPACKING_ERROR = /^(Z_|ZSTD_|ERR__ERROR_)/;
+
+const isUnpackingError = (error: unknown): boolean => {
+  const code = fieldOf(fieldOf(error, 'cause'), 'code');
+
+  return typeof code === 'string' && UNPACKING_ERROR.test(code);
+};
+
 const readUpTo = async (
   most: number,
   response: Response,
-): Promise<Pick<HookAnswer, 'bytes' | 'isWhole'>> => {
+): Promise<Pick<HookAnswer, 'bytes' | 'isWhole' | 'isDoubted'>> => {
   const reader = response.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let isDoubted = false;
 
   try {
     while (reader && size <= most) {
@@ -84,6 +95,13 @@ const readUpTo = async (
       chunks.push(value);
       size += value.length;
     }
+  } catch (error) {
+    // The service did answer, so it is not asked again.
+    if (!isUnpackingError(error)) {
+      throw error;
+    }
+
+    isDoubted = true;
   } finally {
     await reader?.cancel().catch(() => {});
   }
@@ -91,6 +109,7 @@ const readUpTo = async (
   return {
     bytes: Buffer.concat(chunks).subarray(0, most),
     isWhole: size <= most,
+    isDoubted,
   };
 };
 
@@ -104,7 +123,6 @@ export const answerFetched = async (
     response.headers.get('content-encoding') ?? '',
     UNPACKED_BY_FETCH,
   ),
-  isDoubted: false,
 });
 
 export const answerFromNetwork = (response: NetworkResponse): HookAnswer => ({

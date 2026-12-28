@@ -548,6 +548,51 @@ describe('HookRequests', () => {
     },
   );
 
+  it.each(['gzip', 'deflate', 'br', 'zstd'])(
+    'fails on an answer that says %s and is none, and does not ask again',
+    async (coding) => {
+      const service = await cutInside(coding, Buffer.from('no compression'));
+
+      try {
+        const { requests: sending } = requests(service.fetched);
+        const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+        expect(stepResult.outcome).toMatchObject({ code: 'errored' });
+      } finally {
+        service.close();
+      }
+    },
+  );
+
+  // Which Node throws for which cut answer depends on its version, so both ends of a read are tried by hand too.
+  it.each([
+    ['Z_BUF_ERROR', 'errored'],
+    ['ZSTD_error_corruption_detected', 'errored'],
+    ['ERR__ERROR_FORMAT_PADDING_2', 'errored'],
+    ['UND_ERR_SOCKET', 'unreachable'],
+    ['ECONNRESET', 'unreachable'],
+  ])('takes a read that ends with %s as %s', async (code, expected) => {
+    const { requests: sending } = requests(
+      async () =>
+        new Response(
+          new ReadableStream({
+            pull: (controller) => {
+              controller.error(
+                new TypeError('terminated', {
+                  cause: Object.assign(new Error('it broke'), { code }),
+                }),
+              );
+            },
+          }),
+          { headers: { 'content-encoding': 'zstd' } },
+        ),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(stepResult.outcome).toMatchObject({ code: expected });
+  });
+
   it('fails on an answer in a coding that it does not know, and reads one that it does', async () => {
     const stepOf = async (coding: string, body: string | null, status = 200) =>
       requests(
