@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"usespotlight.ai/data-plane/runner/internal/shell"
 )
@@ -40,10 +42,20 @@ func SetupInputs(ctx context.Context, tree, command string) (string, error) {
 	slices.Sort(names)
 	names = slices.Compact(names)
 
+	files, err := os.OpenRoot(tree)
+	if err != nil {
+		return "", fmt.Errorf("open %s: %w", tree, err)
+	}
+	defer files.Close()
+
 	hash := sha256.New()
 	fmt.Fprintf(hash, "command %d\n%s\n", len(command), command)
 	for _, name := range names {
-		content, err := os.ReadFile(filepath.Join(tree, name))
+		content, err := readInside(files, name)
+		if link, linked := files.Readlink(filepath.FromSlash(name)); err != nil && linked == nil {
+			// It leads out of the checkout, or nowhere, so where it leads is all there is to depend on.
+			content, err = []byte(link), nil
+		}
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -54,4 +66,33 @@ func SetupInputs(ctx context.Context, tree, command string) (string, error) {
 		hash.Write(content)
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+const largestInput = 256 << 20
+
+// readInside reads a plain file of a checkout. It follows no link out of the checkout and waits for no pipe.
+func readInside(files *os.Root, name string) ([]byte, error) {
+	name = filepath.FromSlash(name)
+	file, err := files.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > largestInput {
+		return nil, fmt.Errorf("%s is no file a setup can depend on", name)
+	}
+	return io.ReadAll(io.LimitReader(file, largestInput))
+}
+
+func readIn(dir, name string) ([]byte, error) {
+	files, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer files.Close()
+	return readInside(files, name)
 }
