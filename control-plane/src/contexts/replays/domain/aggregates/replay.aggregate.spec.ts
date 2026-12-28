@@ -879,6 +879,31 @@ describe('Replay', () => {
     }
   });
 
+  describe('leaving a replay of the answer to start', () => {
+    const live = (endedAt: number) =>
+      concludedAll(aReplay({ id: 'replay_live' }), { endedAt: later(endedAt) });
+    const answer = aReplay({ id: 'replay_answer' });
+
+    it('leaves none while it goes, and none once it finished', () => {
+      const finished = concludedAll(answer, { endedAt: later(100_000) });
+
+      expect(answer.leavesNoOracleAfter(live(200_000))).toBe(true);
+      expect(finished.leavesNoOracleAfter(live(200_000))).toBe(true);
+    });
+
+    it('leaves one only after a live replay that finished since, once it ended early', () => {
+      for (const ended of [
+        answer.stop(later(100_000), BY, 'requested'),
+        answer.spentSoFarAt(answer.ceiling, answer.ceiling, later(100_000)),
+      ]) {
+        expect(ended.endedEarly).toBe(true);
+        expect(ended.leavesNoOracleAfter(live(90_000))).toBe(true);
+        expect(ended.leavesNoOracleAfter(live(100_000))).toBe(true);
+        expect(ended.leavesNoOracleAfter(live(100_001))).toBe(false);
+      }
+    });
+  });
+
   describe('deleting', () => {
     it('names its runs in flight to cancel unless it was stopped already', () => {
       const inProgress = reserved(aReplay({ count: 2 }), 1);

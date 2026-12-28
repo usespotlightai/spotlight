@@ -9,6 +9,7 @@ import {
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import {
   aReplay,
@@ -17,6 +18,7 @@ import {
   BY,
   candidateOf,
   concludedAll,
+  later,
   LIVE_FINGERPRINT,
   SEARCH_ID,
 } from '@replays/domain/replays.fake-spec';
@@ -48,6 +50,8 @@ const oracles = () =>
 
 const finishedLive = async (
   input: {
+    id?: string;
+    endedAt?: Date;
     runSubset?: readonly RunId[];
     repeats?: number;
     searchId?: SearchId;
@@ -55,14 +59,16 @@ const finishedLive = async (
     ceiling?: number;
   } = {},
 ) => {
+  const { endedAt, ...asked } = input;
   const replay = concludedAll(
     aReplay({
       id: 'replay_live',
       count: 4,
       candidate: LIVE,
-      ...input,
+      ...asked,
       ceiling: input.ceiling ?? 10,
     }),
+    endedAt ? { endedAt } : {},
   );
 
   replay.pullEvents();
@@ -171,12 +177,41 @@ describe('StartOracleReplay', () => {
     await oracles().baselineEnded(ended);
     const [first] = oracleReplays();
     await memory.replayRepository.save(
-      first.stop(new Date(), BY, 'search-ended'),
+      first.stop(later(100_000), BY, 'search-ended'),
     );
-    await oracles().baselineEnded(ended);
+    await oracles().baselineEnded(
+      await finishedLive({ id: 'replay_next', endedAt: later(200_000) }),
+    );
 
     expect(oracleReplays()).toHaveLength(2);
   });
+
+  it.each([
+    [
+      'was stopped',
+      (each: Replay) => each.stop(later(100_000), BY, 'requested'),
+    ],
+    [
+      'reached its ceiling',
+      (each: Replay) =>
+        each.spentSoFarAt(each.ceiling, each.ceiling, later(100_000)),
+    ],
+  ])(
+    'starts no second one after the first %s, however late or often the news of an earlier live replay comes',
+    async (_ended, end) => {
+      insights.accepted.add('original_0');
+      const ended = await finishedLive();
+      const late = await finishedLive({ id: 'replay_late' });
+
+      await oracles().baselineEnded(ended);
+      const [first] = oracleReplays();
+      await memory.replayRepository.save(end(first));
+      await oracles().baselineEnded(ended);
+      await oracles().baselineEnded(late);
+
+      expect(oracleReplays()).toHaveLength(1);
+    },
+  );
 
   it('starts none for a replay of part of the set, one that did not finish, a config no longer live, or a set with no answers', async () => {
     insights.accepted.add('original_0');

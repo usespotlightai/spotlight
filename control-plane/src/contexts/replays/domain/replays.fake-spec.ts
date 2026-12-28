@@ -671,6 +671,7 @@ export const concludedAll = (
   options: {
     changedLines?: number;
     judged?: boolean;
+    endedAt?: Date;
   } = {},
 ): Replay => {
   let built = replay.reserving(
@@ -699,7 +700,11 @@ export const concludedAll = (
       .recordReview(run, CONCLUDING_CHECKS, null, later(62_000));
 
     if (options.judged ?? true) {
-      built = built.recordVerdict(run, CONCLUDING_VERDICT, later(63_000));
+      built = built.recordVerdict(
+        run,
+        CONCLUDING_VERDICT,
+        options.endedAt ?? later(63_000),
+      );
     }
   }
 
