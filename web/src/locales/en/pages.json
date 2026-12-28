@@ -14,10 +14,8 @@
     "addEmail": "Add email",
     "empty": "Add any other email addresses you use with connected services.",
     "title": "Emails",
-    "description": "Spotlight uses your sign-in email and other verified addresses to identify you across connected services.",
     "loading": "Loading your emails",
     "signInEmail": "Sign-in email",
-    "additionalEmails": "Additional emails",
     "loadErrorSubject": "Couldn’t load your emails."
   },
   "accountNotifications": {
@@ -25,16 +23,13 @@
     "browserState": {
       "unsupported": "This browser doesn’t support notifications.",
       "blocked": "Your browser blocks Spotlight notifications. Allow notifications for this site in your browser settings.",
-      "off": "Off.",
       "onWhileOpen": "On while Spotlight is open. To turn notifications off, block them for this site in your browser settings.",
-      "on": "On, even when Spotlight is closed."
+      "on": "Works even when Spotlight is closed."
     },
     "title": "Notifications",
-    "description": "Get notified about new inbox items. Set this up separately in each browser.",
     "loadErrorSubject": "Couldn’t load your notification settings.",
-    "links": "Links",
     "openInDesktopLabel": "Open links in the desktop app",
-    "openInDesktopDescription": "Spotlight links in this browser open in the desktop app. Your browser will ask for permission the first time.",
+    "openInDesktopDescription": "Your browser will ask for permission the first time.",
     "thisApp": "This app",
     "thisBrowser": "This browser",
     "loading": "Loading your notification settings",
@@ -58,10 +53,10 @@
     "createToken": "Create token",
     "empty": "No workspace tokens yet. Create one to authenticate Terraform or a script.",
     "title": "API access",
-    "description": "Workspace tokens grant access to Terraform and scripts. OIDC trusts let CI jobs use short-lived tokens without storing a key.",
     "workspaceTokens": "Workspace tokens",
     "loading": "Loading tokens",
-    "loadErrorSubject": "Couldn’t load tokens."
+    "loadErrorSubject": "Couldn’t load tokens.",
+    "workspaceTokensHint": "Terraform and scripts use these to access the workspace."
   },
   "authorizeDevice": {
     "enterCodeDescription": "Enter the code shown by {{command}} in your terminal.",
@@ -185,7 +180,6 @@
   "secrets": {
     "title": "Secrets",
     "loadErrorSubject": "Couldn’t load secrets.",
-    "description": "Terraform defines secrets. Egress sends each secret to its configured hosts. Runs can read the value only if the secret is available in the sandbox.",
     "loading": "Loading secrets",
     "empty": "No secrets. Define them in Terraform with <resource/>."
   },
@@ -213,7 +207,6 @@
   },
   "teamGeneral": {
     "title": "General",
-    "description": "Team name, avatar and members.",
     "loadErrorSubject": "Couldn’t load the team’s settings.",
     "teamName": "Team name",
     "loadingTeamName": "Loading team name"
@@ -225,14 +218,12 @@
   "teamIntegrations": {
     "title": "Integrations",
     "loadErrorSubject": "Couldn’t load integrations.",
-    "description": "Services connected to this team and the accounts agents use to access them.",
     "loading": "Loading integrations",
     "empty": "Define more integrations in Terraform with <resource/>."
   },
   "teamSkills": {
     "title": "Skills",
     "loadErrorSubject": "Couldn’t load skills.",
-    "description": "Skills provide reusable instructions and context for agents. Any station can reference them.",
     "loading": "Loading skills",
     "empty": "No skills. Define them in Terraform with <resource/>."
   },
@@ -255,7 +246,6 @@
   },
   "workspaceGeneral": {
     "title": "General",
-    "description": "Workspace name, avatar and address.",
     "loadErrorSubject": "Couldn’t load workspace settings.",
     "workspaceName": "Workspace name",
     "loadingWorkspaceName": "Loading workspace name",
@@ -265,7 +255,6 @@
   "workspaceMembers": {
     "invitePeople": "Invite people",
     "title": "Members",
-    "description": "Workspace members, roles and teams.",
     "loadErrorSubject": "Couldn’t load workspace members."
   },
   "workspacePageNotFound": {

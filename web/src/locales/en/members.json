@@ -72,7 +72,6 @@
       "invited": "Pending invites"
     },
     "expired": "Expired",
-    "expiresWithinDay": "Expires within a day",
     "outcomeCount": {
       "invited_one": "{{count}} invited",
       "invited_other": "{{count}} invited",
@@ -83,16 +82,17 @@
       "notSent_one": "{{count}} not sent",
       "notSent_other": "{{count}} not sent"
     },
-    "invitedBy": "Invited by {{name}}",
-    "invitedByUnknown": "Invited by someone who has left",
-    "expiresInDays_one": "Expires in {{count}} day",
-    "expiresInDays_other": "Expires in {{count}} days",
+    "invitedBy": "Invited by",
     "joinAsAdmin": "You’ll join Spotlight as a workspace admin.",
     "joinAsMember": "You’ll join Spotlight as a workspace member.",
     "joinTeamsAsAdmin_one": "You’ll join as an admin on the {{teams}} team.",
     "joinTeamsAsAdmin_other": "You’ll join as an admin on the {{teams}} teams.",
     "joinTeamsAsMember_one": "You’ll join as a member of the {{teams}} team.",
-    "joinTeamsAsMember_other": "You’ll join as a member of the {{teams}} teams."
+    "joinTeamsAsMember_other": "You’ll join as a member of the {{teams}} teams.",
+    "teams": "Teams",
+    "email": "Email",
+    "role": "Role",
+    "expires": "Expires"
   },
   "membersFilterMenu": {
     "label": "Filter members",

@@ -116,10 +116,7 @@ export const GitHub = opens(
 
 export const Linear = opens('Linear', '@acme-bot');
 
-export const SentryYourAccountNotConnected = opens(
-  'Sentry',
-  /^Not connected: Sam Rivera, Tom Becker/,
-);
+export const SentryYourAccountNotConnected = opens('Sentry', 'Not connected');
 
 export const HoneycombToolsActAsTheTeam = opens('Honeycomb', 'acme-production');
 

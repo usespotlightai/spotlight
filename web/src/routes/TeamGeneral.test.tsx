@@ -177,11 +177,11 @@ describe('TeamGeneral', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('lists the members with a count', () => {
+  it('lists the members', () => {
     showing();
 
     expect(
-      screen.getByRole('heading', { name: /Members\s*2/ }),
+      screen.getByRole('heading', { name: 'Members' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Leon Liang')).toBeInTheDocument();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();

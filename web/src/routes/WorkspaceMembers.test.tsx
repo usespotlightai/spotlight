@@ -298,13 +298,15 @@ describe('WorkspaceMembers', () => {
     const list = membersList();
 
     expect(
-      screen.getByRole('heading', { name: /Members\s*4/ }),
+      screen.getByRole('heading', { name: 'Members' }),
     ).toBeInTheDocument();
-    expect(within(list).getByText('Maya Chen')).toBeInTheDocument();
-    expect(within(list).getByText('maya.chen@acme.dev')).toBeInTheDocument();
-    expect(within(list).getByText('Platform')).toBeInTheDocument();
-    expect(within(list).getByText('lena.park@acme.dev')).toBeInTheDocument();
-    expect(within(list).getByText('No team')).toBeInTheDocument();
+    expect(within(list).getByText('Maya Chen')).toHaveAccessibleDescription(
+      'Email: maya.chen@acme.dev. Role: Member. Teams: Platform.',
+    );
+    expect(within(list).getByText('Lena Park')).toHaveAccessibleDescription(
+      'Email: lena.park@acme.dev. Role: Member.',
+    );
+    expect(within(list).queryByText('Member')).not.toBeInTheDocument();
     expect(within(list).getByText('Owner')).toBeInTheDocument();
     expect(within(list).getByText('Admin')).toBeInTheDocument();
   });
@@ -315,26 +317,34 @@ describe('WorkspaceMembers', () => {
     const list = invitesList();
 
     expect(
-      screen.getByRole('heading', { name: /Pending invites\s*1/ }),
+      screen.getByRole('heading', { name: 'Pending invites' }),
     ).toBeInTheDocument();
-    expect(within(list).getByText('jordan.lee@acme.dev')).toBeInTheDocument();
     expect(
-      within(list).getByText(
-        'Platform · Invited by Sam Rivera · Expires in 6 days',
-      ),
-    ).toBeInTheDocument();
-    expect(within(list).getByText('Member')).toBeInTheDocument();
+      within(list).getByText('jordan.lee@acme.dev'),
+    ).toHaveAccessibleDescription(
+      /^Expires: .+\. Invited by: Sam Rivera\. Role: Member\. Teams: Platform\.$/,
+    );
+    expect(within(list).queryByText('Member')).not.toBeInTheDocument();
   });
 
-  it('says someone who has left sent an invite whose sender’s account is gone', () => {
+  it('says in the row that an invite has expired', () => {
+    invites.mockReturnValue([
+      pendingInvite({ expiresAt: '2020-01-01T00:00:00.000Z' }),
+    ]);
+    showing();
+
+    expect(within(invitesList()).getByText('Expired')).toBeInTheDocument();
+  });
+
+  it('says who sent an invite only while their account exists', () => {
     invites.mockReturnValue([pendingInvite({ invitedBy: null })]);
     showing();
 
     expect(
-      within(invitesList()).getByText(
-        'Platform · Invited by someone who has left · Expires in 6 days',
-      ),
-    ).toBeInTheDocument();
+      within(invitesList()).getByText('jordan.lee@acme.dev'),
+    ).toHaveAccessibleDescription(
+      /^Expires: [^.]+\. Role: Member\. Teams: Platform\.$/,
+    );
   });
 
   it('leaves the pending invites out while nobody is invited', () => {
@@ -352,7 +362,7 @@ describe('WorkspaceMembers', () => {
     const list = membersList();
 
     expect(
-      screen.getByRole('heading', { name: /Members\s*2/ }),
+      screen.getByRole('heading', { level: 2, name: 'Members' }),
     ).toBeInTheDocument();
     expect(within(list).getByText('Maya Chen')).toBeInTheDocument();
     expect(within(list).queryByText('Sam Rivera')).not.toBeInTheDocument();
@@ -405,9 +415,7 @@ describe('WorkspaceMembers', () => {
     );
 
     expect(screen.getByTestId('where')).toHaveTextContent('?show=admin');
-    expect(
-      screen.getByRole('heading', { name: /Admins\s*1/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Admins' })).toBeInTheDocument();
   });
 
   it('changes a member’s role to an assignable role', async () => {
@@ -897,7 +905,7 @@ describe('WorkspaceMembers', () => {
     showing();
 
     expect(
-      screen.getByRole('heading', { name: /Suspended\s*1/ }),
+      screen.getByRole('heading', { name: 'Suspended' }),
     ).toBeInTheDocument();
     expect(within(suspendedList()).getByText('Maya Chen')).toBeInTheDocument();
     expect(

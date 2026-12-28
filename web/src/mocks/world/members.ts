@@ -93,7 +93,7 @@ const INVITES: WorkspaceInviteResponseDto[] = [
     SAM,
     4,
   ),
-  // Tom was an admin when he sent it.
+  // Sent while Tom was an admin.
   invite('invite_dana', 'dana.wright@contractors.io', 'member', [], TOM, 6),
 ];
 
@@ -105,12 +105,12 @@ const preview = (
   status: InvitePreview['status'],
   role: InvitePreview['role'],
   teamIds: readonly string[],
-  by: typeof SAM,
+  by: typeof SAM | null,
 ): InvitePreview => ({
   token,
   email,
   workspaceName: WORKSPACE.name,
-  invitedBy: by.name,
+  invitedBy: by?.name ?? null,
   role,
   teamNames: teamIds.map((teamId) => team(teamId).name),
   status,
@@ -149,6 +149,14 @@ const PREVIEWS: InvitePreview[] = [
     'member',
     [],
     TOM,
+  ),
+  preview(
+    'invite_deleted',
+    'dana.wright@contractors.io',
+    'pending',
+    'member',
+    [],
+    null,
   ),
   preview(
     'invite_accepted',

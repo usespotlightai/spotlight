@@ -19,6 +19,7 @@ const meta = {
         invite_sam: 'For you, on two teams',
         invite_admin: 'As an admin, on no team',
         invite_left: 'From a former admin',
+        invite_deleted: 'From someone who has left',
         invite_platform: 'For another account',
         invite_unknown: 'Not found',
         invite_accepted: 'Already accepted',
@@ -93,6 +94,12 @@ export const AsAnAdminOnNoTeam = shows(
 export const FromAFormerAdmin = shows(
   'invite_left',
   'Tom Becker invited you to Acme',
+  'You’ll join Spotlight as a workspace member.',
+);
+
+export const FromSomeoneWhoHasLeft = shows(
+  'invite_deleted',
+  'Someone who has left invited you to Acme',
   'You’ll join Spotlight as a workspace member.',
 );
 

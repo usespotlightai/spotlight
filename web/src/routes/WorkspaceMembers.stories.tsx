@@ -298,8 +298,8 @@ export const ChangingARoleFails: Story = {
     await showsFailure();
     await waitFor(() =>
       expect(
-        within(rowOf(canvas.getByText('Maya Chen'))).getByText('Member'),
-      ).toBeVisible(),
+        within(rowOf(canvas.getByText('Maya Chen'))).queryByText('Admin'),
+      ).toBeNull(),
     );
   },
 };
@@ -484,7 +484,7 @@ export const SuspendingSomebodyWithTokens: Story = {
       ).findByRole('button', { name: 'Suspend and revoke 2 tokens' }),
     );
     await expect(
-      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+      await canvas.findByRole('heading', { name: 'Suspended' }),
     ).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await expect(
@@ -497,7 +497,7 @@ export const ASuspendedMember: Story = {
   play: async ({ canvas, userEvent }) => {
     await suspend(screen, userEvent);
     await expect(
-      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+      await canvas.findByRole('heading', { name: 'Suspended' }),
     ).toBeVisible();
     await expect(
       within(canvas.getByRole('list', { name: 'Suspended' })).getByText(
@@ -571,8 +571,10 @@ export const RevokingAnInvite: Story = {
       expect(canvas.queryByText('jordan.lee@acme.dev')).toBeNull(),
     );
     await expect(
-      canvas.getByRole('heading', { name: /^Pending invites\s*3/ }),
-    ).toBeVisible();
+      within(
+        canvas.getByRole('list', { name: 'Pending invites' }),
+      ).getAllByRole('listitem'),
+    ).toHaveLength(3);
   },
 };
 

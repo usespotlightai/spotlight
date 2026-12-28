@@ -53,20 +53,17 @@ type Story = StoryObj<typeof meta>;
 export const Emails: Story = {
   name: 'Emails',
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('sam@example.com')).toBeVisible();
-    const additional = within(
-      await canvas.findByRole('list', { name: 'Additional emails' }),
-    );
+    const emails = within(await canvas.findByRole('list', { name: 'Emails' }));
+    await expect(await emails.findByText('sam@example.com')).toBeVisible();
+    await expect(emails.getByText('Sign-in email')).toBeVisible();
     await expect(
-      await additional.findByText('sam@contractor.example'),
+      await emails.findByText('sam@contractor.example'),
     ).toBeVisible();
     await expect(
-      additional.getByText('sam.rivera@acme-corp.example'),
+      emails.getByText('sam.rivera@acme-corp.example'),
     ).toBeVisible();
-    await expect(additional.getByText('Verified')).toBeVisible();
-    await expect(
-      additional.getByText('Verification link expired'),
-    ).toBeVisible();
+    await expect(emails.getByText('Verified')).toBeVisible();
+    await expect(emails.getByText('Verification link expired')).toBeVisible();
   },
 };
 
