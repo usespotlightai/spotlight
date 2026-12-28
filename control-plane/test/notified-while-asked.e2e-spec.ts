@@ -254,12 +254,38 @@ const onConversation = async (
     (each) => each.taskId === taskId,
   );
 
+  await putTo(viewer, conversationId ?? '', what);
+};
+
+const putTo = async (
+  viewer: UserId,
+  conversationId: string,
+  what: 'answer' | 'resolve' | 'read' | 'reopen',
+): Promise<void> => {
   await served(app)
     .post(`/api/workspaces/${team.slug}/inbox/${conversationId}/${what}`)
     .set(TEST_USER_HEADER, viewer.value)
     .send(what === 'answer' ? { body: 'From eu-west-1.' } : undefined)
     .expect(204);
 };
+
+// Nothing that happened so far waits to be counted or told.
+const recounted = () =>
+  eventually(async () => {
+    const heard = await allDelivered(db, [
+      'notifications.recount-inbox-arrivals',
+    ]);
+    const [ledger] = await db
+      .select({ requestedAt: schema.arrivalLedger.recountRequestedAt })
+      .from(schema.arrivalLedger)
+      .where(eq(schema.arrivalLedger.workspaceId, team.workspaceId.value));
+
+    return (
+      heard &&
+      ledger.requestedAt === null &&
+      (await allDelivered(db, ['notifications.push-arrived-item']))
+    );
+  }, 60_000);
 
 // How often the browser gets the title, once no push waits to be tried again.
 const timesPushed = async (
@@ -363,6 +389,32 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     await givenTo(ben.person, taskId.value);
 
     expect(await timesPushed(title, ben.endpoint)).toBe(1);
+  });
+
+  it('tells the others, and not the person who opens the conversation again', async () => {
+    const [ben, cy, dan] = [await member(), await member(), await member()];
+    const title = 'Opened again';
+    const taskId = await asked(title);
+    await timesPushed(title, ben.endpoint);
+    await timesPushed(title, cy.endpoint);
+    await onConversation(dan.person, taskId, 'read');
+    const { conversationId } = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId,
+    );
+    await onConversation(ben.person, taskId, 'resolve');
+    await givenTo(null, taskId);
+    await recounted();
+    const before = [ben, cy].map(
+      ({ endpoint }) => textsOf(title, endpoint).length,
+    );
+
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await recounted();
+
+    expect(before).toEqual([1, 1]);
+    expect(textsOf(title, cy.endpoint)).toHaveLength(2);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(1);
   });
 
   it('says what is asked then, not what is answered already', async () => {

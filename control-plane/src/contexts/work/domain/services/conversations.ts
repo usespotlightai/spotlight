@@ -1,5 +1,6 @@
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   TaskNoteForm,
   TaskNoteKind,
@@ -68,6 +69,29 @@ export const lastAskIn = <T extends { readonly kind: TaskNoteKind }>(
 ): T | null =>
   [...notes].reverse().find((each) => each.kind === OPENS_A_CONVERSATION) ??
   null;
+
+// Whoever opens a question first has seen it, and so has whoever last opened its conversation again. Of nobody else it is known.
+export const hasSeenLastAskIn = (
+  notes: readonly {
+    readonly kind: TaskNoteKind;
+    readonly readBy: string | null;
+    readonly authorId: string | null;
+  }[],
+  person: UserId,
+): boolean => {
+  const asked = notes
+    .map((each) => each.kind)
+    .lastIndexOf(OPENS_A_CONVERSATION);
+  const reopening = notes
+    .slice(asked + 1)
+    .reverse()
+    .find((each) => each.kind === REOPENS_A_CONVERSATION);
+
+  return (
+    itemAt(notes, asked)?.readBy === person.value ||
+    reopening?.authorId === person.value
+  );
+};
 
 export const openAskIn = <T extends { readonly kind: TaskNoteKind }>(
   notes: readonly T[],

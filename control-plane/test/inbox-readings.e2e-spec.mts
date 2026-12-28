@@ -413,16 +413,30 @@ const waitingFor = (
   ].filter((id) => item.parts.includes(id));
 };
 
-// Only leon opens questions here, and whoever does it first is the one of whom it is known.
+const hasSeenTheAsk = (
+  { notes }: Conversation,
+  { person }: Viewer,
+): boolean => {
+  const asked = notes.map(({ kind }) => kind).lastIndexOf('asked');
+  const reopenings = notes
+    .slice(asked + 1)
+    .filter(({ kind }) => kind === 'reopened');
+
+  return (
+    // Only leon opens questions here.
+    (person === PEOPLE.leon.value && itemAt(notes, asked)?.isRead === true) ||
+    itemAt(reopenings, reopenings.length - 1)?.by.includes(person) === true
+  );
+};
+
+// Whoever opens or answers a question first is the one of whom it is known, and so is whoever opened its conversation again last.
 const hasOpened = (id: string, task: PlacedTask, viewer: Viewer): boolean =>
   task.requests.some(
     (each) => each.id === id && each.readBy.includes(viewer.person),
   ) ||
-  (viewer.person === PEOPLE.leon.value &&
-    conversationsIn(task.notes).some(
-      (each) =>
-        `${task.id}:${each.from}` === id && newestAsk(each)?.isRead === true,
-    ));
+  conversationsIn(task.notes).some(
+    (each) => `${task.id}:${each.from}` === id && hasSeenTheAsk(each, viewer),
+  );
 
 // Who the question waits for may answer it, and who is on the team may stop the run that the item shows. An admin counts as on every team.
 const allowedOn = (
@@ -567,7 +581,11 @@ const openedBy = (
     alone &&
     shownOf([alone], { follows: standing === 'following', isRunning: false });
   const shown = item
-    ? ofTask(link, item, allowedOn(item, task, viewer, false))
+    ? {
+        ...ofTask(link, item, allowedOn(item, task, viewer, false)),
+        // Nobody is told of what opens only by its own link.
+        seen: '',
+      }
     : expectedOf(task, viewer, link).find((each) => each.shown.kind === 'task')
         ?.shown;
 

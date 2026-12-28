@@ -72,6 +72,7 @@ import {
 import {
   awaitsAPerson,
   type Conversation,
+  hasSeenLastAskIn,
   lastAskIn,
   reopenable,
   openAskIn,
@@ -1429,7 +1430,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
             ),
             conversation,
             closing === null ? null : (closingKeys.get(closing) ?? null),
-            lastAskIn(conversation.notes)?.readBy === viewer.value,
+            hasSeenLastAskIn(conversation.notes, viewer),
           );
         });
         const run =

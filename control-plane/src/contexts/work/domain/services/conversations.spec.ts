@@ -1,8 +1,10 @@
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
 import {
   awaitsAPerson,
   conversationsOf,
+  hasSeenLastAskIn,
   lastAskIn,
   notesIn,
   pendingIn,
@@ -73,6 +75,58 @@ describe('unreadIn', () => {
 
   it('counts no ask of a finished task as unread', () => {
     expect(unreadIn({ notes: [unseen] }, true)).toBe(false);
+  });
+});
+
+describe('hasSeenLastAskIn', () => {
+  const [ADA, BEA, CY] = ['ada', 'bea', 'cy'].map((each) => UserId.of(each));
+  const asked = (readBy: UserId | null = null) => ({
+    kind: 'asked' as const,
+    readBy: readBy?.value ?? null,
+    authorId: null,
+  });
+  const by = (kind: 'answered' | 'passed' | 'reopened', person: UserId) => ({
+    kind,
+    readBy: null,
+    authorId: person.value,
+  });
+
+  it('is so for who opened the question first', () => {
+    expect(hasSeenLastAskIn([asked(ADA)], ADA)).toBe(true);
+    expect(hasSeenLastAskIn([asked(ADA)], BEA)).toBe(false);
+    expect(hasSeenLastAskIn([asked()], ADA)).toBe(false);
+  });
+
+  it('is so for who opened the conversation again, as for who opened the question', () => {
+    const notes = [asked(ADA), by('passed', CY), by('reopened', BEA)];
+
+    expect(hasSeenLastAskIn(notes, BEA)).toBe(true);
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(true);
+    expect(hasSeenLastAskIn(notes, CY)).toBe(false);
+  });
+
+  it('is so only for the last one who opened it again', () => {
+    const notes = [
+      asked(),
+      by('passed', CY),
+      by('reopened', BEA),
+      by('passed', CY),
+      by('reopened', ADA),
+    ];
+
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(true);
+    expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
+  });
+
+  it('is not so once something else is asked', () => {
+    const notes = [asked(ADA), by('passed', CY), by('reopened', BEA), asked()];
+
+    expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+  });
+
+  it('is so for nobody where nothing was asked', () => {
+    expect(hasSeenLastAskIn([], ADA)).toBe(false);
   });
 });
 

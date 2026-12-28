@@ -604,6 +604,7 @@ export type ConversationMark = Pick<
 export interface MarkedNote extends ConversationMark {
   // Who opened a question first, which reads it for everybody it asks.
   readonly readBy: string | null;
+  readonly authorId: string | null;
 }
 
 export const marksFor = async (
@@ -625,6 +626,7 @@ export const marksFor = async (
       readAt: taskNote.readAt,
       readBy: taskNote.readBy,
       readByAt: taskNote.readByAt,
+      authorId: taskNote.authorId,
       at: taskNote.at,
       station: taskNote.station,
       stationColor: workStation.color,
