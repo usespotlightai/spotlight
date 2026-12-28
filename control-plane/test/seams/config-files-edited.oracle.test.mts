@@ -46,6 +46,8 @@ interface Change {
   readonly undoes?: true;
   // What a new value is written as: the name of the resource that has it.
   readonly names?: string;
+  // The comments that stay while another item takes the place of theirs, each with the two items.
+  readonly moves?: readonly (readonly [string, string, string, string])[];
 }
 
 interface History {
@@ -57,7 +59,7 @@ const changed = (
   written: Written,
   from: Fields,
   to: Fields,
-  more: Pick<Change, 'undoes' | 'names'> = {},
+  more: Pick<Change, 'undoes' | 'names' | 'moves'> = {},
 ): Change => ({
   name: `${JSON.stringify(written)} from ${JSON.stringify(from)} to ${JSON.stringify(to)}`,
   written,
@@ -402,7 +404,7 @@ const COMMENTED: readonly Change[] = [
     },
     {},
     { skills: ['careful', 'other'] },
-    { undoes: true },
+    { undoes: true, moves: [['skills', '# two', '"quick"', '"other"']] },
   ),
 ];
 
@@ -488,15 +490,18 @@ const JUDGES: readonly Change[] = [
     [],
     true,
   ),
-  judged(
-    {
-      judge: {
-        claims:
-          '[\n        # always\n        "It builds.", # one\n        «"It runs."» # two\n      ]',
+  {
+    ...judged(
+      {
+        judge: {
+          claims:
+            '[\n        # always\n        "It builds.", # one\n        «"It runs."» # two\n      ]',
+        },
       },
-    },
-    { claims: ['It builds.', 'It runs well.'] },
-  ),
+      { claims: ['It builds.', 'It runs well.'] },
+    ),
+    moves: [['judge.claims', '# two', '"It runs."', '"It runs well."']],
+  },
   judged(
     { judge: { claims: `${CLAIMS}«»` } },
     { claims: ['It builds.', 'It runs.'], mustHold: ['It runs.'] },
@@ -595,7 +600,7 @@ oracleProperty({
   id: 'config-files-edited',
   law: {
     statement:
-      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. A new value that a resource of the team has, in any file of the module, is written as its name. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the edit only added, or the old value was written as Spotlight writes it.",
+      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. A new value that a resource of the team has, in any file of the module, is written as its name. It says which comment in a list now stands at another item. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the edit only added, or the old value was written as Spotlight writes it.",
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
@@ -659,19 +664,21 @@ oracleProperty({
 
       return outcome && 'refused' in outcome ? outcome.refused : null;
     };
-    const ONE_FILE = {
+    const oneFile = (moved: Change['moves'] = []) => ({
       files: [PATH],
       unchecked: [],
       drifted: [],
       cautions: [],
       left: [],
-    };
+      moved,
+    });
     const NOTHING = {
       files: [],
       unchecked: [],
       drifted: [],
       cautions: [],
       left: [],
+      moved: [],
     };
     const inStyle = (content: string) =>
       !style.crlf || !/(?<!\r)\n/.test(content);
@@ -692,7 +699,12 @@ oracleProperty({
     const saidAfter = says(after);
     const ofEdit =
       differs('error', 'no errors', seen(observations, 'error'), null) ??
-      differs('edit', 'it writes the one file', written('edit'), ONE_FILE) ??
+      differs(
+        'edit',
+        'it writes the one file',
+        written('edit'),
+        oneFile(change.moves),
+      ) ??
       differs('edit', 'not one byte else', isKept(after, owed.kept), true) ??
       differs('edit', 'the line ends of the file', inStyle(after), true) ??
       differs(
@@ -749,7 +761,14 @@ oracleProperty({
         'undone',
         'it writes the one file',
         written('undone'),
-        ONE_FILE,
+        oneFile(
+          change.moves?.map(([field, comment, was, now]) => [
+            field,
+            comment,
+            now,
+            was,
+          ]),
+        ),
       ) ??
       undoing ??
       pass
@@ -766,6 +785,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
     {
@@ -778,6 +798,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
     {
@@ -790,6 +811,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
   ],

@@ -7,7 +7,10 @@ import {
   HclLines,
   type HclValue,
 } from '@platform/hcl/hcl';
-import { listWithComments } from '@platform/hcl/hcl-comments';
+import {
+  listWithComments,
+  type MovedComment,
+} from '@platform/hcl/hcl-comments';
 import {
   isOverride,
   overriding,
@@ -124,7 +127,13 @@ type HclCaution = 'owner-unknown' | 'dynamic-blocks';
 interface HclLeftFile {
   readonly attribute: string;
   readonly path: string;
-  readonly instead: string;
+  // Null when it reads none.
+  readonly instead: string | null;
+}
+
+// A comment in a list that stood at one item and now stands at another.
+interface HclMovedComment extends MovedComment {
+  readonly attribute: string;
 }
 
 export type HclBlockEdited =
@@ -135,6 +144,7 @@ export type HclBlockEdited =
       readonly drifted: readonly HclDrift[];
       readonly cautions: readonly HclCaution[];
       readonly leftFiles: readonly HclLeftFile[];
+      readonly movedComments: readonly HclMovedComment[];
     }
   | { readonly ok: false; readonly error: HclEditError };
 
@@ -322,6 +332,7 @@ class Editing {
   private readonly eol: string;
   private readonly reads = new Map<string, Promise<string | null>>();
   private readonly pendingFiles = new Map<string, string>();
+  private readonly movedComments: HclMovedComment[] = [];
   private readonly sources: readonly TerraformSource[];
   private readonly resources: readonly ParsedBlock[];
   // The first block of each type with each pair of labels.
@@ -796,9 +807,15 @@ class Editing {
         this.eol,
       );
 
-    return list === null
-      ? this.commentLost(existing, name, desired)
-      : { ...span, text: list };
+    if (!list) {
+      return this.commentLost(existing, name, desired);
+    }
+
+    this.movedComments.push(
+      ...list.moved.map((each) => ({ ...each, attribute: name })),
+    );
+
+    return { ...span, text: list.text };
   }
 
   private commentLost(
@@ -1008,6 +1025,7 @@ class Editing {
     readonly drifted: readonly HclDrift[];
     readonly cautions: readonly HclCaution[];
     readonly leftFiles: readonly HclLeftFile[];
+    readonly movedComments: readonly HclMovedComment[];
   }> {
     const holder = this.holder();
 
@@ -1060,6 +1078,14 @@ class Editing {
       }
 
       changed.push(field);
+
+      if (nonEmpty(current.path) && field.desired === null) {
+        leftFiles.push({
+          attribute: field.name,
+          path: current.path,
+          instead: null,
+        });
+      }
 
       if (added.has(field.name) && same(field.desired, field.unset)) {
         gone.add(field.name);
@@ -1159,7 +1185,14 @@ class Editing {
     }));
 
     if (edits.length === 0) {
-      return { files, unchecked, drifted, cautions, leftFiles };
+      return {
+        files,
+        unchecked,
+        drifted,
+        cautions,
+        leftFiles,
+        movedComments: [],
+      };
     }
 
     const content = [...edits]
@@ -1178,6 +1211,7 @@ class Editing {
       drifted,
       cautions,
       leftFiles,
+      movedComments: this.movedComments,
     };
   }
 

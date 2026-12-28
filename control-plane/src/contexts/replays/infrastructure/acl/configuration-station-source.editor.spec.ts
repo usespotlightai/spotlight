@@ -38,6 +38,7 @@ describe('ConfigurationStationSourceEditor', () => {
           drifted: [],
           cautions: [],
           leftFiles: [],
+          movedComments: [],
         };
       },
     };
@@ -84,6 +85,7 @@ describe('ConfigurationStationSourceEditor', () => {
           drifted: [],
           cautions: [],
           leftFiles: [],
+          movedComments: [],
         };
       },
       edited: async () => {

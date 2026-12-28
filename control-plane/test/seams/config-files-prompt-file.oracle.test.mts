@@ -708,6 +708,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
     {
@@ -720,6 +721,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
   ],

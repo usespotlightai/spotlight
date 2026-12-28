@@ -331,6 +331,14 @@ const outcomeOf = (edited: HclBlockEdited): StationSourceEdited =>
           path,
           instead,
         })),
+        movedComments: edited.movedComments.map(
+          ({ attribute, comment, was, now }) => ({
+            field: attribute,
+            comment,
+            was,
+            now,
+          }),
+        ),
         cautions: edited.cautions.map((each) =>
           each === 'dynamic-blocks' ? 'dynamic-stations' : each,
         ),

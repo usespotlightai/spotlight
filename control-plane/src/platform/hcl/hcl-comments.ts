@@ -14,6 +14,24 @@ interface Lines {
   readonly item: HclSpan;
 }
 
+// A comment that stays while the item it stood at makes way for another one.
+export interface MovedComment {
+  readonly comment: string;
+  readonly was: string;
+  readonly now: string;
+}
+
+// The spaces right in front of the end.
+const spacesBehind = (text: string): string => {
+  let at = text.length;
+
+  while (at > 0 && ' \t'.includes(text.charAt(at - 1))) {
+    at -= 1;
+  }
+
+  return text.slice(at);
+};
+
 // The comments are in their order, and none is in another.
 const commentIn = (
   comments: readonly HclSpan[],
@@ -53,7 +71,10 @@ export const listWithComments = (
   },
   wanted: readonly Listed[],
   eol: string,
-): string | null => {
+): {
+  readonly text: string;
+  readonly moved: readonly MovedComment[];
+} | null => {
   const { span, items, comments } = list;
   const first = text.indexOf('\n', span.start) + 1;
   const closing = text.lastIndexOf('\n', span.end - 1) + 1;
@@ -122,9 +143,25 @@ export const listWithComments = (
   }
 
   const [{ text: model, item }] = lines;
-  const indent = /[ \t]*$/.exec(model.slice(0, item.start))?.[0] ?? '';
+  const indent = spacesBehind(model.slice(0, item.start));
+  const moved = wanted.flatMap(({ text: value, was }) => {
+    if (was === null || items[was].sourceText === value) {
+      return [];
+    }
 
-  return [
+    const start = was === 0 ? first : lineEnd(text, items[was - 1].span);
+    const end = lineEnd(text, items[was].span);
+
+    return comments
+      .filter((each) => each.start >= start && each.end <= end)
+      .map((each) => ({
+        // A line comment goes to the end of its line.
+        comment: text.slice(each.start, each.end).trimEnd(),
+        was: items[was].sourceText,
+        now: value,
+      }));
+  });
+  const rewritten = [
     text.slice(span.start, first),
     ...wanted.map(({ text: value, was }) => {
       const kept = was === null ? null : lines[was];
@@ -135,6 +172,8 @@ export const listWithComments = (
     }),
     text.slice(at, span.end),
   ].join('');
+
+  return { text: rewritten, moved };
 };
 
 const lineEnd = (text: string, { end }: HclSpan): number =>

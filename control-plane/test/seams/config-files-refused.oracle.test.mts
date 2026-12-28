@@ -780,6 +780,17 @@ const JUDGES: readonly Trouble[] = [
 
 // The comment would have to go, or nobody can say where to.
 const COMMENTED: readonly Trouble[] = [
+  // Somebody else may read that file, so the new prompt gets one of its own.
+  ...[
+    `file(/* why */ "${D}{path.module}/shared.md")`,
+    `file(\n      # why\n      "${D}{path.module}/shared.md"\n    )`,
+  ].map((prompt): Trouble => ({
+    name: `prompt = ${JSON.stringify(prompt)}`,
+    written: { station: { prompt } },
+    files: { 'spotlight/shared.md': 'Build it.\n' },
+    refuses: ({ of }) =>
+      of.includes('prompt') ? { refused: 'edit-failed', of: 'prompt' } : null,
+  })),
   ...[
     '["careful", /* two */ "quick"]',
     '[ # both\n      "careful", "quick"]',
@@ -1127,6 +1138,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
     {

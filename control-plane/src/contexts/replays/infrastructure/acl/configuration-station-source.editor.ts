@@ -105,6 +105,7 @@ const outcomeOf = (edited: EditsOutcome): StationSourceEdited =>
         drifted: edited.drifted,
         cautions: edited.cautions,
         leftFiles: edited.leftFiles,
+        movedComments: edited.movedComments,
       }
     : {
         ok: false,

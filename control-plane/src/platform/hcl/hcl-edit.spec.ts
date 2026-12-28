@@ -1,3 +1,4 @@
+import { listWithComments } from '@platform/hcl/hcl-comments';
 import {
   editedHclBlock,
   type HclBlockEdit,
@@ -799,6 +800,78 @@ describe('editedHclBlock', () => {
         ),
       ).toMatchObject({ code: 'unparsable', message });
     }
+  });
+
+  it('names the file of a description that is gone', async () => {
+    const edited = await editedTo(
+      editOf(
+        {},
+        {
+          file: {
+            path: 'main.tf',
+            content:
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  station {\n    key = "build"\n    description = file("${path.module}/about.md")\n  }\n}\n',
+          },
+          fields: fieldsOf(
+            { description: 'It builds.\n' },
+            { description: null },
+          ),
+          blocks: [],
+        },
+        { 'about.md': 'It builds.\n' },
+      ),
+    );
+
+    expect(edited.leftFiles).toEqual([
+      { attribute: 'description', path: 'about.md', instead: null },
+    ]);
+  });
+
+  // In steps that grow with the square of the spaces this takes hours.
+  it('reads a list with very many spaces in it', async () => {
+    const spaces = ' '.repeat(1_000_000);
+
+    expect(
+      listWithComments(
+        `[\n${spaces}"a",${spaces}# one\n${spaces}"b"${spaces}x\n]`,
+        {
+          span: { start: 0, end: 4_000_015 },
+          items: [
+            [1_000_002, 1_000_005],
+            [3_000_012, 3_000_015],
+          ].map(([start, end]) => ({
+            span: { start, end },
+            sourceText: '',
+            read: { kind: 'computed' },
+          })),
+          comments: [],
+        },
+        [],
+        '\n',
+      ),
+    ).toBeNull();
+    expect(
+      listWithComments(
+        `[\n${spaces}"a",\n]`,
+        {
+          span: { start: 0, end: 1_000_008 },
+          items: [
+            {
+              span: { start: 1_000_002, end: 1_000_005 },
+              sourceText: '"a"',
+              read: { kind: 'computed' },
+            },
+          ],
+          comments: [],
+        },
+        [
+          { text: '"a"', was: 0 },
+          { text: '"b"', was: null },
+        ],
+        '\n',
+      )?.text,
+    ).toBe(`[\n${spaces}"a",\n${spaces}"b",\n]`);
   });
 
   it('keeps every comment, or says why it changes nothing', async () => {
