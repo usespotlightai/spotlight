@@ -75,8 +75,11 @@ export interface ParsedBody {
 }
 
 export class HclSyntaxError extends Error {
-  constructor(readonly at: number) {
-    super(`does not parse as HCL, near character ${at}`);
+  constructor(
+    readonly at: number,
+    why = 'does not parse as HCL',
+  ) {
+    super(`${why}, near character ${at}`);
     this.name = 'HclSyntaxError';
   }
 }
@@ -563,10 +566,10 @@ export const readingHcl = async <T>(
         throw new HclSyntaxError(firstError(tree.rootNode));
       }
 
-      const refused = refusedIn(tree.rootNode);
+      const refused = refusedIn(tree.rootNode, text);
 
       if (refused) {
-        throw new HclSyntaxError(refused.at);
+        throw new HclSyntaxError(refused.at, refused.why);
       }
 
       return read(tree.rootNode);

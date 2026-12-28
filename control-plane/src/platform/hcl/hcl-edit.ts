@@ -19,7 +19,11 @@ import {
   mayBeReadElsewhere,
   type RepositoryPath,
 } from '@platform/hcl/hcl-readers';
-import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
+import {
+  formatHclAttributes,
+  formatHclValue,
+  isList,
+} from '@platform/hcl/hcl.format';
 import {
   type HclLiteral,
   type HclReference,
@@ -186,6 +190,9 @@ const same = (one: HclLiteral, other: HclLiteral): boolean =>
 
 const labelKey = (...names: readonly (string | null)[]): string =>
   JSON.stringify(names);
+
+const isLiteralList = (value: HclLiteral): value is readonly HclLiteral[] =>
+  Array.isArray(value);
 
 const quotedKey = (key: string): string => JSON.stringify(key);
 
@@ -740,8 +747,8 @@ class Editing {
     }
 
     const items = existing.items ?? [];
-    const values = Array.isArray(desired) ? desired : null;
-    const texts = Array.isArray(value)
+    const values = isLiteralList(desired) ? desired : null;
+    const texts = isList(value)
       ? value.map((each) => formatHclValue(each, level + 1, false))
       : [];
     const used = new Set<number>();
@@ -1011,19 +1018,9 @@ class Editing {
     const writes: (() => Promise<void>)[] = [];
 
     for (const field of this.edit.fields) {
-      const found = block.body.attributes.filter(
+      const existing = block.body.attributes.find(
         (each) => each.name === field.name,
       );
-
-      if (found.length > 1) {
-        fail(
-          'unparsable',
-          `The ${this.blockType} block sets \`${field.name}\` more than once.`,
-          { attribute: field.name },
-        );
-      }
-
-      const existing = firstOf(found);
       const current = await this.resolved(existing, field.unset, field.name);
       const changes = !same(field.expected, field.desired);
 

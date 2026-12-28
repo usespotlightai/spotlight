@@ -761,6 +761,25 @@ describe('editedHclBlock', () => {
     expect(fmtClean(main)).toBe(true);
   });
 
+  it('does not touch a file that Terraform refuses', async () => {
+    for (const [content, message] of [
+      [
+        'locals {\n  a = 1\n  a = 2\n}\n',
+        'The file sets `a` more than once in the same block, near character 19.',
+      ],
+      [
+        'locals {\n  a = 1 }\n',
+        'The file does not parse as HCL, near character 17.',
+      ],
+    ]) {
+      expect(
+        await errorOf(
+          editOf({ model: 'opus' }, { file: { path: 'main.tf', content } }),
+        ),
+      ).toMatchObject({ code: 'unparsable', message });
+    }
+  });
+
   it('keeps every comment, or says why it changes nothing', async () => {
     const withStation = (station: string) => ({
       file: {

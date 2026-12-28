@@ -59,7 +59,7 @@ const heredoc = (text: string): string => {
   return `<<${marker}\n${withoutInterpolation(text)}${marker}`;
 };
 
-const isList = (value: HclValue): value is readonly HclValue[] =>
+export const isList = (value: HclValue): value is readonly HclValue[] =>
   Array.isArray(value);
 
 const isObject = (

@@ -210,6 +210,12 @@ const BROKEN: readonly string[] = [
   `locals {\n  a = "${D}{var.x}\\UFFFFFFFF"\n}`,
   'locals {\n  a = <<EOT\n}',
   'locals {\n  a = \n}',
+  'locals {\n  a = 1\n  a = 2\n}',
+  'locals {\n  a = 1 b = 2\n}',
+  'locals { a = 1, b = 2 }',
+  'locals {\n  a = 1 }',
+  'locals\n{\n}',
+  'locals {\n  a = "b\nc"\n}',
   'a = "${',
   '<<<<<<< HEAD',
 ];
@@ -633,8 +639,7 @@ const TWICE: readonly Trouble[] = [
 ].map((field) => ({
   name: `${field} twice`,
   written: { end: `\n    ${field} = null\n    ${field} = null` },
-  refuses: ({ request }) =>
-    'raise' in request ? null : { refused: 'file-unparsable', of: field },
+  refuses: always('file-unparsable'),
 }));
 
 const MISSING: readonly Trouble[] = [
@@ -1002,7 +1007,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:
-      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. A ceiling is raised also in a file that sets an attribute of the station twice, which Terraform refuses. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: the broken files that Spotlight reads anyway, which config-files-read names.',
+      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. Not held: messages, the expression a refusal quotes, and the values named beside what changed since.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
@@ -1106,10 +1111,7 @@ oracleProperty({
           after: { [PATH]: edit.files[PATH] ?? '' },
           asked: Object.keys(says).map((each) => `${PATH}/${each}`),
         }),
-        // Terraform refuses these before the edit as well.
-        troublesOf(history).some((each) => TWICE.includes(each))
-          ? { refused: true }
-          : { values: Object.values(says) },
+        { values: Object.values(says) },
       ) ??
       pass
     );
