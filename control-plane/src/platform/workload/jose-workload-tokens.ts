@@ -1,4 +1,5 @@
 import { fieldOf } from '@platform/json/field-of';
+import { CLOCK_TOLERANCE_S } from '@platform/time/clock-tolerance';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type {
   ExpectedWorkload,
@@ -20,8 +21,6 @@ const DISCOVERY_PATH = '/.well-known/openid-configuration';
 const KEYS_CACHE_MS = 60 * 60_000;
 
 const TIMEOUT_MS = 5_000;
-
-const CLOCK_TOLERANCE_S = 30;
 
 const ALGORITHMS = ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'PS256'];
 

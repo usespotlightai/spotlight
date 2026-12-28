@@ -1,7 +1,7 @@
 import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
-import { DeliveryTokenWithoutEndError } from '@integrations/application/errors/delivery-token-without-end.error';
+import { DeliveryTokenOutOfTimeError } from '@integrations/application/errors/delivery-token-out-of-time.error';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import {
@@ -189,9 +189,9 @@ ${EVENT}`;
   const b64 = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
 
-  const token = (payload: Record<string, unknown>) => {
+  const signedToken = (written: string) => {
     const head = b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' });
-    const claims = b64(payload);
+    const claims = Buffer.from(written).toString('base64url');
     const signature = sign(
       'RSA-SHA256',
       Buffer.from(`${head}.${claims}`),
@@ -200,6 +200,9 @@ ${EVENT}`;
 
     return `${head}.${claims}.${signature}`;
   };
+
+  const token = (payload: Record<string, unknown>) =>
+    signedToken(JSON.stringify(payload));
 
   const delivered = (payload: Record<string, unknown>) => ({
     headers: { authorization: `Bearer ${token(payload)}` },
@@ -217,31 +220,62 @@ ${EVENT}`;
     expect(await runtime().verifies(unverified(delivered(claims)))).toBe(true);
   });
 
+  const TEN_YEARS = 10 * 366 * 24 * 60 * 60;
+
   it.each([
-    ['one that ended 29 seconds ago', { exp: NOW - 29 }, true],
-    ['one that ended 30 seconds ago', { exp: NOW - 30 }, false],
-    ['one that begins in 30 seconds', { nbf: NOW + 30 }, true],
-    ['one that begins in 31 seconds', { nbf: NOW + 31 }, false],
-    ['one that begins at a text', { nbf: String(NOW) }, false],
-  ])('judges %s by its time', async (_name, times, isTaken) => {
+    ['one that ended 29 seconds ago', { exp: NOW - 29 }],
+    ['one that begins in 30 seconds', { nbf: NOW + 30 }],
+    ['one that ends in ten years', { exp: NOW + TEN_YEARS }],
+  ])('takes %s', async (_name, times) => {
     expect(
       await runtime().verifies(unverified(delivered({ ...claims, ...times }))),
-    ).toBe(isTaken);
+    ).toBe(true);
   });
 
   it.each([
-    ['a text', String(NOW + 60)],
-    ['null', null],
-    ['nothing', undefined],
-  ])('says why it takes none whose exp is %s', async (_name, exp) => {
+    ['one that ended 30 seconds ago', { exp: NOW - 30 }, 'token-over'],
+    ['one that begins in 31 seconds', { nbf: NOW + 31 }, 'token-not-begun'],
+    ['one that begins at a text', { nbf: String(NOW) }, 'token-not-begun'],
+    ['one that begins at null', { nbf: null }, 'token-not-begun'],
+    ['one that ends at a text', { exp: String(NOW + 60) }, 'token-without-end'],
+    ['one that ends at null', { exp: null }, 'token-without-end'],
+    ['one that names no end', { exp: undefined }, 'token-without-end'],
+    [
+      'one that ends in milliseconds',
+      { exp: (NOW + 60) * 1000 },
+      'token-without-end',
+    ],
+    [
+      'one that ends later than in ten years',
+      { exp: NOW + TEN_YEARS + 1 },
+      'token-without-end',
+    ],
+  ])('refuses %s, and says why', async (_name, times, reason) => {
     await expect(
-      runtime().verifies(unverified(delivered({ ...claims, exp }))),
-    ).rejects.toThrow(DeliveryTokenWithoutEndError);
+      runtime().verifies(unverified(delivered({ ...claims, ...times }))),
+    ).rejects.toMatchObject({ reason });
     await expect(
       runtime().verifies(
-        unverified(delivered({ ...claims, exp, aud: 'someone-else' })),
+        unverified(delivered({ ...claims, ...times, aud: 'someone-else' })),
       ),
     ).resolves.toBe(false);
+  });
+
+  it('refuses one whose end is too large for a number', async () => {
+    const written = JSON.stringify({ ...claims, exp: 1 }).replace(
+      '"exp":1',
+      '"exp":1e999',
+    );
+
+    await expect(
+      runtime().verifies(
+        unverified({
+          headers: { authorization: `Bearer ${signedToken(written)}` },
+          body: {},
+          raw: Buffer.from('{}'),
+        }),
+      ),
+    ).rejects.toThrow(DeliveryTokenOutOfTimeError);
   });
 
   it('rejects one for another audience', async () => {
