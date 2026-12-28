@@ -39,8 +39,10 @@ func servePorts(args []string) error {
 	return json.NewEncoder(os.Stdout).Encode(found)
 }
 
+var ownBinary = os.Executable
+
 func runAsAgent(ctx context.Context, user *account.User, in []byte, into any, subcommand string) error {
-	self, err := os.Executable()
+	self, err := ownBinary()
 	if err != nil {
 		return err
 	}
@@ -51,6 +53,7 @@ func runAsAgent(ctx context.Context, user *account.User, in []byte, into any, su
 	cmd := exec.CommandContext(running, self, "runner", subcommand)
 	cmd.SysProcAttr = user.SysProcAttr()
 	cmd.Dir = "/"
+	cmd.Env = account.Bare(nil)
 	if in != nil {
 		cmd.Stdin = bytes.NewReader(in)
 	}

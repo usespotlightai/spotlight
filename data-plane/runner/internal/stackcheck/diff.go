@@ -3,7 +3,6 @@ package stackcheck
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -69,27 +68,12 @@ func (o Options) stagedWorktree(ctx context.Context, checkout string) (map[strin
 	}
 
 	index := filepath.Join(gitDir, "spotlight-stack-index")
-	done := func() { _ = os.Remove(index) }
+	done := func() { o.drop(ctx, index) }
 
-	realIndex := filepath.Join(gitDir, "index")
-	if real, err := os.ReadFile(realIndex); err == nil {
-		written, err := os.Stat(realIndex)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := os.WriteFile(index, real, 0o600); err != nil {
-			done()
-			return nil, nil, err
-		}
-		// Keep the index's mtime: git trusts entries older than it, so a fresh one hides same-size edits.
-		if err := os.Chtimes(index, written.ModTime(), written.ModTime()); err != nil {
-			done()
-			return nil, nil, err
-		}
-		if err := o.own(index); err != nil {
-			done()
-			return nil, nil, err
-		}
+	// The copy keeps the index's times: git trusts entries older than it, so a fresh one hides same-size edits.
+	if err := shell.CopyFile(ctx, filepath.Join(gitDir, "index"), index, o.RunAs); err != nil {
+		done()
+		return nil, nil, err
 	}
 
 	staged := map[string]string{"GIT_INDEX_FILE": index, "GIT_TERMINAL_PROMPT": "0"}

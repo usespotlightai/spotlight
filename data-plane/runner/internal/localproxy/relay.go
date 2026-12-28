@@ -45,6 +45,23 @@ func PasswordProxy(getenv func(string) string) (*url.URL, bool) {
 	return nil, false
 }
 
+// WithoutPassword is what a process of the agent gets in place of an egress address with a password: the address of the
+// relay that a running runner has open. It is nil when there is no password to hide.
+func WithoutPassword(getenv func(string) string) map[string]string {
+	if _, found := PasswordProxy(getenv); !found {
+		return nil
+	}
+	return relayAt(Listen)
+}
+
+func relayAt(address string) map[string]string {
+	env := make(map[string]string, len(proxyVars))
+	for _, name := range proxyVars {
+		env[name] = "http://" + address
+	}
+	return env
+}
+
 func OpenRelay(upstream *url.URL, opts Options) (*Relay, error) {
 	password, _ := upstream.User.Password()
 	egress, err := toAs((&url.URL{Scheme: upstream.Scheme, Host: upstream.Host}).String(), upstream.User.Username(), password, nil)
@@ -91,13 +108,7 @@ func OpenRelay(upstream *url.URL, opts Options) (*Relay, error) {
 }
 
 func (r *Relay) Env() map[string]string {
-	proxy := "http://" + r.listener.Addr().String()
-
-	env := make(map[string]string, len(proxyVars))
-	for _, name := range proxyVars {
-		env[name] = proxy
-	}
-	return env
+	return relayAt(r.listener.Addr().String())
 }
 
 func (r *Relay) Close() error {

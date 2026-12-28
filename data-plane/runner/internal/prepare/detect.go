@@ -177,14 +177,14 @@ func workspaceRoot(tree, dir string, kind ecosystem) bool {
 		var manifest struct {
 			Workspaces json.RawMessage `json:"workspaces"`
 		}
-		return readJSON(at("package.json"), &manifest) && len(manifest.Workspaces) > 0
+		return readJSON(tree, path.Join(dir, "package.json"), &manifest) && len(manifest.Workspaces) > 0
 	case python:
-		content, err := os.ReadFile(at("pyproject.toml"))
+		content, err := readIn(tree, path.Join(dir, "pyproject.toml"))
 		return err == nil && bytes.Contains(content, []byte("[tool.uv.workspace]"))
 	case golang:
 		return exists(at("go.work"))
 	case rust:
-		content, err := os.ReadFile(at("Cargo.toml"))
+		content, err := readIn(tree, path.Join(dir, "Cargo.toml"))
 		return err == nil && bytes.Contains(content, []byte("[workspace]"))
 	}
 	return false
@@ -345,7 +345,7 @@ func berry(tree, dir string) bool {
 	var manifest struct {
 		PackageManager string `json:"packageManager"`
 	}
-	if !readJSON(at("package.json"), &manifest) {
+	if !readJSON(tree, path.Join(dir, "package.json"), &manifest) {
 		return false
 	}
 	version, ok := strings.CutPrefix(manifest.PackageManager, "yarn@")
@@ -356,8 +356,8 @@ func berry(tree, dir string) bool {
 	return err == nil && major >= 2
 }
 
-func readJSON(name string, into any) bool {
-	content, err := os.ReadFile(name)
+func readJSON(tree, name string, into any) bool {
+	content, err := readIn(tree, name)
 	return err == nil && json.Unmarshal(content, into) == nil
 }
 
