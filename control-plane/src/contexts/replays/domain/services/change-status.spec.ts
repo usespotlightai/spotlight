@@ -72,4 +72,20 @@ describe('changeStatusOf', () => {
   it('cannot tell when the blocks show no field the change writes', () => {
     expect(changeStatusOf({ from: SEED, to: SEED }, block())).toBeNull();
   });
+
+  it('takes a field for unwritten that the change only stores with its accents in the other form', () => {
+    const from = block({ prompt: 'Pr\u00fcfe es.', tools: ['checks'] });
+    const accents = block({ prompt: 'Pru\u0308fe es.', tools: ['checks'] });
+    const both = block({ prompt: 'Pru\u0308fe es.', tools: [] });
+    const edited = { prompt: 'Pr\u00fcfe es, bitte.' };
+
+    expect(changeStatusOf({ from, to: accents }, from)).toBeNull();
+    expect(changeStatusOf({ from: accents, to: from }, accents)).toBeNull();
+    expect(
+      changeStatusOf({ from, to: both }, block({ ...from.value, ...edited })),
+    ).toEqual({ kind: 'pending' });
+    expect(
+      changeStatusOf({ from, to: both }, block({ ...both.value, ...edited })),
+    ).toEqual({ kind: 'live' });
+  });
 });

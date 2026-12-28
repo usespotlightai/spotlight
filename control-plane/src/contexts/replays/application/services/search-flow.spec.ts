@@ -1306,6 +1306,43 @@ describe('ProposeSearchCandidateHandler', () => {
     });
   });
 
+  it('takes a change beside a prompt that can’t be written, when the proposal has that prompt with its accents stored the other way', async () => {
+    const live = await suppliers.configs.live(
+      STATION.lineId,
+      STATION.stationId,
+    );
+
+    suppliers.configs.live = async () => ({
+      ...present(live),
+      block: StationBlock.of({ ...SEED_BLOCK, prompt: 'Pr\u00fcfe es.' }),
+    });
+    await seeded();
+    drift = async (_line, _station, candidate) =>
+      !candidate || candidate.value.prompt === 'Pr\u00fcfe es.'
+        ? { kind: 'matches' }
+        : {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'Terraform computes `prompt`.',
+          };
+
+    await expect(
+      propose(activeRun(), 'smaller', {
+        ...SEED_BLOCK,
+        prompt: 'Pru\u0308fe es.',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ outcome: 'proposed' });
+    await expect(
+      propose(activeRun(), 'other', {
+        ...SEED_BLOCK,
+        prompt: 'Pru\u0302fe es.',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ outcome: 'invalid' });
+  });
+
   it('takes a proposal for a file that no edit can be written into, as a person searches it anyway', async () => {
     await seeded();
 

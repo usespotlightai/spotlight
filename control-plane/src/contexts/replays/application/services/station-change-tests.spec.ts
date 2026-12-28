@@ -1066,6 +1066,24 @@ describe('StationChangeTests', () => {
     expect(searches()).toEqual([]);
   });
 
+  it('validates a field that differs only in how its accents are written in the form the live config has, and one that changes with its accents joined', async () => {
+    liveBlock = {
+      key: 'build',
+      name: 'Build',
+      kind: 'work',
+      prompt: 'Pr\u00fcfe es.',
+    };
+    const blocks = validatedBlocks();
+
+    await asked({ fields: { prompt: 'Pru\u0308fe es.' } });
+    await asked({ fields: { prompt: 'Pru\u0308fe es gut.' } });
+
+    expect(blocks).toMatchObject([
+      { prompt: 'Pr\u00fcfe es.' },
+      { prompt: 'Pr\u00fcfe es gut.' },
+    ]);
+  });
+
   it('checks search off before anything else', async () => {
     policy = policyOf({ enabled: false });
     memory.sets.clear();

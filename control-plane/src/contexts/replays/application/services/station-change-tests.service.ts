@@ -60,6 +60,7 @@ import {
   patternSeedJudging,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
+import { inTheFormOf } from '@replays/domain/services/field-comparison';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import { pendingRevertOf } from '@replays/domain/services/pending-revert';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
@@ -975,7 +976,7 @@ export class StationChangeTests {
       request.lineId,
       request.stationId,
       isBlock(request.fields)
-        ? seed.block.overlaidWith(request.fields)
+        ? inTheFormOf(seed.block, seed.block.overlaidWith(request.fields))
         : request.fields,
     );
     const address = nonEmpty(teamKey)

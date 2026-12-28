@@ -1,6 +1,5 @@
 import { posix } from 'node:path';
 
-import { joinedAccents } from '@platform/hcl/hcl';
 import {
   childOf,
   HclSyntaxError,
@@ -9,6 +8,7 @@ import {
   unescapedQuoted,
 } from '@platform/hcl/hcl.parse';
 import type { HclNode } from '@platform/hcl/hcl.tree';
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
 
 export interface RepositoryPath {
   readonly path: string;

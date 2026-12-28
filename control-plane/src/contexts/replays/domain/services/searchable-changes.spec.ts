@@ -92,6 +92,17 @@ describe('unsearchableChanges', () => {
     expect(changed({ passesTo: ['ship', 'completed'] })).toHaveLength(1);
   });
 
+  it('takes a field whose accents are only written the other way for unchanged, but not one with another accent', () => {
+    const judgedBy = (claim: string) =>
+      StationBlock.of({ ...SEED, judge: { claims: [claim] } });
+    const fieldsOf = (was: string, now: string) =>
+      unsearchableChanges(judgedBy(was), judgedBy(now), []).length;
+
+    expect(fieldsOf('Sch\u00f6n.', 'Scho\u0308n.')).toBe(0);
+    expect(fieldsOf('Scho\u0308n.', 'Sch\u00f6n.')).toBe(0);
+    expect(fieldsOf('Sch\u00f6n.', 'Scho\u0302n.')).toBe(1);
+  });
+
   it('names every unsearchable change at once', () => {
     expect(
       changed({ name: 'Make', ends: true, prompt: 'Go' }).map((each) =>
