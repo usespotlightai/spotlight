@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -27,67 +25,72 @@ type update struct {
 	ref  string
 }
 
-func readCommands(body io.Reader) ([]update, []byte, error) {
+// commands is what a push asks for, before its pack.
+type commands struct {
+	updates      []update
+	capabilities []string
+}
+
+func readCommands(body io.Reader) (commands, []byte, error) {
 	var read bytes.Buffer
-	var updates []update
+	var push commands
 
 	for {
 		size := make([]byte, 4)
 		if _, err := io.ReadFull(body, size); err != nil {
-			return nil, read.Bytes(), fmt.Errorf("read a push command: %w", err)
+			return commands{}, read.Bytes(), fmt.Errorf("read a push command: %w", err)
 		}
 		read.Write(size)
 
 		length, err := strconv.ParseUint(string(size), 16, 16)
 		if err != nil {
-			return nil, read.Bytes(), fmt.Errorf("read a push command: %q is not a length", size)
+			return commands{}, read.Bytes(), fmt.Errorf("read a push command: %q is not a length", size)
 		}
 		if length == 0 {
-			return updates, read.Bytes(), nil
+			return push, read.Bytes(), nil
 		}
 		if length < 4 || read.Len()+int(length) > mostCommandBytes {
-			return nil, read.Bytes(), fmt.Errorf("read a push command: a length of %d is out of range", length)
+			return commands{}, read.Bytes(), fmt.Errorf("read a push command: a length of %d is out of range", length)
 		}
 
 		line := make([]byte, length-4)
 		if _, err := io.ReadFull(body, line); err != nil {
-			return nil, read.Bytes(), fmt.Errorf("read a push command: %w", err)
+			return commands{}, read.Bytes(), fmt.Errorf("read a push command: %w", err)
 		}
 		read.Write(line)
 
-		text, _, _ := strings.Cut(string(line), "\x00")
+		text, capabilities, _ := strings.Cut(string(line), "\x00")
 		if strings.HasPrefix(text, "shallow ") {
 			continue
 		}
 		matched := command.FindStringSubmatch(strings.TrimRight(text, "\n"))
 		if matched == nil {
-			return nil, read.Bytes(), fmt.Errorf("read a push command: %q is not one", text)
+			return commands{}, read.Bytes(), fmt.Errorf("read a push command: %q is not one", text)
 		}
-		updates = append(updates, update{from: matched[1], to: matched[2], ref: matched[3]})
+		if len(push.updates) == 0 {
+			push.capabilities = strings.Fields(capabilities)
+		}
+		push.updates = append(push.updates, update{from: matched[1], to: matched[2], ref: matched[3]})
 	}
 }
 
-func fastForwards(ctx context.Context, repository string, updates []update) []string {
+// fastForwards names the refs whose push keeps every commit they had. It fails only when the checkout holds an object
+// that is not what its id names.
+func fastForwards(ctx context.Context, repository string, updates []update) ([]string, error) {
 	var verified []string
 	for _, each := range updates {
 		if isNoObject(each.from) || isNoObject(each.to) {
 			continue
 		}
-		if contains(ctx, repository, each.from, each.to) {
+		keeps, err := contains(ctx, repository, each.from, each.to)
+		if err != nil {
+			return nil, err
+		}
+		if keeps {
 			verified = append(verified, url.QueryEscape(each.ref))
 		}
 	}
-	return verified
-}
-
-func contains(ctx context.Context, repository, ancestor, descendant string) bool {
-	check := exec.CommandContext(ctx, "git",
-		"-c", "safe.directory=*", "-c", "core.commitGraph=false", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never",
-		"--no-replace-objects", "-C", repository,
-		"merge-base", "--is-ancestor", ancestor, descendant,
-	)
-	check.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE="+os.DevNull, "GIT_NO_LAZY_FETCH=1", "GIT_PROTOCOL_FROM_USER=0")
-	return check.Run() == nil
+	return verified, nil
 }
 
 func isNoObject(id string) bool {
