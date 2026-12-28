@@ -227,6 +227,26 @@ describe('RemoveReleasedArchives', () => {
     expect([...archives.stored.keys()]).toEqual(['owned']);
   });
 
+  it('keeps an archive when it cannot be told whether its task goes on', async () => {
+    const holders = new ArchiveHolders();
+    holders.register({
+      owner: 'work',
+      heldOf: async () => {
+        throw new Error('the database is gone');
+      },
+    });
+    const { archives, store, logger, service } = await setUp(
+      async () => ({ due: [dueAs('gone')], next: null }),
+      holders,
+    );
+
+    await service.processDue();
+
+    expect(store.removed).toEqual([]);
+    expect([...archives.stored.keys()]).toContain('gone');
+    expect(logger.error).toHaveBeenCalledOnce();
+  });
+
   it('keeps a snapshot archive when its removal cannot be queued, so the snapshot is never left behind', async () => {
     const { archives, service, logger, failQueue } = await setUp(async () => ({
       due: [dueAs('branched', 'task-task_9')],

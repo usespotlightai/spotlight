@@ -39,6 +39,8 @@ import {
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { DrizzleWorkArchiveHolders } from '@work/infrastructure/persistence/drizzle/readers/work-archive-holders.reader';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -607,6 +609,52 @@ describe('storing working copy archives', () => {
     expect(await archives.find(archive.id)).not.toBeNull();
     expect(inTheTransaction).toEqual([true]);
     expect(failures).toEqual([]);
+  });
+
+  it('reads the task on the connection of the removal, so that it needs no second one', async () => {
+    const archive = await archived(
+      forTask(
+        await aTask({ finishedAt: ago(9 * DAY), updatedAt: ago(9 * DAY) }),
+      ),
+      { grantedAt: ago(10 * DAY), completedAt: ago(10 * DAY) },
+    );
+    const only = new Pool({
+      connectionString: database.url,
+      max: 1,
+      connectionTimeoutMillis: 1_000,
+    });
+
+    try {
+      const context = new DrizzleContext(drizzle({ client: only }));
+      const ownReferences = new DrizzleArchiveReferences(context);
+      const ownHolders = new ArchiveHolders();
+      ownHolders.register(new DrizzleWorkArchiveHolders(context));
+      const failures: unknown[] = [];
+
+      await new RemoveReleasedArchives(
+        {
+          due: async () => ({
+            due: [present(await ownReferences.of(archive.id))],
+            next: null,
+          }),
+          of: (id) => ownReferences.of(id),
+        },
+        new DrizzleArchiveReferenceLocks(context),
+        ownHolders,
+        new DrizzleWorkingCopyArchiveRepository(context, {
+          dispatch: async () => {},
+        }),
+        partial<WorkingCopyArchiveStorePort>({ remove: async () => {} }),
+        new DrizzleSnapshotRemovals(context),
+        { now: () => NOW, sleep: async () => {} },
+        partial<LoggerPort>({ error: (fields) => failures.push(fields) }),
+      ).processDue();
+
+      expect(failures).toEqual([]);
+    } finally {
+      await only.end();
+    }
+    expect(await archives.find(archive.id)).toBeNull();
   });
 
   describe('removing the snapshot of an archive kept in a store of the hosts', () => {
