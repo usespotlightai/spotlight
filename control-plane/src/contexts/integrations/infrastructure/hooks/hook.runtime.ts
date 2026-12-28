@@ -172,6 +172,9 @@ const forgetOldest = (remembered: Map<string, unknown>): void => {
   }
 };
 
+const byKey = (one: ListeningHook, other: ListeningHook): number =>
+  one.key.value < other.key.value ? -1 : 1;
+
 export class CompiledHookRuntime implements HookRuntimePort {
   private readonly compiled = new Map<string, ListeningHook>();
 
@@ -194,14 +197,19 @@ export class CompiledHookRuntime implements HookRuntimePort {
   ): Promise<readonly ListeningHook[]> {
     const stored = await this.hooks.listening(teamId, on);
 
-    if (stored.length === 0 && planned.length === 0) {
-      return [];
+    const live: ListeningHook[] = [];
+
+    for (const hook of stored) {
+      if (!planned.some((each) => each.key.equals(hook.key))) {
+        live.push(await this.compiledOf(hook));
+      }
+    }
+
+    if (planned.length === 0) {
+      return live.sort(byKey);
     }
 
     const teamKey = await this.teamKeyOf(teamId);
-    const live = stored
-      .filter((hook) => !planned.some((each) => each.key.equals(hook.key)))
-      .map((hook) => this.compiledOf(hook, teamKey));
     const asPlanned = planned.flatMap(({ key, definition }) =>
       definition
         ? this.plannedOf(
@@ -212,17 +220,13 @@ export class CompiledHookRuntime implements HookRuntimePort {
         : [],
     );
 
-    return [...live, ...asPlanned].sort((one, other) =>
-      one.key.value < other.key.value ? -1 : 1,
-    );
+    return [...live, ...asPlanned].sort(byKey);
   }
 
   async hook(hookId: HookDefinitionId): Promise<ListeningHook | null> {
     const hook = await this.hooks.withId(hookId);
 
-    return hook
-      ? this.compiledOf(hook, await this.teamKeyOf(hook.teamId))
-      : null;
+    return hook ? this.compiledOf(hook) : null;
   }
 
   condition(hook: ListeningHook, instance: HookEventInstance): HookCondition {
@@ -456,10 +460,7 @@ export class CompiledHookRuntime implements HookRuntimePort {
     };
   }
 
-  private compiledOf(
-    hook: StoredHookDefinition,
-    teamKey: string,
-  ): ListeningHook {
+  private async compiledOf(hook: StoredHookDefinition): Promise<ListeningHook> {
     const key = `${hook.id.value}@${hook.version}`;
     const known = this.compiled.get(key);
 
@@ -476,7 +477,7 @@ export class CompiledHookRuntime implements HookRuntimePort {
           id: hook.id,
           key: hook.key,
           teamId: hook.teamId,
-          address: HookAddress.of(teamKey, hook.key),
+          address: HookAddress.of(await this.teamKeyOf(hook.teamId), hook.key),
         },
         read.ir,
       );

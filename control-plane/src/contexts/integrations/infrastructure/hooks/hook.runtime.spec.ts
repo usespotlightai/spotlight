@@ -251,6 +251,15 @@ describe('CompiledHookRuntime', () => {
     expect(hooks.withId).toHaveBeenCalledWith(HookDefinitionId.of('hook_1'));
   });
 
+  it('finds a broken hook without asking for its team', async () => {
+    const { hooked, directory } = setUp({ ...DOCUMENT, steps: 'none' });
+
+    await expect(
+      hooked.hook(HookDefinitionId.of('hook_1')),
+    ).resolves.toMatchObject({ written: null });
+    expect(directory.find).not.toHaveBeenCalled();
+  });
+
   it('holds when the when it was written with holds', async () => {
     const { hooked } = setUp();
     const hook = await listened(hooked);
