@@ -220,6 +220,8 @@ export class StackFlow {
   readonly #polish = randomUUID();
   #apps: readonly INestApplication[] = [];
   readonly #stopping = new Set<INestApplication>();
+  /** What `delivered` still delivers on each control plane. */
+  readonly #delivering = new Map<INestApplication, Promise<unknown>>();
   #team: CreatedTeam | null = null;
   #overriding: Overriding = (module) => module;
   readonly #defaults: Hands;
@@ -308,7 +310,11 @@ export class StackFlow {
     this.#apps = [...this.#apps, app];
   }
 
-  /** Stops the control plane that joined last, whatever it is doing, and starts another. */
+  /**
+   * Stops the control plane that joined last, whatever it is doing, and starts another. Only the events that it
+   * delivers are settled first, as EventDeliveryWorker does at a stop. Without that, the next server gets such an event
+   * when its lease ends, after five minutes.
+   */
   async restarted(): Promise<void> {
     const app = itemAt(this.#apps, this.#apps.length - 1);
 
@@ -319,6 +325,7 @@ export class StackFlow {
     this.#stopping.add(app);
     this.#apps = this.#apps.filter((each) => each !== app);
     await new Promise((resolve) => setTimeout(resolve, DRAIN_MS));
+    await this.#delivering.get(app);
     await app.close();
     await this.joined();
   }
@@ -474,9 +481,17 @@ export class StackFlow {
 
   async delivered(): Promise<void> {
     await Promise.all(
-      this.#apps.map((app) =>
-        this.unlessStopping(app, () => app.get(EventDelivery).drain(5_000)),
-      ),
+      this.#apps.map((app) => {
+        const delivering = this.unlessStopping(app, () =>
+          app.get(EventDelivery).drain(5_000),
+        );
+        this.#delivering.set(
+          app,
+          Promise.allSettled([this.#delivering.get(app), delivering]),
+        );
+
+        return delivering;
+      }),
     );
   }
 
