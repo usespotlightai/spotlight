@@ -25890,8 +25890,8 @@
           "name": "chat_message_opened_names_a_pull_request",
           "value": "(\"chat_message\".\"kind\"::text = 'opened') = (\"chat_message\".\"pull_request\" is not null)"
         },
-        "chat_message_only_a_person_gets_a_notice": {
-          "name": "chat_message_only_a_person_gets_a_notice",
+        "chat_message_only_a_message_has_a_notice": {
+          "name": "chat_message_only_a_message_has_a_notice",
           "value": "\"chat_message\".\"notice\" is null or \"chat_message\".\"kind\"::text = 'message'"
         },
         "chat_message_only_a_task_tells_from_outside": {

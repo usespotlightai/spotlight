@@ -45,14 +45,17 @@ const traceOf = (id: string, title: string) =>
     teamId: TeamId.of('team_1'),
   });
 
-const started = (traces: readonly TraceReference[] = []) =>
+const started = (
+  traces: readonly TraceReference[] = [],
+  body = ChatMessageBody.of('Why did these fail?'),
+) =>
   Chat.start({
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     startedBy: LEON,
     harness: HarnessId.of('claude-code'),
-    body: ChatMessageBody.fromInput('Why did these fail?'),
+    body,
     traces,
     now: NOW,
     newId: () => 'chat_1',
@@ -181,6 +184,14 @@ describe('ChatBriefing', () => {
     expect(briefed).toContain(
       'Write it in the same words in the description of each',
     );
+  });
+
+  it('tells the agent the notice under a message', () => {
+    const body = ChatMessageBody.of('Why?').withNotice(
+      'Also tagged here: Milo.',
+    );
+
+    expect(brief(started([], body))).toContain(body.value);
   });
 
   it('says nothing of a target station where none was shared', () => {

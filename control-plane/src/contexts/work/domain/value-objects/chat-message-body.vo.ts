@@ -19,16 +19,14 @@ export class ChatMessageBody {
 
   // All that the agent reads.
   get value(): string {
-    return ChatMessageBody.under(this.words, this.notice);
+    return this.notice === null
+      ? this.words
+      : `${this.words}${GAP}${this.notice}`;
   }
 
   // How long a notice under it can be.
   get room(): number {
     return ChatMessageBody.MAX_LENGTH - this.words.length - GAP.length;
-  }
-
-  private static under(words: string, notice: string | null): string {
-    return notice === null ? words : `${words}${GAP}${notice}`;
   }
 
   static of(raw: string): ChatMessageBody {
@@ -82,7 +80,12 @@ export class ChatMessageBody {
     );
   }
 
-  withNotice(notice: string): ChatMessageBody {
+  withNotice(raw: string): ChatMessageBody {
+    const notice = raw.trim();
+
+    if (notice.length === 0) {
+      throw new InvalidChatMessageError('cannot have a notice that is empty');
+    }
     if (notice.length > this.room) {
       throw new InvalidChatMessageError(
         `must be at most ${ChatMessageBody.MAX_LENGTH} characters with its notice`,
@@ -93,6 +96,6 @@ export class ChatMessageBody {
   }
 
   equals(other: ChatMessageBody): boolean {
-    return this.value === other.value;
+    return this.words === other.words && this.notice === other.notice;
   }
 }
