@@ -2553,7 +2553,8 @@ export class Task extends EventRecorder {
     return asked !== null && !ConversationAudience.answeredByMessage(asked);
   }
 
-  private get pendingAsk(): TaskNote | null {
+  // An ask that has its answer stays open until the conversation closes, but is pending no more.
+  get pendingAsk(): TaskNote | null {
     return this.awaitingReview ? this.openAsk : null;
   }
 

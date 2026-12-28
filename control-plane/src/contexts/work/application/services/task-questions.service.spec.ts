@@ -314,6 +314,7 @@ describe('TaskQuestions', () => {
       expect(told).toContain(
         'no question that you can answer, so use --how pass-on',
       );
+      expect(told).not.toContain('waits for an answer');
       expect(told).not.toContain('--how answer');
     });
 

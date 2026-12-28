@@ -106,7 +106,7 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
       )
       .limit(max);
 
-    return Promise.all(rows.map((row) => this.withCharges(row)));
+    return this.allWithCharges(rows);
   }
 
   async reservedBefore(
@@ -142,7 +142,20 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
       .from(agentSpend)
       .where(eq(agentSpend.agentId, agentId.value));
 
-    return Promise.all(rows.map((row) => this.withCharges(row)));
+    return this.allWithCharges(rows);
+  }
+
+  // One after the other, as a transaction has one connection.
+  private async allWithCharges(
+    rows: readonly (typeof agentSpend.$inferSelect)[],
+  ): Promise<readonly AgentSpend[]> {
+    const found: AgentSpend[] = [];
+
+    for (const row of rows) {
+      found.push(await this.withCharges(row));
+    }
+
+    return found;
   }
 
   async save(saved: AgentSpend): Promise<void> {

@@ -30,7 +30,7 @@ export class AnswerTaskTool extends AgentTool {
       textInput('task', 'The id of the task', { required: true }),
       textInput(
         'how',
-        'answer: the task goes on with your words. pass-on: people read your words, also where the task came from, and the task keeps waiting. Also for a task that waits on no question. take-over: you go first on its later questions, when a person asked you to',
+        'answer: the task goes on with your words. pass-on: people read your words, also where the task came from, and the task keeps waiting. It also works when the task asks nothing. take-over: you go first on its later questions, when a person asked you to',
       ),
       textInput('words', 'Your answer, or what you found and recommend', {
         required: true,

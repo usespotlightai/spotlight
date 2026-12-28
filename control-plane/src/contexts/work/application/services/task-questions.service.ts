@@ -150,10 +150,10 @@ export class TaskQuestions {
           instruction: [
             `${writer} tagged you on task ${task.id.value}. They wrote:`,
             note.body.value,
-            ...(task.openAsk
+            ...(task.pendingAsk
               ? [
                   'The task waits for an answer. It says:',
-                  task.openAsk.body.value,
+                  task.pendingAsk.body.value,
                 ]
               : []),
             ...(others.length > 0
