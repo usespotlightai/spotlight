@@ -21,7 +21,6 @@ import { Team } from '@identity/domain/aggregates/team.aggregate';
 import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
 import { WorkspaceInviteAccepted } from '@identity/domain/events/workspace-invite-accepted.event';
 import { InviteNotPendingError } from '@identity/domain/exceptions/invite-not-pending.error';
-import { InviteStoppedError } from '@identity/domain/exceptions/invite-stopped.error';
 import { InviteVersionConflictError } from '@identity/domain/exceptions/invite-version-conflict.error';
 import { NotInTheWorkspaceError } from '@identity/domain/exceptions/not-in-the-workspace.error';
 import { RoleAssignmentDeniedError } from '@identity/domain/exceptions/role-assignment-denied.error';
@@ -145,7 +144,8 @@ const statusOf = (now: Expected, invite: Invited): string => {
     return 'expired';
   }
 
-  return invite.by === 'Leon' || now.adaHasAccess ? 'pending' : 'stopped';
+  // It does not matter whether Ada, who may have sent it, still has access.
+  return 'pending';
 };
 
 const opened = (now: Expected, link: number): Taken => {
@@ -354,9 +354,6 @@ const answerTo = async (
         return status;
       }
     }
-    if (refusal instanceof InviteStoppedError) {
-      return 'stopped';
-    }
     if (
       refusal instanceof InviteVersionConflictError ||
       refusal instanceof WorkspaceVersionConflictError ||
@@ -472,7 +469,7 @@ export class Invitations {
     const role = workspace.roleOf(ZOE);
 
     return {
-      invites: invites.map((each) => each.statusAt(this.#now, workspace)),
+      invites: invites.map((each) => each.statusAt(this.#now)),
       mailed: this.#mails.length,
       zoe: role && {
         role: role.value,
@@ -598,7 +595,6 @@ export class Invitations {
       this.memory.workspaces,
       this.#tokens,
       this.#clock,
-      { inTransaction: (work) => work() },
     ).execute(
       new AcceptInviteCommand(
         this.#mails[link - 1]?.token ?? linked(0),

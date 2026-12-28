@@ -1,9 +1,6 @@
 import type { PersonRef } from '@identity/application/read-models/person-ref';
 import type { TeamRef } from '@identity/application/read-models/team-ref';
-import type {
-  InviteStatus,
-  WaitingInviteStatus,
-} from '@identity/domain/lifecycles/workspace-invite.lifecycle';
+import type { InviteStatus } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import type { InvitableRoleName } from '@identity/domain/value-objects/invite-spec.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -18,7 +15,6 @@ export interface InviteSummary {
   readonly invitedBy: PersonRef | null;
   readonly invitedAt: Date;
   readonly expiresAt: Date;
-  readonly status: WaitingInviteStatus;
 }
 
 export interface InvitePreview {
@@ -31,7 +27,7 @@ export interface InvitePreview {
 }
 
 export interface InviteReaderPort {
-  waitingInWorkspace(
+  pendingInWorkspace(
     workspaceId: WorkspaceId,
     now: Date,
   ): Promise<readonly InviteSummary[]>;

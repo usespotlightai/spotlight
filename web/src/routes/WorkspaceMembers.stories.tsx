@@ -343,6 +343,52 @@ export const ConfirmingASuspensionWithTokens: Story = {
   },
 };
 
+export const SuspendingSomebodyWhoInvitedAnAdmin: Story = {
+  beforeEach: () => {
+    for (const each of membersWorld().invites) {
+      if (each.role === 'admin') {
+        each.invitedBy = { id: TOM.id, name: TOM.name, image: TOM.image };
+      }
+    }
+  },
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await expect(
+      await dialog.findByRole('checkbox', {
+        name: 'Revoke alex.morgan@acme.dev',
+      }),
+    ).toBeChecked();
+    await expect(
+      dialog.getByRole('checkbox', {
+        name: 'Revoke dana.wright@contractors.io',
+      }),
+    ).not.toBeChecked();
+    await expect(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    ).toBeEnabled();
+  },
+};
+
+export const RevokingAnInviteWhileSuspending: Story = {
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await userEvent.click(
+      await dialog.findByRole('checkbox', {
+        name: 'Revoke dana.wright@contractors.io',
+      }),
+    );
+    await expect(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    ).toBeEnabled();
+  },
+};
+
 export const ATokenThatCannotBeRevoked: Story = {
   beforeEach: () => {
     useHandlers(

@@ -11,18 +11,24 @@ export const inviteKeys = {
   byToken: (token?: string) => ['invite', token ?? null] as const,
 };
 
+export const readWorkspaceInvites = async (
+  slug: string | undefined,
+  signal?: AbortSignal,
+): Promise<WorkspaceInviteResponseDto[]> => {
+  const { data } = await listWorkspaceInvites({
+    path: { slug: required(slug) },
+    signal,
+    throwOnError: true,
+  });
+  return data;
+};
+
 export function useWorkspaceInvites(
   slug: string | undefined,
 ): UseQueryResult<WorkspaceInviteResponseDto[]> {
   return useQuery({
     queryKey: inviteKeys.forWorkspace(slug),
     enabled: Boolean(slug),
-    queryFn: async () => {
-      const { data } = await listWorkspaceInvites({
-        path: { slug: required(slug) },
-        throwOnError: true,
-      });
-      return data;
-    },
+    queryFn: () => readWorkspaceInvites(slug),
   });
 }

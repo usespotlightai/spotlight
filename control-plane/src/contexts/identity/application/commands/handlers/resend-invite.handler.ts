@@ -50,7 +50,6 @@ export class ResendInviteHandler implements CommandHandlerPort<
       const joining = (await this.teams.ofWorkspace(workspace.id)).filter(
         (team) => invite.spec.joins(team.id),
       );
-      const now = this.clock.now();
       const newToken = this.tokens.issue();
       const resent = invite.resend({
         spec: workspace.inviteSpec({
@@ -60,7 +59,7 @@ export class ResendInviteHandler implements CommandHandlerPort<
         }),
         tokenHash: TokenHash.of(newToken.hash),
         by,
-        now,
+        now: this.clock.now(),
       });
 
       await this.invites.save(resent);
@@ -81,7 +80,6 @@ export class ResendInviteHandler implements CommandHandlerPort<
         invitedBy: { ...sender, id: sender.id.value },
         invitedAt: resent.invitedAt.toISOString(),
         expiresAt: resent.expiresAt.toISOString(),
-        status: resent.waitingStatusAt(now, workspace),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

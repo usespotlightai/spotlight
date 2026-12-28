@@ -2,15 +2,12 @@ import type { Workspace } from '@identity/domain/aggregates/workspace.aggregate'
 import { WorkspaceInviteAccepted } from '@identity/domain/events/workspace-invite-accepted.event';
 import { WorkspaceInviteCreated } from '@identity/domain/events/workspace-invite-created.event';
 import { WorkspaceInviteRevoked } from '@identity/domain/events/workspace-invite-revoked.event';
-import { InviteStoppedError } from '@identity/domain/exceptions/invite-stopped.error';
 import { NotYourInviteError } from '@identity/domain/exceptions/not-your-invite.error';
 import {
   type InviteStageKind,
   type InviteStatus,
   inviteNotPending,
   WORKSPACE_INVITE_LIFECYCLE,
-  isWaiting,
-  type WaitingInviteStatus,
 } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import type { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import type { InviteId } from '@identity/domain/value-objects/invite-id.vo';
@@ -163,7 +160,6 @@ export class WorkspaceInvite extends EventRecorder implements State {
       readonly acceptedAt: Date | null;
       readonly revokedAt: Date | null;
       readonly expiresAt: Date;
-      readonly senderIsAdmin: boolean;
     },
     now: Date,
   ): InviteStatus {
@@ -174,11 +170,7 @@ export class WorkspaceInvite extends EventRecorder implements State {
       return 'revoked';
     }
 
-    if (invite.expiresAt <= now) {
-      return 'expired';
-    }
-
-    return invite.senderIsAdmin ? 'pending' : 'stopped';
+    return invite.expiresAt <= now ? 'expired' : 'pending';
   }
 
   static rehydrate(input: State): WorkspaceInvite {
@@ -204,39 +196,8 @@ export class WorkspaceInvite extends EventRecorder implements State {
     return this.stage.kind === 'revoked' ? this.stage.at : null;
   }
 
-  statusAt(now: Date, workspace: Workspace): InviteStatus {
-    return WorkspaceInvite.statusOf(
-      {
-        acceptedAt: this.acceptedAt,
-        revokedAt: this.revokedAt,
-        expiresAt: this.expiresAt,
-        senderIsAdmin: this.isFromAnAdminOf(workspace),
-      },
-      now,
-    );
-  }
-
-  waitingStatusAt(now: Date, workspace: Workspace): WaitingInviteStatus {
-    const status = this.statusAt(now, workspace);
-
-    if (!isWaiting(status)) {
-      throw inviteNotPending(status);
-    }
-
-    return status;
-  }
-
-  private isFromAnAdminOf(workspace: Workspace): boolean {
-    if (!this.workspaceId.equals(workspace.id)) {
-      throw new InconsistentStateError(
-        'invite',
-        'was checked against a workspace it does not belong to',
-      );
-    }
-
-    return (
-      this.invitedBy !== null && workspace.isAdministeredBy(this.invitedBy)
-    );
+  statusAt(now: Date): InviteStatus {
+    return WorkspaceInvite.statusOf(this, now);
   }
 
   private isBringingSomebodyInAt(now: Date): boolean {
@@ -275,24 +236,17 @@ export class WorkspaceInvite extends EventRecorder implements State {
   acceptBySomeone(input: {
     who: UserId;
     signedInAs: EmailAddress;
-    workspace: Workspace;
     now: Date;
   }): WorkspaceInvite {
-    const { who, signedInAs, workspace, now } = input;
+    const { who, signedInAs, now } = input;
     const kind = WORKSPACE_INVITE_LIFECYCLE.next('accept', this.stage.kind);
 
-    const status = this.statusAt(now, workspace);
-
-    if (status === 'expired') {
+    if (this.statusAt(now) === 'expired') {
       throw inviteNotPending('expired');
     }
 
     if (!this.email.equals(signedInAs)) {
       throw new NotYourInviteError(this.email.value);
-    }
-
-    if (status === 'stopped') {
-      throw new InviteStoppedError();
     }
 
     const accepted = this.with({ stage: { kind, at: now, by: who } });

@@ -204,41 +204,27 @@ const hasExpired = (expiresAt: string, now: number): boolean =>
 
 // Why somebody must send an invite again, or null while it works.
 export const inviteProblem = (
-  { status, expiresAt }: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
+  { expiresAt }: Pick<WorkspaceInvite, 'expiresAt'>,
   now = Date.now(),
-): string | null => {
-  if (status === 'stopped') {
-    return t('members.members.inviteStopped');
-  }
-
-  return hasExpired(expiresAt, now) ? t('members.members.expired') : null;
-};
+): string | null =>
+  hasExpired(expiresAt, now) ? t('members.members.expired') : null;
 
 export const inviteNote = (
   {
-    status,
     expiresAt,
     invitedBy,
     role,
     teams,
-  }: Pick<
-    WorkspaceInvite,
-    'status' | 'expiresAt' | 'invitedBy' | 'role' | 'teams'
-  >,
+  }: Pick<WorkspaceInvite, 'expiresAt' | 'invitedBy' | 'role' | 'teams'>,
   now = Date.now(),
 ): TooltipNote => ({
   rows: [
-    status === 'stopped'
-      ? [
-          t('members.members.inviteStopped'),
-          t('members.members.inviterNotAdmin'),
-        ]
-      : [
-          hasExpired(expiresAt, now)
-            ? t('members.members.expired')
-            : t('members.members.expires'),
-          formatDate(new Date(expiresAt), { month: 'short', day: 'numeric' }),
-        ],
+    [
+      hasExpired(expiresAt, now)
+        ? t('members.members.expired')
+        : t('members.members.expires'),
+      formatDate(new Date(expiresAt), { month: 'short', day: 'numeric' }),
+    ],
     ...(invitedBy
       ? [[t('members.members.invitedBy'), invitedBy.name] as const]
       : []),

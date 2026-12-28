@@ -188,10 +188,6 @@ describe('AcceptInvite', () => {
     ['accepted', 'This invitation has already been accepted.'],
     ['revoked', 'This invitation is revoked.'],
     ['expired', 'This invitation has expired. Request a new one.'],
-    [
-      'stopped',
-      'This invitation is no longer valid. Ask a workspace admin for a new one.',
-    ],
   ])('says an invitation that is %s is no longer open', (status, text) => {
     invite.mockReturnValue(preview({ status }));
     session.mockReturnValue({

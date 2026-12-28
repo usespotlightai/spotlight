@@ -5,8 +5,7 @@
     "status": {
       "accepted": "This invitation has already been accepted.",
       "revoked": "This invitation is revoked.",
-      "expired": "This invitation has expired. Request a new one.",
-      "stopped": "This invitation is no longer valid. Ask a workspace admin for a new one."
+      "expired": "This invitation has expired. Request a new one."
     },
     "loadErrorSubject": "Couldn’t load the invitation.",
     "invalidTitle": "Invitation link doesn’t work"

@@ -154,7 +154,6 @@ describe('addableToTeam', () => {
 const PLATFORM = { id: 'team_1', name: 'Platform' };
 
 const INVITE = {
-  status: 'pending',
   expiresAt: '2026-10-15T12:00:00.000Z',
   invitedBy: { id: 'user_1', name: 'Sam Rivera', image: null },
   role: 'admin',
@@ -162,11 +161,8 @@ const INVITE = {
 } as const;
 
 describe('inviteProblem', () => {
-  it('says when an invite is inactive or has expired', () => {
+  it('says when an invite has expired', () => {
     expect(inviteProblem(INVITE, NOW)).toBeNull();
-    expect(inviteProblem({ ...INVITE, status: 'stopped' }, NOW)).toBe(
-      'Inactive',
-    );
     expect(
       inviteProblem({ ...INVITE, expiresAt: '2026-10-09T12:00:00.000Z' }, NOW),
     ).toBe('Expired');
@@ -185,14 +181,10 @@ describe('inviteNote', () => {
     ]);
   });
 
-  it('says when it expired, and why it is inactive', () => {
+  it('says when it expired', () => {
     expect(rows({ expiresAt: '2026-10-09T12:00:00.000Z' })?.[0]).toEqual([
       'Expired',
       expect.stringMatching(/9/),
-    ]);
-    expect(rows({ status: 'stopped' })?.[0]).toEqual([
-      'Inactive',
-      'Inviter is no longer an admin',
     ]);
   });
 

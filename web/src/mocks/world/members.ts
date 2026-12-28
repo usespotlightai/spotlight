@@ -58,7 +58,6 @@ const invite = (
   teamIds: readonly string[],
   by: typeof SAM,
   invitedDaysAgo: number,
-  status: WorkspaceInviteResponseDto['status'] = 'pending',
 ): WorkspaceInviteResponseDto => ({
   id,
   email,
@@ -67,7 +66,6 @@ const invite = (
   invitedBy: inviter(by),
   invitedAt: daysAgo(invitedDaysAgo),
   expiresAt: daysAgo(invitedDaysAgo - INVITE_DAYS),
-  status,
 });
 
 const INVITES: WorkspaceInviteResponseDto[] = [
@@ -95,16 +93,8 @@ const INVITES: WorkspaceInviteResponseDto[] = [
     SAM,
     4,
   ),
-  // From when Tom was an admin.
-  invite(
-    'invite_dana',
-    'dana.wright@contractors.io',
-    'member',
-    [],
-    TOM,
-    6,
-    'stopped',
-  ),
+  // Sent while Tom was an admin.
+  invite('invite_dana', 'dana.wright@contractors.io', 'member', [], TOM, 6),
 ];
 
 export type InvitePreview = InvitePreviewResponseDto & { token: string };
@@ -155,7 +145,7 @@ const PREVIEWS: InvitePreview[] = [
   preview(
     'invite_left',
     'dana.wright@contractors.io',
-    'stopped',
+    'pending',
     'member',
     [],
     TOM,

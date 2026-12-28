@@ -91,16 +91,16 @@ export const AsAnAdminOnNoTeam = shows(
   'You’ll join Spotlight as a workspace admin.',
 );
 
+export const FromAFormerAdmin = shows(
+  'invite_left',
+  'Tom Becker invited you to Acme',
+  'You’ll join Spotlight as a workspace member.',
+);
+
 export const FromSomeoneWhoHasLeft = shows(
   'invite_deleted',
   'Someone who has left invited you to Acme',
   'You’ll join Spotlight as a workspace member.',
-);
-
-export const Stopped = shows(
-  'invite_left',
-  'Tom Becker invited you to Acme',
-  'This invitation is no longer valid. Ask a workspace admin for a new one.',
 );
 
 export const ForAnotherAccount: Story = {

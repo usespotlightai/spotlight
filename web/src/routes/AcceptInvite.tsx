@@ -20,7 +20,6 @@ const STATUS_TEXT: Record<EndedStatus, string> = {
   accepted: t('pages.acceptInvite.status.accepted'),
   revoked: t('pages.acceptInvite.status.revoked'),
   expired: t('pages.acceptInvite.status.expired'),
-  stopped: t('pages.acceptInvite.status.stopped'),
 };
 
 export function AcceptInvite() {
