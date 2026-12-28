@@ -76,8 +76,6 @@ import { PayloadTypes } from '@platform/events/payload-types';
 import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { ReadinessChecks } from '@platform/health/readiness-checks';
 import { ChangeNotices } from '@platform/live/change-notices';
-import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Leadership } from '@platform/redis/leadership';
 import { s3ClientsOf } from '@platform/storage/s3-clients';
@@ -1360,9 +1358,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: DrizzleWorkArchiveHolders,
-    inject: [ARCHIVE_HOLDERS, DRIZZLE],
-    useFactory: (holders: ArchiveHoldersPort, db: DrizzleDatabase) => {
-      const work = new DrizzleWorkArchiveHolders(db);
+    inject: [ARCHIVE_HOLDERS, DrizzleContext],
+    useFactory: (holders: ArchiveHoldersPort, context: DrizzleContext) => {
+      const work = new DrizzleWorkArchiveHolders(context);
 
       holders.register(work);
 
