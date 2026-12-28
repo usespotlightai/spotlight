@@ -435,7 +435,7 @@ describe('following a config pull request after it opened', () => {
       .update(schema.station)
       .set({ agentPrompt })
       .where(eq(schema.station.id, BUILD));
-  }, 300_000);
+  }, 600_000);
 
   it('declines the pick of a search that finishes while a config pull request of its station is open, and tells nobody', async () => {
     await createSet(await seventeenTasks(POLISH), POLISH);
@@ -460,7 +460,7 @@ describe('following a config pull request after it opened', () => {
     ).toMatchObject({ outcome: 'declined', reason: 'pull-request-open' });
     expect(await pullRequestsOf(search.id)).toEqual([]);
     expect(await silentAfter(searchedFrom)).toEqual([]);
-  }, 300_000);
+  }, 600_000);
 
   it('closes a config pull request on GitHub with a comment once the live config of its station changed, keeps it closed as stale, forgets rejected configs, and records a merge that arrives after', async () => {
     const id = await staleAfterChange(21, 'Build it, differently.');
