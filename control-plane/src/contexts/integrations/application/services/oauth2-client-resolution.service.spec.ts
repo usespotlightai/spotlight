@@ -24,6 +24,22 @@ const server = (token = 'https://auth.tracker.example/token') =>
     token,
   });
 
+const ADDRESSES = {
+  authorize: 'https://auth.tracker.example/authorize',
+  token: 'https://auth.tracker.example/token',
+};
+
+const configuredWith = (over: object = {}) =>
+  JSON.stringify({
+    tracker: { id: 'c-1', secret: 's-1', ...ADDRESSES, ...over },
+  });
+
+const at = (discovered: AuthorizationServer | null) => ({
+  server: discovered,
+  authorize: discovered?.authorize ?? ADDRESSES.authorize,
+  token: discovered?.token ?? ADDRESSES.token,
+});
+
 const resolving = (configured = '{}') => {
   let stored: OAuth2ClientRegistration | null = null;
   let registered = 0;
@@ -85,20 +101,18 @@ const OWN = {
 
 describe('OAuth2ClientResolution', () => {
   it('uses the team’s own client before a configured one or a registration', async () => {
-    const { clients, register, sentTo, logger } = resolving(
-      '{"tracker":{"id":"c-1","secret":"s-1"}}',
-    );
+    const { clients, register, sentTo, logger } = resolving(configuredWith());
     const own = { id: 'own-client', secret: 'own-secret' };
 
     await expect(
       clients.clientFor(TEAM, TRACKER, {
         own: OWN,
         endpoint: REGISTRATION,
-        server: server(),
+        ...at(server()),
       }),
     ).resolves.toEqual(own);
     await expect(
-      clients.existingFor(TEAM, TRACKER, { own: OWN, server: null }),
+      clients.existingFor(TEAM, TRACKER, { own: OWN, ...at(null) }),
     ).resolves.toEqual(own);
     expect(sentTo).toHaveBeenCalledWith(
       WorkspaceId.of('ws_1'),
@@ -120,7 +134,7 @@ describe('OAuth2ClientResolution', () => {
           token: 'https://tracker.example/oauth/token',
         },
         endpoint: null,
-        server: null,
+        ...at(null),
       }),
     ).resolves.toEqual({ id: 'public-client', secret: null });
     expect(sentTo).not.toHaveBeenCalled();
@@ -133,11 +147,11 @@ describe('OAuth2ClientResolution', () => {
       clients.clientFor(TEAM, TRACKER, {
         own: null,
         endpoint: REGISTRATION,
-        server: server(),
+        ...at(server()),
       }),
     ).resolves.toEqual({ id: 'client-1', secret: null });
     await expect(
-      clients.existingFor(TEAM, TRACKER, { own: null, server: server() }),
+      clients.existingFor(TEAM, TRACKER, { own: null, ...at(server()) }),
     ).resolves.toEqual({
       id: 'client-1',
       secret: null,
@@ -145,11 +159,11 @@ describe('OAuth2ClientResolution', () => {
     await expect(
       clients.existingFor(TEAM, TRACKER, {
         own: null,
-        server: server('https://evil.example/token'),
+        ...at(server('https://evil.example/token')),
       }),
     ).resolves.toBeNull();
     await expect(
-      clients.existingFor(TEAM, TRACKER, { own: null, server: null }),
+      clients.existingFor(TEAM, TRACKER, { own: null, ...at(null) }),
     ).resolves.toBeNull();
   });
 
@@ -158,7 +172,7 @@ describe('OAuth2ClientResolution', () => {
     await clients.clientFor(TEAM, TRACKER, {
       own: null,
       endpoint: REGISTRATION,
-      server: server(),
+      ...at(server()),
     });
 
     await expect(
@@ -170,7 +184,7 @@ describe('OAuth2ClientResolution', () => {
   });
 
   it('has the configured client for an address that was agreed to, and none where nobody registered', async () => {
-    const configured = resolving('{"tracker":{"id":"c-1","secret":"s-1"}}');
+    const configured = resolving(configuredWith());
 
     await expect(
       configured.clients.existingAt(TEAM, TRACKER, server().token),
@@ -180,18 +194,28 @@ describe('OAuth2ClientResolution', () => {
     ).resolves.toBeNull();
   });
 
+  it('has no configured client for a token address that it was not issued for', async () => {
+    const { clients } = resolving(
+      configuredWith({ issuer: 'https://auth.tracker.example' }),
+    );
+
+    await expect(
+      clients.existingAt(TEAM, TRACKER, 'https://evil.example/token'),
+    ).resolves.toBeNull();
+  });
+
   it('registers again when the server discovered moved', async () => {
     const { clients, register } = resolving();
 
     await clients.clientFor(TEAM, TRACKER, {
       own: null,
       endpoint: REGISTRATION,
-      server: server(),
+      ...at(server()),
     });
     await clients.clientFor(TEAM, TRACKER, {
       own: null,
       endpoint: REGISTRATION,
-      server: server('https://auth.tracker.example/v2/token'),
+      ...at(server('https://auth.tracker.example/v2/token')),
     });
 
     expect(register).toHaveBeenCalledTimes(2);
@@ -199,15 +223,15 @@ describe('OAuth2ClientResolution', () => {
 
   it('uses a configured client for a discovered server only when it names the same issuer', async () => {
     const bound = resolving(
-      '{"tracker":{"id":"c-1","secret":"s-1","issuer":"https://auth.tracker.example"}}',
+      configuredWith({ issuer: 'https://auth.tracker.example' }),
     );
-    const unbound = resolving('{"tracker":{"id":"c-1","secret":"s-1"}}');
+    const unbound = resolving(configuredWith());
 
     await expect(
       bound.clients.clientFor(TEAM, TRACKER, {
         own: null,
         endpoint: REGISTRATION,
-        server: server(),
+        ...at(server()),
       }),
     ).resolves.toEqual({ id: 'c-1', secret: 's-1' });
     expect(bound.logger.warn).not.toHaveBeenCalled();
@@ -215,7 +239,7 @@ describe('OAuth2ClientResolution', () => {
       unbound.clients.clientFor(TEAM, TRACKER, {
         own: null,
         endpoint: REGISTRATION,
-        server: server(),
+        ...at(server()),
       }),
     ).rejects.toMatchObject({
       kind: 'invalid',
@@ -225,15 +249,83 @@ describe('OAuth2ClientResolution', () => {
     expect(unbound.logger.warn).toHaveBeenCalledExactlyOnceWith(
       {
         integration: 'tracker',
-        named: null,
-        required: 'https://auth.tracker.example',
+        refusal: 'other-issuer',
+        issuer: 'https://auth.tracker.example',
+        ...ADDRESSES,
       },
-      'OAUTH_CLIENTS entry names an issuer other than the authorization server',
+      'Did not use the OAUTH_CLIENTS entry for the integration',
     );
     await expect(
-      unbound.clients.existingFor(TEAM, TRACKER, { own: null, server: null }),
+      unbound.clients.existingFor(TEAM, TRACKER, { own: null, ...at(null) }),
     ).resolves.toEqual({ id: 'c-1', secret: 's-1' });
     expect(unbound.register).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a written token address other than its own',
+      configuredWith(),
+      { ...at(null), token: 'https://evil.example/token' },
+      'other-addresses',
+      'The OAuth2 client for integration tracker is for another authorize or token address.',
+    ],
+    [
+      'a written authorize address other than its own',
+      configuredWith(),
+      { ...at(null), authorize: 'https://evil.example/authorize' },
+      'other-addresses',
+      'The OAuth2 client for integration tracker is for another authorize or token address.',
+    ],
+    [
+      'a discovered server with the same issuer and another token address',
+      configuredWith({ issuer: 'https://auth.tracker.example' }),
+      at(server('https://evil.example/token')),
+      'other-addresses',
+      'The OAuth2 client for integration tracker is for another authorize or token address.',
+    ],
+    [
+      'any address where it names none itself',
+      '{"tracker":{"id":"c-1","secret":"s-1"}}',
+      at(null),
+      'no-addresses',
+      'The OAuth2 client for integration tracker has no authorize and token address.',
+    ],
+    [
+      'any address where it names only its issuer',
+      '{"tracker":{"id":"c-1","secret":"s-1","issuer":"https://auth.tracker.example"}}',
+      at(server()),
+      'no-addresses',
+      'The OAuth2 client for integration tracker has no authorize and token address.',
+    ],
+  ])(
+    'refuses a configured client for %s, and registers no other one',
+    async (_what, configured, source, refusal, message) => {
+      const { clients, register, logger } = resolving(configured);
+
+      await expect(
+        clients.clientFor(TEAM, TRACKER, {
+          own: null,
+          endpoint: REGISTRATION,
+          ...source,
+        }),
+      ).rejects.toMatchObject({ kind: 'invalid', message });
+      await expect(
+        clients.existingFor(TEAM, TRACKER, { own: null, ...source }),
+      ).resolves.toBeNull();
+      expect(register).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ integration: 'tracker', refusal }),
+        'Did not use the OAUTH_CLIENTS entry for the integration',
+      );
+    },
+  );
+
+  it('has no configured client for an agreed address where it names no addresses', async () => {
+    const { clients } = resolving('{"tracker":{"id":"c-1","secret":"s-1"}}');
+
+    await expect(
+      clients.existingAt(TEAM, TRACKER, ADDRESSES.token),
+    ).resolves.toBeNull();
   });
 
   it('refuses, and asks operators for an OAUTH_CLIENTS entry, where the integration offers no registration', async () => {
@@ -243,7 +335,7 @@ describe('OAuth2ClientResolution', () => {
       clients.clientFor(TEAM, TRACKER, {
         own: null,
         endpoint: null,
-        server: server(),
+        ...at(server()),
       }),
     ).rejects.toMatchObject({
       kind: 'invalid',
@@ -251,7 +343,7 @@ describe('OAuth2ClientResolution', () => {
     });
     expect(register).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-      { integration: 'tracker', named: undefined, required: undefined },
+      { integration: 'tracker' },
       'No OAUTH_CLIENTS entry for the integration',
     );
   });
@@ -264,7 +356,7 @@ describe('OAuth2ClientResolution', () => {
       clients.clientFor(TEAM, TRACKER, {
         own: null,
         endpoint: REGISTRATION,
-        server: server(),
+        ...at(server()),
       }),
     ).rejects.toMatchObject({
       kind: 'upstream-error',

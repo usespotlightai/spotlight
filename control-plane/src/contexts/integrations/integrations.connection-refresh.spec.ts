@@ -25,7 +25,10 @@ import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/o
 import type { HttpOutbound } from '@integrations/infrastructure/outbound/http-outbound';
 import { noNetwork } from '@integrations/infrastructure/outbound/network-outbound.fake-spec';
 import { unlimited } from '@integrations/infrastructure/outbound/outbound-limits.fake-spec';
-import { clientsFrom } from '@integrations/integrations.clients.fake-spec';
+import {
+  clientsFrom,
+  SLACK_CLIENT,
+} from '@integrations/integrations.clients.fake-spec';
 import { InMemoryIntegrationConnections } from '@integrations/integrations.connections.fake-spec';
 import { defined } from '@integrations/integrations.definitions.fake-spec';
 import { operationsContaining } from '@integrations/integrations.documents.fake-spec';
@@ -140,6 +143,7 @@ const refreshing = (
     linkedAccount: 'Acme',
   }),
   hosts: WorkspaceOutboundScopePort = unscoped,
+  configured = SLACK_CLIENT,
 ) => {
   const connections = new InMemoryIntegrationConnections();
   for (const each of due) {
@@ -166,12 +170,7 @@ const refreshing = (
       partial<DefinedIntegrationsPort>({
         ofTeam: async () => config(),
       }),
-      runtimeWith(
-        {},
-        { refresh },
-        clientsFrom('{"slack":{"id":"c-1","secret":"s-1"}}'),
-        hosts,
-      ),
+      runtimeWith({}, { refresh }, clientsFrom(configured), hosts),
       clock,
       { for: async () => {} },
       agreedAsStored,
@@ -224,6 +223,50 @@ describe('RefreshConnections', () => {
     expect(stored?.refreshToken?.value).toBe('xoxe-new');
     expect(stored?.refreshClaim).toBeNull();
   });
+
+  it.each([
+    ['is for another token address', 'https://elsewhere.example/token'],
+    ['names no addresses', undefined],
+  ])(
+    'sends nothing where the client %s, says so once an hour, and keeps the connection',
+    async (_what, token) => {
+      const { it, connections, refresh, warn, later } = refreshing(
+        [nearing()],
+        undefined,
+        undefined,
+        JSON.stringify({
+          slack: {
+            id: 'c-1',
+            secret: 's-1',
+            ...(token !== undefined && {
+              authorize: 'https://slack.com/oauth/authorize',
+              token,
+            }),
+          },
+        }),
+      );
+
+      await it.refresh();
+      later(1);
+      await it.refresh();
+
+      expect(refresh).not.toHaveBeenCalled();
+      expect(await storedNow(connections)).toMatchObject({
+        usable: true,
+        refreshFailedAt: null,
+        refreshClaim: null,
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        { team: 'team_1', integration: 'slack', owner: 'team' },
+        'Did not refresh a connection without a usable OAuth client',
+      );
+
+      later(60);
+      await it.refresh();
+
+      expect(warn).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('leaves one with no refresh token alone', async () => {
     const { it, connections, refresh } = refreshing([
@@ -742,9 +785,18 @@ describe('a server that names another token address', () => {
   const ODD = 'https://odd.example/token';
   const OVER_AT = new Date('2026-09-07T10:02:00.000Z');
 
-  const discovering = (
-    configured = '{"slack":{"id":"c-1","secret":"s-1"}}',
-  ) => {
+  const clientOf = (id: string, token = AGREED_TO) =>
+    JSON.stringify({
+      slack: {
+        id,
+        secret: 's-1',
+        issuer: 'https://login.example',
+        authorize: 'https://login.example/authorize',
+        token,
+      },
+    });
+
+  const discovering = (configured = clientOf('c-1')) => {
     let now = NOW;
     let token = ODD;
     const connections = new InMemoryIntegrationConnections();
@@ -929,9 +981,10 @@ mcp:
   it.each([
     ['there is no client for the agreed address', '{}'],
     [
-      'the connection was made through another client',
-      '{"slack":{"id":"c-2","secret":"s-2"}}',
+      'the client is for another address than the agreed one',
+      clientOf('c-1', ODD),
     ],
+    ['the connection was made through another client', clientOf('c-2')],
   ])(
     'sends nothing where %s, and asks only once the token is over',
     async (_why, configured) => {

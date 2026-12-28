@@ -19,6 +19,8 @@ export interface OwnOAuth2Client {
 export interface OAuth2ClientSource {
   readonly own: OwnOAuth2Client | null;
   readonly server: AuthorizationServer | null;
+  readonly authorize: string;
+  readonly token: string;
 }
 
 export interface OAuth2ClientsPort {

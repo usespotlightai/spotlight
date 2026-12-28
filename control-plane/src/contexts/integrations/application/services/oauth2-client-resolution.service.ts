@@ -1,8 +1,9 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import {
-  OAuth2ClientMissingError,
-  type OtherIssuer,
-} from '@integrations/application/errors/oauth2-client-missing.error';
+  OAuth2ClientMismatchError,
+  type OAuth2ClientRefusal,
+} from '@integrations/application/errors/oauth2-client-mismatch.error';
+import { OAuth2ClientMissingError } from '@integrations/application/errors/oauth2-client-missing.error';
 import { OAuth2ServerUnavailableError } from '@integrations/application/errors/oauth2-server-unavailable.error';
 import type {
   ConfiguredOAuth2Client,
@@ -21,7 +22,6 @@ import { OAuth2ClientRegistration } from '@integrations/domain/aggregates/oauth2
 import { OAuth2ClientRegistrationVersionConflictError } from '@integrations/domain/exceptions/oauth2-client-registration-version-conflict.error';
 import { TeamNotFoundError } from '@integrations/domain/exceptions/team-not-found.error';
 import type { OAuth2ClientRegistrationRepository } from '@integrations/domain/repositories/oauth2-client-registration.repository';
-import { AuthorizationServer } from '@integrations/domain/value-objects/authorization-server.vo';
 import { ClientSecret } from '@integrations/domain/value-objects/client-secret.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuth2Endpoint } from '@integrations/domain/value-objects/oauth2-endpoint.vo';
@@ -35,21 +35,18 @@ const clientOf = (registration: OAuth2ClientRegistration): OAuth2Client => ({
   secret: registration.clientSecret?.value ?? null,
 });
 
-const otherIssuerOf = (
-  configured: ConfiguredOAuth2Client,
-  server: AuthorizationServer | null,
-): OtherIssuer | null =>
-  server && !AuthorizationServer.takesClientIssuedFor(server, configured.issuer)
-    ? { named: configured.issuer, required: server.issuer }
-    : null;
+const configuredClientOf = ({
+  id,
+  secret,
+}: ConfiguredOAuth2Client): OAuth2Client => ({ id, secret });
 
-const configuredFor = (
-  configured: ConfiguredOAuth2Client,
-  server: AuthorizationServer | null,
-): OAuth2Client | null =>
-  otherIssuerOf(configured, server)
-    ? null
-    : { id: configured.id, secret: configured.secret };
+const refusalOf = (
+  { binding }: ConfiguredOAuth2Client,
+  { server, authorize, token }: OAuth2ClientSource,
+): OAuth2ClientRefusal | null =>
+  binding
+    ? binding.mismatchWith({ issuer: server?.issuer ?? null, authorize, token })
+    : 'no-addresses';
 
 export class OAuth2ClientResolution implements OAuth2ClientsPort {
   constructor(
@@ -66,8 +63,10 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
   async existingFor(
     teamId: TeamId,
     integration: IntegrationKey,
-    { own, server }: OAuth2ClientSource,
+    source: OAuth2ClientSource,
   ): Promise<OAuth2Client | null> {
+    const { own, server } = source;
+
     if (own) {
       return this.ownClient(teamId, own);
     }
@@ -75,7 +74,9 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
     const configured = this.configured.of(integration.value);
 
     if (configured) {
-      return configuredFor(configured, server);
+      return refusalOf(configured, source)
+        ? null
+        : configuredClientOf(configured);
     }
 
     const existing = await this.registrations.of(teamId, integration);
@@ -93,7 +94,9 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
     const configured = this.configured.of(integration.value);
 
     if (configured) {
-      return { id: configured.id, secret: configured.secret };
+      return configured.binding?.givesTokensAt(tokenUrl)
+        ? configuredClientOf(configured)
+        : null;
     }
 
     const existing = await this.registrations.of(teamId, integration);
@@ -106,8 +109,10 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
   async clientFor(
     teamId: TeamId,
     integration: IntegrationKey,
-    { own, server, endpoint: registration }: OAuth2Registration,
+    source: OAuth2Registration,
   ): Promise<OAuth2Client> {
+    const { own, server, endpoint: registration } = source;
+
     if (own) {
       return this.ownClient(teamId, own);
     }
@@ -115,17 +120,17 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
     const configured = this.configured.of(integration.value);
 
     if (configured) {
-      const otherIssuer = otherIssuerOf(configured, server);
+      const refusal = refusalOf(configured, source);
 
-      if (otherIssuer) {
-        throw this.missing(integration, otherIssuer);
+      if (refusal) {
+        throw this.mismatch(integration, refusal, source);
       }
 
-      return { id: configured.id, secret: configured.secret };
+      return configuredClientOf(configured);
     }
 
     if (!nonEmpty(registration)) {
-      throw this.missing(integration, null);
+      throw this.missing(integration);
     }
 
     const wanted = {
@@ -217,21 +222,31 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
     return team;
   }
 
-  private missing(
+  private missing(integration: IntegrationKey): OAuth2ClientMissingError {
+    this.logger.warn(
+      { integration: integration.value },
+      'No OAUTH_CLIENTS entry for the integration',
+    );
+
+    return new OAuth2ClientMissingError(integration.value);
+  }
+
+  private mismatch(
     integration: IntegrationKey,
-    otherIssuer: OtherIssuer | null,
-  ): OAuth2ClientMissingError {
+    refusal: OAuth2ClientRefusal,
+    { server, authorize, token }: OAuth2ClientSource,
+  ): OAuth2ClientMismatchError {
     this.logger.warn(
       {
         integration: integration.value,
-        named: otherIssuer?.named,
-        required: otherIssuer?.required,
+        refusal,
+        issuer: server?.issuer,
+        authorize,
+        token,
       },
-      otherIssuer
-        ? 'OAUTH_CLIENTS entry names an issuer other than the authorization server'
-        : 'No OAUTH_CLIENTS entry for the integration',
+      'Did not use the OAUTH_CLIENTS entry for the integration',
     );
 
-    return new OAuth2ClientMissingError(integration.value, otherIssuer);
+    return new OAuth2ClientMismatchError(integration.value, refusal);
   }
 }

@@ -71,8 +71,7 @@ import type {
 } from '@integrations/infrastructure/integrations/integration.reader';
 import { meteredFrom } from '@integrations/infrastructure/integrations/metered-usages';
 import {
-  authorizationServerOf,
-  ownClientOf,
+  clientSourceOf,
   type OAuth2Discovery,
 } from '@integrations/infrastructure/integrations/oauth2-discovery';
 import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/oauth2-exchange';
@@ -1023,10 +1022,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     }
 
     const client = await this.clients
-      .existingFor(teamId, integration, {
-        own: ownClientOf(oauth2),
-        server: authorizationServerOf(oauth2),
-      })
+      .existingFor(teamId, integration, clientSourceOf(oauth2))
       .catch((error: unknown) => {
         if (error instanceof OAuth2ClientSecretRefusedError) {
           return null;
@@ -1036,7 +1032,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       });
 
     if (!client) {
-      return { kind: 'not-refreshable' };
+      return { kind: 'no-client' };
     }
 
     if (!madeThrough(OAuth2ClientId.of(client.id))) {
