@@ -122,6 +122,7 @@ describe('HclStationSourceEdits', () => {
       unchecked: [],
       drifted: [],
       cautions: ['owner-unknown'],
+      leftFiles: [],
     });
   });
 

@@ -47,6 +47,13 @@ interface DriftedField {
 // What Spotlight could not tell from the files: whether the line is the team's, or which stations a dynamic block of the line adds.
 export type SourceCaution = 'owner-unknown' | 'dynamic-stations';
 
+// The file a prompt or a description was in, which the edit left as it is, and the new one it is in now.
+export interface LeftFile {
+  readonly field: string;
+  readonly path: string;
+  readonly instead: string;
+}
+
 export type StationSourceEdited =
   | {
       readonly ok: true;
@@ -54,6 +61,7 @@ export type StationSourceEdited =
       readonly unchecked: readonly string[];
       readonly drifted: readonly DriftedField[];
       readonly cautions: readonly SourceCaution[];
+      readonly leftFiles: readonly LeftFile[];
     }
   | { readonly ok: false; readonly reason: ConfigPullRequestReason };
 

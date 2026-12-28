@@ -218,6 +218,7 @@ class FakeEditor implements StationSourceEditorPort {
     unchecked: [],
     drifted: [],
     cautions: [],
+    leftFiles: [],
   };
 
   readonly raises: CeilingRaiseEdit[] = [];
@@ -600,6 +601,7 @@ describe('picking a search candidate', () => {
       unchecked: [],
       drifted: [],
       cautions: ['owner-unknown', 'dynamic-stations'],
+      leftFiles: [],
     };
     await pick();
     await opening().processDue();
@@ -615,6 +617,29 @@ describe('picking a search candidate', () => {
     ]);
   });
 
+  it('says in the body which file it left, and why', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        {
+          field: 'prompt',
+          path: 'prompts/core/delivery/build.md',
+          instead: 'prompts/core/delivery/build-2.md',
+        },
+      ],
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body.split('\n\n')[1]).toBe(
+      'The new prompt is in `prompts/core/delivery/build-2.md`. Spotlight left `prompts/core/delivery/build.md` unchanged because something else may use it. If nothing does, you can delete that file.',
+    );
+  });
+
   it('lists in the body what the edit could not check', async () => {
     editor.answer = {
       ok: true,
@@ -622,6 +647,7 @@ describe('picking a search candidate', () => {
       unchecked: ['judge.claims'],
       drifted: [],
       cautions: [],
+      leftFiles: [],
     };
     await pick();
     await opening().processDue();
@@ -1750,6 +1776,7 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       cautions: [],
+      leftFiles: [],
       drifted: [
         { field: 'model', values: { applied: 'sonnet', inFile: 'opus' } },
         {
@@ -1821,6 +1848,7 @@ describe('a pick the file in the repository stops', () => {
       unchecked: [],
       drifted: [],
       cautions: [],
+      leftFiles: [],
     };
     await closedOnHost(true, { repository: 'acme/other', number: 7 });
     await opening().processDue();
@@ -1846,6 +1874,7 @@ describe('a pick the file in the repository stops', () => {
       unchecked: [],
       drifted: [],
       cautions: [],
+      leftFiles: [],
     };
     await following().lineChanged(search.station.lineId);
     await opening().processDue();

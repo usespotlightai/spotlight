@@ -114,6 +114,13 @@ interface HclDrift {
  */
 type HclCaution = 'owner-unknown' | 'dynamic-blocks';
 
+// A file an attribute read until now, which the edit left as it is, and the new one it reads instead.
+interface HclLeftFile {
+  readonly attribute: string;
+  readonly path: string;
+  readonly instead: string;
+}
+
 export type HclBlockEdited =
   | {
       readonly ok: true;
@@ -121,6 +128,7 @@ export type HclBlockEdited =
       readonly unchecked: readonly string[];
       readonly drifted: readonly HclDrift[];
       readonly cautions: readonly HclCaution[];
+      readonly leftFiles: readonly HclLeftFile[];
     }
   | { readonly ok: false; readonly error: HclEditError };
 
@@ -253,6 +261,10 @@ const inRepository = (from: string, path: string): string => {
       )
     : joined;
 };
+
+// Under the block's own name, also with the number that a new file got as the name was taken.
+const isOwnFile = (path: string, own: string): boolean =>
+  path === own || path.replace(/-\d+(\.[^./]*)?$/, '$1') === own;
 
 const withSuffix = (path: string, suffix: number): string => {
   const dot = path.lastIndexOf('.');
@@ -576,10 +588,14 @@ class Editing {
         const path = inRepository(this.edit.file.path, read.path);
         const content = await this.read(path);
 
+        const folder = posix.dirname(this.edit.file.path);
+
         return content === null
           ? fail(
               'file-missing',
-              `\`${name}\` reads ${quotedKey(path)}. The repository doesn't have this file.`,
+              folder === '.' || path.startsWith(`${folder}/`)
+                ? `\`${name}\` reads ${quotedKey(path)}. The repository doesn't have this file.`
+                : `\`${name}\` reads ${quotedKey(path)}. Spotlight reads only the files in ${quotedKey(folder)} and its subfolders. Edit it manually in the Terraform source.`,
               { attribute: name, expression: existing.sourceText },
             )
           : { ok: true, value: content, path };
@@ -667,13 +683,14 @@ class Editing {
     return this.eol === '\n' ? text : text.replace(/\r?\n/g, this.eol);
   }
 
+  // Null to write into the file it reads now.
   private async freshPath(
     fresh: string,
     current: string,
     attribute: ParsedAttribute,
-  ): Promise<string> {
+  ): Promise<string | null> {
     if (
-      inRepository(this.edit.file.path, fresh) === current &&
+      isOwnFile(current, inRepository(this.edit.file.path, fresh)) &&
       !(await mayBeReadElsewhere({
         target: current,
         own: { path: this.edit.file.path, ...attribute.value },
@@ -681,7 +698,7 @@ class Editing {
         repository: this.edit.repository,
       }))
     ) {
-      return fresh;
+      return null;
     }
 
     const paths = this.edit.repository;
@@ -760,6 +777,7 @@ class Editing {
     readonly unchecked: readonly string[];
     readonly drifted: readonly HclDrift[];
     readonly cautions: readonly HclCaution[];
+    readonly leftFiles: readonly HclLeftFile[];
   }> {
     const holder = this.holder();
 
@@ -773,6 +791,7 @@ class Editing {
     const inserted: HclAttribute[] = [];
     const unchecked: string[] = [];
     const drifted: HclDrift[] = [];
+    const leftFiles: HclLeftFile[] = [];
     const changed: HclField[] = [];
     const writes: (() => Promise<void>)[] = [];
 
@@ -839,7 +858,8 @@ class Editing {
 
         writes.push(async () => {
           const chosen = await this.freshPath(fresh, path, existing);
-          const target = inRepository(this.edit.file.path, chosen);
+          const target =
+            chosen === null ? path : inRepository(this.edit.file.path, chosen);
 
           this.pendingFiles.set(
             target,
@@ -848,7 +868,8 @@ class Editing {
               : desired,
           );
 
-          if (target !== path) {
+          if (chosen !== null) {
+            leftFiles.push({ attribute: field.name, path, instead: target });
             edits.push({
               start: existing.value.start,
               end: existing.value.end,
@@ -911,7 +932,7 @@ class Editing {
     }));
 
     if (edits.length === 0) {
-      return { files, unchecked, drifted, cautions };
+      return { files, unchecked, drifted, cautions, leftFiles };
     }
 
     const content = [...edits]
@@ -929,6 +950,7 @@ class Editing {
       unchecked,
       drifted,
       cautions,
+      leftFiles,
     };
   }
 

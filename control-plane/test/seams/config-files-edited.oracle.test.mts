@@ -513,8 +513,15 @@ oracleProperty({
       unchecked: [],
       drifted: [],
       cautions: [],
+      left: [],
     };
-    const NOTHING = { files: [], unchecked: [], drifted: [], cautions: [] };
+    const NOTHING = {
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      left: [],
+    };
     const inStyle = (content: string) =>
       !style.crlf || !/(?<!\r)\n/.test(content);
     const inTerraform = (values: readonly unknown[]) => ({
@@ -607,6 +614,7 @@ oracleProperty({
         unchecked: [],
         drifted: [],
         cautions: [],
+        left: [],
       }),
     },
     {
@@ -618,6 +626,7 @@ oracleProperty({
         unchecked: [],
         drifted: [],
         cautions: [],
+        left: [],
       }),
     },
     {
@@ -629,6 +638,7 @@ oracleProperty({
         unchecked: [],
         drifted: [],
         cautions: [],
+        left: [],
       }),
     },
   ],

@@ -221,6 +221,8 @@ const OUTCOME = z.union([
     unchecked: NAMES,
     drifted: NAMES,
     cautions: NAMES,
+    // The files that stay behind, and the ones to read instead.
+    left: z.array(z.tuple([z.string(), z.string(), z.string()])).readonly(),
   }),
   z.object({ refused: z.string(), of: z.string().nullable() }),
 ]);
@@ -292,6 +294,11 @@ export const asked = async (
         unchecked: edited.unchecked,
         drifted: edited.drifted.map((each) => each.field),
         cautions: edited.cautions,
+        left: edited.leftFiles.map(({ field, path: old, instead }) => [
+          field,
+          old,
+          instead,
+        ]),
       }
     : { refused: edited.reason.code, of: edited.reason.attribute };
 };

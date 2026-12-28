@@ -380,7 +380,12 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           judgedClaim: search.aim?.judgedClaim ?? null,
           claimMarks: search.aim?.claimMarks ?? null,
         }),
-        { teamKey, lineKey: station.lineKey, cautions: edited.cautions },
+        {
+          teamKey,
+          lineKey: station.lineKey,
+          cautions: edited.cautions,
+          leftFiles: edited.leftFiles,
+        },
       ),
     });
 
@@ -574,6 +579,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
             teamKey,
             lineKey: station.lineKey,
             cautions: written.edited.cautions,
+            leftFiles: written.edited.leftFiles,
           },
         ),
       },
@@ -681,7 +687,12 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         title,
         body: withSourceCautions(
           CeilingRaiseBody.of(raise, station.lineKey, station.key),
-          { teamKey, lineKey: station.lineKey, cautions: edited.cautions },
+          {
+            teamKey,
+            lineKey: station.lineKey,
+            cautions: edited.cautions,
+            leftFiles: edited.leftFiles,
+          },
         ),
       },
     );
@@ -837,6 +848,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           teamKey,
           lineKey: station.lineKey,
           cautions: written.edited.cautions,
+          leftFiles: written.edited.leftFiles,
         }),
       },
     );

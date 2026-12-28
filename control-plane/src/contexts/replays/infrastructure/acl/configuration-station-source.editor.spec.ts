@@ -37,6 +37,7 @@ describe('ConfigurationStationSourceEditor', () => {
           unchecked: [],
           drifted: [],
           cautions: [],
+          leftFiles: [],
         };
       },
     };
@@ -82,6 +83,7 @@ describe('ConfigurationStationSourceEditor', () => {
           unchecked: [],
           drifted: [],
           cautions: [],
+          leftFiles: [],
         };
       },
       edited: async () => {

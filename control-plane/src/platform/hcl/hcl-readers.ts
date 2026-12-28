@@ -22,6 +22,7 @@ interface NamedFile {
 // A text in a Terraform file, or an expression, that can name a file or a folder.
 interface Use {
   readonly at: number;
+  readonly end: number;
   readonly as: 'file' | 'folder' | 'text';
   // From the folder of the Terraform file, or from somewhere the file does not say.
   readonly fromModule: boolean;
@@ -30,6 +31,8 @@ interface Use {
   // The tail goes on with a name that Terraform works out.
   readonly continues: boolean;
   readonly isPath: boolean;
+  // The path of a file() that stands there whole, but for the folder of a module in front.
+  readonly isSpelledOut: boolean;
 }
 
 const FILE_READS = new Set([
@@ -45,6 +48,10 @@ const FILE_READS = new Set([
   'templatefile',
 ]);
 const FOLDER_READ = 'fileset';
+
+// Nobody runs it, and Terraform works nothing out in it, as it does in a template.
+const isProse = ({ path, content }: NamedFile): boolean =>
+  /\.(?:md|markdown|txt)$/i.test(path) && !/[$%]\{/.test(content);
 
 const TERRAFORM = /\.(?:tf|tofu|hcl)(?:\.json)?$/;
 const LOCK_FILE = '.terraform.lock.hcl';
@@ -79,6 +86,7 @@ const WORKED_OUT = {
   tail: '',
   continues: true,
   isPath: true,
+  isSpelledOut: false,
 } as const;
 
 const textUse = (node: Node, as: Use['as']): Use => {
@@ -98,14 +106,26 @@ const textUse = (node: Node, as: Use['as']): Use => {
     return expression ? pathNamed(expression) : null;
   });
 
+  const tail = parts
+    .slice(last + 1)
+    .map((each) => unescapedQuoted(each.text))
+    .join('');
+  const isBehindFolder =
+    computed.length === 1 &&
+    last === 0 &&
+    (names[0] === 'module' || names[0] === 'root') &&
+    tail.startsWith('/');
+
   return {
     at: node.startIndex,
+    end: node.endIndex,
     as,
     fromModule: computed.length === 1 && last === 0 && names[0] === 'module',
-    tail: parts
-      .slice(last + 1)
-      .map((each) => unescapedQuoted(each.text))
-      .join(''),
+    tail,
+    isSpelledOut:
+      as === 'file' &&
+      (computed.length === 0 || isBehindFolder) &&
+      !/[^./][^/]*\/+\.\.(?:\/|$)/.test(tail),
     continues: last >= 0,
     isPath:
       names.some((each) => each !== null) ||
@@ -121,7 +141,12 @@ const argumentUse = (argument: Node | undefined, as: Use['as']): Use[] => {
     : [
         TEXTS.has(text.type) && text.type !== 'heredoc_template'
           ? textUse(text, as)
-          : { ...WORKED_OUT, at: text.startIndex, as },
+          : {
+              ...WORKED_OUT,
+              at: text.startIndex,
+              end: text.endIndex,
+              as,
+            },
       ];
 };
 
@@ -134,7 +159,13 @@ const usesIn = (node: Node): Use[] => {
     const [first] = args ? namedOf(args) : [];
 
     return FILE_READS.has(name)
-      ? [...argumentUse(first, 'file'), ...deeper]
+      ? [
+          ...argumentUse(first, 'file').map((each) => ({
+            ...each,
+            isSpelledOut: each.isSpelledOut && name === 'file',
+          })),
+          ...deeper,
+        ]
       : name === FOLDER_READ
         ? [...argumentUse(first, 'folder'), ...deeper]
         : deeper;
@@ -157,11 +188,13 @@ const usesIn = (node: Node): Use[] => {
       : [
           {
             at: node.startIndex,
+            end: node.endIndex,
             as: 'text',
             fromModule: named === 'module',
             tail: '',
             continues: true,
             isPath: true,
+            isSpelledOut: false,
           },
         ];
   }
@@ -243,10 +276,20 @@ const goesThrough = (use: Use, from: string, link: string): boolean =>
     ? posix.join(posix.dirname(from), use.tail).startsWith(`${link}/`)
     : use.isPath && segmentsOf(use.tail).includes(posix.basename(link)));
 
+// Whatever folder it starts from, and also where capitals make no difference.
+const isElsewhere = (use: Use, from: string, target: string): boolean =>
+  use.isSpelledOut &&
+  !names(
+    { ...use, tail: use.tail.toLowerCase() },
+    from.toLowerCase(),
+    target.toLowerCase(),
+  );
+
 /**
  * Whether anything besides the attribute at own may read the file: its name stands anywhere else in the files that
  * were read, even in a comment, or Terraform works out a path that can lead to it. What Spotlight cannot tell counts
- * as a reader.
+ * as a reader. What does not: the name in a text that nobody runs, and in the path of a file() that is certainly
+ * another file.
  */
 export const mayBeReadElsewhere = async (input: {
   readonly target: string;
@@ -260,19 +303,17 @@ export const mayBeReadElsewhere = async (input: {
 }): Promise<boolean> => {
   const { target, own, repository } = input;
   const name = posix.basename(target).toLowerCase();
-  const isNamed = ({ path, content }: NamedFile): boolean =>
-    (path === own.path
-      ? `${content.slice(0, own.start)}\n${content.slice(own.end)}`
-      : content
-    )
-      .toLowerCase()
-      .includes(name);
+  const isNamedIn = (content: string): boolean =>
+    content.toLowerCase().includes(name);
   const files = input.files.filter((each) => isTerraform(each.path));
 
   if (
     hasUnreadTerraform(repository, new Set(files.map((each) => each.path))) ||
     files.some((each) => each.path.endsWith('.json')) ||
-    input.files.some(isNamed)
+    input.files.some(
+      (each) =>
+        !isTerraform(each.path) && !isProse(each) && isNamedIn(each.content),
+    )
   ) {
     return true;
   }
@@ -283,14 +324,25 @@ export const mayBeReadElsewhere = async (input: {
 
   for (const { path, content } of files) {
     try {
-      const uses = await readingHcl(content, usesIn);
+      const uses = (await readingHcl(content, usesIn)).filter(
+        (each) =>
+          !(path === own.path && each.at >= own.start && each.at < own.end),
+      );
+      const others = [
+        ...(path === own.path ? [{ at: own.start, end: own.end }] : []),
+        ...uses.filter((each) => isElsewhere(each, path, target)),
+      ].sort((one, other) => other.at - one.at);
+      const rest = others.reduce(
+        (text, each) => `${text.slice(0, each.at)}\n${text.slice(each.end)}`,
+        content,
+      );
 
       if (
+        isNamedIn(rest) ||
         uses.some(
           (each) =>
-            !(path === own.path && each.at >= own.start && each.at < own.end) &&
-            (names(each, path, target) ||
-              links.some((link) => goesThrough(each, path, link))),
+            names(each, path, target) ||
+            links.some((link) => goesThrough(each, path, link)),
         )
       ) {
         return true;

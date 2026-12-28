@@ -25,13 +25,13 @@ const PLACES = [
   'prompts/shared.md',
 ] as const;
 
-type Place = (typeof PLACES)[number];
-
 interface Reader {
   // Whether it may read the file of the prompt; what cannot be told counts.
   readonly reads: boolean;
   // It reads the file of the description instead.
   readonly ofDescription?: true;
+  // In the station itself.
+  readonly own?: (place: string) => readonly string[];
   // Behind the line, in its own file.
   readonly beside?: (place: string) => string;
   // Files of the repository, from the folder of the line's file.
@@ -42,7 +42,9 @@ interface Reader {
 interface History {
   // The folder of the Terraform files.
   readonly folder: string;
-  readonly place: Place;
+  readonly place: string;
+  // What the reader names, if it is not where the text is now.
+  readonly readsAt?: string;
   // The name of one of the readers.
   readonly reader: string;
   // Files that already have the names a new one would get, and that nothing reads.
@@ -55,6 +57,8 @@ interface History {
   // Which files end their lines with a carriage return.
   readonly crlf: 'none' | 'texts' | 'all';
   readonly wanted: string;
+  // The change before this one, if there was one.
+  readonly first?: string;
 }
 
 const WANTED: readonly string[] = [
@@ -65,6 +69,8 @@ const WANTED: readonly string[] = [
   'One.\nTwo.\n',
   ' ',
 ];
+// What the station says after that.
+const NEXT = 'Then this.\n';
 
 const inFolder = (folder: string, path: string): string =>
   path.startsWith('../')
@@ -84,6 +90,8 @@ const line = (key: string, station: readonly string[]): string =>
 ${station.map((each) => `    ${each}\n`).join('')}  }
 }
 `;
+
+const nameOf = (place: string): string => place.replace(/.*\//, '');
 
 const other = (prompt: string): string => line('other', [`prompt = ${prompt}`]);
 const local = (value: string): string => `locals {\n  text = ${value}\n}\n`;
@@ -129,14 +137,77 @@ const READERS: Readonly<Record<string, Reader>> = {
     beside: (place) =>
       local(`file("./${place.replace(/\.md$/, '\\u002emd')}")`),
   },
-  'the same name in another folder': {
+  // As Spotlight exports a station with a judge.
+  'only the rubric of its judge, of the same name': {
+    reads: false,
+    own: (place) => [
+      'judge {',
+      `  rubric = ${file(`judges/core/delivery/${nameOf(place)}`)}`,
+      '}',
+    ],
+    files: (place) => ({
+      [`judges/core/delivery/${nameOf(place)}`]: 'It builds.\n',
+    }),
+  },
+  'only files of the same name in other folders': {
+    reads: false,
+    beside: (place) =>
+      [
+        other(file(`more/${nameOf(place)}`)),
+        local(
+          `[file("${D}{path.root}/more/${nameOf(place)}"), trimspace(file("./more/${nameOf(place)}")), file("more/${nameOf(place)}")]`,
+        ),
+      ].join('\n'),
+    files: (place) => ({
+      'below/main.tf': other(file(`../more/${nameOf(place)}`)),
+    }),
+  },
+  'only a file with a longer name': {
+    reads: false,
+    beside: (place) => other(file(place.replace(/([^/]+)$/, 'pre-$1'))),
+  },
+  'the same path in capitals': {
     reads: true,
-    beside: (place) => other(file(`more/${place.replace(/.*\//, '')}`)),
+    beside: (place) => other(file(place.toUpperCase())),
+  },
+  'the same path by a detour': {
+    reads: true,
+    beside: (place) => other(file(`judges/../${place}`)),
+  },
+  'the same name behind a link': {
+    reads: true,
+    beside: (place) => other(file(`judges/${nameOf(place)}`)),
+    links: ['judges'],
+  },
+  'the same name in the template of another folder': {
+    reads: true,
+    beside: (place) =>
+      local(`templatefile("${D}{path.module}/more/${nameOf(place)}", {})`),
+  },
+  'the same name in a folder that Terraform works out': {
+    reads: true,
+    beside: (place) => local(`file("${D}{var.folder}/more/${nameOf(place)}")`),
   },
   'a comment': { reads: true, beside: (place) => `# ${file(place)}\n` },
-  'a file that is not Terraform': {
+  'only texts that name it': {
+    reads: false,
+    files: (place) => ({
+      'README.md': `See ${place}, in $PWD.\n`,
+      'prompts/core/delivery/plan.md': `Not ${place}.\n`,
+      'notes.txt': place,
+    }),
+  },
+  'a text that may be a template': {
     reads: true,
-    files: (place) => ({ 'README.md': `See ${place}.\n` }),
+    files: (place) => ({ 'all.md': `${D}{file("${place}")}\n` }),
+  },
+  'a script': {
+    reads: true,
+    files: (place) => ({ 'check.sh': `wc -c ${place}\n` }),
+  },
+  'a workflow': {
+    reads: true,
+    files: (place) => ({ '.github/workflows/check.yml': `run: lint ${place}` }),
   },
   'a function around file()': {
     reads: true,
@@ -236,6 +307,7 @@ const readerOf = ({ reader }: History): Reader =>
   READERS[reader] ?? { reads: true };
 
 const readFile = (history: History): string =>
+  history.readsAt ??
   (readerOf(history).ofDescription ? history.description : null) ??
   history.place;
 
@@ -254,6 +326,7 @@ const mainText = (
   const own = line('delivery', [
     `prompt = ${file(prompt)} # the prompt`,
     ...(described === null ? [] : [`description = ${file(described)}`]),
+    ...(readerOf(history).own?.(readFile(history)) ?? []),
   ]);
   const beside = readerOf(history).beside?.(readFile(history));
 
@@ -324,41 +397,98 @@ const READS_ALL = new Set([
   'a file that Spotlight does not read',
   'a file in JSON',
   'a link that Terraform reads',
+  'the same name behind a link',
 ]);
+
+// The names a new file can get.
+const namesOf = (own: string): readonly string[] =>
+  [1, 2, 3, 4, 5, 6].map((each) => numbered(own, each));
 
 const isRead = (history: History, path: string): boolean =>
   readerOf(history).reads &&
   (path === readFile(history) || READS_ALL.has(history.reader));
 
-// The file each new text belongs in: the station's own if nothing else can read it, else the first name that is free.
-const owedOf = (history: History): Files => {
+// The file each new text belongs in: the station's own if nothing else can read it, with a number or without, else the
+// first name that is free.
+const placesOf = (
+  history: History,
+): { readonly prompt: string; readonly description: string | null } => {
   const { folder, place, description, changes } = history;
   const before = filesOf(history);
   const targetOf = (own: string, now: string, other: string | null): string =>
-    now === own && !isRead(history, now) && now !== other
-      ? own
-      : ([1, 2, 3, 4]
-          .map((each) => numbered(own, each))
-          .find((each) => !(inFolder(folder, each) in before)) ?? '');
-  const prompt = changes.includes('prompt')
-    ? targetOf(OWN, place, description)
-    : place;
-  const described =
-    description !== null && changes.includes('description')
-      ? targetOf(OWN_DESCRIPTION, description, place)
-      : description;
+    namesOf(own).includes(now) && !isRead(history, now) && now !== other
+      ? now
+      : (namesOf(own).find((each) => !(inFolder(folder, each) in before)) ??
+        '');
+
+  return {
+    prompt: changes.includes('prompt')
+      ? targetOf(OWN, place, description)
+      : place,
+    description:
+      description !== null && changes.includes('description')
+        ? targetOf(OWN_DESCRIPTION, description, place)
+        : description,
+  };
+};
+
+interface Owed {
+  readonly files: Files;
+  // What the pull request says of the files that stay behind.
+  readonly left: readonly (readonly [string, string, string])[];
+}
+
+const owedOf = (history: History): Owed => {
+  const { folder, changes } = history;
+  const before = filesOf(history);
+  const { prompt, description: described } = placesOf(history);
   const candidate = candidateOf(history);
   const main = codeIn(history, mainText(history, prompt, described));
   const texts = changes.map((each): [string, string] => [
     inFolder(folder, (each === 'prompt' ? prompt : described) ?? ''),
-    textIn(history, String(candidate[each])),
+    // One line without an end does not say how the lines of a file end.
+    each === 'prompt' && history.first?.includes('\n') === false
+      ? String(candidate[each])
+      : textIn(history, String(candidate[each])),
   ]);
 
-  return {
+  const files = {
     ...(main === before[`${folder}main.tf`]
       ? {}
       : { [`${folder}main.tf`]: main }),
     ...Object.fromEntries(texts),
+  };
+  const left = (['prompt', 'description'] as const).flatMap(
+    (each): readonly (readonly [string, string, string])[] => {
+      const now = each === 'prompt' ? history.place : history.description;
+      const then = each === 'prompt' ? prompt : described;
+
+      return now === null || then === null || now === then
+        ? []
+        : [[each, inFolder(folder, now), inFolder(folder, then)]];
+    },
+  );
+
+  return { files, left };
+};
+
+// The same station with its next change, once that one is in.
+const after = (history: History): History => {
+  const { prompt, description } = placesOf(history);
+
+  return {
+    ...history,
+    place: prompt,
+    description,
+    readsAt: readFile(history),
+    taken: [
+      ...history.taken,
+      ...[history.place, history.description ?? history.place].filter(
+        (each) => each !== prompt && each !== description,
+      ),
+    ],
+    wanted: NEXT,
+    first: history.wanted,
   };
 };
 
@@ -417,7 +547,7 @@ oracleProperty({
   id: 'config-files-prompt-file',
   law: {
     statement:
-      'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else can read it: its name stands nowhere else in the files that Spotlight read, not even in a comment, and no path that Terraform works out can lead to it. What Spotlight cannot tell counts as a reader, such as Terraform outside the folder. Otherwise the text goes into a new file under the station’s own name, with a number behind it while the repository has a file of that name, also one that Spotlight does not read, and the station reads that one. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
+      'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else can read it: its name stands nowhere else in the files that Spotlight read, not even in a comment, and no path that Terraform works out can lead to it. What Spotlight cannot tell counts as a reader, such as Terraform outside the folder. The name does not count in a Markdown or .txt file, which nobody runs, nor in the path of a file() that is certainly another file, such as the rubric of the same name. Otherwise the text goes into a new file under the station’s own name, with a number behind it while the repository has a file of that name, also one that Spotlight does not read, and the station reads that one. The edit says which file stays behind. The next change goes into the new file, so numbers do not pile up. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
     authority:
       "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
@@ -430,7 +560,10 @@ oracleProperty({
   ],
   histories,
   label: (history) => JSON.stringify(history),
-  model: owedOf,
+  model: (history) => ({
+    first: owedOf(history),
+    next: owedOf(after(history)),
+  }),
   driver: noting(async (history: History, observe) => {
     const path = `${history.folder}main.tf`;
     const before = filesOf(history);
@@ -447,16 +580,36 @@ oracleProperty({
     observe('edit', edit);
 
     if ('files' in edit) {
-      const after = { ...before, ...edit.files };
+      const written = { ...before, ...edit.files };
 
-      observe('settled', await asked(path, after, { from: to, to }, unread));
+      observe('settled', await asked(path, written, { from: to, to }, unread));
+      observe(
+        'next',
+        await asked(
+          path,
+          written,
+          {
+            from: to,
+            to: {
+              ...to,
+              ...Object.fromEntries(
+                history.changes.map((each) => [
+                  each,
+                  candidateOf(after(history))[each],
+                ]),
+              ),
+            },
+          },
+          unread,
+        ),
+      );
       observe(
         'undone',
-        await asked(path, after, { from: to, to: from }, unread),
+        await asked(path, written, { from: to, to: from }, unread),
       );
     }
   }),
-  check: (history, observations, owed): Verdict => {
+  check: (history, observations, { first: owed, next }): Verdict => {
     const before = filesOf(history);
     const filesIn = (name: string): Files | null => {
       const outcome = outcomeIn(observations, name);
@@ -464,6 +617,11 @@ oracleProperty({
       return outcome && 'files' in outcome ? outcome.files : null;
     };
     const edit = filesIn('edit');
+    const leftIn = (name: string) => {
+      const outcome = outcomeIn(observations, name);
+
+      return outcome && 'files' in outcome ? outcome.left : null;
+    };
     const said = (after: Files) => {
       const { values, ...others } = terraformAfter({
         before,
@@ -479,16 +637,22 @@ oracleProperty({
     const says = (fields: Fields) => ({
       values: history.changes.map((each) => fields[each]),
     });
-    const after = { ...before, ...owed };
-    const saidAfter = said(after);
+    const written = { ...before, ...owed.files };
+    const saidAfter = said(written);
     const saidUndone = said({
-      ...after,
+      ...written,
       ...filesIn('undone'),
     });
 
     return (
       differs('error', 'no errors', seen(observations, 'error'), null) ??
-      differs('edit', 'only the files that are its own', edit, owed) ??
+      differs('edit', 'only the files that are its own', edit, owed.files) ??
+      differs(
+        'edit',
+        'it says which file stays behind',
+        leftIn('edit'),
+        owed.left,
+      ) ??
       differs(
         'edit',
         'Terraform says what was meant',
@@ -496,6 +660,18 @@ oracleProperty({
         says(candidateOf(history)),
       ) ??
       differs('settled', 'nothing is left to do', filesIn('settled'), {}) ??
+      differs(
+        'next',
+        'the next change goes where the first one went',
+        filesIn('next'),
+        next.files,
+      ) ??
+      differs(
+        'next',
+        'it says which file stays behind',
+        leftIn('next'),
+        next.left,
+      ) ??
       differs(
         'undone',
         'Terraform says what it said',
@@ -515,6 +691,7 @@ oracleProperty({
         unchecked: [],
         drifted: [],
         cautions: [],
+        left: [],
       }),
     },
     {
@@ -526,6 +703,7 @@ oracleProperty({
         unchecked: [],
         drifted: [],
         cautions: [],
+        left: [],
       }),
     },
   ],

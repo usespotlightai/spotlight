@@ -326,6 +326,11 @@ const outcomeOf = (edited: HclBlockEdited): StationSourceEdited =>
             inFile: each.values.found,
           },
         })),
+        leftFiles: edited.leftFiles.map(({ attribute, path, instead }) => ({
+          field: attribute,
+          path,
+          instead,
+        })),
         cautions: edited.cautions.map((each) =>
           each === 'dynamic-blocks' ? 'dynamic-stations' : each,
         ),

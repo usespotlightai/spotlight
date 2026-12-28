@@ -1,9 +1,13 @@
-import type { SourceCaution } from '@replays/application/ports/station-source-editor.port';
+import type {
+  LeftFile,
+  SourceCaution,
+} from '@replays/application/ports/station-source-editor.port';
 
 interface Edited {
   readonly teamKey: string;
   readonly lineKey: string;
   readonly cautions: readonly SourceCaution[];
+  readonly leftFiles: readonly LeftFile[];
 }
 
 const sectionOf = (
@@ -18,12 +22,19 @@ const sectionOf = (
   }
 };
 
-/** The description of a config pull request with what Spotlight could not tell from the file, right behind its first paragraph. */
+const leftText = ({ field, path, instead }: LeftFile): string =>
+  `The new ${field} is in \`${instead}\`. Spotlight left \`${path}\` unchanged because something else may use it. If nothing does, you can delete that file.`;
+
+/**
+ * The description of a config pull request with which files stay behind and what Spotlight could not tell from the
+ * file, right behind its first paragraph.
+ */
 export const withSourceCautions = (body: string, edited: Edited): string => {
   const [first = '', ...rest] = body.split('\n\n');
 
   return [
     first,
+    ...edited.leftFiles.map(leftText),
     ...edited.cautions.map((each) => sectionOf(each, edited)),
     ...rest,
   ].join('\n\n');

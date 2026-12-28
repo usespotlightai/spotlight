@@ -475,6 +475,11 @@ describe('editedHclBlock', () => {
             'locals {\n  a = file("${path.module}/../prompts/core/delivery/build.md")\n}\n',
         },
         { 'teams/core/a.tf': '# See build.md.\n' },
+        { 'teams/core/check.sh': 'wc -c prompts/core/delivery/build.md\n' },
+        {
+          // oxlint-disable-next-line no-template-curly-in-string -- a template that Terraform fills in
+          'teams/core/all.md': '${file("prompts/core/delivery/build.md")}\n',
+        },
         { 'teams/core/more/broken.tf': 'locals {' },
         { 'teams/core/more/a.tf.json': '{}' },
       ];
@@ -549,6 +554,75 @@ describe('editedHclBlock', () => {
             'locals {\n  a = try(file("${path.module}/prompts/core/delivery/build-2.md"), file("build.md"))\n}\n',
         }),
       ).toBe('teams/core/prompts/core/delivery/build-3.md');
+    });
+
+    it('edits it in place beside another file of the same name, and texts that name it', async () => {
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = file("${path.module}/judges/core/delivery/build.md")\n}\n',
+          'teams/core/judges/core/delivery/build.md': 'It builds.\n',
+          'teams/core/README.md': 'The prompt is in build.md.\n',
+        }),
+      ).toBe(OWN_PROMPT);
+    });
+
+    it('goes on in the new file it wrote before, and names the file it leaves behind', async () => {
+      const others = {
+        'teams/core/a.tf': `locals {\n  a = trimspace(file("\${path.module}/prompts/core/delivery/build.md"))\n}\n`,
+      };
+      const first = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          { file: { path: 'teams/core/lines.tf', content: own } },
+          { ...FILES, [OWN_PROMPT]: 'Build it.\n', ...others },
+        ),
+      );
+      const second = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          {
+            file: {
+              path: 'teams/core/lines.tf',
+              content: own.replace('delivery/build.md', 'delivery/build-2.md'),
+            },
+          },
+          { ...FILES, [FRESH]: 'Build it.\n', ...others },
+        ),
+      );
+
+      expect(first.leftFiles).toEqual([
+        { attribute: 'prompt', path: OWN_PROMPT, instead: FRESH },
+      ]);
+      expect(second).toMatchObject({
+        files: [{ path: FRESH, content: 'Ship it.\n' }],
+        leftFiles: [],
+      });
+    });
+
+    it('says that a file outside the folder was not read', async () => {
+      expect(
+        await errorOf(
+          editOf(
+            { prompt: 'Ship it.\n' },
+            {
+              file: {
+                path: 'teams/core/lines.tf',
+                content: own.replace(
+                  /file\("[^"]*delivery\/build\.md"\)/,
+                  // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+                  'file("${path.module}/../build.md")',
+                ),
+              },
+            },
+          ),
+        ),
+      ).toMatchObject({
+        code: 'file-missing',
+        message:
+          '`prompt` reads "teams/build.md". Spotlight reads only the files in "teams/core" and its subfolders. Edit it manually in the Terraform source.',
+      });
     });
 
     it('edits it in place beside files that cannot read it', async () => {

@@ -91,7 +91,14 @@ beforeEach(() => {
   failing = null;
   folderLimits = [];
   folderTooLarge = false;
-  answer = { ok: true, files: [], unchecked: [], drifted: [], cautions: [] };
+  answer = {
+    ok: true,
+    files: [],
+    unchecked: [],
+    drifted: [],
+    cautions: [],
+    leftFiles: [],
+  };
   edits = [];
   warned = [];
 });
@@ -131,6 +138,7 @@ describe('SourceDrifts', () => {
       files: [],
       unchecked: [],
       cautions: [],
+      leftFiles: [],
       drifted: [
         {
           field: 'prompt',

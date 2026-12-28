@@ -1053,6 +1053,7 @@ oracleProperty({
         unchecked: [],
         drifted: [],
         cautions: [],
+        left: [],
       }),
     },
     {
