@@ -358,17 +358,32 @@ const OWNERS: readonly Trouble[] = [
     refuses: () => null,
   },
   // One block, several lines.
-  ...['for_each = var.teams', 'count = 2', 'count = var.on ? 1 : 0'].map(
-    (repeats): Trouble => ({
-      name: `${repeats} on the line`,
-      text: (text) => text.replace(LINE_HEAD, `$&\n  ${repeats}`),
-      refuses: always('blocks-ambiguous'),
-    }),
-  ),
+  ...[
+    'for_each = var.teams',
+    'for_each = var.on ? { a = 1 } : {}',
+    'count = 2',
+    'count = length(var.teams)',
+    'count = var.on ? 2 : 0',
+    'count = var.on ? 1 : var.many',
+    'count = var.on ? 5 : var.off ? 1 : 0',
+    'count = 3 + (var.on ? 1 : 0)',
+    'count = var.on /* " */ ? 5 : var.off /* " */ ? 1 : 0',
+  ].map((repeats): Trouble => ({
+    name: `${repeats} on the line`,
+    text: (text) => text.replace(LINE_HEAD, `$&\n  ${repeats}`),
+    refuses: always('blocks-ambiguous'),
+  })),
   ...(
     [
       ['once with for_each', [`source = "../"\n  for_each = var.teams`]],
       ['once with count', ['source = "../"\n  count = 2']],
+      [
+        'twice, each time or not',
+        [
+          'source = "../"\n  count = var.on ? 1 : 0',
+          'source = "../"\n  count = var.on ? 0 : 1',
+        ],
+      ],
       ['twice', ['source = "./.."', 'source = "../../spotlight"']],
     ] as const
   ).map(([name, calls]): Trouble => ({
@@ -384,7 +399,27 @@ const OWNERS: readonly Trouble[] = [
     },
     refuses: always('blocks-ambiguous'),
   },
-  // What looks like it, and is one line.
+  // What looks like it, and is one line, or none.
+  ...[
+    'var.on ? 1 : 0',
+    'var.on ? 0 : 1',
+    'var.on == "a ? 5 : 6" && !(var.off)?1:0',
+  ].flatMap((count): readonly Trouble[] => [
+    {
+      name: `count = ${count} on the line`,
+      text: (text) => text.replace(LINE_HEAD, `$&\n  count = ${count}`),
+      refuses: () => null,
+    },
+    {
+      name: `a module that is used with count = ${count}`,
+      files: {
+        'spotlight/example/main.tf': used([
+          `source = "../"\n  count = ${count}`,
+        ]),
+      },
+      refuses: () => null,
+    },
+  ]),
   {
     name: 'a module that is used once, and others that are used often',
     files: {
@@ -927,7 +962,7 @@ oracleProperty({
   id: 'config-files-refused',
   law: {
     statement:
-      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines, an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
+      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines (a count that is 1 or 0 by a condition does not), an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:

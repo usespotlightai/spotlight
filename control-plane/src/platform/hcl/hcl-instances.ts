@@ -36,8 +36,21 @@ const literalIn = (block: ParsedBlock, name: string): string | null => {
     : null;
 };
 
+// A count that switches the block on or off: `var.on ? 1 : 0`, or the other way round. No other choice stands in front
+// of it, and no comment that could hide one.
+const isSwitch = ({ name, sourceText }: ParsedAttribute): boolean =>
+  name === 'count' &&
+  !/#|\/\/|\/\*|<</.test(sourceText) &&
+  /^[^?:]+\?\s*(?:1\s*:\s*0|0\s*:\s*1)$/.test(
+    sourceText.replace(/"(?:[^"\\]|\\.)*"/g, '""').trim(),
+  );
+
 const repeatsIn = (block: ParsedBlock): string | null =>
-  REPEATS.find((each) => attributeIn(block, each)) ?? null;
+  REPEATS.find((each) => {
+    const found = attributeIn(block, each);
+
+    return found !== undefined && !isSwitch(found);
+  }) ?? null;
 
 const callsIn = ({ path, body }: TerraformSource): readonly ModuleCall[] =>
   body.blocks.flatMap((block) => {

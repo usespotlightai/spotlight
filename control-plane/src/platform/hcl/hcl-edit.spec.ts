@@ -357,6 +357,12 @@ describe('editedHclBlock', () => {
       ),
     });
 
+    // At most one line.
+    expect(
+      await mainOf(
+        editOf({ model: 'opus' }, { file: withLine('count = var.on ? 1 : 0') }),
+      ),
+    ).toContain('"opus"');
     expect(
       await errorOf(
         editOf({ model: 'opus' }, { file: withLine('for_each = var.teams') }),
