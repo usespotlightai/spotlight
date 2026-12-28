@@ -60,9 +60,10 @@ func serveSSH(args []string) error {
 		return err
 	}
 
-	env := append(account.Environment(localproxy.WithoutPassword(os.Getenv), agentUser), account.EditorSession)
 	shareEditorServers(agentUser, log)
 	awaitWorkspace(log)
+	// The runner opened its proxy relay before the workspace, so its address is known only now.
+	env := append(account.Environment(localproxy.WithoutPassword(os.Getenv), agentUser), account.EditorSession)
 
 	if agentUser == nil {
 		return serveSSHWith(key, cfg.Workspace, env, log)

@@ -647,7 +647,8 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 
 func stopOnceWritten(ctx context.Context, stop context.CancelFunc, path string) {
 	for ctx.Err() == nil {
-		if _, err := os.Stat(path); err == nil {
+		// It is there before its content is.
+		if written, err := os.Stat(path); err == nil && written.Size() > 0 {
 			stop()
 			return
 		}

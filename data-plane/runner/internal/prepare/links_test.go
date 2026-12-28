@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
@@ -36,7 +37,7 @@ func TestALinkedLockfileNeverHidesAChange(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			before, err := prepare.SetupInputs(context.Background(), tree, "npm ci")
+			before, err := prepare.SetupInputs(context.Background(), account.OwnerOf(nil), tree, "npm ci")
 			if !c.inside {
 				if err == nil {
 					t.Error("says what the setup depends on, without the file outside")
@@ -47,7 +48,7 @@ func TestALinkedLockfileNeverHidesAChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			write(t, behind, "two")
-			if after, err := prepare.SetupInputs(context.Background(), tree, "npm ci"); err != nil || after == before {
+			if after, err := prepare.SetupInputs(context.Background(), account.OwnerOf(nil), tree, "npm ci"); err != nil || after == before {
 				t.Errorf("a change behind the link does not count: %v", err)
 			}
 		})
@@ -66,7 +67,7 @@ func TestATrackedLockfileInAFolderThatLeadsOutsideHidesNoChange(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(tree, "web")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepare.SetupInputs(context.Background(), tree, "npm ci"); err == nil {
+	if _, err := prepare.SetupInputs(context.Background(), account.OwnerOf(nil), tree, "npm ci"); err == nil {
 		t.Error("says what the setup depends on, without the file outside")
 	}
 }
@@ -85,7 +86,7 @@ func TestAPipeInACheckoutDoesNotHoldTheLookForASetup(t *testing.T) {
 	looked := make(chan struct{})
 	go func() {
 		defer close(looked)
-		_, _ = prepare.SetupInputs(context.Background(), tree, "npm ci")
+		_, _ = prepare.SetupInputs(context.Background(), account.OwnerOf(nil), tree, "npm ci")
 	}()
 	select {
 	case <-looked:

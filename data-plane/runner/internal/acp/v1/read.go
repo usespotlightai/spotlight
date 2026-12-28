@@ -166,7 +166,7 @@ func (c *Client) readFile(id json.RawMessage, params json.RawMessage) {
 		return
 	}
 
-	content, err := shell.ReadFile(c.life, full, largestFile, c.runAs)
+	content, err := shell.ReadFile(c.life, full, largestFile, c.as)
 	if err != nil {
 		c.reject(id, err.Error())
 		return
@@ -188,7 +188,7 @@ func (c *Client) writeFile(id json.RawMessage, params json.RawMessage) {
 		return
 	}
 
-	if err := shell.WriteFile(c.life, full, request.Content, c.runAs); err != nil {
+	if err := shell.WriteFile(c.life, full, request.Content, c.as); err != nil {
 		c.reject(id, err.Error())
 		return
 	}

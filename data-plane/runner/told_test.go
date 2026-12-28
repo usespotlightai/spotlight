@@ -70,3 +70,32 @@ func TestSaysWhyItServesNoGitForAPushDiff(t *testing.T) {
 
 	holdsOne(t, *heard, "/api/push-diffs/diff_1/failure", "cannot be part of an address")
 }
+
+func TestFetchesTheRepositoryOfACheckThroughTheProxy(t *testing.T) {
+	r, client, heard := told(t)
+
+	r.check(context.Background(), client, protocol.StackCheck{
+		StackID: "stack_1", Base: "main", Repository: "acme/api",
+		Change: protocol.StackChange{Steps: []protocol.CheckStep{{}}},
+	})
+
+	fetches(t, *heard, "/api/git/stack_1/acme/api/info/refs")
+}
+
+func TestFetchesTheRepositoryOfAPushDiffThroughTheProxy(t *testing.T) {
+	r, client, heard := told(t)
+
+	r.diff(context.Background(), client, protocol.PushDiff{
+		DiffID: "diff_1", Repository: "acme/api", BaseTip: strings.Repeat("a", 40), Head: strings.Repeat("b", 40),
+	})
+
+	fetches(t, *heard, "/api/git/diff_1/acme/api/info/refs")
+}
+
+// fetches wants the first call to be git's, for the refs of the repository.
+func fetches(t *testing.T, heard []string, path string) {
+	t.Helper()
+	if len(heard) == 0 || !strings.HasPrefix(heard[0], path) {
+		t.Errorf("told %q, want git to ask for %s first", heard, path)
+	}
+}

@@ -30,6 +30,7 @@ import {
   FINGERPRINT,
   later,
   measuresOf,
+  measuresSpending,
   premeteredMeasuresOf,
   NOW,
   JUDGE,
@@ -1412,6 +1413,79 @@ describe('Replay', () => {
         run(2),
         run(3),
       ]);
+    });
+
+    const spending = (
+      costs: readonly (number | EntryMeasures | null)[],
+      input: { ceiling: number; unpricedRate?: number },
+    ) => {
+      const ids = runIds();
+      const replay = costs.reduce<Replay>(
+        (before, cost, at) => {
+          const reserved = before.reserving(slots(1), ids, new Date());
+
+          return ranToEnd(reserved, run(at), 'completed', cost);
+        },
+        aReplay({ count: 9, ...input }),
+      );
+
+      return { replay, ids };
+    };
+    const nextOf = ({ replay, ids }: ReturnType<typeof spending>) =>
+      replay.reserving(slots(4), ids, new Date()).occupying.length;
+
+    it('takes the mean cost of the runs with a price alone, as those without one tell nothing of the next', () => {
+      const costs = [null, null, null, 5];
+
+      expect(nextOf(spending(costs, { ceiling: 16 }))).toBe(2);
+      expect(spending(costs, { ceiling: 9 }).replay.current).toBe(
+        'ceiling-reached',
+      );
+    });
+
+    it('counts what is known of a run with a call nobody could price as spent, but not the run in the mean', () => {
+      const inPart = measuresSpending(ModelSpent.of([Money.of(1, 'USD')], 1));
+
+      // 1 + 5 are spent, and one priced run shares them.
+      expect(nextOf(spending([inPart, 5], { ceiling: 18 }))).toBe(2);
+      // None is priced yet, so 1 is what each costs, as before.
+      expect(nextOf(spending([inPart], { ceiling: 3 }))).toBe(2);
+      expect(nextOf(spending([inPart], { ceiling: 2 }))).toBe(1);
+    });
+
+    it('takes the mean of all its runs where each without a price is charged a rate', () => {
+      // 3 + 3 + 3 + 5 of 25 is 3.50 a run.
+      expect(
+        nextOf(
+          spending([null, null, null, 5], { ceiling: 25, unpricedRate: 3 }),
+        ),
+      ).toBe(3);
+      // One that spent nothing shares in it too: 5 of 12 is 2.50 a run.
+      expect(
+        nextOf(
+          spending([measuresSpending(ModelSpent.none()), 5], {
+            ceiling: 12,
+            unpricedRate: 3,
+          }),
+        ),
+      ).toBe(2);
+    });
+
+    it('counts what a run stopped by its runner’s limit cost before any of its runs is priced, as it always did', () => {
+      const ids = runIds();
+      const limited = aReplay({ count: 9, ceiling: 10 })
+        .reserving(slots(1), ids, NOW)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('failed', { failure: 'usage-limited' }))
+        .measure(run(0), measuresOf(4), later(61_000));
+      const replay = ranToEnd(
+        limited.reserving(slots(1), ids, NOW),
+        run(1),
+        'completed',
+        null,
+      );
+
+      expect(nextOf({ replay, ids })).toBe(1);
     });
 
     it('replays on under a raised ceiling while it dispatches, and only ever raises it (R11-P3-15)', () => {

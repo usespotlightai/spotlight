@@ -184,7 +184,8 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 	space := s.space
 
-	archiver := newArchiver(run, space, journal, opts.Journal, opts.Transport, log, opts.WorkingCopy)
+	owner := account.OwnerOf(opts.AgentUser)
+	archiver := newArchiver(owner, run, space, journal, opts.Journal, opts.Transport, log, opts.WorkingCopy)
 	ctx, held := holdLease(ctx, opts.Journal, run.ID, opts.heartbeat(), log)
 	defer held.end()
 	defer func() {
@@ -235,7 +236,10 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		joined = missingCheckouts(space.Dir, run.Spec.Checkouts)
 	}
 
-	// Prepare as the runner, before the handover, so the agent finds nothing that prepare keeps.
+	// Prepare works in the checkouts as their owner, so what a restore wrote as the runner goes to the agent first.
+	if err := opts.handOver(space); err != nil {
+		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
+	}
 	past, err := pastOf(run, serving)
 	if err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
@@ -256,7 +260,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		serving.Freeze()
 	}
 
-	bases := markBases(ctx, space.Dir, run.Spec.Checkouts, log)
+	bases := markBases(ctx, owner, space.Dir, run.Spec.Checkouts, log)
 	archiver.started(ctx)
 
 	cwd := space.Dir
@@ -311,13 +315,11 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		}
 	}
 
-	if opts.AgentUser != nil {
-		if err := space.ChownAll(opts.AgentUser.UID, opts.AgentUser.GID); err != nil {
-			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, fmt.Errorf("hand over workspace: %w", err))
-		}
+	if err := opts.handOver(space); err != nil {
+		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 	}
 	markStarts(ctx, space.Dir, run.ID, run.Spec.Checkouts,
-		stackcheck.Options{Dir: space.Dir, RunAs: opts.AgentUser, Log: log, Env: opts.ProxyEnv}, log)
+		stackcheck.Options{Dir: space.Dir, As: account.OwnerOf(opts.AgentUser), Log: log, Env: opts.ProxyEnv}, log)
 
 	unready := opts.setUp(ctx, space, s.id, run.Spec.Checkouts, secrets, journal, log)
 
@@ -554,7 +556,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		Args:        run.Spec.Command.Args,
 		Env:         env,
 		Root:        cwd,
-		RunAs:       opts.AgentUser,
+		As:          account.OwnerOf(opts.AgentUser),
 		Answer:      answerPermissions(run, opts.Journal, journal, &escalated, log),
 		Session:     run.Spec.HarnessSetup.Session,
 		McpServers:  serversOf(run.Spec.HarnessSetup.McpServers),
@@ -616,7 +618,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		},
 		escalated: &escalated,
 		handOver: func(ctx context.Context) {
-			checkBranches(ctx, space.Dir, run.Spec.Checkouts, journal)
+			checkBranches(ctx, owner, space.Dir, run.Spec.Checkouts, journal)
 			opts.journalDiff(ctx, run, space.Dir, journal, log)
 			opts.generateStacks(ctx, run, space.Dir, bases, secrets.holds, log)
 		},
@@ -725,7 +727,7 @@ func (o Options) generateStacks(
 		return
 	}
 
-	checking := stackcheck.Options{Dir: dir, RunAs: o.AgentUser, Log: log, Env: o.ProxyEnv, HoldsSecret: holdsSecret}
+	checking := stackcheck.Options{Dir: dir, As: account.OwnerOf(o.AgentUser), Log: log, Env: o.ProxyEnv, HoldsSecret: holdsSecret}
 
 	for _, checkout := range run.Spec.Checkouts {
 		diffing := checking.Diff
@@ -1223,6 +1225,17 @@ func pastOf(run protocol.Run, serving *gitproxy.Serving) (*prepare.Past, error) 
 	return past, nil
 }
 
+// handOver gives the agent what the runner wrote in the workspace.
+func (o Options) handOver(space *workspace.Workspace) error {
+	if o.AgentUser == nil {
+		return nil
+	}
+	if err := space.ChownAll(o.AgentUser.UID, o.AgentUser.GID); err != nil {
+		return fmt.Errorf("hand over workspace: %w", err)
+	}
+	return nil
+}
+
 // prepare readies the run's checkouts; leftByEarlierRun says an earlier run of this work left the workspace.
 func (o Options) prepare(
 	ctx context.Context, dir string, run protocol.Run, journal *journalWriter, past *prepare.Past, leftByEarlierRun bool,
@@ -1232,7 +1245,7 @@ func (o Options) prepare(
 	}
 
 	preparing := journal.begin(ctx, prepareStep)
-	prepared, err := prepare.Checkouts(ctx, run.Spec.Checkouts, prepare.Options{
+	prepared, err := prepare.Checkouts(ctx, account.OwnerOf(o.AgentUser), run.Spec.Checkouts, prepare.Options{
 		Dir:              dir,
 		Mirrors:          o.Mirrors,
 		Author:           o.Author,
@@ -1272,7 +1285,7 @@ func (o Options) setUp(
 ) []setupFailure {
 	dir := space.Dir
 	env := secrets.overlay(o.ProxyEnv)
-	setups := withDetectedSetups(ctx, dir, checkouts, env, journal, log)
+	setups := withDetectedSetups(ctx, account.OwnerOf(o.AgentUser), dir, checkouts, env, journal, log)
 	if len(setups) == 0 {
 		return nil
 	}
@@ -1287,7 +1300,7 @@ func (o Options) setUp(
 	done := last.without(setUpCheckouts(checkouts, setups))
 	var missed []setup
 	for _, each := range setups {
-		digest, err := digestOf(ctx, filepath.Join(dir, each.path), each, fingerprint)
+		digest, err := digestOf(ctx, account.OwnerOf(o.AgentUser), filepath.Join(dir, each.path), each, fingerprint)
 		if err != nil {
 			log.Warn("could not compare the setup inputs; setting up again", "path", each.path, "error", err)
 		}
@@ -1312,7 +1325,7 @@ func (o Options) setUp(
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			settingUp := journal.begin(ctx, setupStep)
-			output, err := prepare.Setup(ctx, filepath.Join(dir, each.path), each.command, o.AgentUser, o.SetupTimeout, env)
+			output, err := prepare.Setup(ctx, filepath.Join(dir, each.path), each.command, account.OwnerOf(o.AgentUser), o.SetupTimeout, env)
 			if err != nil {
 				log.Warn("could not set up a checkout", "path", each.path, "error", err)
 				failed[i] = &setupFailure{path: each.path, command: each.command, err: err, output: output}
@@ -1329,7 +1342,7 @@ func (o Options) setUp(
 			failures = append(failures, *failed[i])
 			continue
 		}
-		digest, err := digestOf(ctx, filepath.Join(dir, each.path), each, fingerprint)
+		digest, err := digestOf(ctx, account.OwnerOf(o.AgentUser), filepath.Join(dir, each.path), each, fingerprint)
 		if err != nil {
 			log.Warn("could not record the setup inputs; the next run sets up again", "path", each.path, "error", err)
 			continue
@@ -1348,7 +1361,7 @@ func (o Options) setUp(
 // else one per lockfile that Spotlight finds in it. A detected step runs in its own directory, so the steps of a
 // monorepo set up apart and at once. A checkout with neither is left out.
 func withDetectedSetups(
-	ctx context.Context, dir string, checkouts []protocol.Checkout, env map[string]string, journal *journalWriter, log *slog.Logger,
+	ctx context.Context, as account.Owner, dir string, checkouts []protocol.Checkout, env map[string]string, journal *journalWriter, log *slog.Logger,
 ) []setup {
 	var setUp []setup
 	add := func(path, command string) {
@@ -1361,7 +1374,7 @@ func withDetectedSetups(
 			continue
 		}
 
-		steps, err := prepare.DetectSetup(ctx, filepath.Join(dir, checkout.Path))
+		steps, err := prepare.DetectSetup(ctx, as, filepath.Join(dir, checkout.Path))
 		if err != nil {
 			log.Warn("could not look for a setup; the checkout is not set up", "path", checkout.Path, "error", err)
 			journal.note(setupStep, false, fmt.Sprintf("Could not look for a setup in %s, so it was not set up: %v", checkout.Path, err))

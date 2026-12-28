@@ -4,6 +4,7 @@ import {
   BY,
   FINGERPRINT,
   later,
+  measuresSpending,
   NOW,
   ranToEnd,
   runIds,
@@ -17,6 +18,10 @@ import {
   teamReplayRunsAtOnce,
 } from '@replays/domain/services/replay-dispatch';
 import { DispatchPool } from '@replays/domain/value-objects/dispatch-pool.vo';
+import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
+import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -255,6 +260,112 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
         NOW,
       ).flatMap((each) => each.occupying),
     ).toHaveLength(REPLAY_RUNS_AT_ONCE);
+  });
+
+  // Its runs that ended spent these, one after another.
+  const spending = (
+    spends: readonly (ModelSpent | EntryMeasures)[],
+    input: { unpricedRate?: number; searchId?: SearchId } = {},
+  ): { replay: Replay; ids: () => RunId } => {
+    const ids = runIds();
+    const replay = spends.reduce(
+      (before, spent) => {
+        const reserved = before.reserving(slots(1), ids, NOW);
+
+        return ranToEnd(
+          reserved,
+          present(reserved.occupying[0]?.run),
+          'completed',
+          spent instanceof EntryMeasures ? spent : measuresSpending(spent),
+        );
+      },
+      aReplay({ count: 30, ceiling: 100, ...input }),
+    );
+
+    return { replay, ids };
+  };
+  const outAfter = (
+    spends: readonly (ModelSpent | EntryMeasures)[],
+    input: { unpricedRate?: number; searchId?: SearchId } = {},
+  ): number => {
+    const { replay, ids } = spending(spends, input);
+
+    return dispatchedInTurn([replay], ids, () => 4, HOST_SLOTS, NOW).flatMap(
+      (each) => each.occupying,
+    ).length;
+  };
+
+  it.each([
+    ['that nobody could price', ModelSpent.of([], 1)],
+    ['that spent nothing', ModelSpent.none()],
+    ['that its harness says cost 0', ModelSpent.of([Money.of(0, 'USD')], 0)],
+    ['in another currency', ModelSpent.of([Money.of(1, 'EUR')], 0)],
+    [
+      'with a price for a tool call alone',
+      ModelSpent.of([Money.of(0.01, 'USD')], 1),
+    ],
+    [
+      'whose harness says 0 for its model, though a tool call has a price',
+      measuresSpending(
+        ModelSpent.of([Money.of(0.01, 'USD')], 0),
+        Money.of(0, 'USD'),
+      ),
+    ],
+    [
+      'whose harness told nothing before it died, though a tool call has a price',
+      measuresSpending(
+        ModelSpent.of([Money.of(0.01, 'USD')], 0),
+        null,
+        MeteredUse.of({
+          calls: 1,
+          inputTokens: 10,
+          outputTokens: 10,
+          cost: Money.of(0.01, 'USD'),
+        }),
+      ),
+    ],
+    [
+      'priced in part in another currency',
+      ModelSpent.of([Money.of(1, 'USD'), Money.of(1, 'EUR')], 0),
+    ],
+  ])(
+    'still runs 2 at once after runs %s, however many, until one is priced',
+    (_which, spent) => {
+      expect(outAfter([spent])).toBe(REPLAY_RUNS_AT_ONCE);
+      expect(outAfter([spent, spent, spent])).toBe(REPLAY_RUNS_AT_ONCE);
+      expect(outAfter([spent, ModelSpent.of([Money.of(1, 'USD')], 0)])).toBe(
+        HOST_SLOTS / 2,
+      );
+    },
+  );
+
+  it('runs more than 2 at once after a run that nobody could price where a rate is charged for it, but not after one that spent nothing', () => {
+    expect(outAfter([ModelSpent.of([], 1)], { unpricedRate: 1 })).toBe(
+      HOST_SLOTS / 2,
+    );
+    expect(outAfter([ModelSpent.none()], { unpricedRate: 1 })).toBe(
+      REPLAY_RUNS_AT_ONCE,
+    );
+  });
+
+  it('starts no more than 2 beside those already out, however often it looks, until a run is priced', () => {
+    const { replay, ids } = spending([ModelSpent.of([], 1)]);
+    const lookedAt = (before: Replay): Replay =>
+      dispatchedInTurn([before], ids, NO_SEARCHES, HOST_SLOTS, NOW)[0] ??
+      before;
+
+    expect(lookedAt(replay.reserving([0], ids, NOW)).occupying).toHaveLength(
+      REPLAY_RUNS_AT_ONCE,
+    );
+    expect(lookedAt(lookedAt(replay)).occupying).toHaveLength(
+      REPLAY_RUNS_AT_ONCE,
+    );
+  });
+
+  it('holds no replay of a search to 2, whatever its runs spent', () => {
+    expect(
+      outAfter([ModelSpent.none()], { unpricedRate: 1, searchId: SEARCH }),
+    ).toBe(4);
   });
 
   it('shares the room among a team’s replays, and adds only what is left beside runs in flight', () => {

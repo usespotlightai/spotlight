@@ -134,7 +134,7 @@ func (p *LocalProxy) PEM() []byte {
 
 func (p *LocalProxy) Env() map[string]string {
 	proxy := "http://" + p.listener.Addr().String()
-	local := "localhost,127.0.0.1,::1"
+	local := thisMachine
 
 	return map[string]string{
 		"HTTP_PROXY":          proxy,

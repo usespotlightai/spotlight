@@ -34,6 +34,7 @@ import {
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import type { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
 import { RunOrderConflictError } from '@runs/domain/exceptions/run-order-conflict.error';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -172,7 +173,7 @@ export class SharedReplayRuns {
   }
 
   // A run ends well, and says what it spent.
-  ends(run: string, cost: number | null): void {
+  ends(run: string, cost: number | EntryMeasures | null): void {
     this.runs.set(run, 'ended');
     for (const each of this.all()) {
       this.change(each.id.value, (replay) =>
