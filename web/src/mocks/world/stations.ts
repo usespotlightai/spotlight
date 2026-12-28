@@ -17,6 +17,7 @@ export const LINE_SEARCH: LineSearchResponseDto = {
   catastropheMargin: 0.25,
   gateTasks: 6,
   gateWaitDays: 21,
+  keep: [],
 };
 
 /**

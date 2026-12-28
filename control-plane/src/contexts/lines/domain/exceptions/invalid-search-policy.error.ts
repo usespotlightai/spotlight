@@ -10,6 +10,7 @@ export type SearchPolicyField =
   | 'iterations'
   | 'repeats'
   | 'objective'
+  | 'keep'
   | 'requestsPerDay'
   | 'catastropheMargin'
   | 'gateTasks'
@@ -25,6 +26,7 @@ const TERRAFORM_NAMES: Readonly<Record<SearchPolicyField, string>> = {
   iterations: 'iterations',
   repeats: 'repeats',
   objective: 'objective',
+  keep: 'keep',
   requestsPerDay: 'requests_per_day',
   catastropheMargin: 'catastrophe_margin',
   gateTasks: 'gate_tasks',

@@ -1,6 +1,6 @@
 {
   "id": "cedc1f7e-d9bc-4efb-ad5c-e4ec843ed9e8",
-  "prevId": "2bc31c82-525b-4309-98ae-94683049f62e",
+  "prevId": "999cc04c-c29e-4a45-9e83-737e1a2c596b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -19455,6 +19455,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "keep": {
+          "name": "keep",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         }
       },
       "indexes": {

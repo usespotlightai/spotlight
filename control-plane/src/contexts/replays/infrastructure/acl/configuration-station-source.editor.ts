@@ -11,16 +11,17 @@ import type {
   StationSourceEdited,
   StationSourceEditorPort,
 } from '@replays/application/ports/station-source-editor.port';
-import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import type { RaisedCeiling } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import type { ConfigPullRequestError } from '@replays/domain/value-objects/config-pull-request-state';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
+import {
+  SEARCHABLE_FIELDS,
+  type SearchableField,
+} from '@shared-kernel/domain/value-objects/searchable-field';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 
-type Searchable = (typeof SEARCHABLE_FIELDS)[number];
-
-const SOURCE_FIELDS: Readonly<Record<Searchable, StationSourceField>> = {
+const SOURCE_FIELDS: Readonly<Record<SearchableField, StationSourceField>> = {
   prompt: 'prompt',
   harness: 'harness',
   model: 'model',

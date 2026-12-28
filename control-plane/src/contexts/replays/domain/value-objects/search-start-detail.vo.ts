@@ -6,6 +6,7 @@ import type {
   ChangeDetail,
   RecordedDetail,
 } from '@shared-kernel/domain/value-objects/configuration-change.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 export class SearchStartDetail implements ChangeDetail {
@@ -22,6 +23,7 @@ export class SearchStartDetail implements ChangeDetail {
     readonly heldOutTasks: number,
     readonly repeats: number,
     readonly objective: SearchObjective,
+    readonly keep: readonly SearchableField[],
   ) {}
 
   static of(input: {
@@ -30,6 +32,7 @@ export class SearchStartDetail implements ChangeDetail {
     agent: SearchAgent | null;
     budget: SearchBudget;
     objective: SearchObjective;
+    keep: readonly SearchableField[];
     heldOutTasks: number;
   }): SearchStartDetail {
     return new SearchStartDetail(
@@ -45,6 +48,7 @@ export class SearchStartDetail implements ChangeDetail {
       input.heldOutTasks,
       input.budget.repeats,
       input.objective,
+      input.keep,
     );
   }
 
@@ -62,6 +66,7 @@ export class SearchStartDetail implements ChangeDetail {
       heldOutTasks: this.heldOutTasks,
       repeats: this.repeats,
       objective: this.objective,
+      keep: this.keep,
     };
   }
 }
