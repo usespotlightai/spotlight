@@ -201,6 +201,15 @@ const READERS: Readonly<Record<string, Reader>> = {
     reads: true,
     files: (place) => ({ 'all.md': `${D}{file("${place}")}\n` }),
   },
+  'a text that may be a template of conditions only': {
+    reads: true,
+    files: (place) => ({ 'all.md': `%{ if true }${place}%{ endif }\n` }),
+  },
+  'a text that names it and that Terraform reads': {
+    reads: true,
+    beside: () => local(file('all.md')),
+    files: (place) => ({ 'all.md': `See ${place}.\n` }),
+  },
   'a script': {
     reads: true,
     files: (place) => ({ 'check.sh': `wc -c ${place}\n` }),
@@ -547,11 +556,11 @@ oracleProperty({
   id: 'config-files-prompt-file',
   law: {
     statement:
-      'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else can read it: its name stands nowhere else in the files that Spotlight read, not even in a comment, and no path that Terraform works out can lead to it. What Spotlight cannot tell counts as a reader, such as Terraform outside the folder. The name does not count in a Markdown or .txt file, which nobody runs, nor in the path of a file() that is certainly another file, such as the rubric of the same name. Otherwise the text goes into a new file under the station’s own name, with a number behind it while the repository has a file of that name, also one that Spotlight does not read, and the station reads that one. The edit says which file stays behind. The next change goes into the new file, so numbers do not pile up. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
+      'A new prompt or description goes into the file the station reads it from, if that is the station’s own and nothing else can read it: its name stands nowhere else in the files that Spotlight read, not even in a comment, and no path that Terraform works out can lead to it. What Spotlight cannot tell counts as a reader, such as Terraform outside the folder. The name does not count in a Markdown or .txt file, which nobody runs, unless Terraform reads that file, nor in the path of a file() that is certainly another file, such as the rubric of the same name. Otherwise the text goes into a new file under the station’s own name, with a number behind it while the repository has a file of that name, also one that Spotlight does not read, and the station reads that one. The edit says which file stays behind. The next change goes into the new file, so numbers do not pile up. No other file changes, so whatever else reads a prompt says what it said. Undone, every attribute says what it said before.',
     authority:
       "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One station with a prompt and at most one description, one other reader, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Outside the folder only Terraform files and links count as readers: a script there that reads a prompt is not looked for. A new file inside a folder that a fileset reads may be read there as well.',
+      'One station with a prompt and at most one description, one other reader, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Outside the folder only Terraform files and links count as readers: a script there that reads a prompt is not looked for. A script that puts the name together is not seen in any folder. A new file inside a folder that a fileset reads may be read there as well.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

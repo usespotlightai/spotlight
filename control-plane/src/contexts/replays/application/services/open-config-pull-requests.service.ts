@@ -580,6 +580,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
             lineKey: station.lineKey,
             cautions: written.edited.cautions,
             leftFiles: written.edited.leftFiles,
+            isRevert: true,
           },
         ),
       },

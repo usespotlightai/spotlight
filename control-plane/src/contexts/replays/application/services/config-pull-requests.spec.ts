@@ -611,7 +611,7 @@ describe('picking a search candidate', () => {
     expect(first).toContain('Spotlight searched for a better config');
     expect(sections.slice(0, 4)).toEqual([
       '## Check whose line this is',
-      "Terraform works out which team the `delivery` line in this file belongs to, so Spotlight can't tell whether it's the `core` team's. Check that before you merge.",
+      "Terraform works out which team the `delivery` line in this file belongs to, so Spotlight can't tell whether it's the `core` team's. It may also stand for lines of other teams, for example when two teams use this folder as a module. Then this change reaches all of them. Check that before you merge.",
       '## Check the generated stations',
       'A `dynamic "station"` block adds more stations to the `delivery` line. Spotlight can\'t tell which ones, and this change doesn\'t reach them. If one of them has the same key, edit it manually in the Terraform source.',
     ]);
@@ -2137,6 +2137,26 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     await following().lineChanged(STATION_VIEW.lineId);
 
     expect(revertNow().appliedAt).toEqual(now);
+  });
+
+  it('says in the body that the file has the prompt from before the change', async () => {
+    await mergedBesideOwnClaims();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+      ],
+    };
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(configs.openings[1]?.body).toContain(
+      'The prompt from before the change is in `prompts/a-2.md`. Spotlight left `prompts/a.md` unchanged',
+    );
   });
 
   it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {

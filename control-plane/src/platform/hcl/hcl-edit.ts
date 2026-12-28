@@ -180,6 +180,9 @@ const normalised = (value: HclLiteral): HclLiteral =>
 const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
 
+const labelKey = (...names: readonly (string | null)[]): string =>
+  JSON.stringify(names);
+
 const quotedKey = (key: string): string => JSON.stringify(key);
 
 // The file moved away from the value the edit starts from, for a value the edit changes too: a real conflict.
@@ -274,6 +277,27 @@ const withSuffix = (path: string, suffix: number): string => {
     : `${path}-${suffix}`;
 };
 
+const literally = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The names that a new file could get, as far as a text has them, in lower case.
+const namesIn = (text: string, fresh: string): readonly string[] => {
+  const name = fresh.toLowerCase();
+  const dot = name.lastIndexOf('.');
+  const at = dot > name.lastIndexOf('/') ? dot : name.length;
+
+  return (
+    text
+      .toLowerCase()
+      .match(
+        new RegExp(
+          `${literally(name.slice(0, at))}(?:-\\d+)?${literally(name.slice(at))}`,
+          'g',
+        ),
+      ) ?? []
+  );
+};
+
 // The resource may be in another workspace then.
 const hasOwnProvider = (block: ParsedBlock): boolean =>
   block.body.attributes.some(
@@ -287,6 +311,10 @@ class Editing {
   private readonly eol: string;
   private readonly reads = new Map<string, Promise<string | null>>();
   private readonly pendingFiles = new Map<string, string>();
+  private readonly sources: readonly TerraformSource[];
+  private readonly resources: readonly ParsedBlock[];
+  // The first block of each type with each pair of labels.
+  private readonly labelled = new Map<string, ParsedBlock>();
 
   constructor(
     private readonly edit: HclBlockEdit,
@@ -295,6 +323,16 @@ class Editing {
     private readonly inside: readonly TerraformSource[],
   ) {
     this.eol = edit.file.content.includes('\r\n') ? '\r\n' : '\n';
+    this.sources = [{ path: edit.file.path, body: parsed }, ...module];
+    this.resources = this.sources.flatMap(({ body }) => resourcesIn(body));
+
+    for (const block of this.sources.flatMap(({ body }) => body.blocks)) {
+      const key = labelKey(block.type, ...block.labels);
+
+      if (!this.labelled.has(key)) {
+        this.labelled.set(key, block);
+      }
+    }
   }
 
   private get text(): string {
@@ -322,27 +360,12 @@ class Editing {
     return [file, ...files.filter((each) => each.path !== file.path)];
   }
 
-  private get sources(): readonly TerraformSource[] {
-    return [{ path: this.edit.file.path, body: this.parsed }, ...this.module];
-  }
-
-  private get resources(): readonly ParsedBlock[] {
-    return this.sources.flatMap(({ body }) => resourcesIn(body));
-  }
-
   private declared(
     type: 'resource' | 'data',
     kind: string,
     name: string,
   ): ParsedBlock | undefined {
-    return this.sources
-      .flatMap(({ body }) => body.blocks)
-      .find(
-        (each) =>
-          each.type === type &&
-          each.labels[0] === kind &&
-          each.labels[1] === name,
-      );
+    return this.labelled.get(labelKey(type, kind, name));
   }
 
   // Null when only Terraform can tell. The name of a resource says nothing.
@@ -526,10 +549,7 @@ class Editing {
   }
 
   private referenced(reference: HclReference): HclLiteral | undefined {
-    const target = this.resources.find(
-      (each) =>
-        each.labels[0] === reference.type && each.labels[1] === reference.name,
-    );
+    const target = this.declared('resource', reference.type, reference.name);
     const storedAt =
       this.edit.fields.find(
         (each) =>
@@ -683,6 +703,25 @@ class Editing {
     return this.eol === '\n' ? text : text.replace(/\r?\n/g, this.eol);
   }
 
+  // Where the other blocks of the resource have their files, in lower case: the name begins with the key of the block.
+  private freshFilesBeside(fresh: string): readonly string[] {
+    const { block } = this.edit;
+    const name = posix.basename(fresh);
+
+    return block === null || !name.startsWith(block.key)
+      ? []
+      : this.holder().body.blocks.flatMap((each) => {
+          const key =
+            each.type === block.type ? literalAt(each.body, 'key') : null;
+
+          return key === null || key === block.key
+            ? []
+            : [
+                `${posix.dirname(fresh)}/${key}${name.slice(block.key.length)}`.toLowerCase(),
+              ];
+        });
+  }
+
   // Null to write into the file it reads now.
   private async freshPath(
     fresh: string,
@@ -711,7 +750,14 @@ class Editing {
       );
     }
 
-    const taken = new Set(paths.map((each) => each.path));
+    // Two names that differ only in capitals are one file on many computers.
+    const taken = new Set(
+      [
+        ...paths.map((each) => each.path),
+        ...this.pendingFiles.keys(),
+        current,
+      ].map((each) => each.toLowerCase()),
+    );
     const folder = posix.dirname(inRepository(this.edit.file.path, fresh));
     const link = paths.find(
       (each) =>
@@ -727,20 +773,20 @@ class Editing {
       );
     }
 
-    // Something may read it already, though it is not there.
-    const isNamed = (chosen: string): boolean =>
-      this.files.some((each) => each.content.includes(chosen));
+    // Something may read it already, though it is not there, or another block may have its own file there.
+    const named = new Set([
+      ...this.files.flatMap((each) => namesIn(each.content, fresh)),
+      ...this.freshFilesBeside(fresh),
+    ]);
 
     for (let suffix = 1; ; suffix += 1) {
       const chosen = suffix === 1 ? fresh : withSuffix(fresh, suffix);
       const path = inRepository(this.edit.file.path, chosen);
 
       if (
-        path !== current &&
-        !taken.has(path) &&
-        !this.pendingFiles.has(path) &&
-        (await this.edit.read(path)) === null &&
-        !isNamed(chosen)
+        !taken.has(path.toLowerCase()) &&
+        !named.has(chosen.toLowerCase()) &&
+        (await this.edit.read(path)) === null
       ) {
         return chosen;
       }

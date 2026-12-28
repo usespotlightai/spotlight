@@ -385,7 +385,7 @@ describe('editedHclBlock', () => {
       ),
     ).toMatchObject({
       code: 'blocks-ambiguous',
-      message: `The resource "spotlight_line" with key "delivery" is in a Terraform module that \`module.each\` uses with \`for_each\`.${rest}`,
+      message: `The resource "spotlight_line" with key "delivery" is in a Terraform module, and \`module.each\` calls that module with \`for_each\`.${rest}`,
     });
   });
 
@@ -550,6 +550,50 @@ describe('editedHclBlock', () => {
       );
 
       expect(edited.files.map((each) => each.path)).toContain(FRESH);
+    });
+
+    it('takes no name that differs from another only in capitals', async () => {
+      expect(
+        await promptPathBeside(
+          {
+            'teams/core/a.tf':
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'locals {\n  a = trimspace(file("${path.module}/prompts/core/delivery/build.md"))\n  b = "BUILD-3.md"\n  c = "prompts/core/delivery/Build-4.md"\n}\n',
+          },
+          {
+            repository: [
+              { path: 'teams/core/lines.tf', isLink: false },
+              { path: OWN_PROMPT, isLink: false },
+              { path: OWN_PROMPT.replace('build', 'BUILD-2'), isLink: false },
+            ],
+          },
+        ),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = trimspace(file("${path.module}/prompts/core/delivery/build.md"))\n  c = "prompts/core/delivery/BUILD-2.md"\n}\n',
+        }),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
+    });
+
+    it('takes no name that another station has for its own file', async () => {
+      expect(
+        await promptPathBeside(
+          {
+            'teams/core/a.tf':
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'locals {\n  a = trimspace(file("${path.module}/prompts/core/delivery/build.md"))\n}\n',
+          },
+          {
+            file: {
+              path: 'teams/core/lines.tf',
+              content: own.replace(/"polish"/, '"build-2"'),
+            },
+          },
+        ),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
     });
 
     it('takes no name that a file reads already, though it is not there', async () => {
@@ -867,11 +911,12 @@ describe('editedHclBlock', () => {
       ),
     ).toMatchObject({ code: 'block-not-found' });
 
-    const unknown = `resource "spotlight_line" "a" {\n  team_id = var.t1\n  key = "delivery"\n  station {\n    key = "build"\n    model = "sonnet"\n  }\n}\n`;
+    const lineOf = (name: string, team: string): string =>
+      `resource "spotlight_line" "${name}" {\n  team_id = ${team}\n  key = "delivery"\n  station {\n    key = "build"\n    model = "sonnet"\n  }\n}\n`;
     const only = editOf(
       {},
       {
-        file: { path: 'main.tf', content: unknown },
+        file: { path: 'main.tf', content: lineOf('a', 'var.t1') },
         fields: fieldsOf({ model: 'sonnet' }, { model: 'opus' }),
         blocks: [],
       },
@@ -883,7 +928,7 @@ describe('editedHclBlock', () => {
         ...only,
         file: {
           path: 'main.tf',
-          content: `${unknown}${unknown.replace('"a"', '"b"').replace('var.t1', 'var.t2')}`,
+          content: `${lineOf('a', 'var.t1')}${lineOf('b', 'var.t2')}`,
         },
       }),
     ).toMatchObject({ code: 'blocks-ambiguous' });

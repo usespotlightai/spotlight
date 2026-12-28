@@ -86,7 +86,7 @@ const severalCalls = (
     ? `is in a Terraform module that is used ${here.length} times`
     : only.repeats === null
       ? severalCalls(only.from, calls, [...followed, folder])
-      : `is in a Terraform module that \`module.${only.name}\` uses with \`${only.repeats}\``;
+      : `is in a Terraform module, and \`module.${only.name}\` calls that module with \`${only.repeats}\``;
 };
 
 /** Why the block of a resource stands for more than one of them; null when Spotlight sees no reason. */

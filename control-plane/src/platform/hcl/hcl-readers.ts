@@ -69,16 +69,39 @@ const hasUnreadTerraform = (
 
 const TEXTS = new Set(['string_lit', 'quoted_template', 'heredoc_template']);
 
-const pathNamed = (node: Node): string | null =>
-  /^path\s*\.\s*(\w+)$/.exec(node.text.trim())?.[1] ?? null;
+// Of path.module and the like, which name a folder.
+const pathNamed = (node: Node): string | null => {
+  const [root, name, ...more] = namedOf(node) as readonly (Node | undefined)[];
+
+  return root?.type === 'variable_expr' &&
+    root.text === 'path' &&
+    name?.type === 'get_attr' &&
+    more.length === 0
+    ? (childOf(name, 'identifier')?.text ?? null)
+    : null;
+};
+
+const WRAPPERS = new Set(['expression', 'literal_value', 'template_expr']);
 
 const unwrapped = (node: Node): Node => {
-  const named = namedOf(node);
+  let within = node;
+  let named = namedOf(within);
 
-  return ['expression', 'literal_value', 'template_expr'].includes(node.type) &&
-    named.length === 1
-    ? unwrapped(named[0])
-    : node;
+  while (WRAPPERS.has(within.type) && named.length === 1) {
+    [within] = named;
+    named = namedOf(within);
+  }
+
+  return within;
+};
+
+// Whether it goes into a folder and out again, as only a link makes a difference then.
+const isDetour = (path: string): boolean => {
+  const steps = path.split('/').filter((each) => each !== '');
+
+  return steps.some(
+    (each, at) => at > 0 && each === '..' && /[^.]/.test(steps[at - 1]),
+  );
 };
 
 const WORKED_OUT = {
@@ -125,7 +148,7 @@ const textUse = (node: Node, as: Use['as']): Use => {
     isSpelledOut:
       as === 'file' &&
       (computed.length === 0 || isBehindFolder) &&
-      !/[^./][^/]*\/+\.\.(?:\/|$)/.test(tail),
+      !isDetour(tail),
     continues: last >= 0,
     isPath:
       names.some((each) => each !== null) ||
@@ -150,56 +173,68 @@ const argumentUse = (argument: Node | undefined, as: Use['as']): Use[] => {
       ];
 };
 
-const usesIn = (node: Node): Use[] => {
-  const deeper = namedOf(node).flatMap(usesIn);
-
+// Those of one node, without what is in it.
+const usesOf = (node: Node, parent: Node | null): Use[] => {
   if (node.type === 'function_call') {
     const name = childOf(node, 'identifier')?.text ?? '';
     const args = childOf(node, 'function_arguments');
     const [first] = args ? namedOf(args) : [];
 
     return FILE_READS.has(name)
-      ? [
-          ...argumentUse(first, 'file').map((each) => ({
-            ...each,
-            isSpelledOut: each.isSpelledOut && name === 'file',
-          })),
-          ...deeper,
-        ]
+      ? argumentUse(first, 'file').map((each) => ({
+          ...each,
+          isSpelledOut: each.isSpelledOut && name === 'file',
+        }))
       : name === FOLDER_READ
-        ? [...argumentUse(first, 'folder'), ...deeper]
-        : deeper;
+        ? argumentUse(first, 'folder')
+        : [];
   }
   // No path spans lines.
   if (TEXTS.has(node.type)) {
-    return node.type === 'heredoc_template'
-      ? deeper
-      : [textUse(node, 'text'), ...deeper];
+    return node.type === 'heredoc_template' ? [] : [textUse(node, 'text')];
   }
+
+  const named =
+    node.type === 'expression' && parent?.type !== 'template_interpolation'
+      ? pathNamed(node)
+      : null;
+
   // The folder itself, outside a text.
-  if (
-    node.type === 'expression' &&
-    node.parent?.type !== 'template_interpolation'
-  ) {
-    const named = pathNamed(node);
+  return named === null
+    ? []
+    : [
+        {
+          at: node.startIndex,
+          end: node.endIndex,
+          as: 'text',
+          fromModule: named === 'module',
+          tail: '',
+          continues: true,
+          isPath: true,
+          isSpelledOut: false,
+        },
+      ];
+};
 
-    return named === null
-      ? deeper
-      : [
-          {
-            at: node.startIndex,
-            end: node.endIndex,
-            as: 'text',
-            fromModule: named === 'module',
-            tail: '',
-            continues: true,
-            isPath: true,
-            isSpelledOut: false,
-          },
-        ];
+// A list instead of calls within calls, as a file can be nested as deep as it likes.
+const usesIn = (root: Node): Use[] => {
+  const uses: Use[] = [];
+  const left: { readonly node: Node; readonly parent: Node | null }[] = [
+    { node: root, parent: null },
+  ];
+
+  for (let next = left.pop(); next; next = left.pop()) {
+    const { node, parent } = next;
+
+    for (const each of usesOf(node, parent)) {
+      uses.push(each);
+    }
+    for (const each of namedOf(node)) {
+      left.push({ node: each, parent: node });
+    }
   }
 
-  return deeper;
+  return uses;
 };
 
 // Without the steps up that nobody can follow.
@@ -285,11 +320,33 @@ const isElsewhere = (use: Use, from: string, target: string): boolean =>
     target.toLowerCase(),
   );
 
+// More than these are not compared: the file counts as read then.
+const MOST_COMPARED = 1_000_000;
+
+const without = (
+  content: string,
+  spans: readonly { readonly at: number; readonly end: number }[],
+): string => {
+  const rest: string[] = [];
+  let from = 0;
+
+  for (const { at, end } of [...spans].sort(
+    (one, other) => one.at - other.at,
+  )) {
+    if (at >= from) {
+      rest.push(content.slice(from, at));
+      from = end;
+    }
+  }
+
+  return [...rest, content.slice(from)].join('\n');
+};
+
 /**
  * Whether anything besides the attribute at own may read the file: its name stands anywhere else in the files that
  * were read, even in a comment, or Terraform works out a path that can lead to it. What Spotlight cannot tell counts
- * as a reader. What does not: the name in a text that nobody runs, and in the path of a file() that is certainly
- * another file.
+ * as a reader. What does not: the name in a text that nobody runs and that no Terraform file reads, and in the path of
+ * a file() that is certainly another file.
  */
 export const mayBeReadElsewhere = async (input: {
   readonly target: string;
@@ -321,6 +378,12 @@ export const mayBeReadElsewhere = async (input: {
   const links = (repository ?? []).flatMap((each) =>
     each.isLink ? [each.path] : [],
   );
+  // Those that name it. A prompt can tell an agent to read another one.
+  const prose = input.files.flatMap((each) =>
+    each.path !== target && isProse(each) && isNamedIn(each.content)
+      ? [each.path]
+      : [],
+  );
 
   for (const { path, content } of files) {
     try {
@@ -328,21 +391,23 @@ export const mayBeReadElsewhere = async (input: {
         (each) =>
           !(path === own.path && each.at >= own.start && each.at < own.end),
       );
-      const others = [
+
+      if (uses.length * (links.length + prose.length) > MOST_COMPARED) {
+        return true;
+      }
+
+      const rest = without(content, [
         ...(path === own.path ? [{ at: own.start, end: own.end }] : []),
         ...uses.filter((each) => isElsewhere(each, path, target)),
-      ].sort((one, other) => other.at - one.at);
-      const rest = others.reduce(
-        (text, each) => `${text.slice(0, each.at)}\n${text.slice(each.end)}`,
-        content,
-      );
+      ]);
 
       if (
         isNamedIn(rest) ||
         uses.some(
           (each) =>
             names(each, path, target) ||
-            links.some((link) => goesThrough(each, path, link)),
+            links.some((link) => goesThrough(each, path, link)) ||
+            prose.some((text) => names(each, path, text)),
         )
       ) {
         return true;
