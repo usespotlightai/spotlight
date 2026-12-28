@@ -24,6 +24,7 @@ const REQUEST = {
   body: new TextEncoder().encode('{}'),
   timeoutMs: 10_000,
   secrets: [],
+  confidentialHeaders: [],
   runners: ['vpc-internal'],
 };
 
@@ -141,6 +142,7 @@ describe('NetworkCalls', () => {
         status: 200,
         headers: {},
         body: new TextEncoder().encode('{"deny":"not today"}'),
+        mayBeCut: false,
         ms: 84,
         error: null,
       },

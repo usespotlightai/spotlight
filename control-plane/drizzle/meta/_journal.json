@@ -1702,6 +1702,13 @@
       "when": 1798415846333,
       "tag": "20261227235726_search_keeps_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "7",
+      "when": 1798440887206,
+      "tag": "20261228065447_network_call_confidential_headers",
+      "breakpoints": true
     }
   ]
 }
