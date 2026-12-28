@@ -27,9 +27,14 @@ import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
+import {
+  PULL_REQUESTS_BEING_OPENED,
+  type PullRequestsBeingOpenedPort,
+} from '@work/application/ports/pull-requests-being-opened.port';
 import { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -434,7 +439,7 @@ describe('a push onto a pull request that is open (e2e)', () => {
     await opened(run);
 
     expect(meanwhile).toContain(
-      'The pull request is being opened. Push again in a minute.',
+      'Nothing was pushed. The pull request is being opened. Push again in a minute.',
     );
     expect(carried).toEqual([]);
     expect(await heldBranches()).toEqual([]);
@@ -463,6 +468,72 @@ describe('a push onto a pull request that is open (e2e)', () => {
     await db.delete(schema.task).where(eq(schema.task.id, run.task.id.value));
 
     expect(await answersOf(run)).toEqual([]);
+  });
+
+  it('stays held for the first opening when a second one from the branch ends', async () => {
+    await aHook();
+    const run = await aTaskRun();
+    const openings = app.get<PullRequestsBeingOpenedPort>(
+      PULL_REQUESTS_BEING_OPENED,
+    );
+    const openingAt = (id: string, since: number) =>
+      PullRequestBeingOpened.begun({
+        id,
+        workspaceId: team.workspaceId,
+        repository: REPOSITORY,
+        branch: run.task.branch,
+        since: new Date(since),
+      });
+    const now = Date.now();
+    const first = openingAt(randomUUID(), now - 1_000);
+    const second = openingAt(randomUUID(), now);
+    // A mark whose end was never written goes with the next opening.
+    await openings.begin(openingAt(randomUUID(), now - 10 * 60_000));
+    await openings.begin(first);
+    await openings.begin(second);
+    expect(await heldBranches()).toHaveLength(2);
+
+    await openings.end(second);
+    expect((await pushing(run, aCommit()).buffer(true)).text).toContain(
+      'Nothing was pushed.',
+    );
+    expect(carried).toEqual([]);
+
+    await openings.end(first);
+    await pushing(run, aCommit()).expect(200);
+    expect(carried).toHaveLength(1);
+  });
+
+  it.each([
+    ['wanted', {}],
+    ['wanted', { updates: 'x' }],
+    ['wanted', { updates: [{}] }],
+    ['wanted', { updates: [null] }],
+    ['files', {}],
+    ['files', { pushes: [{}] }],
+  ])('refuses a malformed list at %s: %j', async (path, body) => {
+    await asRunner(await aTaskRun(), path, body).expect(400);
+  });
+
+  it.each([[undefined], [[1, null]], ['db/1.sql']])(
+    'refuses %j for the files of a push',
+    async (files) => {
+      const run = await aTaskRun();
+
+      await asRunner(run, 'files', {
+        pushes: [
+          { ...refOf(run, aCommit()), files, adds: true, complete: true },
+        ],
+      }).expect(400);
+    },
+  );
+
+  it('refuses a commit id that is none', async () => {
+    const run = await aTaskRun();
+
+    await asRunner(run, 'wanted', { updates: [refOf(run, 'main')] }).expect(
+      422,
+    );
   });
 
   it('is told only by the runner that holds the run', async () => {

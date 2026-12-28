@@ -1,5 +1,6 @@
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -28,6 +29,7 @@ export class PullRequestOpeningHook {
     private readonly hooks: LifecycleHooksPort,
     private readonly pullRequests: PullRequestPort,
     private readonly openings: PullRequestsBeingOpenedPort,
+    private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -56,6 +58,7 @@ export class PullRequestOpeningHook {
     }
 
     const opening = PullRequestBeingOpened.begun({
+      id: this.ids.generate(),
       workspaceId: input.task.workspaceId,
       repository: input.repository,
       branch: input.task.branch,

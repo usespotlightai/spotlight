@@ -3695,6 +3695,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       LIFECYCLE_HOOKS,
       PULL_REQUESTS,
       PULL_REQUESTS_BEING_OPENED,
+      ID_GENERATOR,
       CLOCK,
       LOGGER,
     ],
@@ -3703,6 +3704,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       hooks: LifecycleHooksPort,
       pullRequests: PullRequestPort,
       openings: PullRequestsBeingOpenedPort,
+      ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -3711,6 +3713,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         hooks,
         pullRequests,
         openings,
+        ids,
         clock,
         logger,
       ),

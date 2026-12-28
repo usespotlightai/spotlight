@@ -129,6 +129,7 @@ import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
@@ -272,6 +273,7 @@ export const WORK_PAYLOAD_TYPES = [
   PushedHead,
   PullRequestBeingOpened,
   PullRequestOpeningHold,
+  FilesOfPush,
   PushAnswer,
   PullRequestTitle,
   AppGrants,

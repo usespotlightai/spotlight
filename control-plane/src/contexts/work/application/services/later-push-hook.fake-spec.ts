@@ -3,6 +3,7 @@ import type { PullRequestPort } from '@github/application/ports/pull-request.por
 import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { lastOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -81,32 +82,25 @@ export const openingsInMemory = (): PullRequestsBeingOpenedPort & {
   readonly marks: Map<string, PullRequestBeingOpened>;
 } => {
   const marks = new Map<string, PullRequestBeingOpened>();
-  const keyOf = (
-    workspaceId: WorkspaceId,
-    repository: Repository,
-    branch: Branch,
-  ) => `${workspaceId.value} ${repository.value} ${branch.value}`;
 
   return {
     marks,
     begin: async (opening) => {
-      marks.set(
-        keyOf(opening.workspaceId, opening.repository, opening.branch),
-        opening,
-      );
+      marks.set(opening.id, opening);
     },
-    on: async (workspaceId, repository, branch) =>
-      marks.get(keyOf(workspaceId, repository, branch)) ?? null,
+    newestOn: async (workspaceId, repository, branch) =>
+      lastOf(
+        [...marks.values()]
+          .filter(
+            (each) =>
+              each.workspaceId.equals(workspaceId) &&
+              each.repository.equals(repository) &&
+              each.branch.equals(branch),
+          )
+          .sort((one, other) => one.since.getTime() - other.since.getTime()),
+      ) ?? null,
     end: async (opening) => {
-      const key = keyOf(
-        opening.workspaceId,
-        opening.repository,
-        opening.branch,
-      );
-
-      if (marks.get(key)?.since.getTime() === opening.since.getTime()) {
-        marks.delete(key);
-      }
+      marks.delete(opening.id);
     },
   };
 };
@@ -117,6 +111,7 @@ interface LaterPushes {
     now: Date;
     hooks: string | null;
     isOpen: boolean;
+    isCurrentRun: boolean;
     base: string | null;
     isGitHubDown: boolean;
     says: (event: PullRequestHookEvent) => PushHookDecision;
@@ -138,6 +133,7 @@ export const laterPushes = (): LaterPushes => {
     now: new Date('2026-12-28T09:00:00.000Z'),
     hooks: 'hook_1@1',
     isOpen: true,
+    isCurrentRun: true,
     base: 'main',
     isGitHubDown: false,
     says: () => ({
@@ -153,7 +149,7 @@ export const laterPushes = (): LaterPushes => {
           branch,
           base: null,
           title: TaskTitle.of('Fix the queue'),
-          hasCurrentRun: (runId) => runId.equals(RUN),
+          hasCurrentRun: (runId) => state.isCurrentRun && runId.equals(RUN),
           openPullRequestIn: (repository) =>
             state.isOpen && repository.equals(API)
               ? PullRequestUrl.of('https://github.com/acme/api/pull/7')
@@ -166,6 +162,7 @@ export const laterPushes = (): LaterPushes => {
       onBranch: async (_workspaceId, branch) => taskOn(branch),
     }),
     partial<TaskViewsPort>({
+      teamOf: async () => 'team_1',
       of: async (taskId, runId) => {
         views.push(runId);
         return partial<TaskViewDto>({ taskId, runId, teamId: 'team_1' });

@@ -7,18 +7,7 @@ import type { PullRequestsBeingOpenedPort } from '@work/application/ports/pull-r
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { pullRequestBeingOpened } from '@work/infrastructure/persistence/drizzle/schemas/pull-request-being-opened.schema';
-import { and, eq, lte } from 'drizzle-orm';
-
-const isFrom = (
-  workspaceId: WorkspaceId,
-  repository: Repository,
-  branch: Branch,
-) =>
-  and(
-    eq(pullRequestBeingOpened.workspaceId, workspaceId.value),
-    eq(pullRequestBeingOpened.repository, repository.value.toLowerCase()),
-    eq(pullRequestBeingOpened.branch, branch.value),
-  );
+import { and, desc, eq, lte } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzlePullRequestsBeingOpened implements PullRequestsBeingOpenedPort {
@@ -35,38 +24,44 @@ export class DrizzlePullRequestsBeingOpened implements PullRequestsBeingOpenedPo
           PullRequestBeingOpened.outdatedBefore(since),
         ),
       );
-    await this.context.db
-      .insert(pullRequestBeingOpened)
-      .values({
-        workspaceId: opening.workspaceId.value,
-        repository: opening.repository.value.toLowerCase(),
-        branch: opening.branch.value,
-        since,
-      })
-      .onConflictDoUpdate({
-        target: [
-          pullRequestBeingOpened.workspaceId,
-          pullRequestBeingOpened.repository,
-          pullRequestBeingOpened.branch,
-        ],
-        set: { since },
-      });
+    await this.context.db.insert(pullRequestBeingOpened).values({
+      id: opening.id,
+      workspaceId: opening.workspaceId.value,
+      repository: opening.repository.value.toLowerCase(),
+      branch: opening.branch.value,
+      since,
+    });
   }
 
-  async on(
+  async newestOn(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: Branch,
   ): Promise<PullRequestBeingOpened | null> {
     const row = firstOf(
       await this.context.db
-        .select({ since: pullRequestBeingOpened.since })
+        .select({
+          id: pullRequestBeingOpened.id,
+          since: pullRequestBeingOpened.since,
+        })
         .from(pullRequestBeingOpened)
-        .where(isFrom(workspaceId, repository, branch)),
+        .where(
+          and(
+            eq(pullRequestBeingOpened.workspaceId, workspaceId.value),
+            eq(
+              pullRequestBeingOpened.repository,
+              repository.value.toLowerCase(),
+            ),
+            eq(pullRequestBeingOpened.branch, branch.value),
+          ),
+        )
+        .orderBy(desc(pullRequestBeingOpened.since))
+        .limit(1),
     );
 
     return row
       ? PullRequestBeingOpened.rehydrate({
+          id: row.id,
           workspaceId,
           repository,
           branch,
@@ -78,11 +73,6 @@ export class DrizzlePullRequestsBeingOpened implements PullRequestsBeingOpenedPo
   async end(opening: PullRequestBeingOpened): Promise<void> {
     await this.context.db
       .delete(pullRequestBeingOpened)
-      .where(
-        and(
-          isFrom(opening.workspaceId, opening.repository, opening.branch),
-          eq(pullRequestBeingOpened.since, opening.since),
-        ),
-      );
+      .where(eq(pullRequestBeingOpened.id, opening.id));
   }
 }

@@ -10,10 +10,7 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type {
-  PushFilesDto,
-  WantedPushFilesDto,
-} from '@work/application/dto/push-files.dto';
+import type { WantedPushFilesDto } from '@work/application/dto/push-files.dto';
 import type { LifecycleHooksPort } from '@work/application/ports/lifecycle-hooks.port';
 import type { PullRequestsBeingOpenedPort } from '@work/application/ports/pull-requests-being-opened.port';
 import type { PushAnswersPort } from '@work/application/ports/push-answers.port';
@@ -25,6 +22,7 @@ import { PushBlocked } from '@work/application/rendering/push-blocked';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import {
   PushAnswer,
   type PushedRef,
@@ -33,12 +31,8 @@ import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 const EVENT = 'pull-request.opening';
 
-// All branches of a push share it, as the push waits for them together.
+// All branches of a push share it, as the push waits for them together. What the runner listed has it once, and what it left out once more.
 const HOOKS_MS = 60_000;
-
-type ChangedFiles = Pick<PushFilesDto, 'files' | 'complete'>;
-
-const UNKNOWN: ChangedFiles = { files: [], complete: false };
 
 export interface RunPush {
   readonly runId: RunId;
@@ -91,10 +85,7 @@ export class LaterPushHook {
   /** Asks the hooks about each push that adds a file, or whose files are not all known, and keeps what they say. */
   async told(
     push: RunPush,
-    listed: ReadonlyMap<
-      string,
-      Pick<PushFilesDto, 'files' | 'adds' | 'complete'>
-    >,
+    listed: ReadonlyMap<string, FilesOfPush>,
   ): Promise<void> {
     const until = this.budget();
 
@@ -105,7 +96,7 @@ export class LaterPushHook {
         continue;
       }
 
-      if (files.complete && !files.adds) {
+      if (!files.asksHooks) {
         await this.answers.keep(
           this.given(each, { denial: null, afterFailure: false }),
         );
@@ -148,7 +139,7 @@ export class LaterPushHook {
     const until = this.budget();
 
     for (const each of unanswered) {
-      denial ??= (await this.asked(each, UNKNOWN, until)).denial;
+      denial ??= (await this.asked(each, FilesOfPush.UNKNOWN, until)).denial;
     }
 
     return denial === null ? null : PushBlocked.byHook(denial);
@@ -170,7 +161,7 @@ export class LaterPushHook {
 
   private async isBeingOpened(push: RunPush): Promise<boolean> {
     for (const { branch } of this.branchesOf(push)) {
-      const opening = await this.openings.on(
+      const opening = await this.openings.newestOn(
         push.workspaceId,
         push.repository,
         branch,
@@ -191,18 +182,21 @@ export class LaterPushHook {
     for (const { update, branch } of this.branchesOf(push)) {
       const task = await this.tasks.onBranch(workspaceId, branch);
       const pullRequest = task?.openPullRequestIn(repository);
-      const view =
-        task && pullRequest
-          ? await this.taskViews.of(
-              task.id.value,
-              task.hasCurrentRun(runId) ? runId.value : null,
-            )
-          : null;
-      const hooks = view
-        ? await this.hooks.revisionOf(view.teamId, EVENT)
-        : null;
 
-      if (task && pullRequest && view && hooks !== null) {
+      if (!task || !pullRequest) {
+        continue;
+      }
+
+      const run = task.hasCurrentRun(runId) ? runId.value : null;
+      // Most teams have no such hook, and need no view of the task.
+      const team = await this.taskViews.teamOf(task, run);
+      const hooks = nonEmpty(team)
+        ? await this.hooks.revisionOf(team, EVENT)
+        : null;
+      const view =
+        hooks === null ? null : await this.taskViews.of(task.id.value, run);
+
+      if (view && hooks !== null) {
         watched.push({
           pushed: { runId, repository, update },
           task,
@@ -256,7 +250,7 @@ export class LaterPushHook {
 
   private async asked(
     each: WatchedPush,
-    { files, complete }: ChangedFiles,
+    { files, complete }: FilesOfPush,
     until: Date,
   ): Promise<PushAnswer> {
     const { view, task, pullRequest, pushed } = each;

@@ -1,4 +1,3 @@
-import type { PushFilesDto } from '@work/application/dto/push-files.dto';
 import {
   API,
   BASE,
@@ -6,6 +5,7 @@ import {
   pushOf,
 } from '@work/application/services/later-push-hook.fake-spec';
 import { Branch } from '@work/domain/value-objects/branch.vo';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -15,11 +15,20 @@ const URL = 'https://github.com/acme/api/pull/7';
 const BLOCKED =
   'A hook blocked this push. Nothing was pushed, and the pull request is unchanged. A DBA must look.';
 
-type Listed = Pick<PushFilesDto, 'files' | 'adds' | 'complete'>;
-
-const listed = (files: Partial<Listed>, ref = REF) =>
-  new Map<string, Listed>([
-    [ref, { files: ['src/a.ts'], adds: true, complete: true, ...files }],
+const listed = (
+  files: Partial<Parameters<typeof FilesOfPush.listed>[0]>,
+  ref = REF,
+) =>
+  new Map([
+    [
+      ref,
+      FilesOfPush.listed({
+        files: ['src/a.ts'],
+        adds: true,
+        complete: true,
+        ...files,
+      }),
+    ],
   ]);
 
 const denial = { denial: 'A DBA must look.', afterFailure: false };
@@ -204,18 +213,30 @@ describe('a push to a branch with an open pull request', () => {
       },
     ],
   ])('goes on without a word when %s', async (_when, given) => {
-    const { hook, state, asked } = laterPushes();
+    const { hook, state, asked, views } = laterPushes();
     given(state);
 
     expect(await hook.wanted(PUSH)).toEqual([]);
     expect(await hook.refusal(PUSH)).toBeNull();
     expect(asked).toEqual([]);
+    expect(views).toEqual([]);
+  });
+
+  it('names no run to the hooks when the run is no longer the one of the task', async () => {
+    const { hook, state, asked, views } = laterPushes();
+    state.isCurrentRun = false;
+
+    await hook.told(PUSH, listed({}));
+
+    expect(asked).toHaveLength(1);
+    expect(views).toEqual([null]);
   });
 
   it('is refused while the pull request is being opened, also before the task of the branch is there', async () => {
     const { hook, openings, state } = laterPushes();
     const push = pushOf('new-branch');
     const opening = PullRequestBeingOpened.begun({
+      id: 'opening_1',
       workspaceId: push.workspaceId,
       repository: API,
       branch: Branch.of('new-branch'),
@@ -224,14 +245,35 @@ describe('a push to a branch with an open pull request', () => {
     await openings.begin(opening);
 
     expect(await hook.refusal(push)).toBe(
-      'The pull request is being opened. Push again in a minute.',
+      'Nothing was pushed. The pull request is being opened. Push again in a minute.',
     );
 
-    state.now = new Date(state.now.getTime() + 2 * 60_000);
+    state.now = new Date(state.now.getTime() + 5 * 60_000);
     expect(await hook.refusal(push)).toBeNull();
 
     state.now = opening.since;
     await openings.end(opening);
+    expect(await hook.refusal(push)).toBeNull();
+  });
+  it('stays refused while one of two openings from the branch goes on', async () => {
+    const { hook, openings, state } = laterPushes();
+    const push = pushOf('new-branch');
+    const openingOf = (id: string) =>
+      PullRequestBeingOpened.begun({
+        id,
+        workspaceId: push.workspaceId,
+        repository: API,
+        branch: Branch.of('new-branch'),
+        since: state.now,
+      });
+    const [first, second] = [openingOf('opening_1'), openingOf('opening_2')];
+    await openings.begin(first);
+    await openings.begin(second);
+
+    await openings.end(second);
+    expect(await hook.refusal(push)).not.toBeNull();
+
+    await openings.end(first);
     expect(await hook.refusal(push)).toBeNull();
   });
 });

@@ -6,13 +6,14 @@ import type { PullRequestBeingOpened } from '@work/domain/value-objects/pull-req
 export const PULL_REQUESTS_BEING_OPENED = Symbol('PULL_REQUESTS_BEING_OPENED');
 
 export interface PullRequestsBeingOpenedPort {
-  /** Marks the opening in place of an earlier one from the same branch, and drops every outdated mark. */
+  /** Marks the opening, beside others from the same branch, and drops every outdated mark. */
   begin(opening: PullRequestBeingOpened): Promise<void>;
-  on(
+  /** The newest from the branch, as it holds pushes the longest. */
+  newestOn(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: Branch,
   ): Promise<PullRequestBeingOpened | null>;
-  /** Ends this opening, and not one that began after it from the same branch. */
+  /** Ends this opening, and no other from the same branch. */
   end(opening: PullRequestBeingOpened): Promise<void>;
 }

@@ -8,5 +8,6 @@ export const PushBlocked = {
       .join(' ');
   },
 
-  byOpening: 'The pull request is being opened. Push again in a minute.',
+  byOpening:
+    'Nothing was pushed. The pull request is being opened. Push again in a minute.',
 };

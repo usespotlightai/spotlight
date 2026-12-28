@@ -231,14 +231,16 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
     PullRequestBeingOpened: (raw) =>
       kept(
         PullRequestBeingOpened.begun({
+          id: ID,
           workspaceId: WorkspaceId.of(raw),
           repository: Repository.of('acme/api'),
           branch: Branch.of('fix/queue'),
           since: AT,
         }),
-        (one) => [one.workspaceId.value, one.branch.value, one.since],
+        (one) => [one.id, one.workspaceId.value, one.branch.value, one.since],
         (one) =>
           PullRequestBeingOpened.rehydrate({
+            id: one.id,
             workspaceId: WorkspaceId.of(one.workspaceId.value),
             repository: one.repository,
             branch: Branch.of(one.branch.value),

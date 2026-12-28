@@ -35,6 +35,10 @@ import {
   isGitService,
   writeGitAnswer,
 } from '@work/presentation/http/git-answer';
+import {
+  pushedRefsInput,
+  pushFilesInput,
+} from '@work/presentation/http/mappers/push-files-input';
 
 @ApiExcludeController()
 @Controller('git/:workId/:repo')
@@ -108,7 +112,9 @@ export class GitController {
       lists: await this.queryBus.execute<
         WantedPushFilesQuery,
         readonly WantedPushFilesDto[]
-      >(new WantedPushFilesQuery(workId, runnerId, repo, body.updates)),
+      >(
+        new WantedPushFilesQuery(workId, runnerId, repo, pushedRefsInput(body)),
+      ),
     };
   }
 
@@ -123,7 +129,7 @@ export class GitController {
     @Body() body: TellPushFilesRequestDto,
   ): Promise<void> {
     await this.commandBus.execute(
-      new TellPushFilesCommand(workId, runnerId, repo, body.pushes),
+      new TellPushFilesCommand(workId, runnerId, repo, pushFilesInput(body)),
     );
   }
 

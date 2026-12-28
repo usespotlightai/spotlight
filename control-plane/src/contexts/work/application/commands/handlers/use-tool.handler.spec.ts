@@ -494,6 +494,7 @@ const using = (
   const hooked: Hooked = { before: [], after: [], asked: [] };
   const recorded: ToolUsed[] = [];
   const taskViews: TaskViewsPort = {
+    teamOf: async () => TASK_VIEW.teamId,
     of: async (taskId: string, runId: string | null) => {
       hooked.asked.push({ taskId, runId });
       return TASK_VIEW;

@@ -2525,6 +2525,11 @@ describe('Task, what it is doing', () => {
             .pullRequestReopened(url, null);
 
           expect(both.openPullRequests).toEqual([url, next]);
+          // A push adds to the newest one, and only in its own repository.
+          expect(both.openPullRequestIn(widgets)).toEqual(next);
+          expect(
+            both.openPullRequestIn(Repository.of('acme/others')),
+          ).toBeNull();
           expect(both.pullRequestStep(widgets)).toEqual({
             kind: 'edit',
             pullRequest: next,

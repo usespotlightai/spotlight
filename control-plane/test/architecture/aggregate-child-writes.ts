@@ -211,7 +211,7 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
     ],
   },
   pull_request_being_opened: {
-    why: 'Work ledger of the branches whose pull request is being opened, so no push adds a file its hooks are not told about; a mark ends with its opening, and counts for two minutes at most',
+    why: 'Work ledger of the branches whose pull request is being opened, so no push adds a file its hooks are not told about; a mark ends with its opening, and counts for five minutes at most',
     writers: [
       'contexts/work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger.ts',
     ],

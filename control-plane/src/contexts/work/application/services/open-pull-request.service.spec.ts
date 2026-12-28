@@ -251,11 +251,18 @@ const opening = (
       },
       partial<PullRequestPort>({
         changedOn: async (...on) => {
-          held.push([...openings.marks.keys()]);
+          held.push(
+            [...openings.marks.values()].map((each) =>
+              [each.workspaceId, each.repository, each.branch]
+                .map(({ value }) => value)
+                .join(' '),
+            ),
+          );
           return pullRequests.changedOn(...on);
         },
       }),
       openings,
+      { generate: () => 'opening_1' },
       { now: () => NOW, sleep: async () => {} },
       { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     ),

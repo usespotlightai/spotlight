@@ -10,6 +10,7 @@ import type {
 } from '@work/application/services/later-push-hook';
 import type { RunWorks } from '@work/application/services/run-works.service';
 import { WorkNotLeasedError } from '@work/domain/exceptions/work-not-leased.error';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 /** Tells a runner which files of a push the hooks of a team ask about, and takes the lists it sends. */
@@ -41,7 +42,7 @@ export class PushFiles {
     if (push) {
       await this.hook.told(
         push,
-        new Map(pushes.map((each) => [each.ref, each])),
+        new Map(pushes.map((each) => [each.ref, FilesOfPush.listed(each)])),
       );
     }
   }

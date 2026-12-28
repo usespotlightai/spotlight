@@ -7,6 +7,7 @@ import { PushFiles } from '@work/application/services/push-files.service';
 import type { RunWork } from '@work/application/services/run-work';
 import type { RunWorks } from '@work/application/services/run-works.service';
 import { WorkNotLeasedError } from '@work/domain/exceptions/work-not-leased.error';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -70,7 +71,10 @@ describe('the files of a push', () => {
     await files.told('run_1', 'runner_1', 'api', [LISTED]);
 
     expect(wanted).toHaveBeenCalledWith(PUSH);
-    expect(told).toHaveBeenCalledWith(PUSH, new Map([[REF, LISTED]]));
+    expect(told).toHaveBeenCalledWith(
+      PUSH,
+      new Map([[REF, FilesOfPush.listed(LISTED)]]),
+    );
   });
 
   it('are taken only from the runner that holds the run', async () => {
