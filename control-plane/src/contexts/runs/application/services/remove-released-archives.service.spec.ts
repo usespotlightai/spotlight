@@ -228,6 +228,22 @@ describe('RemoveReleasedArchives', () => {
     expect([...archives.stored.keys()]).toEqual(['owned']);
   });
 
+  it('keeps the newest archive of a closed task while an older one is stored', async () => {
+    const { archives, store, service } = await setUp(
+      async () => ({
+        due: [dueAs('gone'), { ...dueAs('owned'), olderStored: true }],
+        next: null,
+      }),
+      holdingWork({ 'task-task_1': { released: true, changedAt: later(0) } }),
+      () => later(30 * DAY),
+    );
+
+    await service.processDue();
+
+    expect(store.removed).toEqual(['gone']);
+    expect([...archives.stored.keys()]).toEqual(['owned']);
+  });
+
   it('keeps an archive when it cannot be told whether its task goes on', async () => {
     const holders = new ArchiveHolders();
     holders.register({
