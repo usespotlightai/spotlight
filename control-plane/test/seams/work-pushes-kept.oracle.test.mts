@@ -401,7 +401,7 @@ oracleProperty({
     authority:
       "carry-git-call.service.ts: 'GitHub may have applied a push whose report was lost, perhaps only after a while. Keep each update whose ref moved from its `from` to its `to`.' ref-update.vo.ts: 'A head seen only after the push proves nothing, since someone else may have pushed it.' carry-git-call.service.spec.ts: 'refuses a task run’s push to the default branch without asking GitHub, and carries nothing'.",
     limits:
-      'One task and one repository. The stand-in port has read the push and says what GitHub reported; how it reads them is not here. If someone else pushes the same commit between the two readings, Spotlight counts it as this push, as its spec says. Pushes of a chat are not here, nor is a server that stops while it still looks.',
+      'One task and one repository. The stand-in port has read the push and says what GitHub reported; how it reads them is not here. If someone else pushes the same commit between the two readings, Spotlight counts it as this push, as its spec says. Pushes of a chat are not here, nor is a server that stops while it still looks, nor a task that is deleted during its push.',
   },
   owns: [
     'src/contexts/work/application/services/carry-git-call.service.ts#CarryGitCall.carry',

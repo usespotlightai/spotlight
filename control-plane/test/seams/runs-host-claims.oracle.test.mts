@@ -281,7 +281,7 @@ oracleProperty({
     authority:
       "claims-taken.service.ts: 'no other runner claims the run while the secrets are still sealed to this one'. claim-host-work.handler.spec.ts names each case. sandboxes.port.ts: 'Null while another run works in the open sandbox of its key: it waits for that one.' The order of the four kinds is the code's own.",
     limits:
-      'Hosts that ask for work without a sandbox; those that ask from one are in runs-sandbox-claims. Each failure happens once, at the first claim, and two hosts meet only where one saves its first run. Priorities, harnesses, reservations and holds are in runs-queue-order and in the oracles of the holds. Which pool has room is in the runner-slot oracles. The sandboxes are a stand-in; sandbox-for-run holds the real ones. A host that waits for work to come is in runs-long-polls.',
+      'Hosts that ask for work without a sandbox; those that ask from one are in runs-sandbox-claims. Each failure happens once, at the first claim, and two hosts meet only where one saves its first run. Priorities, harnesses, reservations and holds are in runs-queue-order and in the oracles of the holds. Which pool has room is in the runner-slot oracles. The sandboxes are a stand-in; sandbox-for-run holds the real ones. A host that waits for work to come is in runs-long-polls. That Spotlight looks a second time, under the lock, before it hands out a run whose requester may have one at a time is in runner-claim.e2e-spec.ts.',
   },
   owns: [
     'src/contexts/runs/application/commands/handlers/claim-host-work.handler.ts#ClaimHostWorkHandler',

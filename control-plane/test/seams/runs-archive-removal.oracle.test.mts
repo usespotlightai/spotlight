@@ -629,7 +629,7 @@ oracleProperty({
     authority:
       "working-copy-archive.aggregate.ts: 'can be removed only when no later run will restore it', with the four waits. remove-released-archives.service.ts: 'a snapshot is never left with no archive and no removal'.",
     limits:
-      'One task and two archives. A task that is opened again in the moment between the reading of its page and the removal is left out: the job reads the tasks once for a page of 50, and removes by what it read. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
+      'One task and two archives. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives go one pass later. A task that is opened again in the moment between the reading of its page and the removal is left out: the job reads the tasks once for a page of 50, and removes by what it read. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/working-copy-archive.aggregate.ts#WorkingCopyArchive',
