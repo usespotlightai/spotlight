@@ -11,7 +11,9 @@ const PASSWORD =
   'must not have a user or a password in it, because Spotlight cannot send such a request. To know that a request comes from Spotlight, let the receiver check its signature or its OIDC token';
 const HTTPS = 'must be https unless sent from the team’s network';
 const NO_ADDRESS =
-  'is not a complete address. Write the host without spaces, as in https://acme.com/hooks';
+  'is not a complete address. Check the host and the port, as in https://acme.com:8443/hooks';
+const NO_ADDRESS_WITH_PASSWORD =
+  'is not a complete address. Check the host and the port, as in https://acme.com:8443/hooks. In a password, write / as %2F, ? as %3F and # as %23';
 const LINE_BREAK = 'has a line break in it. A header must be on one line';
 
 const hookOf = (request: Readonly<Record<string, unknown>>) => ({
@@ -51,6 +53,14 @@ describe('HookCompiler', () => {
     [{ url: 'https://' }, NO_ADDRESS],
     [{ url: 'http://', ...network }, NO_ADDRESS],
     [{ url: 'https://acme .com/x' }, NO_ADDRESS],
+    [{ url: 'https://acme.com:99999/' }, NO_ADDRESS],
+    [{ url: 'https://a<b.com/' }, NO_ADDRESS],
+    [
+      { url: 'http://user:p/a@acme.internal/', ...network },
+      NO_ADDRESS_WITH_PASSWORD,
+    ],
+    [{ url: `https://\${{ vars.host }} .com/` }, NO_ADDRESS],
+    [{ url: `https://\${{ vars.host }} /x` }, NO_ADDRESS],
     [{ url: `https://acme .com/\${{ vars.host }}` }, NO_ADDRESS],
     [
       { url: 'https://acme.com', headers: { 'x-note': 'one\ntwo' } },
@@ -144,6 +154,10 @@ describe('HookCompiler', () => {
     { url: `https://acme.com:\${{ vars.host }}/?to=https://a@b.c` },
     { url: `https://[\${{ vars.host }}]/x` },
     { url: `https://\${{ vars.host }}/a b` },
+    { url: `https://\${{ vars.host }} ` },
+    { url: `https://acme.com \${{ vars.host }}` },
+    { url: `https://my user:\${{ vars.host }}@acme.com/`, ...network },
+    { url: 'http://user:p%2Fa@acme.internal/', ...network },
     { url: `\${{ vars.host }}/x` },
     { url: `https://\${{ vars.host }}/@me` },
     { url: `https://acme.com/\${{ "a//b@c" }}` },

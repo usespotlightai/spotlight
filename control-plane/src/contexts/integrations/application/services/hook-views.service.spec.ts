@@ -45,6 +45,12 @@ describe('HookViews', () => {
     expect(hookToSave(compiler, guarding('db//'))).toMatchObject({ ok: false });
   });
 
+  it('says what is wrong with a stored hook that does not compile any more', () => {
+    const { warnings } = viewOf({ ...guarding('db/'), when: 'event.nobody' });
+
+    expect(warnings.map((each) => each.field.rendered)).toEqual(['when']);
+  });
+
   it('warns of nothing in a hook that can be saved', () => {
     expect(viewOf(guarding('db/')).warnings).toEqual([]);
     expect(hookToSave(compiler, guarding('db/'))).toMatchObject({ ok: true });

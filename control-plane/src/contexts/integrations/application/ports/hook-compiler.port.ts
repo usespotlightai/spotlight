@@ -1,3 +1,4 @@
+import type { HookRefusal } from '@integrations/domain/services/hook-refusals';
 import type { DefinitionDocument } from '@integrations/domain/value-objects/definition-document.vo';
 import type { Hook } from '@integrations/domain/value-objects/hook.vo';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -16,7 +17,7 @@ export type ParsedHookDefinition =
       readonly document: DefinitionDocument;
       readonly secret: SigningSecretInput | null;
       /** What a stored hook stays as it is with, but none is saved with. */
-      readonly refusedOnSaving: readonly ConfigurationProblem[];
+      readonly refusedOnSaving: readonly HookRefusal[];
     }
   | { readonly ok: false; readonly problems: readonly ConfigurationProblem[] };
 

@@ -470,6 +470,14 @@ const RULES: Readonly<Record<string, Rule>> = {
     over: requesting({ url: `https://desk .example.com/${read('task.id')}` }),
     isTaken: never,
   },
+  'has a space in the host after an expression': {
+    over: requesting({ url: `https://${read('task.id')} .example.com/` }),
+    isTaken: never,
+  },
+  'has a port that is none': {
+    over: requesting({ url: 'https://desk.example.com:99999/' }),
+    isTaken: never,
+  },
   'has a space in the path': {
     over: requesting({ url: `https://desk.example.com/a b${read('task.id')}` }),
     isTaken: always,

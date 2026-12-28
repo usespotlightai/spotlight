@@ -56,7 +56,9 @@ export class HookViews {
       failure: written.failure ?? Hook.DEFAULTS.failure,
       timeoutSeconds: written.timeoutSeconds ?? Hook.DEFAULTS.timeoutSeconds,
       warnings: compiled.ok
-        ? compiled.refusedOnSaving.map((each) => HookProblems.storedOnly(each))
+        ? compiled.refusedOnSaving.map((each) =>
+            HookProblems.storedOnly(record.key, each),
+          )
         : compiled.problems,
     };
   }

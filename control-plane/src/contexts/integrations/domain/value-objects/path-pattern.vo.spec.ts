@@ -56,8 +56,11 @@ describe('PathPattern', () => {
     ['{db,docs}/**', /one pattern for each, as in db\/\*\* and docs/],
     ['!db/', /does not leave files out/],
     [String.raw`db\1.sql`, /has a \\ in it/],
-    [' db/', /space at its start or end/],
-    ['db/ ', /space at its start or end/],
+    [' db/', /space, a tab or a line break at its start or end/],
+    ['db/ ', /space, a tab or a line break at its start or end/],
+    ['db/\t', /space, a tab or a line break at its start or end/],
+    ['db/\n', /space, a tab or a line break at its start or end/],
+    ['\u00a0db/', /space, a tab or a line break at its start or end/],
   ])('refuses %s, and says what to write', (glob, reason) => {
     expect(PathPattern.refusalOf(glob)).toMatch(reason);
   });

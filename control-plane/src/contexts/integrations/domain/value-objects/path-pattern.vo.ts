@@ -116,7 +116,7 @@ export class PathPattern {
     const folders = glob.replace(FROM_ROOT, '');
 
     if (glob.trim() !== glob) {
-      return 'has a space at its start or end. Leave it out. For a file name that has one there, write ? in its place';
+      return 'has a space, a tab or a line break at its start or end. Leave it out. For a file name that has one there, write ? in its place';
     }
 
     if (glob.startsWith('!')) {

@@ -2,8 +2,9 @@ import type {
   HookCompilerPort,
   ParsedHookDefinition,
 } from '@integrations/application/ports/hook-compiler.port';
-import { hookAt } from '@integrations/application/rendering/hook-problems';
+import { HookProblems } from '@integrations/application/rendering/hook-problems';
 import {
+  type HookRefusal,
   hookRefusals,
   type WrittenText,
 } from '@integrations/domain/services/hook-refusals';
@@ -17,7 +18,6 @@ import {
 } from '@integrations/infrastructure/hooks/hook.schema';
 import { piecesIn } from '@integrations/infrastructure/integrations/templating';
 import type { ExpressionEnginePort } from '@platform/expressions/expression-engine.port';
-import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 
 const writtenText = (raw: string): WrittenText => {
   const parts: (string | null)[] = [];
@@ -31,7 +31,7 @@ const writtenText = (raw: string): WrittenText => {
   return [...parts, raw.slice(from)];
 };
 
-const refusalsIn = (file: HookFile): readonly ConfigurationProblem[] =>
+const refusalsIn = (file: HookFile): readonly HookRefusal[] =>
   hookRefusals({
     paths: file.match.paths,
     requests: file.steps.map(({ request }) =>
@@ -48,9 +48,7 @@ const refusalsIn = (file: HookFile): readonly ConfigurationProblem[] =>
           }
         : null,
     ),
-  }).map(({ at, reason }) =>
-    ConfigurationProblem.of({ path: hookAt(file.key), at, reason }),
-  );
+  });
 
 export class HookCompiler implements HookCompilerPort {
   constructor(private readonly expressions: ExpressionEnginePort) {}
@@ -68,6 +66,16 @@ export class HookCompiler implements HookCompilerPort {
           secret: secretIn(raw),
           refusedOnSaving,
         }
-      : { ok: false, problems: [...compiled.problems, ...refusedOnSaving] };
+      : {
+          ok: false,
+          problems: [
+            ...compiled.problems,
+            ...(read.success
+              ? refusedOnSaving.map((each) =>
+                  HookProblems.refused(read.data.key, each),
+                )
+              : []),
+          ],
+        };
   }
 }

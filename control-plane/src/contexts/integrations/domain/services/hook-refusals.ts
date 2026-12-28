@@ -34,15 +34,26 @@ const LINE_BREAK = /[\r\n]/;
 const withAnX = (written: WrittenText): string =>
   written.map((part) => part ?? 'x').join('');
 
-const hasBlankInHost = (address: string, start: string): boolean => {
-  const before = BEFORE_HOST.exec(address)?.[0].length ?? 0;
-  const [host] = start
-    .trimEnd()
-    .slice(before)
-    .split(/[/\\?#]/);
+const NO_ADDRESS =
+  'is not a complete address. Check the host and the port, as in https://acme.com:8443/hooks';
+
+// A space at the end does not count, as an expression after it can be empty.
+const hasSpaceInHost = (written: WrittenText): boolean => {
+  const last = written.reduce(
+    (found, part, at) => ((part ?? '').trim() === '' ? found : at),
+    -1,
+  );
+  const known = withAnX(written.slice(0, last + 1)).trim();
+  const [host] = known.replace(BEFORE_HOST, '').split(/[/\\?#]/);
 
   return host.includes(' ');
 };
+
+// One of these in a password ends the host too early.
+const incomplete = (address: string): string =>
+  address.includes('@')
+    ? `${NO_ADDRESS}. In a password, write / as %2F, ? as %3F and # as %23`
+    : NO_ADDRESS;
 
 const urlProblems = ({ url, fromNetwork }: WrittenRequest): string[] => {
   const isWhole = !url.includes(null);
@@ -58,10 +69,8 @@ const urlProblems = ({ url, fromNetwork }: WrittenRequest): string[] => {
   const address = URL.canParse(written) ? new URL(written) : null;
   const problems: string[] = [];
 
-  if (isWhole ? address === null : hasBlankInHost(written, start)) {
-    problems.push(
-      'is not a complete address. Write the host without spaces, as in https://acme.com/hooks',
-    );
+  if (isWhole ? address === null : hasSpaceInHost(url)) {
+    problems.push(fromNetwork ? incomplete(written) : NO_ADDRESS);
   }
 
   // Where the whole address is known, the hook itself says so.

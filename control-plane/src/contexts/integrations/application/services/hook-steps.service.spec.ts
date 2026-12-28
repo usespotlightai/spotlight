@@ -379,6 +379,42 @@ describe('HookSteps', () => {
     });
   });
 
+  it('hides the password of an address in the trace of a step it cannot write out', async () => {
+    const { steps } = setUp({
+      kind: 'unwritable',
+      name: HookStepName.of('audit'),
+      failure: HookFailure.unwritable('no such key: missing'),
+    });
+    const written = Hook.of({
+      when: null,
+      key: HOOK.key,
+      event: EVENT,
+      match: HookMatch.anything(EVENT),
+      steps: [
+        {
+          name: HookStepName.of('audit'),
+          kind: 'request',
+          url: new URL('https://user:pa55word@audit.internal/x'),
+          headers: [],
+          fromNetwork: true,
+          placement: RunnerPlacement.anywhere(),
+        },
+      ],
+      signing: 'hmac',
+      failure: 'continue',
+      timeoutSeconds: 10,
+      briefs: false,
+    });
+
+    const { trace } = await steps.take({
+      ...request('audit'),
+      hook: { ...HOOK, written },
+    });
+
+    expect(trace?.target).toBe('https://audit.internal/x');
+    expect(JSON.stringify(trace)).not.toContain('pa55word');
+  });
+
   describe('calling a tool once in a firing', () => {
     const OUTPUT = { ok: true, ts: '1700.2' };
     const answering = () =>
