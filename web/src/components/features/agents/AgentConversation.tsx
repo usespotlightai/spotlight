@@ -15,7 +15,7 @@ import { useChatDecisions } from '@/hooks/useChatDecisions';
 import { useJournalSight } from '@/hooks/useJournalSight';
 import { useStickToBottom } from '@/hooks/useStickToBottom';
 import {
-  activityOf,
+  conversationActivityOf,
   agentEntriesOf,
   type AgentEntry,
   replyCount,
@@ -97,7 +97,7 @@ function Conversation({
   const places = threadPlacesOf(entries);
   const inThread = threadId !== undefined;
   const replies = start === undefined ? 0 : replyCount(entries);
-  const { progress, working, resting, live } = activityOf(
+  const { progress, working, resting, live } = conversationActivityOf(
     chat,
     entries,
     agent.mood,

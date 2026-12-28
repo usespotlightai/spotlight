@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  activityOf,
+  conversationActivityOf,
   agentEntriesOf,
   replyCount,
   threadPlacesOf,
@@ -220,7 +220,7 @@ describe('turnsOf', () => {
   });
 });
 
-describe('activityOf', () => {
+describe('conversationActivityOf', () => {
   const messages = [asked(0, AT, 'run_1')];
   const said = entries(messages, [TURN], true);
 
@@ -241,7 +241,7 @@ describe('activityOf', () => {
       true,
     );
 
-    expect(activityOf(chat, working, 'idle')).toMatchObject({
+    expect(conversationActivityOf(chat, working, 'idle')).toMatchObject({
       progress: 'in-progress',
       live: { kind: 'worked' },
       working: true,
@@ -253,7 +253,9 @@ describe('activityOf', () => {
     const team = chatWith('juno', { messages, scope: 'main' }).chat;
     const thread = chatWith('juno', { messages, scope: 'thread' }).chat;
 
-    expect(activityOf(team, said, 'idle').resting).toBe(said[1]);
-    expect(activityOf(thread, said, 'idle').resting).toBeUndefined();
+    expect(conversationActivityOf(team, said, 'idle').resting).toBe(said[1]);
+    expect(
+      conversationActivityOf(thread, said, 'idle').resting,
+    ).toBeUndefined();
   });
 });

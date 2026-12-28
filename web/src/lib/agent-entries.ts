@@ -243,7 +243,7 @@ export const turnsOf = (
   return turns;
 };
 
-type AgentActivity = {
+type ConversationActivity = {
   // How far it is with its answer. Null where nobody waits for one.
   readonly progress: Chat['progress'];
   readonly working: boolean;
@@ -253,11 +253,11 @@ type AgentActivity = {
 };
 
 /** What an agent does now in a conversation. */
-export const activityOf = (
+export const conversationActivityOf = (
   chat: Chat | undefined,
   entries: readonly AgentEntry[],
   mood: TeamAgent['mood'],
-): AgentActivity => {
+): ConversationActivity => {
   const progress = chat && answersSomeone(chat) ? chat.progress : null;
   const here = chat?.scope === 'main';
   const working = progress !== null || (here && busy(mood));

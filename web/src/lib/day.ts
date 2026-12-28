@@ -23,3 +23,7 @@ export const isToday = (at: string): boolean =>
 
 export const dayOf = (at: string): string =>
   isToday(at) ? t('shared.dayMarker.today') : dateOf(at);
+
+/** Whether a day belongs above a message. Today goes without saying at the start. */
+export const needsDay = (before: string | undefined, at: string): boolean =>
+  before === undefined ? !isToday(at) : !sameDay(before, at);
