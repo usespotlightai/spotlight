@@ -15,10 +15,10 @@ import type {
 } from '@work/application/ports/team-memories.port';
 import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
+import { IntegrationToolsBriefing } from '@work/application/rendering/integration-tools-briefing';
 import { Learned } from '@work/application/rendering/learned';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TeamLines } from '@work/application/rendering/team-lines';
-import { enabledIntegrations } from '@work/domain/services/enabled-integrations';
 import {
   DECIDE_COMMAND,
   HANDOVER_COMMAND,
@@ -119,19 +119,6 @@ const listing = (
           .join('\n'),
       ].join('\n\n')
     : null;
-
-const NAMED = new Intl.ListFormat('en', { type: 'conjunction' });
-
-const toolsOf = (described: readonly DeclaredTool[]): string | null => {
-  const integrations = enabledIntegrations(described);
-
-  return integrations.length > 0
-    ? [
-        '## Tools',
-        `Your station enables tools from ${NAMED.format(integrations.map((each) => `${each.name} (${each.tools})`))}. Find the one you need with \`spotlight tools search "<words>"\`, read what it takes with \`spotlight tools describe <tool>\`, then call it with \`spotlight tools call <tool>\`. Every tool answers in JSON.`,
-      ].join('\n\n')
-    : null;
-};
 
 const sending = (secret: SecretName, binding: BoundSecretBinding): string =>
   binding.location === 'query'
@@ -326,7 +313,7 @@ export const TaskBriefing = {
       workflowsOf(input.grants),
       SpotlightCli.section,
       ConfiguringSpotlight.section,
-      toolsOf(input.tools),
+      IntegrationToolsBriefing.section('Your station enables', input.tools),
       proposingOf(input.tools, input.proposingFrom ?? null),
       secretsOf(input.boundSecrets),
       environmentOf(input.sandboxEnv),

@@ -423,6 +423,24 @@ describe('IntegrationToolCalls', () => {
     ]);
   });
 
+  it('works for an agent without a task, whose fields then read as empty', async () => {
+    const { tools, run } = using();
+    const resolved = await resolvedTool(
+      tools.resolveWithoutTask(
+        'linear.comment',
+        { teamId: 'team_1', workspaceId: 'ws_1' },
+        ATTEMPT,
+        null,
+      ),
+    );
+
+    await answerOf(resolved.call({ issue: 'ENG-9', body: 'Done.' }));
+    expect(callAt(run)[1]).toMatchObject({
+      inputs: { issue: 'ENG-9', body: 'Done.' },
+      task: { title: '', marks: {} },
+    });
+  });
+
   it('carries no approval where the file requests none', async () => {
     const resolved = await using().resolving('linear.comment');
 

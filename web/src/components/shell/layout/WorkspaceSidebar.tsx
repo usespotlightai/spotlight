@@ -1,10 +1,12 @@
 import { Inbox } from 'lucide-react';
 
+import { AgentNav } from '@/components/features/agents/AgentNav';
 import { SidebarLink } from '@/components/shell/layout/SidebarLink';
 import { SidebarSearch } from '@/components/shell/layout/SidebarSearch';
 import { TeamNav } from '@/components/shell/layout/TeamNav';
 import { WorkspaceMenu } from '@/components/shell/layout/WorkspaceMenu';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { useTeamsWithAgents } from '@/hooks/api/useAgents';
 import { useInbox } from '@/hooks/api/useInbox';
 import { t } from '@/lib/i18n';
 import { inboxPath, unreadCountOf } from '@/lib/inbox';
@@ -30,6 +32,7 @@ export function WorkspaceSidebar({
   onSearch,
 }: WorkspaceSidebarProps) {
   const { data: waiting } = useInbox(slug);
+  const teams = useTeamsWithAgents(slug, workspace.teams);
   const unseen = unreadCountOf(waiting ?? []);
   const unread =
     unseen > 0
@@ -63,7 +66,8 @@ export function WorkspaceSidebar({
             </SidebarLink>
           </div>
 
-          <TeamNav slug={slug} teams={workspace.teams} />
+          <AgentNav slug={slug} teams={teams} />
+          <TeamNav slug={slug} teams={teams} />
         </nav>
       </ScrollArea>
     </>

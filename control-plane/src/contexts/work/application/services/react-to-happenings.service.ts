@@ -10,7 +10,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -33,6 +33,7 @@ import type { ProcessedEventsPort } from '@work/application/ports/processed-even
 import type { PullRequestReviewLocksPort } from '@work/application/ports/pull-request-review-locks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
+import type { AgentTags } from '@work/application/services/agent-tags.service';
 import {
   type ChannelAnswer,
   ChannelChats,
@@ -58,6 +59,7 @@ import {
   closesReviewsOf,
   otherReviewsOf,
 } from '@work/domain/services/mark-holders';
+import { OutsideText } from '@work/domain/services/outside-text';
 import { Placement } from '@work/domain/services/placement';
 import {
   movedTo,
@@ -117,8 +119,8 @@ type Reply =
       readonly body: string;
     };
 
-const inChannel = (answer: ChannelAnswer | null): Reply | null =>
-  answer ? { on: 'channel', answer } : null;
+const inChannel = (answers: readonly ChannelAnswer[]): readonly Reply[] =>
+  answers.map((answer) => ({ on: 'channel', answer }));
 
 const pullRequestAt = (
   workspaceId: WorkspaceId,
@@ -156,15 +158,23 @@ const asWritten = (happened: Happened): Happened => {
     : happened;
 };
 
+// What is written around it is read again at each try, and can have grown.
+const chatOf = ({ chat }: Happened): object | null | undefined =>
+  chat && { ...chat, surroundings: undefined };
+
+// Who wrote it is said of the author too, and a try before it was known must find the same.
+const messageOf = ({ message }: Happened): object | null =>
+  message && { ...message, fromRepository: undefined };
+
 const identityOf = (happened: Happened): string =>
   JSON.stringify([
     happened.happening,
     happened.summary,
     happened.state,
     happened.correlationKeys,
-    happened.message,
+    messageOf(happened),
     opensOf(happened),
-    happened.chat,
+    chatOf(happened),
     (happened.attachments ?? []).map((each) => each.name),
   ]);
 
@@ -177,15 +187,16 @@ export class ReactToHappenings implements HappeningReactionsPort {
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly ids: IdGeneratorPort,
-    private readonly members: MemberDirectoryPort,
+    private readonly members: Pick<MemberDirectoryPort, 'byEmail'>,
     private readonly files: AttachmentStorePort,
     private readonly processed: ProcessedEventsPort,
     private readonly logger: LoggerPort,
     private readonly channels: ChannelChats,
     private readonly runs: RunFactsPort,
-    private readonly teams: Pick<WorkAccess, 'membersOf'>,
+    private readonly teams: Pick<WorkAccess, 'membersOf' | 'standingOn'>,
     private readonly reviewLocks: PullRequestReviewLocksPort,
     private readonly pullRequests: Pick<PullRequestPort, 'comment'>,
+    private readonly tags: Pick<AgentTags, 'tagged'>,
   ) {}
 
   async react(
@@ -251,24 +262,47 @@ export class ReactToHappenings implements HappeningReactionsPort {
           continue;
         }
 
-        const attachments = await this.storedAttachments(
+        const attachments = (await this.keepsFilesOf(
           workspaceId,
-          happened.attachments,
-        );
+          teamId,
+          happened,
+        ))
+          ? await this.storedAttachments(workspaceId, happened.attachments)
+          : [];
 
-        const reply = await this.transaction.inTransaction(async () =>
-          key === null ||
-          (await this.processed.markProcessed(
+        // On a task, one note tells every agent that it tags.
+        const addressees =
+          !ChannelChats.reaches(happened) &&
+          !ChannelChats.asks(happened) &&
+          (await correlatedTask(
+            this.tasks,
             workspaceId,
-            key,
-            this.clock.now(),
+            happened.correlationKeys,
           ))
-            ? this.reactTo(workspaceId, teamId, happened, attachments)
-            : null,
-        );
+            ? [null]
+            : await this.channels.addresseesOf(workspaceId, happened);
 
-        if (reply) {
-          await this.replied(reply);
+        // The key of the whole comes with the last, so another try finds the agents that did not hear it yet.
+        for (const [at, to] of addressees.entries()) {
+          const heardKey =
+            key === null || at === addressees.length - 1 || !to
+              ? key
+              : `${key}\n${to.value}`;
+
+          const replies = await this.transaction.inTransaction(async () =>
+            heardKey === null ||
+            (await this.processed.markProcessed(
+              workspaceId,
+              heardKey,
+              this.clock.now(),
+            ))
+              ? this.reactTo(workspaceId, teamId, happened, attachments, to)
+              : [],
+          );
+
+          for (const reply of replies) {
+            await this.replied(reply);
+          }
         }
       }
 
@@ -418,6 +452,27 @@ export class ReactToHappenings implements HappeningReactionsPort {
     }
   }
 
+  // The files of a reply that nobody here takes stay where people put them.
+  private async keepsFilesOf(
+    workspaceId: WorkspaceId,
+    teamId: TeamId | null,
+    happened: ReceivedHappening,
+  ): Promise<boolean> {
+    return (
+      happened.attachments.length > 0 &&
+      (!happened.continuesChat ||
+        happened.opens !== null ||
+        ChannelChats.reaches(happened) ||
+        ChannelChats.asks(happened) ||
+        (await correlatedTask(
+          this.tasks,
+          workspaceId,
+          happened.correlationKeys,
+        )) !== null ||
+        this.channels.takesReply(workspaceId, teamId, happened))
+    );
+  }
+
   private async storedAttachments(
     workspaceId: WorkspaceId,
     arriving: readonly InboundAttachment[],
@@ -461,15 +516,31 @@ export class ReactToHappenings implements HappeningReactionsPort {
     teamId: TeamId | null,
     happened: ReceivedHappening,
     attachments: readonly Attachment[],
-  ): Promise<Reply | null> {
+    to: AgentId | null,
+  ): Promise<readonly Reply[]> {
+    if (ChannelChats.asks(happened)) {
+      const asked = await this.channels.commented(
+        workspaceId,
+        happened,
+        attachments,
+        to,
+      );
+
+      if (asked.taken) {
+        return inChannel(asked.answers);
+      }
+    }
+
     if (happened.opens?.review) {
-      return this.reviewRequested(
+      const reply = await this.reviewRequested(
         workspaceId,
         teamId,
         happened,
         happened.opens.review,
         attachments,
       );
+
+      return reply ? [reply] : [];
     }
 
     await this.lockReviewsClosedBy(workspaceId, happened);
@@ -480,19 +551,27 @@ export class ReactToHappenings implements HappeningReactionsPort {
       happened.correlationKeys,
     );
 
-    if (task && ChannelChats.reaches(happened)) {
-      return inChannel(await this.mentionedOn(task, happened, attachments));
+    if (task && !to && ChannelChats.reaches(happened)) {
+      const answer = await this.mentionedOn(task, happened, attachments);
+
+      return inChannel(answer ? [answer] : []);
     }
 
-    if (task) {
+    if (task && !(to && ChannelChats.reaches(happened))) {
       await this.receivedBy(task, happened, attachments);
 
-      return null;
+      return [];
     }
 
     if (ChannelChats.reaches(happened)) {
       return inChannel(
-        await this.channels.reached(workspaceId, teamId, happened, attachments),
+        await this.channels.reached(
+          workspaceId,
+          teamId,
+          happened,
+          attachments,
+          to,
+        ),
       );
     }
 
@@ -502,16 +581,17 @@ export class ReactToHappenings implements HappeningReactionsPort {
         teamId,
         happened,
         attachments,
+        to,
       );
 
       if (reply.taken) {
-        return inChannel(reply.answer);
+        return inChannel(reply.answers);
       }
     }
 
     await this.opened(workspaceId, teamId, happened, attachments);
 
-    return null;
+    return [];
   }
 
   private async receivedBy(
@@ -529,6 +609,24 @@ export class ReactToHappenings implements HappeningReactionsPort {
       return;
     }
 
+    if (happened.anchor && task.isEchoOfAgent(happened.anchor.body)) {
+      this.skipped('said-by-an-agent', happened, {
+        workspaceId: task.workspaceId.value,
+        teamId: line.teamId.value,
+        taskId: task.id.value,
+      });
+
+      return;
+    }
+
+    const tagged = await this.taggedOn(task, line, happened, attachments);
+
+    if (tagged) {
+      await this.tasks.save(tagged);
+
+      return;
+    }
+
     await this.reacted(
       ReactionFor.happened({
         task,
@@ -540,6 +638,43 @@ export class ReactToHappenings implements HappeningReactionsPort {
       line,
       happened,
       attachments,
+    );
+  }
+
+  // Somebody on the team says it to a named agent, not to the line. Null when they do not.
+  private async taggedOn(
+    task: Task,
+    line: LineMap,
+    happened: ReceivedHappening,
+    attachments: readonly Attachment[],
+  ): Promise<Task | null> {
+    const { anchor, authorEmail, payload } = happened;
+
+    if (!payload.answers || !anchor || !nonEmpty(authorEmail)) {
+      return null;
+    }
+
+    const author = await this.members.byEmail(task.workspaceId, authorEmail);
+    const members = author ? await this.teams.membersOf(line.teamId) : null;
+
+    if (!author || !members?.includes(author)) {
+      return null;
+    }
+
+    return this.tags.tagged(
+      task,
+      line,
+      {
+        line,
+        body: TaskNoteBody.fromInput(anchor.body, attachments),
+        at: this.clock.now(),
+        voice: Voice.person(author),
+        attachments,
+      },
+      {
+        person: author,
+        team: await this.teams.standingOn(line.teamId, author),
+      },
     );
   }
 
@@ -555,8 +690,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       task,
       line,
       attachments,
-      happened.authorEmail,
-      happened.payload.happening,
+      happened,
     );
 
     if (!updated) {
@@ -594,6 +728,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       marks: happened.chat?.marks ?? [],
       event,
       body,
+      agent: null,
     });
 
     const email = happened.chat?.email;
@@ -868,9 +1003,10 @@ export class ReactToHappenings implements HappeningReactionsPort {
     task: Task,
     line: LineMap,
     attachments: readonly Attachment[],
-    authorEmail: string | null,
-    happening: Happening,
+    happened: ReceivedHappening,
   ): Promise<Task | null> {
+    const { authorEmail, payload } = happened;
+
     if (reaction.kind === 'nothing') {
       return null;
     }
@@ -884,7 +1020,12 @@ export class ReactToHappenings implements HappeningReactionsPort {
 
     return task.reactTo(reaction, {
       at: this.clock.now(),
-      voice: Voice.fromHappening(happening, author),
+      voice: Voice.fromHappening(payload.happening, author),
+      fromOutside: OutsideText.in({
+        payload,
+        saysSomething: anchorOf(happened, attachments) !== null,
+        author,
+      }),
       members: members ?? TeamMembers.of([]),
       attachments,
       ranksAtDestination: destination

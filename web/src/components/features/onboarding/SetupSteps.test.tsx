@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SetupSteps } from '@/components/features/onboarding/SetupSteps';
 import { installUrlFor } from '@/lib/github';
+import type { TeamAgent } from '@/lib/team-agent';
 
 const refetch = vi.fn();
 const onboardingState = {
@@ -52,6 +53,21 @@ vi.mock('@/hooks/api/useConnectGitHubInstallation', () => ({
     isPending: false,
   }),
 }));
+
+let agents: TeamAgent[] = [];
+vi.mock('@/hooks/api/useAgents', () => ({ useAgentsOfTeam: () => agents }));
+
+let met = false;
+vi.mock('@/hooks/api/useAgentMet', () => ({ useAgentMet: () => met }));
+
+const JUNO: TeamAgent = {
+  id: 'juno',
+  name: 'Juno',
+  role: '',
+  look: { shape: 'flower', color: '#F19D3A' },
+  mood: 'idle',
+  doing: null,
+};
 
 const STEPS = [
   {
@@ -108,6 +124,8 @@ beforeEach(() => {
   githubState.data = { connected: false, installUrl: INSTALL };
   githubState.isPending = false;
   installed = [];
+  agents = [];
+  met = false;
   connectInstallation.mockReset();
 });
 
@@ -323,5 +341,45 @@ describe('SetupSteps', () => {
     expect(
       screen.getByRole('button', { name: /Set up configuration as code/ }),
     ).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('has no agent to meet on a team without one', () => {
+    onboardingState.data = onboarding(['harness']);
+    showing();
+
+    expect(screen.queryByText(/^Meet/)).not.toBeInTheDocument();
+  });
+
+  it('waits for a host before the team can meet its agent', () => {
+    agents = [JUNO];
+    onboardingState.data = onboarding();
+    showing();
+
+    expect(screen.getByText('Meet Juno')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open chat' }).closest('[inert]'),
+    ).not.toBeNull();
+  });
+
+  it('leads to the agent’s chat once a host is connected', () => {
+    agents = [JUNO];
+    onboardingState.data = onboarding(['harness']);
+    showing();
+
+    const open = screen.getByRole('link', { name: 'Open chat' });
+    expect(open.closest('[inert]')).toBeNull();
+    expect(open).toHaveAttribute('href', '/w/acme/team/team_1/agents/juno');
+  });
+
+  it('collapses the meeting once somebody has replied', () => {
+    agents = [JUNO];
+    met = true;
+    onboardingState.data = onboarding(['harness']);
+    showing();
+
+    expect(screen.getByRole('button', { name: /Meet Juno/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 });

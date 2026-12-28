@@ -12,7 +12,10 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { InboxScope } from '@work/application/ports/inbox-reader.port';
-import { ChatAccess } from '@work/domain/services/chat-access';
+import {
+  ChatAccess,
+  type ChatOwnership,
+} from '@work/domain/services/chat-access';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
@@ -88,11 +91,11 @@ export class WorkAccess {
   }
 
   async opensChat(
-    chat: { readonly startedBy: UserId; readonly teamId: TeamId },
+    chat: ChatOwnership & { readonly teamId: TeamId },
     viewer: UserId,
   ): Promise<boolean> {
     return ChatAccess.opensTo(
-      chat.startedBy,
+      chat,
       viewer,
       await this.standingOn(chat.teamId, viewer),
     );

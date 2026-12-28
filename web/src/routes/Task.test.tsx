@@ -47,6 +47,10 @@ const LEON = { id: 'user_1', name: 'Leon', image: null };
 const members = vi.fn((): unknown[] => [LEON]);
 const stacked = vi.fn((): unknown => ({ latest: null }));
 
+vi.mock('@/hooks/api/useAgentNotes', () => ({
+  useAgentNotes: () => ({ data: [] }),
+}));
+
 vi.mock('@/hooks/api/useStopRun', () => ({
   useStopRun: () => ({ mutate: () => {} }),
   useStopInFlight: () => false,

@@ -261,6 +261,11 @@ describe('a workspace exported as Terraform (e2e)', () => {
         },
       ],
       ['line', `teams/${workspaceId}/lines`, DELIVERY],
+      [
+        'agent',
+        `teams/${workspaceId}/agents`,
+        { key: 'juno', name: 'Juno', tools: ['linear'] },
+      ],
     ] as const) {
       const created = await as(seat.owner).post(
         `/api/v1/resources/${collection}`,
@@ -279,6 +284,7 @@ describe('a workspace exported as Terraform (e2e)', () => {
     await db
       .delete(schema.teamJudge)
       .where(eq(schema.teamJudge.teamId, workspaceId));
+    await db.delete(schema.agent).where(eq(schema.agent.teamId, workspaceId));
     await db
       .delete(schema.hookDefinition)
       .where(eq(schema.hookDefinition.teamId, workspaceId));
@@ -567,6 +573,7 @@ describe('a workspace exported as Terraform (e2e)', () => {
         'spotlight_harness_profile',
       ],
       ['team-judges', made['team-judge'], 'spotlight_team_judge'],
+      ['agents', made.agent, 'spotlight_agent'],
       ['secrets', made.secret, 'spotlight_secret'],
       ['runner-trusts', made['runner-trust'], 'spotlight_runner_trust'],
       ['runner-pools', made['runner-pool'], 'spotlight_runner_pool'],
@@ -753,6 +760,11 @@ const resourceBodyOf = (
         secrets: resource.secrets,
         env: resource.env,
       };
+    case 'agent': {
+      const { id, version, teamId, managedBy, ...definition } = resource.agent;
+
+      return definition;
+    }
     case 'team-judge':
       return {
         harness: resource.harness,
@@ -787,6 +799,7 @@ const COLLECTIONS: Readonly<
   'team-judge': 'team-judges',
   line: 'lines',
   'memory-set': 'memory-sets',
+  agent: 'agents',
 };
 
 const CREATION_ORDER = Object.keys(COLLECTIONS);
@@ -815,6 +828,8 @@ describe('the configuration the export spec renders (e2e)', () => {
 
   afterEach(async () => {
     const teamIds = [workspaceId, ...teams.values()];
+
+    await db.delete(schema.agent).where(inArray(schema.agent.teamId, teamIds));
 
     await db
       .delete(schema.hookDefinition)

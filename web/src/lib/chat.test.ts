@@ -38,6 +38,10 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   traces: [],
   proposal: null,
   pullRequest: null,
+  taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  approval: null,
   ...over,
 });
 
@@ -104,6 +108,34 @@ describe('momentsOf', () => {
       'message',
       'answered',
     ]);
+  });
+
+  it('puts what an agent says after the run began, though the clock of its sandbox is behind', () => {
+    const moments = momentsOf(
+      [
+        message({}),
+        message({
+          position: 1,
+          kind: 'task-ended',
+          at: '2026-09-14T09:05:00.000Z',
+        }),
+      ],
+      [
+        journal([
+          step({ kind: 'message', startedAt: '2026-09-14T08:00:00.000Z' }),
+        ]),
+      ],
+      [
+        partial<JournalledRun>({
+          runId: 'run_1',
+          createdAt: '2026-09-14T09:05:01.000Z',
+          stepCount: 0,
+          messageCount: 1,
+        }),
+      ],
+    );
+
+    expect(moments.at(-1)?.kind).toBe('answered');
   });
 
   it('never puts a run’s work before what started it, though its first step counts from the run being queued', () => {
@@ -379,6 +411,7 @@ describe('a run that failed', () => {
         key: 'message:1',
         at: '2026-09-14T09:00:09.000Z',
         reason: "Internal error: You've hit your weekly limit",
+        runId: 'run_1',
       },
     ]);
   });
@@ -522,8 +555,10 @@ describe('a run whose journal has not loaded', () => {
       {
         kind: 'pending',
         key: 'pending:run_1',
+        runId: 'run_1',
         at: '2026-09-14T09:00:00.500Z',
         count: 3,
+        answers: true,
       },
     ]);
   });
@@ -538,14 +573,20 @@ describe('a run whose journal has not loaded', () => {
     expect(moments.map((each) => each.kind)).toEqual(['message', 'worked']);
   });
 
-  it('holds no place when the run has no steps', () => {
+  it('holds no place when the run did and said nothing', () => {
     const moments = momentsOf(
       [message({})],
       [],
-      [run({ stepCount: 0, messageCount: 1 })],
+      [run({ stepCount: 0, messageCount: 0 })],
     );
 
     expect(moments.map((each) => each.kind)).toEqual(['message']);
+  });
+
+  it('holds its place when the run only said something', () => {
+    const moments = momentsOf([message({})], [], [run({ stepCount: 0 })]);
+
+    expect(moments.map((each) => each.kind)).toEqual(['message', 'pending']);
   });
 });
 
@@ -616,6 +657,7 @@ describe('decidedIn', () => {
         state: 'open',
       }),
       pullRequest: null,
+      taskEnding: null,
     });
     const chat = partial<Chat>({ messages: [message({}), proposed] });
 

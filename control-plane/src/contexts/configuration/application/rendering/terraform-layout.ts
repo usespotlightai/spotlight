@@ -20,6 +20,9 @@ export const stationFileOf = (
 ): string =>
   `prompts/${teamKey}/${lineKey}/${stationKey}${field === 'prompt' ? '' : `.${field}`}.md`;
 
+export const agentPromptFileOf = (teamKey: string, agentKey: string): string =>
+  `agents/${teamKey}/${agentKey}.md`;
+
 export const TERRAFORM_FILE = 'terraform.tf';
 
 export const IMPORTS_FILE = 'imports.tf';
@@ -52,6 +55,8 @@ export const terraformFileOf = (resource: ExportableResourceDto): string => {
       return `memories-${resource.teamKey}.tf`;
     case 'hook':
       return `hooks-${resource.teamKey}.tf`;
+    case 'agent':
+      return `agents-${resource.teamKey}.tf`;
     case 'harness-profile':
       return `profiles-${resource.teamKey}.tf`;
   }

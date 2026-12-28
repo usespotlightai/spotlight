@@ -20,6 +20,8 @@ const started = vi.fn<
 >();
 const harnesses = vi.fn<(...args: unknown[]) => unknown>();
 
+vi.mock('@/hooks/useMentions', () => ({ useMentions: () => [] }));
+
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({ data: harnesses() }),
 }));

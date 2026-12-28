@@ -70,7 +70,9 @@ export function TeamNavItem({
       </button>
 
       <Disclosure open={expanded} slot="team-sections">
-        <TeamSectionLink slug={slug} teamId={team.id} section="agent" />
+        {(team.agents ?? []).length === 0 && (
+          <TeamSectionLink slug={slug} teamId={team.id} section="agent" />
+        )}
 
         <TeamLines
           slug={slug}

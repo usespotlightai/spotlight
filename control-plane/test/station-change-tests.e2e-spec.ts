@@ -134,6 +134,7 @@ const tested = async (
     chatId,
     teamId: team.teamId,
     requester: team.owner,
+    approver: null,
   });
 
   if (!tool) {

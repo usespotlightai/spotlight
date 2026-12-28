@@ -361,6 +361,7 @@ const raiseFields = z.object({
         chat: z.object({
           by: z.object({ email: expression }),
           harness: key('claude-code').optional(),
+          surroundings: expression.optional(),
         }),
       }),
     ])

@@ -211,6 +211,8 @@ export interface RaiseIR {
   readonly chat: {
     readonly by: { readonly email: Expression };
     readonly harness: string | null;
+    // What is written where somebody said it.
+    readonly surroundings: Expression | null;
   } | null;
   readonly branch: Expression | null;
   readonly marks: readonly {
@@ -964,6 +966,12 @@ class Compiler {
               ),
             },
             harness: chat.harness ?? null,
+            surroundings: nonEmpty(chat.surroundings)
+              ? this.expression(
+                  chat.surroundings,
+                  place.to('opens.chat.surroundings'),
+                )
+              : null,
           }
         : null,
       branch: nonEmpty(raise.branch)

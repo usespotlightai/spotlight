@@ -61,6 +61,7 @@ type Journal interface {
 	WorkingCopyArchive(ctx context.Context, runID string) (*protocol.StoredArchive, error)
 	GrantArchive(ctx context.Context, runID string, request protocol.ArchiveRequest) (protocol.ArchiveGrant, error)
 	GrantAttachment(ctx context.Context, runID string, request protocol.AttachmentRequest) (protocol.AttachmentGrant, error)
+	PublishArtifact(ctx context.Context, runID string, publication protocol.ArtifactPublication) (json.RawMessage, error)
 	CompleteArchive(ctx context.Context, runID, archiveID string) error
 	RecordStartingPoint(ctx context.Context, runID string, point protocol.StartingPoint) error
 	RevealSandboxEnv(ctx context.Context, runID string, attempt int) (protocol.SandboxEnv, error)
@@ -367,6 +368,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 
 	if !replays(run) && !searches(run) && !assists(run) {
 		channel.Attachments(attaching(opts.Journal, opts.Transport, run.ID))
+		channel.Artifacts(func(ctx context.Context, publication protocol.ArtifactPublication) (json.RawMessage, error) {
+			return opts.Journal.PublishArtifact(ctx, run.ID, publication)
+		})
 	}
 
 	if opts.Servers != nil && !replays(run) && !searches(run) && !assists(run) {

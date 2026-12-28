@@ -1,5 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 
+import { AgentNote } from '@/components/features/inbox/conversation/AgentNote';
+import { AgentNoteTag } from '@/components/features/inbox/conversation/AgentNoteTag';
 import { FoldedVisitNotes } from '@/components/features/inbox/conversation/FoldedVisitNotes';
 import { FoldedVisits } from '@/components/features/inbox/conversation/FoldedVisits';
 import { InboxNote } from '@/components/features/inbox/conversation/InboxNote';
@@ -8,6 +10,7 @@ import { noteDecisions } from '@/components/features/inbox/conversation/noteDeci
 import { ThreadMessage } from '@/components/features/inbox/conversation/ThreadMessage';
 import { TimeMarker } from '@/components/features/inbox/conversation/TimeMarker';
 import { ComposerFooter } from '@/components/shared/ComposerFooter';
+import { DayMarker } from '@/components/shared/DayMarker';
 import { DecisionTray } from '@/components/shared/decision-tray/DecisionTray';
 import { DecisionTraySpace } from '@/components/shared/decision-tray/DecisionTraySpace';
 import { PaneScroller } from '@/components/shared/PaneScroller';
@@ -17,6 +20,7 @@ import { useSession } from '@/hooks/api/useSession';
 import { useArrivals } from '@/hooks/useArrivals';
 import { useConversationScroll } from '@/hooks/useConversationScroll';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
+import { byAgent, lastAgentAnswer, taggedAtWork } from '@/lib/agent-note';
 import type { AskDecision } from '@/lib/approval';
 import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import { placeVisits } from '@/lib/folded-visit';
@@ -25,7 +29,6 @@ import {
   type ConversationItem,
   latestAskPosition,
   type Note,
-  openedAt,
   type RunJournal,
   type RunPrompt,
   STICKY_AT_TOP,
@@ -34,7 +37,7 @@ import {
 } from '@/lib/inbox';
 import { lastNoteOf } from '@/lib/run-notes';
 import { useRunSidePanel } from '@/lib/run-side-panel';
-import { showsMessage } from '@/lib/thread-message';
+import { marksIn, showsMessage, showsTime } from '@/lib/thread-message';
 import { TURNS_SHOWN_FIRST } from '@/lib/turns';
 import { cn } from '@/lib/utils';
 
@@ -92,22 +95,6 @@ const closingPlaceOf = (
   return place;
 };
 
-const marksIn = (item: ConversationItem): Set<number> => {
-  let current = openedAt(item.createdAt);
-  const marked = new Set<number>();
-
-  for (const note of item.notes.filter(showsInThread)) {
-    const reads = openedAt(note.at);
-
-    if (reads !== current) {
-      current = reads;
-      marked.add(note.position);
-    }
-  }
-
-  return marked;
-};
-
 export type Deciding = {
   readonly pending: boolean;
   readonly onDecide: (answer: AskDecision) => void;
@@ -151,6 +138,8 @@ export function Conversation({
   const placed = placeVisits(item.folded, shownNotes);
   const { data: session } = useSession();
   const asking = latestAskPosition(item.notes);
+  const agentAnswer = lastAgentAnswer(item.notes);
+  const atWork = item.resolved ? [] : taggedAtWork(item.notes);
   const tray = useDecisionTray(`task-${item.taskId}`, [
     ...noteDecisions(shownNotes, {
       teamId: item.teamId,
@@ -256,7 +245,11 @@ export function Conversation({
                         turn.prompt &&
                         marked.has(turn.prompt.position) && (
                           <div className={cn('mb-3', !afterAnother && 'mt-6')}>
-                            <TimeMarker at={turn.prompt.at} />
+                            {showsTime(turn.prompt) ? (
+                              <DayMarker at={turn.prompt.at} />
+                            ) : (
+                              <TimeMarker at={turn.prompt.at} />
+                            )}
                           </div>
                         )}
 
@@ -305,37 +298,63 @@ export function Conversation({
                               </li>
                             )}
 
-                          <InboxNote
-                            note={note}
-                            stationCount={item.station.count}
-                            teamId={item.teamId}
-                            about={item.about}
-                            resolved={item.resolved}
-                            deciding={
-                              note.position === asking ? deciding : undefined
-                            }
-                            outdated={
-                              (note.approval?.status === 'pending' ||
-                                note.connection?.met === false) &&
-                              asking !== null &&
-                              note.position < asking
-                            }
-                            suggestion={
-                              note.position === latest ? suggestion : undefined
-                            }
-                            arrived={arrived(note.position)}
-                            worked={workedBy.get(note.position) ?? []}
-                            prompt={
-                              note.position === promptAt
-                                ? prompt?.text
-                                : undefined
-                            }
-                          />
+                          {byAgent(note) ? (
+                            <AgentNote
+                              note={note}
+                              teamId={item.teamId}
+                              correctableOn={
+                                note.position === agentAnswer
+                                  ? item.taskId
+                                  : undefined
+                              }
+                              arrived={arrived(note.position)}
+                            />
+                          ) : (
+                            <InboxNote
+                              note={note}
+                              stationCount={item.station.count}
+                              teamId={item.teamId}
+                              about={item.about}
+                              resolved={item.resolved}
+                              deciding={
+                                note.position === asking ? deciding : undefined
+                              }
+                              outdated={
+                                (note.approval?.status === 'pending' ||
+                                  note.connection?.met === false) &&
+                                asking !== null &&
+                                note.position < asking
+                              }
+                              suggestion={
+                                note.position === latest
+                                  ? suggestion
+                                  : undefined
+                              }
+                              arrived={arrived(note.position)}
+                              worked={workedBy.get(note.position) ?? []}
+                              prompt={
+                                note.position === promptAt
+                                  ? prompt?.text
+                                  : undefined
+                              }
+                            />
+                          )}
 
                           {Boolean(closesRun) && <li>{closesRun}</li>}
                         </Fragment>
                       );
                     })}
+
+                    {at === all.length - 1 &&
+                      atWork.map((agent) => (
+                        <li key={agent.id} role="status">
+                          <AgentNoteTag
+                            agent={agent}
+                            working
+                            teamId={item.teamId}
+                          />
+                        </li>
+                      ))}
 
                     {at === all.length - 1 &&
                       (liveShown ? (

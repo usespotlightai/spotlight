@@ -363,6 +363,8 @@ const taskRowsWhere = (
       createdAt: task.createdAt,
       finishedAt: task.finishedAt,
       working: task.currentRunId,
+      followerAgentId: task.followerAgentId,
+      agentAnswers: sql<boolean>`${task.agentAnswersUntil} is not null`,
     })
     .from(task)
     .innerJoin(workStation, eq(workStation.stationId, task.stationId))
@@ -546,6 +548,7 @@ const chatsWhere = (
     .where(
       and(
         eq(chat.workspaceId, scope.workspaceId),
+        eq(chat.scope, 'private'),
         eq(chat.startedById, scope.viewer.value),
         scope.teamsSeen.size > 0
           ? inArray(chat.teamId, [...scope.teamsSeen])
@@ -588,6 +591,19 @@ const positionsOf = (
   to:
     conversation.to === null ? null : NotePosition.of(conversation.to.position),
 });
+
+const withAgent = (
+  row: Pick<TaskRow, 'followerAgentId' | 'agentAnswers'>,
+  conversation: MarkedConversation<ConversationMark>,
+): boolean => {
+  const last = itemAt(conversation.notes, conversation.notes.length - 1);
+
+  return TaskInbox.isWithAgent(
+    row.followerAgentId,
+    row.agentAnswers,
+    last ? { kind: last.kind, agent: last.agent?.id ?? null } : null,
+  );
+};
 
 const latestOf = (
   conversations: readonly MarkedConversation<{ readonly position: number }>[],
@@ -1303,7 +1319,10 @@ export class DrizzleInboxReader implements InboxReaderPort {
             row.taskId,
             (all.get(row.taskId) ?? []).filter((conversation) =>
               TaskInbox.holdsConversation(
-                { open: stillOpen(conversation) },
+                {
+                  open: stillOpen(conversation),
+                  withAgent: withAgent(row, conversation),
+                },
                 { finished: row.finishedAt !== null },
                 row.standing,
               ),
@@ -1598,12 +1617,14 @@ export class DrizzleInboxReader implements InboxReaderPort {
     return rows
       .filter((row) =>
         Notice.shownTo({
+          form: row.notice.form,
           teamId: row.notice.teamId,
           addressee: nonEmpty(row.notice.addresseeId)
             ? UserId.of(row.notice.addresseeId)
             : null,
           person: scope.viewer,
           teamsSeen: scope.teamsSeen,
+          teamsJoined: scope.teamsJoined,
           isAdmin: scope.isAdmin,
         }),
       )

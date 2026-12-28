@@ -667,6 +667,9 @@ const raiseFrom = (
       ? {
           email: textOrNull(evaluateText(raise.chat.by.email, against)),
           harness: raise.chat.harness,
+          surroundings: raise.chat.surroundings
+            ? textOrNull(evaluateText(raise.chat.surroundings, against))
+            : null,
           marks: raised.marks.map((each) => ({
             ...markOf(each),
             finds: each.finds,

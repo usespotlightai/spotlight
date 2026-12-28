@@ -689,6 +689,19 @@ func (c *Client) GrantAttachment(
 	return granted, nil
 }
 
+func (c *Client) PublishArtifact(
+	ctx context.Context, runID string, publication protocol.ArtifactPublication,
+) (json.RawMessage, error) {
+	var out json.RawMessage
+	path := fmt.Sprintf("/api/runs/%s/artifacts", url.PathEscape(runID))
+
+	if err := c.do(ctx, http.MethodPost, path, publication, &out); err != nil {
+		return nil, fmt.Errorf("publish the artifact: %w", err)
+	}
+
+	return out, nil
+}
+
 func (c *Client) CompleteArchive(ctx context.Context, runID, archiveID string) error {
 	path := fmt.Sprintf(
 		"/api/runs/%s/working-copy-archive/%s/complete",

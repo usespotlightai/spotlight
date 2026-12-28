@@ -33,6 +33,8 @@ export interface ChatToolContext {
   readonly chatId: ChatId;
   readonly teamId: TeamId;
   readonly requester: UserId | null;
+  // Who approved a call of the tool, while the run acts for nobody.
+  readonly approver: UserId | null;
 }
 
 export type ToolContext = TaskToolContext | ChatToolContext;

@@ -1,0 +1,155 @@
+import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.error';
+import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import type { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
+import { sameJson } from '@shared-kernel/domain/json-value';
+
+const DEFAULT_TIMEZONE = 'UTC';
+
+const EVERY_DAY = '0 0 * * *';
+
+const MIN_GAP_MS = 15 * 60_000;
+
+export type StoredSchedule =
+  | { readonly kind: 'once'; readonly at: string; readonly timezone: string }
+  | {
+      readonly kind: 'schedule';
+      readonly cron: string;
+      readonly timezone: string;
+    }
+  | {
+      readonly kind: 'event';
+      readonly event: string;
+      readonly match: Readonly<Record<string, string>>;
+    };
+
+const valid = (
+  calendar: RoutineCalendar,
+  cron: string,
+  timezone: string,
+  message: string,
+): void => {
+  try {
+    calendar.nextAfter(cron, timezone, new Date(0));
+  } catch {
+    throw new InvalidRoutineError(message);
+  }
+};
+
+/** When a routine wakes its agent: once, again and again, or each time something happens outside. */
+export class RoutineSchedule {
+  private constructor(readonly value: StoredSchedule) {}
+
+  static once(
+    at: Date,
+    timezone: string | null,
+    calendar: RoutineCalendar,
+    now: Date,
+  ): RoutineSchedule {
+    if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) {
+      throw new InvalidRoutineError('A follow-up needs a time in the future.');
+    }
+
+    return new RoutineSchedule({
+      kind: 'once',
+      at: at.toISOString(),
+      timezone: RoutineSchedule.known(timezone, calendar),
+    });
+  }
+
+  static repeating(
+    cron: string,
+    timezone: string | null,
+    calendar: RoutineCalendar,
+  ): RoutineSchedule {
+    const zone = RoutineSchedule.known(timezone, calendar);
+    const written = cron.trim();
+
+    valid(
+      calendar,
+      written,
+      zone,
+      `${written} isn’t a valid schedule. Use five cron fields, as in 0 8 * * 1-5.`,
+    );
+
+    return new RoutineSchedule({
+      kind: 'schedule',
+      cron: written,
+      timezone: zone,
+    });
+  }
+
+  static declared(trigger: RoutineTrigger): RoutineSchedule {
+    return new RoutineSchedule(trigger.value);
+  }
+
+  static rehydrate(stored: StoredSchedule): RoutineSchedule {
+    return new RoutineSchedule(stored);
+  }
+
+  private static known(
+    timezone: string | null,
+    calendar: RoutineCalendar,
+  ): string {
+    const zone = timezone?.trim() ?? DEFAULT_TIMEZONE;
+
+    valid(
+      calendar,
+      EVERY_DAY,
+      zone,
+      `${zone} isn’t a known time zone. Use a name such as Europe/Luxembourg.`,
+    );
+
+    return zone;
+  }
+
+  get repeats(): boolean {
+    return this.value.kind !== 'once';
+  }
+
+  get timezone(): string {
+    return this.value.kind === 'event' ? DEFAULT_TIMEZONE : this.value.timezone;
+  }
+
+  /** Null for one that waits for an event. */
+  firstDueAt(now: Date, calendar: RoutineCalendar): Date | null {
+    switch (this.value.kind) {
+      case 'once':
+        return new Date(this.value.at);
+      case 'schedule':
+        return calendar.nextAfter(this.value.cron, this.value.timezone, now);
+      case 'event':
+        return null;
+    }
+  }
+
+  /** The turn that follows one. It skips those missed since, and leaves 15 minutes between two. */
+  nextDueAt(turn: Date, now: Date, calendar: RoutineCalendar): Date | null {
+    if (this.value.kind !== 'schedule') {
+      return null;
+    }
+
+    return calendar.nextAfter(
+      this.value.cron,
+      this.value.timezone,
+      new Date(Math.max(turn.getTime() + MIN_GAP_MS - 1, now.getTime())),
+    );
+  }
+
+  /** Whether the event is the one it waits for, with everything it must say. */
+  matches(event: string, facts: Readonly<Record<string, string>>): boolean {
+    return (
+      this.value.kind === 'event' &&
+      this.value.event === event &&
+      Object.entries(this.value.match).every(
+        ([field, value]) => facts[field] === value,
+      )
+    );
+  }
+
+  equals(other: RoutineSchedule): boolean {
+    return (
+      other instanceof RoutineSchedule &&
+      sameJson({ ...this.value }, { ...other.value })
+    );
+  }
+}
