@@ -48,9 +48,11 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, lastOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
@@ -242,6 +244,7 @@ export const CONFIG_LINE = `resource "spotlight_line" "core_delivery" {
 export const github = {
   files: new Map<string, string>(),
   commits: [] as RepositoryCommit[],
+  heads: new Map<string, string>(),
   opened: [] as PullRequestOpening[],
   closed: [] as PullRequestAt[],
   merged: [] as (PullRequestAt & { readonly head: string })[],
@@ -249,9 +252,49 @@ export const github = {
   statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
   failing: null as Error | null,
   commentFailing: null as Error | null,
+  before: { move: null, open: null, answer: null } as Record<
+    'move' | 'open' | 'answer',
+    (() => Promise<void>) | null
+  >,
+};
+
+// Each commit has a name of its own, also one whose branch never moves.
+let written = 1;
+
+// Nothing is on it but the config of the line.
+export const gitHubEmptied = (): void => {
+  github.files.set(CONFIG_FILE, CONFIG_LINE);
+  github.files.set(PROMPT_FILE, 'Build it.');
+  github.commits.length = 0;
+  github.heads.clear();
+  github.before = { move: null, open: null, answer: null };
+  written = 1;
+  github.opened.length = 0;
+  github.closed.length = 0;
+  github.merged.length = 0;
+  github.comments.length = 0;
+  github.statuses.clear();
+  github.failing = null;
+  github.commentFailing = null;
 };
 
 export const GITHUB_ID_BASE = 1_000;
+
+// What a test has happen once, right before the branch of a commit moves, before its pull request opens, or before the answer to that comes.
+const comesBetween = async (
+  point: 'move' | 'open' | 'answer',
+): Promise<void> => {
+  const happens = github.before[point];
+
+  github.before[point] = null;
+  await happens?.();
+};
+
+const isOpenOnHost = (number: number): boolean =>
+  (github.statuses.get(number)?.state ?? 'open') === 'open';
+
+const newestOf = (branch: string): number =>
+  github.opened.map((each) => each.branch).lastIndexOf(branch) + 1;
 
 const repositoryContents: RepositoryContentsPort = {
   fileAt: async (_workspace, repository, path) => {
@@ -284,27 +327,50 @@ const repositoryContents: RepositoryContentsPort = {
       .filter(([path]) => !directory || path.startsWith(`${directory}/`))
       .map(([path, content]) => ({ path, content })),
   filesIn: async () => [],
-  headCarries: async () => null,
-  committed: async (_workspace, _repository, commit, keep) => {
-    const written = `commit_${github.commits.length + 2}`;
+  headOfBranch: async (_workspace, _repository, branch, mark) => {
+    const head = lastOf(
+      github.commits.filter((each) => each.branch === branch),
+    );
+    const commit = github.heads.get(branch);
 
-    await keep?.(written);
+    return head && nonEmpty(commit)
+      ? {
+          commit,
+          isMarked:
+            head.mark?.line === mark.line && head.mark.sealed === mark.sealed,
+        }
+      : null;
+  },
+  committed: async (_workspace, _repository, commit, keep) => {
+    written += 1;
+
+    const commitSha = `commit_${written}`;
+
+    await keep?.(commitSha);
+    await comesBetween('move');
     github.commits.push(commit);
-    return written;
+    github.heads.set(commit.branch, commitSha);
+    await comesBetween('open');
+    return commitSha;
   },
 };
 
+type PullRequestFound = NonNullable<
+  Awaited<ReturnType<PullRequestPort['newestFromBranch']>>
+>;
+
 const pullRequests: PullRequestPort = {
   open: async (opening) => {
-    const at = github.opened.findIndex(
-      (each) => each.branch === opening.branch,
-    );
+    const newest = newestOf(opening.branch);
+    const isKnown = newest > 0 && isOpenOnHost(newest);
 
-    if (at < 0) {
+    if (!isKnown) {
       github.opened.push(opening);
     }
 
-    const number = at < 0 ? github.opened.length : at + 1;
+    const number = isKnown ? newest : github.opened.length;
+
+    await comesBetween('answer');
 
     return {
       url: `https://github.com/${CONFIG}/pull/${number}`,
@@ -327,7 +393,19 @@ const pullRequests: PullRequestPort = {
     };
   },
   snapshotOf: async () => null,
-  newestFromBranch: async () => null,
+  newestFromBranch: async (_workspace, repository, branch) => {
+    const number = newestOf(branch);
+
+    return number === 0
+      ? null
+      : partial<PullRequestFound>({
+          url: PullRequestUrl.of(`https://github.com/${CONFIG}/pull/${number}`),
+          repository,
+          number,
+          gitHubId: GITHUB_ID_BASE + number,
+          ...(github.statuses.get(number) ?? { state: 'open', closedAt: null }),
+        });
+  },
   mergeabilityOf: async () => ({
     state: 'open',
     mergeable: true,
@@ -589,6 +667,16 @@ export const noticesSince = async (
   (await teamNotices()).filter(
     (each) => Date.parse(each.askedAt) >= at.getTime(),
   );
+
+// How often it handled an event; null while one still waits for it.
+export const handledBy = async (subscriber: string): Promise<number | null> => {
+  const rows = await db
+    .select()
+    .from(schema.eventDelivery)
+    .where(eq(schema.eventDelivery.subscriber, subscriber));
+
+  return rows.every((each) => each.deliveredAt !== null) ? rows.length : null;
+};
 
 export const subscriberDone = async (subscriber: string): Promise<boolean> => {
   const rows = await db
@@ -1162,16 +1250,7 @@ export const openSearchFlow = (
   beforeAll(async () => {
     github.files.clear();
     // The line's declared source says what its live config says, so a search finds no drift there (DOP-15).
-    github.files.set(CONFIG_FILE, CONFIG_LINE);
-    github.files.set(PROMPT_FILE, 'Build it.');
-    github.commits.length = 0;
-    github.opened.length = 0;
-    github.closed.length = 0;
-    github.merged.length = 0;
-    github.comments.length = 0;
-    github.statuses.clear();
-    github.failing = null;
-    github.commentFailing = null;
+    gitHubEmptied();
     heldSearchRuns.length = 0;
     app = await openApp(
       (module) =>

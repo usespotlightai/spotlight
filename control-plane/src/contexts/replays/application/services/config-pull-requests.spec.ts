@@ -42,6 +42,7 @@ import { SearchFindings } from '@replays/application/services/search-findings.se
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { ValidatedCandidate } from '@replays/application/services/station-configs.service';
 import {
   BLOCKED_FOR_MS,
   BLOCKED_RETRY_MS,
@@ -92,6 +93,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -187,6 +189,15 @@ class FakeConfigs implements ConfigRepositoryPort {
           state: this.statuses.get(number)?.state ?? 'open',
           closedAt: this.statuses.get(number)?.closedAt ?? null,
         };
+  }
+
+  // The commit of Spotlight at the head of a branch that somebody else has written on since is none.
+  head: string | null | undefined = undefined;
+
+  async ownHead() {
+    return this.head === undefined
+      ? `commit_${this.commits.length}`
+      : this.head;
   }
 
   async statusOf(
@@ -415,6 +426,7 @@ const opening = (logger: LoggerPort = QUIET) =>
     memory.proposalRepository,
     memory.proposalSpendRepository,
     suppliers.configs,
+    following(),
   );
 
 const following = () =>
@@ -552,6 +564,21 @@ beforeEach(() => {
     memory.candidates.set(each.id.value, each);
   }
 });
+
+// The commit was kept and the pull request opened, and its server was lost before it kept its number.
+const lostOnceOpened = async (id: ConfigPullRequestId) => {
+  const before = present(pullRequests.stored.get(id.value));
+
+  await opening().processDue();
+  pullRequests.stored.set(
+    id.value,
+    before.commit(
+      present(present(pullRequests.stored.get(id.value)).lastCommit),
+      now,
+    ),
+  );
+  pullRequests.events.splice(0);
+};
 
 describe('picking a search candidate', () => {
   it('opens one pull request as Spotlight however often the pick is heard', async () => {
@@ -853,18 +880,9 @@ describe('picking a search candidate', () => {
     ]);
   });
 
-  // The commit was kept and the pull request opened, and its server was lost before it kept its number.
   const openedAndLost = async () => {
     await pick();
-
-    const before = only();
-
-    await opening().processDue();
-    pullRequests.stored.set(
-      before.id.value,
-      before.commit(present(only().lastCommit), now),
-    );
-    pullRequests.events.splice(0);
+    await lostOnceOpened(only().id);
   };
 
   it('takes up the open pull request of an earlier try as it is, and writes nothing on its branch', async () => {
@@ -878,50 +896,46 @@ describe('picking a search candidate', () => {
 
   it.each([
     {
-      holds: 'the commit Spotlight kept',
+      holds: 'a commit of Spotlight',
       head: 'commit_1',
       route: { kind: 'canary', days: 9 },
+      lastCommit: 'commit_1',
+    },
+    {
+      holds: 'the commit of Spotlight that another server opened it with',
+      head: 'commit_7',
+      route: { kind: 'canary', days: 9 },
+      lastCommit: 'commit_7',
     },
     {
       holds: 'the commit of a person',
-      head: 'commit_of_a_person',
-      route: { kind: 'person', because: 'other-commit', days: 9 },
-    },
-    {
-      holds: 'a commit that GitHub does not name',
       head: null,
       route: { kind: 'person', because: 'other-commit', days: 9 },
+      lastCommit: 'commit_1',
     },
   ] as const)(
     'gives the open pull request of an earlier try the canary only for what it holds: $holds',
-    async ({ head, route }) => {
+    async ({ head, route, lastCommit }) => {
       outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
       memory.searches.set(search.id.value, pickedOf(search, true));
       await openedAndLost();
-      configs.statuses.set(1, { state: 'open', closedAt: null, head });
+      configs.head = head;
       await opening().processDue();
 
       expect(only()).toMatchObject({
         current: 'opened',
         number: 1,
         canaryRoute: route,
+        lastCommit,
       });
     },
   );
 
-  it('asks GitHub for the head of a pull request only when an earlier try opened it and it goes to a canary', async () => {
-    outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
-    memory.searches.set(search.id.value, pickedOf(search, true));
-    await pick();
-    await opening().processDue();
-
-    expect(only().canaryRoute).toEqual({ kind: 'canary', days: 9 });
-    expect(configs.statusChecks).toEqual([]);
-  });
-
   it.each(['closed', 'merged'] as const)(
-    'opens no other when somebody %s the pull request before Spotlight knew of it',
+    'opens no other when somebody %s the pull request before Spotlight knew of it, says so of the time GitHub names, and tells nobody that it opened',
     async (state) => {
+      outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+      memory.searches.set(search.id.value, pickedOf(search, true));
       await openedAndLost();
       configs.statuses.set(1, { state, closedAt: later(9), head: null });
       await opening().processDue();
@@ -930,11 +944,44 @@ describe('picking a search candidate', () => {
         current: state,
         number: 1,
         canaryRoute: null,
+        basedOn: candidateOf('live', 'x').fingerprint,
+        proposing: PROPOSED,
+        stateAt: later(9),
+        mergedAt: state === 'merged' ? later(9) : null,
       });
       expect(configs.commits).toHaveLength(1);
       expect(configs.openings).toHaveLength(1);
+      expect(pullRequests.events.map((each) => each.kind)).toEqual([
+        `config-pull-request.${state}`,
+      ]);
     },
   );
+
+  it('knows the merged pull request of an earlier try as in effect when the live config has its change already', async () => {
+    await openedAndLost();
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+    liveIs(PROPOSED, { prompt: TERSE_PROMPT });
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'merged', appliedAt: now });
+  });
+
+  it('takes up the open pull request of an earlier try though the file no longer takes the change, and closes it as stale once the live config moved on', async () => {
+    await openedAndLost();
+    configs.failing = new Error('The file is not read');
+    liveMovedOn();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', number: 1 });
+
+    await following().check(only().id);
+
+    expect(only().closedBecause).toBe('stale');
+  });
 
   it('looks for an earlier pull request only after a try that kept its commit', async () => {
     await pick();
@@ -1130,6 +1177,52 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     expect(configs.openings[0]?.body).toContain(
       '| Replays of first runs people sent back that succeed | 100% (12 of 12) | 0% (0 of 12) | at most 30% |',
     );
+  });
+
+  it('knows its pull request that an earlier try opened, merged and applied before Spotlight knew of it', async () => {
+    const live = await proposing();
+    const claimed = StationFingerprint.of('f'.repeat(64));
+
+    await lostOnceOpened(only().id);
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+    suppliers.candidates.live = async () => ({
+      lineKey: 'delivery',
+      fingerprint: claimed,
+      agentFingerprint: claimed,
+      scoring: live.scoring,
+      hashes: live.hashes,
+    });
+    suppliers.configs.validate = async () =>
+      partial<Extract<ValidatedCandidate, { ok: true }>>({
+        ok: true,
+        fingerprint: claimed,
+      });
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'merged',
+      basedOn: live.fingerprint,
+      proposing: claimed,
+      appliedAt: now,
+    });
+  });
+
+  it('knows its open pull request also when the station takes no such judge any more', async () => {
+    const live = await proposing();
+
+    await lostOnceOpened(only().id);
+    suppliers.configs.validate = async () => null;
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      basedOn: live.fingerprint,
+      proposing: live.fingerprint,
+    });
   });
 
   it('opens a draft a person took, unproved, with what it rests on in the body (R11-P2-93)', async () => {
@@ -2369,6 +2462,33 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     await following().lineChanged(STATION_VIEW.lineId);
 
     expect(revertNow().appliedAt).toEqual(now);
+  });
+
+  it('knows its pull request that an earlier try opened and somebody merged, though the pick is undone already', async () => {
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await lostOnceOpened(revertNow().id);
+    configs.statuses.set(2, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+    liveIs(StationFingerprint.of('f'.repeat(64)), {
+      ...OWN_CLAIMS,
+      prompt: undefined,
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(pickNow().revertable).toBe(false);
+
+    await opening().processDue();
+
+    expect(revertNow()).toMatchObject({
+      current: 'merged',
+      basedOn: pickNow().proposing,
+      proposing: pickNow().basedOn,
+      appliedAt: now,
+    });
   });
 
   it('says in the body that the file has the prompt from before the change', async () => {

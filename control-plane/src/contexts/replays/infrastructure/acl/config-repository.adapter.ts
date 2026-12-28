@@ -4,7 +4,10 @@ import { RepositoryFileUnwritableError } from '@github/application/errors/reposi
 import { RepositoryFolderTooLargeError } from '@github/application/errors/repository-folder-too-large.error';
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import type {
+  CommitMark,
+  RepositoryContentsPort,
+} from '@github/application/ports/repository-contents.port';
 import { ConfigFolderTooLargeError } from '@replays/application/errors/config-folder-too-large.error';
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
 import type {
@@ -48,6 +51,8 @@ const withRepositoryErrors = async <T>(call: () => Promise<T>): Promise<T> => {
     throw error;
   }
 };
+
+const sealedBy = (line: string): CommitMark => ({ line, sealed: true });
 
 export class ConfigRepository implements ConfigRepositoryPort {
   constructor(
@@ -98,6 +103,24 @@ export class ConfigRepository implements ConfigRepositoryPort {
     );
   }
 
+  async ownHead(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+    mark: string,
+  ): Promise<string | null> {
+    const head = await withRepositoryErrors(() =>
+      this.contents.headOfBranch(
+        workspaceId,
+        repository,
+        branch,
+        sealedBy(mark),
+      ),
+    );
+
+    return head?.isMarked === true ? head.commit : null;
+  }
+
   async committed(
     workspaceId: WorkspaceId,
     repository: Repository,
@@ -118,8 +141,7 @@ export class ConfigRepository implements ConfigRepositoryPort {
             content: each.content,
           })),
           deleting: [],
-          mark: commit.mark,
-          sealed: true,
+          mark: sealedBy(commit.mark),
         },
         keep,
       ),
@@ -159,16 +181,25 @@ export class ConfigRepository implements ConfigRepositoryPort {
       this.pullRequests.newestFromBranch(workspaceId, repository, branch),
     );
 
-    return newest === null || newest.gitHubId === null
-      ? null
-      : {
-          url: newest.url.value,
-          number: newest.number,
-          hostId: newest.gitHubId,
-          repository: newest.repository.value,
-          state: newest.state,
-          closedAt: newest.closedAt,
-        };
+    if (newest === null) {
+      return null;
+    }
+    // Read as none, Spotlight would open a second one.
+    if (newest.gitHubId === null) {
+      throw new UpstreamError(
+        'GitHub',
+        `named the pull request ${newest.url.value} without its id`,
+      );
+    }
+
+    return {
+      url: newest.url.value,
+      number: newest.number,
+      hostId: newest.gitHubId,
+      repository: newest.repository.value,
+      state: newest.state,
+      closedAt: newest.closedAt,
+    };
   }
 
   async statusOf(

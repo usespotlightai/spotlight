@@ -306,7 +306,7 @@ describe('GitHubRepositoryContents', () => {
       message: 'Remember: queues',
       files: [{ path: 'memory/core/queues.md', content: 'a\n' }],
       deleting: ['memory/core/old.md'],
-      mark: 'Spotlight-Memory-Proposals: set_1',
+      mark: { line: 'Spotlight-Memory-Proposals: set_1', sealed: false },
     });
 
     expect(
@@ -338,7 +338,7 @@ describe('GitHubRepositoryContents', () => {
           message: 'Remember: queues',
           files: [{ path: 'memory/core/queues.md', content: 'a\n' }],
           deleting: [],
-          mark,
+          mark: { line: mark, sealed: false },
         }),
       ).rejects.toBeInstanceOf(BranchTakenError);
       expect(sent.some((each) => each.method === 'PATCH')).toBe(false);
@@ -356,8 +356,7 @@ describe('GitHubRepositoryContents', () => {
       message: 'build: terse',
       files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
       deleting: [],
-      mark,
-      sealed: true,
+      mark: { line: mark, sealed: true },
     });
   };
 
@@ -373,6 +372,27 @@ describe('GitHubRepositoryContents', () => {
       body: { sha: 'commit_2', force: true },
     });
   });
+
+  it.each([
+    { head: 'commit_sealed', isMarked: true },
+    { head: 'commit_sealed_on_top', isMarked: false },
+    { head: 'commit_sealed_amended', isMarked: false },
+    { head: 'commit_theirs', isMarked: false },
+  ])(
+    'names the head of a branch and whether its own seal is on it: $head',
+    async ({ head, isMarked }) => {
+      github({ branchTaken: true, head });
+
+      expect(
+        await contents().headOfBranch(
+          WORKSPACE,
+          PLATFORM,
+          'spotlight/search-1-terse',
+          { line: 'Spotlight-Config-Change: pr_1', sealed: true },
+        ),
+      ).toEqual({ commit: head, isMarked });
+    },
+  );
 
   it('hands out the new commit before the branch moves, and moves nothing when that fails', async () => {
     github();

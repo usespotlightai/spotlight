@@ -102,12 +102,17 @@ const gitHub = () => {
 
   const contents = partial<RepositoryContentsPort>({
     headOf: async () => ({ commit: 'main_1', defaultBranch: 'main' }),
-    headCarries: async (_workspace, repository, branch, mark) => {
+    headOfBranch: async (_workspace, repository, branch, mark) => {
       const head = branches.get(`${repository.value} ${branch}`);
 
       return head === undefined
         ? null
-        : (commits.get(head) ?? '').trimEnd().endsWith(`\n${mark}`);
+        : {
+            commit: head,
+            isMarked: (commits.get(head) ?? '')
+              .trimEnd()
+              .endsWith(`\n${mark.line}`),
+          };
     },
     fileAt: async (_workspace, _repository, path, ref) => {
       const content = trees.get(ref ?? 'main_1')?.get(path);
@@ -136,7 +141,7 @@ const gitHub = () => {
       const head = branches.get(key);
       const message = (commits.get(head ?? '') ?? '').trimEnd();
 
-      commits.set(sha, `${commit.message}\n\n${commit.mark ?? ''}`);
+      commits.set(sha, `${commit.message}\n\n${commit.mark?.line ?? ''}`);
       const tree = new Map(trees.get(commit.base));
       for (const file of commit.files) {
         tree.set(file.path, file.content);
@@ -150,7 +155,7 @@ const gitHub = () => {
         head !== undefined &&
         head !== commit.base &&
         head !== commit.replacing &&
-        !(commit.mark !== null && message.endsWith(`\n${commit.mark}`))
+        !(commit.mark !== null && message.endsWith(`\n${commit.mark.line}`))
       ) {
         throw new BranchTakenError(commit.branch);
       }

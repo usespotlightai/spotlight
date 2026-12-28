@@ -4,6 +4,8 @@ import { RepositoryFolderTooLargeError } from '@github/application/errors/reposi
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import type {
+  BranchHead,
+  CommitMark,
   RepositoryCommit,
   RepositoryContentsPort,
   RepositoryFileContent,
@@ -98,29 +100,25 @@ interface Commit {
 }
 
 // The mark as the commit on that parent with that tree carries it.
-const markOn = (
-  { mark, sealed }: Pick<RepositoryCommit, 'mark' | 'sealed'>,
+const lineOf = (
+  { line, sealed }: CommitMark,
   parent: string | undefined,
   tree: string | undefined,
-): string | null =>
-  mark !== null && sealed === true
-    ? `${mark} ${parent ?? ''} ${tree ?? ''}`
-    : mark;
+): string => (sealed ? `${line} ${parent ?? ''} ${tree ?? ''}` : line);
 
-const messageOf = (commit: RepositoryCommit, tree: string): string => {
-  const mark = markOn(commit, commit.base, tree);
-
-  return mark === null ? commit.message : `${commit.message}\n\n${mark}`;
-};
+const messageOf = (
+  { message, mark, base }: RepositoryCommit,
+  tree: string,
+): string =>
+  mark === null ? message : `${message}\n\n${lineOf(mark, base, tree)}`;
 
 const carries = (
   { message, parents, tree }: Commit,
-  marking: Pick<RepositoryCommit, 'mark' | 'sealed'>,
-): boolean => {
-  const mark = markOn(marking, firstOf(parents ?? [])?.sha, tree?.sha);
-
-  return mark !== null && (message ?? '').trimEnd().endsWith(`\n${mark}`);
-};
+  mark: CommitMark,
+): boolean =>
+  (message ?? '')
+    .trimEnd()
+    .endsWith(`\n${lineOf(mark, firstOf(parents ?? [])?.sha, tree?.sha)}`);
 
 const decoded = (base64: string): string =>
   Buffer.from(base64, 'base64').toString('utf8');
@@ -487,12 +485,12 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     return null;
   }
 
-  async headCarries(
+  async headOfBranch(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-    mark: string,
-  ): Promise<boolean | null> {
+    mark: CommitMark,
+  ): Promise<BranchHead | null> {
     const token = await this.tokenFor(workspaceId);
     const response = await call(
       `${this.at(repository)}/git/ref/heads/${pathIn(branch)}`,
@@ -510,7 +508,12 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       )
     ).object?.sha;
 
-    return this.marked(repository, head, { mark }, token);
+    return nonEmpty(head)
+      ? {
+          commit: head,
+          isMarked: await this.marked(repository, head, mark, token),
+        }
+      : null;
   }
 
   private async pointed(
@@ -544,7 +547,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     if (
       head !== commit.base &&
       head !== commit.replacing &&
-      !(await this.marked(repository, head, commit, token))
+      !(await this.marked(repository, head, commit.mark, token))
     ) {
       throw new BranchTakenError(branch);
     }
@@ -562,10 +565,10 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
   private async marked(
     repository: Repository,
     head: string | undefined,
-    marking: Pick<RepositoryCommit, 'mark' | 'sealed'>,
+    mark: CommitMark | null,
     token: string,
   ): Promise<boolean> {
-    if (marking.mark === null || !nonEmpty(head)) {
+    if (mark === null || !nonEmpty(head)) {
       return false;
     }
 
@@ -574,7 +577,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       `GitHub would not return commit ${head}`,
     );
 
-    return carries(found, marking);
+    return carries(found, mark);
   }
 
   private async blob(

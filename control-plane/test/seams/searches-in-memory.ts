@@ -146,7 +146,7 @@ export const reproduced = (search: Search, runIds: () => RunId): Search =>
     runIds,
   );
 
-export const scoreOf = (
+const scoreOf = (
   candidateId: CandidateId,
   replayId: ReplayId,
   seed: boolean,

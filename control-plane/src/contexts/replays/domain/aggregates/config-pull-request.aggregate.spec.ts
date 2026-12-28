@@ -26,6 +26,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -127,6 +128,52 @@ describe('ConfigPullRequest', () => {
         reason,
       ),
     ]);
+  });
+
+  it.each([
+    { merged: true, current: 'merged' },
+    { merged: false, current: 'closed' },
+  ])(
+    'tells nobody that one opened that was $current before Spotlight knew of it, and starts no canary for it',
+    ({ merged, current }) => {
+      const blocked = picked().blocked(
+        ConfigPullRequestReason.of({
+          code: 'base-changed',
+          message: 'moved on',
+        }),
+        NOW,
+      );
+
+      blocked.pullEvents();
+
+      const settled = blocked.openedAndSettled(
+        OPENED,
+        { merged, at: later(1) },
+        later(2),
+      );
+
+      expect(settled).toMatchObject({
+        current,
+        number: 7,
+        canaryRoute: null,
+        basedOn: BASED_ON,
+        proposing: PROPOSED,
+        stateAt: later(1),
+      });
+      expect(settled.pullEvents().map((each) => each.kind)).toEqual([
+        'config-pull-request.unblocked',
+        `config-pull-request.${current}`,
+      ]);
+    },
+  );
+
+  it('is still claimed while nothing but its commit was kept since', () => {
+    const at = (version: number) => partial<ConfigPullRequest>({ version });
+    const claimed = picked();
+
+    expect(claimed.isStillClaimed(at(1))).toBe(true);
+    expect(claimed.isStillClaimed(at(2))).toBe(false);
+    expect(claimed.isStillClaimed(null)).toBe(false);
   });
 
   it('retries later after a failure, and fails after the last try', () => {

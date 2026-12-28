@@ -24,6 +24,8 @@ export interface ConfigPull {
   readonly hostId: number;
   readonly branch: string;
   state: 'open' | 'closed' | 'merged';
+  // When somebody settled it.
+  closedAt: Date | null;
   readonly comments: string[];
 }
 
@@ -49,6 +51,9 @@ export type HostPoint =
   | 'before its state is read'
   | 'before it is merged'
   | 'once it is merged';
+
+// When a person closes or merges a pull request, as GitHub says it.
+export const SETTLED_AT = new Date('2026-10-01T09:07:07.000Z');
 
 export class ConfigHost {
   readonly pulls: ConfigPull[] = [];
@@ -147,6 +152,7 @@ export class ConfigHost {
 
     if (pull && head) {
       pull.state = state;
+      pull.closedAt = SETTLED_AT;
       if (state === 'merged') {
         this.put('main', { ...head.commit, message: 'Merge' });
       }
@@ -194,6 +200,18 @@ export class ConfigHost {
 
         return [{ path: FILE, isLink: false }];
       },
+      headOfBranch: async (workspace, repository, branch, mark) => {
+        this.here(workspace, repository);
+
+        const head = this.headOf(branch);
+
+        return head === null
+          ? null
+          : {
+              commit: head,
+              isMarked: mark.sealed && this.isSealed(head, mark.line),
+            };
+      },
       committed: async (workspace, repository, commit, keep) => {
         this.here(workspace, repository);
         await this.reached('before the commit');
@@ -205,7 +223,7 @@ export class ConfigHost {
           .join('');
         const { mark } = commit;
 
-        if (!nonEmpty(mark) || commit.sealed !== true) {
+        if (mark === null || !nonEmpty(mark.line) || !mark.sealed) {
           throw new Error('A commit that could not be known again');
         }
         if (!keep) {
@@ -213,7 +231,7 @@ export class ConfigHost {
         }
 
         const written = this.stored(commit.branch, {
-          message: `${commit.message}\n\n${mark} ${commit.base} ${treeOf(text)}`,
+          message: `${commit.message}\n\n${mark.line} ${commit.base} ${treeOf(text)}`,
           text,
           parent: commit.base,
           isTheirs: false,
@@ -229,7 +247,7 @@ export class ConfigHost {
           head !== null &&
           head !== commit.base &&
           head !== commit.replacing &&
-          !this.isSealed(head, mark)
+          !this.isSealed(head, mark.line)
         ) {
           throw new BranchTakenError(commit.branch);
         }
@@ -285,7 +303,7 @@ export class ConfigHost {
               number: newest.number,
               gitHubId: newest.hostId,
               state: newest.state,
-              closedAt: null,
+              closedAt: newest.closedAt,
             })
           : null;
       },
@@ -348,6 +366,7 @@ export class ConfigHost {
       hostId: 1_000 + number,
       branch,
       state: 'open',
+      closedAt: null,
       comments: [],
     };
 

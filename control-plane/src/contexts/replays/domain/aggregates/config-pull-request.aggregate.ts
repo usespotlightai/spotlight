@@ -719,15 +719,48 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ lastCommit: commit, updatedAt: at });
   }
 
-  // Unknown is not its own.
-  isAtItsCommit(head: string | null): boolean {
-    return head !== null && head === this.lastCommit;
+  // Its commit is the one thing kept since this claim; anything more means that another server took it over, or that it was deleted.
+  isStillClaimed(now: ConfigPullRequest | null): boolean {
+    return now?.version === this.version + 1;
   }
 
   open(
     opened: OpenedPullRequest,
     at: Date,
     canaryRoute: CanaryRoute | null = null,
+  ): ConfigPullRequest {
+    const { station } = this.state;
+
+    return this.knownOnHost(
+      opened,
+      at,
+      canaryRoute,
+      new ConfigPullRequestOpened(
+        this.state.id,
+        station.workspaceId,
+        station.teamId,
+        station.stationId,
+        opened.proposing,
+        opened.url,
+        at,
+      ),
+    );
+  }
+
+  // Somebody closed or merged it before Spotlight knew of it: nobody hears that it opened, and no canary of it starts.
+  openedAndSettled(
+    opened: OpenedPullRequest,
+    close: HostClose,
+    at: Date,
+  ): ConfigPullRequest {
+    return this.knownOnHost(opened, at, null, null).recordHostClose(close);
+  }
+
+  private knownOnHost(
+    opened: OpenedPullRequest,
+    at: Date,
+    canaryRoute: CanaryRoute | null,
+    news: ConfigPullRequestOpened | null,
   ): ConfigPullRequest {
     const { path, kind: was } = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions.open.from,
@@ -748,23 +781,17 @@ export class ConfigPullRequest extends EventRecorder {
       canaryRoute,
       updatedAt: at,
     });
-    const { station } = this.state;
 
-    next.record(
-      new ConfigPullRequestOpened(
-        this.state.id,
-        station.workspaceId,
-        station.teamId,
-        station.stationId,
-        opened.proposing,
-        opened.url,
-        at,
-      ),
-    );
-
+    if (news) {
+      next.record(news);
+    }
     if (was === 'blocked') {
       next.record(
-        new ConfigPullRequestUnblocked(this.state.id, station.workspaceId, at),
+        new ConfigPullRequestUnblocked(
+          this.state.id,
+          this.state.station.workspaceId,
+          at,
+        ),
       );
     }
 

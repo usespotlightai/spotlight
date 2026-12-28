@@ -41,9 +41,9 @@ const vouchedWithoutCanary = ({
 // The canary tests what the pull request holds: it runs Spotlight's config, so beside another commit it would prove nothing about what merges.
 export const testingWhatItHolds = (
   route: CanaryRoute,
-  isAtSpotlightsCommit: boolean,
+  isAtOwnCommit: boolean,
 ): CanaryRoute =>
-  route.kind === 'canary' && !isAtSpotlightsCommit
+  route.kind === 'canary' && !isAtOwnCommit
     ? { kind: 'person', because: 'other-commit', days: route.days }
     : route;
 
