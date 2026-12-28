@@ -479,3 +479,121 @@ export const withAgentPages = (): void => {
     chatWith('pip', {}),
   ];
 };
+
+type Exchange = readonly [
+  author: ChatMessageResponseDto['author'],
+  asked: string,
+  answer: string,
+];
+
+const IN_THE_TEAM_CHAT: readonly Exchange[] = [
+  [
+    PRIYA,
+    'Can we make the build faster? It takes 20 minutes now.',
+    'Most of that time goes into the browser tests. They run one after the other, and four runners could share them. The build would then take about 8 minutes.',
+  ],
+  [
+    TOM,
+    'What would four runners cost us?',
+    'Nothing more. The tests need the same minutes in total, only at the same time.',
+  ],
+  [
+    MAYA,
+    'Then please do it. Which tests can’t run at the same time?',
+    'Three of them use the same account:\n\n- Change the plan\n- Cancel the plan\n- Delete the account\n\nI’ll give each its own account first.',
+  ],
+  [
+    PRIYA,
+    'Is the release branch still green?',
+    'Yes, all 6 builds since yesterday were green.',
+  ],
+  [
+    TOM,
+    'Build 8804 failed for me, but I only changed a text.',
+    'That was not your change. The package registry did not answer for two minutes. I ran the build again, and it is green now.',
+  ],
+  [
+    MAYA,
+    'Does that happen often?',
+    'Four times this month. A cache for the packages would prevent it, because the build then only needs the registry for new packages.',
+  ],
+];
+
+const IN_THE_THREAD: readonly Exchange[] = [
+  [
+    TOM,
+    'How small can the test get?',
+    'It exports 50,000 rows today. 500 rows are enough to cover both file formats and the page break.',
+  ],
+  [
+    MAYA,
+    'Do we still notice when a large export gets slow?',
+    'Not with this test. The nightly build can export the 50,000 rows instead, on the runner that has 8 GB.',
+  ],
+  [
+    TOM,
+    'Good. Do both, please.',
+    'Done. The test takes 4 seconds now, and the nightly build has a new step for the large export.',
+  ],
+  [
+    PRIYA,
+    'Did the large export pass last night?',
+    'Yes, in 71 seconds. I’ll tell you here when it takes longer than 90.',
+  ],
+];
+
+// Goes on with a chat, up to the message that the agent works on now.
+const goOn = (
+  record: ChatRecord,
+  exchanges: readonly Exchange[],
+  // How many hours ago the first and the last of them were.
+  [first, last]: readonly [number, number],
+): ChatRecord => {
+  const { chat, journals } = record;
+  const now = chat.messages.filter(
+    (message) => chat.runId !== null && message.takenUpBy === chat.runId,
+  );
+  const before = chat.messages.filter((message) => !now.includes(message));
+  const turns = exchanges.map(([author, asked, answer], at) => ({
+    author,
+    asked,
+    answer,
+    runId: `run_${chat.id}_more_${at}`,
+    hours: first - ((first - last) * at) / (exchanges.length - 1),
+  }));
+  const messages = [
+    ...before,
+    ...turns.map((turn) =>
+      said(turn.author, 0, turn.hours, turn.asked, turn.runId),
+    ),
+    ...now,
+  ].map((message, position) => ({ ...message, position }));
+
+  return {
+    chat: { ...chat, messages },
+    journals: [
+      ...journals,
+      ...turns.map((turn) =>
+        chatTurn(turn.runId, hoursAgo(turn.hours), [
+          { kind: 'message', text: turn.answer },
+        ]),
+      ),
+    ],
+  };
+};
+
+/** The same pages, with a team chat and a thread that are longer than the window. */
+export const withLongAgentChats = (): void => {
+  withAgentPages();
+
+  const chats = teamChats();
+  chats[PLATFORM_ID] = (chats[PLATFORM_ID] ?? []).map((record) => {
+    if (record.chat.id === 'chat_juno') {
+      return goOn(record, IN_THE_TEAM_CHAT, [2, 0.6]);
+    }
+
+    return record.chat.id === 'chat_juno_thread'
+      ? goOn(record, IN_THE_THREAD, [1.4, 0.3])
+      : record;
+  });
+};

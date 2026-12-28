@@ -27,7 +27,12 @@ type Entry = {
 
 /** One thing in a conversation with a named agent. */
 export type AgentEntry =
-  | (Entry & { readonly kind: 'person'; readonly message: ChatMessage })
+  | (Entry & {
+      readonly kind: 'person';
+      readonly message: ChatMessage;
+      // Null in a private chat, where only one person writes.
+      readonly signedBy: ChatMessage['author'];
+    })
   // Something outside, which nobody in the workspace wrote.
   | (Entry & { readonly kind: 'happened'; readonly message: ChatMessage })
   | (Entry & {
@@ -63,22 +68,21 @@ const answeredBy = (
   return before.at(-1)?.position ?? taken.at(0)?.position ?? null;
 };
 
-const entryOf = (
-  moment: ChatMoment,
-  messages: readonly ChatMessage[],
-): AgentEntry => {
+const entryOf = (moment: ChatMoment, { messages, scope }: Chat): AgentEntry => {
   const { key: id, at } = moment;
 
   if (moment.kind === 'message') {
     const { message } = moment;
 
-    return {
-      kind: message.kind === 'happened' ? 'happened' : 'person',
-      id,
-      at,
-      origin: message.position,
-      message,
-    };
+    const written = { id, at, origin: message.position, message };
+
+    return message.kind === 'happened'
+      ? { ...written, kind: 'happened' }
+      : {
+          ...written,
+          kind: 'person',
+          signedBy: scope === 'private' ? null : message.author,
+        };
   }
 
   if (isLine(moment)) {
@@ -148,9 +152,7 @@ export const agentEntriesOf = ({
     runs.filter(shown),
     chat.progress === 'in-progress' ? chat.runId : null,
   ).filter((moment) => work || moment.kind !== 'worked');
-  const entries = joined(
-    moments.map((moment) => entryOf(moment, chat.messages)),
-  );
+  const entries = joined(moments.map((moment) => entryOf(moment, chat)));
 
   return entries.map((entry, at) =>
     entry.kind === 'agent' &&
@@ -163,6 +165,11 @@ export const agentEntriesOf = ({
   );
 };
 
+/** Whether it shows who wrote it, and when, above it. */
+export const hasHeader = (entry: AgentEntry): boolean =>
+  entry.kind === 'agent' ||
+  (entry.kind === 'person' && entry.signedBy !== null);
+
 /** The last entry of each place that a thread can start from. */
 export const threadPlacesOf = (
   entries: readonly AgentEntry[],
@@ -172,3 +179,12 @@ export const threadPlacesOf = (
       origin === null ? [] : [[origin, id]],
     ),
   );
+
+/** How many messages people and the agent wrote. */
+export const saidIn = (entries: readonly AgentEntry[]): number =>
+  entries.filter(
+    (entry) =>
+      entry.kind === 'person' ||
+      (entry.kind === 'agent' &&
+        entry.moments.some((moment) => moment.kind !== 'pending')),
+  ).length;

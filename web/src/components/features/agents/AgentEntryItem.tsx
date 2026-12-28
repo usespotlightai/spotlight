@@ -4,7 +4,9 @@ import { ChatMomentItem } from '@/components/features/agent/ChatMomentItem';
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentTaskCard } from '@/components/features/agents/AgentTaskCard';
 import { ArtifactCard } from '@/components/features/agents/ArtifactCard';
+import { EntryHeader } from '@/components/features/agents/EntryHeader';
 import { PersonEntry } from '@/components/features/agents/PersonEntry';
+import { SignedMessage } from '@/components/features/agents/SignedMessage';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import type { useChatDecisions } from '@/hooks/useChatDecisions';
@@ -13,7 +15,7 @@ import type { AgentEntry, AgentMoment } from '@/lib/agent-entries';
 import type { ArtifactResponseDto } from '@/lib/api';
 import type { Chat } from '@/lib/chat';
 import { t } from '@/lib/i18n';
-import { type TeamAgent, timeOf } from '@/lib/team-agent';
+import type { TeamAgent } from '@/lib/team-agent';
 
 type AgentEntryItemProps = {
   ref?: Ref<HTMLElement>;
@@ -64,6 +66,18 @@ export function AgentEntryItem({
     );
   }
 
+  if (entry.kind === 'person' && entry.signedBy) {
+    return (
+      <SignedMessage
+        message={entry.message}
+        author={entry.signedBy}
+        at={entry.at}
+      >
+        {children}
+      </SignedMessage>
+    );
+  }
+
   if (entry.kind !== 'agent') {
     return (
       <PersonEntry slug={slug} teamId={teamId} chat={chat} entry={entry}>
@@ -79,21 +93,19 @@ export function AgentEntryItem({
   return (
     <article ref={ref} className="group/entry relative flex flex-col gap-3">
       {!continued && (
-        <header className="-mb-1.5 flex items-center gap-2 text-xs">
-          <AgentAvatar
-            look={agent.look}
-            mood={mood ?? 'idle'}
-            still={mood === null}
-            small
-            className="size-6 -ml-0.5"
-          />
-          <span className="font-medium text-foreground text-sm">
-            {agent.name}
-          </span>
-          <time dateTime={entry.at} className="text-muted-foreground">
-            {timeOf(entry.at)}
-          </time>
-        </header>
+        <EntryHeader
+          avatar={
+            <AgentAvatar
+              look={agent.look}
+              mood={mood ?? 'idle'}
+              still={mood === null}
+              small
+              className="size-6 -ml-0.5"
+            />
+          }
+          name={agent.name}
+          at={entry.at}
+        />
       )}
 
       {entry.moments.map((moment) =>

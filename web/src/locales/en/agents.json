@@ -85,7 +85,9 @@
   "threadPane": {
     "title": "Thread",
     "placeholder": "Reply…",
-    "label": "Reply in the thread"
+    "label": "Reply in the thread",
+    "replies_one": "{{count}} reply",
+    "replies_other": "{{count}} replies"
   },
   "agentAside": {
     "teamConversation": "Team chat",

@@ -34,7 +34,7 @@ export function AgentThreadStart({
   return (
     // The tray of the thread holds only what the thread asks.
     <DecisionTrayContext value={null}>
-      <div className="flex flex-col gap-6 border-border border-b pb-6">
+      <div className="flex flex-col gap-6">
         {entries.map((entry) => (
           <AgentEntryItem
             key={entry.id}

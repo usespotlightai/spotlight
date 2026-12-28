@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, waitFor, within } from 'storybook/test';
 
-import { agentPages, withAgentPages } from '@/mocks/world/agent-pages';
+import {
+  agentPages,
+  withAgentPages,
+  withLongAgentChats,
+} from '@/mocks/world/agent-pages';
 import { withAgents } from '@/mocks/world/agents';
 import { choice, pageStory, type PageArgs } from '@/stories/application';
 
@@ -128,6 +132,22 @@ export const ThreadOpen: Story = {
     );
     await userEvent.keyboard('{Enter}');
     await expect(await canvas.findByText('Thank you both')).toBeVisible();
+    const thread = await canvas.findByRole('complementary', { name: 'Thread' });
+    await expect(within(thread).getByText(/^\d+ repl(y|ies)$/)).toBeVisible();
+  },
+};
+
+export const LongConversation: Story = {
+  args: { where: 'juno?thread=chat_juno_thread' },
+  beforeEach: () => withLongAgentChats(),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('11 replies')).toBeInTheDocument();
+    await expect(
+      canvas.getByRole('textbox', { name: 'Reply in the thread' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('textbox', { name: 'Message Juno…' }),
+    ).toBeVisible();
   },
 };
 

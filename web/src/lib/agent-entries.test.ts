@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { agentEntriesOf, threadPlacesOf } from '@/lib/agent-entries';
+import { agentEntriesOf, saidIn, threadPlacesOf } from '@/lib/agent-entries';
 import type { ChatMessageResponseDto } from '@/lib/api';
 import { chatWith } from '@/mocks/world/agent-pages';
 import { FLAKY_TESTS } from '@/mocks/world/artifacts';
@@ -93,5 +93,23 @@ describe('threadPlacesOf', () => {
 
     expect(places.get(0)).toBe(all[1].id);
     expect(places.get(1)).toBe(all[2].id);
+  });
+});
+
+describe('saidIn', () => {
+  it('counts each message, and an answer once however often it is about to come', () => {
+    const waiting = agentEntriesOf({
+      chat: chatWith('juno', {
+        messages: [asked(0, AT, 'run_1'), asked(1, LATER, 'run_2')],
+        progress: 'in-progress',
+        runId: 'run_2',
+      }).chat,
+      journals: [TURN],
+      runs: [],
+      artifacts: [],
+      work: false,
+    });
+
+    expect(saidIn(waiting)).toBe(3);
   });
 });
