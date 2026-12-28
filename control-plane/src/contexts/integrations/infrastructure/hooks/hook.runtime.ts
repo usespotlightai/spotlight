@@ -1,3 +1,4 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import {
   CompiledHook,
   type HookCondition,
@@ -8,6 +9,7 @@ import {
   type WrittenStep,
 } from '@integrations/application/ports/hook-runtime.port';
 import type { ConditionUnanswered } from '@integrations/domain/aggregates/hook-firing.aggregate';
+import { HookAddress } from '@integrations/domain/value-objects/hook-address.vo';
 import type { WrittenBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import type { HookEventName } from '@integrations/domain/value-objects/hook-event.vo';
@@ -46,12 +48,14 @@ import {
 } from '@platform/expressions/expression.errors';
 import { isTrue, required } from '@platform/expressions/readings';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 interface Readable {
   readonly key: HookKey;
+  readonly address: HookAddress;
   readonly ir: HookIR;
 }
 
@@ -103,7 +107,7 @@ const celVariablesFor = (
   task: budget.during(() => sanitizedForCel(taskSeen(instance), 'task')),
   ...(instance.task.runId ? { run: { id: instance.task.runId.value } } : {}),
   vars: hook.ir.vars,
-  hook: { key: hook.key.value },
+  hook: { key: hook.key.value, address: hook.address.toString() },
   step: Object.fromEntries(
     earlier.map((each) => [
       each.name.value,
@@ -157,15 +161,30 @@ const unwritable = (name: HookStepName, error: unknown): WrittenStep => ({
   failure: HookFailure.unwritable(reasoned(error)),
 });
 
+type Identified = Pick<ListeningHook, 'id' | 'key' | 'teamId'> & {
+  readonly address: HookAddress;
+};
+
+const forgetOldest = (remembered: Map<string, unknown>): void => {
+  if (remembered.size > REMEMBERED) {
+    const [oldest] = remembered.keys();
+    remembered.delete(oldest);
+  }
+};
+
 export class CompiledHookRuntime implements HookRuntimePort {
   private readonly compiled = new Map<string, ListeningHook>();
 
-  private readonly irs = new WeakMap<CompiledHook, HookIR>();
+  private readonly readables = new WeakMap<CompiledHook, Readable>();
+
+  // The key of a team never changes.
+  private readonly teamKeys = new Map<string, string>();
 
   constructor(
     private readonly hooks: DrizzleHookDefinitionsReader,
     private readonly expressions: ExpressionEnginePort,
     private readonly ids: IdGeneratorPort,
+    private readonly teams: TeamDirectoryPort,
   ) {}
 
   async listening(
@@ -173,11 +192,24 @@ export class CompiledHookRuntime implements HookRuntimePort {
     on: HookEventName,
     planned: readonly PlannedHookDefinition[] = [],
   ): Promise<readonly ListeningHook[]> {
-    const live = (await this.hooks.listening(teamId, on))
+    const stored = await this.hooks.listening(teamId, on);
+
+    if (stored.length === 0 && planned.length === 0) {
+      return [];
+    }
+
+    const teamKey = await this.teamKeyOf(teamId);
+    const live = stored
       .filter((hook) => !planned.some((each) => each.key.equals(hook.key)))
-      .map((hook) => this.compiledOf(hook));
+      .map((hook) => this.compiledOf(hook, teamKey));
     const asPlanned = planned.flatMap(({ key, definition }) =>
-      definition ? this.plannedOf(teamId, key, definition, on) : [],
+      definition
+        ? this.plannedOf(
+            { teamId, key, address: HookAddress.of(teamKey, key) },
+            definition,
+            on,
+          )
+        : [],
     );
 
     return [...live, ...asPlanned].sort((one, other) =>
@@ -188,7 +220,9 @@ export class CompiledHookRuntime implements HookRuntimePort {
   async hook(hookId: HookDefinitionId): Promise<ListeningHook | null> {
     const hook = await this.hooks.withId(hookId);
 
-    return hook ? this.compiledOf(hook) : null;
+    return hook
+      ? this.compiledOf(hook, await this.teamKeyOf(hook.teamId))
+      : null;
   }
 
   condition(hook: ListeningHook, instance: HookEventInstance): HookCondition {
@@ -349,14 +383,33 @@ export class CompiledHookRuntime implements HookRuntimePort {
   }
 
   private readableOf(hook: ListeningHook): Readable | null {
-    const ir = hook.compiled ? this.irs.get(hook.compiled) : undefined;
+    return hook.compiled ? (this.readables.get(hook.compiled) ?? null) : null;
+  }
 
-    return ir ? { key: hook.key, ir } : null;
+  private async teamKeyOf(teamId: TeamId): Promise<string> {
+    const known = this.teamKeys.get(teamId.value);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const team = await this.teams.find(teamId);
+
+    if (!team) {
+      throw new InconsistentStateError(
+        'team',
+        `has hooks but does not exist (${teamId.value})`,
+      );
+    }
+
+    this.teamKeys.set(teamId.value, team.key);
+    forgetOldest(this.teamKeys);
+
+    return team.key;
   }
 
   private plannedOf(
-    teamId: TeamId,
-    key: HookKey,
+    { teamId, key, address }: Omit<Identified, 'id'>,
     definition: Readonly<Record<string, unknown>>,
     on: HookEventName,
   ): readonly ListeningHook[] {
@@ -380,22 +433,22 @@ export class CompiledHookRuntime implements HookRuntimePort {
     }
 
     return read.ir.on === on
-      ? [this.readable({ id, key, teamId }, read.ir)]
+      ? [this.readable({ id, key, teamId, address }, read.ir)]
       : [];
   }
 
   private readable(
-    hook: Pick<ListeningHook, 'id' | 'key' | 'teamId'>,
+    { id, key, teamId, address }: Identified,
     ir: HookIR,
   ): ListeningHook {
     const handle = CompiledHook.issued();
 
-    this.irs.set(handle, ir);
+    this.readables.set(handle, { key, address, ir });
 
     return {
-      id: hook.id,
-      key: hook.key,
-      teamId: hook.teamId,
+      id,
+      key,
+      teamId,
       blocks: ir.hook.blocks,
       broken: null,
       written: ir.hook,
@@ -403,7 +456,10 @@ export class CompiledHookRuntime implements HookRuntimePort {
     };
   }
 
-  private compiledOf(hook: StoredHookDefinition): ListeningHook {
+  private compiledOf(
+    hook: StoredHookDefinition,
+    teamKey: string,
+  ): ListeningHook {
     const key = `${hook.id.value}@${hook.version}`;
     const known = this.compiled.get(key);
 
@@ -416,7 +472,12 @@ export class CompiledHookRuntime implements HookRuntimePort {
 
     if (read.ok) {
       compiled = this.readable(
-        { id: hook.id, key: hook.key, teamId: hook.teamId },
+        {
+          id: hook.id,
+          key: hook.key,
+          teamId: hook.teamId,
+          address: HookAddress.of(teamKey, hook.key),
+        },
         read.ir,
       );
     } else {
@@ -432,11 +493,7 @@ export class CompiledHookRuntime implements HookRuntimePort {
     }
 
     this.compiled.set(key, compiled);
-
-    if (this.compiled.size > REMEMBERED) {
-      const [oldest] = this.compiled.keys();
-      this.compiled.delete(oldest);
-    }
+    forgetOldest(this.compiled);
 
     return compiled;
   }

@@ -52,6 +52,7 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { vi } from 'vitest';
 
@@ -158,6 +159,10 @@ const BEHAVIOURS = {
   },
   'has a condition that does not hold': {
     reads: 'does not hold',
+    steps: step('request', 'denied').steps,
+  },
+  'has a condition on its address': {
+    reads: 'a condition',
     steps: step('request', 'denied').steps,
   },
   'has a condition that fails': {
@@ -405,6 +410,7 @@ const urlOf = (key: Key, does: Doing, name: StepName): string => {
 
 const CONDITIONS: Partial<Record<Doing, string>> = {
   'has a condition that does not hold': "event.inputs.query == 'memory'",
+  'has a condition on its address': "hook.address.startsWith('core/')",
   'has a condition that fails': "event.inputs.missing == 'memory'",
   [UNREADABLE]: "event.inputs.query == 'cpu'",
 };
@@ -616,6 +622,24 @@ class World {
       }),
       expressions,
       { generate: () => 'planned' },
+      {
+        find: async (teamId) => {
+          if (!teamId.equals(TeamId.of('team_1'))) {
+            throw new Error('the key of another team');
+          }
+
+          return {
+            id: teamId,
+            workspaceId: WorkspaceId.of('workspace_1'),
+            key: 'core',
+            name: 'Core',
+            members: [],
+          };
+        },
+        inWorkspace: async () => {
+          throw new Error('nobody lists the teams here');
+        },
+      },
     );
     const logged = (...said: unknown[]): void => {
       this.told.push(said);

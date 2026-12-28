@@ -15,6 +15,7 @@ import type {
   DrizzleHookDefinitionsReader,
   StoredHookDefinition,
 } from '@integrations/infrastructure/persistence/drizzle/readers/hook-definitions.reader';
+import { teams } from '@integrations/integrations.resources.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import {
   ANY_LINES,
@@ -96,13 +97,16 @@ const setUp = (document: Record<string, unknown> = DOCUMENT) => {
     withId: vi.fn(async () => definition),
   };
   let ids = 0;
+  const directory = teams();
 
   return {
+    directory,
     hooks,
     hooked: new CompiledHookRuntime(
       partial<DrizzleHookDefinitionsReader>(hooks),
       new CelExpressionEngine(),
       { generate: () => `planned_${++ids}` },
+      directory,
     ),
   };
 };
@@ -123,6 +127,50 @@ const WIDE = Object.fromEntries(
 );
 
 describe('CompiledHookRuntime', () => {
+  it('gives a hook its address in its condition, its steps and as planned', async () => {
+    const reading = {
+      ...DOCUMENT,
+      when: "hook.address == 'core/grafana-reads'",
+      steps: [
+        {
+          name: 'notify',
+          request: { url: `https://a.example.com/\${{ hook.address }}` },
+        },
+      ],
+    };
+    const { hooked, directory } = setUp(reading);
+    const hook = await listened(hooked);
+    const planned = firstOf(
+      await hooked.listening(TEAM, 'tool.used', [
+        {
+          key: HookKey.of('other'),
+          definition: {
+            ...reading,
+            key: 'other',
+            when: "hook.address == 'core/other'",
+          },
+        },
+      ]),
+    );
+
+    expect(hooked.condition(hook, INSTANCE)).toBe('holds');
+    expect(
+      hooked.written(hook, HookStepName.of('notify'), INSTANCE, []),
+    ).toMatchObject({
+      url: new URL('https://a.example.com/core/grafana-reads'),
+    });
+    expect(planned?.key.value).toBe('grafana-reads');
+    await hooked.hook(hook.id);
+    expect(directory.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads no team where no hook listens', async () => {
+    const { hooked, directory } = setUp();
+
+    expect(await hooked.listening(TEAM, 'task.moved')).toEqual([]);
+    expect(directory.find).not.toHaveBeenCalled();
+  });
+
   it('lists the hooks of a team that listen to an event, compiled once per version', async () => {
     const { hooked } = setUp();
 

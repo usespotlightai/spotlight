@@ -313,6 +313,16 @@ class World {
       }),
       expressions,
       { generate: () => 'planned' },
+      {
+        find: async (id) => ({
+          id,
+          workspaceId: WorkspaceId.of('workspace_1'),
+          key: 'core',
+          name: 'Core',
+          members: [],
+        }),
+        inWorkspace: async () => [],
+      },
     );
   }
 

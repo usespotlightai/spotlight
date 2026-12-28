@@ -32,6 +32,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
@@ -128,6 +129,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   'run.id': { on: IN_RUN, text: 'run_1' },
   'run.model': { on: [], text: '' },
   'hook.key': { on: ON, text: 'told' },
+  'hook.address': { on: ON, text: 'core/told' },
   'vars.team': { on: ON, text: 'core' },
   'event.at': { on: ON, text: NOW.toISOString() },
   'event.tool': { on: ABOUT_TOOLS, text: 'grafana.search' },
@@ -537,6 +539,24 @@ const storedOf = async (
     }),
     expressions,
     { generate: () => 'planned' },
+    {
+      find: async (teamId) => {
+        if (!teamId.equals(TEAM)) {
+          throw new Error('the key of another team');
+        }
+
+        return {
+          id: teamId,
+          workspaceId: WorkspaceId.of('workspace_1'),
+          key: 'core',
+          name: 'Core',
+          members: [],
+        };
+      },
+      inWorkspace: async () => {
+        throw new Error('nobody lists the teams here');
+      },
+    },
   );
   const hook = firstOf(await runtime.listening(TEAM, on));
 
@@ -659,7 +679,7 @@ oracleProperty({
     authority:
       "hook.compile.spec.ts: 'lets a step read only the steps before it', 'does not let a hook after an event read a run it has none of', 'rejects a brief on any event but run.starting', 'rejects a block on an event that has already happened', 'rejects reading a secret', 'rejects a request with no signing', 'rejects plain http unless the team’s network sends it', 'takes runners only on a request the network sends'. hook.vo.spec.ts for the timeout and the headers. What each event has is in the fields of HookEventFacts, written out here.",
     limits:
-      'One expression at a time in a hook with up to two steps, on one event of each kind that has a value for every field, and one rule at a time for the rest. Four kinds of hooks are left out, as Spotlight takes them although they can never do what they say: one that reads hook.address, a request to an address without https:// or with a name and password in it, and a header with characters that HTTP does not allow. Left out too: whether the tools exist and the hosts are allowed (hook-definition.aggregate.spec.ts), an address without a scheme that an expression writes, and a merged pull request whose changed files are not known yet.',
+      'One expression at a time in a hook with up to two steps, on one event of each kind that has a value for every field, and one rule at a time for the rest. Two kinds of hooks are left out, as Spotlight takes them although they can never do what they say: a request to an address without https:// or with a name and password in it, and a header with characters that HTTP does not allow. Left out too: whether the tools exist and the hosts are allowed (hook-definition.aggregate.spec.ts), an address without a scheme that an expression writes, and a merged pull request whose changed files are not known yet.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/hooks/hook.compile.ts#compileHook',
