@@ -40,6 +40,7 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
       rethrowAsApplicationError(error);
     }
   }
+
   private async changed(
     command: RetractCorrectionCommand,
   ): Promise<Correction> {
