@@ -2212,6 +2212,41 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     );
   });
 
+  it('tells the next edit which files the merged ones made, and nothing of one that did not merge', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+        { field: 'description', path: 'about.md', instead: null },
+      ],
+      movedComments: [],
+    };
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(editor.edits.map((each) => each.madeFiles)).toEqual([
+      [],
+      ['prompts/a-2.md'],
+    ]);
+    expect(
+      await pullRequests.madeFilesAt(
+        STATION_VIEW.stationId,
+        Repository.of('ACME/platform'),
+      ),
+    ).toEqual(['prompts/a-2.md']);
+
+    // The revert made the same file again, but it is still open.
+    expect(revertNow()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['prompts/a-2.md'],
+    });
+  });
+
   it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {
     await mergedBesideOwnClaims();
     await proposeRevert();

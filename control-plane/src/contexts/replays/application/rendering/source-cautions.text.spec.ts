@@ -37,6 +37,20 @@ describe('withSourceCautions', () => {
     );
   });
 
+  it('says that something else may read a file that Spotlight made', () => {
+    expect(
+      withSourceCautions('What it is.', {
+        teamKey: 'core',
+        lineKey: 'delivery',
+        cautions: ['made-file-shared'],
+        leftFiles: [],
+        movedComments: [],
+      }),
+    ).toBe(
+      "What it is.\n\n## Check who else reads the file\n\nThis change updates a file that Spotlight made for this station. Terraform outside this folder, which Spotlight doesn't read, may read that file too.",
+    );
+  });
+
   it('asks for it last where the description has no sections', () => {
     expect(headed('What it is.\n\nWhy.').slice(2)).toEqual([
       'Why.',

@@ -25,6 +25,7 @@ import {
 } from '@shared-kernel/application/integration-events/pull-request-reopened.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
   STATION_CONFIG_CANDIDATES,
@@ -175,6 +176,7 @@ const anOpenedPullRequest = async (input: {
   readonly proposing: string;
   readonly stationId?: string;
   readonly checkedAt?: Date;
+  readonly madeFiles?: readonly string[];
 }): Promise<string> => {
   const id = randomUUID();
   const at = new Date();
@@ -200,6 +202,7 @@ const anOpenedPullRequest = async (input: {
     basedOn: input.basedOn,
     proposing: input.proposing,
     checkedAt: input.checkedAt ?? at,
+    madeFiles: input.madeFiles ? [...input.madeFiles] : null,
     retries: 0,
     createdAt: at,
     updatedAt: at,
@@ -702,6 +705,38 @@ describe('following a config pull request after it opened', () => {
     ).toEqual([]);
 
     await prompted('Build it.');
+  });
+
+  it('counts the files a config pull request made for a station once it is merged, and not when it is closed', async () => {
+    const basedOn = (await liveAt()).config.fingerprint;
+    const madeFiles = (station = BUILD, repository = CONFIG.toUpperCase()) =>
+      app
+        .get(DrizzleConfigPullRequestRepository)
+        .madeFilesAt(StationId.of(station), Repository.of(repository));
+    const opened = (number: number) =>
+      anOpenedPullRequest({
+        number,
+        basedOn,
+        proposing: 'f'.repeat(64),
+        madeFiles: [`prompts/build-${number}.md`],
+      });
+
+    await opened(41);
+
+    expect(await madeFiles()).toEqual([]);
+
+    await closedOnGitHub(41, false);
+
+    expect(await madeFiles()).toEqual([]);
+
+    const merged = await opened(42);
+
+    await closedOnGitHub(42, true);
+
+    expect(await pullRequestRow(merged)).toMatchObject({ state: 'merged' });
+    expect(await madeFiles()).toEqual(['prompts/build-42.md']);
+    expect(await madeFiles(POLISH)).toEqual([]);
+    expect(await madeFiles(BUILD, `${CONFIG}-other`)).toEqual([]);
   });
 });
 
