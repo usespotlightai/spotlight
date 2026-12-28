@@ -39,6 +39,7 @@ import {
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import type { SpentReading } from '@runs/domain/value-objects/run-usage.vo';
+import { SessionTotals } from '@runs/domain/value-objects/session-totals.vo';
 import type { StepKind } from '@runs/domain/value-objects/step-kind';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
 import {
@@ -417,6 +418,7 @@ export class JournalBuilder {
   #workingCopyDiff: readonly CheckoutDiff[] | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   readonly #spending: TrailSpend[] = [];
+  readonly #sessionTotals = new Map<string, Money>();
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
@@ -440,7 +442,10 @@ export class JournalBuilder {
   #status: SessionStateName | null = null;
   #background: readonly BackgroundItem[] = [];
 
-  constructor(began: Date | null = null) {
+  constructor(
+    began: Date | null = null,
+    private readonly before: SessionTotals = SessionTotals.NONE,
+  ) {
     this.#opened = began;
   }
 
@@ -1024,6 +1029,16 @@ export class JournalBuilder {
     ]);
   }
 
+  /** The running total that the harness last reported for each session. */
+  sessionTotals(): ReadonlyMap<string, Money> {
+    return new Map([
+      ...this.#sessionTotals,
+      ...[...this.#subagents.values()].flatMap(({ journal }) => [
+        ...journal.sessionTotals(),
+      ]),
+    ]);
+  }
+
   tokens(): Tokens {
     return this.#tokens;
   }
@@ -1041,7 +1056,12 @@ export class JournalBuilder {
   }
 
   private cost(changed: ContextChanged, session: string, at: Date): void {
-    const cost = priced(changed.cost);
+    const total = priced(changed.cost);
+    const cost = total && this.before.spentSince(session, total);
+
+    if (total) {
+      this.#sessionTotals.set(session, total);
+    }
 
     this.#spent = { used: changed.used, size: changed.size, cost };
     this.#spentBySession.set(session, this.#spent);
@@ -1189,7 +1209,7 @@ export class JournalBuilder {
     this.#steps.push(started);
     this.#subagents.set(id, {
       at: this.#steps.length - 1,
-      journal: new JournalBuilder(at),
+      journal: new JournalBuilder(at, this.before),
     });
   }
 

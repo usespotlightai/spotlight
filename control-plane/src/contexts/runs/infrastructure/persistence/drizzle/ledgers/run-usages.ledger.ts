@@ -35,10 +35,12 @@ import { readingOf } from '@runs/infrastructure/journal/attempt-reading';
 import { HARNESS_FRAME } from '@runs/infrastructure/journal/harness-events';
 import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import { recordedAgentSpendOf } from '@runs/infrastructure/persistence/drizzle/readers/run-usages.reader';
+import { sessionTotalsBefore } from '@runs/infrastructure/persistence/drizzle/readers/session-totals.reader';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
 import {
   run,
   runJournalEntry,
+  runSessionTotal,
   type RunUsageSpent,
   runUsage,
   runUsageDue,
@@ -227,11 +229,16 @@ const usingRunOf = (runId: RunId, row: LockedRunRow): UsingRun => ({
   attempt: RunAttempt.of(runId, row.attempt),
 });
 
+interface ReadJournals extends UsageReadings {
+  // Of the journals as `readings` read them.
+  readonly sessionTotals: () => ReadonlyMap<string, Money>;
+}
+
 const usageReadingsOf = async (
   context: DrizzleContext,
   runId: RunId,
   found: LockedRunRow,
-): Promise<UsageReadings> => {
+): Promise<ReadJournals> => {
   const entries = await context.db
     .select({
       attempt: runJournalEntry.attempt,
@@ -249,32 +256,38 @@ const usageReadingsOf = async (
     )
     .orderBy(asc(runJournalEntry.attempt), asc(runJournalEntry.seq));
 
+  const before = (await sessionTotalsBefore(context.db, [runId.value])).get(
+    runId.value,
+  );
+  const journals = new Map<number, JournalBuilder>([
+    [found.attempt, new JournalBuilder(null, before)],
+  ]);
+  const inOrder = () =>
+    [...journals.entries()].sort(([one], [other]) => one - other);
+
   return {
     run: usingRunOf(runId, found),
     readings: () => {
-      const journals = new Map<number, JournalBuilder>([
-        [found.attempt, new JournalBuilder()],
-      ]);
-
       for (const row of entries) {
-        const journal = journals.get(row.attempt) ?? new JournalBuilder();
+        const journal =
+          journals.get(row.attempt) ?? new JournalBuilder(null, before);
 
         journals.set(row.attempt, journal);
         journal.take(row);
       }
 
-      return [...journals.entries()]
-        .sort(([one], [other]) => one - other)
-        .map(([attempt, journal]) =>
-          readingOf(
-            journal,
-            isJournalledAttempt(attempt, {
-              attempt: found.attempt,
-              suspendedAttempts: found.suspended,
-            }),
-          ),
-        );
+      return inOrder().map(([attempt, journal]) =>
+        readingOf(
+          journal,
+          isJournalledAttempt(attempt, {
+            attempt: found.attempt,
+            suspendedAttempts: found.suspended,
+          }),
+        ),
+      );
     },
+    sessionTotals: () =>
+      new Map(inOrder().flatMap(([, journal]) => [...journal.sessionTotals()])),
   };
 };
 
@@ -322,9 +335,17 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
     runId: RunId,
     usageOf: (read: UsageReadings) => RecordedRunUsage,
   ): Promise<UsageRecording> {
-    return this.recordEnded(runId, async (found) =>
-      this.insert(usageOf(await usageReadingsOf(this.context, runId, found))),
-    );
+    return this.recordEnded(runId, async (found) => {
+      const read = await usageReadingsOf(this.context, runId, found);
+      const recorded = usageOf(read);
+
+      await this.insert(recorded);
+
+      // A run of unknown cost keeps no totals, so the next run of its session counts that cost.
+      if (recorded.usage.known) {
+        await this.keepTotals(runId, read.sessionTotals());
+      }
+    });
   }
 
   recordUnread(
@@ -523,6 +544,33 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
 
       return true;
     });
+  }
+
+  private async keepTotals(
+    runId: RunId,
+    totals: ReadonlyMap<string, Money>,
+  ): Promise<void> {
+    if (totals.size === 0) {
+      return;
+    }
+
+    await this.context.db
+      .insert(runSessionTotal)
+      .values(
+        [...totals].map(([session, total]) => ({
+          runId: runId.value,
+          session,
+          amount: total.amount,
+          currency: total.currency,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [runSessionTotal.runId, runSessionTotal.session],
+        set: {
+          amount: sql`excluded.amount`,
+          currency: sql`excluded.currency`,
+        },
+      });
   }
 
   private async forgetDue(runId: RunId): Promise<void> {

@@ -1730,6 +1730,13 @@
       "when": 1798441067000,
       "tag": "20261228065747_corrections_of_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1798449649320,
+      "tag": "20261228092049_session_totals",
+      "breakpoints": true
     }
   ]
 }

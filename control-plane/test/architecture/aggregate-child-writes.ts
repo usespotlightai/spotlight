@@ -253,6 +253,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
     ],
   },
+  run_session_total: {
+    why: 'Runs ledger of what each harness session had cost when a run ended, written with the usage of the run',
+    childOf: 'run',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
+    ],
+  },
   run_usage_due: {
     why: 'Runs queue of the ended runs whose usage is not recorded yet, noted as a run ends and cleared as its usage is recorded',
     childOf: 'run',
