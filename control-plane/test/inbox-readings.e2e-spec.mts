@@ -128,6 +128,10 @@ interface Shown {
   readonly parts: string;
   readonly resolves: string;
   readonly reopens: string;
+  // The parts that somebody still has to answer, where the viewer is one of those they ask.
+  readonly waiting: string;
+  readonly mayAnswer: boolean;
+  readonly mayStop: boolean;
 }
 
 interface Expected {
@@ -146,6 +150,9 @@ const plain = (
   parts: '',
   resolves: '',
   reopens: '',
+  waiting: '',
+  mayAnswer: false,
+  mayStop: false,
   ...shown,
 });
 
@@ -157,12 +164,26 @@ const shownBy = (entry: InboxEntrySummary): Shown => ({
     isResolved: entry.resolved,
     unreadCount: entry.unreadCount,
   }),
+  ...(entry.kind === 'run' ? { mayStop: entry.stoppableByYou } : {}),
+  ...(entry.kind === 'notice'
+    ? {
+        resolves: entry.resolvable ? entry.id : '',
+        reopens: entry.reopenable ? entry.id : '',
+      }
+    : {}),
   ...(entry.kind === 'task'
     ? {
+        mayAnswer: entry.answerable,
+        mayStop: entry.stoppableByYou,
         latest: entry.latest && `${entry.latest.count} ${entry.latest.kind}`,
         opensOn: entry.conversationId,
         firstUnread: entry.firstUnread?.partId ?? null,
         parts: entry.parts.map(({ id }) => id).join(),
+        waiting: entry.parts
+          .filter(({ waitsForViewer }) => waitsForViewer)
+          .map(({ id }) => id)
+          .sort()
+          .join(),
         resolves: entry.parts
           .filter(({ resolvable }) => resolvable)
           .map(({ id }) => id)
@@ -356,7 +377,51 @@ const requestPartsOf = (
     });
 };
 
-const ofTask = (id: string, item: ShownItem): Shown => ({
+type Allowed = Pick<Shown, 'waiting' | 'mayAnswer' | 'mayStop'>;
+
+// A question asks who has the task, or the whole team while nobody has it, and who it asks by name. Who only wrote in the task is not asked. A
+// request asks everybody who finds it.
+const waitingFor = (
+  item: ShownItem,
+  task: PlacedTask,
+  viewer: Viewer,
+): readonly string[] => {
+  const standing = standingOf(task, viewer);
+  const isAsked =
+    standing === 'assignee' || standing === 'team' || standing === 'asked';
+  const questions = isAsked
+    ? conversationsIn(task.notes).filter(
+        (each) => each.to === null && waitsOnAPerson(each),
+      )
+    : [];
+  const requests = task.requests.filter(({ closedAt }) => closedAt === null);
+
+  return [
+    ...questions.map(({ from }) => `${task.id}:${from}`),
+    ...requests.map(({ id }) => id),
+  ].filter((id) => item.parts.includes(id));
+};
+
+// Who the question waits for may answer it, and who is on the team may stop the run that the item shows. An admin counts as on every team.
+const allowedOn = (
+  item: ShownItem,
+  task: PlacedTask,
+  viewer: Viewer,
+  showsRun: boolean,
+): Allowed => {
+  const acts = viewer.actsOn.includes(task.team);
+  const isOpen = conversationsIn(task.notes).some(
+    ({ from, to }) => `${task.id}:${from}` === item.opensOn && to === null,
+  );
+
+  return {
+    waiting: [...waitingFor(item, task, viewer)].sort().join(),
+    mayAnswer: isOpen && acts && standingOf(task, viewer) !== 'following',
+    mayStop: acts && task.run !== null && (isOpen || showsRun),
+  };
+};
+
+const ofTask = (id: string, item: ShownItem, allowed: Allowed): Shown => ({
   id,
   kind: 'task',
   section: item.section,
@@ -368,6 +433,7 @@ const ofTask = (id: string, item: ShownItem): Shown => ({
   parts: item.parts.join(),
   resolves: [...item.resolves].sort().join(),
   reopens: [...item.reopens].sort().join(),
+  ...allowed,
 });
 
 const expectedOf = (
@@ -404,13 +470,16 @@ const expectedOf = (
     ...(showsRun && !item?.listedAsOpen
       ? [
           {
-            shown: plain({
-              id: task.id,
-              kind: 'run',
-              section: standing === 'following' ? 'following' : 'running',
-              isResolved: false,
-              unreadCount: 0,
-            }),
+            shown: {
+              ...plain({
+                id: task.id,
+                kind: 'run',
+                section: standing === 'following' ? 'following' : 'running',
+                isResolved: false,
+                unreadCount: 0,
+              }),
+              mayStop: viewer.actsOn.includes(task.team),
+            },
             isOpenlyListed: true,
             rankedAt: newest,
             resolvedAt: null,
@@ -420,7 +489,11 @@ const expectedOf = (
     ...(item
       ? [
           {
-            shown: ofTask(task.id, item),
+            shown: ofTask(
+              task.id,
+              item,
+              allowedOn(item, task, viewer, showsRun),
+            ),
             isOpenlyListed: item.listedAsOpen,
             rankedAt:
               item.section === 'open' ? item.arrivedAt : item.interactedAt,
@@ -470,7 +543,7 @@ const openedBy = (
     alone &&
     shownOf([alone], { follows: standing === 'following', isRunning: false });
   const shown = item
-    ? ofTask(link, item)
+    ? ofTask(link, item, allowedOn(item, task, viewer, false))
     : expectedOf(task, viewer, link).find((each) => each.shown.kind === 'task')
         ?.shown;
 
@@ -576,16 +649,23 @@ const expectedNotices = (viewer: Viewer): readonly Expected[] =>
         : viewer.sees.includes(each.team) &&
           (each.addressee === null || each.addressee === viewer.person);
 
+    const acts =
+      each.team === null ? viewer.isAdmin : viewer.actsOn.includes(each.team);
+
     return reaches && each.workspace === viewer.workspace
       ? [
           {
-            shown: plain({
-              id: `notice_${index}`,
-              kind: 'notice',
-              section: each.isResolved ? 'resolved' : 'open',
-              isResolved: each.isResolved,
-              unreadCount: each.isResolved ? 0 : 1,
-            }),
+            shown: {
+              ...plain({
+                id: `notice_${index}`,
+                kind: 'notice',
+                section: each.isResolved ? 'resolved' : 'open',
+                isResolved: each.isResolved,
+                unreadCount: each.isResolved ? 0 : 1,
+              }),
+              resolves: acts && !each.isResolved ? `notice_${index}` : '',
+              reopens: acts && each.isResolved ? `notice_${index}` : '',
+            },
             isOpenlyListed: !each.isResolved,
             rankedAt: noticeAt(index),
             resolvedAt: each.isResolved ? noticeAt(index) + MINUTE : null,
@@ -794,8 +874,11 @@ const inWords = (each: Shown): string =>
     `opens on ${each.opensOn ?? 'no conversation'}`,
     `first unread ${each.firstUnread ?? 'none'}`,
     `parts ${each.parts}`,
+    `waiting ${each.waiting}`,
     `resolves ${each.resolves}`,
     `reopens ${each.reopens}`,
+    each.mayAnswer ? 'may answer' : 'may not answer',
+    each.mayStop ? 'may stop the run' : 'may not stop a run',
   ].join('; ');
 
 // The first few that differ, each with the steps that led there.
@@ -872,10 +955,29 @@ const inLanes = async <T,>(
   );
 };
 
-// Some of all, and more of those with several conversations, of which an item shows one.
-const SAMPLED = HISTORIES.filter(({ facts }, index) =>
-  conversationsIn(facts.notes).length > 1 ? index % 7 === 0 : index % 47 === 0,
-);
+// Two of each sort of task that a link can meet, and some of all.
+const SAMPLED = ((): readonly History[] => {
+  const met = new Map<string, number>();
+
+  return HISTORIES.filter(({ facts }, index) => {
+    const conversations = conversationsIn(facts.notes);
+    const sort = [
+      facts.workspace,
+      facts.team,
+      facts.assignee,
+      facts.isFinished,
+      facts.run !== null,
+      Math.min(conversations.length, 2),
+      conversations.some(({ to }) => to === null),
+      ...facts.requests.map(({ form }) => form).sort(),
+    ].join();
+    const before = met.get(sort) ?? 0;
+
+    met.set(sort, before + 1);
+
+    return before < 2 || index % 47 === 0;
+  });
+})();
 
 it('reads as many tasks, chats and notices as it says', () => {
   // A new refusal of the domain would leave tasks out in silence.
@@ -967,6 +1069,103 @@ describe.each(Object.entries(VIEWERS))(
                 `${inWords(expected.shown)}; notes ${expected.notes}`)
           ) {
             wrong.push({ link, steps: steps.join(', '), opened, expected });
+          }
+        },
+      );
+
+      expect(wrong.slice(0, 5)).toEqual([]);
+    });
+
+    it('opens a notice that is theirs, and no other', async () => {
+      const found = await Promise.all(
+        NOTICES.map((_notice, index) =>
+          reader.notice(scopeOf(viewer), `notice_${index}`),
+        ),
+      );
+
+      expect(
+        differencesIn(
+          found.flatMap((each) => (each ? [shownBy(each)] : [])),
+          expectedNotices(viewer).map(({ shown }) => shown),
+        ),
+      ).toEqual([]);
+    });
+
+    it('opens no task by the id of a chat or a notice', async () => {
+      const found = await Promise.all(
+        [
+          ...CHATS.map((_chat, index) => `chat_${index}`),
+          ...NOTICES.map((_notice, index) => `notice_${index}`),
+        ].map((id) => reader.item(scopeOf(viewer), id)),
+      );
+
+      expect(found.filter((each) => each !== null)).toEqual([]);
+    });
+
+    it('finds, asked for every task, chat and notice there is, only what is open and theirs', async () => {
+      const found = await reader.openAbout(scopeOf(viewer), {
+        taskIds: HISTORIES.map(({ facts }) => facts.id),
+        chatIds: CHATS.map((_chat, index) => `chat_${index}`),
+        noticeIds: NOTICES.map((_notice, index) => `notice_${index}`),
+      });
+
+      expect(
+        differencesIn(
+          found.map(({ entry }) => shownBy(entry)),
+          expectedFor(viewer)
+            .filter((each) => each.isOpenlyListed)
+            .map(({ shown }) => shown),
+        ),
+      ).toEqual([]);
+    });
+
+    it('finds the open item that an arrival is about, and none that is not theirs', async () => {
+      const wrong: unknown[] = [];
+      const open = new Map(
+        expectedFor(viewer)
+          .filter(
+            ({ shown, isOpenlyListed }) =>
+              isOpenlyListed && ['task', 'notice'].includes(shown.kind),
+          )
+          .map(({ shown }) => [shown.id, shown]),
+      );
+
+      await inLanes(
+        [
+          ...SAMPLED.flatMap(({ facts }) =>
+            [
+              ...facts.requests.map(({ id }) => id),
+              ...conversationsIn(facts.notes).map(
+                ({ from }) => `${facts.id}:${from}`,
+              ),
+            ].map((id) => ({ kind: 'task' as const, id, on: facts.id })),
+          ),
+          ...NOTICES.map((_notice, index) => ({
+            kind: 'notice' as const,
+            id: `notice_${index}`,
+            on: `notice_${index}`,
+          })),
+        ],
+        async ({ kind, id, on }) => {
+          const found = await reader.openWith(scopeOf(viewer), { kind, id });
+          const item = open.get(on);
+          const expected =
+            item && (kind === 'notice' || item.parts.split(',').includes(id))
+              ? item
+              : null;
+          const holds =
+            found &&
+            (found.kind !== 'task' ||
+              found.parts.some((each) => each.id === id))
+              ? shownBy(found)
+              : null;
+
+          if (
+            (holds && inWords(holds)) !== (expected && inWords(expected)) ||
+            holds?.id !== expected?.id ||
+            (found !== null && item === undefined)
+          ) {
+            wrong.push({ id, steps: STEPS_OF.get(on), found, expected });
           }
         },
       );

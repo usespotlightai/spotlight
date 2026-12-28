@@ -69,6 +69,7 @@ import {
   type RunStanding,
 } from '@work/domain/services/conversation-audience';
 import {
+  awaitsAPerson,
   type Conversation,
   lastAskIn,
   reopenable,
@@ -733,6 +734,10 @@ const conversationPiece = (
       about: null,
       open: !item.resolved,
       waits: !item.resolved && item.progress === null,
+      waitsForViewer:
+        !item.resolved &&
+        awaitsAPerson(conversation.notes) &&
+        ConversationAudience.notifies(item.standing),
       unread: item.unread,
       asks: 1,
       unreadSince: firstUnread?.at ?? null,
@@ -1088,6 +1093,23 @@ export class DrizzleInboxReader implements InboxReaderPort {
     const found = firstOf(this.noticeItems(scope, rows));
 
     return found?.entry.kind === 'notice' ? found.entry : null;
+  }
+
+  async openWith(
+    scope: InboxScope,
+    { kind, id }: { readonly kind: 'task' | 'notice'; readonly id: string },
+  ): Promise<InboxEntrySummary | null> {
+    if (kind === 'notice') {
+      const found = await this.notice(scope, id);
+
+      return found?.resolved === false ? found : null;
+    }
+
+    const found = await this.tasksIn(scope, amongItem(this.db, id));
+    const pieces = found.get(taskOfItem(found, id) ?? id);
+    const group = pieces ? groupOf(pieces) : null;
+
+    return group?.listedAsOpen === true ? group.item : null;
   }
 
   private async resolvedPage(
@@ -1598,6 +1620,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           about: row.about,
           open: row.resolvedAt === null,
           waits: row.resolvedAt === null,
+          waitsForViewer: row.resolvedAt === null,
           unread,
           asks: row.asks,
           unreadSince: unread ? row.requestOpenedAt : null,

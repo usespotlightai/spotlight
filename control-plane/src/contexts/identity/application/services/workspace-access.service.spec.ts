@@ -126,6 +126,36 @@ describe('WorkspaceAccess.teamAccessIn', () => {
   });
 });
 
+describe('WorkspaceAccess.teamAccessOfMember', () => {
+  it.each(['owner_1', 'admin_1', 'member_1'])(
+    'gives %s the same team access as their own inbox',
+    async (person) => {
+      const { access } = accessIn(acme);
+      const own = await access.teamAccessIn('acme', UserId.of(person));
+
+      expect(own).not.toBeNull();
+      expect(
+        await access.teamAccessOfMember(acme.id, UserId.of(person)),
+      ).toEqual(own);
+    },
+  );
+
+  it('finds nothing for one who is no member, nor without a workspace', async () => {
+    expect(
+      await accessIn(acme).access.teamAccessOfMember(
+        acme.id,
+        UserId.of('stranger_1'),
+      ),
+    ).toBeNull();
+    expect(
+      await accessIn(null).access.teamAccessOfMember(
+        acme.id,
+        UserId.of('owner_1'),
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('WorkspaceAccess.teamAccessOfMembers', () => {
   it('finds no one in a workspace that does not exist', async () => {
     expect(

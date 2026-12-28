@@ -13,6 +13,10 @@ import { PushKeys } from '@notifications/domain/value-objects/push-keys.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type {
+  MemberInboxesPort,
+  MemberInboxItem,
+} from '@work/application/ports/member-inboxes.port';
 import { describe, expect, it, vi } from 'vitest';
 
 const ITEM: ArrivedItem = {
@@ -20,9 +24,15 @@ const ITEM: ArrivedItem = {
   personId: 'user_1',
   itemId: 'task_1:0',
   itemKind: 'task',
+};
+const INBOXED = {
+  teamId: 'team_1',
   title: 'Which database?',
   summary: 'Postgres or SQLite\nfor the cache?',
-  askedAt: '2026-11-08T10:00:00.000Z',
+  unread: true,
+  isReadTogether: false,
+  waitsForThem: true,
+  askedAt: new Date('2026-11-08T10:00:00.000Z'),
 };
 
 const subscriptionAt = (endpoint: string) =>
@@ -37,6 +47,8 @@ const deliveriesWith = (input: {
   publicKey?: string | null;
   outcome?: 'delivered' | 'gone';
   subscriptions?: PushSubscription[];
+  takenOverMeanwhile?: boolean;
+  inboxed?: Partial<MemberInboxItem> | null;
 }) => {
   const published: { personId: string; notification: NotificationDto }[] = [];
   const stream: NotificationStreamPort = {
@@ -55,12 +67,23 @@ const deliveriesWith = (input: {
     publicKey: input.publicKey === undefined ? 'key' : input.publicKey,
     send,
   };
+  let isLookedUp = false;
   const subscriptions = partial<PushSubscriptionRepository>({
-    ofPerson: async () => input.subscriptions ?? [],
+    ofPerson: async () =>
+      input.takenOverMeanwhile && isLookedUp ? [] : (input.subscriptions ?? []),
     remove,
   });
   const workspaces = partial<WorkspaceReaderPort>({
     slugOf: async () => 'acme',
+  });
+  const inboxes = partial<MemberInboxesPort>({
+    itemOf: async ({ kind, id }) => {
+      isLookedUp = true;
+
+      return input.inboxed === null
+        ? null
+        : { ...INBOXED, kind, id, ...input.inboxed };
+    },
   });
   const logger = partial<LoggerPort>({
     info: () => {},
@@ -73,6 +96,7 @@ const deliveriesWith = (input: {
       stream,
       push,
       subscriptions,
+      inboxes,
       workspaces,
       { pathTo: (slug, kind, id) => `/${slug}/${kind}/${id}` },
       logger,
@@ -172,6 +196,52 @@ describe('ArrivalDeliveries', () => {
   it('pushes nothing when this Spotlight has no VAPID key', async () => {
     const { deliveries, send } = deliveriesWith({
       publicKey: null,
+      subscriptions: [
+        subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
+      ],
+    });
+
+    await deliveries.pushed(ITEM);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is not in their inbox any more', null],
+    ['was read by the person', { unread: false }],
+    ['is answered', { waitsForThem: false }],
+  ])(
+    'says nothing, and tries nothing again, when the item %s',
+    async (_, inboxed) => {
+      const { deliveries, seenBy, send } = deliveriesWith({
+        inboxed,
+        subscriptions: [
+          subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
+        ],
+      });
+      send.mockRejectedValue(new Error('The push service answered 503'));
+
+      await deliveries.streamed(ITEM);
+      await deliveries.pushed(ITEM);
+
+      expect(seenBy('user_1')).toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still tells of a question that somebody else read', async () => {
+    const { deliveries, seenBy } = deliveriesWith({
+      inboxed: { unread: false, isReadTogether: true },
+    });
+
+    await deliveries.streamed(ITEM);
+
+    expect(seenBy('user_1')).toHaveLength(1);
+  });
+
+  it('pushes nothing to a browser that somebody else takes over while Spotlight looks up the item', async () => {
+    const { deliveries, send } = deliveriesWith({
+      takenOverMeanwhile: true,
       subscriptions: [
         subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
       ],
