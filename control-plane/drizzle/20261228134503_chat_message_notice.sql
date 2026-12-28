@@ -1,0 +1,2 @@
+ALTER TABLE "chat_message" ADD COLUMN "notice" text;--> statement-breakpoint
+ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_only_a_person_gets_a_notice" CHECK ("chat_message"."notice" is null or "chat_message"."kind"::text = 'message');

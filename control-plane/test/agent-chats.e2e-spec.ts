@@ -14,7 +14,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { TaggedWords } from '@work/application/rendering/tagged-words';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
@@ -158,15 +157,7 @@ describe('the chats of an agent', () => {
       startedBy: ADA,
       agent,
       harness: HarnessId.of('claude-code'),
-      body: ChatMessageBody.of(
-        TaggedWords.read({
-          said,
-          agent: 'Juno',
-          tagged: ['Milo', 'Juno'],
-          surroundings: 'Bea: retries fail',
-          earlier: null,
-        }),
-      ),
+      body: ChatMessageBody.of(said).withNotice('Also tagged here: Milo.'),
       lines: [],
       now: NOW,
       newId: () => randomUUID(),
@@ -175,9 +166,17 @@ describe('the chats of an agent', () => {
 
     const shown = await reader.read(TEAM, thread.id, ADA);
     const kept = await chats.find(thread.id);
+    const replies = new DrizzleChatReplies(context);
+    const search = (words: string) =>
+      replies.search([thread.id], SearchWords.of(words), null, 10);
 
     expect(shown?.messages.map((each) => each.body)).toEqual([said]);
-    expect(kept?.messages[0]?.body.value).toContain('Also tagged here: Milo.');
+    expect(shown?.title).toBe(said);
+    expect(kept?.messages[0]?.body.value).toBe(
+      `${said}\n\nAlso tagged here: Milo.`,
+    );
+    expect(await search('tagged')).toEqual([]);
+    expect(await search('which file')).toMatchObject([{ body: said }]);
   });
 
   it('keeps the approval an agent asks for, and shows what was decided', async () => {

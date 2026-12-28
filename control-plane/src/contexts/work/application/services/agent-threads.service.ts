@@ -97,30 +97,33 @@ export class AgentThreads {
       return null;
     }
 
-    const body = (await this.isOnTeamOf(agent, question.speaker))
-      ? await this.continues.heard(
-          chat,
-          question.speaker,
-          {
-            said: question.said,
-            body: TaggedWords.read({
-              said: ChatMessageBody.fromInput(
-                question.said,
-                question.attachments,
-              ).value,
-              agent: agent.name,
-              tagged: [],
-              surroundings: null,
-              earlier: await this.words.missedBy(
-                agent,
-                question.there,
-                question.said,
-              ),
-            }),
-          },
-          question.attachments,
-        )
-      : ChannelReplies.notOnTeamOf(agent.name);
+    if (!(await this.isOnTeamOf(agent, question.speaker))) {
+      return { agent, body: ChannelReplies.notOnTeamOf(agent.name) };
+    }
+
+    const words = ChatMessageBody.fromInput(
+      question.said,
+      question.attachments,
+    );
+    const body = await this.continues.heard(
+      chat,
+      question.speaker,
+      {
+        said: question.said,
+        body: TaggedWords.read({
+          said: words,
+          agent: agent.name,
+          tagged: [],
+          surroundings: null,
+          earlier: await this.words.missedBy(
+            agent,
+            question.there,
+            words.words,
+          ),
+        }),
+      },
+      question.attachments,
+    );
 
     return body === null ? null : { agent, body };
   }
@@ -138,6 +141,7 @@ export class AgentThreads {
       return ChannelReplies.notOnTeamOf(agent.name);
     }
 
+    const words = ChatMessageBody.fromInput(said, attachments);
     const thread = threadOfAgent(agent, there);
 
     if (thread) {
@@ -147,18 +151,18 @@ export class AgentThreads {
         {
           said: AgentTags.withoutLeading(said, tagged),
           body: TaggedWords.read({
-            said,
+            said: words,
             agent: agent.name,
             tagged,
             surroundings: null,
-            earlier: await this.words.missedBy(agent, there, said),
+            earlier: await this.words.missedBy(agent, there, words.words),
           }),
         },
         attachments,
       );
     }
 
-    await this.started(agent, tagged, question);
+    await this.started(agent, tagged, words, question);
 
     return null;
   }
@@ -166,6 +170,7 @@ export class AgentThreads {
   private async started(
     agent: TeamAgent,
     tagged: readonly string[],
+    words: ChatMessageBody,
     question: AskedAgent,
   ): Promise<void> {
     const { via } = question;
@@ -180,18 +185,15 @@ export class AgentThreads {
       effort: agent.harness ? agent.effort : null,
       repositories: await this.named.repositoriesOf(agent),
       lines,
-      body: ChatMessageBody.fromInput(
-        TaggedWords.read({
-          said: question.said,
-          agent: agent.name,
-          tagged,
-          surroundings: question.surroundings,
-          earlier: question.tellsThread
-            ? null
-            : await this.words.missedBy(agent, question.there, question.said),
-        }),
-        question.attachments,
-      ),
+      body: TaggedWords.read({
+        said: words,
+        agent: agent.name,
+        tagged,
+        surroundings: question.surroundings,
+        earlier: question.tellsThread
+          ? null
+          : await this.words.missedBy(agent, question.there, words.words),
+      }),
       attachments: question.attachments,
       marks:
         via && !via.equals(agent.teamId)

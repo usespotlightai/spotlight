@@ -1,7 +1,7 @@
 import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 
 const LONGEST_ADDED = 12_000;
 
@@ -12,16 +12,9 @@ const GAP = '\n\n';
 
 const ALSO_TAGGED = 'Also tagged here: ';
 
-const ONE_PIECE = 'If this is one piece of work, ';
-
 const FROM_OUTSIDE = 'What is written there, from outside Spotlight:';
 
 const MISSED = 'What you missed in this thread:';
-
-// As `read` writes them, so that a person's own words are never taken for them.
-const ADDED = new RegExp(
-  `\\n\\n(?:${ALSO_TAGGED}[^\\n]+\\. ${ONE_PIECE}|(?:${FROM_OUTSIDE}|${MISSED})\\n\\n> )`,
-);
 
 const quoted = (text: string): string =>
   text
@@ -59,6 +52,7 @@ const added = (
 const alsoTagged = (
   agent: string,
   tagged: readonly string[],
+  room: number,
 ): string | null => {
   const others = tagged.filter((each) => each !== agent);
   const first = firstOf(tagged);
@@ -67,52 +61,49 @@ const alsoTagged = (
     return null;
   }
 
-  return [
+  const words = [
     `${ALSO_TAGGED}${others.join(', ')}.`,
     first === agent
-      ? `${ONE_PIECE}you do it.`
-      : `${ONE_PIECE}${first} does it, and you only add what is missing.`,
+      ? 'If this is one piece of work, you do it.'
+      : `If this is one piece of work, ${first} does it, and you only add what is missing.`,
   ].join(' ');
+
+  return words.length <= room ? words : null;
 };
+
+// The room that a part takes from those after it.
+const takenBy = (part: string | null): number =>
+  part === null ? 0 : part.length + GAP.length;
 
 /** What an agent reads when somebody tags it in another service. */
 export const TaggedWords = {
   read(input: {
-    readonly said: string;
+    readonly said: ChatMessageBody;
     readonly agent: string;
     // Every agent of the message, in the order of their tags.
     readonly tagged: readonly string[];
     readonly surroundings: string | null;
     // What Spotlight knows was said there to its other agents.
     readonly earlier: string | null;
-  }): string {
+  }): ChatMessageBody {
     const { said, agent, tagged, surroundings, earlier } = input;
 
-    const words = [said, alsoTagged(agent, tagged)].filter(Boolean).join(GAP);
+    const others = alsoTagged(agent, tagged, said.room);
     const outside = added(
       FROM_OUTSIDE,
       surroundings,
-      ChatMessageBody.MAX_LENGTH - words.length - GAP.length,
+      said.room - takenBy(others),
       'start',
     );
     const before = added(
       MISSED,
       earlier,
-      ChatMessageBody.MAX_LENGTH -
-        words.length -
-        (outside === null ? 0 : outside.length + GAP.length) -
-        GAP.length,
+      said.room - takenBy(others) - takenBy(outside),
       // The latest of a thread says most.
       'end',
     );
+    const notice = [others, outside, before].filter(nonEmpty).join(GAP);
 
-    return [words, outside, before].filter(Boolean).join(GAP);
-  },
-
-  /** What the person wrote, without what `read` added to it. */
-  spokenIn(body: string): string {
-    const at = body.search(ADDED);
-
-    return at < 0 ? body : body.slice(0, at);
+    return nonEmpty(notice) ? said.withNotice(notice) : said;
   },
 };

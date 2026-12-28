@@ -5,10 +5,31 @@ import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 
+const GAP = '\n\n';
+
 export class ChatMessageBody {
   static readonly MAX_LENGTH = 20_000;
 
-  private constructor(readonly value: string) {}
+  private constructor(
+    // What its writer said.
+    readonly words: string,
+    // What Spotlight tells the agent under it. People do not see it.
+    readonly notice: string | null = null,
+  ) {}
+
+  // All that the agent reads.
+  get value(): string {
+    return ChatMessageBody.under(this.words, this.notice);
+  }
+
+  // How long a notice under it can be.
+  get room(): number {
+    return ChatMessageBody.MAX_LENGTH - this.words.length - GAP.length;
+  }
+
+  private static under(words: string, notice: string | null): string {
+    return notice === null ? words : `${words}${GAP}${notice}`;
+  }
 
   static of(raw: string): ChatMessageBody {
     const trimmed = raw.trim();
@@ -59,6 +80,16 @@ export class ChatMessageBody {
           .filter(Boolean)
           .join(' '),
     );
+  }
+
+  withNotice(notice: string): ChatMessageBody {
+    if (notice.length > this.room) {
+      throw new InvalidChatMessageError(
+        `must be at most ${ChatMessageBody.MAX_LENGTH} characters with its notice`,
+      );
+    }
+
+    return new ChatMessageBody(this.words, notice);
   }
 
   equals(other: ChatMessageBody): boolean {

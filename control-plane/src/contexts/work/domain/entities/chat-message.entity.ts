@@ -377,6 +377,13 @@ export class ChatMessage {
     approval?: Approval | null;
     fromOutside?: boolean;
   }): ChatMessage {
+    if (input.body.notice !== null && input.kind !== 'message') {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message with a notice`,
+      );
+    }
+
     if (input.fromOutside === true && input.kind !== 'happened') {
       throw new InconsistentStateError(
         'chat message',

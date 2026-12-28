@@ -5,7 +5,7 @@ import type { ChatDispatching } from '@work/application/services/dispatch-chat.s
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
-import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
@@ -21,7 +21,7 @@ export class ContinueChat {
   async heard(
     chat: Chat,
     speaker: UserId,
-    words: { readonly said: string; readonly body: string },
+    words: { readonly said: string; readonly body: ChatMessageBody },
     attachments: readonly Attachment[],
   ): Promise<string | null> {
     const reply = ChatReply.read(words.said);
@@ -55,7 +55,7 @@ export class ContinueChat {
 
     const withMessage = chat.addMessage({
       by: speaker,
-      body: ChatMessageBody.fromInput(words.body, attachments),
+      body: words.body,
       attachments,
       at: this.clock.now(),
     });

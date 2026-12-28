@@ -176,6 +176,8 @@ export const chatMessage = pgTable(
     position: integer('position').notNull(),
     kind: chatMessageKind('kind').notNull(),
     body: text('body').notNull(),
+    // What Spotlight tells the agent under the body.
+    notice: text('notice'),
     at: timestamptz('at').notNull(),
     authorId: text('author_id'),
     runId: text('run_id'),
@@ -198,6 +200,10 @@ export const chatMessage = pgTable(
     check(
       'chat_message_opened_names_a_pull_request',
       sql`(${table.kind}::text = 'opened') = (${table.pullRequest} is not null)`,
+    ),
+    check(
+      'chat_message_only_a_person_gets_a_notice',
+      sql`${table.notice} is null or ${table.kind}::text = 'message'`,
     ),
     check(
       'chat_message_only_a_task_tells_from_outside',

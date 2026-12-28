@@ -10,7 +10,6 @@ import type {
   ChatRepliesPort,
   SaidWords,
 } from '@work/application/ports/chat-replies.port';
-import { TaggedWords } from '@work/application/rendering/tagged-words';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   lastWrittenAt,
@@ -62,26 +61,24 @@ export class ThreadWords {
       (each) => ({
         at: each.at,
         authorId: each.author?.value ?? null,
-        body: TaggedWords.spokenIn(each.body.value),
+        body: each.body.words,
       }),
     );
     const missed: SaidWords[] = [];
 
     for (const word of words) {
-      const heard = { ...word, body: TaggedWords.spokenIn(word.body) };
-
-      if (nonEmpty(heard.authorId)) {
+      if (nonEmpty(word.authorId)) {
         if (
-          heard.body === said ||
-          known.some((each) => isSameMessage(each, heard))
+          word.body === said ||
+          known.some((each) => isSameMessage(each, word))
         ) {
           continue;
         }
 
-        known.push(heard);
+        known.push(word);
       }
 
-      missed.push(heard);
+      missed.push(word);
     }
 
     return missed.length === 0 ? null : this.named(missed, agent, others);

@@ -559,7 +559,7 @@ export class ChannelChats {
       const body = await this.continues.heard(
         chat,
         speaker,
-        { said, body: said },
+        { said, body: ChatMessageBody.fromInput(said, attachments) },
         attachments,
       );
 

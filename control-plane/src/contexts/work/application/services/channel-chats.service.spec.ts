@@ -773,6 +773,23 @@ describe('ChannelChats', () => {
       ]);
     });
 
+    it('refuses a mention with nothing said, whatever is written there', async () => {
+      const { service, added } = channels({ agents: [JUNO] });
+      const said = mentioned('');
+
+      expect(
+        refusalOf(
+          await service.reached(
+            WORKSPACE,
+            TEAM,
+            { ...said, chat: { ...said.chat, surroundings: 'Bea: it fails' } },
+            [],
+          ),
+        ),
+      ).toBe(ChannelReplies.nothingSaid);
+      expect(added).toEqual([]);
+    });
+
     describe('in a thread where another agent answered', () => {
       const LATER = new Date(NOW.getTime() + 60_000);
       const wrote = (
@@ -792,12 +809,7 @@ describe('ChannelChats', () => {
           words: [
             wrote(juno, SAID, LATER, ADA.value),
             wrote(juno, 'Node 22.'),
-            wrote(
-              juno,
-              '@Juno which Node?\n\nWhat is written there, from outside Spotlight:\n\n> Bea: hi',
-              NOW,
-              ADA.value,
-            ),
+            wrote(juno, '@Juno which Node?', NOW, ADA.value),
           ],
         });
 

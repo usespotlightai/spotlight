@@ -36,7 +36,6 @@ import type {
 } from '@work/application/ports/chat-reader.port';
 import { chatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
-import { TaggedWords } from '@work/application/rendering/tagged-words';
 import { proposalBlocks } from '@work/domain/entities/task-proposal.entity';
 import {
   chatInboxStanding,
@@ -430,9 +429,7 @@ export class DrizzleChatReader implements ChatReaderPort {
         return {
           position: message.position,
           kind: message.kind,
-          body: nonEmpty(message.authorId)
-            ? TaggedWords.spokenIn(message.body)
-            : message.body,
+          body: message.body,
           at: message.at.toISOString(),
           author: authorOf(authors.get(message.authorId ?? '')),
           runId: message.runId,

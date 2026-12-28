@@ -224,7 +224,7 @@ export class Chat extends EventRecorder {
       input.teamId,
       input.startedBy,
       scope,
-      ChatTitle.openedWith(opening.body.value),
+      ChatTitle.openedWith(opening.body.words),
       input.harness,
       input.model ?? null,
       input.effort ?? null,

@@ -146,6 +146,12 @@ const wakeUpRowOf = (wakeUp: ChatWakeUp | null): WakeUpRow | null =>
     quiet: wakeUp.quiet,
   };
 
+const bodyOf = ({ body, notice }: MessageRow): ChatMessageBody => {
+  const words = ChatMessageBody.of(body);
+
+  return notice === null ? words : words.withNotice(notice);
+};
+
 const toMessage = (
   row: MessageRow,
   attachments: readonly AttachmentRow[],
@@ -155,7 +161,7 @@ const toMessage = (
   return ChatMessage.rehydrate({
     position,
     kind: row.kind,
-    body: ChatMessageBody.of(row.body),
+    body: bodyOf(row),
     at: row.at,
     author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
     runId: nonEmpty(row.runId) ? RunId.of(row.runId) : null,
@@ -603,7 +609,8 @@ export class DrizzleChatRepository implements ChatRepository {
           chatId: written.id.value,
           position,
           kind: message.kind,
-          body: message.body.value,
+          body: message.body.words,
+          notice: message.body.notice,
           at: message.at,
           authorId: message.author?.value ?? null,
           runId: message.runId?.value ?? null,
