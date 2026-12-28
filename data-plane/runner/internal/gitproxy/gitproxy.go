@@ -115,10 +115,17 @@ func forwarding(
 		var verified []string
 		if pushes(r) && r.Method == http.MethodPost && r.Header.Get("Content-Encoding") == "" {
 			if repository, ok := checkoutOf(workspace, r.URL.Path, prefix); ok {
-				updates, read, err := readCommands(r.Body)
+				push, read, err := readCommands(r.Body)
 				body = io.MultiReader(bytes.NewReader(read), r.Body)
 				if err == nil {
-					verified = fastForwards(r.Context(), repository, updates)
+					verified, err = fastForwards(r.Context(), repository, push.updates)
+					if wrong := (*falseObjectError)(nil); errors.As(err, &wrong) {
+						refusePush(w, r.Body, push, fmt.Sprintf(
+							"Nothing was pushed. Commit %.12s in the checkout is damaged: its content does not match its ID. Move the checkout aside, clone the repository again in its place, and commit your changes there.",
+							wrong.id,
+						))
+						return
+					}
 				}
 			}
 		}

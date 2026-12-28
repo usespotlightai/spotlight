@@ -30,13 +30,16 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import { insertReader } from './support/reader';
+import * as schema from './support/schema';
 import { type CreatedTeam, createTeam } from './support/team';
+import { writtenMeanwhile } from './support/written-meanwhile';
 
 const REASON = 'Same failing command, bash, on the same tasks';
 
@@ -541,4 +544,74 @@ describe('a linked pattern whose lead a person dismissed', () => {
       );
     },
   );
+});
+
+// Filing and unlinking lock the patterns of the line before they read them, so they wait for the other writer and go on from what it wrote: neither has to try again.
+describe('a person’s change that waits for another writer of the pattern', () => {
+  const postedMeanwhile = (pattern: Pattern, action: 'file' | 'unlink') =>
+    writtenMeanwhile(
+      app.get(DRIZZLE),
+      (tx) =>
+        tx
+          .update(schema.pattern)
+          .set({ version: sql`${schema.pattern.version} + 1` })
+          .where(eq(schema.pattern.id, pattern.id.value)),
+      // The lock on the patterns of the line. Its statement is longer than what the database shows of it.
+      'select "id"%',
+      async () =>
+        served(app)
+          .post(
+            `/api/teams/${team.teamId.value}/maintenance/patterns/${pattern.id.value}/${action}`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+    );
+
+  it('files the pattern into one task', async () => {
+    // Room for one more task than the tests before may have left open.
+    maintained = { ...lineWith(false), maxOpen: 10 };
+    const { failing } = await oneCause('make check');
+    const before = filed.length;
+
+    await postedMeanwhile(failing, 'file');
+
+    expect(filed.length - before).toBe(1);
+    expect((await patternOf(failing.id.value)).state).toBe('filed');
+  });
+
+  it('asks for one station search', async () => {
+    maintained = lineWith(false);
+    const loop = aToolCallPattern({
+      id: randomUUID(),
+      detector: 'retry-loop',
+      command: 'spell-check',
+      tasks: [1, 2, 3, 4].map(() => `task_${randomUUID()}`),
+      at: new Date(),
+      station: STATION.id.value,
+      place: {
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: team.line.id,
+      },
+      promptAsks: 'Repeat the spell check until it passes.',
+    });
+
+    await patterns.add(loop);
+    await postedMeanwhile(loop, 'file');
+
+    expect(asked.filter((each) => each.patternId.equals(loop.id))).toHaveLength(
+      1,
+    );
+  });
+
+  it('unlinks the pattern', async () => {
+    maintained = lineWith(false);
+    const { loop } = await oneCause('make docs');
+
+    await app.get(PatternLinking).linked(team.line.id);
+    expect((await patternOf(loop.id.value)).link).not.toBeNull();
+    await postedMeanwhile(loop, 'unlink');
+
+    expect((await patternOf(loop.id.value)).link).toBeNull();
+  });
 });
