@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -93,7 +94,7 @@ func relayed(t *testing.T, trusts ...*tls.Config) (*passwordEgress, *localproxy.
 	}
 	t.Cleanup(func() { _ = relay.Close() })
 
-	proxy, _ := url.Parse(relay.Env()["HTTPS_PROXY"])
+	proxy, _ := url.Parse("http://" + localproxy.RelayAddress())
 	transport := &http.Transport{Proxy: http.ProxyURL(proxy)}
 	if len(trusts) > 0 {
 		transport.TLSClientConfig = trusts[0]
@@ -157,18 +158,55 @@ func TestTheRelayPassesOnWhatEgressRefused(t *testing.T) {
 	}
 }
 
-func TestTheRelayGivesTheAgentAnAddressWithoutThePassword(t *testing.T) {
-	_, relay, _ := relayed(t)
-
-	env := relay.Env()
-
-	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
-		if !strings.HasPrefix(env[name], "http://127.0.0.1:") || strings.Contains(env[name], "s3cret") {
-			t.Errorf("%s=%q", name, env[name])
+func TestTheAgentGetsTheRelayInPlaceOfEachPassword(t *testing.T) {
+	relayed(t)
+	relay := "http://" + localproxy.RelayAddress()
+	if !strings.HasPrefix(relay, "http://127.0.0.1:") || relay == "http://"+localproxy.Listen {
+		t.Fatalf("the relay is at %s", relay)
+	}
+	secret := "http://sandbox:s3cret@egress:3128"
+	four := func(address string) map[string]string {
+		return map[string]string{"HTTP_PROXY": address, "HTTPS_PROXY": address, "http_proxy": address, "https_proxy": address}
+	}
+	with := func(env map[string]string, name, value string) map[string]string {
+		env[name] = value
+		return env
+	}
+	for name, each := range map[string]struct{ env, want map[string]string }{
+		"one":                {map[string]string{"HTTPS_PROXY": secret}, four(relay)},
+		"for every protocol": {map[string]string{"ALL_PROXY": secret}, with(four(relay), "ALL_PROXY", relay)},
+		"in lower case":      {map[string]string{"all_proxy": secret}, with(four(relay), "all_proxy", relay)},
+		"no scheme":          {map[string]string{"https_proxy": "sandbox:s3cret@egress:3128"}, four(relay)},
+		"SOCKS":              {map[string]string{"ALL_PROXY": "socks5://sandbox:s3cret@egress:1080"}, with(four(relay), "ALL_PROXY", relay)},
+		"no password at all": {map[string]string{"HTTPS_PROXY": "http://egress:3128"}, nil},
+	} {
+		got := localproxy.WithoutPassword(func(key string) string { return each.env[key] })
+		if !maps.Equal(got, each.want) {
+			t.Errorf("%s: %v, want %v", name, got, each.want)
 		}
 	}
-	if len(env) != 4 {
-		t.Errorf("env %v", env)
+
+	mixed := map[string]string{"HTTPS_PROXY": "http://open:3128", "HTTP_PROXY": secret}
+	got := localproxy.WithoutPassword(func(key string) string { return mixed[key] })
+	if _, replaced := got["HTTPS_PROXY"]; replaced || got["HTTP_PROXY"] != relay {
+		t.Errorf("a proxy without a password beside one with: %v", got)
+	}
+}
+
+func TestTheRelayTakesAnotherPortWhenItsOwnIsTaken(t *testing.T) {
+	if taken, err := net.Listen("tcp", localproxy.Listen); err == nil {
+		defer taken.Close()
+	}
+	relay, err := localproxy.OpenRelay(&url.URL{Scheme: "http", Host: "egress:3128", User: url.UserPassword("a", "b")}, localproxy.Options{Log: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := localproxy.RelayAddress(); at == localproxy.Listen {
+		t.Errorf("the relay says it is at %s, which another program has", at)
+	}
+	_ = relay.Close()
+	if at := localproxy.RelayAddress(); at != localproxy.Listen {
+		t.Errorf("a closed relay is still at %s", at)
 	}
 }
 
@@ -182,8 +220,9 @@ func TestFindsAProxyOnlyWhenItsAddressHasAPassword(t *testing.T) {
 		"plain HTTP only":    {map[string]string{"HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
 		"user only":          {map[string]string{"HTTPS_PROXY": "http://sandbox@egress:3128"}, ""},
 		"no credentials":     {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128"}, ""},
-		"TLS proxy":          {map[string]string{"HTTPS_PROXY": "https://sandbox:s3cret@egress:3128"}, ""},
-		"HTTPS_PROXY first":  {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128", "HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, ""},
+		"TLS proxy":          {map[string]string{"HTTPS_PROXY": "https://sandbox:s3cret@egress:3128"}, "https://sandbox:s3cret@egress:3128"},
+		"SOCKS proxy":        {map[string]string{"ALL_PROXY": "socks5://sandbox:s3cret@egress:1080"}, ""},
+		"beside an open one": {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128", "HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
 		"no proxy":           {map[string]string{}, ""},
 		"not an address":     {map[string]string{"HTTPS_PROXY": "://"}, ""},
 		"path dropped":       {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@egress:3128/"}, "http://sandbox:s3cret@egress:3128"},

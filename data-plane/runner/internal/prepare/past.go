@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/shell"
 )
 
@@ -51,20 +52,19 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 	}
 	args := append(append(cloning("--quiet", "--bare"), extra...), checkout.Remote, bare)
 	if output, err := retried(ctx, "git clone "+checkout.Path, out, func() (string, error) {
-		return shell.Run(ctx, shell.Command{Env: map[string]string{"GIT_TERMINAL_PROMPT": "0"}, Name: "git", Args: args})
+		return shell.Run(ctx, shell.Command{As: account.TheRunner(), Most: mostCloneSays, Env: map[string]string{"GIT_TERMINAL_PROMPT": "0"}, Name: "git", Args: args})
 	}); err != nil {
 		return fmt.Errorf("copy the remote of %s: %w: %s", checkout.Path, err, shell.Tail(output))
 	}
 
-	past := repository{ctx: ctx, tree: bare, path: checkout.Path, out: out}
+	past := repository{ctx: ctx, as: account.TheRunner(), tree: bare, path: checkout.Path, out: out}
 	if checkout.Ref != "" && !past.has(checkout.Ref+"^{commit}") && !(restored && tree.has(checkout.Ref+"^{commit}")) {
 		if err := past.git("fetch", "--quiet", checkout.Remote, checkout.Ref); err != nil {
 			return fmt.Errorf("the remote of %s does not have %s, the commit the replay starts from: %w", checkout.Path, checkout.Ref, err)
 		}
 	}
 	if restored {
-		// The restored checkout belongs to the agent's user, so the upload-pack reading it needs safe.directory too.
-		if err := past.git("fetch", "--quiet", "--no-tags", "--upload-pack=git -c safe.directory=* upload-pack", tree.tree, "+refs/remotes/origin/*:"+kept+"*"); err != nil {
+		if err := takeKept(past, tree); err != nil {
 			return err
 		}
 	}
@@ -113,6 +113,41 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 	o.Past.Serve(checkout.Path, bare)
 	out.add("serving the remote of %s as it was at %s, %s", checkout.Path, at.UTC().Format(time.RFC3339), head)
 	return nil
+}
+
+// mostKept is how large the commits of a restored checkout may be, as large as a workspace may be.
+const mostKept = 8 << 30
+
+// takeKept brings the remote's branches, as the restored checkout last fetched them, into the copy. The checkout's
+// owner packs them, and the runner reads only the pack, so git never reads the checkout's settings as the runner.
+func takeKept(past, tree repository) error {
+	refs, err := tree.output("for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes/origin")
+	if err != nil || refs == "" {
+		return err
+	}
+
+	file, err := os.CreateTemp(filepath.Dir(past.tree), "kept-*.bundle")
+	if err != nil {
+		return fmt.Errorf("make room for the branches %s has: %w", tree.path, err)
+	}
+	defer os.Remove(file.Name())
+	err = shell.OutputTo(tree.ctx, shell.Command{
+		Dir: tree.tree, As: tree.as, Most: mostKept, Env: map[string]string{"GIT_TERMINAL_PROMPT": "0"},
+		Name: "git", Args: []string{"-c", "safe.directory=*", "bundle", "create", "--quiet", "-", "--remotes=origin"},
+	}, file)
+	if closed := file.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		return fmt.Errorf("pack the branches %s has: %w", tree.path, err)
+	}
+
+	err = past.git("fetch", "--quiet", "--no-tags", file.Name(), "+refs/remotes/origin/*:"+kept+"*")
+	if shallow, _ := tree.output("rev-parse", "--is-shallow-repository"); err != nil && shallow == "true" {
+		past.out.add("putting the remote of %s back by time alone: the checkout does not have its whole history", tree.path)
+		return nil
+	}
+	return err
 }
 
 // rewind puts each branch where it was at the time: the last commit its first-parent history had by then, or the

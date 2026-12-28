@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/acp"
 	v1 "usespotlight.ai/data-plane/runner/internal/acp/v1"
 )
@@ -64,6 +65,7 @@ func start(t *testing.T, script string, answer acp.Permission) (*v1.Client, stri
 
 	root := t.TempDir()
 	client, err := v1.Start(context.Background(), acp.Options{
+		As:         account.OwnerOf(nil),
 		Executable: pretend(t, script),
 		Root:       root,
 		Answer:     answer,
@@ -442,6 +444,7 @@ process.stdin.on("data", (chunk) => {
 
 func TestASessionOpensWithWhatTheHarnessIsSetUpWith(t *testing.T) {
 	setUp := acp.Options{
+		As:      account.OwnerOf(nil),
 		Session: json.RawMessage(`{"claudeCode":{"options":{"managedSettings":{"permissions":{"deny":["Bash(rm *)"]}}}}}`),
 		McpServers: []acp.McpServer{
 			{Name: "linear", Command: "npx", Args: []string{"-y", "linear-mcp"},
@@ -459,7 +462,7 @@ func TestASessionOpensWithWhatTheHarnessIsSetUpWith(t *testing.T) {
 		opened string
 	}{
 		{"set up", setUp, setUpWith},
-		{"not set up", acp.Options{}, `{"servers":[]}`},
+		{"not set up", acp.Options{As: account.OwnerOf(nil)}, `{"servers":[]}`},
 	} {
 		for _, resuming := range []bool{false, true} {
 			options := expected.setUp
@@ -568,6 +571,7 @@ process.stdin.on("data", (chunk) => {
 
 func TestUpdatesOutsideATurnReachTheWatcherButNotTheReplay(t *testing.T) {
 	client, err := v1.Start(context.Background(), acp.Options{
+		As:         account.OwnerOf(nil),
 		Executable: pretend(t, wakingHarness),
 		Root:       t.TempDir(),
 	})

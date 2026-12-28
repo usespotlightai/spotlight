@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
@@ -411,7 +412,7 @@ func TestAReplayWhoseBaseCommitTheRemoteNoLongerHasPutsItsBaseBranchBackByTimeAn
 	replayed, options := f.throughProxy(t, now.Add(90*time.Minute))
 	replayed.Ref = seen
 	options.Past.Bases = map[string]string{"acme/api": gone}
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{replayed}, options)
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{replayed}, options)
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}

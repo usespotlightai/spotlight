@@ -2,6 +2,8 @@ package runner
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,5 +70,16 @@ func hidesThePassword(t *testing.T, env string) {
 		if !strings.Contains(env, want) {
 			t.Errorf("%s is missing", want)
 		}
+	}
+}
+
+func TestARunSaysWhyItWouldHaveNoNetwork(t *testing.T) {
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "all_proxy"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("ALL_PROXY", "socks5://run:made-up-password@127.0.0.1:1")
+	_, err := runner{log: slog.New(slog.NewTextHandler(io.Discard, nil))}.openRelay()
+	if err == nil || !strings.Contains(err.Error(), "no network") || strings.Contains(err.Error(), "made-up") {
+		t.Errorf("got %v", err)
 	}
 }

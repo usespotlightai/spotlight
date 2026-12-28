@@ -22,7 +22,7 @@ func agentScanner() ports.Scanner {
 	return ports.Scanner{
 		Root:     "/proc",
 		UID:      uint32(os.Getuid()),
-		Excluded: []netip.AddrPort{netip.MustParseAddrPort(localproxy.Listen)},
+		Excluded: []netip.AddrPort{netip.MustParseAddrPort(localproxy.Listen), netip.MustParseAddrPort(localproxy.RelayAddress())},
 	}
 }
 

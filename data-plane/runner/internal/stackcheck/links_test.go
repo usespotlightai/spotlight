@@ -7,9 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
@@ -48,7 +50,7 @@ func checkoutOfAgent(t *testing.T) (o Options, tree, private string) {
 	if out, err := exec.Command("chown", "-R", name, dir).CombinedOutput(); err != nil {
 		t.Fatalf("chown: %v: %s", err, out)
 	}
-	return Options{Dir: dir, RunAs: agent, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, tree, private
+	return Options{Dir: dir, As: account.OwnerOf(agent), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, tree, private
 }
 
 func TestADiffWritesNoFileOfTheRunner(t *testing.T) {
@@ -150,4 +152,55 @@ func TestRemovesNoFileOfTheRunnerBehindALink(t *testing.T) {
 	if _, err := os.Stat(kept); err != nil {
 		t.Error("drop removed a file of the runner")
 	}
+}
+
+// Each git of a push's diff runs as the agent, also the one that makes the copy.
+func TestAPushIsDiffedAsTheAgent(t *testing.T) {
+	o, tree, _ := checkoutOfAgent(t)
+	origin := t.TempDir()
+	for at := origin; at != os.TempDir() && at != "/"; at = filepath.Dir(at) {
+		_ = os.Chmod(at, 0o755)
+	}
+	o.Remote = origin
+	if out, err := exec.Command("cp", "-a", tree, filepath.Join(origin, "api")).CombinedOutput(); err != nil {
+		t.Fatalf("cp: %v: %s", err, out)
+	}
+	head, err := exec.Command("git", "-c", "safe.directory=*", "-C", tree, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := filepath.Join(o.Dir, "said")
+	bin := filepath.Join(o.Dir, "bin")
+	script := "#!/bin/sh\nid -u >> '" + said + "'\nexec '" + real + "' \"$@\"\n"
+	if err := errors.Join(os.Mkdir(bin, 0o755), os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	id := strings.TrimSpace(string(head))
+	if _, _, failed := o.diffPush(t.Context(), protocol.PushDiff{DiffID: "pd_1", Repository: "api", BaseTip: id, Head: id}); failed != "" {
+		t.Fatal(failed)
+	}
+	ran, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, uid := range strings.Fields(string(ran)) {
+		if uid != strconv.Itoa(int(as(t, o).UID)) {
+			t.Fatalf("git ran as %s", uid)
+		}
+	}
+}
+
+func as(t *testing.T, o Options) *account.User {
+	t.Helper()
+	user, err := o.As.User()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
 }

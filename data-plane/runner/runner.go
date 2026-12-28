@@ -173,9 +173,14 @@ func run(args []string, version string, agentCommands []string) error {
 			defer proxy.close()
 			r.proxyEnv = proxy.env
 		}
-	} else if relay, opened := r.openRelay(); opened {
-		defer relay.close()
-		r.proxyEnv = relay.env
+	} else if localproxy.HasPasswordProxy(os.Getenv) {
+		relay, err := r.openRelay()
+		if err != nil {
+			r.unready = err
+		} else {
+			defer relay.close()
+			r.proxyEnv = relay.env
+		}
 	}
 
 	if !cfg.HasAssignmentFile() || assigned.SandboxID == "" {
@@ -228,9 +233,12 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 	stopWatching := r.watchPorts(ctx, assigned, log)
 	defer stopWatching()
 	if warm := assigned.Work.Warm; assigned.StartsSandboxOnly() && warm != nil {
-		err := r.sandbox.Warm(ctx, *warm, session.WarmOptions{
-			Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"), AgentUser: r.agentUser, ProxyEnv: r.proxyEnv, Log: log,
-		})
+		err := r.unready
+		if err == nil {
+			err = r.sandbox.Warm(ctx, *warm, session.WarmOptions{
+				Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"), AgentUser: r.agentUser, ProxyEnv: r.proxyEnv, Log: log,
+			})
+		}
 		switch {
 		case err != nil && warm.Base != nil:
 			return fmt.Errorf("could not warm the base %s: %w", warm.Base.Name, err)
@@ -680,7 +688,7 @@ func (r runner) check(ctx context.Context, client *control.Client, claimed proto
 	}
 
 	if r.unready != nil {
-		log.Error("could not check, because the local proxy did not open", "error", r.unready)
+		log.Error("could not check, because the proxy for the agent did not open", "error", r.unready)
 		report(r.unready)
 		return
 	}
@@ -701,7 +709,7 @@ func (r runner) check(ctx context.Context, client *control.Client, claimed proto
 		Dir:     r.cfg.Workspace,
 		Remote:  serving.Remote,
 		Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"),
-		RunAs:   r.agentUser,
+		As:      account.OwnerOf(r.agentUser),
 		Env:     r.proxyEnv,
 		Log:     log,
 	})
@@ -729,6 +737,7 @@ func (r runner) diff(ctx context.Context, client *control.Client, claimed protoc
 		Dir:     r.cfg.Workspace,
 		Remote:  serving.Remote,
 		Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"),
+		As:      account.OwnerOf(r.agentUser),
 		Env:     r.proxyEnv,
 		Log:     log,
 	})
@@ -757,23 +766,26 @@ func (r runner) openLocalProxy(ctx context.Context, egress *localproxy.Egress) (
 	}}, nil
 }
 
-func (r runner) openRelay() (opened, bool) {
+// openRelay opens what stands in for a proxy with a password. The agent never gets such an address, so without the
+// relay it would have no network.
+func (r runner) openRelay() (opened, error) {
 	upstream, found := localproxy.PasswordProxy(os.Getenv)
 	if !found {
-		return opened{}, false
+		return opened{}, errors.New("the agent would have no network: its proxy has a password, which Spotlight keeps from the agent, " +
+			"and Spotlight can stand in only for a proxy with an http:// or https:// address. Give the runner such an address")
 	}
 
 	relay, err := localproxy.OpenRelay(upstream, localproxy.Options{Log: r.log})
 	if err != nil {
-		r.log.Warn("could not open the proxy relay, so the agent gets the egress address with its password", "error", err)
-		return opened{}, false
+		r.log.Error("could not open the proxy relay, so the work fails", "error", err)
+		return opened{}, fmt.Errorf("the agent would have no network: Spotlight could not stand in for its proxy, whose password it keeps from the agent: %w", err)
 	}
 
-	return opened{env: relay.Env(), close: func() {
+	return opened{env: localproxy.WithoutPassword(os.Getenv), close: func() {
 		if err := relay.Close(); err != nil {
 			r.log.Warn("could not close the proxy relay", "error", err)
 		}
-	}}, true
+	}}, nil
 }
 
 // named is the repository of a check or a diff. A stack can have none.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
@@ -158,6 +159,7 @@ func TestPerformDiffStopsAPushDiffItNoLongerLeases(t *testing.T) {
 	reported := &differ{stop: true}
 	options := stackcheck.Options{
 		Dir:    t.TempDir(),
+		As:     account.OwnerOf(nil),
 		Remote: stalled.URL,
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Renew:  20 * time.Millisecond,

@@ -46,7 +46,7 @@ type Options struct {
 	Args        []string
 	Env         map[string]string
 	Root        string
-	RunAs       *account.User
+	As          account.Owner
 	Answer      Permission
 	Session     json.RawMessage
 	McpServers  []McpServer
@@ -60,7 +60,7 @@ type Option struct {
 }
 
 func (o Options) Process() Process {
-	return Process{Executable: o.Executable, Args: o.Args, Env: o.Env, Root: o.Root, RunAs: o.RunAs}
+	return Process{Executable: o.Executable, Args: o.Args, Env: o.Env, Root: o.Root, As: o.As}
 }
 
 func Pick(options []Option, kind string) string {
