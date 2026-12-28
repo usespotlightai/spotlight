@@ -2,7 +2,7 @@
 //
 //   the answer to a call is lost               // → the same call again gets the same candidate and replay
 //   a third candidate where two may be         // → refused, with no replay
-//   the change can't be written in the file    // → the reason, with no replay
+//   the change can't be written in the file    // → the reason, with no replay, unless a person asked for the search
 //   a person stops the search during a call    // → nothing is replayed for that call
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
@@ -28,7 +28,12 @@ import {
   SEARCH_ID,
 } from '@replays/domain/replays.fake-spec';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
@@ -41,6 +46,14 @@ const PER_ITERATION = 2;
 const TRIES = 6;
 
 const RUNNER = 'runner_1';
+
+const ASK = SearchAsk.of({
+  id: CandidateId.of('ask_firmer'),
+  name: CandidateName.searched('firmer'),
+  hypothesis: Hypothesis.of('A firmer prompt keeps it on task.'),
+  requestedBy: UserId.of('user_1'),
+  from: 1,
+});
 
 const CALLS = {
   one: { name: 'one', prompt: 'Try one.' },
@@ -77,6 +90,8 @@ interface Incident {
 }
 
 interface History {
+  // Whether a person asked for the search. Otherwise Spotlight started it by itself.
+  readonly isAsked: boolean;
   readonly calls: readonly Call[];
   // In the last of the calls, each after the one before it, then at its point; one whose point never comes does not happen.
   readonly incidents: readonly Incident[];
@@ -98,7 +113,7 @@ const INCIDENTS: readonly Incident[] = KINDS.flatMap((kind) =>
 const times = (count: number, call: Call): readonly Call[] =>
   Array.from({ length: count }, () => call);
 
-const histories: readonly History[] = [
+const spotlights: readonly Omit<History, 'isAsked'>[] = [
   ...sequences(callNames, 4).map((calls) => ({ calls, incidents: [] })),
   ...[3, 4, 5, 6, 7].flatMap((count) =>
     [
@@ -122,10 +137,20 @@ const histories: readonly History[] = [
   ),
 ];
 
+const histories: readonly History[] = [
+  ...spotlights.map((each) => ({ ...each, isAsked: false })),
+  ...spotlights
+    .filter(({ calls }) => calls.includes('one that cannot be written'))
+    .map((each) => ({ ...each, isAsked: true })),
+];
+
 type Told = 'taken' | 'wrong' | 'refused';
 
 // What each call is told while nothing comes between.
-const toldInTurn = (calls: readonly Call[]): readonly Told[] => {
+const toldInTurn = (
+  calls: readonly Call[],
+  isAsked: boolean,
+): readonly Told[] => {
   const names = new Set<string>();
   let tries = 0;
 
@@ -140,7 +165,10 @@ const toldInTurn = (calls: readonly Call[]): readonly Told[] => {
     }
 
     tries += 1;
-    if (call === 'a wrong one' || call === 'one that cannot be written') {
+    if (
+      call === 'a wrong one' ||
+      (call === 'one that cannot be written' && !isAsked)
+    ) {
       return 'wrong';
     }
     names.add(name);
@@ -153,7 +181,7 @@ oracleProperty({
   id: 'search-candidates-proposed',
   law: {
     statement:
-      'An agent of a search gets one replay for each candidate it names, and for no more of them than an iteration may have, also when its calls cross or come again after a server died. The same name again gets the same candidate and the same replay, whatever config comes with it. A wrong proposal gets none, nor does one that Spotlight could not write into the file of the station, and it uses one of the tries, three for each candidate that may be proposed. From when the search is stopped or deleted, or the run of the agent ended, no call gets a replay, not even one that had begun.',
+      'An agent of a search gets one replay for each candidate it names, and for no more of them than an iteration may have, also when its calls cross or come again after a server died. The same name again gets the same candidate and the same replay, whatever config comes with it. A wrong proposal gets none, nor does one that Spotlight could not write into the file of the station, unless a person asked for the search, and it uses one of the tries, three for each candidate that may be proposed. From when the search is stopped or deleted, or the run of the agent ended, no call gets a replay, not even one that had begun.',
     authority:
       "propose-search-candidate.handler.ts, at proposedBy and acceptProposal; search-iteration.vo.ts, at ATTEMPTS_PER_PROPOSAL; search-flow.spec.ts: 'replays a valid proposal on the searched runs only, within a search replay’s ceiling, once however often it is sent' and 'rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search'.",
     limits:
@@ -166,15 +194,16 @@ oracleProperty({
     'src/contexts/replays/domain/value-objects/search-iteration.vo.ts#SearchIteration.mayPropose',
   ],
   histories,
-  label: ({ calls, incidents }) =>
+  label: ({ isAsked, calls, incidents }) =>
     [
+      ...(isAsked ? ['a person asked'] : []),
       calls.join(', ') || 'no call',
       ...incidents.map(({ kind, point }) => `${kind} ${point}`),
     ].join('; '),
-  model: ({ calls, incidents }) => ({
-    told: incidents.length === 0 ? toldInTurn(calls) : null,
+  model: ({ isAsked, calls, incidents }) => ({
+    told: incidents.length === 0 ? toldInTurn(calls, isAsked) : null,
   }),
-  driver: noting(async ({ calls, incidents }: History, observe) => {
+  driver: noting(async ({ isAsked, calls, incidents }: History, observe) => {
     const memory = new InMemoryReplays();
     const suppliers = new FakeSuppliers();
     const servers = new Servers();
@@ -187,6 +216,7 @@ oracleProperty({
     const search = ended(
       aSearch({
         budget: aBudget({ perIteration: PER_ITERATION, ceiling: 1_000 }),
+        ...(isAsked ? { asks: [ASK] } : {}),
       }),
       SEED,
       'finished',

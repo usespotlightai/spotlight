@@ -1238,9 +1238,59 @@ describe('ProposeSearchCandidateHandler', () => {
       ],
     });
     expect(memory.events).toHaveLength(before);
+    expect(theSearch().iterations[0]?.unwritable).toBe(
+      'The value holds a comment.',
+    );
 
     drift = MATCHES;
     await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a change that can’t be written into the station’s file once a person asked for the search, and names the reason when only Spotlight did', async () => {
+    const asked = (requestedBy: UserId | null) =>
+      SearchAsk.of({
+        id: CandidateId.of('ask_firmer'),
+        name: CandidateName.searched('firmer'),
+        hypothesis: Hypothesis.of('A firmer prompt keeps it on task.'),
+        requestedBy,
+        from: 1,
+      });
+    const started = await start({ asked: asked(null) });
+
+    await delivered();
+    await replayed(started.seedReplayId, () => true, 0.5);
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'The value holds a comment.',
+          }
+        : { kind: 'matches' };
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'invalid',
+    });
+
+    const search = theSearch();
+
+    expect(search.unwritableFor(search.asks[0])).toBe(
+      'The value holds a comment.',
+    );
+
+    memory = new InMemoryReplays();
+    memory.startsPlannedReplays = true;
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(10)),
+    );
+
+    const theirs = await start({ asked: asked(UserId.of('user_1')) });
+
+    await delivered();
+    await replayed(theirs.seedReplayId, () => true, 0.5);
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
       outcome: 'proposed',
     });
   });

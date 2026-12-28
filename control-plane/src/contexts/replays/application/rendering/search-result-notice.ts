@@ -624,6 +624,9 @@ export const SearchResultWording = {
     if (end.kind === 'unanswered') {
       return 'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.';
     }
+    if (end.kind === 'unwritable') {
+      return `Spotlight can't write what the search agent proposed into the station's file, so it replayed nothing for it. ${end.reason}`;
+    }
 
     const first = end.stopReason ? ENDED_FIRST[end.stopReason] : undefined;
 

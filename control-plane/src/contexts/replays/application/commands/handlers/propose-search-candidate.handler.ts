@@ -25,6 +25,7 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
@@ -46,6 +47,19 @@ interface Proposal {
   readonly hiding: readonly KeptFinding[];
   readonly validated: Extract<ValidatedCandidate, { ok: true }>;
 }
+
+type Unwritable = Extract<SourceDrift, { kind: 'unwritable' }>;
+
+const unwritableProblem = ({
+  path,
+  repository,
+  reason,
+}: Unwritable): ConfigurationProblem =>
+  ConfigurationProblem.of({
+    path: '',
+    at: FieldPath.of(['station']),
+    reason: `can't be written into ${path} in ${repository}, so Spotlight doesn't replay it. A person would be told: “${reason}” Don't edit that file yourself: propose a change that leaves this part as it is`,
+  });
 
 export class ProposeSearchCandidateHandler implements CommandHandlerPort<
   ProposeSearchCandidateCommand,
@@ -134,9 +148,12 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       const unwritable = await this.unwritable(seen, validated.block);
 
       if (unwritable) {
-        await this.rejected(seen, run);
+        await this.rejected(seen, run, unwritable.reason);
 
-        return { outcome: 'invalid', problems: [unwritable] };
+        return {
+          outcome: 'invalid',
+          problems: [unwritableProblem(unwritable)],
+        };
       }
 
       return await this.acceptProposal(seen, run, station, teamKey, {
@@ -150,20 +167,21 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     }
   }
 
-  // Replays of a change that can't become a pull request would be paid for nothing. Where the file takes no edit at all, or differs from the live config, a person searches knowing that, and the pick waits for the file.
+  // Replays of a change that can't become a pull request would be paid for nothing, unless somebody asked for the search. Where the file takes no edit at all, or differs from the live config, a person searches knowing that, and the pick waits for the file.
   private async unwritable(
-    { station: { lineId, stationId } }: Search,
+    search: Search,
     block: StationBlock,
-  ): Promise<ConfigurationProblem | null> {
+  ): Promise<Unwritable | null> {
+    if (search.somebodyAskedForIt) {
+      return null;
+    }
+
+    const { lineId, stationId } = search.station;
     const drift = await this.drifts.of(lineId, stationId, block);
 
     return drift.kind === 'unwritable' &&
       (await this.drifts.of(lineId, stationId)).kind === 'matches'
-      ? ConfigurationProblem.of({
-          path: '',
-          at: FieldPath.of(['station']),
-          reason: `can't be written into ${drift.path} in ${drift.repository}, so Spotlight doesn't replay it. A person would be told: “${drift.reason}” Don't edit that file yourself: propose a change that leaves this part as it is`,
-        })
+      ? drift
       : null;
   }
 
@@ -186,7 +204,11 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       : null;
   }
 
-  private rejected(seen: Search, run: RunId): Promise<void> {
+  private rejected(
+    seen: Search,
+    run: RunId,
+    unwritable: string | null = null,
+  ): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(seen.id);
 
@@ -194,7 +216,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         throw new SearchRunNotActiveError();
       }
 
-      await this.searches.save(search.proposalRejected(run));
+      await this.searches.save(search.proposalRejected(run, unwritable));
     });
   }
 
