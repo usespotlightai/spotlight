@@ -13,25 +13,25 @@ const matching = (
   condition: 'does-not-hold' | 'failed' | 'neither',
   hook: { readonly blocks: boolean; readonly when: string },
   complete: boolean,
+  isFalseForAnyPaths = false,
 ) => {
   const written = hookNamed('guard', ['ask'], {
     ...hook,
     on: 'pull-request.opening',
   });
 
-  return hookMatching(
-    runtimeOf([written], () => condition),
-    written,
-    {
-      on: 'pull-request.opening',
-      occurrence: HookOccurrenceKey.of('opening_7'),
-      at: NOW,
-      task: TASK,
-      run: null,
-      event: pullRequestOpening(['a.ts'], undefined, complete),
-      firing: null,
-    },
-  );
+  const runtime = runtimeOf([written], () => condition);
+  runtime.isFalseForAnyPaths.mockReturnValue(isFalseForAnyPaths);
+
+  return hookMatching(runtime, written, {
+    on: 'pull-request.opening',
+    occurrence: HookOccurrenceKey.of('opening_7'),
+    at: NOW,
+    task: TASK,
+    run: null,
+    event: pullRequestOpening(['a.ts'], undefined, complete),
+    firing: null,
+  });
 };
 
 const ABOUT_PATHS = 'event.changed[1] == "db/1.sql"';
@@ -51,6 +51,17 @@ describe('hookMatching', () => {
       expect(asked(true)).toBe(blocking);
     },
   );
+
+  it('asks nobody where paths may be missing and the condition is false whatever they are', () => {
+    expect(
+      matching(
+        'does-not-hold',
+        { blocks: true, when: ABOUT_PATHS },
+        false,
+        true,
+      ),
+    ).toBe('does-not-hold');
+  });
 
   it.each([
     ['all paths are there', ABOUT_PATHS, true],

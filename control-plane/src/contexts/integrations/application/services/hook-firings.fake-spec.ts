@@ -244,6 +244,9 @@ export const runtimeOf = (
         hooks.find((each) => each.id.equals(id)) ?? null,
     ),
     condition: vi.fn<HookRuntimePort['condition']>(condition),
+    isFalseForAnyPaths: vi.fn<HookRuntimePort['isFalseForAnyPaths']>(
+      () => false,
+    ),
     written: vi.fn<HookRuntimePort['written']>((): WrittenStep => {
       throw new Error('This test writes out no step.');
     }),

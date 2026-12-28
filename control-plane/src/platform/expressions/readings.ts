@@ -61,6 +61,18 @@ export const isTrue = (
   against: CelVariables,
 ): boolean => truthOf(expression, against) === 'true';
 
+/** Whether a condition says false. One without an answer does not, and nobody hears of it: it is only asked again what it said as part of another. */
+export const isFalse = (
+  expression: Expression,
+  against: CelVariables,
+): boolean => {
+  try {
+    return expression.evaluate(against) === false;
+  } catch {
+    return false;
+  }
+};
+
 const asText = (read: unknown): string | null => {
   if (read === null || read === undefined || read === '') {
     return null;

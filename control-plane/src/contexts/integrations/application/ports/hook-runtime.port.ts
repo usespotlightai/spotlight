@@ -126,6 +126,9 @@ export interface HookRuntimePort {
 
   condition(hook: ListeningHook, instance: HookEventInstance): HookCondition;
 
+  /** Whether its condition is false whatever paths changed, because of a part that reads none of them. In doubt it is not. */
+  isFalseForAnyPaths(hook: ListeningHook, instance: HookEventInstance): boolean;
+
   written(
     hook: ListeningHook,
     step: HookStepName,

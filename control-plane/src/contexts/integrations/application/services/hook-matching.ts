@@ -32,5 +32,8 @@ export const hookMatching = (
     return condition;
   }
 
-  return written.mayHoldForMore(instance.event) ? 'holds' : 'does-not-hold';
+  return written.mayHoldForMore(instance.event) &&
+    !runtime.isFalseForAnyPaths(hook, instance)
+    ? 'holds'
+    : 'does-not-hold';
 };

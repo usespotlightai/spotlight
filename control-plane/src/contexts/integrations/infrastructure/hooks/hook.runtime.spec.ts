@@ -2,10 +2,12 @@ import type { HookEventInstance } from '@integrations/application/ports/hook-run
 import { taskViewOf } from '@integrations/application/ports/tasks-for-hooks.fake-spec';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import {
+  pullRequestOpening,
   runStarting,
   usedTool,
   usingTool,
 } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import type { HookEventName } from '@integrations/domain/value-objects/hook-event.vo';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
@@ -114,7 +116,7 @@ const setUp = (document: Record<string, unknown> = DOCUMENT) => {
 
 const listened = async (
   hooked: CompiledHookRuntime,
-  on: 'tool.used' | 'tool.using' = 'tool.used',
+  on: HookEventName = 'tool.used',
 ) => {
   const hook = firstOf(await hooked.listening(TEAM, on));
 
@@ -330,6 +332,61 @@ describe('CompiledHookRuntime', () => {
 
     expect(broken).toMatchObject({ blocks: false, written: null });
     expect(broken.broken).toContain('steps');
+  });
+
+  it.each([
+    // The parts that read no path say false.
+    [
+      "event.pullRequest == '' && event.changed.exists(path, path == 'a')",
+      true,
+    ],
+    [
+      "event.changed.exists(path, path == 'a') && event.pullRequest == ''",
+      true,
+    ],
+    ["event.pullRequest == '' && (event.changed.size() > 9 || true)", true],
+    [
+      "(event.pullRequest == '' || event.title == 'x') && 'a' in event.changed",
+      true,
+    ],
+    [
+      "(event.pullRequest == '' && 'a' in event.changed) || (event.title == 'x' && 'b' in event.changed)",
+      true,
+    ],
+    // Another path could make these hold.
+    ["event.pullRequest != '' && 'a' in event.changed", false],
+    ["event.pullRequest == '' || 'a' in event.changed", false],
+    ["!(event.pullRequest == '') && 'a' in event.changed", false],
+    ["event.pullRequest == '' ? false : 'a' in event.changed", false],
+    ["event.changedComplete && 'a' in event.changed", false],
+    ["!event.changedComplete || 'a' in event.changed", false],
+    ["event['changed'].size() > 9 && 'a' in event.changed", false],
+    ["event.title.matches('(') && 'a' in event.changed", false],
+    // It reads no path at all, so nothing is missing.
+    ["event.pullRequest == ''", false],
+  ])('knows whether %s is false for any paths', async (when, isFalse) => {
+    const { hooked } = setUp({
+      ...DOCUMENT,
+      on: 'pull-request.opening',
+      match: {},
+      when,
+      steps: [{ name: 'ask', request: { url: 'https://a.example.com' } }],
+    });
+    const hook = await listened(hooked, 'pull-request.opening');
+
+    expect(hook.broken).toBeNull();
+    expect(
+      hooked.isFalseForAnyPaths(hook, {
+        ...INSTANCE,
+        on: 'pull-request.opening',
+        event: pullRequestOpening(
+          ['src/a.ts'],
+          'acme/web',
+          false,
+          'https://github.com/acme/web/pull/7',
+        ),
+      }),
+    ).toBe(isFalse);
   });
 
   it('names the hooks that listen with their versions, so an answer they gave ends when one changes', async () => {
