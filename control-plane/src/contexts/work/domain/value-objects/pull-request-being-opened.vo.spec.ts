@@ -5,7 +5,7 @@ import { Branch } from '@work/domain/value-objects/branch.vo';
 import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { expect, it } from 'vitest';
 
-it('holds pushes for five minutes at most, longer than any opening takes', () => {
+it('holds pushes for five minutes at most, longer than an opening takes unless GitHub is failing', () => {
   const since = new Date('2026-12-28T09:00:00.000Z');
   const opening = PullRequestBeingOpened.begun({
     id: 'opening_1',

@@ -394,7 +394,7 @@ oracleProperty({
     statement:
       'A push to a branch with an open pull request asks the hooks of the team when it adds a file, when not all of its files could be read, and when the runner sent no list. It asks nobody when it adds no file, or when no hook listens. What a hook said counts for ten minutes for the same push, and no longer once a hook was changed or deleted. What came of a failure counts only for the push that waits for it, and what was asked without a list for no other push. While a pull request is being opened from the branch, the push is held: until that opening ends, whatever becomes of another one, and for five minutes at most.',
     authority:
-      "hook-resource.response.dto.ts, on 'on'. later-push-hook.spec.ts. pull-request-being-opened.vo.spec.ts: 'holds pushes for five minutes at most, longer than any opening takes'.",
+      "hook-resource.response.dto.ts, on 'on'. later-push-hook.spec.ts. pull-request-being-opened.vo.spec.ts: 'holds pushes for five minutes at most, longer than an opening takes unless GitHub is failing'.",
     limits:
       'One task with one branch and one pull request, one push that comes again, and hooks that answer at once. The answers and the openings are kept in memory here; hooks-on-later-pushes.e2e-spec.ts has the tables. How the runner finds out what a push adds is tested with the runner.',
   },

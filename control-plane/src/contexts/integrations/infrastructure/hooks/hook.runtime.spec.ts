@@ -362,6 +362,8 @@ describe('CompiledHookRuntime', () => {
     ["!event.changedComplete || 'a' in event.changed", false],
     ["event['changed'].size() > 9 && 'a' in event.changed", false],
     ["event.title.matches('(') && 'a' in event.changed", false],
+    // The library writes the first part out as another one, so nothing is known of it.
+    ["event.changed.size() - (2 - 1) == 1 && event.pullRequest != ''", false],
     // It reads no path at all, so nothing is missing.
     ["event.pullRequest == ''", false],
   ])('knows whether %s is false for any paths', async (when, isFalse) => {

@@ -6,8 +6,8 @@ import type { Voice } from '@work/domain/value-objects/voice.vo';
 const MINUTE_MS = 60_000;
 
 /**
- * How long a tool call may run. The longest is an opening of a pull request. Twice that, to the next whole minute,
- * leaves room for a slow database and the agent's own wait of 2 minutes.
+ * How long a tool call may run. The longest is an opening of a pull request. Twice that, to the next whole minute, is
+ * more than one takes while GitHub fails on every call.
  */
 const TOOL_CALL_TIMEOUT_MS =
   Math.ceil((2 * LONGEST_OPENING_MS) / MINUTE_MS) * MINUTE_MS;
