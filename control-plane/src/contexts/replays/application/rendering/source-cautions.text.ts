@@ -31,16 +31,19 @@ const leftText = (
   `${isRevert ? `The ${field} from before the change` : `The new ${field}`} is in \`${instead}\`. Spotlight left \`${path}\` unchanged because something else may use it. If nothing does, you can delete that file.`;
 
 /**
- * The description of a config pull request with which files stay behind and what Spotlight could not tell from the
- * file, right behind its first paragraph.
+ * The description of a config pull request with which files stay behind, right behind its first paragraph, and what
+ * Spotlight could not tell from the file, as the first of its sections.
  */
 export const withSourceCautions = (body: string, edited: Edited): string => {
   const [first = '', ...rest] = body.split('\n\n');
+  const heading = rest.findIndex((each) => each.startsWith('## '));
+  const sections = heading === -1 ? rest.length : heading;
 
   return [
     first,
     ...edited.leftFiles.map((each) => leftText(each, edited.isRevert === true)),
+    ...rest.slice(0, sections),
     ...edited.cautions.map((each) => sectionOf(each, edited)),
-    ...rest,
+    ...rest.slice(sections),
   ].join('\n\n');
 };
