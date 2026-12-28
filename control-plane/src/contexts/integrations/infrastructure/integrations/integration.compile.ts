@@ -89,6 +89,7 @@ import {
   type Structured,
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
+import { verificationGaps } from '@integrations/infrastructure/integrations/verification-gaps';
 import type {
   Expression,
   ExpressionEnginePort,
@@ -1217,6 +1218,17 @@ export const compileIntegration = (
     });
   });
 
+  const unsafe = verificationGaps(file.webhook?.verify).map(
+    ({ at, reason }) => {
+      compiler.warn(
+        at,
+        `${reason}. It keeps working, but it cannot be saved again like this`,
+      );
+
+      return ConfigurationProblem.of({ path, at, reason });
+    },
+  );
+
   const hinted = (additions: Additions): Additions =>
     hinting ? additions : {};
   const root = Place.root().adding(
@@ -1754,7 +1766,7 @@ export const compileIntegration = (
       generated: generation?.tools ?? [],
       skipped: generation?.skipped ?? [],
       warnings: compiler.warnings,
-      refusedOnSaving: crowded,
+      refusedOnSaving: [...crowded, ...unsafe],
       places: compiler.places,
       secretReferences: compiler.secretReferences,
     };
