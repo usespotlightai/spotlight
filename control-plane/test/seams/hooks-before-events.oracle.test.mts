@@ -115,6 +115,11 @@ const BEHAVIOURS = {
   'lets it go on in a long answer': step('request', 'done'),
   'answers more than Spotlight reads': step('request', 'failed'),
   'does not stop answering': step('request', 'failed'),
+  'denies it with true': step('request', 'denied'),
+  'denies it with a space': step('request', 'denied'),
+  'denies it with an object': step('request', 'denied'),
+  'denies it with false': step('request', 'done'),
+  'denies it with nothing': step('request', 'done'),
   'answers without a body': step('request', 'done'),
   'answers in plain words': step('request', 'done'),
   'answers 500': step('request', 'failed'),
@@ -550,6 +555,11 @@ const withoutEnd = (): ReadableStream<Uint8Array> => {
 const ANSWERS: Partial<
   Record<Doing, (sent: Readonly<Record<string, string>>) => Response>
 > = {
+  'denies it with true': () => new Response('{"deny":true}'),
+  'denies it with a space': () => new Response('{"deny":" "}'),
+  'denies it with an object': () => new Response('{"deny":{"rule":7}}'),
+  'denies it with false': () => new Response('{"deny":false}'),
+  'denies it with nothing': () => new Response('{"deny":""}'),
   'sends our token and signature back': (sent) =>
     new Response(JSON.stringify(sent)),
   'denies it with our token': (sent) =>
@@ -1079,11 +1089,11 @@ oracleProperty({
   id: 'hooks-before-events',
   law: {
     statement:
-      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature and its token to call back with are in nothing that is recorded, logged or answered.',
+      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature and its token to call back with are in nothing that is recorded, logged or answered.',
     authority:
       "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
     limits:
-      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. Some answers are left out, as Spotlight lets the call go on with them: a deny that is not a text, one that is only spaces, and an answer that it cannot read, such as broken JSON, JSON after a byte order mark and a compressed one. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token and the signature are stored in network_call.headers until the call completes. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends a secret back in a spelling of its own, a hook whose answer from the network is read later (network-call.aggregate.spec.ts), replays, the other events, and what the callers do where the hooks cannot be read at all.',
+      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. Spotlight lets the call go on with the following, which is left out: answers that it cannot read, such as broken JSON and a compressed one. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token and the signature are stored in network_call.headers until the call completes. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends a secret back in a spelling of its own, a hook whose answer from the network is read later (network-call.aggregate.spec.ts), replays, the other events, and what the callers do where the hooks cannot be read at all.',
   },
   owns: [
     'src/contexts/integrations/application/services/run-before-hooks.service.ts#RunBeforeHooks.decide',

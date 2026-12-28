@@ -14,9 +14,26 @@ describe('HookReply', () => {
     expect(
       HookReply.answered(422, { deny: 'drops a column' }).denyReason,
     ).toBeNull();
-    expect(HookReply.answered(200, { deny: '   ' }).denyReason).toBeNull();
     expect(HookReply.answered(200, ['deny']).denyReason).toBeNull();
   });
+
+  it.each([[undefined], [null], [false], ['']])(
+    'goes on where deny is %j',
+    (deny) => {
+      expect(HookReply.answered(200, { deny }).denyReason).toBeNull();
+      expect(HookReply.answered(200, {}).denyReason).toBeNull();
+    },
+  );
+
+  it.each([[true], [' '], [0], [1], [[]], [{ secret: 'x' }]])(
+    'denies where deny is %j, without showing it',
+    (deny) => {
+      expect(HookReply.answered(200, { deny }).denyReason).toBe(
+        'The hook gave no reason.',
+      );
+      expect(HookReply.answered(422, { deny }).denyReason).toBeNull();
+    },
+  );
 
   it('decides on the whole answer, whatever is kept of it', () => {
     const reply = HookReply.answered(200, { deny: 'no' }, '{"den');

@@ -7,6 +7,8 @@ const isRecord = (body: unknown): body is Readonly<Record<string, unknown>> =>
 
 const MAX_DENY_REASON = 16 * 1024;
 
+const NO_REASON = 'The hook gave no reason.';
+
 const sameBody = (one: unknown, other: unknown): boolean =>
   isJsonValue(one) && isJsonValue(other) ? sameJson(one, other) : one === other;
 
@@ -48,9 +50,14 @@ export class HookReply {
 
     const { deny } = this.body;
 
+    // Whoever writes anything else there means to deny.
+    if (deny === undefined || deny === null || deny === false || deny === '') {
+      return null;
+    }
+
     return typeof deny === 'string' && deny.trim()
       ? startOf(deny.trim(), MAX_DENY_REASON)
-      : null;
+      : NO_REASON;
   }
 
   failure(reason: string): HookFailure | null {
