@@ -12,9 +12,16 @@ const GAP = '\n\n';
 
 const ALSO_TAGGED = 'Also tagged here: ';
 
+const ONE_PIECE = 'If this is one piece of work, ';
+
 const FROM_OUTSIDE = 'What is written there, from outside Spotlight:';
 
 const MISSED = 'What you missed in this thread:';
+
+// As `read` writes them, so that a person's own words are never taken for them.
+const ADDED = new RegExp(
+  `\\n\\n(?:${ALSO_TAGGED}[^\\n]+\\. ${ONE_PIECE}|(?:${FROM_OUTSIDE}|${MISSED})\\n\\n> )`,
+);
 
 const quoted = (text: string): string =>
   text
@@ -63,8 +70,8 @@ const alsoTagged = (
   return [
     `${ALSO_TAGGED}${others.join(', ')}.`,
     first === agent
-      ? 'If this is one piece of work, you do it.'
-      : `If this is one piece of work, ${first} does it, and you only add what is missing.`,
+      ? `${ONE_PIECE}you do it.`
+      : `${ONE_PIECE}${first} does it, and you only add what is missing.`,
   ].join(' ');
 };
 
@@ -104,10 +111,8 @@ export const TaggedWords = {
 
   /** What the person wrote, without what `read` added to it. */
   spokenIn(body: string): string {
-    const starts = [ALSO_TAGGED, FROM_OUTSIDE, MISSED]
-      .map((each) => body.indexOf(`\n\n${each}`))
-      .filter((at) => at >= 0);
+    const at = body.search(ADDED);
 
-    return starts.length === 0 ? body : body.slice(0, Math.min(...starts));
+    return at < 0 ? body : body.slice(0, at);
   },
 };

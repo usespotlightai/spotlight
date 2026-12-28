@@ -14,6 +14,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { TaggedWords } from '@work/application/rendering/tagged-words';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
@@ -148,6 +149,37 @@ const agentChats = () =>
   );
 
 describe('the chats of an agent', () => {
+  it('shows only what a person wrote, not what the agent reads with it', async () => {
+    const agent = AgentId.of(randomUUID());
+    const said = '@Milo and @Juno: which file first?';
+    const thread = Chat.startThread({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      startedBy: ADA,
+      agent,
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of(
+        TaggedWords.read({
+          said,
+          agent: 'Juno',
+          tagged: ['Milo', 'Juno'],
+          surroundings: 'Bea: retries fail',
+          earlier: null,
+        }),
+      ),
+      lines: [],
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    await chats.add(thread);
+
+    const shown = await reader.read(TEAM, thread.id, ADA);
+    const kept = await chats.find(thread.id);
+
+    expect(shown?.messages.map((each) => each.body)).toEqual([said]);
+    expect(kept?.messages[0]?.body.value).toContain('Also tagged here: Milo.');
+  });
+
   it('keeps the approval an agent asks for, and shows what was decided', async () => {
     const chat = working(main());
     await chats.add(chat);
