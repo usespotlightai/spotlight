@@ -214,7 +214,7 @@ const found = (
   spans: Span[],
 ): number => {
   const broken = brokenEscapeIn(units);
-  let cut = starts[broken];
+  let cut = starts[units.length];
   let last: Span | null = null;
   let same = 0;
 

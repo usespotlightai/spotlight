@@ -95,6 +95,56 @@ describe('redacting', () => {
     );
   });
 
+  it('finds a secret that repeats itself wherever it stands', () => {
+    const words = (length: number): readonly string[] =>
+      Array.from({ length: 2 ** length }, (_each, at) =>
+        at
+          .toString(2)
+          .padStart(length, '0')
+          .replaceAll('0', 'a')
+          .replaceAll('1', 'b'),
+      );
+    const secrets = [1, 2, 3, 4, 5].flatMap(words);
+    const texts = [6, 9].flatMap(words);
+    const wrong: string[] = [];
+
+    for (const secret of secrets) {
+      const redact = redacting([secret]);
+
+      for (const text of texts) {
+        const letters = [...text];
+        const starts = letters.flatMap((_each, at) =>
+          text.startsWith(secret, at) ? [at] : [],
+        );
+        const left = letters
+          .filter(
+            (_each, at) =>
+              !starts.some(
+                (start) => at >= start && at < start + secret.length,
+              ),
+          )
+          .join('');
+        const begun = letters.findIndex((_each, at) =>
+          secret.startsWith(text.slice(at)),
+        );
+
+        if (redact(text).replaceAll('[secret]', '') !== left) {
+          wrong.push(`${secret} in ${text}`);
+        }
+
+        if (
+          starts.length === 0 &&
+          redact(text, { isCut: true }) !==
+            (begun === -1 ? text : text.slice(0, begun))
+        ) {
+          wrong.push(`${secret} at the end of ${text}`);
+        }
+      }
+    }
+
+    expect(wrong).toEqual([]);
+  });
+
   describe('in time that grows with the text alone', () => {
     const MB = 1024 * 1024;
     const long = (unit: string): string =>
