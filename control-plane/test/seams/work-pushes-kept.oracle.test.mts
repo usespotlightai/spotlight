@@ -249,14 +249,15 @@ const carried = async (history: History) => {
     return RefUpdate.of({ ref: ref === 'own' ? own : ref, from, to, rewrites });
   });
 
-  const readingNow = (): Reading | undefined => {
+  const readingNow = (): Reading => {
     if (!isReadBefore) {
       isReadBefore = true;
 
       return history.before;
     }
 
-    return history.later[slept / 2000];
+    // After that the commit is there, though too late.
+    return itemAt(history.later, slept / 2000) ?? 'new';
   };
   const receivePack: ReceivePackPort = {
     read: async () => ({
@@ -276,7 +277,8 @@ const carried = async (history: History) => {
             async *[Symbol.asyncIterator]() {
               yield new Uint8Array();
 
-              await (history.answer === 'taken, but the report is lost'
+              await (history.answer === 'taken, but the report is lost' ||
+              history.answer === 'an error'
                 ? outcome.unknown()
                 : outcome.accepted(history.answer === 'taken' ? updates : []));
             },
@@ -320,7 +322,7 @@ const carried = async (history: History) => {
         if (call.path === HEADS.path && call.method === 'GET') {
           const reading = readingNow();
 
-          if (reading === undefined || reading === 'unreadable') {
+          if (reading === 'unreadable') {
             throw new GitHubUnansweredError('GET', new Error('timeout'));
           }
           const sha = SHAS[reading];

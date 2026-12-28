@@ -77,6 +77,7 @@ const RIVALS = [
   'b claims',
   'the last is reserved for b',
   'a hands back what it got last',
+  'a claims what is reserved for it',
 ] as const satisfies readonly Step[];
 
 // The check needs a runner with a GPU, as runner a is. The check and its second round are of the stack `same_1`, and the
