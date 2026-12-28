@@ -25,9 +25,6 @@
   "gitHubRow": {
     "notAccessible": "Repositories not accessible",
     "notInstalled": "Not installed on this team’s repositories",
-    "installed": "Works in this team’s repositories",
-    "canAccess_one": "Can access {{count}} repository",
-    "canAccess_other": "Can access {{count}} repositories",
     "notAccessibleTooltip": "The App can’t access {{repositories}}."
   },
   "githubStarPrompt": {
@@ -37,9 +34,6 @@
     "description": "A star on GitHub helps other teams find Spotlight."
   },
   "integration": {
-    "receivesEvents": "Receives events",
-    "actsAsEachPerson": "Acts as each person",
-    "actsAsTeam": "Acts as the team",
     "connectionProblem": {
       "otherClient": "Made through another OAuth app",
       "refreshFailed": "Token refresh failed",
@@ -63,14 +57,15 @@
     "people": "People",
     "tools": "Tools",
     "definedIn": "Defined in",
-    "yourAccountPurpose": "Tools use your account for tasks you start."
+    "yourAccountPurpose": "Tools use your account for tasks you start.",
+    "account": "Account",
+    "accountNotNeeded": "Not needed"
   },
   "integrationNeed": {
     "waitingForAdmin": "Waiting for an admin"
   },
   "integrationPeople": {
-    "empty": "Nobody has connected yet",
-    "notConnected": "Not connected: {{people}}"
+    "empty": "Nobody has connected yet"
   },
   "integrationReadProblem": {
     "label": "Unavailable"
@@ -88,7 +83,7 @@
   "toolRuleSelect": {
     "label": "Rule for {{tool}}",
     "rule": {
-      "allowed": "Allow",
+      "allowed": "Team default",
       "needsApproval": "Ask me first",
       "blocked": "Block"
     }

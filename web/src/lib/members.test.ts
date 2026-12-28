@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addableToTeam,
-  describeInviter,
   describeOutcomes,
-  expiryOfInvite,
+  inviteNote,
+  inviteProblem,
   inviterNamed,
+  memberNote,
   joiningAs,
   parseEmails,
   rolesOffered,
@@ -150,15 +151,78 @@ describe('addableToTeam', () => {
   });
 });
 
-describe('expiryOfInvite', () => {
-  it('counts the days left, and says when it has run out', () => {
-    expect(expiryOfInvite('2026-10-15T11:00:00.000Z', NOW)).toBe(
-      'Expires in 5 days',
+const PLATFORM = { id: 'team_1', name: 'Platform' };
+
+const INVITE = {
+  status: 'pending',
+  expiresAt: '2026-10-15T12:00:00.000Z',
+  invitedBy: { id: 'user_1', name: 'Sam Rivera', image: null },
+  role: 'admin',
+  teams: [PLATFORM],
+} as const;
+
+describe('inviteProblem', () => {
+  it('says when an invite is inactive or has expired', () => {
+    expect(inviteProblem(INVITE, NOW)).toBeNull();
+    expect(inviteProblem({ ...INVITE, status: 'stopped' }, NOW)).toBe(
+      'Inactive',
     );
-    expect(expiryOfInvite('2026-10-10T20:00:00.000Z', NOW)).toBe(
-      'Expires within a day',
-    );
-    expect(expiryOfInvite('2026-10-09T12:00:00.000Z', NOW)).toBe('Expired');
+    expect(
+      inviteProblem({ ...INVITE, expiresAt: '2026-10-09T12:00:00.000Z' }, NOW),
+    ).toBe('Expired');
+  });
+});
+
+describe('inviteNote', () => {
+  const rows = (invite: Partial<Parameters<typeof inviteNote>[0]>) =>
+    inviteNote({ ...INVITE, teams: [PLATFORM], ...invite }, NOW).rows;
+
+  it('gives each fact a row', () => {
+    expect(rows({})).toEqual([
+      ['Expires', expect.stringMatching(/15/)],
+      ['Invited by', 'Sam Rivera'],
+      ['Teams', 'Platform'],
+    ]);
+  });
+
+  it('says when it expired, and why it is inactive', () => {
+    expect(rows({ expiresAt: '2026-10-09T12:00:00.000Z' })?.[0]).toEqual([
+      'Expired',
+      expect.stringMatching(/9/),
+    ]);
+    expect(rows({ status: 'stopped' })?.[0]).toEqual([
+      'Inactive',
+      'Inviter is no longer an admin',
+    ]);
+  });
+
+  it('leaves out the teams and the inviter when there are none', () => {
+    expect(rows({ teams: [], invitedBy: null })).toEqual([
+      ['Expires', expect.stringMatching(/15/)],
+    ]);
+  });
+});
+
+describe('memberNote', () => {
+  const email = 'sam@example.com';
+
+  it('gives the address and the teams a row each', () => {
+    expect(
+      memberNote({ email, role: 'admin', teams: [PLATFORM] }).rows,
+    ).toEqual([
+      ['Email', email],
+      ['Teams', 'Platform'],
+    ]);
+    expect(memberNote({ email, role: 'admin', teams: [] }).rows).toEqual([
+      ['Email', email],
+    ]);
+  });
+
+  it('names the role of a plain member, which the row leaves out', () => {
+    expect(memberNote({ email, role: 'member', teams: [] }).rows).toEqual([
+      ['Email', email],
+      ['Role', 'Member'],
+    ]);
   });
 });
 
@@ -180,11 +244,6 @@ describe('inviterNamed', () => {
   it('names the inviter, or someone who has left once their account is gone', () => {
     expect(inviterNamed('Sam Rivera')).toBe('Sam Rivera');
     expect(inviterNamed(null)).toBe('Someone who has left');
-  });
-
-  it('says who invited inside a sentence in lowercase once their account is gone', () => {
-    expect(describeInviter('Sam Rivera')).toBe('Invited by Sam Rivera');
-    expect(describeInviter(null)).toBe('Invited by someone who has left');
   });
 });
 

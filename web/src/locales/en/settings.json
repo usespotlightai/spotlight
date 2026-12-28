@@ -14,8 +14,7 @@
     "remove": "Remove",
     "change": "Change avatar for {{name}}",
     "fileLabel": "Avatar image for {{name}}",
-    "label": "Avatar",
-    "hint": "Recommended size is 256×256 px"
+    "label": "Avatar"
   },
   "memberRole": {
     "label": "Role of {{name}}"

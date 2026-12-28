@@ -274,8 +274,6 @@
     "hoursAgo": "{{hours}}h ago"
   },
   "apiSpec": {
-    "toolCount_one": "{{count}} tool",
-    "toolCount_other": "{{count}} tools",
     "kind": {
       "openapi": "OpenAPI spec",
       "graphql": "GraphQL schema",

@@ -17,7 +17,7 @@ import { useMembers } from '@/hooks/api/useMembers';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useClearedParam } from '@/hooks/useClearedParam';
 import { t } from '@/lib/i18n';
-import { actsAsEachPerson, joinedOf } from '@/lib/integration';
+import { actsAsEachPerson, connectedPeople } from '@/lib/integration';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
@@ -47,10 +47,7 @@ export function TeamIntegrations() {
   );
 
   return (
-    <SettingsPage
-      title={t('pages.teamIntegrations.title')}
-      description={t('pages.teamIntegrations.description')}
-    >
+    <SettingsPage title={t('pages.teamIntegrations.title')}>
       {unread.length > 0 ? (
         <SettingsSection>
           <CouldNotLoad
@@ -67,9 +64,9 @@ export function TeamIntegrations() {
       ) : loading(github) || loading(configuration) || loading(connections) ? (
         <SettingsSection>
           <LoadingStatus label={t('pages.teamIntegrations.loading')}>
-            <IconRowSkeleton nameWidth="w-20" aboutWidth="w-44" />
-            <IconRowSkeleton nameWidth="w-16" aboutWidth="w-36" />
-            <IconRowSkeleton nameWidth="w-24" aboutWidth="w-40" />
+            <IconRowSkeleton nameWidth="w-20" />
+            <IconRowSkeleton nameWidth="w-16" />
+            <IconRowSkeleton nameWidth="w-24" />
           </LoadingStatus>
         </SettingsSection>
       ) : (
@@ -91,9 +88,13 @@ export function TeamIntegrations() {
                 teamId={teamId}
                 admin={admin}
                 mine={mine.get(each.integration) ?? null}
-                joined={
-                  people && members.data && actsAsEachPerson(each)
-                    ? joinedOf(each.integration, people, members.data)
+                people={
+                  people && actsAsEachPerson(each)
+                    ? connectedPeople(
+                        each.integration,
+                        people,
+                        members.data ?? [],
+                      )
                     : null
                 }
               />

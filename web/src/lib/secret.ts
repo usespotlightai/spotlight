@@ -2,6 +2,7 @@ import type { SecretValueOrigin, WorkspaceSecretResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
+import type { TooltipNote } from '@/lib/tooltip-note';
 
 export type WorkspaceSecret = WorkspaceSecretResponseDto;
 
@@ -11,14 +12,6 @@ const ORIGIN_LABELS: Record<SecretValueOrigin, string> = {
   terraform: t('secrets.secret.origin.terraform'),
 };
 
-const ORIGIN_NOTES: Record<SecretValueOrigin, string> = {
-  awaiting: t('secrets.secret.originDescription.awaiting'),
-  spotlight: t('secrets.secret.originDescription.spotlight'),
-  terraform: t('secrets.secret.originDescription.terraform', {
-    attribute: 'value_wo_version',
-  }),
-};
-
 export const describeValue = (secret: WorkspaceSecret): string =>
   nonEmpty(secret.valueSetAt) && secret.valueOrigin === 'spotlight'
     ? t('secrets.secret.setAgo', {
@@ -26,19 +19,8 @@ export const describeValue = (secret: WorkspaceSecret): string =>
       })
     : ORIGIN_LABELS[secret.valueOrigin];
 
-export const valueNote = (secret: WorkspaceSecret): string =>
-  ORIGIN_NOTES[secret.valueOrigin];
-
 export const awaitsValue = (secret: WorkspaceSecret): boolean =>
   secret.valueOrigin === 'awaiting';
-
-export const showsValueLabel = (secret: WorkspaceSecret): boolean =>
-  !(secret.settable && awaitsValue(secret));
-
-export const setValueLabel = (secret: WorkspaceSecret): string =>
-  awaitsValue(secret)
-    ? t('secrets.secret.setValue')
-    : t('secrets.secret.replaceValue');
 
 export const setValueOfLabel = (secret: WorkspaceSecret): string =>
   awaitsValue(secret)
@@ -48,12 +30,38 @@ export const setValueOfLabel = (secret: WorkspaceSecret): string =>
 export const allowsSandbox = (secret: WorkspaceSecret): boolean =>
   secret.sandbox === 'env';
 
-export const SANDBOX_NOTE = t('secrets.secret.sandboxHint');
+const valueNote = (secret: WorkspaceSecret): string => {
+  switch (secret.valueOrigin) {
+    case 'awaiting':
+      return t('secrets.secret.missing');
+    case 'terraform':
+      return t('secrets.secret.changeInTerraform', {
+        attribute: 'value_wo_version',
+      });
+    case 'spotlight':
+      return describeValue(secret);
+  }
+};
 
-export const describeHosts = (secret: WorkspaceSecret): string =>
-  secret.hosts.length > 0
-    ? secret.hosts.join(', ')
-    : t('secrets.secret.noHosts');
+export const secretNote = (secret: WorkspaceSecret): TooltipNote => ({
+  rows: [
+    [
+      t('secrets.secret.hosts'),
+      secret.hosts.length > 0
+        ? secret.hosts.join(', ')
+        : t('secrets.secret.noHost'),
+    ],
+    [t('secrets.secret.value'), valueNote(secret)],
+    ...(allowsSandbox(secret)
+      ? [
+          [
+            t('secrets.secret.sandbox'),
+            t('secrets.secret.sandboxAllowed'),
+          ] as const,
+        ]
+      : []),
+  ],
+});
 
 export const UNREACHED_LABEL = t('secrets.secret.unreached');
 

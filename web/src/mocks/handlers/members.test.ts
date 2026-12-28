@@ -56,7 +56,7 @@ describe('the mock members', () => {
     expect(
       pending.find((each) => each.email === 'dana.wright@contractors.io')
         ?.invitedBy,
-    ).toBeNull();
+    ).toMatchObject({ name: 'Tom Becker' });
     expect(
       pending.every(
         (each) => Date.parse(each.expiresAt) > Date.parse(each.invitedAt),

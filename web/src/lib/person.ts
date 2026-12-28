@@ -7,16 +7,3 @@ export type Person = {
 };
 
 export const YOU = { name: t('common.person.you'), image: null } as const;
-
-export function initialsOf(name: string): string {
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase();
-
-  return initials || '?';
-}

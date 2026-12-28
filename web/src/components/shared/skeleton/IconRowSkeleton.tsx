@@ -7,17 +7,19 @@ type IconRowSkeletonProps = {
   nameWidth: string;
   aboutWidth?: string;
   trailingWidth?: string;
+  icon?: boolean;
 };
 
 export function IconRowSkeleton({
   nameWidth,
   aboutWidth,
   trailingWidth,
+  icon = true,
 }: IconRowSkeletonProps) {
   return (
     <div className="flex min-h-12 items-center justify-between gap-4 px-4 py-2">
       <div className="flex min-w-0 items-center gap-3">
-        <Skeleton className="size-8 shrink-0 rounded-full" />
+        {icon && <Skeleton className="size-8 shrink-0 rounded-full" />}
         <div className="flex min-w-0 flex-col gap-0.5">
           <SkeletonLine className={cn(nameWidth, 'max-w-full text-sm')} />
           {nonEmpty(aboutWidth) && (
