@@ -578,7 +578,7 @@ describe('WorkspaceMembers', () => {
     );
   });
 
-  it('lists the open invites the member sent, and revokes only those ticked', async () => {
+  it('ticks the admin invites the member sent, and revokes only those ticked', async () => {
     const from = (id: string, name: string) => ({ id, name, image: null });
     invites.mockReturnValue([
       pendingInvite({
@@ -602,15 +602,11 @@ describe('WorkspaceMembers', () => {
 
     expect(
       list.getAllByRole('checkbox').map((each) => each.ariaChecked),
-    ).toEqual(['false', 'false']);
+    ).toEqual(['true', 'false']);
     expect(
       list.getByRole('checkbox', { name: 'Revoke ravi.shah@acme.dev' }),
     ).toHaveAccessibleDescription('Admin');
-    expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
 
-    await userEvent.click(
-      list.getByRole('checkbox', { name: 'Revoke ravi.shah@acme.dev' }),
-    );
     await userEvent.click(
       dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
     );
@@ -622,6 +618,47 @@ describe('WorkspaceMembers', () => {
           invites: [expect.objectContaining({ id: 'invite_ravi' })],
         },
         keep: new Set(['invite_kim']),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('keeps an admin invite that is unticked, and revokes a member invite that is ticked', async () => {
+    const invitedBy = { id: 'user_3', name: 'Maya Chen', image: null };
+    invites.mockReturnValue([
+      pendingInvite({
+        id: 'invite_ravi',
+        email: 'ravi.shah@acme.dev',
+        role: 'admin',
+        invitedBy,
+      }),
+      pendingInvite({
+        id: 'invite_kim',
+        email: 'kim.ortiz@acme.dev',
+        invitedBy,
+      }),
+    ]);
+    showing();
+    const dialog = await askToSuspendMaya();
+
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Revoke ravi.shah@acme.dev' }),
+    );
+    expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Revoke kim.ortiz@acme.dev' }),
+    );
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    );
+
+    expect(endAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        revoke: {
+          tokens: [],
+          invites: [expect.objectContaining({ id: 'invite_kim' })],
+        },
+        keep: new Set(['invite_ravi']),
       }),
       expect.anything(),
     );
