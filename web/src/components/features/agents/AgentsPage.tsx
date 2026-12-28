@@ -1,4 +1,4 @@
-import { Bot, Plus } from 'lucide-react';
+import { Plus, Shapes } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -43,7 +43,7 @@ export function AgentsPage({ slug, teams }: AgentsPageProps) {
       {agents.length === 0 ? (
         <Notice>
           <EmptyState
-            icon={Bot}
+            icon={Shapes}
             title={t('agents.agentsPage.empty')}
             action={create}
           >
