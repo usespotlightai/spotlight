@@ -28517,6 +28517,9 @@ export type SetMyToolRuleResponses = {
 export type SetMyToolRuleResponse = SetMyToolRuleResponses[keyof SetMyToolRuleResponses];
 
 export type CreateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };
@@ -28686,6 +28689,9 @@ export type ReadIntegrationResponses = {
 export type ReadIntegrationResponse = ReadIntegrationResponses[keyof ReadIntegrationResponses];
 
 export type UpdateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };
