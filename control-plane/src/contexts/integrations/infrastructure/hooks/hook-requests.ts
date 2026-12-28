@@ -14,7 +14,10 @@ import type { HookTokensPort } from '@integrations/application/ports/hook-tokens
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
 import { withoutPasswords } from '@integrations/domain/services/address-without-password';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
-import { HookReply } from '@integrations/domain/value-objects/hook-reply.vo';
+import {
+  HookReply,
+  type Unread,
+} from '@integrations/domain/value-objects/hook-reply.vo';
 import type { WaitingHookStep } from '@integrations/domain/value-objects/hook-step-outcome.vo';
 import type { OutboundPolicy } from '@integrations/infrastructure/outbound/outbound-policy';
 import { sendingHosts } from '@integrations/infrastructure/outbound/sending-hosts';
@@ -50,8 +53,17 @@ const MAX_READ_BYTES = 1024 * 1024;
 
 const MAX_STORED_BYTES = 16 * 1024;
 
-const CUT_SHORT_NOTE =
-  'The answer was longer than Spotlight reads. Spotlight does not know what the rest says.';
+const UNREAD_REASONS: Readonly<Record<Unread, string>> = {
+  'cut-short': 'the answer was longer than Spotlight reads',
+  unreadable: 'Spotlight could not read the answer',
+};
+
+const UNREAD_NOTES: Readonly<Record<Unread, string>> = {
+  'cut-short':
+    'The answer was longer than Spotlight reads. Keep it under 1 MB, or under 256 KB if a host in your network sends the request.',
+  unreadable:
+    'Spotlight could not read the answer. Return valid JSON in UTF-8, or an empty body.',
+};
 
 const noHostAnswered = ({ placement }: RequestOnItsWay): string =>
   `${sendingHosts(placement ?? RunnerPlacement.anywhere())} answered in time`;
@@ -120,11 +132,17 @@ const storedBody = (text: string): unknown =>
   parsed(startOf(text, MAX_STORED_BYTES));
 
 interface ReadAnswer {
+  readonly type: string;
+  // What the bytes are still packed in, after whoever fetched them unpacked them.
+  readonly packedIn: string;
   readonly bytes: Uint8Array;
   readonly isWhole: boolean;
 }
 
-const readUpTo = async (most: number, reply: Response): Promise<ReadAnswer> => {
+const readUpTo = async (
+  most: number,
+  reply: Response,
+): Promise<Pick<ReadAnswer, 'bytes' | 'isWhole'>> => {
   const reader = reply.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -158,22 +176,52 @@ const startOfBytes = (text: string): string =>
   );
 
 // JSON can write any character by its number, and a secret with it.
-const readable = (text: string, redact: Redact): unknown =>
+const redactedBody = (text: string, redact: Redact): unknown =>
   text.includes('\\u') ? redactedIn(redact, parsed(text)) : parsed(text);
+
+const isJsonType = (type: string): boolean =>
+  /^\s*application\/([\w.-]+\+)?json\s*(;|$)/i.test(type);
+
+const isUtf8 = (bytes: Uint8Array): boolean => {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Whether a text that is no JSON is meant as plain words, such as "ok". Otherwise it may be a denial that nobody can read.
+const isPlainText = (
+  text: string,
+  { bytes, type, packedIn }: ReadAnswer,
+): boolean =>
+  text.trim() === '' ||
+  (!isJsonType(type) &&
+    !/^\s*[{[]/.test(text) &&
+    /^(identity)?$/i.test(packedIn.trim()) &&
+    isUtf8(bytes));
 
 const replyOf = (
   status: number,
-  { bytes, isWhole }: ReadAnswer,
+  answer: ReadAnswer,
   redact: Redact,
 ): HookReply => {
+  const { bytes, isWhole } = answer;
   // Before it is cut, so that no part of a secret is left at the end.
-  const text = redact(new TextDecoder().decode(bytes));
+  const said = new TextDecoder().decode(bytes);
+  const text = redact(said);
 
   if (!isWhole) {
     return HookReply.cutShort(status, startOfBytes(text));
   }
 
-  const body = readable(text, redact);
+  const body = redactedBody(text, redact);
+
+  if (body === text && !isPlainText(said, answer)) {
+    return HookReply.unreadable(status, startOfBytes(text));
+  }
 
   return HookReply.answered(
     status,
@@ -194,20 +242,31 @@ const unansweredFor = (error: string, redact: Redact): Answered => ({
 const messageId = (hook: string, occurrence: string, step: string): string =>
   `msg_${createHash('sha256').update(`${hook}\u0000${occurrence}\u0000${step}`).digest('hex').slice(0, 32)}`;
 
-const fromResponse = (response: NetworkResponse, redact: Redact): Answered =>
-  response.status === 0
-    ? unansweredFor(response.error ?? 'nothing answered there', redact)
-    : {
-        reply: replyOf(
-          response.status,
-          { bytes: response.body, isWhole: !response.mayBeCut },
-          redact,
-        ),
-        error:
-          response.error === null
-            ? null
-            : withoutPasswords(redact(response.error)),
-      };
+const fromResponse = (response: NetworkResponse, redact: Redact): Answered => {
+  if (response.status === 0) {
+    return unansweredFor(response.error ?? 'nothing answered there', redact);
+  }
+
+  const reply = replyOf(
+    response.status,
+    {
+      bytes: response.body,
+      isWhole: !response.mayBeCut,
+      type: response.headers['content-type'] ?? '',
+      packedIn: response.headers['content-encoding'] ?? '',
+    },
+    redact,
+  );
+
+  // The host that sent it says that something is wrong with the answer.
+  return {
+    reply:
+      nonEmpty(response.error) && reply.unread === null
+        ? HookReply.unreadable(response.status, reply.kept)
+        : reply,
+    error: null,
+  };
+};
 
 export class HookRequests implements HookRequestsPort {
   private readonly policy: OutboundPolicy;
@@ -304,7 +363,12 @@ export class HookRequests implements HookRequestsPort {
       answered = {
         reply: replyOf(
           reply.status,
-          await readUpTo(MAX_READ_BYTES, reply),
+          {
+            ...(await readUpTo(MAX_READ_BYTES, reply)),
+            type: reply.headers.get('content-type') ?? '',
+            // Fetch unpacks an answer and leaves the header as it was.
+            packedIn: '',
+          },
           redact,
         ),
         error: null,
@@ -477,7 +541,7 @@ export class HookRequests implements HookRequestsPort {
     const target = shownAddress(request);
     const reason = nonEmpty(answered.error)
       ? `could not reach ${target ?? 'its address'}: ${answered.error}`
-      : `was answered ${reply.status} by ${target ?? 'its address'}${reply.isWhole ? '' : ', but the answer was longer than Spotlight reads'}`;
+      : `was answered ${reply.status} by ${target ?? 'its address'}${reply.unread === null ? '' : `, but ${UNREAD_REASONS[reply.unread]}`}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
       Object.entries(headers).filter(([name]) => !isCredentialHeader(name)),
@@ -509,7 +573,7 @@ export class HookRequests implements HookRequestsPort {
         failed: failure !== null,
         startedAt: started,
         ms: Math.max(ended.getTime() - started.getTime(), 0),
-        note: reply.isWhole ? null : CUT_SHORT_NOTE,
+        note: reply.unread && UNREAD_NOTES[reply.unread],
       },
     };
   }

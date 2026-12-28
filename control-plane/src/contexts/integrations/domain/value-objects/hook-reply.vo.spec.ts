@@ -62,6 +62,17 @@ describe('HookReply', () => {
     );
   });
 
+  it('fails where nobody can read the answer, and is not tried again', () => {
+    const failure = HookReply.unreadable(200, '{"den').failure('why');
+
+    expect(failure).toMatchObject({ code: 'errored', reason: 'why' });
+    expect(failure?.retry.nextAttemptAt(1, new Date())).toBeNull();
+    expect(HookReply.unreadable(200, '{"den').denyReason).toBeNull();
+    expect(HookReply.unreadable(503, '{"den').failure('why')?.code).toBe(
+      'server-error',
+    );
+  });
+
   it('is not the same as one that was cut short, or of which less is kept', () => {
     expect(
       HookReply.answered(200, null).equals(HookReply.cutShort(200, null)),

@@ -1,4 +1,7 @@
-import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
+import {
+  HookFailure,
+  type HookFailureCode,
+} from '@integrations/domain/value-objects/hook-failure.vo';
 import { startOf } from '@shared-kernel/domain/cut';
 import { isJsonValue, sameJson } from '@shared-kernel/domain/json-value';
 
@@ -8,6 +11,14 @@ const isRecord = (body: unknown): body is Readonly<Record<string, unknown>> =>
 const MAX_DENY_REASON = 16 * 1024;
 
 const NO_REASON = 'The hook gave no reason.';
+
+export type Unread = 'cut-short' | 'unreadable';
+
+// Neither is tried again: the service did answer, and would say the same.
+const UNREAD_CODES = {
+  'cut-short': 'too-large',
+  unreadable: 'errored',
+} as const satisfies Record<Unread, HookFailureCode>;
 
 const sameBody = (one: unknown, other: unknown): boolean =>
   isJsonValue(one) && isJsonValue(other) ? sameJson(one, other) : one === other;
@@ -19,7 +30,8 @@ export class HookReply {
     readonly body: unknown,
     // What is stored of it, and what later steps read.
     readonly kept: unknown,
-    readonly isWhole: boolean,
+    // Why the answer says nothing sure about the event.
+    readonly unread: Unread | null,
   ) {}
 
   static answered(
@@ -27,16 +39,21 @@ export class HookReply {
     body: unknown,
     kept: unknown = body,
   ): HookReply {
-    return new HookReply(status, body, kept, true);
+    return new HookReply(status, body, kept, null);
   }
 
   // An answer that goes on after the part that was read. The rest may deny the event.
   static cutShort(status: number, kept: unknown): HookReply {
-    return new HookReply(status, null, kept, false);
+    return new HookReply(status, null, kept, 'cut-short');
+  }
+
+  // An answer that nobody can read. It may deny the event.
+  static unreadable(status: number, kept: unknown): HookReply {
+    return new HookReply(status, null, kept, 'unreadable');
   }
 
   static unanswered(): HookReply {
-    return new HookReply(null, null, null, true);
+    return new HookReply(null, null, null, null);
   }
 
   get succeeded(): boolean {
@@ -62,7 +79,7 @@ export class HookReply {
 
   failure(reason: string): HookFailure | null {
     if (this.succeeded) {
-      return this.isWhole ? null : HookFailure.of('too-large', reason);
+      return this.unread && HookFailure.of(UNREAD_CODES[this.unread], reason);
     }
 
     return this.status === null
@@ -73,7 +90,7 @@ export class HookReply {
   equals(other: HookReply): boolean {
     return (
       this.status === other.status &&
-      this.isWhole === other.isWhole &&
+      this.unread === other.unread &&
       sameBody(this.body, other.body) &&
       sameBody(this.kept, other.kept)
     );

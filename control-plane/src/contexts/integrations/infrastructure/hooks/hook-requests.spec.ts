@@ -368,7 +368,7 @@ describe('HookRequests', () => {
     });
     expect(stepResult.trace).toMatchObject({
       failed: true,
-      note: 'The answer was longer than Spotlight reads. Spotlight does not know what the rest says.',
+      note: 'The answer was longer than Spotlight reads. Keep it under 1 MB, or under 256 KB if a host in your network sends the request.',
     });
   });
 
@@ -416,6 +416,83 @@ describe('HookRequests', () => {
 
     expect(stepResult.denyReason).toBe('no');
   });
+
+  it.each([
+    ['cut-off JSON', '{"deny":"no"', 'text/plain'],
+    ['a cut-off list', ' [1, 2', 'text/plain'],
+    ['words that say they are JSON', 'no', 'application/json; charset=utf-8'],
+    ['words that say they are a problem', 'no', 'application/problem+json'],
+    ['bytes that are no text', Uint8Array.of(0x1f, 0x8b, 8, 0), 'text/plain'],
+  ])('fails on %s, and does not ask again', async (_name, body, type) => {
+    const { requests: sending } = requests(
+      async () => new Response(body, { headers: { 'content-type': type } }),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(stepResult.outcome).toMatchObject({
+      status: 'failed',
+      code: 'errored',
+      reason:
+        'was answered 200 by https://dba.example.com/review, but Spotlight could not read the answer',
+    });
+    expect(stepResult.trace?.note).toBe(
+      'Spotlight could not read the answer. Return valid JSON in UTF-8, or an empty body.',
+    );
+  });
+
+  it.each([
+    ['plain words', 'ok', 'text/plain'],
+    ['its own token', TOKEN, 'text/plain'],
+    ['nothing', '', 'application/json'],
+    ['a text in JSON', '"[ok"', 'text/plain'],
+    ['another key', '{"Deny":"no"}', 'application/json'],
+  ])('takes %s for an answer', async (_name, body, type) => {
+    const { requests: sending } = requests(
+      async () => new Response(body, { headers: { 'content-type': type } }),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(stepResult.outcome).toMatchObject({ status: 'done' });
+    expect(stepResult.denyReason).toBeNull();
+  });
+
+  it.each([
+    [{}, "The response was compressed, so egress couldn't redact it.", ''],
+    [{ 'content-encoding': 'br' }, null, 'ok'],
+  ])(
+    'fails on an answer that a host could not read either',
+    async (headers, error, body) => {
+      const calls = network();
+      vi.mocked(calls.answered).mockResolvedValueOnce({
+        kind: 'answered',
+        response: {
+          status: 200,
+          headers,
+          body: new TextEncoder().encode(body),
+          mayBeCut: false,
+          ms: 30,
+          error,
+        },
+      });
+      const { requests: sending } = requests(
+        async () => new Response('{}'),
+        calls,
+      );
+
+      const stepResult = await sending.sent(
+        hookRequest({ fromNetwork: true }),
+        TOKEN,
+        NOW,
+      );
+
+      expect(stepResult.outcome).toMatchObject({
+        status: 'failed',
+        code: 'errored',
+      });
+    },
+  );
 
   it('fails a call whose answer stops early, in place of keeping part of it', async () => {
     const { requests: sending } = requests(
