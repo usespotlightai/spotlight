@@ -27,10 +27,13 @@ vi.mock('@/hooks/api/useTasks', () => ({
   }),
 }));
 
-const hasChats = vi.fn<() => boolean>();
+const hasChats = vi.fn<() => boolean | undefined>();
 
 vi.mock('@/hooks/api/useHasChats', () => ({
-  useHasChats: () => ({ data: hasChats() }),
+  useHasChats: () => ({
+    data: hasChats(),
+    errorUpdateCount: hasChats() === undefined ? 1 : 0,
+  }),
 }));
 
 const teams: Team[] = [
@@ -186,6 +189,13 @@ describe('TeamNav', () => {
       'href',
       '/w/acme-inc/team/team_1/agent',
     );
+  });
+
+  it('keeps the chats in reach when it can’t tell whether there are any', () => {
+    hasChats.mockReturnValue(undefined);
+    renderNav();
+
+    expect(sectionsOf(0)[0]).toBe('Chats');
   });
 
   it('leaves the chats out of a team with an agent, or while its agents load', () => {

@@ -37,7 +37,9 @@ export function TeamWithoutAgent({
   const teams = useTeamsWithAgents(slug, workspace?.teams ?? []);
   const team = teams.find((each) => each.id === teamId);
   const hasChats = useHasChats(teamId);
-  const [creating, setCreating] = useState(asking);
+  // Null until the person opens or closes the dialog.
+  const [chosen, setCreating] = useState<boolean | null>(null);
+  const creating = chosen ?? asking;
   const create = (
     <Button type="button" variant="outline" onClick={() => setCreating(true)}>
       <Plus aria-hidden className="size-3.5" />
