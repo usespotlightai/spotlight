@@ -343,6 +343,13 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
     });
   }
 
+  recordApart(
+    runId: RunId,
+    usageOf: (read: UsageReadings) => RecordedRunUsage,
+  ): Promise<UsageRecording> {
+    return this.context.inSavepoint(() => this.record(runId, usageOf));
+  }
+
   async earlierDueOf(runId: RunId): Promise<readonly RunId[]> {
     const earlier = alias(run, 'earlier');
 

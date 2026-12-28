@@ -9,7 +9,7 @@ CREATE TABLE "run_session_total" (
 --> statement-breakpoint
 ALTER TABLE "run_session_total" ADD CONSTRAINT "run_session_total_run_id_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."run"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
--- Until now a run kept the running total of its session as its own cost. The last run of each chat and task that still has a session keeps that total here, so that its next run does not count it again.
+-- Until now a run kept the running total of its session as its own cost. For each chat and task that still has a session, the last run in it keeps that total here, so that its next run does not count it again.
 INSERT INTO "run_session_total" ("run_id", "session", "amount", "currency")
 SELECT "last"."id", "holder"."session_id", "last"."harness_cost", "last"."harness_currency"
 FROM (
@@ -23,6 +23,11 @@ CROSS JOIN LATERAL (
 	JOIN "run_usage" ON "run_usage"."run_id" = "run"."id" AND "run_usage"."attempt" = "run"."attempt"
 	WHERE "run"."requester_owner" = 'work' AND "run"."requester_kind" = "holder"."kind" AND "run"."requester_id" = "holder"."id"
 		AND "run_usage"."harness_cost" IS NOT NULL AND "run_usage"."harness_currency" IS NOT NULL
+		AND EXISTS (
+			SELECT 1 FROM "run_journal_entry" AS "entry"
+			WHERE "entry"."run_id" = "run"."id" AND "entry"."type" = 'harness.connected'
+				AND convert_from(decode("entry"."data", 'base64'), 'UTF8') LIKE '%"session":"' || "holder"."session_id" || '"%'
+		)
 	ORDER BY "run"."created_at" DESC
 	LIMIT 1
 ) AS "last";

@@ -26,7 +26,7 @@ export class RecordedRunUsage {
   private constructor(
     readonly run: UsingRun,
     readonly usage: RunUsage,
-    // Empty where the usage is unknown, so the next run of these sessions counts what this one cost.
+    // To keep as the usage is first recorded. Empty where the usage is unknown, so the next run of these sessions counts what this one cost.
     readonly sessionTotals: ReadonlyMap<string, Money>,
   ) {}
 

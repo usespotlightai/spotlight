@@ -221,12 +221,17 @@ describe('RecordRunUsage', () => {
     const handler = new RecordRunUsage(
       partial<RunUsageWriterPort>({
         earlierDueOf: async () => [RunId.of('run_a'), RunId.of('run_b')],
-        record: async (run) => {
+        recordApart: async (run) => {
           asked.push(run.value);
 
           if (run.value === 'run_a') {
             throw broken;
           }
+
+          return 'recorded';
+        },
+        record: async (run) => {
+          asked.push(run.value);
 
           return 'recorded';
         },

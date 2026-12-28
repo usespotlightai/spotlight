@@ -1,6 +1,7 @@
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type {
   RunUsageWriterPort,
+  UsageReadings,
   UsageRecording,
 } from '@runs/application/ports/run-usage-writer.port';
 import { RecordedRunUsage } from '@runs/domain/entities/recorded-run-usage.entity';
@@ -28,7 +29,9 @@ export class RecordRunUsage {
   async recordUsageOf(runId: RunId): Promise<UsageRecording> {
     for (const earlier of await this.usages.earlierDueOf(runId)) {
       try {
-        await this.recordOnly(earlier);
+        await this.usages.recordApart(earlier, (read) =>
+          this.measured(earlier, read),
+        );
       } catch (error) {
         this.logger.error(
           { runId: earlier.value, before: runId.value, error },
@@ -37,26 +40,7 @@ export class RecordRunUsage {
       }
     }
 
-    return this.recordOnly(runId);
-  }
-
-  private recordOnly(runId: RunId): Promise<UsageRecording> {
-    return this.usages.record(runId, (read) => {
-      const recorded = RecordedRunUsage.of({
-        run: read.run,
-        readings: read.readings,
-        skillHomes: this.launch.skillHomes(),
-      });
-
-      if (!recorded.usage.known) {
-        this.logger.error(
-          { runId: runId.value, reason: recorded.usage.reason },
-          'Spotlight could not read what a run used, so its usage is unknown',
-        );
-      }
-
-      return recorded;
-    });
+    return this.usages.record(runId, (read) => this.measured(runId, read));
   }
 
   recordUnknownUsageOf(
@@ -66,5 +50,22 @@ export class RecordRunUsage {
     return this.usages.recordUnread(runId, (run) =>
       RecordedRunUsage.unknown({ run, reason }),
     );
+  }
+
+  private measured(runId: RunId, read: UsageReadings): RecordedRunUsage {
+    const recorded = RecordedRunUsage.of({
+      run: read.run,
+      readings: read.readings,
+      skillHomes: this.launch.skillHomes(),
+    });
+
+    if (!recorded.usage.known) {
+      this.logger.error(
+        { runId: runId.value, reason: recorded.usage.reason },
+        'Spotlight could not read what a run used, so its usage is unknown',
+      );
+    }
+
+    return recorded;
   }
 }

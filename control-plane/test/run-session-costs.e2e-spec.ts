@@ -27,13 +27,14 @@ import * as schema from './support/schema';
 
 let database: TestDatabase;
 let db: DrizzleDatabase;
+let context: DrizzleContext;
 let journal: DrizzleRunJournal;
 let recording: RecordRunUsage;
 
 beforeAll(async () => {
   database = await openDatabase('run_session_costs');
   db = database.db;
-  const context = new DrizzleContext(db);
+  context = new DrizzleContext(db);
   journal = new DrizzleRunJournal(context, new SystemClock());
   recording = new RecordRunUsage(
     new DrizzleRunUsages(context, { dispatch: async () => {} }),
@@ -232,6 +233,18 @@ describe('what a run costs that continues a session', () => {
     expect(await keptOf(first)).toEqual(usd(0.5));
     expect(await keptOf(second)).toEqual(usd(0.25));
     expect(await recordedOf(first)).toEqual(usd(0.5));
+  });
+
+  it('is recorded in the transaction of its delivery, also where an earlier run fails after a write', async () => {
+    const chatId = randomUUID();
+    // Postgres stores no such character, so it refuses the total after the usage was written.
+    const refused = await runOf(chatId, [[total(0.5, 'session\u0000')]]);
+    const next = await runOf(chatId, [[total(0.75)]]);
+
+    await context.inTransaction(() => recording.recordUsageOf(next));
+
+    expect(await keptOf(next)).toEqual(usd(0.75));
+    expect(await keptOf(refused)).toBeUndefined();
   });
 
   it('is nothing where the total stayed the same, also after rounding', async () => {
