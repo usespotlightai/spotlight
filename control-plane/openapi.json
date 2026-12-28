@@ -63821,6 +63821,12 @@
             "format": "date-time",
             "description": "When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential"
           },
+          "stopsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that"
+          },
           "quiet": {
             "nullable": true,
             "description": "The offline hosts it waits for; set for hosts-offline",
@@ -63845,6 +63851,7 @@
         "required": [
           "reason",
           "until",
+          "stopsAt",
           "quiet",
           "image",
           "harness"

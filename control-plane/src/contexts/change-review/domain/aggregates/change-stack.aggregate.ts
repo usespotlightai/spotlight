@@ -57,6 +57,7 @@ import type {
   LayerId,
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
+import { StackInLine } from '@change-review/domain/value-objects/stack-in-line.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
 import {
@@ -483,10 +484,7 @@ export class ChangeStack
   /** Whether it shows the same change as `other`, a stack of the same task and repository, so one draft serves both. */
   sameChangeAs(other: ChangeStack): boolean {
     return (
-      !other.id.equals(this.id) &&
-      this.taskId !== null &&
-      other.taskId?.equals(this.taskId) === true &&
-      RepositoryName.same(other.repository, this.repository) &&
+      this.inLine.besides(other.inLine) &&
       PreviousStack.of(other, this).diffUnchanged
     );
   }
@@ -613,28 +611,19 @@ export class ChangeStack
       : this;
   }
 
-  /** Whether a session is about to be asked for to draft it. */
-  get asksForDraft(): boolean {
-    return this.state === 'generating' && this.drafting.unasked;
-  }
-
-  /** Whether a session is still to be asked for to draft it, once a server takes it up. */
-  get awaitsDraft(): boolean {
-    return (
-      this.state === 'generating' && !this.held && this.drafting.awaitsSession
-    );
-  }
-
-  /** When a server takes it up for its next session. Null when one is asked for already, when it is due, or none follows. */
-  restsUntil(now: Date): Date | null {
-    return this.awaitsDraft && !this.job.isDue(now)
-      ? this.job.nextAttemptAt
-      : null;
-  }
-
-  /** Since when a session drafts or redrafts it, null when none does. */
-  get draftedSince(): Date | null {
-    return this.hasPendingJob ? this.drafting.askedAt : null;
+  /** Where it stands on its way to a session, without its change. */
+  get inLine(): StackInLine {
+    return StackInLine.of({
+      id: this.id,
+      workspaceId: this.workspaceId,
+      runId: this.runId,
+      taskId: this.taskId,
+      repository: this.repository,
+      state: this.state,
+      held: this.held,
+      redrafting: this.redrafting,
+      drafting: this.drafting,
+    });
   }
 
   /** Lets another stack be drafted first, and looks again in a while. */
@@ -646,7 +635,7 @@ export class ChangeStack
   draftingRound(): DraftingRound {
     this.assertProposable();
 
-    return DraftingRound.draft(this.id, this.drafting.round);
+    return this.inLine.round;
   }
 
   /** The session that redrafts it now, to fix the layers `check` found failing. */

@@ -1148,7 +1148,6 @@ oracleProperty({
     const says = await waits.of({
       id: FIRST.value,
       state: stack.state,
-      runId: null,
     });
     const twin = stacks.all().find((each) => !each.id.equals(FIRST));
     const told = (kind: string) =>

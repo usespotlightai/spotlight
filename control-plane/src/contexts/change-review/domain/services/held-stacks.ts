@@ -4,7 +4,9 @@ import {
   newestPerRepository,
   shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
+import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import type { StackInLine } from '@change-review/domain/value-objects/stack-in-line.vo';
 import { MAX_WAIT_MS } from '@shared-kernel/domain/value-objects/pending-job.vo';
 
 /**
@@ -46,25 +48,24 @@ export const readyTwinOf = (
 export const TWIN_DRAFT_MS = 30 * 60 * 1000;
 
 /**
- * Whether `other` is drafted before `stack`: a session drafts it by now, it pauses between two sessions that mend it, or
+ * Whether `other` is drafted before a stack in its try `attempts`: a session drafts it by now, it pauses between two sessions that mend it, or
  * it waits for its first draft after fewer tries.
  */
 const goesFirst = (
-  other: ChangeStack,
-  stack: ChangeStack,
+  other: StackInLine,
+  attempts: number,
   now: Date,
 ): boolean => {
-  const { attempts } = stack.job;
   // After a draft that failed it waits for as long as a session may take, or its tries are gone before the layers come.
   const waitMs = attempts > 1 ? MAX_WAIT_MS : TWIN_DRAFT_MS;
 
   return other.draftedSince
     ? now.getTime() - other.draftedSince.getTime() < waitMs &&
         // Taken up at the same time, the one after more tries lets the other go first.
-        !(other.asksForDraft && other.job.attempts > attempts)
+        !(other.asksForDraft && other.attempts > attempts)
     : // It keeps its layers even if nothing mends them, so they come once its tries are over.
       (other.redrafting && attempts > 1) ||
-        (other.awaitsDraft && other.job.attempts + 1 < attempts);
+        (other.awaitsDraft && other.attempts + 1 < attempts);
 };
 
 /** Whether `stack` follows one of the same change. It takes the layers of that one at once, even while it is mended. */
@@ -84,7 +85,7 @@ export const awaitsTwin = (
   return (
     !readyTwinOf(stack, twins) &&
     !followsTwin(stack, twins) &&
-    twins.some((each) => goesFirst(each, stack, now))
+    twins.some((each) => goesFirst(each.inLine, stack.job.attempts, now))
   );
 };
 
@@ -94,22 +95,49 @@ export type DraftRest =
   | { readonly reason: 'next-try'; readonly until: Date };
 
 /**
+ * The stacks whose changes tell whether `stack` rests for the draft of one of them, itself among them. None when no other
+ * stack can go first, or when it was never tried, as it only rests for another one then.
+ */
+export const comparedToRest = (
+  stack: StackInLine,
+  line: readonly StackInLine[],
+  now: Date,
+): ChangeStackId[] => {
+  const until = stack.restsUntil(now);
+  const others = line.filter((each) => stack.besides(each));
+  const leads = (each: StackInLine): boolean =>
+    until !== null && goesFirst(each, stack.attempts + 1, until);
+
+  return stack.attempts > 0 && others.some(leads)
+    ? [
+        stack,
+        // A ready one has layers to take, or is the one it follows.
+        ...others.filter((each) => leads(each) || each.state === 'ready'),
+      ].map((each) => each.id)
+    : [];
+};
+
+/**
  * Why `stack` rests, null when it does not. One that was never tried only rests to let another go first. After a failed
- * draft it rests for either reason, so it is told by what the server that takes it up then would decide.
+ * draft it rests for either reason, so it is told by what the server that takes it up then would decide, with the stacks
+ * of `comparedToRest`.
  */
 export const draftRestOf = (
-  stack: ChangeStack,
-  taskStacks: readonly ChangeStack[],
+  stack: StackInLine,
+  compared: readonly ChangeStack[],
   now: Date,
 ): DraftRest | null => {
-  const until = stack.restsUntil(now);
+  const own = compared.find((each) => each.id.equals(stack.id));
+  // It may have moved on since `stack` was read.
+  const mine = own?.inLine ?? stack;
+  const until = mine.restsUntil(now);
 
   if (!until) {
     return null;
   }
 
-  return stack.job.attempts === 0 ||
-    awaitsTwin(stack.leaseJob(until), taskStacks, until)
+  return mine.attempts === 0 ||
+    (own && awaitsTwin(own.leaseJob(until), compared, until))
     ? { reason: 'shared-draft' }
     : { reason: 'next-try', until };
 };

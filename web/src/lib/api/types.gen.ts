@@ -13577,6 +13577,10 @@ export type StackWaitResponseDto = {
    */
   until: string | null;
   /**
+   * When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that
+   */
+  stopsAt: string | null;
+  /**
    * The offline hosts it waits for; set for hosts-offline
    */
   quiet: StackQuietHostsResponseDto | null;

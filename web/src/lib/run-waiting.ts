@@ -38,10 +38,12 @@ export const quietHostsOf = (
 const sameDay = (one: Date, other: Date): boolean =>
   one.toDateString() === other.toDateString();
 
+export const isToday = (at: Date): boolean => sameDay(at, new Date());
+
 const offlineAt = (at: string): string => {
   const since = new Date(at);
 
-  return sameDay(since, new Date())
+  return isToday(since)
     ? formatDate(since, { hour: '2-digit', minute: '2-digit' })
     : formatDate(since, { month: 'short', day: 'numeric' });
 };
@@ -50,7 +52,7 @@ const offlineAt = (at: string): string => {
 export const untilOf = (at: string): string => {
   const until = new Date(at);
 
-  return sameDay(until, new Date())
+  return isToday(until)
     ? formatDate(until, { hour: '2-digit', minute: '2-digit' })
     : formatDate(until, {
         month: 'short',

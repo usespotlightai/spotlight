@@ -191,6 +191,25 @@ export const stacksInMemory = (): StoredStacks => {
         all()
           .filter((each) => each.taskId?.equals(taskId) ?? false)
           .map(copy),
+      inLineWith: async (ids) => {
+        const wanted = all().filter((each) =>
+          ids.some((id) => id.equals(each.id)),
+        );
+
+        return all()
+          .filter(
+            (each) =>
+              wanted.includes(each) ||
+              wanted.some(
+                (one) => one.taskId !== null && each.taskId?.equals(one.taskId),
+              ),
+          )
+          .map((each) => each.inLine);
+      },
+      ofIds: async (ids) =>
+        all()
+          .filter((each) => ids.some((id) => id.equals(each.id)))
+          .map(copy),
       ofRun: async (runId) =>
         all()
           .filter((each) => each.runId?.equals(runId) ?? false)

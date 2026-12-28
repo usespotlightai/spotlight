@@ -397,7 +397,6 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
     const rows = await this.context.db
       .select({
         id: changeStack.id,
-        runId: changeStack.runId,
         repository: changeStack.repository,
         cohorts: changeStack.cohorts,
         files: changeStack.files,
@@ -414,7 +413,6 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
 
         return {
           id: row.id,
-          runId: row.runId,
           repository: row.repository,
           state: row.state,
           failure: row.failure,

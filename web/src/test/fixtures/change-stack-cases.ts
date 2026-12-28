@@ -193,6 +193,7 @@ export const stackWait = (
 ): StackWait => ({
   reason,
   until: null,
+  stopsAt: null,
   quiet: null,
   image: null,
   harness: null,
@@ -216,6 +217,12 @@ export const CHECKOUT_GENERATING = undrafted('stack_checkout_newer', {});
 export const CHECKOUT_WAITING = undrafted('stack_checkout_newer', {
   waiting: 'Waiting for the usage limit to reset.',
   waitsFor: stackWait('usage-limit', { until: laterToday() }),
+});
+
+// The limit resets after Spotlight gives the stack up.
+export const CHECKOUT_WAITING_IN_VAIN = undrafted('stack_checkout_newer', {
+  waiting: 'Waiting for the usage limit to reset.',
+  waitsFor: stackWait('usage-limit', { stopsAt: laterToday() }),
 });
 
 export const CHECKOUT_FAILED = undrafted('stack_checkout_newer', {

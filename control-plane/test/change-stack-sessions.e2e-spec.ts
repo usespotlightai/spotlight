@@ -207,6 +207,7 @@ describe('the session that drafts a change stack', () => {
     expect(await waitsFor()).toEqual({
       reason: 'next-try',
       until: (await onlyStackOf(flow, taskId)).jobDueAt?.toISOString(),
+      stopsAt: null,
       quiet: null,
       image: null,
       harness: null,

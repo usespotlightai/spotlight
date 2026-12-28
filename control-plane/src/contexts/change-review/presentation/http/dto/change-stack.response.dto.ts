@@ -488,6 +488,15 @@ export class StackWaitResponseDto {
   readonly until: string | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'date-time',
+    description:
+      'When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that',
+  })
+  readonly stopsAt: string | null;
+
+  @ApiProperty({
     type: StackQuietHostsResponseDto,
     nullable: true,
     description: 'The offline hosts it waits for; set for hosts-offline',
@@ -513,6 +522,7 @@ export class StackWaitResponseDto {
   constructor(wait: StackWaitDto) {
     this.reason = wait.reason;
     this.until = wait.until;
+    this.stopsAt = wait.stopsAt;
     this.quiet =
       wait.quiet &&
       new StackQuietHostsResponseDto(wait.quiet.hosts, wait.quiet.since);

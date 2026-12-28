@@ -191,6 +191,7 @@ describe('ChangeStackHttpMapper', () => {
           waitsFor: {
             reason: 'usage-limit',
             until: '2026-12-10T14:00:00.000Z',
+            stopsAt: null,
             quiet: null,
             image: null,
             harness: null,
@@ -230,6 +231,7 @@ describe('ChangeStackHttpMapper', () => {
         waitsFor: {
           reason: 'usage-limit',
           until: '2026-12-10T14:00:00.000Z',
+          stopsAt: null,
           quiet: null,
           image: null,
           harness: null,

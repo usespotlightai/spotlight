@@ -92,6 +92,8 @@
   },
   "stackWait": {
     "sharedDraft": "Waiting for another change stack of the same change, so Spotlight can reuse its layers.",
+    "usageLimitStopsToday": "Paused due to a usage limit. Spotlight stops waiting at {{time}}.",
+    "usageLimitStopsLater": "Paused due to a usage limit. Spotlight stops waiting on {{day}} at {{time}}.",
     "nextTry": "Spotlight didn’t get a usable draft and will try again at {{until}}.",
     "other": "Waiting for Spotlight to generate the change stack."
   },

@@ -1,6 +1,8 @@
 import type { AssistSessionWaitsPort } from '@assist/application/ports/assist-session-waits.port';
-import type { StackWaitDto } from '@change-review/application/dto/change-stack.dto';
-import type { DraftingWaitsPort } from '@change-review/application/ports/drafting-waits.port';
+import type {
+  DraftingWaitsPort,
+  SessionWaitDto,
+} from '@change-review/application/ports/drafting-waits.port';
 import type { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import {
   DRAFTING_PURPOSE,
@@ -16,7 +18,7 @@ export class AssistDraftingWaits implements DraftingWaitsPort {
   async of(
     workspaceId: WorkspaceId,
     round: DraftingRound,
-  ): Promise<StackWaitDto | null> {
+  ): Promise<SessionWaitDto | null> {
     const wait = firstOf(
       await this.sessions.waitsOf({
         workspaceId: workspaceId.value,

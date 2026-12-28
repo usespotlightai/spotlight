@@ -17,6 +17,7 @@ import {
   CHECKOUT_REDRAFTING,
   CHECKOUT_REPLACED,
   CHECKOUT_WAITING,
+  CHECKOUT_WAITING_IN_VAIN,
   LONG_NAMES,
   LONG_PATH,
   UNUSUAL_FILES,
@@ -154,6 +155,18 @@ export const WaitingForTheUsageLimit: Story = {
     await expect(await canvas.findByText('Change stack on hold')).toBeVisible();
     await expect(
       canvas.getByText(/^Paused until .+ due to a usage limit\.$/),
+    ).toBeVisible();
+  },
+};
+
+export const StopsWaitingForTheUsageLimit: Story = {
+  beforeEach: () => serving(CHECKOUT_WAITING_IN_VAIN),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Change stack on hold')).toBeVisible();
+    await expect(
+      canvas.getByText(
+        /^Paused due to a usage limit\. Spotlight stops waiting at .+\.$/,
+      ),
     ).toBeVisible();
   },
 };

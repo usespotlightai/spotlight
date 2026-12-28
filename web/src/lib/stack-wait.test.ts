@@ -15,6 +15,10 @@ const AT = formatDate(soon, { hour: '2-digit', minute: '2-digit' });
 
 const until = soon.toISOString();
 
+const nextWeek = new Date(soon.getTime() + 7 * 24 * 60 * 60_000);
+
+const DAY = formatDate(nextWeek, { month: 'short', day: 'numeric' });
+
 describe('what a change stack waits for', () => {
   it.each<[StackWait, string]>([
     [
@@ -28,6 +32,18 @@ describe('what a change stack waits for', () => {
     [
       stackWait('usage-limit', { until }),
       `Paused until ${AT} due to a usage limit.`,
+    ],
+    [
+      stackWait('usage-limit', { stopsAt: until }),
+      `Paused due to a usage limit. Spotlight stops waiting at ${AT}.`,
+    ],
+    [
+      stackWait('usage-limit', { stopsAt: nextWeek.toISOString() }),
+      `Paused due to a usage limit. Spotlight stops waiting on ${DAY} at ${AT}.`,
+    ],
+    [
+      stackWait('rejected-credential', { stopsAt: until }),
+      'Paused: the model provider rejected the runner’s credential.',
     ],
     [
       stackWait('rejected-credential', { until }),

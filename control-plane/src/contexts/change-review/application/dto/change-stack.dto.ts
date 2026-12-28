@@ -146,6 +146,8 @@ export interface StackWaitDto {
   readonly reason: (typeof STACK_WAIT_REASON_NAMES)[number];
   // Until when, where that is known: for a usage limit, a rejected credential and the next try.
   readonly until: string | null;
+  // When Spotlight stops waiting, set in place of `until` where the hold on a harness ends later than that.
+  readonly stopsAt: string | null;
   // Set for hosts-offline.
   readonly quiet: {
     readonly hosts: readonly string[];
