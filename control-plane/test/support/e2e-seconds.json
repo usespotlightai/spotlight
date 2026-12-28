@@ -13,6 +13,7 @@
     "test/replay-search-picks.e2e-spec.ts": 127,
     "test/lessons-store.e2e-spec.ts": 91,
     "test/config-pull-request-drift.e2e-spec.ts": 64,
+    "test/inbox-readings.e2e-spec.mts": 60,
     "test/replay-search-flow.e2e-spec.ts": 54
   }
 }
