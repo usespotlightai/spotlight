@@ -25,6 +25,7 @@ const SEARCH = {
   iterations: null,
   repeats: null,
   objective: null,
+  keep: [],
 };
 
 const line = {

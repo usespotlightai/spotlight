@@ -50,10 +50,11 @@ const renderStationSearch = (
   ...present('repeats', search.repeats),
   ...present('objective', search.objective),
   ...present('requestsPerDay', search.requestsPerDay),
+  ...present('keep', search.keep),
 });
 
 const renderLineSearch = (search: LineSearchPolicy): LineDefinitionSearch => {
-  const { monthlyCeiling, canaryMonthlyCeiling, ceiling, ...rest } =
+  const { monthlyCeiling, canaryMonthlyCeiling, ceiling, keep, ...rest } =
     search.toPrimitives();
 
   return {
@@ -61,6 +62,7 @@ const renderLineSearch = (search: LineSearchPolicy): LineDefinitionSearch => {
     ...present('ceiling', ceiling),
     ...present('monthlyCeiling', monthlyCeiling),
     ...present('canaryMonthlyCeiling', canaryMonthlyCeiling),
+    ...present('keep', keep.length > 0 ? keep : null),
   };
 };
 

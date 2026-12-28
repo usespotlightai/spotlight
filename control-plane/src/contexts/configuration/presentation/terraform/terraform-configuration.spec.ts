@@ -615,6 +615,26 @@ describe('workspaceTerraform', () => {
     expect(exported(0.2)).toMatch(/^ {4}catastrophe_margin = 0\.2$/m);
   });
 
+  it('writes keep only where the line or the station sets it', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const { hcl } = resourceHcl(CONFIGURATION, {
+      ...delivery,
+      definition: {
+        ...delivery.definition,
+        search: { ...delivery.definition.search, keep: ['harness', 'model'] },
+        stations: delivery.definition.stations.map((each) =>
+          each.search
+            ? { ...each, search: { ...each.search, keep: [] } }
+            : each,
+        ),
+      },
+    });
+
+    expect(hcl).toMatch(/^ {4}keep += \["harness", "model"\]$/m);
+    expect(hcl).toMatch(/^ {6}keep += \[\]$/m);
+    expect(resourceHcl(CONFIGURATION, delivery).hcl).not.toMatch(/ keep +=/);
+  });
+
   it('writes gate_tasks and gate_wait_days only when they are not the defaults 6 and 21', () => {
     const delivery = resourceOf('line', 'core/delivery');
     const exported = (gateTasks: number, gateWaitDays: number): string =>

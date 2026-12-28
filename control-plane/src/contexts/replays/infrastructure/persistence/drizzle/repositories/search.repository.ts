@@ -363,6 +363,7 @@ const toSearch = (
       sizedFrom: row.sizedFrom,
     }),
     objective: row.objective,
+    keep: row.keep,
     aim: aimOf(row.aim),
     gate: gateOf(row.gate, row.ceilingCurrency),
     split: HeldOutSplit.rehydrate({
@@ -720,6 +721,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       repeats: aggregate.budget.repeats,
       agentRuns: aggregate.budget.agentRuns,
       objective: aggregate.objective,
+      keep: aggregate.keep,
       aim: storedAim(aggregate.aim),
       gate: storedGate(aggregate.gate),
       split: {
