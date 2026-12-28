@@ -5,10 +5,8 @@
     "placeholder": "Reply…"
   },
   "agentChats": {
-    "emptyDescription": "Describe what you want to work on. The agent will help you turn it into tasks.",
     "loading": "Loading chats",
     "loadErrorSubject": "Couldn’t load chats.",
-    "emptyTitle": "No chats yet",
     "olderChats": "Couldn’t load older chats."
   },
   "agentQueued": {
@@ -68,14 +66,6 @@
     "tasksProposed": "Tasks proposed",
     "pullRequestOnHold": "Pull request on hold",
     "pullRequestsOnHold": "Pull requests on hold"
-  },
-  "newChatComposer": {
-    "label": "Plan with the agent",
-    "placeholder": "What do you want to plan?",
-    "chooseRepositories": "Choose repositories",
-    "agentsLoadError": "Couldn’t load agents. Reload the page to try again.",
-    "noAgent": "No agents configured for this workspace yet.",
-    "agentsLoading": "Loading agents…"
   },
   "proposedTaskCard": {
     "dismiss": "Dismiss",

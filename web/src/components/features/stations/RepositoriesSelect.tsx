@@ -8,7 +8,6 @@ type RepositoriesSelectProps = {
   slug: string | undefined;
   value: readonly string[];
   onChange: (repositories: string[]) => void;
-  none?: string;
   readOnlyBecause?: string;
   className?: string;
 };
@@ -17,7 +16,6 @@ export function RepositoriesSelect({
   slug,
   value,
   onChange,
-  none = t('stations.repositoriesSelect.none'),
   readOnlyBecause,
   className,
 }: RepositoriesSelectProps) {
@@ -34,7 +32,7 @@ export function RepositoriesSelect({
       options={names}
       value={value}
       onChange={onChange}
-      none={none}
+      none={t('stations.repositoriesSelect.none')}
       many={(count) =>
         t('stations.repositoriesSelect.repositoryCount', { count })
       }

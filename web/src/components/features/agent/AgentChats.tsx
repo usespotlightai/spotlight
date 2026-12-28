@@ -1,27 +1,15 @@
-import { MousePointer2 } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router';
-
 import { ChatRow } from '@/components/features/agent/ChatRow';
 import { ChatRowSkeleton } from '@/components/features/agent/ChatRowSkeleton';
-import { NewChatComposer } from '@/components/features/agent/NewChatComposer';
-import { ComposerFooter } from '@/components/shared/ComposerFooter';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { EmptyState } from '@/components/shared/EmptyState';
 import { ShowMore } from '@/components/shared/ShowMore';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { usePrefetchChatJournal } from '@/hooks/api/useChatJournal';
 import { useChats } from '@/hooks/api/useChats';
-import {
-  chatPath,
-  promptHandedOver,
-  targetStationHandedOver,
-  tracesHandedOver,
-} from '@/lib/chat';
+import { chatPath } from '@/lib/chat';
 import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
-import { useForwardTrail } from '@/lib/trail';
 import { cn } from '@/lib/utils';
 
 const LIST = 'flex flex-col gap-0.5';
@@ -34,13 +22,6 @@ type AgentChatsProps = {
 export function AgentChats({ slug, teamId }: AgentChatsProps) {
   const prefetch = usePrefetchChatJournal();
   const chats = useChats(teamId);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const trail = useForwardTrail();
-
-  const started = (chatId: string) =>
-    void navigate(chatPath(slug, teamId, chatId), { state: { trail } });
-
   const planned = chats.data ?? [];
 
   return (
@@ -62,16 +43,6 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
               onRetry={() => void chats.refetch()}
               className="py-16 [@media(max-height:520px)]:py-4"
             />
-          )}
-
-          {chats.data?.length === 0 && (
-            <EmptyState
-              icon={MousePointer2}
-              title={t('agent.agentChats.emptyTitle')}
-              className="self-center py-16 [@media(max-height:520px)]:py-4"
-            >
-              {t('agent.agentChats.emptyDescription')}
-            </EmptyState>
           )}
 
           {planned.length > 0 && (
@@ -96,18 +67,6 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
           )}
         </div>
       </ScrollArea>
-
-      <ComposerFooter>
-        <NewChatComposer
-          key={location.key}
-          slug={slug}
-          teamId={teamId}
-          traces={tracesHandedOver(location.state)}
-          defaultTargetStation={targetStationHandedOver(location.state)}
-          defaultPrompt={promptHandedOver(location.state)}
-          onStarted={started}
-        />
-      </ComposerFooter>
     </div>
   );
 }
