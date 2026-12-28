@@ -1,6 +1,7 @@
 import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { DeliveryTokenWithoutEndError } from '@integrations/application/errors/delivery-token-without-end.error';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import {
@@ -216,12 +217,31 @@ ${EVENT}`;
     expect(await runtime().verifies(unverified(delivered(claims)))).toBe(true);
   });
 
-  it('rejects an expired one', async () => {
+  it.each([
+    ['one that ended 29 seconds ago', { exp: NOW - 29 }, true],
+    ['one that ended 30 seconds ago', { exp: NOW - 30 }, false],
+    ['one that begins in 30 seconds', { nbf: NOW + 30 }, true],
+    ['one that begins in 31 seconds', { nbf: NOW + 31 }, false],
+    ['one that begins at a text', { nbf: String(NOW) }, false],
+  ])('judges %s by its time', async (_name, times, isTaken) => {
     expect(
-      await runtime().verifies(
-        unverified(delivered({ ...claims, exp: NOW - 1 })),
+      await runtime().verifies(unverified(delivered({ ...claims, ...times }))),
+    ).toBe(isTaken);
+  });
+
+  it.each([
+    ['a text', String(NOW + 60)],
+    ['null', null],
+    ['nothing', undefined],
+  ])('says why it takes none whose exp is %s', async (_name, exp) => {
+    await expect(
+      runtime().verifies(unverified(delivered({ ...claims, exp }))),
+    ).rejects.toThrow(DeliveryTokenWithoutEndError);
+    await expect(
+      runtime().verifies(
+        unverified(delivered({ ...claims, exp, aud: 'someone-else' })),
       ),
-    ).toBe(false);
+    ).resolves.toBe(false);
   });
 
   it('rejects one for another audience', async () => {

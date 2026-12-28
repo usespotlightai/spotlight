@@ -1,6 +1,7 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
+import { DeliveryTokenWithoutEndError } from '@integrations/application/errors/delivery-token-without-end.error';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
@@ -343,6 +344,20 @@ describe('AcceptDeliveryHandler', () => {
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
       'bad-signature',
     );
+  });
+
+  it('says in the log that a JWT names no end, and nothing to its sender', async () => {
+    const { handler, logger } = accepting([
+      provider(() => {
+        throw new DeliveryTokenWithoutEndError();
+      }),
+    ]);
+
+    expect(await handler.execute(accept())).toEqual({ kind: 'refused' });
+    const logged = JSON.stringify(logger.warn.mock.calls);
+    expect(logged).toContain('The JWT has no exp');
+    expect(logged).toContain('"token-without-end"');
+    expect(logged).not.toContain('bad-signature');
   });
 
   it('tells the sender of a signed delivery that it is too large to store', async () => {

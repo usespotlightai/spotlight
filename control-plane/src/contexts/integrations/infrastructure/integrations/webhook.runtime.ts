@@ -7,6 +7,7 @@ import {
 } from 'node:crypto';
 
 import type { WorkspaceOutboundScopePort } from '@identity/application/ports/workspace-outbound-scope.port';
+import { DeliveryTokenWithoutEndError } from '@integrations/application/errors/delivery-token-without-end.error';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { OutboundLimitReachedError } from '@integrations/application/errors/outbound-limit-reached.error';
@@ -139,6 +140,28 @@ const UNAUTHORIZED = 401;
 
 // Anyone can send what is read before the signature is checked.
 const BEFORE_SIGNATURE_MS = 50;
+
+// The clocks of two services are never quite the same.
+const CLOCK_TOLERANCE_S = 30;
+
+const isInItsTime = (claims: unknown, now: Date): boolean => {
+  const at = now.getTime() / 1000;
+  const from = fieldOf(claims, 'nbf');
+  const until = fieldOf(claims, 'exp');
+
+  if (
+    from !== undefined &&
+    (typeof from !== 'number' || at < from - CLOCK_TOLERANCE_S)
+  ) {
+    return false;
+  }
+
+  if (typeof until !== 'number') {
+    throw new DeliveryTokenWithoutEndError();
+  }
+
+  return at < until + CLOCK_TOLERANCE_S;
+};
 
 export class WebhookRuntime implements WebhookProviderPort {
   #connection: Promise<ActiveConnection | null> | null = null;
@@ -368,12 +391,6 @@ export class WebhookRuntime implements WebhookProviderPort {
       return false;
     }
 
-    const exp = fieldOf(payload, 'exp');
-
-    if (typeof exp === 'number' && this.clock.now().getTime() / 1000 >= exp) {
-      return false;
-    }
-
     if (
       nonEmpty(auth.audience) &&
       !within(fieldOf(payload, 'aud'), auth.audience)
@@ -381,7 +398,12 @@ export class WebhookRuntime implements WebhookProviderPort {
       return false;
     }
 
-    return !nonEmpty(auth.issuer) || fieldOf(payload, 'iss') === auth.issuer;
+    if (nonEmpty(auth.issuer) && fieldOf(payload, 'iss') !== auth.issuer) {
+      return false;
+    }
+
+    // Last, so that it says why only of a token that is good otherwise.
+    return isInItsTime(payload, this.clock.now());
   }
 
   private fresh(
