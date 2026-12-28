@@ -12,6 +12,8 @@ export class TaskNotedForChat implements DomainEvent {
     readonly chatId: ChatId,
     readonly body: string,
     readonly wakes: boolean,
+    // Whether anybody can have written the body. An event stored before this was kept lacks it.
+    readonly fromOutside: boolean | undefined,
     readonly at: Date,
   ) {}
 }

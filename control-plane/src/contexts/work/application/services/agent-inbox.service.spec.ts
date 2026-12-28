@@ -1,0 +1,208 @@
+import type { TeamAgent } from '@agents/application/ports/agents.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { NoticesPort } from '@work/application/ports/notices.port';
+import { AgentInbox } from '@work/application/services/agent-inbox.service';
+import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
+import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { AgentQuestion } from '@work/domain/value-objects/agent-question';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { describe, expect, it, vi } from 'vitest';
+
+const NOW = new Date('2026-12-27T09:00:00.000Z');
+const TEAM = TeamId.of('team_1');
+const WORKSPACE = WorkspaceId.of('ws_1');
+const JUNO = AgentId.of('agent_juno');
+const ADA = UserId.of('user_ada');
+
+const main = () =>
+  Chat.openMain({
+    workspaceId: WORKSPACE,
+    teamId: TEAM,
+    agent: JUNO,
+    title: ChatTitle.of('Juno'),
+    now: NOW,
+    newId: () => 'chat_1',
+  });
+
+const inboxOf = (chat: Chat | null, hasAgent = true) => {
+  const create = vi.fn<NoticesPort['create']>(async () => undefined);
+  const resolve = vi.fn<NoticesPort['resolve']>(async () => undefined);
+  const resolveEach = vi.fn<NoticesPort['resolveEach']>(async () => undefined);
+
+  return {
+    create,
+    resolve,
+    resolveEach,
+    inbox: new AgentInbox(
+      partial<ChatRepository>({ find: async () => chat }),
+      agentsOf(
+        hasAgent
+          ? [partial<TeamAgent>({ id: JUNO, teamId: TEAM, name: 'Juno' })]
+          : [],
+      ),
+      partial<NoticesPort>({ create, resolve, resolveEach }),
+      partial<TeamDirectoryPort>({
+        find: async () => ({
+          id: TEAM,
+          workspaceId: WORKSPACE,
+          key: 'web',
+          name: 'Web',
+          members: [ADA],
+        }),
+      }),
+      partial<PersonReaderPort>({
+        findMany: async (ids) =>
+          new Map(
+            ids.map((id) => [
+              id.value,
+              { id, name: 'Ada Lovelace', image: null },
+            ]),
+          ),
+      }),
+      { now: () => NOW, sleep: async () => {} },
+    ),
+  };
+};
+
+describe('AgentInbox', () => {
+  it('asks the person that the agent mentioned, and nobody without a mention', async () => {
+    const chat = main();
+    const { inbox, create } = inboxOf(chat);
+
+    await inbox.said(chat, 'The deploy went well.', NOW);
+
+    expect(create).not.toHaveBeenCalled();
+
+    await inbox.said(chat, '@Ada Shall I open it for you?', NOW);
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      addressee: ADA,
+      form: 'asked',
+      headline: 'Juno asks you',
+      link: 'agents/agent_juno',
+      points: ['@Ada Shall I open it for you?'],
+      cameBackAt: NOW,
+    });
+  });
+
+  it('stays out of the inbox for a private chat, which is there itself', async () => {
+    const chat = Chat.start({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      startedBy: ADA,
+      agent: JUNO,
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of('Hi'),
+      lines: [],
+      now: NOW,
+      newId: () => 'chat_2',
+    });
+    const { inbox, create } = inboxOf(chat);
+
+    await inbox.said(chat, '@Ada Done', NOW);
+
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('settles the question for the person who replies', async () => {
+    const chat = main().addMessage({
+      by: ADA,
+      body: ChatMessageBody.of('Yes'),
+      at: NOW,
+    });
+    const sent = chat
+      .pullEvents()
+      .find((event) => event instanceof ChatMessageSent);
+    const { inbox, resolve } = inboxOf(chat);
+
+    if (sent instanceof ChatMessageSent) {
+      await inbox.answered(sent);
+    }
+
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ addressee: ADA, form: 'asked', endedAt: NOW }),
+    );
+  });
+
+  it('settles what was decided or lost its chat, whoever it was for', async () => {
+    const chat = main();
+    const { inbox, resolveEach } = inboxOf(chat);
+    const toDecide = AgentQuestion.toDecide(chat.id, MessagePosition.of(3));
+    const other = AgentQuestion.toDecide(chat.id, MessagePosition.of(4));
+
+    await inbox.decided(chat.id, [MessagePosition.of(3)]);
+    await inbox.chatGone(new ChatDeleted(chat.id, WORKSPACE, null, TEAM, null));
+
+    const over = resolveEach.mock.calls.map(([each]) => each.over);
+
+    expect(over[0]?.(toDecide)).toBe(true);
+    expect(over[0]?.(other)).toBe(false);
+    expect(over[1]?.(other)).toBe(true);
+    expect(over[1]?.(AgentQuestion.in(chat.id))).toBe(true);
+    expect(over[1]?.('agent-asks:chat_2')).toBe(false);
+  });
+
+  it('knows who asked in a run, and nobody when several did', () => {
+    const asked = (...people: UserId[]) =>
+      people
+        .reduce(
+          (chat, by) =>
+            chat.addMessage({ by, body: ChatMessageBody.of('Hi'), at: NOW }),
+          main(),
+        )
+        .assignRun(RunId.of('run_1'), NOW)
+        .askerOf(RunId.of('run_1'));
+
+    expect(asked(ADA, ADA)).toEqual(ADA);
+    expect(asked(ADA, UserId.of('user_bea'))).toBeNull();
+  });
+
+  it('says when the agent starts work again, and who can change it', async () => {
+    const { inbox, create } = inboxOf(null);
+    const reached = {
+      kind: 'agents.ceiling-reached.v1' as const,
+      agentId: 'agent_juno',
+      workspaceId: 'ws_1',
+      teamId: 'team_1',
+      name: 'Juno',
+      month: '2026-12',
+      ceiling: 50,
+    };
+
+    await inbox.reachedCeiling({ ...reached, managedBy: 'app' });
+    await inbox.reachedCeiling({ ...reached, managedBy: 'terraform' });
+
+    expect(create.mock.calls.map(([notice]) => notice.points)).toEqual([
+      [
+        'It still answers people, and starts work again on January 1. A workspace admin can raise the ceiling.',
+      ],
+      [
+        'It still answers people, and starts work again on January 1. Its ceiling is set in Terraform.',
+      ],
+    ]);
+  });
+
+  it('offers a name only to a team that has no agent', async () => {
+    const without = inboxOf(null, false);
+    const withOne = inboxOf(null);
+
+    await without.inbox.offerNaming(WORKSPACE, TEAM);
+    await withOne.inbox.offerNaming(WORKSPACE, TEAM);
+
+    expect(without.create.mock.calls[0]?.[0].form).toBe('name-agent');
+    expect(withOne.create).not.toHaveBeenCalled();
+  });
+});

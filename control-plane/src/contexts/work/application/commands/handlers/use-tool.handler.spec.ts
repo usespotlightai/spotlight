@@ -846,7 +846,7 @@ describe('UseToolHandler', () => {
     ]);
     expect(asked?.approval?.because).toBe(NEEDS_APPROVAL.because);
     expect(asked?.approval?.status).toBe('pending');
-    expect(asked?.approval?.at.value).toBe('station_1');
+    expect(asked?.approval?.at?.value).toBe('station_1');
     expect(asked?.body.value).toContain('It posts publicly');
     expect(asked?.body.value).toContain('Fixed.');
     expect(current().running).toBe(true);

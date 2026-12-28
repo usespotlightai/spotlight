@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/acp"
 )
 
@@ -28,6 +29,7 @@ type Client struct {
 	translator  *translator
 
 	root    string
+	runAs   *account.User
 	meta    json.RawMessage
 	servers []acp.McpServer
 
@@ -50,6 +52,7 @@ func Start(ctx context.Context, opts acp.Options) (*Client, error) {
 		prompts:    map[int]int{},
 		translator: newTranslator(),
 		root:       opts.Root,
+		runAs:      opts.RunAs,
 		meta:       opts.Session,
 		servers:    opts.McpServers,
 		life:       life,

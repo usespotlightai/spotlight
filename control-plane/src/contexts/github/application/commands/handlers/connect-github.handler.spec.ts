@@ -72,6 +72,7 @@ const connecting = (
       mayView: vi.fn(),
       viewableOf,
       teamAccessIn: vi.fn(),
+      teamAccessOfMember: vi.fn(),
       teamAccessOfMembers: vi.fn(),
       inWorkspaceOfTeam: vi.fn(),
       inWorkspace: vi.fn(async () =>

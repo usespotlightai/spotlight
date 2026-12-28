@@ -166,17 +166,27 @@ export class Notice extends EventRecorder {
     );
   }
 
+  // What an agent asks comes from a chat of its team, so only who reads those chats sees it.
+  private static comesFromTeamChat(form: NoticeForm): boolean {
+    return form === 'asked';
+  }
+
   // A person's inbox shows a team notice addressed to them, or to the team, of a team they see, and a notice about the whole workspace to its owners and admins.
   static shownTo(input: {
+    readonly form: NoticeForm;
     readonly teamId: string | null;
     readonly addressee: UserId | null;
     readonly person: UserId;
     readonly teamsSeen: ReadonlySet<string>;
+    readonly teamsJoined: ReadonlySet<string>;
     readonly isAdmin: boolean;
   }): boolean {
     return input.teamId === null
       ? input.isAdmin
-      : input.teamsSeen.has(input.teamId) &&
+      : (Notice.comesFromTeamChat(input.form)
+          ? input.teamsJoined
+          : input.teamsSeen
+        ).has(input.teamId) &&
           Notice.addressedTo(input.addressee, input.person);
   }
 
@@ -306,6 +316,13 @@ export class Notice extends EventRecorder {
 
   isFor(person: UserId): boolean {
     return Notice.addressedTo(this.state.addressee, person);
+  }
+
+  readBy(standing: NoticeStanding): boolean {
+    return (
+      !Notice.comesFromTeamChat(this.state.form) ||
+      (standing.kind === 'team' && standing.team.readsTeamChats)
+    );
   }
 
   get openToTeam(): boolean {

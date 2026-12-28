@@ -149,6 +149,8 @@ describe('useLiveStream', () => {
       [{ queryKey: ['tasks'] }],
       [{ queryKey: ['inbox'] }],
       [{ queryKey: ['runs'] }],
+      [{ queryKey: ['artifacts'] }],
+      [{ queryKey: ['agents'] }],
     ]);
   });
 
@@ -169,6 +171,7 @@ describe('useLiveStream', () => {
       { queryKey: ['chat', 'chat_1'] },
       { queryKey: ['chats'] },
       { queryKey: ['journal-runs', 'chat', 'chat_1'] },
+      { queryKey: ['agents', 'presence'] },
     ]);
   });
 
@@ -561,12 +564,27 @@ describe('queriesTouchedBy', () => {
       ['tasks'],
       ['inbox'],
       ['runs'],
+      ['agents', 'presence'],
       ['runs', 'task', 'task_1'],
       ['task-moves', 'task_1'],
       ['task-proposals', 'task_1'],
+      ['agent-notes', 'task_1'],
       ['trace', 'task', 'task_1'],
       ['journal-runs', 'task', 'task_1'],
     ]);
+  });
+
+  it('refreshes the artifacts for an artifact change, not what is open', () => {
+    expect(
+      queriesTouchedBy({
+        topic: 'artifact',
+        ids: { artifactId: 'artifact_1' },
+      }),
+    ).toEqual([['artifacts']]);
+  });
+
+  it('refreshes the agents for an agent change', () => {
+    expect(queriesTouchedBy({ topic: 'agent', ids: {} })).toEqual([['agents']]);
   });
 
   it('refreshes run lists, the board and the chats for a run change', () => {
@@ -577,6 +595,7 @@ describe('queriesTouchedBy', () => {
         ['chats'],
         ['chat'],
         ['inbox'],
+        ['agents', 'presence'],
         ['journal', 'run_1'],
       ],
     );

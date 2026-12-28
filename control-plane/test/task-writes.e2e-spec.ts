@@ -172,6 +172,7 @@ describe('writing a task somebody else has written', () => {
             teamId: TeamId.of(randomUUID()),
             newId: randomUUID,
           }),
+          new Date(),
         ),
       ),
     ).rejects.toBeInstanceOf(TaskVersionConflictError);

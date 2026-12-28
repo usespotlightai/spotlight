@@ -1647,3 +1647,74 @@ describe('GitHubWebhookParser', () => {
     });
   });
 });
+
+describe('GitHubWebhookParser, reading who said what', () => {
+  const said = (event: string, body: Record<string, unknown>) =>
+    new GitHubWebhookParser().commentIn({
+      headers: { 'x-github-event': event },
+      body: { repository: { full_name: 'acme/api' }, ...body },
+      raw: null,
+    });
+
+  const issue = {
+    html_url: 'https://github.com/acme/api/issues/3',
+    title: 'Retries fail ',
+    body: 'Since noon.',
+    user: { id: 42, login: 'ada', type: 'User' },
+  };
+  const comment = { body: 'Why?', user: { id: 7, login: 'bea', type: 'User' } };
+
+  it('reads a comment on an issue, with the issue', () => {
+    expect(
+      said('issue_comment', { action: 'created', issue, comment }),
+    ).toEqual({
+      on: 'issue',
+      url: 'https://github.com/acme/api/issues/3',
+      repository: 'acme/api',
+      title: 'Retries fail',
+      description: 'Since noon.',
+      body: 'Why?',
+      path: null,
+      from: null,
+      to: null,
+      accountId: '7',
+      byBot: false,
+    });
+  });
+
+  it('reads the text of a new issue as what its author says', () => {
+    expect(said('issues', { action: 'opened', issue })).toMatchObject({
+      on: 'issue',
+      body: 'Since noon.',
+      description: null,
+      accountId: '42',
+    });
+  });
+
+  it('reads a comment on lines of a pull request', () => {
+    expect(
+      said('pull_request_review_comment', {
+        action: 'created',
+        pull_request: {
+          html_url: 'https://github.com/acme/api/pull/7',
+          title: 'Retry uploads',
+        },
+        comment: { ...comment, path: 'src/a.ts', line: 4 },
+      }),
+    ).toMatchObject({
+      on: 'pull-request',
+      url: 'https://github.com/acme/api/pull/7',
+      path: 'src/a.ts',
+      from: 4,
+      to: null,
+    });
+  });
+
+  it('leaves an edit, and an event without words', () => {
+    expect(
+      said('issue_comment', { action: 'edited', issue, comment }),
+    ).toBeNull();
+    expect(said('issues', { action: 'closed', issue })).toBeNull();
+    expect(said('push', { ref: 'refs/heads/main' })).toBeNull();
+  });
+});

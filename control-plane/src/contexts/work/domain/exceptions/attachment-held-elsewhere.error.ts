@@ -5,7 +5,7 @@ export class AttachmentHeldElsewhereError extends DomainError {
 
   constructor(attachmentIds: readonly string[]) {
     super(
-      `Attachment ${attachmentIds.join(', ')} is already attached to another task or chat.`,
+      `Attachment ${attachmentIds.join(', ')} is already attached to another task, chat or artifact.`,
     );
     this.name = 'AttachmentHeldElsewhereError';
   }

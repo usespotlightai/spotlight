@@ -142,6 +142,7 @@ const happenedOn = (task: Task, body: string): Task => {
     {
       at: NOW,
       voice: Voice.world(),
+      fromOutside: false,
       attachments: [],
       ranksAtDestination: [],
       members: TEAM,

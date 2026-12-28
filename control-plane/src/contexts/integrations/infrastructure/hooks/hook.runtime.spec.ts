@@ -381,9 +381,21 @@ describe('CompiledHookRuntime', () => {
         }),
       }),
     ).toEqual({ unanswered: 'took too long', code: 'timeout' });
-    expect(failing.condition(await listened(failing), INSTANCE)).toBe(
-      'does-not-hold',
-    );
+    expect(failing.condition(await listened(failing), INSTANCE)).toBe('failed');
+  });
+
+  it('tells a condition that gives no bool, and can check first whether an input is there', async () => {
+    const said = async (when: string) => {
+      const { hooked } = setUp({ ...DOCUMENT, when });
+
+      return hooked.condition(await listened(hooked), INSTANCE);
+    };
+
+    await expect(said('event.inputs.query')).resolves.toBe('neither');
+    await expect(
+      said('has(event.inputs.missing) && event.inputs.missing == "a"'),
+    ).resolves.toBe('does-not-hold');
+    await expect(said('has(event.inputs.query)')).resolves.toBe('holds');
   });
 
   it('says of a step that it took too long to write', async () => {
@@ -652,7 +664,7 @@ describe('CompiledHookRuntime', () => {
     ).resolves.toBe('holds');
     await expect(
       asked("event.inputs.query.matches('(')", { query: 'a' }),
-    ).resolves.toBe('does-not-hold');
+    ).resolves.toBe('failed');
   });
 
   it('says of a step that what came is too large to write it', async () => {

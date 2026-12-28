@@ -7,6 +7,7 @@ import type { HookResourcesPort } from '@integrations/application/ports/hook-res
 import type { HookRuntimePort } from '@integrations/application/ports/hook-runtime.port';
 import type { IntegrationRuntimePort } from '@integrations/application/ports/integration-runtime.port';
 import { hookAt } from '@integrations/application/rendering/hook-problems';
+import { hookToSave } from '@integrations/application/services/hooks-to-save';
 import { replayDenialOf } from '@integrations/application/services/replay-denials';
 import type { DefinitionDocument } from '@integrations/domain/value-objects/definition-document.vo';
 import type { Hook } from '@integrations/domain/value-objects/hook.vo';
@@ -92,7 +93,7 @@ export class PlannedHookReadings {
       return { hook: null, document: null };
     }
 
-    const parsed = this.compiler.compile(planned.definition);
+    const parsed = hookToSave(this.compiler, planned.definition);
 
     if (!parsed.ok) {
       return { problems: parsed.problems };

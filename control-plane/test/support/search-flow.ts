@@ -274,7 +274,8 @@ const repositoryContents: RepositoryContentsPort = {
 
     return { commit: 'commit_1', defaultBranch: 'main' };
   },
-  pathsAt: async () => [...github.files.keys()],
+  pathsAt: async () =>
+    [...github.files.keys()].map((path) => ({ path, isLink: false })),
   filesUnder: async (_workspace, _repository, directory) =>
     [...github.files.entries()]
       .filter(([path]) => !directory || path.startsWith(`${directory}/`))
@@ -562,6 +563,7 @@ export type InboxEntry =
       resolved: boolean;
     };
 
+// What the team hears about its searches. The offer to name an agent comes to each team, at any time.
 export const teamNotices = async (): Promise<
   Extract<InboxEntry, { kind: 'notice' }>[]
 > =>
@@ -569,7 +571,7 @@ export const teamNotices = async (): Promise<
     await owner().get(`/api/workspaces/${team.slug}/inbox`).expect(200),
   ).items.filter(
     (each): each is Extract<InboxEntry, { kind: 'notice' }> =>
-      each.kind === 'notice',
+      each.kind === 'notice' && each.form !== 'name-agent',
   );
 
 export const ADVISE_ON_STALL =

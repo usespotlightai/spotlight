@@ -5,11 +5,19 @@ import {
   noticing,
 } from '@platform/live/change-notices';
 import {
+  ARTIFACT_TOPIC,
   CHAT_TOPIC,
   INBOX_TOPIC,
   RUN_TOPIC,
   TASK_TOPIC,
 } from '@platform/live/live-topics';
+import type { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import type { AgentWoken } from '@work/domain/events/agent-woken.event';
+import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import type { ArtifactPublished } from '@work/domain/events/artifact-published.event';
+import type { ArtifactShared } from '@work/domain/events/artifact-shared.event';
+import type { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import type { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import type { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -45,9 +53,13 @@ import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.e
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
+import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import type { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
+import type { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import type { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
@@ -57,6 +69,7 @@ import type { TaskConversationRead } from '@work/domain/events/task-conversation
 import type { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskHeld } from '@work/domain/events/task-held.event';
@@ -86,11 +99,15 @@ import type { TaskRunNotStarted } from '@work/domain/events/task-run-not-started
 import type { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import type { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
+import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 
 type ChatEvent =
   | ChatDeleted
   | ChatHeardFromTask
+  | ChatApprovalAsked
+  | ChatApprovalDecided
+  | AgentWoken
   | ChatMarkedRead
   | ChatReopened
   | ChatResolved
@@ -104,7 +121,6 @@ type ChatEvent =
   | ChatRunAssigned
   | ChatRunEnded
   | ChatRunNotStarted
-  | ChatStarted
   | TaskProposed;
 
 type LinkEvent = TaskBlockersChanged | TaskDeleted;
@@ -113,6 +129,7 @@ type TaskEvent =
   | LineResumed
   | TaskCompleted
   | TaskHeld
+  | TaskEndingReported
   | TaskNotedForChat
   | InboxRequestResolved
   | InboxRequestAsksChanged
@@ -137,6 +154,11 @@ type TaskEvent =
   | TaskActedOn
   | TaskAnswered
   | TaskAsked
+  | TaskAskedAgent
+  | TaskAskLeftToPeople
+  | TaskAgentSpoke
+  | TaskAgentsTagged
+  | TaskToldAgent
   | TaskAssigned
   | TaskConversationReopened
   | TaskFailed
@@ -171,6 +193,9 @@ type InboxEvent = NoticeRaised | NoticeReopened | NoticeResolved;
 const CHAT_KINDS = [
   'chat.deleted',
   'chat.heard-from-task',
+  'chat.approval-asked',
+  'chat.approval-decided',
+  'chat.agent-woken',
   'chat.marked-read',
   'chat.reopened',
   'chat.resolved',
@@ -184,7 +209,6 @@ const CHAT_KINDS = [
   'chat.run-assigned',
   'chat.run-ended',
   'chat.run-not-started',
-  'chat.started',
   'chat.task-proposed',
 ];
 
@@ -214,6 +238,11 @@ const TASK_KINDS = [
   'task.acted-on',
   'task.answered',
   'task.asked',
+  'task.asked-agent',
+  'task.ask-left-to-people',
+  'task.agent-spoke',
+  'task.agents-tagged',
+  'task.told-agent',
   'task.assigned',
   'task.conversation-reopened',
   'task.completed',
@@ -224,6 +253,7 @@ const TASK_KINDS = [
   'task.marked',
   'task.moved',
   'task.opened',
+  'task.ending-reported',
   'task.noted-for-chat',
   'task.passed',
   'task.proposed-by-run',
@@ -249,25 +279,69 @@ const DISPATCH_KINDS = [
 
 const INBOX_KINDS = ['notice.resolved', 'notice.raised', 'notice.reopened'];
 
+// Only the id of a chat goes to everybody in the workspace. Reading it asks who may.
+const chatChanged = (
+  event: Pick<ChatMessageSent, 'chatId' | 'workspaceId' | 'reader'>,
+) => {
+  const ids = { chatId: event.chatId.value };
+
+  return event.reader
+    ? changedFor(event.reader.value, CHAT_TOPIC, ids)
+    : changedIn(event.workspaceId.value, CHAT_TOPIC, ids);
+};
+
 export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
-  noticing<ChatEvent>('work.chat-changed', CHAT_KINDS, (event) =>
-    changedFor(event.startedBy.value, CHAT_TOPIC, {
-      chatId: event.chatId.value,
+  noticing<ArtifactPublished | ArtifactDeleted>(
+    'work.artifact-changed',
+    ['artifact.published', 'artifact.deleted'],
+    (event) => {
+      const ids = { artifactId: event.artifactId.value };
+
+      return event.reader
+        ? changedFor(event.reader.value, ARTIFACT_TOPIC, ids)
+        : changedIn(event.workspaceId.value, ARTIFACT_TOPIC, ids);
+    },
+  ),
+  noticing<ArtifactShared>(
+    'work.artifact-shared',
+    ['artifact.shared'],
+    (event) =>
+      changedIn(event.workspaceId.value, ARTIFACT_TOPIC, {
+        artifactId: event.artifactId.value,
+      }),
+  ),
+  noticing<ChatEvent>('work.chat-changed', CHAT_KINDS, chatChanged),
+  noticing<ChatStarted>('work.chat-started', ['chat.started'], (event) =>
+    chatChanged({
+      chatId: event.chatId,
+      workspaceId: event.workspaceId,
+      reader: event.reader,
     }),
+  ),
+  noticing<AgentChatOpened>(
+    'work.agent-chat-opened',
+    ['chat.agent-chat-opened'],
+    (event) =>
+      chatChanged({
+        chatId: event.chatId,
+        workspaceId: event.workspaceId,
+        reader: null,
+      }),
   ),
   noticing<ChatMessageSent>(
     'work.chat-message-sent',
     ['chat.message-sent'],
-    (event) =>
-      changedFor(event.by.value, CHAT_TOPIC, { chatId: event.chatId.value }),
+    chatChanged,
   ),
   noticing<ProposalAccepted>(
     'work.proposal-accepted',
     ['proposal.accepted'],
     (event) =>
       event.origin.kind === 'chat'
-        ? changedFor(event.acceptedBy.value, CHAT_TOPIC, {
-            chatId: event.origin.chatId.value,
+        ? chatChanged({
+            chatId: event.origin.chatId,
+            workspaceId: event.workspaceId,
+            reader: event.reader,
           })
         : changedIn(event.workspaceId.value, TASK_TOPIC, {
             taskId: event.origin.taskId.value,

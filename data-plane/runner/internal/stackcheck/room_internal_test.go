@@ -26,7 +26,7 @@ func TestACheckoutMadeForAnotherUserIsOneTheyCanWorkIn(t *testing.T) {
 	}
 	tree := filepath.Join(space, "acme", "widgets")
 
-	o := Options{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), RunAs: nobody}
+	o := Options{Dir: space, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), RunAs: nobody}
 	if err := o.makeRoom(tree); err != nil {
 		t.Fatalf("makeRoom: %v", err)
 	}

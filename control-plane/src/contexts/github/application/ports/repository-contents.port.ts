@@ -39,6 +39,11 @@ export interface RepositoryHead {
   readonly defaultBranch: string;
 }
 
+export interface RepositoryPath {
+  readonly path: string;
+  readonly isLink: boolean;
+}
+
 export const REPOSITORY_CONTENTS = Symbol('REPOSITORY_CONTENTS');
 
 export interface RepositoryContentsPort {
@@ -71,11 +76,12 @@ export interface RepositoryContentsPort {
     limit?: number,
   ): Promise<readonly RepositoryFileContent[]>;
 
+  /** Every path at a commit; null when it is not there, or has more than GitHub lists at once. After filesUnder of the same commit, this asks GitHub nothing more. */
   pathsAt(
     workspaceId: WorkspaceId,
     repository: Repository,
     ref: string,
-  ): Promise<readonly string[] | null>;
+  ): Promise<readonly RepositoryPath[] | null>;
 
   /** Whether the head commit of the branch ends with the mark; null when there is no such branch. */
   headCarries(

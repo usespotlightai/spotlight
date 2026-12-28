@@ -31,8 +31,7 @@ import {
   type OAuth2Link,
 } from '@integrations/infrastructure/integrations/oauth2-config';
 import {
-  authorizationServerOf,
-  ownClientOf,
+  clientSourceOf,
   type OAuth2Discovery,
 } from '@integrations/infrastructure/integrations/oauth2-discovery';
 import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/oauth2-exchange';
@@ -96,8 +95,7 @@ export class OAuth2Linking implements OAuth2LinkingPort {
       return oauth2
         ? {
             endpoint: oauth2.registration,
-            server: authorizationServerOf(oauth2),
-            own: ownClientOf(oauth2),
+            ...clientSourceOf(oauth2),
           }
         : null;
     });
@@ -125,9 +123,10 @@ export class OAuth2Linking implements OAuth2LinkingPort {
   begin(
     input: OAuth2LinkInput,
     client: OAuth2Client,
+    authorize: string,
   ): Promise<OAuth2Start | 'offer-changed' | null> {
     return this.onBehalfOf(input.teamId, () =>
-      this.begun(input.teamId, input, client),
+      this.begun(input.teamId, input, client, authorize),
     );
   }
 
@@ -148,6 +147,7 @@ export class OAuth2Linking implements OAuth2LinkingPort {
     teamId: TeamId,
     input: OAuth2LinkInput,
     client: OAuth2Client,
+    expectedAuthorize: string,
   ): Promise<OAuth2Start | 'offer-changed' | null> {
     const link = await this.linkOf(teamId, input.integration.value);
 
@@ -157,7 +157,10 @@ export class OAuth2Linking implements OAuth2LinkingPort {
 
     const { oauth2 } = link;
 
-    if (!input.agreed.equals(goesToNow(link))) {
+    if (
+      oauth2.authorize !== expectedAuthorize ||
+      !input.agreed.equals(goesToNow(link))
+    ) {
       return 'offer-changed';
     }
 
@@ -274,7 +277,7 @@ export class OAuth2Linking implements OAuth2LinkingPort {
     const client = await this.clients.existingFor(
       teamId,
       IntegrationKey.of(intent.integration),
-      { own: ownClientOf(oauth2), server: authorizationServerOf(oauth2) },
+      clientSourceOf(oauth2),
     );
 
     if (!client) {

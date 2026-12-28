@@ -80,6 +80,12 @@ export interface WorkspaceAccessPort {
     viewer: UserId,
   ): Promise<WorkspaceTeamAccess | null>;
 
+  // Null for one who is no member of the workspace, or is suspended from it.
+  teamAccessOfMember(
+    workspaceId: WorkspaceId,
+    viewer: UserId,
+  ): Promise<WorkspaceTeamAccess | null>;
+
   teamAccessOfMembers(
     workspaceId: WorkspaceId,
   ): Promise<readonly MemberTeamAccess[]>;

@@ -1,3 +1,4 @@
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   InboxEntrySummary,
@@ -7,8 +8,10 @@ import type {
   MemberInbox,
   MemberInboxesPort,
   MemberInboxItem,
+  MemberItem,
 } from '@work/application/ports/member-inboxes.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
+import { TaskInbox } from '@work/domain/services/task-inbox';
 
 const INBOXES_AT_ONCE = 4;
 
@@ -27,6 +30,8 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
             ? (entry.lastNote?.body ?? entry.description)
             : entry.description,
         unread: part.unread,
+        isReadTogether: TaskInbox.isConversation(part.kind),
+        waitsForThem: part.waitsForViewer,
         askedAt: part.interactedAt,
       }));
     case 'notice':
@@ -38,6 +43,8 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           title: entry.headline,
           summary: entry.points[0] ?? null,
           unread: entry.unread,
+          isReadTogether: false,
+          waitsForThem: !entry.resolved,
           askedAt: entry.askedAt,
         },
       ];
@@ -73,5 +80,24 @@ export class MemberInboxes implements MemberInboxesPort {
     }
 
     return inboxes;
+  }
+
+  async itemOf({
+    workspaceId,
+    personId,
+    kind,
+    id,
+  }: MemberItem): Promise<MemberInboxItem | null> {
+    const scope = await this.access.inboxOfMember(
+      WorkspaceId.of(workspaceId),
+      UserId.of(personId),
+    );
+    const entry = scope && (await this.inbox.openWith(scope, { kind, id }));
+
+    return (
+      (entry ? itemsOf(entry) : []).find(
+        (each) => each.kind === kind && each.id === id,
+      ) ?? null
+    );
   }
 }

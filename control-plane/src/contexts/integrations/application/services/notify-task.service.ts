@@ -24,6 +24,8 @@ export interface InboxRequestNotice {
 
 const INBOX_REQUEST_OPENED: BindableInboxRequestEvent = 'inbox-request.opened';
 
+const NOBODY_SPOKE: TaskPayload['said'] = { agent: '', body: '' };
+
 export class NotifyTask {
   constructor(
     private readonly defined: DefinedIntegrationsPort,
@@ -37,6 +39,7 @@ export class NotifyTask {
   notify(
     task: UnlinkedTaskView,
     event: BindableTaskEvent,
+    said: TaskPayload['said'] | null,
   ): Promise<readonly TaskMark[]> {
     return this.posted(
       task,
@@ -46,6 +49,7 @@ export class NotifyTask {
         kind: 'task',
         task: view,
         ask: await this.asking(view),
+        said: said ?? NOBODY_SPOKE,
       }),
     );
   }

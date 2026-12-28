@@ -62,6 +62,7 @@ export class SendChatMessageHandler implements CommandHandlerPort<
           body: ChatMessageBody.fromInput(command.body, attachments, traces),
           attachments,
           traces,
+          timeZone: command.timeZone,
           ...(command.model !== undefined && {
             model:
               command.model === null ? null : HarnessModel.of(command.model),

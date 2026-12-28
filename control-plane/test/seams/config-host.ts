@@ -114,6 +114,11 @@ export class ConfigHost {
           ? [{ path: FILE, content: this.textOf(commit) }]
           : [];
       },
+      pathsAt: async (workspace, repository) => {
+        this.here(workspace, repository);
+
+        return [{ path: FILE, isLink: false }];
+      },
       committed: async (workspace, repository, commit) => {
         this.here(workspace, repository);
         await this.reached('before the commit');

@@ -1,11 +1,13 @@
 import {
   ChartNoAxesColumn,
   Inbox,
+  MessagesSquare,
   type LucideIcon,
   MousePointer2,
   Package,
   Play,
   Settings2,
+  Shapes,
   Spool,
 } from 'lucide-react';
 import { matchPath } from 'react-router';
@@ -383,8 +385,11 @@ export const workspaceLinkAt = (
 
 const TAB_ICONS: readonly (readonly [string, LucideIcon])[] = [
   ['/w/:slug/inbox/*', Inbox],
+  ['/w/:slug/agents', Shapes],
   ['/w/:slug/settings/*', Settings2],
   ['/w/:slug/team/:teamId/agent/*', MousePointer2],
+  ['/w/:slug/team/:teamId/agents/:agentId/settings', Settings2],
+  ['/w/:slug/team/:teamId/agents/*', MessagesSquare],
   ['/w/:slug/team/:teamId/runs/*', Play],
   ['/w/:slug/team/:teamId/insights/*', ChartNoAxesColumn],
   ['/w/:slug/team/:teamId/memory/*', Spool],

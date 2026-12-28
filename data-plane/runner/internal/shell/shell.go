@@ -27,8 +27,10 @@ type Command struct {
 	Stdin string
 	Env   map[string]string
 	RunAs *account.User
-	Name  string
-	Args  []string
+	// Bare gives it Env and the path to look for programs in, and nothing else of the runner's environment.
+	Bare bool
+	Name string
+	Args []string
 	// Keep is how many bytes of what it prints to keep, from the start and the end. 0 keeps all of it.
 	Keep int
 	// EndsAlone stops every process it leaves running in its process group.
@@ -60,6 +62,9 @@ func run(ctx context.Context, c Command, stdout, stderr io.Writer) error {
 	command := exec.CommandContext(ctx, c.Name, c.Args...)
 	command.Dir = c.Dir
 	command.Env = account.Environment(c.Env, c.RunAs)
+	if c.Bare {
+		command.Env = account.Bare(c.Env)
+	}
 	command.Stdin = strings.NewReader(c.Stdin)
 	command.SysProcAttr = c.RunAs.SysProcAttr()
 	if command.SysProcAttr == nil {

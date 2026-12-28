@@ -148,7 +148,7 @@ describe('clearing a tool call that needs approval', () => {
 
     expect(kindOf(check)).toBe('pending');
     expect(current?.approval.open).toBe(true);
-    expect(current?.approval.at.equals(IMPLEMENTATION)).toBe(true);
+    expect(current?.approval.at?.equals(IMPLEMENTATION)).toBe(true);
     expect(task.awaitingReview).toBe(true);
     expect(task.hasCurrentRun(RUN)).toBe(true);
     expect(task.working).toBe(false);

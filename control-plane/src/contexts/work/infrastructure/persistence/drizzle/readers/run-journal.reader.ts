@@ -18,7 +18,6 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type {
@@ -26,6 +25,10 @@ import type {
   RunsOfChat,
 } from '@work/application/ports/viewed-runs';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import {
+  chatOwnershipColumns,
+  chatOwnershipOf,
+} from '@work/infrastructure/persistence/drizzle/readers/chat-ownership';
 import { chat } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
@@ -136,7 +139,7 @@ export class DrizzleRunJournalReader implements RunJournalReaderPort {
   ): Promise<RunsOfChat<T> | null> {
     const found = firstOf(
       await this.db
-        .select({ startedById: chat.startedById })
+        .select(chatOwnershipColumns)
         .from(chat)
         .where(and(eq(chat.id, chatId.value), eq(chat.teamId, teamId.value)))
         .limit(1),
@@ -155,7 +158,7 @@ export class DrizzleRunJournalReader implements RunJournalReaderPort {
     );
 
     return {
-      startedBy: UserId.of(found.startedById),
+      ...chatOwnershipOf(found),
       teamId,
       found: await read(runs),
     };

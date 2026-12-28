@@ -23,6 +23,8 @@ const (
 	CallPollTimeout = 25 * time.Second
 )
 
+var errClimbs = errors.New("a name in the address of a call to the control plane may not be . or ..")
+
 var ErrUnauthorized = errors.New("the control plane did not accept the credential")
 
 var (
@@ -158,7 +160,7 @@ func (c *Client) UseTool(
 	ctx context.Context, runID, name string, input json.RawMessage,
 ) (json.RawMessage, error) {
 	var out json.RawMessage
-	path := "/api/runs/" + runID + "/tools/" + url.PathEscape(name)
+	path := fmt.Sprintf("/api/runs/%s/tools/%s", url.PathEscape(runID), url.PathEscape(name))
 
 	if err := c.do(ctx, http.MethodPost, path, input, &out); err != nil {
 		return nil, fmt.Errorf("use %s: %w", name, err)
@@ -184,7 +186,7 @@ func (c *Client) ReplyToReviewComment(
 	ctx context.Context, runID string, reply protocol.ReviewCommentReply,
 ) (protocol.ReviewCommentReplied, error) {
 	var out protocol.ReviewCommentReplied
-	path := "/api/runs/" + runID + "/review-comment-replies"
+	path := fmt.Sprintf("/api/runs/%s/review-comment-replies", url.PathEscape(runID))
 
 	if err := c.do(ctx, http.MethodPost, path, reply, &out); err != nil {
 		return protocol.ReviewCommentReplied{}, fmt.Errorf("reply to a review comment: %w", err)
@@ -197,7 +199,7 @@ func (c *Client) Trace(
 	ctx context.Context, runID, taskID string,
 ) (json.RawMessage, error) {
 	var out json.RawMessage
-	path := "/api/runs/" + runID + "/trace/" + taskID
+	path := fmt.Sprintf("/api/runs/%s/trace/%s", url.PathEscape(runID), url.PathEscape(taskID))
 
 	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, fmt.Errorf("read a trace: %w", err)
@@ -689,6 +691,19 @@ func (c *Client) GrantAttachment(
 	return granted, nil
 }
 
+func (c *Client) PublishArtifact(
+	ctx context.Context, runID string, publication protocol.ArtifactPublication,
+) (json.RawMessage, error) {
+	var out json.RawMessage
+	path := fmt.Sprintf("/api/runs/%s/artifacts", url.PathEscape(runID))
+
+	if err := c.do(ctx, http.MethodPost, path, publication, &out); err != nil {
+		return nil, fmt.Errorf("publish the artifact: %w", err)
+	}
+
+	return out, nil
+}
+
 func (c *Client) CompleteArchive(ctx context.Context, runID, archiveID string) error {
 	path := fmt.Sprintf(
 		"/api/runs/%s/working-copy-archive/%s/complete",
@@ -944,6 +959,22 @@ func (c *Client) exchange(ctx context.Context, method, path string, headers http
 	return response, nil
 }
 
+// Whether a route holds a step to where it is or up. JoinPath or a server on the way would follow it to another route, and an agent chooses some of the names in a route.
+func climbs(route string) bool {
+	name, err := url.PathUnescape(route)
+	if err != nil {
+		return true
+	}
+
+	for _, step := range strings.FieldsFunc(name, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if step == "." || step == ".." {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (c *Client) send(ctx context.Context, method, path string, headers http.Header, in any) (*http.Response, error) {
 	var body io.Reader
 	if in != nil {
@@ -955,6 +986,10 @@ func (c *Client) send(ctx context.Context, method, path string, headers http.Hea
 	}
 
 	route, query, _ := strings.Cut(path, "?")
+	if climbs(route) {
+		return nil, errClimbs
+	}
+
 	target := c.base.JoinPath(route)
 	target.RawQuery = query
 

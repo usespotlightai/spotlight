@@ -17,6 +17,11 @@ export interface ConfigFileContent {
   readonly content: string;
 }
 
+export interface ConfigPath {
+  readonly path: string;
+  readonly isLink: boolean;
+}
+
 export interface ConfigCommit {
   readonly branch: string;
   readonly base: string;
@@ -68,6 +73,13 @@ export interface ConfigRepositoryPort {
     commit: string,
     limit?: number,
   ): Promise<readonly ConfigFileContent[]>;
+
+  /** Every path at a commit, or null when the code host does not list them all. */
+  pathsAt(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    commit: string,
+  ): Promise<readonly ConfigPath[] | null>;
 
   committed(
     workspaceId: WorkspaceId,

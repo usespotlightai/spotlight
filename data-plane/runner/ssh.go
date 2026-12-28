@@ -16,6 +16,7 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/config"
 	"usespotlight.ai/data-plane/runner/internal/editorservers"
+	"usespotlight.ai/data-plane/runner/internal/localproxy"
 	"usespotlight.ai/data-plane/runner/internal/sshd"
 )
 
@@ -59,7 +60,7 @@ func serveSSH(args []string) error {
 		return err
 	}
 
-	env := append(account.Environment(nil, agentUser), account.EditorSession)
+	env := append(account.Environment(localproxy.WithoutPassword(os.Getenv), agentUser), account.EditorSession)
 	shareEditorServers(agentUser, log)
 	awaitWorkspace(log)
 

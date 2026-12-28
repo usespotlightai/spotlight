@@ -5,6 +5,7 @@ import type { HookCompilerPort } from '@integrations/application/ports/hook-comp
 import { HookProblems } from '@integrations/application/rendering/hook-problems';
 import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import type { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
+import { hookToSave } from '@integrations/application/services/hooks-to-save';
 import { signingSecretChange } from '@integrations/application/services/signing-secrets';
 import { HookDefinition } from '@integrations/domain/aggregates/hook-definition.aggregate';
 import { HookAlreadyExistsError } from '@integrations/domain/exceptions/hook-already-exists.error';
@@ -68,7 +69,7 @@ export class CreateHookHandler implements CommandHandlerPort<
         return null;
       }
 
-      const compiled = this.compiler.compile(command.definition);
+      const compiled = hookToSave(this.compiler, command.definition);
 
       if (!compiled.ok) {
         return { outcome: 'invalid', problems: compiled.problems };

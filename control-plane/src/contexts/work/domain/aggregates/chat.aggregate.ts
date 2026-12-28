@@ -1,5 +1,8 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -8,10 +11,15 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
+import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import { AgentWoken } from '@work/domain/events/agent-woken.event';
+import { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -36,6 +44,7 @@ import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
 import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
+import { UnknownChatApprovalError } from '@work/domain/exceptions/unknown-chat-approval.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import { chatUnread } from '@work/domain/services/chat-inbox';
@@ -44,16 +53,39 @@ import {
   type NumberedProposal,
   ProposalList,
 } from '@work/domain/services/proposal-list';
+import { SessionRenewal } from '@work/domain/services/session-renewal';
 import { TraceAccess } from '@work/domain/services/trace-access';
+import type { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
+import type { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import type { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import {
+  Approval,
+  type ApprovalDecision,
+  type ApprovalEdits,
+} from '@work/domain/value-objects/approval.vo';
 import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
+import {
+  PROPOSE_TASK,
+  START_TASK,
+} from '@work/domain/value-objects/built-in-tools';
+import type { ChatApprovalCheck } from '@work/domain/value-objects/chat-approval-check';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
+import {
+  ChatRenewal,
+  type RenewalReason,
+} from '@work/domain/value-objects/chat-renewal.vo';
+import type { ChatRunPurpose } from '@work/domain/value-objects/chat-run-purpose';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import type { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import type { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -62,8 +94,10 @@ import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { Resume } from '@work/domain/value-objects/resume.vo';
+import type { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import type { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { WorkingCopyRelease } from '@work/domain/value-objects/working-copy-release.vo';
@@ -80,14 +114,22 @@ export interface ChatAfterRun {
   readonly followsUp: boolean;
 }
 
+interface ChatCleared {
+  readonly chat: Chat;
+  readonly check: ChatApprovalCheck;
+}
+
 export class Chat extends EventRecorder {
   private constructor(
     readonly id: ChatId,
     readonly workspaceId: WorkspaceId,
     readonly teamId: TeamId,
-    readonly startedBy: UserId,
+    // Null when no person started it.
+    readonly startedBy: UserId | null,
+    readonly scope: ChatScope,
     readonly title: ChatTitle,
-    readonly harness: HarnessId,
+    // Null until its agent has one.
+    readonly harness: HarnessId | null,
     readonly model: HarnessModel | null,
     readonly effort: Effort | null,
     readonly repositories: readonly Repository[],
@@ -101,6 +143,13 @@ export class Chat extends EventRecorder {
     readonly resolvedAt: Date | null,
     readonly readAt: Date | null,
     readonly reopenedAt: Date | null,
+    readonly lastWordsAt: Date | null,
+    // Why it has a run. Null when it has none.
+    readonly purpose: ChatRunPurpose | null,
+    // Why the run in progress renews the session.
+    readonly renewingFor: RenewalReason | null,
+    readonly sessionSize: SessionSize | null,
+    readonly lastRunEndedAt: Date | null,
     readonly version: number,
   ) {
     super();
@@ -110,6 +159,7 @@ export class Chat extends EventRecorder {
     workspaceId: WorkspaceId;
     teamId: TeamId;
     startedBy: UserId;
+    agent?: AgentId | null;
     harness: HarnessId;
     model?: HarnessModel | null;
     effort?: Effort | null;
@@ -119,10 +169,31 @@ export class Chat extends EventRecorder {
     traces?: readonly TraceReference[];
     targetStation?: TargetStation | null;
     marks?: readonly ChatMark[];
+    timeZone?: string | null;
     lines: readonly LineMap[];
     now: Date;
     newId: () => string;
   }): Chat {
+    return Chat.begun(ChatScope.private(input.agent ?? null), input);
+  }
+
+  // A chat of an agent with its team about one thing: a message of its main chat, or what somebody asked it in another service.
+  static startThread(
+    input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
+      agent: AgentId;
+      startedFrom?: MessagePosition | null;
+    },
+  ): Chat {
+    return Chat.begun(
+      ChatScope.thread(input.agent, input.startedFrom ?? null),
+      input,
+    );
+  }
+
+  private static begun(
+    scope: ChatScope,
+    input: Omit<Parameters<typeof Chat.start>[0], 'agent'>,
+  ): Chat {
     Chat.assertNoForeignTraces(input.teamId, input.traces ?? []);
     Chat.assertNoForeignStation(input.teamId, input.targetStation ?? null);
 
@@ -143,6 +214,7 @@ export class Chat extends EventRecorder {
       body: input.body,
       attachments: input.attachments,
       traces: input.traces,
+      timeZone: input.timeZone,
       at: input.now,
     });
 
@@ -151,7 +223,8 @@ export class Chat extends EventRecorder {
       input.workspaceId,
       input.teamId,
       input.startedBy,
-      ChatTitle.openedWith(opening.body.value),
+      scope,
+      ChatTitle.openedWith(opening.body.words),
       input.harness,
       input.model ?? null,
       input.effort ?? null,
@@ -166,6 +239,11 @@ export class Chat extends EventRecorder {
       null,
       null,
       null,
+      null,
+      null,
+      null,
+      null,
+      null,
       0,
     );
 
@@ -174,8 +252,108 @@ export class Chat extends EventRecorder {
         chat.id,
         chat.workspaceId,
         chat.teamId,
-        chat.startedBy,
+        input.startedBy,
+        chat.reader,
         chat.createdAt,
+      ),
+    );
+
+    return chat;
+  }
+
+  // A side chat of the team about something that happened outside. Its text can come from anybody.
+  static openThread(input: {
+    id: ChatId;
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    agent: AgentId;
+    title: ChatTitle;
+    now: Date;
+  }): Chat {
+    const chat = Chat.opened(input, ChatScope.thread(input.agent), []);
+
+    chat.record(
+      new AgentChatOpened(
+        chat.id,
+        chat.workspaceId,
+        chat.teamId,
+        input.agent,
+        input.now,
+      ),
+    );
+
+    return chat;
+  }
+
+  // A chat that no person started.
+  private static opened(
+    input: {
+      id: ChatId;
+      workspaceId: WorkspaceId;
+      teamId: TeamId;
+      title: ChatTitle;
+      now: Date;
+    },
+    scope: ChatScope,
+    messages: readonly ChatMessage[],
+  ): Chat {
+    return new Chat(
+      input.id,
+      input.workspaceId,
+      input.teamId,
+      null,
+      scope,
+      input.title,
+      null,
+      null,
+      null,
+      [],
+      null,
+      messages,
+      [],
+      null,
+      null,
+      null,
+      input.now,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      0,
+    );
+  }
+
+  // The one chat of an agent with its whole team. The agent says hello in it before anybody writes.
+  static openMain(input: {
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    agent: AgentId;
+    title: ChatTitle;
+    now: Date;
+    newId: () => string;
+  }): Chat {
+    const chat = Chat.opened(
+      { ...input, id: ChatId.of(input.newId()) },
+      ChatScope.main(input.agent),
+      [
+        ChatMessage.greeting({
+          position: MessagePosition.of(0),
+          at: input.now,
+        }),
+      ],
+    );
+
+    chat.record(
+      new AgentChatOpened(
+        chat.id,
+        chat.workspaceId,
+        chat.teamId,
+        input.agent,
+        input.now,
       ),
     );
 
@@ -186,9 +364,10 @@ export class Chat extends EventRecorder {
     id: ChatId;
     workspaceId: WorkspaceId;
     teamId: TeamId;
-    startedBy: UserId;
+    startedBy: UserId | null;
+    scope?: ChatScope;
     title: ChatTitle;
-    harness: HarnessId;
+    harness: HarnessId | null;
     model: HarnessModel | null;
     effort: Effort | null;
     repositories: readonly Repository[];
@@ -202,8 +381,19 @@ export class Chat extends EventRecorder {
     resolvedAt: Date | null;
     readAt: Date | null;
     reopenedAt: Date | null;
+    lastWordsAt?: Date | null;
+    purpose?: ChatRunPurpose | null;
+    renewingFor?: RenewalReason | null;
+    sessionSize?: SessionSize | null;
+    lastRunEndedAt?: Date | null;
     version: number;
   }): Chat {
+    const scope = input.scope ?? ChatScope.private();
+
+    if (!scope.isShared && input.startedBy === null) {
+      throw new InconsistentStateError('chat', 'is private but nobody’s');
+    }
+
     if (
       input.messages.some((message, place) => message.position.value !== place)
     ) {
@@ -229,6 +419,7 @@ export class Chat extends EventRecorder {
       input.workspaceId,
       input.teamId,
       input.startedBy,
+      scope,
       input.title,
       input.harness,
       input.model,
@@ -244,6 +435,11 @@ export class Chat extends EventRecorder {
       input.resolvedAt,
       input.readAt,
       input.reopenedAt,
+      input.lastWordsAt ?? null,
+      input.currentRunId ? (input.purpose ?? 'answering') : null,
+      input.renewingFor ?? null,
+      input.sessionSize ?? null,
+      input.lastRunEndedAt ?? null,
       input.version,
     );
   }
@@ -284,14 +480,85 @@ export class Chat extends EventRecorder {
     return this.resolvedAt !== null && !this.running;
   }
 
+  // The one person who can read it. Null when its team can.
+  private get reader(): UserId | null {
+    return this.scope.isShared ? null : this.startedBy;
+  }
+
+  // The person the current run acts for. Nobody, when it answers several people or none, started by itself, or
+  // follows text from outside.
+  get requester(): UserId | null {
+    if (
+      (this.running && this.purpose !== 'answering') ||
+      this.followsTextFromOutside
+    ) {
+      return null;
+    }
+
+    if (!this.scope.isShared) {
+      return this.startedBy;
+    }
+
+    return this.currentRunId ? this.askerOf(this.currentRunId) : null;
+  }
+
+  // The one person whose messages a run read. Null when it read those of several, or of nobody.
+  askerOf(runId: RunId): UserId | null {
+    const askers = this.askersOf(runId);
+
+    return askers.length === 1 ? (firstOf(askers) ?? null) : null;
+  }
+
+  askersOf(runId: RunId): readonly UserId[] {
+    const authors = this.messages.flatMap((message) =>
+      message.author && message.wasAcknowledgedBy(runId)
+        ? [message.author]
+        : [],
+    );
+
+    return authors.filter(
+      (each, at) => authors.findIndex((other) => other.equals(each)) === at,
+    );
+  }
+
+  // Whether a run only said hello to the team.
+  greetedIn(runId: RunId): boolean {
+    return (
+      this.askersOf(runId).length === 0 &&
+      this.messages.some(
+        (message) =>
+          message.kind === 'greeting' && message.wasAcknowledgedBy(runId),
+      )
+    );
+  }
+
+  // Why the current run can do nothing in the name of a person. Null when it can.
+  get actingRefusal(): ChatRefusal | null {
+    return this.requester
+      ? null
+      : {
+          kind: 'acts-for-nobody',
+          because:
+            this.purpose === 'answering'
+              ? 'several-people'
+              : 'started-by-itself',
+        };
+  }
+
   resolve(by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
+
+    if (this.scope.isMain) {
+      throw new InvalidChatTransitionError(
+        `Chat ${this.id.value} is the main chat of an agent. It has no end.`,
+      );
+    }
 
     return this.resolvedAt ? this : this.resolvedAs(at);
   }
 
   reopen(by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     if (!this.resolvedAt) {
       return this;
@@ -308,15 +575,13 @@ export class Chat extends EventRecorder {
 
     const open = this.with({ resolvedAt: null });
 
-    open.record(
-      new ChatReopened(this.id, this.workspaceId, this.startedBy, at),
-    );
+    open.record(new ChatReopened(this.id, this.workspaceId, this.reader, at));
 
     return open;
   }
 
   markRead(by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     if (!this.answeredWithNothingToDecide && !this.unread) {
       return this;
@@ -326,9 +591,7 @@ export class Chat extends EventRecorder {
       ? this.resolvedKeepingItsWorkingCopy(at)
       : this.with({ readAt: at });
 
-    read.record(
-      new ChatMarkedRead(this.id, this.workspaceId, this.startedBy, at),
-    );
+    read.record(new ChatMarkedRead(this.id, this.workspaceId, this.reader, at));
 
     return read;
   }
@@ -337,6 +600,7 @@ export class Chat extends EventRecorder {
     const answeredAt = this.lastAcknowledgedAt;
 
     return (
+      !this.scope.isShared &&
       answeredAt !== null &&
       this.resolvedAt === null &&
       !this.running &&
@@ -359,7 +623,7 @@ export class Chat extends EventRecorder {
 
   get unread(): boolean {
     const noticedAt = this.messages
-      .filter((message) => message.kind !== 'message')
+      .filter((message) => message.isNewsTo(this.reader))
       .map((message) => message.at.getTime());
 
     return chatUnread({
@@ -374,7 +638,11 @@ export class Chat extends EventRecorder {
   }
 
   get wantsFollowUp(): boolean {
-    return !this.running && this.unacknowledged.length > 0;
+    return !this.running && this.waitsForRun;
+  }
+
+  private get waitsForRun(): boolean {
+    return this.messages.some((message) => message.waitsForRun);
   }
 
   get unacknowledged(): readonly ChatMessage[] {
@@ -382,17 +650,316 @@ export class Chat extends EventRecorder {
   }
 
   pendingFor(runId: RunId): readonly ChatMessage[] {
-    return this.hasCurrentRun(runId) ? this.unacknowledged : [];
+    const joining = this.joiningRun;
+
+    return this.hasCurrentRun(runId) &&
+      joining.some((message) => message.waitsForRun)
+      ? joining
+      : [];
   }
 
+  // What the run in progress still takes. One that reads text from outside stays closed to people.
+  private get joiningRun(): readonly ChatMessage[] {
+    return this.purpose === 'summarizing' || this.followsTextFromOutside
+      ? []
+      : this.unacknowledged.filter((message) => message.takenBy('answering'));
+  }
+
+  // Whether somebody waits for the run in progress. A run that nobody waits for lets all other work go first.
+  get waitedForByAPerson(): boolean {
+    return (
+      this.purpose === 'answering' ||
+      this.unacknowledged.some((message) => message.kind === 'message')
+    );
+  }
+
+  // Whether the queued run in progress must make room for a person who waits behind it. A session that is full must be summarized first, also
+  // for a person: then only the first who writes moves the run forward.
+  get delaysAPerson(): boolean {
+    const waiting = this.unacknowledged.filter(
+      (message) => message.kind === 'message',
+    ).length;
+
+    return (
+      (this.purpose === 'waking' && waiting > 0) ||
+      (this.purpose === 'summarizing' &&
+        (this.renewingFor === 'quiet' ? waiting > 0 : waiting === 1))
+    );
+  }
+
+  // Something happened that its agent has not read, and that starts no run by itself.
+  get holdsNews(): boolean {
+    return this.unacknowledged.some((message) => !message.waitsForRun);
+  }
+
+  // Nobody wrote what the run in progress works on.
+  get actsOnItsOwn(): boolean {
+    return (
+      this.currentRunId !== null &&
+      this.askersOf(this.currentRunId).length === 0
+    );
+  }
+
+  // What the run in progress woke up for.
+  get currentWakeUp(): ChatWakeUp | null {
+    const runId = this.currentRunId;
+
+    return runId && this.purpose === 'waking' ? this.wakeUpOf(runId) : null;
+  }
+
+  wakeUpOf(runId: RunId): ChatWakeUp | null {
+    return (
+      this.messages.find(
+        (message) => message.wakeUp && message.wasAcknowledgedBy(runId),
+      )?.wakeUp ?? null
+    );
+  }
+
+  // Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for
+  // each later run too, until a person asks for something: that run works for them, with their access.
+  get followsTextFromOutside(): boolean {
+    return (
+      this.actsOnItsOwn &&
+      (this.messages.some((message) => message.wakeUp?.fromOutside) ||
+        this.toldFromOutsideSinceAPerson)
+    );
+  }
+
+  // A plan that waits for text from outside has a chat of its own. A task tells its text in the chat that the team
+  // uses, where the agent's other work goes on as before once it read what a person wrote after that text. People go
+  // first, so what they wrote after it can be read before it. And what they wrote before it can be read after it, when
+  // that text started no run. What no run read yet shows in the next session, so it counts too.
+  private get toldFromOutsideSinceAPerson(): boolean {
+    const read = this.messages.flatMap((message) =>
+      message.acknowledgedAt ? [{ message, at: message.acknowledgedAt }] : [],
+    );
+    const byPeople = read.filter(({ message }) => message.author !== null);
+
+    return read.some(
+      (told) =>
+        told.message.tellsFromOutside &&
+        !byPeople.some(
+          (said) =>
+            said.at > told.at &&
+            told.message.position.isAtOrBefore(said.message.position),
+        ),
+    );
+  }
+
+  // It still makes a call that a person approved.
   toolRefusal(declared: DeclaredTool): ChatRefusal | null {
-    return declared.approval
-      ? { kind: 'approval-needs-a-task', tool: declared.tool }
-      : null;
+    if (
+      this.followsTextFromOutside &&
+      !declared.readOnly &&
+      !this.approverOf(declared.tool) &&
+      !declared.tool.equals(PROPOSE_TASK) &&
+      !declared.tool.equals(START_TASK)
+    ) {
+      return { kind: 'woken-from-outside', tool: declared.tool };
+    }
+
+    return null;
+  }
+
+  // Who approved a call of the tool that it did not make yet. A run that acts for nobody makes that one call as them.
+  approverOf(tool: Tool): UserId | null {
+    return this.approverNamed(tool.value);
+  }
+
+  private approverNamed(tool: string): UserId | null {
+    if (this.requester) {
+      return null;
+    }
+
+    const granted = this.approvals.find(
+      ({ approval }) => approval.grants && approval.subject.name === tool,
+    );
+
+    return granted?.approval.decided?.by ?? null;
+  }
+
+  clearFor(input: {
+    subject: ApprovalSubject;
+    needed: ApprovalNeeded;
+    body: ChatMessageBody;
+    intent: ApprovalIntent | null;
+    by: RunId;
+    at: Date;
+  }): ChatCleared {
+    if (!this.hasCurrentRun(input.by)) {
+      throw new InvalidChatTransitionError(
+        `Run ${input.by.value} no longer works chat ${this.id.value}.`,
+      );
+    }
+
+    const about = this.approvals.filter(({ approval }) =>
+      approval.appliesTo(input.subject, null),
+    );
+    const granted = about.find(({ approval }) =>
+      approval.grantedFor(input.needed.askedOf),
+    );
+
+    if (granted) {
+      const goesFirst = this.approverNamed(input.subject.name);
+
+      return goesFirst && !granted.approval.decided?.by.equals(goesFirst)
+        ? { chat: this, check: { kind: 'another-first' } }
+        : {
+            chat: this.withApprovalAt(
+              granted.position,
+              granted.approval.claimed(),
+            ),
+            check: {
+              kind: 'approved',
+              claimed: granted.position,
+              edited: granted.approval.goesAheadWith,
+            },
+          };
+    }
+
+    const dismissed = about.find(({ approval }) =>
+      this.toldOf(approval, input.by),
+    );
+
+    if (dismissed) {
+      return {
+        chat: this,
+        check: {
+          kind: 'dismissed',
+          reason: dismissed.approval.decided?.reason ?? '',
+        },
+      };
+    }
+
+    if (about.some(({ approval }) => approval.open)) {
+      return { chat: this, check: { kind: 'pending' } };
+    }
+
+    const position = this.nextPosition;
+    const asking = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.asksApproval({
+          position,
+          runId: input.by,
+          body: input.body,
+          approval: Approval.request(
+            input.subject,
+            null,
+            input.needed,
+            input.intent,
+          ),
+          at: input.at,
+        }),
+      ],
+    });
+
+    asking.record(
+      new ChatApprovalAsked(this.id, this.workspaceId, this.reader, position),
+    );
+
+    return { chat: asking, check: { kind: 'pending' } };
+  }
+
+  // The run does not ask again for what a person just turned down. A later one can: things change.
+  private toldOf(approval: Approval, runId: RunId): boolean {
+    return (
+      approval.dismisses &&
+      this.messages.some(
+        (message) =>
+          message.kind === 'decided' &&
+          message.at.getTime() === approval.decided?.at.getTime() &&
+          message.wasAcknowledgedBy(runId),
+      )
+    );
+  }
+
+  private get approvals(): readonly {
+    readonly position: MessagePosition;
+    readonly approval: Approval;
+  }[] {
+    return this.messages.flatMap(({ position, approval }) =>
+      approval ? [{ position, approval }] : [],
+    );
+  }
+
+  approvalAt(position: MessagePosition): Approval {
+    const found = this.approvals.find((each) => each.position.equals(position));
+
+    if (!found) {
+      throw new UnknownChatApprovalError(this.id.value, position.value);
+    }
+
+    return found.approval;
+  }
+
+  // The decision starts a run, which makes the call.
+  decideApproval(input: {
+    position: MessagePosition;
+    decision: ApprovalDecision;
+    by: UserId;
+    reason: string;
+    edits: ApprovalEdits | null;
+    told: ChatMessageBody;
+    at: Date;
+  }): Chat {
+    this.assertTakesPart(input.by);
+
+    const settled = this.withApprovalAt(
+      input.position,
+      this.approvalAt(input.position).decide(
+        input.decision,
+        { by: input.by, at: input.at, reason: input.reason },
+        input.edits,
+      ),
+    );
+    const told = settled
+      .with({
+        messages: [
+          ...settled.messages,
+          ChatMessage.decided({
+            position: settled.nextPosition,
+            body: input.told,
+            at: input.at,
+          }),
+        ],
+      })
+      .notResolvedFrom(input.at);
+
+    told.record(
+      new ChatApprovalDecided(
+        this.id,
+        this.workspaceId,
+        this.reader,
+        input.position,
+      ),
+    );
+
+    return told;
+  }
+
+  // The call did not take effect, so it can be made again.
+  returnApproval(position: MessagePosition): Chat {
+    const approval = this.approvalAt(position);
+    const returned = approval.returned();
+
+    return returned.equals(approval)
+      ? this
+      : this.withApprovalAt(position, returned);
+  }
+
+  private withApprovalAt(position: MessagePosition, approval: Approval): Chat {
+    return this.with({
+      messages: this.messages.map((message) =>
+        message.position.equals(position)
+          ? message.withApproval(approval)
+          : message,
+      ),
+    });
   }
 
   connectionAskRefusal(providedBy: string): ChatRefusal {
-    return { kind: 'connection-needs-a-task', providedBy };
+    return { kind: 'not-connected', providedBy };
   }
 
   get allAttachments(): readonly Attachment[] {
@@ -441,6 +1008,11 @@ export class Chat extends EventRecorder {
     return this.marks.length > 0;
   }
 
+  // The team whose connection carries its words to the other service.
+  get channelTeam(): TeamId {
+    return firstOf(this.marks.flatMap((each) => each.via ?? [])) ?? this.teamId;
+  }
+
   get proposals(): readonly NumberedProposal[] {
     return this.messages
       .flatMap((message) => (message.proposal ? [message.proposal] : []))
@@ -458,20 +1030,29 @@ export class Chat extends EventRecorder {
     traces?: readonly TraceReference[];
     model?: HarnessModel | null;
     effort?: Effort | null;
+    timeZone?: string | null;
     at: Date;
   }): Chat {
-    this.assertStarter(input.by);
+    this.assertTakesPart(input.by);
     Chat.assertNoForeignTraces(this.teamId, input.traces ?? []);
 
     const position = this.nextPosition;
     const sent = this.with({
       messages: [...this.messages, ChatMessage.sent({ ...input, position })],
-      model: input.model,
-      effort: input.effort,
+      ...(this.scope.agent === null && {
+        model: input.model,
+        effort: input.effort,
+      }),
     }).notResolvedFrom(input.at);
 
     sent.record(
-      new ChatMessageSent(this.id, this.workspaceId, position, input.by),
+      new ChatMessageSent(
+        this.id,
+        this.workspaceId,
+        position,
+        input.by,
+        this.reader,
+      ),
     );
 
     return sent;
@@ -538,7 +1119,7 @@ export class Chat extends EventRecorder {
       new ChatPullRequestOpened(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         input.pullRequest.task,
       ),
     );
@@ -550,47 +1131,348 @@ export class Chat extends EventRecorder {
     task: TaskId;
     body: ChatMessageBody;
     wakes: boolean;
+    fromOutside: boolean;
     at: Date;
   }): Chat {
     const noted = this.with({
       messages: [
         ...this.messages,
-        ChatMessage.happened({ ...input, position: this.nextPosition }),
+        ChatMessage.happened({
+          ...input,
+          position: this.nextPosition,
+          readAt: input.wakes ? null : this.nothingReadAfter(input.at),
+        }),
       ],
     });
     const told = input.wakes ? noted.notResolvedFrom(input.at) : noted;
 
     told.record(
+      new ChatHeardFromTask(this.id, this.workspaceId, this.reader, input.task),
+    );
+
+    return told;
+  }
+
+  // An event can come late. What it tells still counts as read after all that was read before.
+  private nothingReadAfter(at: Date): Date {
+    return this.messages.reduce(
+      (latest, { acknowledgedAt }) =>
+        acknowledgedAt && acknowledgedAt > latest ? acknowledgedAt : latest,
+      at,
+    );
+  }
+
+  // The next run reads it. It starts none.
+  noted(body: ChatMessageBody, at: Date): Chat {
+    const told = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.noted({ position: this.nextPosition, body, at }),
+      ],
+    });
+
+    told.record(new AgentWoken(this.id, this.workspaceId, this.reader));
+
+    return told;
+  }
+
+  // The next run reads it. A task ends at one moment, so the same ending is heard once.
+  heardEnding(ending: TaskEnding, at: Date): Chat {
+    const known = this.messages.some(
+      (message) =>
+        message.taskEnding?.equals(ending) === true &&
+        message.at.getTime() === at.getTime(),
+    );
+
+    if (known) {
+      return this;
+    }
+
+    const told = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.taskEnded({ position: this.nextPosition, ending, at }),
+      ],
+    });
+
+    told.record(
       new ChatHeardFromTask(
         this.id,
         this.workspaceId,
-        this.startedBy,
-        input.task,
+        this.reader,
+        ending.task,
       ),
     );
 
     return told;
   }
 
-  assignRun(runId: RunId, at: Date): Chat {
+  woken(wakeUp: ChatWakeUp, at: Date): Chat {
+    if (this.messages.some((message) => message.wakeUp?.equals(wakeUp))) {
+      return this;
+    }
+
+    const woken = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.wokenBy({ position: this.nextPosition, wakeUp, at }),
+      ],
+    }).notResolvedFrom(at);
+
+    woken.record(new AgentWoken(this.id, this.workspaceId, this.reader));
+
+    return woken;
+  }
+
+  // The agent does not wake up for it any more, so no run takes it. One that has its run ends with that run.
+  wakeUpOver(reference: string, at: Date): Chat {
+    const waits = (message: ChatMessage) =>
+      message.wakeUp?.reference === reference && message.unacknowledged;
+
+    return this.messages.some(waits)
+      ? this.with({
+          messages: this.messages.map((message) =>
+            waits(message) ? message.leftBehind(at) : message,
+          ),
+        })
+      : this;
+  }
+
+  // The agent found nothing worth saying. It may not hide that it did something or was asked something.
+  staysQuiet(runId: RunId, checked: string): Chat {
+    const wakeUp = this.hasCurrentRun(runId) ? this.currentWakeUp : null;
+
+    if (!wakeUp) {
+      throw new InvalidChatTransitionError(
+        'Only a run that started by itself can stay quiet. Answer the person instead.',
+      );
+    }
+
+    const spokenFor = this.messages.some(
+      (message) =>
+        (message.author !== null && message.wasAcknowledgedBy(runId)) ||
+        (message.kind !== 'failed' && (message.runId?.equals(runId) ?? false)),
+    );
+
+    if (spokenFor) {
+      throw new InvalidChatTransitionError(
+        'Something happened in this run, so do not stay quiet. Say in one or two sentences what you did.',
+      );
+    }
+
+    return this.with({
+      messages: this.messages.map((message) =>
+        message.wakeUp?.equals(wakeUp) ? message.staysQuiet(checked) : message,
+      ),
+    });
+  }
+
+  // The run that nobody waits for was cancelled before it began. Its wake-up waits again, behind the person who wrote.
+  yields(runId: RunId): Chat {
+    if (!this.hasCurrentRun(runId) || this.purpose === 'answering') {
+      return this;
+    }
+
+    return this.with({
+      currentRunId: null,
+      messages: this.messages.map((message) =>
+        message.wasAcknowledgedBy(runId) ? message.unacknowledge() : message,
+      ),
+    });
+  }
+
+  // Why its session must be renewed before it goes on. A person's own chat with no named agent is never renewed.
+  renewalDue(next: HarnessId, now: Date): RenewalReason | null {
+    return this.scope.agent === null || this.running || this.session === null
+      ? null
+      : SessionRenewal.reasonFor({
+          size: this.sessionSize,
+          lastRunEndedAt: this.lastRunEndedAt,
+          harness: this.harness,
+          next,
+          now,
+        });
+  }
+
+  // Its session writes down what the next one must know. What people write meanwhile waits.
+  summarize(runId: RunId, reason: RenewalReason): Chat {
+    if (this.running || this.session === null) {
+      throw new InvalidChatTransitionError(
+        `Chat ${this.id.value} has no session to summarize now.`,
+      );
+    }
+
+    const summarizing = this.with({
+      currentRunId: runId,
+      purpose: 'summarizing',
+      renewingFor: reason,
+    });
+
+    summarizing.record(
+      new ChatRunAssigned(this.id, this.workspaceId, this.reader, runId, []),
+    );
+
+    return summarizing;
+  }
+
+  // Goes on in a new session that starts from the summary. Without one, the new session reads the messages again.
+  renewed(input: {
+    runId: RunId;
+    summary: string | null;
+    harness: HarnessId;
+    notebookRevision: number | null;
+    at: Date;
+  }): Chat {
+    if (
+      !this.hasCurrentRun(input.runId) ||
+      this.purpose !== 'summarizing' ||
+      this.renewingFor === null
+    ) {
+      return this;
+    }
+
+    const next = this.with({
+      currentRunId: null,
+      session: null,
+      claimedBy: null,
+      sessionSize: null,
+      lastRunEndedAt: input.at,
+      messages: nonEmpty(input.summary)
+        ? [
+            ...this.messages,
+            ChatMessage.renewed({
+              position: this.nextPosition,
+              runId: input.runId,
+              renewal: ChatRenewal.of({
+                reason: this.renewingFor,
+                summary: input.summary,
+                harness: input.harness,
+                kept: SessionRenewal.kept(this.messages),
+                notebookRevision: input.notebookRevision,
+              }),
+              at: input.at,
+            }),
+          ]
+        : this.messages,
+    });
+
+    next.record(
+      new ChatRunEnded(
+        this.id,
+        this.workspaceId,
+        this.reader,
+        input.runId,
+        true,
+      ),
+    );
+
+    return next;
+  }
+
+  // Where the person who wrote last was. Null when nobody said.
+  get timeZone(): string | null {
+    return (
+      [...this.messages].reverse().find((message) => message.timeZone !== null)
+        ?.timeZone ?? null
+    );
+  }
+
+  get lastRenewal(): ChatRenewal | null {
+    return this.lastRenewed?.renewal ?? null;
+  }
+
+  private get lastRenewed(): ChatMessage | null {
+    return (
+      [...this.messages].reverse().find((message) => message.renewal) ?? null
+    );
+  }
+
+  // What a new session reads word for word.
+  get carriedMessages(): readonly ChatMessage[] {
+    const renewed = this.lastRenewed;
+
+    if (!renewed) {
+      return this.scope.agent
+        ? SessionRenewal.reread(this.messages)
+        : this.messages;
+    }
+
+    return this.messages.filter(
+      (message) =>
+        message.unacknowledged ||
+        !message.position.isAtOrBefore(renewed.position) ||
+        (renewed.renewal?.keeps(message.position) ?? false),
+    );
+  }
+
+  // A run that wrote the summary says nothing of the session that follows it.
+  recordSessionSize(runId: RunId, size: SessionSize): Chat {
+    const replaced = this.messages.some(
+      (message) => message.renewal && message.runId?.equals(runId),
+    );
+
+    return this.session === null || replaced || this.sessionSize?.equals(size)
+      ? this
+      : this.with({ sessionSize: size });
+  }
+
+  // An agent's chat takes what the agent has now. Another harness cannot continue the session.
+  assignRun(runId: RunId, at: Date, setup: ChatSetup | null = null): Chat {
     if (this.running) {
       throw new InvalidChatTransitionError(
         `Chat ${this.id.value} already has a run in progress.`,
       );
     }
 
+    // People go first. A wake-up waits for its own run, and so does what a task tells from outside.
+    const alone = this.unacknowledged.find(
+      (message) => message.startsRunOfItsOwn,
+    );
+    const purpose =
+      alone &&
+      !this.unacknowledged.some(
+        (message) => message.waitsForRun && !message.startsRunOfItsOwn,
+      )
+        ? 'waking'
+        : 'answering';
+    const taken = this.unacknowledged.filter(
+      (message) =>
+        message.takenBy(purpose) &&
+        (!message.startsRunOfItsOwn ||
+          message === alone ||
+          (alone?.tellsFromOutside === true && message.tellsFromOutside)),
+    );
+
+    const continues =
+      setup === null ||
+      this.harness === null ||
+      this.harness.equals(setup.harness);
     const assigned = this.with({
+      ...(setup && {
+        harness: setup.harness,
+        model: setup.model,
+        effort: setup.effort,
+        repositories: setup.repositories,
+      }),
+      ...(!continues && {
+        session: null,
+        claimedBy: null,
+        sessionSize: null,
+      }),
       currentRunId: runId,
-      messages: this.messages.map((message) => message.acknowledge(runId, at)),
+      purpose,
+      messages: this.messages.map((message) =>
+        taken.includes(message) ? message.acknowledge(runId, at) : message,
+      ),
     });
 
     assigned.record(
       new ChatRunAssigned(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         runId,
-        this.unacknowledged.map((message) => message.position),
+        taken.map((message) => message.position),
       ),
     );
 
@@ -615,10 +1497,16 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    const ended = this.releasedFrom(runId);
+    const released = this.releasedFrom(runId);
+    // A lost run can leave text from outside in its session, where a run that is not limited would read it.
+    const ended = this.messages.some(
+      (message) => message.tellsFromOutside && message.wasAcknowledgedBy(runId),
+    )
+      ? released.with({ session: null, claimedBy: null, sessionSize: null })
+      : released;
 
     ended.record(
-      new ChatRunEnded(this.id, this.workspaceId, this.startedBy, runId, false),
+      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, false),
     );
 
     return ended;
@@ -632,7 +1520,7 @@ export class Chat extends EventRecorder {
     const next = this.releasedFrom(runId);
 
     next.record(
-      new ChatRunNotStarted(this.id, this.workspaceId, this.startedBy, runId),
+      new ChatRunNotStarted(this.id, this.workspaceId, this.reader, runId),
     );
 
     return next;
@@ -642,7 +1530,10 @@ export class Chat extends EventRecorder {
     return this.with({
       currentRunId: null,
       messages: this.messages.map((message) =>
-        message.wasAcknowledgedBy(runId) ? message.unacknowledge() : message,
+        // A wake-up is not tried again. The agent hears that it failed.
+        message.wasAcknowledgedBy(runId) && !message.wakeUp
+          ? message.unacknowledge()
+          : message,
       ),
     });
   }
@@ -656,15 +1547,33 @@ export class Chat extends EventRecorder {
       return { chat: this.runEndedWithoutSession(runId), followsUp: false };
     }
 
-    const recorded = this.endRun(runId)
+    const recorded = this.quietWithoutWords(ending.lastWordsAt)
+      .endRun(runId)
       .recordSession(ending.session, ending.claimedBy)
+      .with({
+        lastWordsAt: ending.lastWordsAt ?? this.lastWordsAt,
+        lastRunEndedAt: ending.endedAt,
+      })
       .resolutionAfter(runId, ending);
 
     recorded.record(
-      new ChatRunEnded(this.id, this.workspaceId, this.startedBy, runId, true),
+      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, true),
     );
 
     return { chat: recorded, followsUp: recorded.wantsFollowUp };
+  }
+
+  // A wake-up that ends without a word had nothing to say, also when the agent did not say so.
+  private quietWithoutWords(lastWordsAt: Date | null): Chat {
+    const wakeUp = this.currentWakeUp;
+
+    return wakeUp && !wakeUp.isQuiet && lastWordsAt === null
+      ? this.with({
+          messages: this.messages.map((message) =>
+            message.wakeUp?.equals(wakeUp) ? message.staysQuiet('') : message,
+          ),
+        })
+      : this;
   }
 
   private resolutionAfter(runId: RunId, ending: ChatRunEnding): Chat {
@@ -693,11 +1602,16 @@ export class Chat extends EventRecorder {
   }
 
   private get nothingWaits(): boolean {
-    return this.openProposals.length === 0 && this.unacknowledged.length === 0;
+    return (
+      this.openProposals.length === 0 &&
+      !this.approvals.some(({ approval }) => approval.open) &&
+      !this.waitsForRun
+    );
   }
 
   private resolvedOnceAnswered(at: Date): Chat {
     const answered =
+      !this.scope.isShared &&
       this.nothingWaits &&
       this.proposals.some(({ proposal }) => proposal.becameTask);
 
@@ -718,7 +1632,7 @@ export class Chat extends EventRecorder {
     const resolved = this.with({ resolvedAt: at, readAt: at });
 
     resolved.record(
-      new ChatResolved(this.id, this.workspaceId, this.startedBy, at),
+      new ChatResolved(this.id, this.workspaceId, this.reader, at),
     );
 
     return resolved;
@@ -742,8 +1656,9 @@ export class Chat extends EventRecorder {
       return this;
     }
 
+    const joining = this.joiningRun;
     const messages = this.messages.map((message) =>
-      message.position.isAtOrBefore(position)
+      message.position.isAtOrBefore(position) && joining.includes(message)
         ? message.acknowledge(runId, at)
         : message,
     );
@@ -758,7 +1673,7 @@ export class Chat extends EventRecorder {
       new ChatMessagesAcknowledged(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         runId,
         position,
       ),
@@ -768,7 +1683,7 @@ export class Chat extends EventRecorder {
   }
 
   stoppableBy(by: UserId): RunId {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     if (!this.currentRunId) {
       throw new InvalidChatTransitionError(
@@ -820,7 +1735,7 @@ export class Chat extends EventRecorder {
         new ProposalsReplaced(
           this.id,
           this.workspaceId,
-          this.startedBy,
+          this.reader,
           replaced.positions,
           message.position,
         ),
@@ -831,7 +1746,7 @@ export class Chat extends EventRecorder {
       new TaskProposed(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         message.position,
         input.runId,
       ),
@@ -881,8 +1796,33 @@ export class Chat extends EventRecorder {
   }
 
   accept(position: MessagePosition, by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
+    return this.accepted(position, by, null, at);
+  }
+
+  // The agent starts what it proposed in its current run, without waiting for a person.
+  startedByAgent(position: MessagePosition, start: AgentStart, at: Date): Chat {
+    if (
+      !this.running ||
+      !this.scope.agent?.equals(start.agent.id) ||
+      this.followsTextFromOutside ||
+      start.onItsOwn !== this.actsOnItsOwn
+    ) {
+      throw new InvalidChatTransitionError(
+        `The agent of chat ${this.id.value} cannot start this task.`,
+      );
+    }
+
+    return this.accepted(position, null, start, at);
+  }
+
+  private accepted(
+    position: MessagePosition,
+    by: UserId | null,
+    start: AgentStart | null,
+    at: Date,
+  ): Chat {
     const proposal = this.proposalAt(position).accept(at);
     const blockedBy = ProposalList.blockersOf(this.proposals, proposal);
     const next = this.replaceProposal(proposal);
@@ -898,6 +1838,8 @@ export class Chat extends EventRecorder {
         this.messages[position.value]?.attachments ?? [],
         by,
         blockedBy,
+        start,
+        this.reader,
       ),
     );
 
@@ -914,7 +1856,7 @@ export class Chat extends EventRecorder {
       new ProposalBecameTask(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         position,
         taskId,
       ),
@@ -939,7 +1881,7 @@ export class Chat extends EventRecorder {
       new ProposalAcceptanceFailed(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         position,
       ),
     );
@@ -948,26 +1890,21 @@ export class Chat extends EventRecorder {
   }
 
   dismiss(position: MessagePosition, by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     const next = this.replaceProposal(
       this.proposalAt(position).dismiss(at),
     ).resolvedOnceAnswered(at);
 
     next.record(
-      new ProposalDismissed(
-        this.id,
-        this.workspaceId,
-        this.startedBy,
-        position,
-      ),
+      new ProposalDismissed(this.id, this.workspaceId, this.reader, position),
     );
 
     return next;
   }
 
   restoreProposal(position: MessagePosition, by: UserId, at: Date): Chat {
-    this.assertStarter(by);
+    this.assertTakesPart(by);
 
     const proposal = this.replaceProposal(this.proposalAt(position).restore());
     const restored = proposal.resolvedAt
@@ -975,7 +1912,7 @@ export class Chat extends EventRecorder {
       : proposal;
 
     restored.record(
-      new ProposalRestored(this.id, this.workspaceId, this.startedBy, position),
+      new ProposalRestored(this.id, this.workspaceId, this.reader, position),
     );
 
     return restored;
@@ -1008,17 +1945,19 @@ export class Chat extends EventRecorder {
   }
 
   get workingCopyRelease(): WorkingCopyRelease {
-    return this.session
+    // An agent keeps its files as long as its main chat, also while its session is renewed.
+    return this.session || this.scope.isMain
       ? WorkingCopyRelease.held()
-      : WorkingCopyRelease.since(this.createdAt);
+      : WorkingCopyRelease.since(this.lastRunEndedAt ?? this.createdAt);
   }
 
   isStartedBy(by: UserId): boolean {
-    return this.startedBy.equals(by);
+    return this.startedBy?.equals(by) ?? false;
   }
 
-  private assertStarter(by: UserId): void {
-    if (!this.isStartedBy(by)) {
+  // Who is on the team is not known here: the application lets only its members at a shared chat.
+  private assertTakesPart(by: UserId): void {
+    if (!this.scope.isShared && !this.isStartedBy(by)) {
       throw new NotTheChatStarterError(this.id.value);
     }
   }
@@ -1034,6 +1973,14 @@ export class Chat extends EventRecorder {
   }
 
   private with(part: {
+    scope?: ChatScope;
+    harness?: HarnessId | null;
+    repositories?: readonly Repository[];
+    lastWordsAt?: Date | null;
+    purpose?: ChatRunPurpose;
+    renewingFor?: RenewalReason | null;
+    sessionSize?: SessionSize | null;
+    lastRunEndedAt?: Date | null;
     model?: HarnessModel | null;
     effort?: Effort | null;
     messages?: readonly ChatMessage[];
@@ -1044,32 +1991,49 @@ export class Chat extends EventRecorder {
     readAt?: Date | null;
     reopenedAt?: Date | null;
   }): Chat {
+    const runId =
+      part.currentRunId !== undefined ? part.currentRunId : this.currentRunId;
     const next = new Chat(
       this.id,
       this.workspaceId,
       this.teamId,
       this.startedBy,
+      part.scope ?? this.scope,
       this.title,
-      this.harness,
+      part.harness !== undefined ? part.harness : this.harness,
       part.model !== undefined ? part.model : this.model,
       part.effort !== undefined ? part.effort : this.effort,
-      this.repositories,
+      part.repositories ?? this.repositories,
       this.targetStation,
       part.messages ?? this.messages,
       this.marks,
-      part.currentRunId !== undefined ? part.currentRunId : this.currentRunId,
+      runId,
       part.session !== undefined ? part.session : this.session,
       part.claimedBy !== undefined ? part.claimedBy : this.claimedBy,
       this.createdAt,
       part.resolvedAt !== undefined ? part.resolvedAt : this.resolvedAt,
       part.readAt !== undefined ? part.readAt : this.readAt,
       part.reopenedAt !== undefined ? part.reopenedAt : this.reopenedAt,
+      part.lastWordsAt !== undefined ? part.lastWordsAt : this.lastWordsAt,
+      runId ? (part.purpose ?? this.purpose ?? 'answering') : null,
+      runId ? (part.renewingFor ?? this.renewingFor) : null,
+      part.sessionSize !== undefined ? part.sessionSize : this.sessionSize,
+      part.lastRunEndedAt !== undefined
+        ? part.lastRunEndedAt
+        : this.lastRunEndedAt,
       this.version,
     );
 
     next.inheritEvents(this);
 
     return next;
+  }
+
+  // Its agent was deleted. The person keeps the chat.
+  withoutAgent(): Chat {
+    return this.scope.isShared || this.scope.agent === null
+      ? this
+      : this.with({ scope: ChatScope.private() });
   }
 
   deleted(): Chat {
@@ -1079,7 +2043,7 @@ export class Chat extends EventRecorder {
       new ChatDeleted(
         this.id,
         this.workspaceId,
-        this.startedBy,
+        this.reader,
         this.teamId,
         this.currentRunId,
       ),

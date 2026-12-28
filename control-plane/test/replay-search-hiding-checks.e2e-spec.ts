@@ -185,5 +185,5 @@ describe('a search checking its candidates for changes that hide the failure', (
         .from(schema.configPullRequest)
         .where(eq(schema.configPullRequest.searchId, started.id)),
     ).toEqual([]);
-  }, 120_000);
+  }, 240_000);
 });

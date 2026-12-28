@@ -197,4 +197,24 @@ describe('one open task a run reads whole', () => {
     expect(await reader.find(done?.id ?? TaskId.of(randomUUID()))).toBeNull();
     expect(await reader.find(TaskId.of(randomUUID()))).toBeNull();
   });
+
+  it('finds a completed task by its id, and no open one', async () => {
+    const { line, added } = await seedTeam(['Done', 'Open']);
+    const done = added.get('Done');
+    const unknown = TaskId.of(randomUUID());
+
+    await move(done, line.completed.id.value);
+    await db
+      .update(schema.task)
+      .set({ finishedAt: new Date('2026-11-14T12:00:00.000Z') })
+      .where(eq(schema.task.id, done?.id.value ?? ''));
+
+    const found = await reader.findCompleted(done?.id ?? unknown);
+
+    expect(found?.title.value).toBe('Done');
+    expect(found?.stationId).toEqual(line.completed.id);
+    expect(
+      await reader.findCompleted(added.get('Open')?.id ?? unknown),
+    ).toBeNull();
+  });
 });

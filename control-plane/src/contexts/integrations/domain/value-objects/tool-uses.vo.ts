@@ -1,7 +1,9 @@
+import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 
 export interface ToolUse {
-  readonly tool: ToolName;
+  // One tool, or an integration for every tool that it offers.
+  readonly tool: ToolName | IntegrationKey;
   readonly by: string;
 }
 
@@ -18,9 +20,11 @@ export class ToolUses {
     return new ToolUses([]);
   }
 
-  ofAny(tools: readonly ToolName[]): ToolUses {
+  ofAny(tools: readonly (ToolName | IntegrationKey)[]): ToolUses {
     return new ToolUses(
-      this.uses.filter((each) => tools.some((tool) => tool.equals(each.tool))),
+      this.uses.filter((each) =>
+        tools.some((tool) => tool.value === each.tool.value),
+      ),
     );
   }
 

@@ -5,6 +5,7 @@
 //   run 1 is assigned, run 1 ends without a session        // → what it took waits again
 //   run 1 took a message and ended, run 2 leaves nothing   // → only what run 2 took waits again
 //   a task tells the chat something that need not wake it  // → nothing waits for it
+//   a task that the chat proposed ends                     // → the next run reads it, and no run starts for it
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -21,6 +22,7 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 import { noting, saying, seen, upToFourSteps } from './histories';
@@ -35,6 +37,7 @@ const STEPS = [
   'the person writes',
   'a task wakes the chat',
   'a task tells the chat',
+  'a proposed task ends',
   'run 1 is assigned',
   'run 2 is assigned',
   'run 1 has read the first message',
@@ -56,6 +59,7 @@ const runOf = (step: Step): Run =>
 interface Message {
   readonly kind: string;
   readonly waits: boolean;
+  readonly wakes: boolean;
   readonly takenBy: string | null;
 }
 
@@ -71,11 +75,13 @@ interface State {
 const waiting = (kind: string): Message => ({
   kind,
   waits: true,
+  wakes: kind !== 'task-ended',
   takenBy: null,
 });
 const settled = (kind: string): Message => ({
   kind,
   waits: false,
+  wakes: false,
   takenBy: null,
 });
 
@@ -94,7 +100,7 @@ const takenUpTo = (
 ): readonly Message[] =>
   messages.map((each, place) =>
     each.waits && place <= last
-      ? { ...each, waits: false, takenBy: run }
+      ? { ...each, waits: false, wakes: false, takenBy: run }
       : each,
   );
 
@@ -122,6 +128,8 @@ const after = (state: State, step: Step): State => {
       return adding(waiting('happened'));
     case 'a task tells the chat':
       return adding(settled('happened'));
+    case 'a proposed task ends':
+      return adding(waiting('task-ended'));
     case 'run 1 is assigned':
     case 'run 2 is assigned':
       return state.run
@@ -152,7 +160,7 @@ const after = (state: State, step: Step): State => {
         ? {
             ...kept,
             run: null,
-            followsUp: state.messages.some((each) => each.waits),
+            followsUp: state.messages.some((each) => each.wakes),
           }
         : kept;
     case 'run 1 ends without a session':
@@ -197,6 +205,7 @@ const taken = (chat: Chat, step: Step): Taken => {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Its checks fail.'),
         wakes,
+        fromOutside: false,
         at: NOW,
       }),
     );
@@ -216,6 +225,18 @@ const taken = (chat: Chat, step: Step): Taken => {
       return heard(true);
     case 'a task tells the chat':
       return heard(false);
+    case 'a proposed task ends':
+      return going(
+        chat.heardEnding(
+          TaskEnding.of({
+            task: TaskId.of(`task_${chat.messages.length}`),
+            title: TaskTitle.of('Back off'),
+            state: 'completed',
+            pullRequests: [],
+          }),
+          NOW,
+        ),
+      );
     case 'run 1 is assigned':
     case 'run 2 is assigned':
       return going(chat.assignRun(runId, NOW));
@@ -257,6 +278,7 @@ const statedBy = (chat: Chat, refused: boolean, followsUp: boolean) => ({
   messages: chat.messages.map((each) => ({
     kind: each.kind,
     waits: each.unacknowledged,
+    wakes: each.waitsForRun,
     takenBy: RUNS.find((run) => each.wasAcknowledgedBy(RunId.of(run))) ?? null,
   })),
   run: chat.currentRunId?.value ?? null,
@@ -269,6 +291,9 @@ const statedBy = (chat: Chat, refused: boolean, followsUp: boolean) => ({
     ),
   followsUp,
 });
+
+const wakes = (state: State): boolean =>
+  state.messages.some((each) => each.wakes);
 
 const waitingPlaces = (state: State): readonly number[] =>
   state.messages.flatMap((each, place) => (each.waits ? [place] : []));
@@ -284,7 +309,7 @@ oracleProperty({
   id: 'work-chat-messages',
   law: {
     statement:
-      'A message of the person, and what a task tells the chat to act on, waits until a run takes it. A run takes what waits when it is assigned, and what comes later once it has read that far; only the run that works the chat does, and a message keeps the run that took it first. A run that ends without a session, or that does not start, gives back what it took and nothing else. One that ends with its session keeps what it took, and another follows if a message still waits. Proposals, failures and what a task only tells the chat wait for no run.',
+      'A message of the person, and what a task tells the chat to act on, waits until a run takes it. A run takes what waits when it is assigned, and what comes later once it has read that far; only the run that works the chat does, and a message keeps the run that took it first. A run that ends without a session, or that does not start, gives back what it took and nothing else. One that ends with its session keeps what it took, and another follows if a message still waits. Proposals, failures and what a task only tells the chat wait for no run. The end of a task that the chat proposed waits for the next run too, but by itself it neither starts one nor is handed to the run that works.',
     authority:
       "chat-message.entity.spec.ts: 'keeps the run that acknowledged it first', 'waits to be acknowledged again once unacknowledged' and 'is a run failure that waits for no run to take it up'; chat.aggregate.spec.ts: 'hands its unacknowledged messages only to its current run', 'unacknowledges only what a run that ended without a session acknowledged, and wants following up', 'keeps a message sent while it is worked unacknowledged, until a run acknowledges it', 'does not follow up when every message was taken' and 'is not assigned to a second run while one works it'.",
     limits:
@@ -295,6 +320,8 @@ oracleProperty({
     'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.propose',
     'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.happened',
     'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.failed',
+    'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.taskEnded',
+    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.heardEnding',
     'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.acknowledge',
     'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.unacknowledge',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.assignRun',
@@ -313,8 +340,10 @@ oracleProperty({
 
     return {
       states,
-      pending: RUNS.map((run) => (last.run === run ? waitingPlaces(last) : [])),
-      wants: last.run === null && waitingPlaces(last).length > 0,
+      pending: RUNS.map((run) =>
+        last.run === run && wakes(last) ? waitingPlaces(last) : [],
+      ),
+      wants: last.run === null && wakes(last),
     };
   },
   driver: noting<readonly Step[]>((steps, observe) => {

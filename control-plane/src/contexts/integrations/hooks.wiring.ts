@@ -346,8 +346,9 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HookViews,
-    inject: [TEAM_DIRECTORY],
-    useFactory: (teams: TeamDirectoryPort) => new HookViews(teams),
+    inject: [TEAM_DIRECTORY, HOOK_COMPILER],
+    useFactory: (teams: TeamDirectoryPort, compiler: HookCompilerPort) =>
+      new HookViews(teams, compiler),
   },
 
   {

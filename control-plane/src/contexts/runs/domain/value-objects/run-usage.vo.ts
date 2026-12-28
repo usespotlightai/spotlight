@@ -36,6 +36,8 @@ export interface AttemptReading {
   readonly steps: readonly StepReading[];
   readonly spent: SpentReading | null;
   readonly spentBySession: ReadonlyMap<string, SpentReading>;
+  // The running total that each session last reported; null where it last named no cost.
+  readonly sessionTotals: ReadonlyMap<string, Money | null>;
   readonly tokens: Tokens;
   readonly metered: ModelUsage;
   readonly calls: readonly CalledStep[];
@@ -189,6 +191,19 @@ const derivedFrom = (
     ),
     metered: meteredAcross(every),
   };
+};
+
+/** The running totals that the next run of the same sessions counts from. A session without a known total keeps the one from before, so the next run counts what is missing. */
+export const sessionTotalsAcross = (
+  every: readonly AttemptReading[],
+): ReadonlyMap<string, Money> => {
+  const latest = new Map(every.flatMap((each) => [...each.sessionTotals]));
+
+  return new Map(
+    [...latest].flatMap(([session, total]) =>
+      total ? [[session, total] as const] : [],
+    ),
+  );
 };
 
 export const usageUnreadableIn = (every: readonly AttemptReading[]): boolean =>

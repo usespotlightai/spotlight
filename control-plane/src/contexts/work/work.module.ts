@@ -1,3 +1,4 @@
+import { AgentsModule } from '@agents/agents.module';
 import { CatalogModule } from '@catalog/catalog.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
@@ -14,6 +15,7 @@ import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
 import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
+import { HAPPENING_ORIGINS } from '@work/application/ports/happening-origins.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import { INBOX_REQUESTS } from '@work/application/ports/inbox-requests.port';
 import { MEMBER_INBOXES } from '@work/application/ports/member-inboxes.port';
@@ -55,6 +57,7 @@ const BINDINGS = contextBindings([
     IdentityModule,
     CatalogModule,
     GitHubModule,
+    AgentsModule,
     RunnersModule,
     SecretsModule,
     LinesModule,
@@ -65,6 +68,7 @@ const BINDINGS = contextBindings([
   exports: [
     WORK_RUN_LOOKUP,
     WORK_TASK_LOOKUP,
+    HAPPENING_ORIGINS,
     HAPPENING_REACTIONS,
     TASK_VIEWS,
     TASK_NOTES_FROM_HOOKS,

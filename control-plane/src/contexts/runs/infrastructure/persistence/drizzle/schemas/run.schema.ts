@@ -373,6 +373,23 @@ export const runUsage = pgTable(
   ],
 );
 
+// The running total of each harness session at the end of a run, so that a run which continues the session counts only what it adds.
+export const runSessionTotal = pgTable(
+  'run_session_total',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => run.id, { onDelete: 'cascade' }),
+    session: text('session').notNull(),
+    amount: amount('amount').notNull(),
+    currency: text('currency').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.session] }),
+    check('run_session_total_currency_code', isCurrencyCode(table.currency)),
+  ],
+);
+
 export const runUsageDue = pgTable(
   'run_usage_due',
   {

@@ -329,5 +329,11 @@
   "useEndMemberAccess": {
     "suspendError": "Couldn’t suspend member.",
     "changeRoleError": "Couldn’t change role."
+  },
+  "useAddAgent": {
+    "error": "Couldn’t create the agent. Try again."
+  },
+  "useCorrectAnswer": {
+    "error": "Couldn’t send the correction. Try again."
   }
 }

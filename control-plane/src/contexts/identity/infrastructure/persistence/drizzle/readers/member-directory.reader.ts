@@ -1,6 +1,9 @@
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type { MemberLookupPort } from '@identity/application/ports/member-lookup.port';
-import { user } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
+import {
+  account,
+  user,
+} from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
 import { userEmail } from '@identity/infrastructure/persistence/drizzle/schemas/user-email.schema';
 import { workspaceMember } from '@identity/infrastructure/persistence/drizzle/schemas/workspace.schema';
 import { Inject, Injectable } from '@nestjs/common';
@@ -22,6 +25,29 @@ export class DrizzleMemberDirectory
     email: string,
   ): Promise<UserId | null> {
     return this.matching(workspaceId, email, true);
+  }
+
+  async byGitHubAccount(
+    workspaceId: WorkspaceId,
+    accountId: string,
+  ): Promise<UserId | null> {
+    const found = firstOf(
+      await this.db
+        .select({ id: workspaceMember.userId })
+        .from(workspaceMember)
+        .innerJoin(account, eq(account.userId, workspaceMember.userId))
+        .where(
+          and(
+            eq(workspaceMember.workspaceId, workspaceId.value),
+            isNull(workspaceMember.suspendedAt),
+            eq(account.providerId, 'github'),
+            eq(account.accountId, accountId),
+          ),
+        )
+        .limit(1),
+    );
+
+    return found ? UserId.of(found.id) : null;
   }
 
   async listedByEmail(

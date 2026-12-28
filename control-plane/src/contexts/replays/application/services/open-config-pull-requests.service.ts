@@ -6,6 +6,7 @@ import type {
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type {
+  StationSourceEdit,
   StationSourceEdited,
   StationSourceEditorPort,
 } from '@replays/application/ports/station-source-editor.port';
@@ -20,6 +21,7 @@ import { JudgeDraftBody } from '@replays/application/rendering/judge-draft-body'
 import { JudgeProposalBody } from '@replays/application/rendering/judge-proposal-body';
 import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
+import { withSourceCautions } from '@replays/application/rendering/source-cautions.text';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
@@ -362,19 +364,30 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     } = await this.configs.opened(pullRequest.workspaceId, repository, {
       branch: pullRequest.branch,
       title,
-      body: ConfigPullRequestBody.of({
-        ...facts,
-        forCanary: canaryRoute
-          ? {
-              shows: search.controlUntold ? null : (search.aim?.shows ?? null),
-              route: canaryRoute,
-              seeded: search.aim ? seededForCanary(search.aim) : null,
-              replaysUntrusted: search.aim?.replaysUntrusted === true,
-            }
-          : null,
-        judgedClaim: search.aim?.judgedClaim ?? null,
-        claimMarks: search.aim?.claimMarks ?? null,
-      }),
+      body: withSourceCautions(
+        ConfigPullRequestBody.of({
+          ...facts,
+          forCanary: canaryRoute
+            ? {
+                shows: search.controlUntold
+                  ? null
+                  : (search.aim?.shows ?? null),
+                route: canaryRoute,
+                seeded: search.aim ? seededForCanary(search.aim) : null,
+                replaysUntrusted: search.aim?.replaysUntrusted === true,
+              }
+            : null,
+          judgedClaim: search.aim?.judgedClaim ?? null,
+          claimMarks: search.aim?.claimMarks ?? null,
+        }),
+        {
+          teamKey,
+          lineKey: station.lineKey,
+          cautions: edited.cautions,
+          leftFiles: edited.leftFiles,
+          movedComments: edited.movedComments,
+        },
+      ),
     });
 
     return {
@@ -387,6 +400,30 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         proposing: candidate.fingerprint,
       },
       canaryRoute,
+    };
+  }
+
+  // What else an edit of the file can reach: the other files under its folder, and where the repository has more.
+  private async around(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    { path, commit }: ConfigFile,
+  ): Promise<Pick<StationSourceEdit, 'configFiles' | 'repositoryPaths'>> {
+    const { workspaceId } = pullRequest;
+    const configFiles = await this.configs.filesUnder(
+      workspaceId,
+      repository,
+      path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
+      commit,
+    );
+
+    return {
+      configFiles: configFiles.filter((each) => each.path !== path),
+      repositoryPaths: await this.configs.pathsAt(
+        workspaceId,
+        repository,
+        commit,
+      ),
     };
   }
 
@@ -425,22 +462,16 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       };
     }
 
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
+    const around = await this.around(pullRequest, repository, file);
     const edited = await this.editor.edited({
       file: { path, content: file.content },
+      teamId: pullRequest.teamId.value,
       teamKey: edit.teamKey,
       lineKey: edit.lineKey,
       stationKey: edit.stationKey,
       seed: edit.seed,
       candidate: edit.candidate,
-      configFiles,
+      ...around,
     });
 
     return edited.ok
@@ -543,7 +574,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       {
         branch: pullRequest.branch,
         title,
-        body: ConfigRevertBody.of(reverted.value, station.key),
+        body: withSourceCautions(
+          ConfigRevertBody.of(reverted.value, station.key),
+          {
+            teamKey,
+            lineKey: station.lineKey,
+            cautions: written.edited.cautions,
+            leftFiles: written.edited.leftFiles,
+            movedComments: written.edited.movedComments,
+            isRevert: true,
+          },
+        ),
       },
     );
 
@@ -614,21 +655,15 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       };
     }
 
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
+    const around = await this.around(pullRequest, repository, file);
     const edited = await this.editor.raised({
       file: { path, content: file.content },
+      teamId: pullRequest.teamId.value,
       teamKey,
       lineKey: station.lineKey,
       stationKey: raise.onStation ? station.key : null,
       raise,
-      configFiles,
+      ...around,
     });
 
     if (!edited.ok) {
@@ -653,7 +688,16 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       {
         branch: pullRequest.branch,
         title,
-        body: CeilingRaiseBody.of(raise, station.lineKey, station.key),
+        body: withSourceCautions(
+          CeilingRaiseBody.of(raise, station.lineKey, station.key),
+          {
+            teamKey,
+            lineKey: station.lineKey,
+            cautions: edited.cautions,
+            leftFiles: edited.leftFiles,
+            movedComments: edited.movedComments,
+          },
+        ),
       },
     );
 
@@ -801,7 +845,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const opened = await this.configs.opened(
       pullRequest.workspaceId,
       repository,
-      { branch: pullRequest.branch, title, body },
+      {
+        branch: pullRequest.branch,
+        title,
+        body: withSourceCautions(body, {
+          teamKey,
+          lineKey: station.lineKey,
+          cautions: written.edited.cautions,
+          leftFiles: written.edited.leftFiles,
+          movedComments: written.edited.movedComments,
+        }),
+      },
     );
 
     return {

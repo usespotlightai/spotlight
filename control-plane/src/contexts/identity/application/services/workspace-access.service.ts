@@ -117,18 +117,17 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
     slug: string,
     viewer: UserId,
   ): Promise<WorkspaceTeamAccess | null> {
-    const workspace = await this.workspaces.findBySlug(WorkspaceSlug.of(slug));
-    const principal = PersonPrincipal.of(viewer);
-
-    if (!workspace?.permissionsFor(principal).reads) {
-      return null;
-    }
-
-    return teamAccessOf(
-      workspace,
-      await this.teams.ofWorkspace(workspace.id),
-      principal,
+    return this.teamAccessTo(
+      await this.workspaces.findBySlug(WorkspaceSlug.of(slug)),
+      viewer,
     );
+  }
+
+  async teamAccessOfMember(
+    workspaceId: WorkspaceId,
+    viewer: UserId,
+  ): Promise<WorkspaceTeamAccess | null> {
+    return this.teamAccessTo(await this.workspaces.find(workspaceId), viewer);
   }
 
   async teamAccessOfMembers(
@@ -242,6 +241,21 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
 
   mayPlan(principal: Principal): boolean {
     return Permissions.global(principal).plans;
+  }
+
+  private async teamAccessTo(
+    workspace: Workspace | null,
+    viewer: UserId,
+  ): Promise<WorkspaceTeamAccess | null> {
+    const principal = PersonPrincipal.of(viewer);
+
+    return workspace?.permissionsFor(principal).reads === true
+      ? teamAccessOf(
+          workspace,
+          await this.teams.ofWorkspace(workspace.id),
+          principal,
+        )
+      : null;
   }
 
   private async grantedOnTeam(

@@ -55,6 +55,8 @@ type CallStep = Extract<WrittenStep, { kind: 'call' }>;
 
 type RequestStep = Extract<WrittenStep, { kind: 'request' }>;
 
+type UnwritableStep = Extract<WrittenStep, { kind: 'unwritable' }>;
+
 type Called =
   | { readonly inputs: ToolCallInputs; readonly failure: HookFailure }
   | {
@@ -147,7 +149,7 @@ export class HookSteps {
     );
 
     if (step.kind === 'unwritable') {
-      return failedAt(step.name, step.failure);
+      return this.unwritten(hook, step, request, now);
     }
 
     return step.kind === 'call'
@@ -189,6 +191,32 @@ export class HookSteps {
         'Could not trace a hook call',
       );
     }
+  }
+
+  private unwritten(
+    hook: Hook,
+    { name, failure }: UnwritableStep,
+    request: StepRequest,
+    now: Date,
+  ): StepResult {
+    const goes = hook.targetOf(name);
+
+    return {
+      ...failedAt(name, failure),
+      trace: goes && {
+        hook: request.hook.key.value,
+        step: name.value,
+        kind: goes.kind,
+        target: goes.target ?? 'unknown address',
+        request: null,
+        response: failure.reason,
+        status: null,
+        failed: true,
+        startedAt: now,
+        ms: 0,
+        note: null,
+      },
+    };
   }
 
   private async requested(

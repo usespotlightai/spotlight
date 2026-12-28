@@ -45,6 +45,16 @@ func Environment(extra map[string]string, as *User) []string {
 	return env
 }
 
+// Bare is the environment of a helper of the runner: where to look for programs, and extra. A helper that runs as the
+// agent's user shows its environment to the agent, so nothing of the runner's own goes in.
+func Bare(extra map[string]string) []string {
+	env := []string{"PATH=" + os.Getenv("PATH")}
+	for key, value := range extra {
+		env = append(env, key+"="+value)
+	}
+	return env
+}
+
 func startsWithAny(entry string, prefixes []string) bool {
 	for _, prefix := range prefixes {
 		if strings.HasPrefix(entry, prefix) {

@@ -11,6 +11,7 @@ import type {
   ConfigCommit,
   ConfigFile,
   ConfigFileContent,
+  ConfigPath,
   ConfigPullRequestAt,
   ConfigPullRequestOpening,
   ConfigPullRequestStatus,
@@ -83,6 +84,16 @@ export class ConfigRepository implements ConfigRepositoryPort {
         commit,
         limit,
       ),
+    );
+  }
+
+  async pathsAt(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    commit: string,
+  ): Promise<readonly ConfigPath[] | null> {
+    return withRepositoryErrors(() =>
+      this.contents.pathsAt(workspaceId, repository, commit),
     );
   }
 

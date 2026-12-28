@@ -47,7 +47,8 @@ const sameDecision = (a: Decided | null, b: Decided | null): boolean =>
 export class Approval {
   private constructor(
     readonly subject: ApprovalSubject,
-    readonly at: StationId,
+    // Where on its line the task was. Null in a chat.
+    readonly at: StationId | null,
     readonly because: string,
     readonly stage: ApprovalStage,
     readonly intent: ApprovalIntent | null,
@@ -56,7 +57,7 @@ export class Approval {
 
   static request(
     subject: ApprovalSubject,
-    at: StationId,
+    at: StationId | null,
     needed: ApprovalNeeded,
     intent: ApprovalIntent | null,
   ): Approval {
@@ -72,7 +73,7 @@ export class Approval {
 
   static rehydrate(input: {
     subject: ApprovalSubject;
-    at: StationId;
+    at: StationId | null;
     because: string;
     stage: ApprovalStage;
     intent: ApprovalIntent | null;
@@ -131,9 +132,9 @@ export class Approval {
     return this.edited?.inputs ?? null;
   }
 
-  appliesTo(subject: ApprovalSubject, at: StationId): boolean {
+  appliesTo(subject: ApprovalSubject, at: StationId | null): boolean {
     return (
-      this.at.equals(at) &&
+      sameOrBothNone(this.at, at) &&
       (this.subject.equals(subject) ||
         (this.edited !== null &&
           ApprovalSubject.toolCall(this.edited).equals(subject)))
@@ -234,7 +235,7 @@ export class Approval {
   equals(other: Approval): boolean {
     return (
       this.subject.equals(other.subject) &&
-      this.at.equals(other.at) &&
+      sameOrBothNone(this.at, other.at) &&
       this.because === other.because &&
       this.status === other.status &&
       sameDecision(this.decided, other.decided) &&

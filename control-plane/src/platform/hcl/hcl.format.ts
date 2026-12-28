@@ -59,7 +59,7 @@ const heredoc = (text: string): string => {
   return `<<${marker}\n${withoutInterpolation(text)}${marker}`;
 };
 
-const isList = (value: HclValue): value is readonly HclValue[] =>
+export const isList = (value: HclValue): value is readonly HclValue[] =>
   Array.isArray(value);
 
 const isObject = (
@@ -199,7 +199,10 @@ const aligned = (lines: readonly Line[]): string[] => {
   let run: { indent: number; lead: string; assigned: string }[] = [];
 
   const flush = () => {
-    const width = Math.max(...run.map((each) => each.lead.length));
+    const width = run.reduce(
+      (widest, each) => Math.max(widest, each.lead.length),
+      0,
+    );
 
     for (const each of run) {
       output.push(

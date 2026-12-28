@@ -26,8 +26,11 @@ export const hookMatching = (
   }
 
   const condition = runtime.condition(hook, instance);
+  const isInDoubt = condition === 'failed' || condition === 'neither';
 
-  return condition === 'does-not-hold' && written.mayHoldForMore(instance.event)
-    ? 'holds'
-    : condition;
+  if (isInDoubt ? written.isAskedInDoubt : condition !== 'does-not-hold') {
+    return condition;
+  }
+
+  return written.mayHoldForMore(instance.event) ? 'holds' : 'does-not-hold';
 };

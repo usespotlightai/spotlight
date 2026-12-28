@@ -103,6 +103,7 @@ export class BeginOAuth2ConnectionHandler implements CommandHandlerPort<
             }),
           },
           client,
+          registration.authorize,
         );
 
         if (started === null) {

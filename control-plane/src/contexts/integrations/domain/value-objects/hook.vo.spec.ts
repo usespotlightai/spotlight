@@ -319,6 +319,7 @@ describe('Hook', () => {
       expect(
         hook('block').decisionOn(HookStepName.of('check'), {
           denyReason: null,
+          askedBecause: null,
           failedBecause: null,
         }),
       ).toBeNull();
@@ -328,6 +329,7 @@ describe('Hook', () => {
       expect(
         hook().decisionOn(HookStepName.of('check'), {
           denyReason: 'the migration drops a column',
+          askedBecause: null,
           failedBecause: null,
         }),
       ).toEqual(
@@ -341,6 +343,7 @@ describe('Hook', () => {
       expect(
         hook('block').decisionOn(HookStepName.of('check'), {
           denyReason: null,
+          askedBecause: null,
           failedBecause: 'was answered 503',
         }),
       ).toEqual(
@@ -350,10 +353,25 @@ describe('Hook', () => {
       );
     });
 
+    it('says also why it asked the hook, where its condition was in doubt', () => {
+      expect(
+        hook('block').decisionOn(HookStepName.of('check'), {
+          denyReason: null,
+          askedBecause: 'Its condition was in doubt.',
+          failedBecause: 'was answered 503',
+        }),
+      ).toEqual(
+        HookDecision.denied(
+          'Hook dba failed at step check and blocks on failure. Reason: was answered 503. Its condition was in doubt',
+        ),
+      );
+    });
+
     it('lets the event go on when a step fails and the hook continues', () => {
       expect(
         hook('continue').decisionOn(HookStepName.of('check'), {
           denyReason: null,
+          askedBecause: null,
           failedBecause: 'was answered 503',
         }),
       ).toEqual(HookDecision.allowed());

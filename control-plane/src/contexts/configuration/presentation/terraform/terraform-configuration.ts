@@ -1,3 +1,4 @@
+import type { AgentRecord } from '@agents/application/contracts/agent-record.contract';
 import {
   terraformMemoriesNameOf,
   terraformNameOf as nameOf,
@@ -14,6 +15,7 @@ import type {
   HookConfigStep,
 } from '@configuration/application/ports/hook-configs.port';
 import {
+  agentPromptFileOf,
   IMPORTS_FILE,
   stationFileOf,
   TERRAFORM_FILE,
@@ -142,6 +144,7 @@ const PLACE: Readonly<Record<ExportableResourceDto['kind'], number>> = {
   hook: 12,
   'harness-profile': 13,
   'team-judge': 14,
+  agent: 15,
 };
 
 const teamOf = (resource: ExportableResourceDto): string => {
@@ -299,6 +302,12 @@ const References = (moduleIndex: ModuleIndex) => ({
           `.${named.name}`,
         )
       : tool;
+  },
+
+  granted(teamKey: string, tool: string): HclValue {
+    return moduleIndex.integrations.has(inTeam(teamKey, tool))
+      ? referenceTo('integration', nameOf(teamKey, tool), 'integration')
+      : this.tool(teamKey, tool);
   },
 
   toolIndex(teamKey: string, tool: string): HclValue {
@@ -1023,6 +1032,87 @@ const hook = (
   );
 };
 
+const presentUnlessNull = (name: string, value: HclValue): readonly HclItem[] =>
+  value === null ? [] : [attribute(name, value)];
+
+const agentRoutine = (routine: AgentRecord['routines'][number]): HclBlock =>
+  block(
+    'routine',
+    [],
+    [
+      attribute('key', routine.key),
+      ...presentUnlessNull('cron', routine.cron),
+      ...presentUnlessNull('timezone', routine.timezone),
+      ...presentUnlessNull('on', routine.on),
+      ...(Object.keys(routine.match).length === 0
+        ? []
+        : [attribute('match', hclOf(routine.match))]),
+      attribute('instruction', routine.instruction),
+    ],
+  );
+
+const agent = (
+  resource: ResourceOf<'agent'>,
+  importedAs: string,
+  refer: Referring,
+): Rendered => {
+  const { teamKey, agent: record } = resource;
+  const path = agentPromptFileOf(teamKey, record.key);
+  const prompted = record.prompt !== '';
+
+  return withImportBlock(
+    resource,
+    nameOf(teamKey, record.key),
+    importedAs,
+    [
+      ...refer.owner(resource),
+      attribute('key', record.key),
+      attribute('name', record.name),
+      ...(record.role === '' ? [] : [attribute('role', record.role)]),
+      ...(prompted
+        ? [attribute('prompt', HclExpression.moduleFile(path))]
+        : []),
+      ...presentUnlessNull('harness', record.harness),
+      ...presentUnlessNull('model', record.model),
+      ...presentUnlessNull('effort', record.effort),
+      ...(record.repositories === null
+        ? []
+        : [attribute('repositories', [...record.repositories])]),
+      ...(record.tools.length === 0
+        ? []
+        : [
+            attribute(
+              'tools',
+              record.tools.map((each) => refer.granted(teamKey, each)),
+            ),
+          ]),
+      attribute('monthly_ceiling', record.monthlyCeiling),
+      block(
+        'avatar',
+        [],
+        [
+          attribute('shape', record.avatar.shape),
+          attribute('color', record.avatar.color),
+        ],
+      ),
+      block(
+        'tasks',
+        [],
+        [
+          attribute(
+            'lines',
+            record.tasks.lines.map((each) => refer.line(teamKey, each)),
+          ),
+          attribute('file', record.tasks.file),
+          attribute('max_open', record.tasks.maxOpen),
+        ],
+      ),
+      ...record.routines.map(agentRoutine),
+    ],
+    { files: prompted ? [{ path, content: record.prompt }] : [] },
+  );
+};
+
 const secret = (
   resource: ResourceOf<'secret'>,
   importedAs: string,
@@ -1255,6 +1345,8 @@ const rendered = (
       return hook(resource, importedAs, refer);
     case 'harness-profile':
       return profile(resource, importedAs, refer);
+    case 'agent':
+      return agent(resource, importedAs, refer);
     case 'team-judge':
       return withImportBlock(resource, nameOf(resource.teamKey), importedAs, [
         ...refer.owner(resource),

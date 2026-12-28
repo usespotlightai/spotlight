@@ -56,23 +56,29 @@ import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
+const NO_TAGS = { tagged: async () => null };
+
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
+  standingOn: async () =>
+    TeamStanding.of({ seesTeam: true, actsOnTeam: true, memberOfTeam: true }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
 
 const channels = partial<ChannelChats>({
-  reached: async () => null,
+  addresseesOf: async () => [null],
+  reached: async () => [],
 });
 
 const NOW = new Date('2026-09-18T12:00:00.000Z');
 const PULL = 'https://github.com/acme/api/pull/7';
 const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
-const members: MemberDirectoryPort = {
+const members: Pick<MemberDirectoryPort, 'byEmail'> = {
   byEmail: async () => null,
 };
 const files = {
@@ -318,6 +324,7 @@ const world = (input: {
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -362,6 +369,7 @@ const world = (input: {
     TEAMMATES,
     reviewLocks,
     pullRequests,
+    NO_TAGS,
   );
 
   let deliveries = 0;

@@ -29,7 +29,7 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
     effort: draft.settings.effort,
   });
   const valid = harnesses
-    ? validSettings(chosen, harnesses, chat.harness)
+    ? validSettings(chosen, harnesses, chat.harness ?? '')
     : { model: chosen.model ?? '', effort: chosen.effort ?? '' };
   const model = chosen.model === undefined ? (chat.model ?? '') : valid.model;
   const effort =
@@ -51,7 +51,7 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
       onStop={() => stop.mutate({ teamId, chatId: chat.id })}
       settings={
         <AgentPicker
-          harness={chat.harness}
+          harness={chat.harness ?? ''}
           model={model}
           effort={effort}
           onModel={(next) => choose({ model: next })}

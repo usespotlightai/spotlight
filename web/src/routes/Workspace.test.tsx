@@ -14,6 +14,9 @@ import { partial } from '@/test/partial';
 import { quietBrowser } from '@/test/signed-in';
 
 vi.mock('@/hooks/api/useWorkspace', () => ({ useWorkspace: vi.fn() }));
+vi.mock('@/hooks/api/useAgents', () => ({
+  useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
+}));
 vi.mock('@/hooks/api/useSettingUp', () => ({ useSettingUp: vi.fn() }));
 vi.mock('@/hooks/useLiveStream', () => ({ useLiveStream: vi.fn() }));
 vi.mock('@/hooks/useLoadAhead', () => ({ useLoadAhead: vi.fn() }));
@@ -26,6 +29,9 @@ const fixtures = vi.hoisted(() => ({
   sections: [] as unknown[],
 }));
 
+vi.mock('@/hooks/api/useAgents', () => ({
+  useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
+}));
 vi.mock('@/hooks/api/useLines', () => ({
   useLines: () => ({ data: fixtures.lines, isPending: false }),
 }));

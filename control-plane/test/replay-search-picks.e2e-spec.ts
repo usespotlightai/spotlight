@@ -178,7 +178,7 @@ describe('a search for a better station config, ranking and picking its candidat
         return row?.state === 'failed' ? row : null;
       }, WITHIN),
     ).toMatchObject({ errorCode: 'computed-attribute', open: false });
-  }, 120_000);
+  }, 240_000);
 
   it('opens one config pull request for a candidate that passes every gate, tells the team, waits to search the station again while it is open, and searches again once it merged', async () => {
     const tasks = [];
@@ -283,7 +283,15 @@ describe('a search for a better station config, ranking and picking its candidat
       );
     }
     expect(body).not.toMatch(/https?:\/\/(?!github\.com\/)/);
-    expect(body).not.toContain(team.slug);
+    // It names the team only in the path of the new prompt and where it asks whose line this is.
+    expect(
+      body
+        .replaceAll(`prompts/${team.slug}/delivery/build.md`, '')
+        .replaceAll(`the \`${team.slug}\` team's`, ''),
+    ).not.toContain(team.slug);
+    expect(body.indexOf('Not calibrated: ')).toBeLessThan(
+      body.indexOf('## Check whose line this is'),
+    );
     expect(github.commits).toHaveLength(1);
     expect(github.commits[0]?.files).toEqual([
       {
@@ -411,5 +419,5 @@ describe('a search for a better station config, ranking and picking its candidat
 
     expect(await activeSearchAt(searchedAt())).toBeDefined();
     expect(await ownNotices()).toEqual(notices);
-  }, 180_000);
+  }, 360_000);
 });

@@ -88,6 +88,18 @@ class Budget {
   }
 }
 
+// Nobody knows what the values are that were not read, so these can be anything.
+const sampled = (
+  values: readonly unknown[],
+  depth: number,
+  budget: Budget,
+): ShapeNode =>
+  values.length > MAX_SAMPLED
+    ? UNKNOWN
+    : values
+        .map((each) => inferred(each, depth + 1, budget))
+        .reduce(merged, NOTHING);
+
 const inferred = (value: unknown, depth: number, budget: Budget): ShapeNode => {
   if (!budget.take()) {
     return UNKNOWN;
@@ -116,10 +128,7 @@ const inferred = (value: unknown, depth: number, budget: Budget): ShapeNode => {
   if (Array.isArray(value)) {
     return {
       kind: 'list',
-      of: value
-        .slice(0, MAX_SAMPLED)
-        .map((each) => inferred(each, depth + 1, budget))
-        .reduce(merged, NOTHING),
+      of: sampled(value, depth, budget),
     };
   }
 
@@ -132,10 +141,7 @@ const inferred = (value: unknown, depth: number, budget: Budget): ShapeNode => {
   if (keyedByData(keys)) {
     return {
       kind: 'record',
-      of: Object.values(value)
-        .slice(0, MAX_SAMPLED)
-        .map((each) => inferred(each, depth + 1, budget))
-        .reduce(merged, NOTHING),
+      of: sampled(Object.values(value), depth, budget),
     };
   }
 

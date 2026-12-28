@@ -37,6 +37,14 @@
   "chatPullRequest": {
     "handToLineError": "Couldn’t send the task to the line"
   },
+  "chatTaskEnding": {
+    "completed": "Completed <task/>.",
+    "completedInPullRequest": "Completed <task/> in <pr/>.",
+    "failed": "<task/> failed.",
+    "failedAtStation": "<task/> failed at <station/>.",
+    "deleted": "Deleted <task/>.",
+    "cancelled": "{{person}} cancelled <task/>."
+  },
   "chatPullRequestCard": {
     "openTask": "Open task",
     "handToLine": "Send to line",
@@ -87,5 +95,21 @@
     "startedAtDeletedStation": "<task/> started at a station that was deleted",
     "sentence": "<start/>.",
     "sentenceAfterTasks": "<start/>, after <tasks/>."
+  },
+  "chatWoke": {
+    "wokeUp": "Woke up for “{{subject}}”"
+  },
+  "chatChecks": {
+    "once": "Checked “{{subject}}”, nothing new",
+    "many_one": "Checked {{count}} time, nothing new",
+    "many_other": "Checked {{count}} times, nothing new",
+    "loading": "Loading what it did",
+    "loadErrorSubject": "Couldn’t load what it did."
+  },
+  "chatRenewed": {
+    "agent": "The agent",
+    "summarized": "{{name}} summarized the conversation so far",
+    "newHarness": "{{name}} now runs on {{harness}} and summarized the conversation so far",
+    "summary": "Summary"
   }
 }

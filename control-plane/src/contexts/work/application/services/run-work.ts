@@ -6,6 +6,7 @@ import type { ConnectionMissingDto } from '@work/application/ports/integration-t
 import type { ToolContext } from '@work/application/ports/integration-tools.port';
 import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
+import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { HarnessPermission } from '@work/domain/value-objects/harness-permission.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -28,10 +29,18 @@ export type ConnectionAsked =
   | { readonly kind: 'asked' }
   | { readonly kind: 'denied'; readonly reason: string };
 
+// Where a run publishes an artifact. The one place that says whether an event from outside the team started it.
+export interface ArtifactSource {
+  readonly chatId: ChatId;
+  readonly wokenFromOutside: boolean;
+}
+
 export interface RunWork {
   readonly workspaceId: WorkspaceId;
   acknowledgeUpTo(position: number, at: Date): Promise<void>;
   attachment(attachmentId: string): Attachment | null;
+  // Null for a run that is not in a chat.
+  readonly artifactSource: ArtifactSource | null;
   repositoryNamed(
     name: string,
     service: GitService,

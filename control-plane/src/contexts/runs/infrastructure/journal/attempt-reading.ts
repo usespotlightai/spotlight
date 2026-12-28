@@ -18,6 +18,7 @@ export const readingOf = (
     .map((step) => ({ status: step.status, change: step.change })),
   spent: journal.spent(),
   spentBySession: journal.spentBySession(),
+  sessionTotals: journal.sessionTotals(),
   tokens: journal.tokens(),
   metered: journal.metered(),
   calls: journal.calls(),

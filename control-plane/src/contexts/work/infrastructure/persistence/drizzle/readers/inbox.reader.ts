@@ -8,7 +8,8 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import {
   type Cursor,
   encodeCursor,
-  notNewerThan,
+  olderInKind,
+  plainOrder,
   sortableTime,
 } from '@platform/persistence/drizzle/keyset';
 import { timeCursorOf } from '@platform/persistence/drizzle/page-cursor';
@@ -69,6 +70,7 @@ import {
   type RunStanding,
 } from '@work/domain/services/conversation-audience';
 import {
+  awaitsAPerson,
   type Conversation,
   lastAskIn,
   reopenable,
@@ -184,7 +186,7 @@ const rankingTime = (ranked: Ranked): number =>
 
 interface Gathered {
   readonly keyed: readonly Keyed[];
-  readonly floor: string | null;
+  readonly floor: Cursor | null;
 }
 
 const subjectOf = (entry: InboxEntrySummary): string => {
@@ -206,22 +208,29 @@ const among = (
   return ids.length === 0 ? sql`false` : inArray(column, [...ids]);
 };
 
-const entryKey = (entry: InboxEntrySummary): string =>
-  `${entry.kind}:${entry.id}`;
+const placeOfEntry = (
+  kind: InboxEntrySummary['kind'],
+  id: string,
+  at: string,
+): Cursor => ({ key: at, id: `${kind}:${id}` });
 
 const keyedAt = (entry: InboxEntrySummary, at: string): Keyed => ({
   entry,
-  cursor: { key: at, id: entryKey(entry) },
+  cursor: placeOfEntry(entry.kind, entry.id, at),
 });
 
 const newer = (one: Cursor, other: Cursor): boolean =>
   one.key > other.key || (one.key === other.key && one.id > other.id);
 
+// Older cursors that name only an instant lead to all of it.
+const isPast = (cursor: Cursor, before: Cursor): boolean =>
+  before.id === '' ? cursor.key <= before.key : newer(before, cursor);
+
 const floorOf = <T>(
   rows: readonly T[],
   fetched: number,
-  at: (row: T) => string,
-): string | null => {
+  at: (row: T) => Cursor,
+): Cursor | null => {
   const last = itemAt(rows, rows.length - 1);
 
   return rows.length === fetched && last !== undefined ? at(last) : null;
@@ -363,6 +372,8 @@ const taskRowsWhere = (
       createdAt: task.createdAt,
       finishedAt: task.finishedAt,
       working: task.currentRunId,
+      followerAgentId: task.followerAgentId,
+      agentAnswers: sql<boolean>`${task.agentAnswersUntil} is not null`,
     })
     .from(task)
     .innerJoin(workStation, eq(workStation.stationId, task.stationId))
@@ -483,7 +494,11 @@ const requestsWhere = (
     )
     // Ties break by task as the grouped rows' cursors do, so a page that
     // stops inside one instant picks up the rest of it on the next.
-    .orderBy(desc(orderedBy), desc(inboxRequest.taskId), desc(inboxRequest.id))
+    .orderBy(
+      desc(orderedBy),
+      desc(plainOrder(inboxRequest.taskId)),
+      desc(inboxRequest.id),
+    )
     .$dynamic();
 
   return limit === null ? query : query.limit(limit);
@@ -507,7 +522,7 @@ const noticesWhere = (
         narrowedTo,
       ),
     )
-    .orderBy(desc(orderedBy), desc(notice.id))
+    .orderBy(desc(orderedBy), desc(plainOrder(notice.id)))
     .$dynamic();
 
   return limit === null ? query : query.limit(limit);
@@ -546,6 +561,7 @@ const chatsWhere = (
     .where(
       and(
         eq(chat.workspaceId, scope.workspaceId),
+        eq(chat.scope, 'private'),
         eq(chat.startedById, scope.viewer.value),
         scope.teamsSeen.size > 0
           ? inArray(chat.teamId, [...scope.teamsSeen])
@@ -553,7 +569,7 @@ const chatsWhere = (
         narrowedTo,
       ),
     )
-    .orderBy(desc(chat.resolvedAt), desc(chat.id))
+    .orderBy(desc(chat.resolvedAt), desc(plainOrder(chat.id)))
     .$dynamic();
 
   return limit === null ? query : query.limit(limit);
@@ -588,6 +604,19 @@ const positionsOf = (
   to:
     conversation.to === null ? null : NotePosition.of(conversation.to.position),
 });
+
+const withAgent = (
+  row: Pick<TaskRow, 'followerAgentId' | 'agentAnswers'>,
+  conversation: MarkedConversation<ConversationMark>,
+): boolean => {
+  const last = itemAt(conversation.notes, conversation.notes.length - 1);
+
+  return TaskInbox.isWithAgent(
+    row.followerAgentId,
+    row.agentAnswers,
+    last ? { kind: last.kind, agent: last.agent?.id ?? null } : null,
+  );
+};
 
 const latestOf = (
   conversations: readonly MarkedConversation<{ readonly position: number }>[],
@@ -717,6 +746,10 @@ const conversationPiece = (
       about: null,
       open: !item.resolved,
       waits: !item.resolved && item.progress === null,
+      waitsForViewer:
+        !item.resolved &&
+        awaitsAPerson(conversation.notes) &&
+        ConversationAudience.notifies(item.standing),
       unread: item.unread,
       asks: 1,
       unreadSince: firstUnread?.at ?? null,
@@ -816,7 +849,7 @@ const unique = (ids: readonly string[]): string[] => [...new Set(ids)];
 
 interface Sighted {
   readonly taskIds: readonly string[];
-  readonly floor: string | null;
+  readonly floor: Cursor | null;
 }
 
 interface TasksAmong {
@@ -1074,6 +1107,23 @@ export class DrizzleInboxReader implements InboxReaderPort {
     return found?.entry.kind === 'notice' ? found.entry : null;
   }
 
+  async openWith(
+    scope: InboxScope,
+    { kind, id }: { readonly kind: 'task' | 'notice'; readonly id: string },
+  ): Promise<InboxEntrySummary | null> {
+    if (kind === 'notice') {
+      const found = await this.notice(scope, id);
+
+      return found?.resolved === false ? found : null;
+    }
+
+    const found = await this.tasksIn(scope, amongItem(this.db, id));
+    const pieces = found.get(taskOfItem(found, id) ?? id);
+    const group = pieces ? groupOf(pieces) : null;
+
+    return group?.listedAsOpen === true ? group.item : null;
+  }
+
   private async resolvedPage(
     scope: InboxScope,
     before: Cursor | null,
@@ -1099,15 +1149,24 @@ export class DrizzleInboxReader implements InboxReaderPort {
         ? [keyedAt(group.item, group.resolutionKey)]
         : [];
     });
-    const floors = [conversations, requests, notices, chats].flatMap((each) =>
-      nonEmpty(each.floor) ? [each.floor] : [],
+    // A source that has more is read down to its floor, so the list is whole down to the newest of the floors.
+    const floor = [
+      conversations,
+      requests,
+      notices,
+      chats,
+    ].reduce<Cursor | null>(
+      (newest, each) =>
+        each.floor && (!newest || newer(each.floor, newest))
+          ? each.floor
+          : newest,
+      null,
     );
-    const floor = itemAt(floors.sort(), floors.length - 1) ?? null;
     const shown = [...groups, ...notices.keyed, ...chats.keyed]
       .filter(
         (each) =>
-          (!before || newer(before, each.cursor)) &&
-          (floor === null || each.cursor.key >= floor),
+          (!before || isPast(each.cursor, before)) &&
+          (floor === null || !newer(floor, each.cursor)),
       )
       .sort((one, other) => (newer(one.cursor, other.cursor) ? -1 : 1));
     const items = shown.slice(0, limit);
@@ -1118,15 +1177,8 @@ export class DrizzleInboxReader implements InboxReaderPort {
       return { items, next: null };
     }
 
-    return {
-      items,
-      next:
-        last !== undefined
-          ? last.cursor
-          : nonEmpty(floor)
-            ? { key: floor, id: '' }
-            : null,
-    };
+    // Everything down to the floor was looked at, also what is not shown.
+    return { items, next: shown.length > limit && last ? last.cursor : floor };
   }
 
   private async resolvedConversations(
@@ -1146,19 +1198,23 @@ export class DrizzleInboxReader implements InboxReaderPort {
           eq(task.workspaceId, scope.workspaceId),
           eq(task.assigneeId, scope.viewer.value),
           eq(taskNote.closesConversation, true),
-          before ? notNewerThan(taskNote.at, before) : undefined,
+          before
+            ? olderInKind('task', taskNote.at, taskNote.taskId, before)
+            : undefined,
         ),
       )
       .orderBy(
         desc(taskNote.at),
-        desc(taskNote.taskId),
+        desc(plainOrder(taskNote.taskId)),
         desc(taskNote.position),
       )
       .limit(fetched);
 
     return {
       taskIds: unique(closing.map((each) => each.taskId)),
-      floor: floorOf(closing, fetched, (each) => each.cursorAt),
+      floor: floorOf(closing, fetched, (each) =>
+        placeOfEntry('task', each.taskId, each.cursorAt),
+      ),
     };
   }
 
@@ -1173,7 +1229,14 @@ export class DrizzleInboxReader implements InboxReaderPort {
       scope.viewer,
       and(
         isNotNull(inboxRequest.resolvedAt),
-        before ? notNewerThan(inboxRequest.resolvedAt, before) : undefined,
+        before
+          ? olderInKind(
+              'task',
+              inboxRequest.resolvedAt,
+              inboxRequest.taskId,
+              before,
+            )
+          : undefined,
       ),
       fetched,
       inboxRequest.resolvedAt,
@@ -1187,7 +1250,9 @@ export class DrizzleInboxReader implements InboxReaderPort {
           )
           .map((row) => row.taskId),
       ),
-      floor: floorOf(rows, fetched, (each) => each.cursorAt),
+      floor: floorOf(rows, fetched, (each) =>
+        placeOfEntry('task', each.taskId, each.cursorAt),
+      ),
     };
   }
 
@@ -1202,7 +1267,9 @@ export class DrizzleInboxReader implements InboxReaderPort {
       scope.viewer,
       and(
         isNotNull(notice.resolvedAt),
-        before ? notNewerThan(notice.resolvedAt, before) : undefined,
+        before
+          ? olderInKind('notice', notice.resolvedAt, notice.id, before)
+          : undefined,
       ),
       fetched,
       notice.resolvedAt,
@@ -1210,7 +1277,9 @@ export class DrizzleInboxReader implements InboxReaderPort {
 
     return {
       keyed: this.noticeItems(scope, rows),
-      floor: floorOf(rows, fetched, (each) => each.cursorAt),
+      floor: floorOf(rows, fetched, (each) =>
+        placeOfEntry('notice', each.notice.id, each.cursorAt),
+      ),
     };
   }
 
@@ -1224,14 +1293,18 @@ export class DrizzleInboxReader implements InboxReaderPort {
       scope,
       and(
         chatResolvedWhere,
-        before ? notNewerThan(chat.resolvedAt, before) : undefined,
+        before
+          ? olderInKind('chat', chat.resolvedAt, chat.id, before)
+          : undefined,
       ),
       fetched,
     );
 
     return {
       keyed: await this.chatItems(rows),
-      floor: floorOf(rows, fetched, (each) => each.cursorAt ?? ''),
+      floor: floorOf(rows, fetched, (each) =>
+        placeOfEntry('chat', each.id, each.cursorAt ?? ''),
+      ),
     };
   }
 
@@ -1303,7 +1376,10 @@ export class DrizzleInboxReader implements InboxReaderPort {
             row.taskId,
             (all.get(row.taskId) ?? []).filter((conversation) =>
               TaskInbox.holdsConversation(
-                { open: stillOpen(conversation) },
+                {
+                  open: stillOpen(conversation),
+                  withAgent: withAgent(row, conversation),
+                },
                 { finished: row.finishedAt !== null },
                 row.standing,
               ),
@@ -1579,6 +1655,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           about: row.about,
           open: row.resolvedAt === null,
           waits: row.resolvedAt === null,
+          waitsForViewer: row.resolvedAt === null,
           unread,
           asks: row.asks,
           unreadSince: unread ? row.requestOpenedAt : null,
@@ -1598,12 +1675,14 @@ export class DrizzleInboxReader implements InboxReaderPort {
     return rows
       .filter((row) =>
         Notice.shownTo({
+          form: row.notice.form,
           teamId: row.notice.teamId,
           addressee: nonEmpty(row.notice.addresseeId)
             ? UserId.of(row.notice.addresseeId)
             : null,
           person: scope.viewer,
           teamsSeen: scope.teamsSeen,
+          teamsJoined: scope.teamsJoined,
           isAdmin: scope.isAdmin,
         }),
       )

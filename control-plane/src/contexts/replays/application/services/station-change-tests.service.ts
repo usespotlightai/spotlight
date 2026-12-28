@@ -503,12 +503,12 @@ export class StationChangeTests {
       });
     }
 
-    // A pick that could not land on the declared source as tested is not worth searching for.
-    const drift = await this.drifts.of(request.lineId, stationId);
+    const drifted = await this.refusedForSource(request);
 
-    if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
-      return this.refused('source-drifted', { drift });
+    if (drifted) {
+      return drifted;
     }
+
     const givingWay = replacing?.search ?? null;
     const checkedFor = async (refresh: SetRefresh) =>
       this.readyFor({
@@ -701,6 +701,18 @@ export class StationChangeTests {
       : this.refused('search-running', { keptChanging: true });
   }
 
+  // A pick that could not land on the declared source as tested is not worth searching for. Whether this very change can be written there is not asked: whoever wants it tested can write it by hand.
+  private async refusedForSource({
+    lineId,
+    stationId,
+  }: StationChangeTestRequest): Promise<StationChangeTestOutcome | null> {
+    const drift = await this.drifts.of(lineId, stationId);
+
+    return drift.kind === 'drifted' || drift.kind === 'unwritable'
+      ? this.refused('source-drifted', { drift })
+      : null;
+  }
+
   private async joined(
     seen: Search,
     request: StationChangeTestRequest,
@@ -709,6 +721,12 @@ export class StationChangeTests {
   ): Promise<StationChangeTestOutcome | 'moved-on'> {
     if (!seen.takesRequests) {
       return this.refused('search-running');
+    }
+
+    const drifted = await this.refusedForSource(request);
+
+    if (drifted) {
+      return drifted;
     }
 
     const stationId = request.stationId;
@@ -791,6 +809,12 @@ export class StationChangeTests {
   ): Promise<StationChangeTestOutcome | 'moved-on'> {
     if (!seen.takesAsks) {
       return this.refused('search-running');
+    }
+
+    const drifted = await this.refusedForSource(request);
+
+    if (drifted) {
+      return drifted;
     }
 
     const stationId = request.stationId;

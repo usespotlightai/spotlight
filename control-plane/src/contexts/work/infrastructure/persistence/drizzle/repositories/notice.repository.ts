@@ -205,6 +205,24 @@ export class DrizzleNoticeRepository implements NoticeRepository {
     return rows.map(toNotice);
   }
 
+  async openOfTeam(
+    teamId: TeamId,
+    form: NoticeForm,
+  ): Promise<readonly Notice[]> {
+    const rows = await this.context.db
+      .select()
+      .from(notice)
+      .where(
+        and(
+          eq(notice.teamId, teamId.value),
+          eq(notice.form, form),
+          isNull(notice.resolvedAt),
+        ),
+      );
+
+    return rows.map(toNotice);
+  }
+
   async remove(removed: Notice): Promise<void> {
     const gone = await this.context.db
       .delete(notice)
