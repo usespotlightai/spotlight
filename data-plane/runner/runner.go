@@ -673,17 +673,22 @@ func (r runner) check(ctx context.Context, client *control.Client, claimed proto
 	log := r.log.With("stack", claimed.StackID)
 	log.Info("checking a change stack")
 
-	if r.unready != nil {
-		log.Error("could not check, because the local proxy did not open", "error", r.unready)
-		if err := client.RecordChangeStackCheck(ctx, claimed.StackID, claimed.Recheck, unready(r.unready)); err != nil {
+	report := func(why error) {
+		if err := client.RecordChangeStackCheck(ctx, claimed.StackID, claimed.Recheck, unready(why)); err != nil {
 			log.Warn("could not report a change stack check", "error", err)
 		}
+	}
+
+	if r.unready != nil {
+		log.Error("could not check, because the local proxy did not open", "error", r.unready)
+		report(r.unready)
 		return
 	}
 
-	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.StackID, "", []string{claimed.Repository}, true, r.transport)
+	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.StackID, "", named(claimed.Repository), true, r.transport)
 	if err != nil {
 		log.Warn("could not serve git for a check", "error", err)
+		report(err)
 		return
 	}
 	defer func() {
@@ -706,9 +711,12 @@ func (r runner) diff(ctx context.Context, client *control.Client, claimed protoc
 	log := r.log.With("diff", claimed.DiffID)
 	log.Info("diffing a push")
 
-	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.DiffID, "", []string{claimed.Repository}, true, r.transport)
+	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.DiffID, "", named(claimed.Repository), true, r.transport)
 	if err != nil {
 		log.Warn("could not serve git for a push diff", "error", err)
+		if err := client.FailPushDiff(ctx, claimed.DiffID, err.Error()); err != nil {
+			log.Warn("could not say why a push could not be diffed", "error", err)
+		}
 		return
 	}
 	defer func() {
@@ -766,6 +774,14 @@ func (r runner) openRelay() (opened, bool) {
 			r.log.Warn("could not close the proxy relay", "error", err)
 		}
 	}}, true
+}
+
+// named is the repository of a check or a diff. A stack can have none.
+func named(repository string) []string {
+	if repository == "" {
+		return nil
+	}
+	return []string{repository}
 }
 
 func unready(err error) protocol.StackCheckResult {
