@@ -1,4 +1,7 @@
-import type { PullRequestPort } from '@github/application/ports/pull-request.port';
+import type {
+  ChangedPathsDto,
+  PullRequestPort,
+} from '@github/application/ports/pull-request.port';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { LifecycleHooksPort } from '@work/application/ports/lifecycle-hooks.port';
@@ -30,14 +33,14 @@ export class PullRequestOpeningHook {
   }
 
   async allowsNew(
-    input: Opening & { changed: readonly string[] },
+    input: Opening & { changed: ChangedPathsDto },
   ): Promise<void> {
     await this.decided(await this.taskViews.ofNew(input.task), input);
   }
 
   private async decided(
     view: TaskViewDto | null,
-    input: Opening & { changed?: readonly string[] },
+    input: Opening & { changed?: ChangedPathsDto },
   ): Promise<void> {
     if (
       !view ||
@@ -46,19 +49,21 @@ export class PullRequestOpeningHook {
       return;
     }
 
+    const changed =
+      input.changed ??
+      (await this.pullRequests.changedOn(
+        input.task.workspaceId,
+        input.repository,
+        input.task.branch.value,
+        input.task.base?.value ?? null,
+      ));
     const decision = await this.hooks.before(view, {
       on: 'pull-request.opening',
       repository: input.repository.value,
       branch: input.task.branch.value,
       title: input.title,
-      changed:
-        input.changed ??
-        (await this.pullRequests.changedOn(
-          input.task.workspaceId,
-          input.repository,
-          input.task.branch.value,
-          input.task.base?.value ?? null,
-        )),
+      changed: changed.paths,
+      changedComplete: changed.complete,
     });
 
     if (decision.kind === 'denied') {

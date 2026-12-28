@@ -1,7 +1,7 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import {
-  latestShownPerRepository,
   newestFirst,
+  newestPerRepository,
   shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -14,16 +14,18 @@ import { MAX_WAIT_MS } from '@shared-kernel/domain/value-objects/pending-job.vo'
 export const settledStacks = (
   taskStacks: readonly ChangeStack[],
 ): ChangeStack[] =>
-  latestShownPerRepository(taskStacks, shownStackOf).filter(
-    (each) => each.held,
-  );
+  newestPerRepository(taskStacks, shownStackOf).filter((each) => each.held);
 
-/** The held stacks that show the same change as `ready`, so they take its layers without a session. */
+/**
+ * The held stacks to release once `ready` is, as they show the same change and take its layers without a session. None
+ * after a person asked for `ready`: a released stack may still be drafted, when the layers break the rules for its code,
+ * or mended. It takes the layers once it is wanted for a reason of its own.
+ */
 export const heldTwinsOf = (
   ready: ChangeStack,
   taskStacks: readonly ChangeStack[],
 ): ChangeStack[] =>
-  ready.state === 'ready' && !ready.redrafting
+  ready.state === 'ready' && !ready.redrafting && ready.mayLeadToSessions
     ? taskStacks.filter((each) => each.held && each.sameChangeAs(ready))
     : [];
 
@@ -91,7 +93,7 @@ export const supersededIn = (
   stack: ChangeStack,
   taskStacks: readonly ChangeStack[],
 ): boolean =>
-  latestShownPerRepository(taskStacks, shownStackOf).some(
+  newestPerRepository(taskStacks, shownStackOf).some(
     (latest) =>
       RepositoryName.same(latest.repository, stack.repository) &&
       !latest.id.equals(stack.id),

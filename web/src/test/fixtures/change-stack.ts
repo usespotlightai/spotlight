@@ -12,6 +12,7 @@ export const INVITATIONS: ChangeStackResponseDto = {
   push: null,
   waiting: null,
   awaitingDraftSince: null,
+  canGenerateAgain: false,
   repository: null,
   state: 'ready',
   failure: null,

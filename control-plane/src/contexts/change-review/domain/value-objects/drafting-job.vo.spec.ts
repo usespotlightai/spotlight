@@ -171,3 +171,66 @@ describe('DraftingJob', () => {
     }
   });
 });
+
+describe('a DraftingJob for the session a person asks for', () => {
+  const again = DraftingJob.fresh().again();
+  const asked = again.lease(NOON);
+
+  it('has a number that none of the sessions before had, also when they were not kept', () => {
+    expect(again.round).toBe(MAX_JOB_ATTEMPTS + 1);
+    expect(again.finish().again().round).toBe(MAX_JOB_ATTEMPTS + 2);
+    expect(
+      DraftingJob.rehydrate(PendingJob.fresh(), again.session).again().round,
+    ).toBe(MAX_JOB_ATTEMPTS + 2);
+    expect(asking.finish().session).toBeNull();
+  });
+
+  it('is told apart by its stored number, which starts at 5: another limit of attempts needs those rows renumbered', () => {
+    expect(MAX_JOB_ATTEMPTS).toBe(4);
+    expect(DraftingJob.rehydrate(PendingJob.fresh(), 5).byPerson).toBe(true);
+    expect(asking.byPerson).toBe(false);
+  });
+
+  it('goes on with that session whatever happens, and never asks for one of its own', () => {
+    const afterLosses = asked.lease(LOST).lease(later(2 * JOB_LEASE_MS));
+
+    for (const job of [
+      asked,
+      asked.wait(NOON).lease(later(WAIT_MS)),
+      asked.stepBack(NOON).lease(LOST),
+      asked.scheduleRetry(NOON).lease(LOST),
+      afterLosses,
+    ]) {
+      expect(job.round).toBe(again.round);
+      expect(job.takesOver).toBe(false);
+      expect(DraftingJob.rehydrate(job.job, job.session).round).toBe(
+        again.round,
+      );
+    }
+    expect(afterLosses.exhausted).toBe(false);
+  });
+
+  it('awaits that session until a server asks for it, also after it stepped back', () => {
+    expect(again.awaitsSession).toBe(true);
+    expect(again.askedAt).toBeNull();
+    expect(asked.awaitsSession).toBe(false);
+    expect(asked.unasked).toBe(true);
+    expect(asked.askedAt).toEqual(NOON);
+    expect(asked.wait(NOON).awaitsSession).toBe(false);
+    expect(asked.wait(NOON).lease(later(WAIT_MS)).unasked).toBe(false);
+    expect(asked.lease(LOST).unasked).toBe(false);
+    expect(asked.stepBack(NOON).awaitsSession).toBe(true);
+    expect(asked.stepBack(NOON).lease(LOST).unasked).toBe(true);
+  });
+
+  it('has a day from when it waits for the session, however late a server takes it up', () => {
+    const late = later(3 * MAX_WAIT_MS);
+    const waits = again.lease(late).wait(late);
+
+    expect(waits.job.waitingSince).toEqual(late);
+    expect(waits.exhausted).toBe(false);
+    expect(
+      waits.wait(new Date(late.getTime() + MAX_WAIT_MS)).waitedTooLong,
+    ).toBe(true);
+  });
+});

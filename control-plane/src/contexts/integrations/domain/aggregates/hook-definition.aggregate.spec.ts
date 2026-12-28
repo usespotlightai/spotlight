@@ -43,6 +43,7 @@ const hook = ({
   signing = 'hmac' as 'hmac' | 'oidc' | null,
 } = {}) =>
   Hook.of({
+    when: null,
     key: HookKey.of(key),
     event: HookEvent.of('tool.used'),
     match: HookMatch.of(

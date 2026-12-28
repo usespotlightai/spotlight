@@ -1,4 +1,5 @@
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
+import { readsChangedPaths } from '@integrations/domain/services/changed-path-reads';
 import {
   personlessCallDenial,
   unofferedTool,
@@ -52,6 +53,8 @@ interface HookFields {
   readonly key: HookKey;
   readonly event: HookEvent;
   readonly match: HookMatch;
+  // Its condition as it is written.
+  readonly when: string | null;
   readonly steps: readonly HookStep[];
   readonly signing: HookSigning | null;
   readonly failure: HookOnFailure;
@@ -262,6 +265,15 @@ export class Hook {
 
   matches(task: MatchedTask, event: HookEventFacts): boolean {
     return this.fields.match.matches(task, event);
+  }
+
+  /** Whether its condition, which does not hold for the paths it is told of, may hold for one that is left out. */
+  mayHoldForMore(event: HookEventFacts): boolean {
+    return (
+      event.toldPaths?.complete === false &&
+      this.fields.when !== null &&
+      readsChangedPaths(this.fields.when)
+    );
   }
 
   startFailure(

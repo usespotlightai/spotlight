@@ -16,6 +16,9 @@ export const BRIEF_EXAMPLE =
   // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
   'The failing test is ${{ step.extract.output.test }}';
 
+export const WHEN_DESCRIPTION =
+  'A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.';
+
 export const BRIEF_DESCRIPTION =
   // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
   'Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only';
@@ -54,7 +57,7 @@ export class HookMatchDto {
     type: [String],
     example: ['db/migrations/**'],
     description:
-      'Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged',
+      'Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db/** match db and everything in it. **/*.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing',
   })
   readonly paths: string[];
 
@@ -227,7 +230,7 @@ export class HookResourceResponseDto extends ResourceResponseDto {
 
   @ApiPropertyOptional({
     example: 'event.changed.size() > 0',
-    description: 'A CEL condition the event must meet, besides match',
+    description: WHEN_DESCRIPTION,
   })
   readonly when?: string;
 

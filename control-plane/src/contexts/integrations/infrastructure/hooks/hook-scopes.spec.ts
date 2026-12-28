@@ -27,6 +27,7 @@ const EVERY_EVENT: readonly HookEventFacts[] = [
     branch: 'feat/x',
     title: 'Add x',
     changed: ['a.ts'],
+    changedComplete: true,
   }),
   HookEventFacts.of({
     on: 'pull-request.merged',
@@ -34,6 +35,7 @@ const EVERY_EVENT: readonly HookEventFacts[] = [
     repository,
     mergeCommit: 'abc123',
     changed: ['a.ts'],
+    changedComplete: true,
   }),
   HookEventFacts.of({ on: 'task.opened' }),
   HookEventFacts.of({ on: 'task.moved', from: 'Build', to: 'Review' }),

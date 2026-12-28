@@ -49,6 +49,7 @@ const compiling = (secret: SigningSecretInput): HookCompilerPort => ({
   compile: () => ({
     ok: true,
     hook: Hook.of({
+      when: null,
       key: KEY,
       event: EVENT,
       match: HookMatch.of(

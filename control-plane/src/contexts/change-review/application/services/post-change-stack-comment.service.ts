@@ -1,20 +1,23 @@
-import type { ChangeStackReaderPort } from '@change-review/application/ports/change-stack-reader.port';
+import type {
+  ChangeStackReaderPort,
+  ChangeStackSummary,
+} from '@change-review/application/ports/change-stack-reader.port';
 import type { CommentBodiesPort } from '@change-review/application/ports/comment-bodies.port';
 import type { ReviewLinksPort } from '@change-review/application/ports/review-links.port';
 import type { StickyCommentPosterPort } from '@change-review/application/ports/sticky-comment-poster.port';
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import type { WorkspacesPort } from '@change-review/application/ports/workspaces.port';
-import {
-  type CommentShare,
-  postedUntilCurrent,
-} from '@change-review/application/services/posted-until-current';
+import { postedUntilCurrent } from '@change-review/application/services/posted-until-current';
 import { latestPerPullRequest } from '@change-review/domain/services/pull-request-routing';
 import { actsOutsideSpotlight } from '@change-review/domain/services/trial-isolation';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import { commentAfter } from '@change-review/domain/value-objects/stack-progress.vo';
+import {
+  commentAfter,
+  type StackCommentKind,
+} from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
   PullRequestCommentsPort,
-  StickyCommentPlace,
+  StickyComment,
 } from '@github/application/ports/pull-request-comments.port';
 import type { WorkspaceConnectionsPort } from '@github/application/ports/workspace-connections.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -22,8 +25,6 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-type StackShare = StickyCommentPlace & CommentShare;
 
 export class PostChangeStackComment implements StickyCommentPosterPort {
   constructor(
@@ -48,14 +49,11 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
   async ofTask(taskId: TaskId): Promise<void> {
     await postedUntilCurrent(
       () => this.commentsOf(taskId),
-      ({ body, ...place }) =>
-        body === null
-          ? this.comments.delete(place)
-          : this.comments.upsert({ ...place, body }),
+      (comment) => this.comments.upsert(comment),
     );
   }
 
-  private async commentsOf(taskId: TaskId): Promise<StackShare[]> {
+  private async commentsOf(taskId: TaskId): Promise<StickyComment[]> {
     const task = await this.work.task(taskId);
 
     if (!task?.teamId) {
@@ -71,8 +69,10 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
       const latest = firstOf(items);
       const repository = pullRequest.repository;
 
-      return latest && commentAfter(latest.state) !== 'keep' && repository
-        ? [{ pullRequest, repository, latest }]
+      const says = latest ? commentAfter(latest) : 'keep';
+
+      return latest && says !== 'keep' && repository
+        ? [{ pullRequest, repository, latest, says }]
         : [];
     });
 
@@ -89,23 +89,36 @@ export class PostChangeStackComment implements StickyCommentPosterPort {
       return [];
     }
 
-    return shares.map(({ pullRequest, repository, latest }) => ({
+    return shares.map(({ pullRequest, repository, latest, says }) => ({
       workspaceId: task.workspaceId,
       repository,
       pullRequest,
       marker: this.bodies.changeStackMarker,
-      body:
-        commentAfter(latest.state) === 'write'
-          ? this.bodies.changeStack(
-              latest,
-              this.links.changeStackOf({
-                slug,
-                teamId,
-                taskId: task.id,
-                repository: latest.repository,
-              }),
-            )
-          : null,
+      body: this.bodyOf(
+        says,
+        latest,
+        this.links.changeStackOf({
+          slug,
+          teamId,
+          taskId: task.id,
+          repository: latest.repository,
+        }),
+      ),
     }));
+  }
+
+  private bodyOf(
+    says: StackCommentKind,
+    stack: ChangeStackSummary,
+    link: string,
+  ): string {
+    switch (says) {
+      case 'failed':
+        return this.bodies.changeStackFailed(link);
+      case 'too-large':
+        return this.bodies.changeStackTooLarge(link);
+      case 'layers':
+        return this.bodies.changeStack(stack, link);
+    }
   }
 }

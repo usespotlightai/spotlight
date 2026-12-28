@@ -19,7 +19,7 @@ stateDiagram-v2
 
 ## change-review: change stack
 
-`CHANGE_STACK_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack.lifecycle.ts`. Terminal: `ready`, `failed`.
+`CHANGE_STACK_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack.lifecycle.ts`. Terminal: `ready`.
 
 ```mermaid
 stateDiagram-v2
@@ -27,8 +27,8 @@ stateDiagram-v2
   generating --> ready: propose
   generating --> failed: fail
   ready --> ready: redraft
+  failed --> generating: generateAgain
   ready --> [*]
-  failed --> [*]
 ```
 
 ## change-review: push diff

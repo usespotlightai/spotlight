@@ -20,6 +20,8 @@ export type BeforeHookEvent =
       readonly branch: string;
       readonly title: string;
       readonly changed: readonly string[];
+      // False when GitHub may have left changed paths out.
+      readonly changedComplete: boolean;
     };
 
 export interface ToolUsedHookEvent {

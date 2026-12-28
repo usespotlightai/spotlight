@@ -9,6 +9,7 @@ import {
   HookMatchDto,
   HookOidcDto,
   HookStepDto,
+  WHEN_DESCRIPTION,
 } from '@integrations/presentation/http/dto/hook-resource.response.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -46,6 +47,7 @@ export class HookDefinitionRequestDto {
 
   @ApiPropertyOptional({
     example: 'event.changed.exists(path, path.startsWith(vars.migrations))',
+    description: WHEN_DESCRIPTION,
   })
   readonly when?: string;
 
