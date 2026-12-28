@@ -110,12 +110,13 @@ export const Sharing: Story = {
     await userEvent.click(
       await canvas.findByRole('button', { name: 'More actions' }),
     );
+    const share = await screen.findByRole('menuitem', {
+      name: 'Share with team',
+    });
     await expect(
       screen.queryByRole('menuitem', { name: 'Copy link' }),
     ).toBeNull();
-    await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Share with team' }),
-    );
+    await userEvent.click(share);
     const dialog = await screen.findByRole('dialog', {
       name: 'Share Where build time goes with the team?',
     });
