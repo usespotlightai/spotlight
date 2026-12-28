@@ -90,6 +90,17 @@ describe('StackWaits', () => {
     expect(await waits.of(shownOf(stack))).toEqual(BUSY);
   });
 
+  it('says what its own session waits for before a hold on the harness of its run, which may be another one', async () => {
+    const stack = asked('mine');
+    const { waits, read } = reading([stack], {
+      queued: { 'workspace-1/mine/1': BUSY },
+      held: { 'run-mine': { cause: 'usage-limit', until: RESET } },
+    });
+
+    expect(await waits.of(shownOf(stack))).toEqual(BUSY);
+    expect(read).toEqual(['stack mine', 'session workspace-1/mine/1']);
+  });
+
   it('says nothing while a session drafts it, or it is about to ask for one', async () => {
     for (const stack of [asked('drafted'), wanted('starts')]) {
       expect(await reading([stack]).waits.of(shownOf(stack))).toBeNull();

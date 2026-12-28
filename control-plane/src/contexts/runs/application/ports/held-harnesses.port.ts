@@ -3,7 +3,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export const HELD_HARNESSES = Symbol('HELD_HARNESSES');
 
 // Why a harness is held: its model account met a usage limit, or its provider rejected the runner's credential.
-export type HarnessHoldContract = 'usage-limit' | 'rejected-credential';
+type HarnessHoldContract = 'usage-limit' | 'rejected-credential';
 
 export interface HarnessHoldFact {
   readonly cause: HarnessHoldContract;
