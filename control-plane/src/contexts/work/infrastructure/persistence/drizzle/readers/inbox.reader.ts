@@ -718,7 +718,10 @@ const conversationPiece = (
       about: null,
       open: !item.resolved,
       waits: !item.resolved && item.progress === null,
-      unanswered: !item.resolved && awaitsAPerson(conversation.notes),
+      waitsForViewer:
+        !item.resolved &&
+        awaitsAPerson(conversation.notes) &&
+        ConversationAudience.notifies(item.standing),
       unread: item.unread,
       asks: 1,
       unreadSince: firstUnread?.at ?? null,
@@ -1598,7 +1601,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           about: row.about,
           open: row.resolvedAt === null,
           waits: row.resolvedAt === null,
-          unanswered: row.resolvedAt === null,
+          waitsForViewer: row.resolvedAt === null,
           unread,
           asks: row.asks,
           unreadSince: unread ? row.requestOpenedAt : null,

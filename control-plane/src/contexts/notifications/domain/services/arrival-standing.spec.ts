@@ -1,7 +1,7 @@
 import { ArrivalStanding } from '@notifications/domain/services/arrival-standing';
 import { describe, expect, it } from 'vitest';
 
-const WAITING = { unread: true, isReadTogether: false, waits: true };
+const WAITING = { unread: true, isReadTogether: false, waitsForThem: true };
 
 describe('ArrivalStanding', () => {
   it.each([
@@ -17,10 +17,10 @@ describe('ArrivalStanding', () => {
 
   it.each([
     ['its person read it', { ...WAITING, unread: false }],
-    ['it is answered or settled', { ...WAITING, waits: false }],
+    ['it waits for the person no more', { ...WAITING, waitsForThem: false }],
     [
       'it is answered, unread as it is for everybody',
-      { ...WAITING, isReadTogether: true, waits: false },
+      { ...WAITING, isReadTogether: true, waitsForThem: false },
     ],
   ])('keeps it back once %s', (_, item) => {
     expect(ArrivalStanding.goesOut(item)).toBe(false);

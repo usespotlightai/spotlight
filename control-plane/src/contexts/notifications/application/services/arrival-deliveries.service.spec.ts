@@ -31,7 +31,7 @@ const INBOXED = {
   summary: 'Postgres or SQLite\nfor the cache?',
   unread: true,
   isReadTogether: false,
-  waits: true,
+  waitsForThem: true,
   askedAt: new Date('2026-11-08T10:00:00.000Z'),
 };
 
@@ -209,7 +209,7 @@ describe('ArrivalDeliveries', () => {
   it.each([
     ['is not in their inbox any more', null],
     ['was read by the person', { unread: false }],
-    ['is answered', { waits: false }],
+    ['is answered', { waitsForThem: false }],
   ])(
     'says nothing, and tries nothing again, when the item %s',
     async (_, inboxed) => {

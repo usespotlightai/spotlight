@@ -21,6 +21,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq } from 'drizzle-orm';
@@ -157,6 +158,49 @@ const asked = async (title: string): Promise<string> => {
   return task.id.value;
 };
 
+// In one write, so that no count sees what is in between.
+const changedAtOnce = async (
+  taskId: string,
+  change: (task: Task) => Task,
+): Promise<void> => {
+  const tasks = app.get(DrizzleTaskRepository);
+  const task = await tasks.find(TaskId.of(taskId));
+
+  if (!task) {
+    throw new Error('The task is not there');
+  }
+
+  await tasks.save(change(task));
+};
+
+const askedOnceMore = (task: Task): Task =>
+  task.askedAbout(
+    questionOf('And which account?', new Date()),
+    task.currentRunId,
+  );
+
+const givenTo = async (
+  person: UserId | null,
+  taskId: string,
+): Promise<void> => {
+  await served(app)
+    .put(`/api/teams/${team.teamId.value}/tasks/${taskId}/assignee`)
+    .set(TEST_USER_HEADER, team.owner.value)
+    .send({ assigneeId: person?.value ?? null })
+    .expect((answer) => expect(answer.status).toBeLessThan(300));
+};
+
+// The person has written in the task, which a colleague has now, and the colleague is asked. So the person only follows it.
+const askedOfAColleague = async (
+  { person }: Seat,
+  taskId: string,
+): Promise<void> => {
+  await onConversation(person, taskId, 'answer');
+  await changedAtOnce(taskId, (task) =>
+    askedOnceMore(task).assign(team.owner, TeamMembers.of([team.owner])),
+  );
+};
+
 const noticed = (title: string, addressee: UserId) =>
   app.get<NoticesPort>(NOTICES).create({
     workspaceId: team.workspaceId,
@@ -283,19 +327,7 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
       const taskId = await task;
       await onConversation(ben.person, taskId, 'answer');
 
-      const tasks = app.get(DrizzleTaskRepository);
-      const answered = await tasks.find(TaskId.of(taskId));
-
-      if (!answered) {
-        throw new Error('The task is not there');
-      }
-
-      await tasks.save(
-        answered.askedAbout(
-          questionOf('And which account?', new Date()),
-          answered.currentRunId,
-        ),
-      );
+      await changedAtOnce(taskId, askedOnceMore);
     });
 
     await task;
@@ -325,6 +357,52 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
       expect(await timesPushed(title, ben.endpoint)).toBe(1);
     },
   );
+
+  it.each([
+    [
+      'was given the task',
+      async ({ person }: Seat, taskId: string) => givenTo(person, taskId),
+    ],
+    [
+      'has the task no more, which is the whole team’s again',
+      async ({ person }: Seat, taskId: string) => {
+        await givenTo(person, taskId);
+        await givenTo(null, taskId);
+      },
+    ],
+  ])('goes out again to a person who %s', async (title, change) => {
+    const ben = await member();
+    const task = asked(title);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      await change(ben, await task);
+    });
+
+    await task;
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+  });
+
+  it('goes to a person who only followed the task, once they are given it', async () => {
+    const ben = await member();
+    const title = 'Followed first';
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {});
+    const taskId = await asked(title);
+    await timesPushed(title, ben.endpoint);
+    await askedOfAColleague(ben, taskId);
+    await timesPushed(title, ben.endpoint);
+    const whileFollowing = textsOf(title, ben.endpoint);
+
+    await givenTo(ben.person, taskId);
+    await eventually(
+      async () => textsOf(title, ben.endpoint).length > whileFollowing.length,
+      60_000,
+    );
+
+    expect(whileFollowing).not.toContain('And which account?');
+    expect(textsOf(title, ben.endpoint).slice(whileFollowing.length)).toEqual([
+      'And which account?',
+    ]);
+  });
 
   const questions: readonly (readonly [
     string,
@@ -385,6 +463,14 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     [
       'lost the question to a colleague who answered it',
       (_, taskId) => onConversation(team.owner, taskId, 'answer'),
+    ],
+    [
+      'lost the task to a colleague',
+      (_, taskId) => givenTo(team.owner, taskId),
+    ],
+    [
+      'only follows the task, which a colleague is asked about now',
+      askedOfAColleague,
     ],
     [
       'resolved the question',

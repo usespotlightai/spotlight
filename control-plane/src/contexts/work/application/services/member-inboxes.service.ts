@@ -31,7 +31,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
             : entry.description,
         unread: part.unread,
         isReadTogether: TaskInbox.isConversation(part.kind),
-        waits: part.unanswered,
+        waitsForThem: part.waitsForViewer,
         askedAt: part.interactedAt,
       }));
     case 'notice':
@@ -44,7 +44,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           summary: entry.points[0] ?? null,
           unread: entry.unread,
           isReadTogether: false,
-          waits: !entry.resolved,
+          waitsForThem: !entry.resolved,
           askedAt: entry.askedAt,
         },
       ];
