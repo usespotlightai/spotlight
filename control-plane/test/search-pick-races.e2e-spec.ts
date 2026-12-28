@@ -307,10 +307,10 @@ describe('the news of a pick that two servers work on', () => {
 });
 
 describe('the pull request of a pick that two servers open', () => {
-  it('leaves it to the server that took over before the branch moved', async () => {
+  it('leaves it to the server that took over before the first kept its commit, and moves no branch', async () => {
     const search = await openablePick();
 
-    github.before.move = anotherServerOpensIt;
+    github.before.keep = anotherServerOpensIt;
     await opening();
 
     expect(await onlyPullRequestOf(search)).toMatchObject({
@@ -319,6 +319,8 @@ describe('the pull request of a pick that two servers open', () => {
       lastCommit: 'commit_3',
       retries: 0,
     });
+    expect([...github.heads.values()]).toEqual(['commit_3']);
+    expect(github.commits).toHaveLength(1);
     expect(github.opened).toHaveLength(1);
   });
 

@@ -252,8 +252,8 @@ export const github = {
   statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
   failing: null as Error | null,
   commentFailing: null as Error | null,
-  before: { move: null, open: null, answer: null } as Record<
-    'move' | 'open' | 'answer',
+  before: { keep: null, open: null, answer: null } as Record<
+    'keep' | 'open' | 'answer',
     (() => Promise<void>) | null
   >,
 };
@@ -267,7 +267,7 @@ export const gitHubEmptied = (): void => {
   github.files.set(PROMPT_FILE, 'Build it.');
   github.commits.length = 0;
   github.heads.clear();
-  github.before = { move: null, open: null, answer: null };
+  github.before = { keep: null, open: null, answer: null };
   written = 1;
   github.opened.length = 0;
   github.closed.length = 0;
@@ -280,9 +280,9 @@ export const gitHubEmptied = (): void => {
 
 export const GITHUB_ID_BASE = 1_000;
 
-// What a test has happen once, right before the branch of a commit moves, before its pull request opens, or before the answer to that comes.
+// What a test has happen once, right before Spotlight keeps which commit it writes, before its pull request opens, or before the answer to that comes.
 const comesBetween = async (
-  point: 'move' | 'open' | 'answer',
+  point: 'keep' | 'open' | 'answer',
 ): Promise<void> => {
   const happens = github.before[point];
 
@@ -346,8 +346,8 @@ const repositoryContents: RepositoryContentsPort = {
 
     const commitSha = `commit_${written}`;
 
+    await comesBetween('keep');
     await keep?.(commitSha);
-    await comesBetween('move');
     github.commits.push(commit);
     github.heads.set(commit.branch, commitSha);
     await comesBetween('open');

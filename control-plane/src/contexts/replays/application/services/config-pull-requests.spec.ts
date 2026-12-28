@@ -194,7 +194,19 @@ class FakeConfigs implements ConfigRepositoryPort {
   // The commit of Spotlight at the head of a branch that somebody else has written on since is none.
   head: string | null | undefined = undefined;
 
-  async ownHead() {
+  // One from before commits had marks is known only as the one that Spotlight kept.
+  isMarked = true;
+
+  async ownHead(
+    _workspace: unknown,
+    _repository: unknown,
+    _branch: string,
+    { kept }: { readonly kept: string | null },
+  ) {
+    if (!this.isMarked && this.head !== kept) {
+      return null;
+    }
+
     return this.head === undefined
       ? `commit_${this.commits.length}`
       : this.head;
@@ -908,6 +920,13 @@ describe('picking a search candidate', () => {
       lastCommit: 'commit_7',
     },
     {
+      holds: 'the commit it kept, from before commits had marks',
+      head: 'commit_1',
+      isMarked: false,
+      route: { kind: 'canary', days: 9 },
+      lastCommit: 'commit_1',
+    },
+    {
       holds: 'the commit of a person',
       head: null,
       route: { kind: 'person', because: 'other-commit', days: 9 },
@@ -915,11 +934,12 @@ describe('picking a search candidate', () => {
     },
   ] as const)(
     'gives the open pull request of an earlier try the canary only for what it holds: $holds',
-    async ({ head, route, lastCommit }) => {
+    async ({ head, route, lastCommit, ...other }) => {
       outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
       memory.searches.set(search.id.value, pickedOf(search, true));
       await openedAndLost();
       configs.head = head;
+      configs.isMarked = !('isMarked' in other);
       await opening().processDue();
 
       expect(only()).toMatchObject({
@@ -968,6 +988,34 @@ describe('picking a search candidate', () => {
     await opening().processDue();
 
     expect(only()).toMatchObject({ current: 'merged', appliedAt: now });
+  });
+
+  it('keeps the merge of an earlier try also while the live config cannot be read, and leaves the look at it to the hourly pass', async () => {
+    await openedAndLost();
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+
+    const { live } = suppliers.configs;
+
+    suppliers.configs.live = async () => {
+      throw new Error('The live config is not read');
+    };
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'merged',
+      mergedAt: later(9),
+      appliedAt: null,
+    });
+
+    suppliers.configs.live = live;
+    liveIs(PROPOSED, { prompt: TERSE_PROMPT });
+    await reconciling().processDue();
+
+    expect(only().appliedAt).toEqual(now);
   });
 
   it('takes up the open pull request of an earlier try though the file no longer takes the change, and closes it as stale once the live config moved on', async () => {

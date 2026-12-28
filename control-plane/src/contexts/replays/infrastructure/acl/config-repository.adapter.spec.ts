@@ -42,7 +42,10 @@ const newest = (gitHubId: number | null) =>
     }),
   ).newestFrom(WORKSPACE, PLATFORM, BRANCH);
 
-const ownHeadOf = async (head: BranchHead | null) => {
+const ownHeadOf = async (
+  head: BranchHead | null,
+  kept: string | null = null,
+) => {
   const asked: CommitMark[] = [];
   const own = await new ConfigRepository(
     partial<RepositoryContentsPort>({
@@ -53,7 +56,7 @@ const ownHeadOf = async (head: BranchHead | null) => {
       },
     }),
     partial<PullRequestPort>({}),
-  ).ownHead(WORKSPACE, PLATFORM, BRANCH, MARK);
+  ).ownHead(WORKSPACE, PLATFORM, BRANCH, { mark: MARK, kept });
 
   return { asked, own };
 };
@@ -83,6 +86,13 @@ describe('ConfigRepository', () => {
       own: 'c1',
     });
     expect((await ownHeadOf({ commit: 'c1', isMarked: false })).own).toBeNull();
-    expect((await ownHeadOf(null)).own).toBeNull();
+    expect((await ownHeadOf(null, 'c1')).own).toBeNull();
+  });
+
+  it('knows a commit without a mark as its own only when it is the one it kept', async () => {
+    const head = { commit: 'c1', isMarked: false };
+
+    expect((await ownHeadOf(head, 'c1')).own).toBe('c1');
+    expect((await ownHeadOf(head, 'c0')).own).toBeNull();
   });
 });

@@ -107,7 +107,7 @@ export class ConfigRepository implements ConfigRepositoryPort {
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-    mark: string,
+    { mark, kept }: { readonly mark: string; readonly kept: string | null },
   ): Promise<string | null> {
     const head = await withRepositoryErrors(() =>
       this.contents.headOfBranch(
@@ -118,7 +118,7 @@ export class ConfigRepository implements ConfigRepositoryPort {
       ),
     );
 
-    return head?.isMarked === true ? head.commit : null;
+    return head && (head.isMarked || head.commit === kept) ? head.commit : null;
   }
 
   async committed(

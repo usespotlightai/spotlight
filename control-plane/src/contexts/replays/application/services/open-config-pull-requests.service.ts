@@ -31,7 +31,10 @@ import { seededForCanary } from '@replays/application/rendering/pattern-reproduc
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
 import { withSourceCautions } from '@replays/application/rendering/source-cautions.text';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
-import type { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
+import {
+  type FollowConfigPullRequests,
+  seenLiveOrLater,
+} from '@replays/application/services/follow-config-pull-requests.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
@@ -299,7 +302,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
   ): Promise<ConfigPullRequest> {
     const next = pullRequest.openedAndSettled(settled, close, now);
 
-    return next.current === 'merged' ? this.following.liveSeen(next) : next;
+    return next.current === 'merged'
+      ? seenLiveOrLater(this.following, this.logger, next)
+      : next;
   }
 
   private saved(pullRequest: ConfigPullRequest): Promise<void> {
@@ -567,7 +572,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       pullRequest.workspaceId,
       repository,
       pullRequest.branch,
-      configCommitMark(pullRequest.id),
+      { mark: configCommitMark(pullRequest.id), kept: pullRequest.lastCommit },
     );
 
     return {

@@ -88,12 +88,12 @@ export interface ConfigRepositoryPort {
     commit: string,
   ): Promise<readonly ConfigPath[] | null>;
 
-  /** The commit at the head of the branch when Spotlight wrote it, known by its mark; null when somebody else did, or there is no such branch. */
+  /** The commit at the head of the branch when Spotlight wrote it, known by its mark, or as the one it kept: commits from before there were marks have none. Null when somebody else did, or there is no such branch. */
   ownHead(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-    mark: string,
+    own: { readonly mark: string; readonly kept: string | null },
   ): Promise<string | null>;
 
   // The branch moves to the new commit only after keep took it; when keep throws, the branch stays as it was.
