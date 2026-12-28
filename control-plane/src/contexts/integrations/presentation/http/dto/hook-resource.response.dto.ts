@@ -16,6 +16,9 @@ export const BRIEF_EXAMPLE =
   // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
   'The failing test is ${{ step.extract.output.test }}';
 
+export const WHEN_DESCRIPTION =
+  'A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.';
+
 export const BRIEF_DESCRIPTION =
   // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
   'Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only';
@@ -227,8 +230,7 @@ export class HookResourceResponseDto extends ResourceResponseDto {
 
   @ApiPropertyOptional({
     example: 'event.changed.size() > 0',
-    description:
-      'A CEL condition the event must meet, besides match. event.changed has 512 paths at most, and event.changedComplete is false when some may be missing: then a condition that reads event.changed counts as met',
+    description: WHEN_DESCRIPTION,
   })
   readonly when?: string;
 

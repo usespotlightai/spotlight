@@ -570,6 +570,21 @@ describe('GitHubPullRequests', () => {
       expect(changed.complete).toBe(false);
     });
 
+    it('does not take an answer without a list of files for a branch without changes', async () => {
+      vi.stubGlobal('fetch', async (url: string) =>
+        answering(
+          200,
+          url.endsWith('/repos/acme/api')
+            ? { default_branch: 'trunk' }
+            : { commits: [] },
+        ),
+      );
+      expect(await changedOn()).toEqual({ paths: [], complete: false });
+
+      comparing([]);
+      expect(await changedOn()).toEqual({ paths: [], complete: true });
+    });
+
     it('names a file that moved under both its paths, once each', async () => {
       const moved = [
         { filename: 'src/b.ts', previous_filename: 'db/a.sql' },

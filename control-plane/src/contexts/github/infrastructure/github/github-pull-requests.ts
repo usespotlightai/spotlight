@@ -316,7 +316,10 @@ export class GitHubPullRequests implements PullRequestPort {
       `GitHub would not compare ${branch} with ${into}`,
     );
 
-    return changedPathsOf(compared.files ?? [], MOST_COMPARED);
+    // An answer that names no list at all says nothing of what changed.
+    return compared.files === undefined
+      ? { paths: [], complete: false }
+      : changedPathsOf(compared.files, MOST_COMPARED);
   }
 
   async changedIn(

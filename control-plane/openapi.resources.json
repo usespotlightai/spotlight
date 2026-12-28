@@ -16744,7 +16744,8 @@
           },
           "when": {
             "type": "string",
-            "example": "event.changed.exists(path, path.startsWith(vars.migrations))"
+            "example": "event.changed.exists(path, path.startsWith(vars.migrations))",
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met."
           },
           "vars": {
             "type": "object",
@@ -16871,7 +16872,7 @@
           "when": {
             "type": "string",
             "example": "event.changed.size() > 0",
-            "description": "A CEL condition the event must meet, besides match. event.changed has 512 paths at most, and event.changedComplete is false when some may be missing: then a condition that reads event.changed counts as met"
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met."
           },
           "vars": {
             "type": "object",

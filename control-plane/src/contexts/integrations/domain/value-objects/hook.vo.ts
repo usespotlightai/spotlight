@@ -54,7 +54,7 @@ interface HookFields {
   readonly event: HookEvent;
   readonly match: HookMatch;
   // Its condition as it is written.
-  readonly when?: string;
+  readonly when: string | null;
   readonly steps: readonly HookStep[];
   readonly signing: HookSigning | null;
   readonly failure: HookOnFailure;
@@ -271,7 +271,7 @@ export class Hook {
   mayHoldForMore(event: HookEventFacts): boolean {
     return (
       event.toldPaths?.complete === false &&
-      this.fields.when !== undefined &&
+      this.fields.when !== null &&
       readsChangedPaths(this.fields.when)
     );
   }

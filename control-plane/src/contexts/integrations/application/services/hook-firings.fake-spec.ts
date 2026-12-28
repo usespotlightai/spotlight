@@ -69,6 +69,7 @@ export const hookNamed = (
     compiled: null,
     broken: null,
     written: Hook.of({
+      when: null,
       key: HookKey.of(key),
       event,
       match: HookMatch.anything(event),

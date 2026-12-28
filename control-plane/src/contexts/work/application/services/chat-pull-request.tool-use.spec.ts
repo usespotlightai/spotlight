@@ -326,6 +326,19 @@ describe('ChatPullRequestToolUse', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('does not say that a branch has no changes when GitHub did not name its files', async () => {
+    const { tool, context, changedOn, open, created } = using();
+    changedOn.mockResolvedValueOnce({ paths: [], complete: false });
+
+    await expect(
+      tool.call(context, ToolInputs.of({ branch: 'fix/some', title: 'Fix' })),
+    ).rejects.toThrow(
+      /GitHub didn’t list the files that branch fix\/some of acme\/web changes/,
+    );
+    expect(created).toEqual([]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('creates no task on the default branch, even with a base it differs from', async () => {
     const { tool, context, open, created } = using();
 

@@ -88,7 +88,7 @@ describe('StationConfigChecks', () => {
   });
 
   it('does not take a list that GitHub cut short for one without files of the config', async () => {
-    const filesOf = (path: string, complete: boolean) =>
+    const filesOf = (path: string, ...complete: readonly boolean[]) =>
       new StationConfigChecks(
         partial<LinesPort>({
           line: async () =>
@@ -97,9 +97,9 @@ describe('StationConfigChecks', () => {
             }),
         }),
         {
-          changedIn: async () => ({
+          changedIn: async (_workspaceId, pullRequest) => ({
             files: [{ repository: 'acme/infra', path }],
-            complete,
+            complete: complete[Number(pullRequest.split('/').pop()) - 1],
           }),
         },
         partial({}),
@@ -108,12 +108,14 @@ describe('StationConfigChecks', () => {
         partial({}),
       ).configFilesOf(
         aFiledPattern('pattern_1', NOW),
-        ['https://github.com/acme/infra/pull/1'],
+        complete.map((_, at) => `https://github.com/acme/infra/pull/${at + 1}`),
         false,
       );
 
     expect(await filesOf('src/app.ts', true)).toEqual([]);
     expect(await filesOf('src/app.ts', false)).toBeNull();
+    expect(await filesOf('src/app.ts', false, true)).toBeNull();
+    expect(await filesOf('src/app.ts', true, false)).toBeNull();
     expect(await filesOf('main.tf', false)).toEqual(['main.tf']);
   });
 });

@@ -130,6 +130,7 @@ const WAITING_B = {
 
 const hookWith = (...steps: string[]): Hook =>
   Hook.of({
+    when: null,
     key: HookKey.of('audit'),
     event: HookEvent.of('task.moved'),
     match: HookMatch.anything(HookEvent.of('task.moved')),
