@@ -165,7 +165,7 @@ describe('ApiAccess', () => {
     );
   });
 
-  it('counts the tokens beside the section’s name, and says of each when it was made, when it expires and what it may do', () => {
+  it('says of each token when it was made, when it expires and what it may do', () => {
     listed.mockReturnValue([
       token(),
       token({
@@ -180,18 +180,20 @@ describe('ApiAccess', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', { name: /^Workspace tokens\s*2$/ }),
+      screen.getByRole('heading', { name: 'Workspace tokens' }),
     ).toBeInTheDocument();
     expect(screen.getByText('terraform')).toBeInTheDocument();
     expect(
       screen.queryByText('Applies the platform repository from CI'),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/^Created .* · No expiry · Configure, Secrets$/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Created .* · Expires .*2099 · Plan$/),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Configure, Secrets')).toBeInTheDocument();
+    expect(screen.getByText('No expiry')).toHaveAccessibleDescription(
+      /^Created /,
+    );
+    expect(screen.getByText('Plan')).toBeInTheDocument();
+    expect(screen.getByText(/^Expires .*2099$/)).toHaveAccessibleDescription(
+      /^Created /,
+    );
   });
 
   it('sends a member back to the workspace, requesting no tokens and no OIDC trusts', () => {

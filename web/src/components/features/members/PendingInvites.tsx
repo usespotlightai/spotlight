@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import { InviteRow } from '@/components/features/members/InviteRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
@@ -13,15 +11,9 @@ type PendingInvitesProps = {
   slug: string;
   invites: ReturnType<typeof useWorkspaceInvites>;
   alone: boolean;
-  action?: ReactNode;
 };
 
-export function PendingInvites({
-  slug,
-  invites,
-  alone,
-  action,
-}: PendingInvitesProps) {
+export function PendingInvites({ slug, invites, alone }: PendingInvitesProps) {
   if (!alone && (loading(invites) || invites.data?.length === 0)) {
     return null;
   }
@@ -29,14 +21,12 @@ export function PendingInvites({
   return (
     <SettingsSection
       title={t('members.pendingInvites.title')}
-      count={invites.data?.length}
-      action={action}
       listLabel={t('members.pendingInvites.title')}
     >
       {loading(invites) && (
         <li>
           <LoadingStatus label={t('members.pendingInvites.loading')}>
-            <IconRowSkeleton nameWidth="w-40" aboutWidth="w-64" />
+            <IconRowSkeleton icon={false} nameWidth="w-40" />
           </LoadingStatus>
         </li>
       )}

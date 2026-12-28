@@ -47,7 +47,8 @@ export function TappableTooltip({
           delay={delay}
           tabIndex={0}
           aria-describedby={tooltipId}
-          className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          // Without specificity, so that a button keeps its own corners.
+          className="[:where(&)]:rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           onPointerDown={(event) => {
             tapped.current = event.pointerType !== 'mouse';
           }}

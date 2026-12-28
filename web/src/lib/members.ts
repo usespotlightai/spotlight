@@ -4,10 +4,12 @@ import type {
   WorkspaceInviteResponseDto,
   WorkspaceMemberResponseDto,
 } from '@/lib/api';
+import { formatDate } from '@/lib/date-format';
 import { t } from '@/lib/i18n';
 import { listOf } from '@/lib/list-format';
 import { nameOfRole, type Role } from '@/lib/role';
 import { settingsPath } from '@/lib/settings';
+import type { TooltipNote } from '@/lib/tooltip-note';
 
 export type WorkspaceMember = WorkspaceMemberResponseDto;
 
@@ -108,11 +110,6 @@ export const describeTeams = (
 export const inviterNamed = (name: string | null | undefined): string =>
   name ?? t('members.members.unknownInviter');
 
-export const describeInviter = (name: string | null | undefined): string =>
-  name === null || name === undefined
-    ? t('members.members.invitedByUnknown')
-    : t('members.members.invitedBy', { name });
-
 export const sameAddress = (one: string, other: string): boolean =>
   one.trim().toLowerCase() === other.trim().toLowerCase();
 
@@ -175,28 +172,80 @@ export const addableToTeam = (
 export const showsInvites = (show: MemberShow | null): boolean =>
   show === null || show === 'invited';
 
-const DAY = 24 * 60 * 60 * 1000;
+// Most people are plain members, so only another role shows.
+export const shownRole = (role: Role): string | null =>
+  role === 'member' ? null : nameOfRole[role];
 
-export const expiryOfInvite = (expiresAt: string, now = Date.now()): string => {
-  const left = new Date(expiresAt).getTime() - now;
+type Rows = NonNullable<TooltipNote['rows']>;
 
-  if (left <= 0) {
-    return t('members.members.expired');
+const teamRows = (teams: readonly TeamReferenceResponseDto[]): Rows =>
+  teams.length > 0 ? [[t('members.members.teams'), describeTeams(teams)]] : [];
+
+// Only the role that the row itself leaves out.
+const roleRows = (role: Role): Rows =>
+  shownRole(role) === null
+    ? [[t('members.members.role'), nameOfRole[role]]]
+    : [];
+
+export const memberNote = ({
+  email,
+  role,
+  teams,
+}: Pick<WorkspaceMember, 'email' | 'role' | 'teams'>): TooltipNote => ({
+  rows: [
+    [t('members.members.email'), email],
+    ...roleRows(role),
+    ...teamRows(teams),
+  ],
+});
+
+const hasExpired = (expiresAt: string, now: number): boolean =>
+  new Date(expiresAt).getTime() <= now;
+
+// Why somebody must send an invite again, or null while it works.
+export const inviteProblem = (
+  { status, expiresAt }: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
+  now = Date.now(),
+): string | null => {
+  if (status === 'stopped') {
+    return t('members.members.inviteStopped');
   }
 
-  const days = Math.ceil(left / DAY);
-
-  return days <= 1
-    ? t('members.members.expiresWithinDay')
-    : t('members.members.expiresInDays', { count: days });
+  return hasExpired(expiresAt, now) ? t('members.members.expired') : null;
 };
 
-export const describeInviteLink = (
-  invite: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
-): string =>
-  invite.status === 'stopped'
-    ? t('members.members.inviteStopped')
-    : expiryOfInvite(invite.expiresAt);
+export const inviteNote = (
+  {
+    status,
+    expiresAt,
+    invitedBy,
+    role,
+    teams,
+  }: Pick<
+    WorkspaceInvite,
+    'status' | 'expiresAt' | 'invitedBy' | 'role' | 'teams'
+  >,
+  now = Date.now(),
+): TooltipNote => ({
+  rows: [
+    status === 'stopped'
+      ? [
+          t('members.members.inviteStopped'),
+          t('members.members.inviterNotAdmin'),
+        ]
+      : [
+          hasExpired(expiresAt, now)
+            ? t('members.members.expired')
+            : t('members.members.expires'),
+          formatDate(new Date(expiresAt), { month: 'short', day: 'numeric' }),
+        ],
+    ...(invitedBy
+      ? [[t('members.members.invitedBy'), invitedBy.name] as const]
+      : []),
+    ...roleRows(role),
+    ...teamRows(teams),
+  ],
+});
 
 export const joiningAs = (
   role: InviteRole,

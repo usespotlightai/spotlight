@@ -1,25 +1,38 @@
 import type { ReactNode } from 'react';
 
+import { WithTooltip } from '@/components/shared/WithTooltip';
 import { nonEmpty } from '@/lib/non-empty';
+import { hasTooltip, type TooltipText } from '@/lib/tooltip-note';
 import { cn } from '@/lib/utils';
 
 type SettingsRowProps = {
   label: string;
+  // The label is a name from code, such as an environment variable.
+  code?: boolean;
   description?: ReactNode;
+  // What pointing at the label says.
+  tooltip?: TooltipText;
   htmlFor?: string;
   leading?: ReactNode;
   stack?: boolean;
+  // The menu at the end. Where another row of the list has one, a row without keeps its space.
+  actions?: ReactNode;
   children?: ReactNode;
 };
 
 const LABEL = 'break-words font-medium text-foreground text-sm';
 
+const CODE = 'wrap-anywhere font-mono text-foreground text-xs leading-5';
+
 export function SettingsRow({
   label,
+  code = false,
   description,
+  tooltip,
   htmlFor,
   leading,
   stack = false,
+  actions,
   children,
 }: SettingsRowProps) {
   return (
@@ -41,8 +54,14 @@ export function SettingsRow({
             <label htmlFor={htmlFor} className={LABEL}>
               {label}
             </label>
+          ) : hasTooltip(tooltip) ? (
+            <WithTooltip tooltip={tooltip}>
+              <span className={cn(code ? CODE : LABEL, 'w-fit max-w-full')}>
+                {label}
+              </span>
+            </WithTooltip>
           ) : (
-            <span className={LABEL}>{label}</span>
+            <span className={code ? CODE : LABEL}>{label}</span>
           )}
 
           {Boolean(description) && (
@@ -62,6 +81,13 @@ export function SettingsRow({
             {children}
           </div>
         )}
+      </div>
+
+      <div
+        data-slot="row-actions"
+        className="flex min-w-7 shrink-0 items-center justify-end gap-2 empty:hidden group-has-[[data-slot=row-actions]:not(:empty)]/rows:flex"
+      >
+        {actions}
       </div>
     </div>
   );

@@ -4,9 +4,8 @@ import { IntegrationNeed } from '@/components/features/integrations/IntegrationN
 import { IntegrationReadProblem } from '@/components/features/integrations/IntegrationReadProblem';
 import { IntegrationRowFrame } from '@/components/features/integrations/IntegrationRowFrame';
 import {
-  formatUsedFor,
   type Integration,
-  type Joined,
+  type ConnectedPerson,
   type MyConnection,
 } from '@/lib/integration';
 
@@ -15,7 +14,7 @@ type IntegrationRowProps = {
   teamId: string;
   admin: boolean;
   mine: MyConnection | null;
-  joined: Joined | null;
+  people: readonly ConnectedPerson[] | null;
 };
 
 export function IntegrationRow({
@@ -23,7 +22,7 @@ export function IntegrationRow({
   teamId,
   admin,
   mine,
-  joined,
+  people,
 }: IntegrationRowProps) {
   return (
     <IntegrationRowFrame
@@ -33,7 +32,6 @@ export function IntegrationRow({
       mark={
         integration.spec && <IntegrationReadProblem spec={integration.spec} />
       }
-      summary={formatUsedFor(integration)}
       need={
         <IntegrationNeed
           integration={integration}
@@ -48,7 +46,7 @@ export function IntegrationRow({
         teamId={teamId}
         admin={admin}
         mine={mine}
-        joined={joined}
+        people={people}
       />
     </IntegrationRowFrame>
   );
