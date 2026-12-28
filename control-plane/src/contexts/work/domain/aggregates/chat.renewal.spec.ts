@@ -10,6 +10,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { AgentWoken } from '@work/domain/events/agent-woken.event';
+import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
 import { QUIET_AFTER_MS } from '@work/domain/services/session-renewal';
 import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
@@ -604,6 +605,15 @@ describe('a wake-up', () => {
     const waiting = said(said(summarizing, 'Hi'), 'Are you there?');
 
     expect(waiting.yields(run(2)).wantsFollowUp).toBe(true);
+  });
+
+  it('says that its run ended when it gives way', () => {
+    const delayed = said(awake(), 'Hi');
+    delayed.pullEvents();
+
+    expect(delayed.yields(run(2)).pullEvents()).toEqual([
+      new ChatRunEnded(delayed.id, delayed.workspaceId, null, run(2), false),
+    ]);
   });
 
   it('is left behind when it is over before its run', () => {

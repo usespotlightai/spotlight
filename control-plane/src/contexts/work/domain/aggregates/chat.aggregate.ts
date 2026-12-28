@@ -1273,12 +1273,18 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    return this.with({
+    const yielded = this.with({
       currentRunId: null,
       messages: this.messages.map((message) =>
         message.wasAcknowledgedBy(runId) ? message.unacknowledge() : message,
       ),
     });
+
+    yielded.record(
+      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, false),
+    );
+
+    return yielded;
   }
 
   // Why its session must be renewed before it goes on. A person's own chat with no named agent is never renewed.

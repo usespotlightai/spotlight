@@ -38,6 +38,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
@@ -130,6 +131,35 @@ const completed = (chat: Chat, lastWords: string | null) => {
 
 const ended = (chat: Chat, keptSession: boolean) =>
   new ChatRunEnded(chat.id, WORKSPACE, chat.startedBy, RUN, keptSession);
+
+const SUMMARY = RunId.of('run_2');
+
+const summarizing = () =>
+  started()
+    .assignRun(RUN, NOW)
+    .runEnded(RUN, {
+      session: HarnessSession.of('session_1'),
+      claimedBy: null,
+      lastWordsAt: null,
+      endedAt: NOW,
+    })
+    .chat.summarize(SUMMARY, 'size');
+
+const asked = (chat: Chat) =>
+  chat.addMessage({
+    by: ADA,
+    body: ChatMessageBody.of('Are you there?'),
+    at: NOW,
+  });
+
+const renewed = (chat: Chat) =>
+  chat.renewed({
+    runId: SUMMARY,
+    summary: 'Retries fail on timeouts.',
+    harness: HarnessId.of('claude-code'),
+    notebookRevision: null,
+    at: NOW,
+  });
 
 describe('NotifyChannel', () => {
   it('posts the last words of a run back to the thread of the chat', async () => {
@@ -233,6 +263,33 @@ describe('NotifyChannel', () => {
     await handler.onChatRunEnded(ended(chat, true));
 
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['its summary is written', renewed(summarizing()), ['chat.run-ended']],
+    [
+      'its summary is written and a person waits',
+      renewed(asked(summarizing())).assignRun(RunId.of('run_3'), NOW),
+      [],
+    ],
+    [
+      'a run gave way and none could follow',
+      asked(summarizing()).yields(SUMMARY),
+      ['chat.run-ended'],
+    ],
+    [
+      'a run gave way to a person',
+      asked(summarizing()).yields(SUMMARY).assignRun(RunId.of('run_3'), NOW),
+      [],
+    ],
+  ])('tells the channel what is left once %s', async (_, chat, told) => {
+    const { handler, notify } = notifying(chat);
+
+    await handler.onChatRunEnded(
+      new ChatRunEnded(chat.id, WORKSPACE, null, SUMMARY, false),
+    );
+
+    expect(notify.mock.calls.map((call) => call[1])).toEqual(told);
   });
 
   it('posts nothing for a chat that did not come from a channel', async () => {

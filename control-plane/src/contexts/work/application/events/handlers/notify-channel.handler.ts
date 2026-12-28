@@ -51,7 +51,7 @@ export class NotifyChannel implements RunEndingReactions {
   async onChatRunAssigned(event: ChatRunAssigned): Promise<void> {
     const chat = await this.fromChannel(event.chatId);
 
-    // A late delivery says nothing of a run that is over. Two instances that post at the same moment can still do so in either order.
+    // A late delivery says nothing of a run that is over.
     if (chat?.hasCurrentRun(event.runId)) {
       await this.post(chat, 'chat.run-assigned', '');
     }
@@ -60,7 +60,7 @@ export class NotifyChannel implements RunEndingReactions {
   async onChatRunEnded(event: ChatRunEnded | ChatRunNotStarted): Promise<void> {
     const chat = await this.fromChannel(event.chatId);
 
-    // The run that follows has its own notice, and the two can arrive in any order.
+    // The run that follows has its own notice.
     if (chat && !chat.running) {
       await this.post(chat, 'chat.run-ended', '');
     }
