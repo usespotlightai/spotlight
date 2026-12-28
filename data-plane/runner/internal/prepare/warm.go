@@ -43,7 +43,8 @@ func LatestFromMirror(ctx context.Context, as account.Owner, mirrors, dir string
 		{"checkout", "--quiet", "--force", "-B", branch, "FETCH_HEAD"},
 		{"clean", "--quiet", "-ffd"},
 	} {
-		if output, err := shell.Git(ctx, tree, as, args...); err != nil {
+		output, err := shell.OpeningFolders(ctx, tree, as, func() (string, error) { return shell.Git(ctx, tree, as, args...) })
+		if err != nil {
 			return fmt.Errorf("git %s in %s: %w: %s", args[0], checkout.Path, err, shell.Tail(output))
 		}
 	}

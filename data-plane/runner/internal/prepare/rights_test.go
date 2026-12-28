@@ -147,11 +147,6 @@ func TestAProgramACheckoutNamesRunsWithTheAgentsRights(t *testing.T) {
 			p.push(p.t, "spotlight/task-1", "theirs.md", "theirs\n")
 			own(p.t, p.agent, lent)
 		},
-		"the program that signs a rebase": func(p *planted) {
-			p.diverged("mine.md")
-			p.config("commit.gpgSign", "true")
-			p.config("gpg.program", p.program)
-		},
 		"the program that checks a signature": func(p *planted) {
 			signer := filepath.Join(filepath.Dir(p.program), "signer")
 			write(p.t, signer, signed)

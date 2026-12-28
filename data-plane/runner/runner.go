@@ -163,25 +163,8 @@ func run(args []string, version string, agentCommands []string) error {
 		servers: &keptservers.Store{Path: keptServersPath},
 		titles:  &pagetitle.Titles{},
 	}
-	if egress != nil {
-		r.transport = egress.Transport(nil)
-
-		proxy, err := r.openLocalProxy(ctx, egress)
-		if err != nil {
-			r.unready = err
-		} else {
-			defer proxy.close()
-			r.proxyEnv = proxy.env
-		}
-	} else if localproxy.HasPasswordProxy(os.Getenv) {
-		relay, err := r.openRelay()
-		if err != nil {
-			r.unready = err
-		} else {
-			defer relay.close()
-			r.proxyEnv = relay.env
-		}
-	}
+	closeNetwork := r.openNetwork(ctx, egress)
+	defer closeNetwork()
 
 	if !cfg.HasAssignmentFile() || assigned.SandboxID == "" {
 		r.serve(ctx, *assigned)
@@ -719,12 +702,22 @@ func (r runner) diff(ctx context.Context, client *control.Client, claimed protoc
 	log := r.log.With("diff", claimed.DiffID)
 	log.Info("diffing a push")
 
+	report := func(why error) {
+		if err := client.FailPushDiff(ctx, claimed.DiffID, why.Error()); err != nil {
+			log.Warn("could not say why a push could not be diffed", "error", err)
+		}
+	}
+
+	if r.unready != nil {
+		log.Error("could not diff, because the proxy for the agent did not open", "error", r.unready)
+		report(r.unready)
+		return
+	}
+
 	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.DiffID, "", named(claimed.Repository), true, r.transport)
 	if err != nil {
 		log.Warn("could not serve git for a push diff", "error", err)
-		if err := client.FailPushDiff(ctx, claimed.DiffID, err.Error()); err != nil {
-			log.Warn("could not say why a push could not be diffed", "error", err)
-		}
+		report(err)
 		return
 	}
 	defer func() {
@@ -741,6 +734,28 @@ func (r runner) diff(ctx context.Context, client *control.Client, claimed protoc
 		Env:     r.proxyEnv,
 		Log:     log,
 	})
+}
+
+// openNetwork opens what the agent reaches the network through. When it cannot, r.unready says why no work can start.
+func (r *runner) openNetwork(ctx context.Context, egress *localproxy.Egress) func() {
+	if err := localproxy.ForgetAddress(); err != nil {
+		r.log.Warn("could not forget the proxy relay of an earlier runner", "error", err)
+	}
+
+	var network opened
+	var err error
+	switch {
+	case egress != nil:
+		r.transport = egress.Transport(nil)
+		network, err = r.openLocalProxy(ctx, egress)
+	case localproxy.HasPasswordProxy(os.Getenv):
+		network, err = r.openRelay()
+	}
+	r.proxyEnv, r.unready = network.env, err
+	if network.close == nil {
+		return func() {}
+	}
+	return network.close
 }
 
 type opened struct {
@@ -770,6 +785,10 @@ func (r runner) openLocalProxy(ctx context.Context, egress *localproxy.Egress) (
 // relay it would have no network.
 func (r runner) openRelay() (opened, error) {
 	upstream, found := localproxy.PasswordProxy(os.Getenv)
+	if !found && localproxy.HasOpenProxy(os.Getenv) {
+		r.log.Warn("the agent goes without a proxy that has a password and no http:// or https:// address, and uses the others")
+		return opened{}, nil
+	}
 	if !found {
 		return opened{}, errors.New("the agent would have no network: its proxy has a password, which Spotlight keeps from the agent, " +
 			"and Spotlight can stand in only for a proxy with an http:// or https:// address. Give the runner such an address")
@@ -781,7 +800,14 @@ func (r runner) openRelay() (opened, error) {
 		return opened{}, fmt.Errorf("the agent would have no network: Spotlight could not stand in for its proxy, whose password it keeps from the agent: %w", err)
 	}
 
+	if err := relay.WriteDownAddress(); err != nil {
+		r.log.Warn("could not write down where the proxy relay is, so editors look for it at its usual port", "error", err)
+	}
+
 	return opened{env: localproxy.WithoutPassword(os.Getenv), close: func() {
+		if err := localproxy.ForgetAddress(); err != nil {
+			r.log.Warn("could not remove the address of the proxy relay", "error", err)
+		}
 		if err := relay.Close(); err != nil {
 			r.log.Warn("could not close the proxy relay", "error", err)
 		}

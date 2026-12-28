@@ -150,21 +150,43 @@ const (
 	gitTimeout = 10 * time.Minute
 )
 
-// Git runs git in a folder as the folder's owner.
+// Git runs git in a folder as the folder's owner. It returns what git answered, without its warnings; with an error, it
+// returns all that git said.
 func Git(ctx context.Context, dir string, as account.Owner, args ...string) (string, error) {
 	if _, limited := ctx.Deadline(); !limited {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, gitTimeout)
 		defer cancel()
 	}
-	return Run(ctx, Command{
+	var answer, complaint bytes.Buffer
+	err := run(ctx, Command{
 		Dir:  dir,
 		Env:  map[string]string{"GIT_TERMINAL_PROMPT": "0"},
 		As:   as,
 		Most: mostGitPrints,
 		Name: "git",
 		Args: append([]string{"-c", "safe.directory=*", "-C", dir}, args...),
+	}, &answer, &complaint)
+	if err == nil {
+		return strings.TrimSpace(answer.String()), nil
+	}
+	said := strings.TrimSpace(answer.String() + "\n" + complaint.String())
+	if exited := (*exec.ExitError)(nil); !errors.As(err, &exited) && ctx.Err() == nil {
+		return said, fmt.Errorf("run git: %w", err)
+	}
+	return said, err
+}
+
+// GitStarts says whether git works as the owner of folders at all. It reads the owner's settings and no repository.
+func GitStarts(ctx context.Context, as account.Owner) error {
+	said, err := Output(ctx, Command{
+		Dir: "/", Env: map[string]string{"GIT_DIR": "/dev/null"}, As: as,
+		Name: "git", Args: []string{"config", "--default", "yes", "--get", "spotlight.starts"},
 	})
+	if err == nil && strings.TrimSpace(said) == "" {
+		return errors.New("git did not answer")
+	}
+	return err
 }
 
 func Tail(output string) string {

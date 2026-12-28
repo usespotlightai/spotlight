@@ -26,11 +26,13 @@ var startsPrograms = map[string]string{
 	"start.go startKept":                           "a server the agent started, as the agent",
 }
 
-// worksAsTheRunner names each place that says a folder is the runner's own.
-var worksAsTheRunner = []string{"internal/prepare/past.go copyPast"}
+// worksAsTheRunner names each place that says a folder is the runner's own, and how often it does.
+var worksAsTheRunner = map[string]int{"internal/prepare/past.go copyPast": 2}
+
+const accountPackage = "usespotlight.ai/data-plane/runner/internal/account"
 
 func TestEveryProgramSaysWhoseFolderItWorksIn(t *testing.T) {
-	found := map[string]bool{}
+	found, asTheRunner := map[string]bool{}, map[string]int{}
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -40,13 +42,15 @@ func TestEveryProgramSaysWhoseFolderItWorksIn(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		starters := map[string][]string{}
+		starters, accounts := map[string][]string{}, ""
 		for _, each := range file.Imports {
 			imported := strings.Trim(each.Path.Value, `"`)
 			names, starts := map[string][]string{
-				"os/exec": {"Command", "CommandContext", "Cmd"},
-				"os":      {"StartProcess"},
-				"syscall": {"Exec", "ForkExec", "StartProcess"},
+				"os/exec":               {"Command", "CommandContext", "Cmd"},
+				"os":                    {"StartProcess"},
+				"syscall":               {"Exec", "ForkExec", "StartProcess"},
+				"golang.org/x/sys/unix": {"Exec"},
+				accountPackage:          nil,
 			}[imported]
 			if !starts {
 				continue
@@ -58,6 +62,10 @@ func TestEveryProgramSaysWhoseFolderItWorksIn(t *testing.T) {
 			if name == "." {
 				t.Errorf("%s imports %s without a name, which hides what it starts", path, imported)
 			}
+			if imported == accountPackage {
+				accounts = name
+				continue
+			}
 			starters[name] = names
 		}
 		for _, declared := range file.Decls {
@@ -65,8 +73,9 @@ func TestEveryProgramSaysWhoseFolderItWorksIn(t *testing.T) {
 			ast.Inspect(declared, func(node ast.Node) bool {
 				switch node := node.(type) {
 				case *ast.StarExpr:
-					// The type of a command starts none.
-					return false
+					// A pointer to a command is a type, and starts none.
+					named, ok := node.X.(*ast.SelectorExpr)
+					return !ok || named.Sel.Name != "Cmd"
 				case *ast.SelectorExpr:
 					of, ok := node.X.(*ast.Ident)
 					if !ok {
@@ -78,17 +87,22 @@ func TestEveryProgramSaysWhoseFolderItWorksIn(t *testing.T) {
 							t.Errorf("%s: start it with shell.Command, which asks whose folder it works in", files.Position(node.Pos()))
 						}
 					}
-					if of.Name == "account" && node.Sel.Name == "TheRunner" && !slices.Contains(worksAsTheRunner, where) {
-						t.Errorf("%s: say why no agent can write to this folder, in worksAsTheRunner", files.Position(node.Pos()))
+					if of.Name == accounts && node.Sel.Name == "TheRunner" {
+						if asTheRunner[where]++; asTheRunner[where] > worksAsTheRunner[where] {
+							t.Errorf("%s: say why no agent can write to this folder, in worksAsTheRunner", files.Position(node.Pos()))
+						}
 					}
 				case *ast.CallExpr:
 					called, ok := node.Fun.(*ast.SelectorExpr)
 					if !ok || called.Sel.Name != "OwnerOf" || len(node.Args) != 1 {
 						return true
 					}
-					if given, ok := node.Args[0].(*ast.Ident); ok && given.Name == "nil" {
-						t.Errorf("%s: name the agent's user", files.Position(node.Pos()))
-					}
+					ast.Inspect(node.Args[0], func(given ast.Node) bool {
+						if name, ok := given.(*ast.Ident); ok && name.Name == "nil" {
+							t.Errorf("%s: name the agent's user", files.Position(node.Pos()))
+						}
+						return true
+					})
 				}
 				return true
 			})

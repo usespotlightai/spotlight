@@ -26,6 +26,7 @@ func TestTheAgentsUserGetsTheImagesVariablesAndNoSecretOfTheRunner(t *testing.T)
 	for _, want := range []string{
 		"JAVA_HOME=/opt/java", "HOME=/home/agent", "GIT_TERMINAL_PROMPT=0",
 		"HTTPS_PROXY=http://127.0.0.1:3128", "all_proxy=http://127.0.0.1:3128",
+		"NO_PROXY=localhost,127.0.0.1,::1", "no_proxy=localhost,127.0.0.1,::1",
 	} {
 		if !slices.Contains(env, want) {
 			t.Errorf("%s is missing from %q", want, env)

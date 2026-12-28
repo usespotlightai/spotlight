@@ -273,11 +273,11 @@ func (o Options) step(
 	}
 
 	o.unlock(ctx, tree)
-	if output, err := o.git(ctx, tree, "", "reset", "--hard", "--quiet", BaseRef); err != nil {
-		return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
-	}
-	if output, err := o.git(ctx, tree, "", "clean", "-fdq"); err != nil {
-		return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
+	for _, args := range [][]string{{"reset", "--hard", "--quiet", BaseRef}, {"clean", "-fdq"}} {
+		output, err := shell.OpeningFolders(ctx, tree, o.As, func() (string, error) { return o.git(ctx, tree, "", args...) })
+		if err != nil {
+			return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
+		}
 	}
 
 	if patch != "" {

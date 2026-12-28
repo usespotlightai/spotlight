@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"usespotlight.ai/data-plane/egresskit/tunnel"
@@ -18,6 +17,9 @@ import (
 
 // proxyVars are the variables that name a proxy, the most used first.
 var proxyVars = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"}
+
+// thisMachine is what NO_PROXY holds, so that what runs beside the agent is reached directly.
+const thisMachine = "localhost,127.0.0.1,::1"
 
 // IsProxyVariable says whether a variable names a proxy, however it is spelled.
 func IsProxyVariable(name string) bool {
@@ -33,19 +35,15 @@ type Relay struct {
 	log      *slog.Logger
 }
 
-// HasPassword says whether the address of a proxy holds a password. It reads what no relay can stand in for too, such
-// as an address without a scheme.
+// HasPassword says whether the address of a proxy holds a password. A user name counts too, as some proxies take a
+// token there. It reads what no relay can stand in for too, such as an address without a scheme.
 func HasPassword(address string) bool {
 	if _, after, found := strings.Cut(address, "://"); found {
 		address = after
 	}
 	address, _, _ = strings.Cut(address, "/")
 	at := strings.LastIndex(address, "@")
-	if at < 0 {
-		return false
-	}
-	_, password, _ := strings.Cut(address[:at], ":")
-	return password != ""
+	return at >= 0 && strings.Trim(address[:at], ":") != ""
 }
 
 // PasswordProxy is the first proxy with a password that a relay can stand in for.
@@ -73,31 +71,47 @@ func HasPasswordProxy(getenv func(string) string) bool {
 	return slices.ContainsFunc(proxyVars, func(name string) bool { return HasPassword(getenv(name)) })
 }
 
-// relayAddress is where this process has its relay open. Other processes of the runner find it at Listen.
-var relayAddress atomic.Pointer[string]
-
-// RelayAddress is where the relay of the runner is.
-func RelayAddress() string {
-	if at := relayAddress.Load(); at != nil {
-		return *at
-	}
-	return Listen
+// HasOpenProxy says whether a variable names a proxy without a password, which the agent can use itself.
+func HasOpenProxy(getenv func(string) string) bool {
+	return slices.ContainsFunc(proxyVars, func(name string) bool {
+		value := getenv(name)
+		return value != "" && !HasPassword(value)
+	})
 }
 
 // WithoutPassword is what a process of the agent gets in place of the addresses of proxies that hold a password: the
-// address of the runner's relay. A proxy without a password stays. It is nil when there is no password to hide.
+// address of the runner's relay. A proxy without a password stays, and a variable without a proxy stays without one.
+// What is on this machine, as the runner's git proxy, is reached without the relay. It is nil when no relay can stand
+// in, or when there is no password to hide.
 func WithoutPassword(getenv func(string) string) map[string]string {
-	if !HasPasswordProxy(getenv) {
+	if _, found := PasswordProxy(getenv); !found {
 		return nil
 	}
 	env := map[string]string{}
 	for _, name := range proxyVars {
-		value := getenv(name)
-		if HasPassword(value) || value == "" && !strings.EqualFold(name, "ALL_PROXY") {
+		if HasPassword(getenv(name)) {
 			env[name] = "http://" + RelayAddress()
 		}
 	}
+	for name, other := range map[string]string{"NO_PROXY": "no_proxy", "no_proxy": "NO_PROXY"} {
+		env[name] = withThisMachine(or(getenv(name), getenv(other)))
+	}
 	return env
+}
+
+// withThisMachine adds this machine to a list of hosts to reach without a proxy.
+func withThisMachine(list string) string {
+	hosts := strings.FieldsFunc(list, func(each rune) bool { return each == ',' || each == ' ' })
+	// Alone, it stands for every host. Beside others, curl does not know it.
+	if slices.Contains(hosts, "*") {
+		return list
+	}
+	for _, each := range strings.Split(thisMachine, ",") {
+		if !slices.Contains(hosts, each) {
+			hosts = append(hosts, each)
+		}
+	}
+	return strings.Join(hosts, ",")
 }
 
 func OpenRelay(upstream *url.URL, opts Options) (*Relay, error) {

@@ -52,6 +52,25 @@ func MakeFolder(ctx context.Context, dir string, as account.Owner) error {
 	return err
 }
 
+// openFolders gives a user back the right to change its own folders. A module cache, for example, has folders that
+// nobody may write to, and only root removes what is in them without that right. It follows no link.
+const openFolders = `find "$each" -type d ! -perm -700 -exec chmod u+rwx {} \;`
+
+// OpenFolders lets the owner of a folder change that folder and each folder in it.
+func OpenFolders(ctx context.Context, dir string, as account.Owner) error {
+	_, err := onPath(ctx, removeTimeout, "open the folders of", dir, "", as, `each=$1; `+openFolders, dir)
+	return err
+}
+
+// OpeningFolders does something that changes a folder, and does it once more with its folders open when it failed.
+func OpeningFolders(ctx context.Context, dir string, as account.Owner, do func() (string, error)) (string, error) {
+	output, err := do()
+	if err == nil || ctx.Err() != nil || OpenFolders(ctx, dir, as) != nil {
+		return output, err
+	}
+	return do()
+}
+
 // RemoveAll removes files and folders with all they hold. One that is not there is no error.
 func RemoveAll(ctx context.Context, as account.Owner, paths ...string) error {
 	for _, path := range paths {
@@ -62,7 +81,8 @@ func RemoveAll(ctx context.Context, as account.Owner, paths ...string) error {
 	if len(paths) == 0 {
 		return nil
 	}
-	_, err := onPath(ctx, removeTimeout, "remove", paths[0], "", as, `rm -rf "$@"`, paths...)
+	_, err := onPath(ctx, removeTimeout, "remove", paths[0], "", as,
+		`rm -rf "$@" 2>/dev/null && exit 0; for each in "$@"; do `+openFolders+` 2>/dev/null; done; rm -rf "$@"`, paths...)
 	return err
 }
 

@@ -213,3 +213,25 @@ func TestALatestCheckoutEndsARebaseInProgress(t *testing.T) {
 		t.Errorf("the checkout is at %s, want %s", got, head)
 	}
 }
+
+func TestABaseIsMadeAgainOverFoldersThatTheirOwnerMayNotWriteTo(t *testing.T) {
+	mirrors, dir := t.TempDir(), t.TempDir()
+	mirrorOf(t, mirrors, "web")
+	web := protocol.WarmCheckout{Path: "web"}
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, web); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(dir, "web", "cache")
+	write(t, filepath.Join(cache, "module"), "read only")
+	if err := os.Chmod(cache, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cache, 0o755) })
+
+	if err := prepare.LatestFromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, web); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Errorf("the folder is still there: %v", err)
+	}
+}
