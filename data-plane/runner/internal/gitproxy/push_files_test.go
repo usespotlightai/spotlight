@@ -149,6 +149,87 @@ func TestTellsWhichFilesAPushChanges(t *testing.T) {
 	}
 }
 
+// Compared with a base that a branch left in two places, no list is sure, also not the one before the push.
+func TestAPushThatLeavesAnUnclearStartIsNotComplete(t *testing.T) {
+	control := &asking{}
+	h := hostedBehind(t, "sha1", control.answers)
+	checkout := filepath.Join(h.space, "api")
+	gitIn(t, h.space, "clone", "--quiet", h.remote, checkout)
+	gitIn(t, checkout, "switch", "--quiet", "--create", "main")
+	h.write(checkout, "start")
+	gitIn(t, checkout, "switch", "--quiet", "--create", "task")
+	ours := h.write(checkout, "ours")
+	gitIn(t, checkout, "switch", "--quiet", "main")
+	theirs := h.write(checkout, "theirs")
+
+	// Each takes the other in, so they have two starts in common.
+	gitIn(t, checkout, "merge", "--quiet", "--no-edit", ours)
+	control.base = gitIn(t, checkout, "rev-parse", "HEAD")
+	gitIn(t, checkout, "switch", "--quiet", "task")
+	gitIn(t, checkout, "merge", "--quiet", "--no-edit", theirs)
+	from := h.write(checkout, "two")
+	gitIn(t, checkout, "push", "--quiet", h.origin, "main", "task")
+
+	// This takes in the base itself, so from here on there is one start.
+	gitIn(t, checkout, "merge", "--quiet", "--no-edit", control.base)
+	to := gitIn(t, checkout, "rev-parse", "HEAD")
+	for _, start := range []struct {
+		of   string
+		many int
+	}{{from, 2}, {to, 1}} {
+		if got := strings.Fields(gitIn(t, checkout, "merge-base", "--all", control.base, start.of)); len(got) != start.many {
+			t.Fatalf("%s has the starts %q, want %d", start.of, got, start.many)
+		}
+	}
+	if output, err := h.push(checkout, "origin", "task"); err != nil {
+		t.Fatalf("push: %v: %s", err, output)
+	}
+
+	if len(control.told) != 1 || control.told[0].Complete || !slices.Equal(control.told[0].Files, []string{"two"}) {
+		t.Errorf("told %+v, want an incomplete list of the one file", control.told)
+	}
+}
+
+func TestAFileNameThatIsNoTextLeavesTheListIncomplete(t *testing.T) {
+	control := &asking{}
+	h := hostedBehind(t, "sha1", control.answers)
+	checkout := filepath.Join(h.space, "api")
+	gitIn(t, h.space, "clone", "--quiet", h.remote, checkout)
+	gitIn(t, checkout, "switch", "--quiet", "--create", "main")
+	control.base = h.write(checkout, "start")
+	gitIn(t, checkout, "switch", "--quiet", "--create", "task")
+	h.write(checkout, "one")
+	gitIn(t, checkout, "push", "--quiet", h.origin, "main", "task")
+
+	// Only in the index: a Mac keeps no such file.
+	content := gitIn(t, checkout, "rev-parse", "HEAD:one")
+	gitIn(t, checkout, "update-index", "--add", "--cacheinfo", "100644,"+content+",db/\xff.sql")
+	h.commit(checkout, "a name that is no text")
+	if output, err := h.push(checkout, "origin", "task"); err != nil {
+		t.Fatalf("push: %v: %s", err, output)
+	}
+
+	if len(control.told) != 1 || control.told[0].Complete || !slices.Equal(control.told[0].Files, []string{"one"}) {
+		t.Errorf("told %+v, want an incomplete list without that name", control.told)
+	}
+}
+
+func TestNobodyIsAskedAboutABranchThatAPushDeletes(t *testing.T) {
+	control := &asking{}
+	h := hostedBehind(t, "sha1", control.answers)
+	checkout := filepath.Join(h.space, "api")
+	gitIn(t, h.space, "clone", "--quiet", h.remote, checkout)
+	gitIn(t, checkout, "switch", "--quiet", "--create", "task")
+	control.base = h.write(checkout, "one")
+	gitIn(t, checkout, "push", "--quiet", h.origin, "task")
+
+	_, _ = h.push(checkout, "origin", ":refs/heads/task")
+
+	if len(control.asked) != 0 {
+		t.Errorf("asked about %q", control.asked)
+	}
+}
+
 // Only the runner says that it lists files.
 func TestTheAgentCannotSayThatTheRunnerListsFiles(t *testing.T) {
 	var reached []string
