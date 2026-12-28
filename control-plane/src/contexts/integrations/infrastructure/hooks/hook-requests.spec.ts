@@ -578,7 +578,7 @@ describe('HookRequests', () => {
           new ReadableStream({
             pull: (controller) => {
               controller.error(
-                new TypeError('terminated', {
+                Object.assign(new TypeError('terminated'), {
                   cause: Object.assign(new Error('it broke'), { code }),
                 }),
               );
