@@ -160,16 +160,6 @@ const connecting = (
       }
     : null;
 
-// A conversation is about what was asked last. Another note changes that only if it carries a failure.
-export const failureIn = (
-  notes: readonly Pick<InboxNote, 'failure' | 'kind'>[],
-): InboxFailure | null =>
-  notes.reduce<InboxFailure | null>(
-    (about, note) =>
-      note.kind === 'asked' ? note.failure : (note.failure ?? about),
-    null,
-  );
-
 const NOTE_COLUMNS = {
   taskId: taskNote.taskId,
   position: taskNote.position,
@@ -604,7 +594,7 @@ export type ConversationMark = Pick<
 >;
 
 export interface MarkedNote extends ConversationMark {
-  // Who opened a question first, which reads it for everybody it asks.
+  // Who opened or answered a question first, which reads it for everybody it asks. Null where nobody is known, as after an agent's answer.
   readonly readBy: string | null;
   readonly authorId: string | null;
 }

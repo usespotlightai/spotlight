@@ -21,6 +21,7 @@ import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-appr
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -619,6 +620,49 @@ describe('what an answer reads', () => {
     expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
       minute(2),
       minute(4),
+    ]);
+  });
+
+  it('is also an earlier question that a server of the last version left unread', () => {
+    const answered = answeredBy(askedAt(working(), 1), PEOPLE.leon, 2);
+    const leftUnread = Task.rehydrate({
+      ...answered,
+      notes: answered.notes.map((note) =>
+        note.kind === 'asked' ? note.unreadAgain() : note,
+      ),
+    });
+    const again = askedAt(leftUnread, 3);
+
+    expect(readTimes(again)).toEqual([null, null]);
+    expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
+      minute(4),
+      minute(4),
+    ]);
+  });
+
+  it('is the question that an agent, a rule of the line or a correction answers', () => {
+    const juno = SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' });
+    const asked = askedAt(working().handedTo(juno, minute(0)), 1);
+    const byJuno = asked.answeredByAgent(
+      said('The main one.', Voice.agent(juno), minute(2)),
+    );
+    const corrected = askedAt(byJuno, 3).corrected(
+      said('No, the other one.', Voice.person(PEOPLE.leon), minute(4)),
+      actingAs(PEOPLE.leon),
+      TEAM,
+    );
+    const readers = (task: Task) =>
+      task.notes
+        .filter((note) => note.kind === 'asked')
+        .map((note) => [note.readAt, note.readBy]);
+
+    expect(readers(byJuno)).toEqual([[minute(2), null]]);
+    expect(readers(heardFrom(asked, Voice.station(), 2))).toEqual([
+      [minute(2), null],
+    ]);
+    expect(readers(corrected)).toEqual([
+      [minute(2), null],
+      [minute(4), PEOPLE.leon],
     ]);
   });
 

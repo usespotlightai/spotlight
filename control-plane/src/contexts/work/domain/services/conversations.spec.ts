@@ -4,6 +4,7 @@ import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
 import {
   awaitsAPerson,
   conversationsOf,
+  failureIn,
   hasSeenLastAskIn,
   lastAskIn,
   notesIn,
@@ -408,5 +409,41 @@ describe('lastAskIn', () => {
 
   it('finds nothing where nobody was asked', () => {
     expect(lastAskIn([{ kind: 'passed' }] as const)).toBeNull();
+  });
+});
+
+describe('failureIn', () => {
+  const note = (kind: TaskNoteKind, failure: string | null = null) => ({
+    kind,
+    failure,
+  });
+
+  it('is the failure that was told last, whatever people say about it', () => {
+    expect(
+      failureIn([
+        note('asked', 'exited'),
+        note('message', 'looped'),
+        note('message'),
+        note('answered'),
+      ]),
+    ).toBe('looped');
+  });
+
+  it('is a failure that is told while a question waits', () => {
+    expect(failureIn([note('asked'), note('message', 'looped')])).toBe(
+      'looped',
+    );
+  });
+
+  it('is nothing once a later question asks for something else', () => {
+    const asked = [note('asked', 'exited'), note('answered'), note('asked')];
+
+    expect(failureIn([...asked, note('message')])).toBeNull();
+    expect(failureIn([...asked, note('asked', 'exited')])).toBe('exited');
+    expect(failureIn([...asked, note('message', 'exited')])).toBe('exited');
+  });
+
+  it('is nothing where the conversation is not about a failure', () => {
+    expect(failureIn([note('asked'), note('asked')])).toBeNull();
   });
 });

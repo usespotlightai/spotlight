@@ -8,7 +8,8 @@
 // that was completed and opened again, what else an opened item shows than its notes, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
 //
 // A conversation is shown as what was asked last in it, a question or a failure. A failure that is told while it waits counts too.
-// An answer reads every question before it, whoever gave it. A question that was closed without an answer stays unread.
+// An answer reads every question before it, whoever gave it. A question that was closed without an answer stays unread. Which questions are read,
+// and by whom, comes from the task here; test/seams/work-questions-read.oracle.test.mts works it out from the steps.
 //
 // As it is today, which nothing else says: who has a task finds its memories and proposals also once they no longer see its team.
 //
@@ -41,6 +42,8 @@ import {
   storePlaces,
   storeResolvedAt,
   type TaskFacts,
+  toldBy,
+  type Told,
 } from './support/inbox-histories';
 import { runReadModelIn } from './support/run-facts';
 import * as schema from './support/schema';
@@ -248,15 +251,7 @@ const newestAsk = ({ notes }: Conversation): NoteFacts | null => {
   return itemAt(asks, asks.length - 1) ?? null;
 };
 
-const isAboutAFailure = ({ notes }: Conversation): boolean => {
-  const telling = notes.filter(
-    ({ kind, isFailure }) => kind === 'asked' || isFailure,
-  );
-
-  return itemAt(telling, telling.length - 1)?.isFailure === true;
-};
-
-const waitsOnAPerson = ({ notes }: Conversation): boolean => {
+const waitsOnAPerson = (notes: readonly NoteFacts[]): boolean => {
   let waits = false;
 
   for (const { kind } of notes) {
@@ -270,12 +265,31 @@ const waitsOnAPerson = ({ notes }: Conversation): boolean => {
   return waits;
 };
 
+// By what the run did last while it was open, not by the order of its notes. While something waits, a run that asks on asks nothing new.
+const isAboutAFailure = (
+  { notes, to }: Conversation,
+  told: readonly Told[],
+): boolean => {
+  const begun = itemAt(notes, 0)?.at ?? 0;
+  const ended =
+    to === null ? Infinity : (itemAt(notes, notes.length - 1)?.at ?? 0);
+  const during = told.filter(
+    ({ at, what }) =>
+      at >= begun &&
+      at <= ended &&
+      (what === 'failure' ||
+        !waitsOnAPerson(notes.filter((note) => note.at < at))),
+  );
+
+  return itemAt(during, during.length - 1)?.what === 'failure';
+};
+
 interface Place {
   readonly workspace: string;
   readonly team: string;
 }
 
-type PlacedTask = TaskFacts & Place;
+type PlacedTask = TaskFacts & Place & { readonly told: readonly Told[] };
 
 type Standing = 'assignee' | 'team' | 'asked' | 'following';
 
@@ -329,9 +343,9 @@ const conversationPartsOf = (
 
     return {
       id: `${task.id}:${each.from}`,
-      kind: isAboutAFailure(each) ? 'failure' : 'question',
+      kind: isAboutAFailure(each, task.told) ? 'failure' : 'question',
       open,
-      isWorkedOn: open && task.run !== null && !waitsOnAPerson(each),
+      isWorkedOn: open && task.run !== null && !waitsOnAPerson(each.notes),
       unread: unread.length > 0 && !task.isFinished && standing !== 'following',
       asks: 1,
       unreadSince: itemAt(unread, 0)?.at ?? null,
@@ -412,7 +426,7 @@ const waitingFor = (
     standing === 'assignee' || standing === 'team' || standing === 'asked';
   const questions = isAsked
     ? conversationsIn(task.notes).filter(
-        (each) => each.to === null && waitsOnAPerson(each),
+        (each) => each.to === null && waitsOnAPerson(each.notes),
       )
     : [];
   const requests = task.requests.filter(({ closedAt }) => closedAt === null);
@@ -734,23 +748,21 @@ interface History {
 
 const OURS: Place = { workspace: WORKSPACE, team: TEAM };
 
-// Every sequence of up to three steps that can come to a task, and of four where a question comes first. The short ones come to a task of another
+// Every sequence of up to three steps that can come to a task, and of four where a question or a failure comes first. The short ones come to a task of another
 // team and to one of another workspace too.
 const HISTORIES: readonly History[] = [
   ...[
     ...inboxHistories(3),
     ...inboxHistories(4, 'the run asks').filter(({ length }) => length === 4),
+    ...inboxHistories(4, 'the run fails').filter(({ length }) => length === 4),
   ].map((steps) => ({ steps, place: OURS })),
   ...[
     { workspace: WORKSPACE, team: OTHER_TEAM },
     { workspace: 'ws_2', team: TEAM },
   ].flatMap((place) => inboxHistories(2).map((steps) => ({ steps, place }))),
 ].map(({ steps, place }, index) => {
-  const state = inboxStateAfter(
-    `task_${index}`,
-    steps,
-    START + index * 20 * SECOND,
-  );
+  const at = START + index * 20 * SECOND;
+  const state = inboxStateAfter(`task_${index}`, steps, at);
 
   if (!state) {
     throw new Error(`${steps.join(', ')} cannot come twice`);
@@ -758,7 +770,7 @@ const HISTORIES: readonly History[] = [
 
   return {
     steps,
-    facts: { ...factsOf(state), ...place },
+    facts: { ...factsOf(state), ...place, told: toldBy(steps, at) },
     task: state.task,
     requests: state.requests,
   };
@@ -1042,7 +1054,7 @@ it('reads as many tasks, chats and notices as it says', () => {
     elsewhere: HISTORIES.length - ours.length,
     chats: CHATS.length,
     notices: NOTICES.length,
-  }).toEqual({ ours: 3198, elsewhere: 282, chats: 192, notices: 36 });
+  }).toEqual({ ours: 4106, elsewhere: 282, chats: 192, notices: 36 });
 });
 
 describe.each(Object.entries(VIEWERS))(
