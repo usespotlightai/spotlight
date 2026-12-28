@@ -949,6 +949,11 @@ export class Task extends EventRecorder {
     return finished;
   }
 
+  // An approval, a connection and a hold wait for a person.
+  get takesAgentAnswer(): boolean {
+    return !this.onHold && this.waitsOnAQuestion;
+  }
+
   get waitsOnAQuestion(): boolean {
     return ConversationAudience.asksAQuestion(this.pendingAsk);
   }
@@ -4037,7 +4042,7 @@ export class Task extends EventRecorder {
   private assertAgentAnswers(voice: Voice): void {
     this.assertAsked(voice);
 
-    if (this.onHold || !this.waitsOnAQuestion) {
+    if (!this.takesAgentAnswer) {
       throw new InvalidTaskTransitionError(
         this.awaitingReview
           ? `Task ${this.id.value} waits for a person, who must decide it.`

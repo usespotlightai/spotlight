@@ -281,6 +281,50 @@ describe('TaskQuestions', () => {
     );
   });
 
+  describe('tells a tagged agent how to reply', () => {
+    const toldOn = async (before: (task: Task) => Task): Promise<string> => {
+      const { changes, request } = questionsOf();
+
+      await changes((task) => tagging(MILO)(before(task)));
+
+      return request.mock.calls[0]?.[0].cause.instruction ?? '';
+    };
+    const answered = (task: Task): Task =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The accounts table.'),
+      );
+
+    const completed = (task: Task): Task =>
+      task.moveTo(LINE, LINE.completed.id, TaskRank.of('m'), by('Done.'), {
+        mover: PEOPLE.maya,
+      });
+
+    it('with an answer or with advice while the task asks something', async () => {
+      const told = await toldOn((task) => task);
+
+      expect(told).toContain('--how answer');
+      expect(told).toContain('--how pass-on');
+    });
+
+    it('without an answer when the task waits on no question', async () => {
+      const told = await toldOn(answered);
+
+      expect(told).toContain(
+        'no question that you can answer, so use --how pass-on',
+      );
+      expect(told).not.toContain('--how answer');
+    });
+
+    it('with words only when the task is completed', async () => {
+      const told = await toldOn((task) => completed(answered(task)));
+
+      expect(told).toContain('is completed, so use --how pass-on');
+      expect(told).not.toContain('--how take-over');
+    });
+  });
+
   it('says to an agent who corrected it', async () => {
     const { changes, chat } = questionsOf();
 

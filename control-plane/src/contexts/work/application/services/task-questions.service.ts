@@ -69,6 +69,21 @@ const TOLD = {
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
 
+// How an agent replies on a task it is tagged on. Only a task that waits on a question takes an answer.
+const replyingOn = (task: Task): string => {
+  if (task.finished) {
+    return 'The task is completed, so use --how pass-on: people read it, also where the task came from.';
+  }
+
+  const passing =
+    'use --how pass-on: people read it, also where the task came from';
+  const taking = 'When they ask you to take the task, use --how take-over.';
+
+  return task.takesAgentAnswer
+    ? `When they ask you to answer the task, use --how answer if you know the answer. When they ask what you think, ${passing}, and the task keeps waiting. ${taking}`
+    : `The task has no question that you can answer, so ${passing}. ${taking}`;
+};
+
 // Takes the questions of a task to the agent that follows it, and leaves them to people when it does not answer.
 export class TaskQuestions {
   constructor(
@@ -146,7 +161,9 @@ export class TaskQuestions {
                   `They also tagged ${others.map((each) => each.name).join(' and ')}. ${event.agents[0]?.equals(agent) ? 'You were named first, so do the work that they ask for.' : 'Do not do the work that they ask for. Only add what you know.'}`,
                 ]
               : []),
-            'Read the task first. Reply with answer-task, because they read your words there. When they ask you to answer the task, use --how answer if you know the answer. When they ask what you think, use --how pass-on: people read it, also where the task came from, and the task keeps waiting. When they ask you to take the task, use --how take-over. Then say here in one short sentence what you did, without @, because they read the rest on the task.',
+            'Read the task first. Reply with answer-task, because they read your words there.',
+            replyingOn(task),
+            'Then say here in one short sentence what you did, without @, because they read the rest on the task.',
           ].join('\n\n'),
         },
       });
