@@ -9,7 +9,7 @@ CREATE TABLE "run_session_total" (
 --> statement-breakpoint
 ALTER TABLE "run_session_total" ADD CONSTRAINT "run_session_total_run_id_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."run"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
--- Until now a run kept the running total of its session as its own cost. For each chat and task that still has a session, the last run in it keeps that total here, so that its next run does not count it again.
+-- Until now a run kept the running total of its session as its own cost. For each chat and task that still has a session, the last run in it keeps that total here, so that its next run does not count it again. An entry that is not base64 is passed over, and the bytes are searched as they are, so that no stored entry can fail the migration.
 INSERT INTO "run_session_total" ("run_id", "session", "amount", "currency")
 SELECT "last"."id", "holder"."session_id", "last"."harness_cost", "last"."harness_currency"
 FROM (
@@ -26,7 +26,11 @@ CROSS JOIN LATERAL (
 		AND EXISTS (
 			SELECT 1 FROM "run_journal_entry" AS "entry"
 			WHERE "entry"."run_id" = "run"."id" AND "entry"."type" = 'harness.connected'
-				AND convert_from(decode("entry"."data", 'base64'), 'UTF8') LIKE '%"session":"' || "holder"."session_id" || '"%'
+				AND CASE
+					WHEN "entry"."data" ~ '^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$'
+					THEN position(convert_to('"session":"' || "holder"."session_id" || '"', 'UTF8') IN decode("entry"."data", 'base64')) > 0
+					ELSE false
+				END
 		)
 	ORDER BY "run"."created_at" DESC
 	LIMIT 1
