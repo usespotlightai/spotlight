@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 	"usespotlight.ai/data-plane/runner/internal/session"
 )
@@ -159,7 +160,7 @@ func TestAReplayHandsOverItsChangeBeforeItEndsFromABaseItsCheckCanFetch(t *testi
 		t.Errorf("called %s, want the stack generated before the run completed", got)
 	}
 
-	fetching, err := gitproxy.Serve(served.url, "check-token", "run_1", "", []string{"api"}, true, nil)
+	fetching, err := gitproxy.Serve(served.url, "check-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}

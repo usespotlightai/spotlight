@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 func TestAChainLeadsOnlyThroughTrueCommits(t *testing.T) {
@@ -44,7 +46,7 @@ func TestAChainLeadsOnlyThroughTrueCommits(t *testing.T) {
 		"a blob that reads like a commit":    {chain: []string{strings.TrimSpace(string(blob))}, damaged: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			leads, err := pushLimits.leads(t.Context(), dir, ids[0], c.chain)
+			leads, err := pushLimits.leads(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], c.chain)
 			if wrong := (*falseObjectError)(nil); leads != c.leads || errors.As(err, &wrong) != c.damaged {
 				t.Errorf("leads = %v, %v, want %v, damaged %v", leads, err, c.leads, c.damaged)
 			}
@@ -70,7 +72,7 @@ func TestALongChainDoesNotHoldThePush(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if yes, err := pushLimits.contains(ctx, dir, first, last); !yes || err != nil {
+	if yes, err := pushLimits.contains(ctx, checkout{dir: dir, as: account.OwnerOf(nil)}, first, last); !yes || err != nil {
 		t.Errorf("contains = %v, %v, want yes", yes, err)
 	}
 }
@@ -83,10 +85,10 @@ func TestReplacedCommitsDoNotCount(t *testing.T) {
 	gitRun(t, dir, "replace", "--graft", alone, ids[0])
 	gitRun(t, dir, "replace", ids[1], alone)
 
-	if yes, err := pushLimits.contains(t.Context(), dir, ids[0], alone); yes || err != nil {
+	if yes, err := pushLimits.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], alone); yes || err != nil {
 		t.Errorf("a parent that only a replacement has: %v, %v, want no", yes, err)
 	}
-	if yes, err := pushLimits.contains(t.Context(), dir, ids[0], ids[2]); !yes || err != nil {
+	if yes, err := pushLimits.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], ids[2]); !yes || err != nil {
 		t.Errorf("a history with a replaced commit: %v, %v, want yes", yes, err)
 	}
 }
@@ -108,10 +110,10 @@ func TestAMissingCommitStartsNoProgramOfTheCheckout(t *testing.T) {
 	gitRun(t, dir, "config", "protocol.file.allow", "always")
 	missing := strings.Repeat("ab", 20)
 
-	if yes, err := pushLimits.contains(t.Context(), dir, missing, head); yes || err != nil {
+	if yes, err := pushLimits.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, missing, head); yes || err != nil {
 		t.Errorf("contains = %v, %v, want no", yes, err)
 	}
-	if yes, err := pushLimits.leads(t.Context(), dir, head, []string{missing}); yes || err != nil {
+	if yes, err := pushLimits.leads(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, head, []string{missing}); yes || err != nil {
 		t.Errorf("leads = %v, %v, want no", yes, err)
 	}
 	if _, err := os.Stat(started); err == nil {
@@ -141,7 +143,7 @@ func TestARefusedPushIsAnsweredHereForEachBranch(t *testing.T) {
 		t.Error("a refused push reached the control plane")
 	}))
 	defer control.Close()
-	served, err := Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, false, nil)
+	served, err := Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

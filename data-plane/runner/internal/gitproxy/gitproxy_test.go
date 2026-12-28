@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -45,7 +46,7 @@ func TestCarriesTheRunnerTokenTheWorkspaceNeverSees(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -76,7 +77,7 @@ func TestRejectsAnotherRunsPath(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -103,7 +104,7 @@ func TestCarriesAPackBothWays(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -137,7 +138,7 @@ func TestStopsServingWhenTheRunIsOver(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -157,7 +158,7 @@ func TestAFetchOnlyRunFetchesButNeverPushes(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, true, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -198,7 +199,7 @@ func TestAFrozenRemoteRefusesFetchesAndPushes(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, true, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -248,7 +249,7 @@ func TestALocallyServedRemoteTakesFetchesAndPushesWithoutTheControlPlane(t *test
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api", "web"}, true, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api", "web"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -301,7 +302,7 @@ func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", []string{"api"}, true, nil)
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -339,7 +340,7 @@ func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
 }
 
 func TestALocallyServedRemoteAnswersOnlyGitServices(t *testing.T) {
-	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", []string{"api"}, true, nil)
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}

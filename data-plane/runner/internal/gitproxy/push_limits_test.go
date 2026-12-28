@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 // Teams are told these three. Change both, or neither.
@@ -42,7 +44,7 @@ func manyCommits(t *testing.T, commits int) (dir, first, last string) {
 func TestAListingOverTheLimitEndsAtOnce(t *testing.T) {
 	dir, first, last := manyCommits(t, 8000)
 	began := time.Now()
-	if chain := chainTo(t.Context(), dir, first, last, 5); chain != nil {
+	if chain := chainTo(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, first, last, 5); chain != nil {
 		t.Errorf("a chain of %d commits, with a limit of 5", len(chain))
 	}
 	if took := time.Since(began); took > 5*time.Second {
@@ -76,7 +78,7 @@ exec '` + real + `' "$@"
 	}
 	within := pushLimits
 	within.time = 5 * time.Second
-	verified, err := within.fastForwards(t.Context(), dir, updates)
+	verified, err := within.fastForwards(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, updates)
 	if err != nil || len(verified) != 1 {
 		t.Errorf("verified %q, %v, want the first branch alone", verified, err)
 	}
