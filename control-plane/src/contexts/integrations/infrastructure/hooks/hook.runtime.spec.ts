@@ -26,6 +26,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-09-26T10:00:00.000Z');
@@ -165,6 +166,63 @@ describe('CompiledHookRuntime', () => {
     ]);
     await hooked.hook(hook.id);
     expect(directory.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each team and each planned hook its own address', async () => {
+    const other = TeamId.of('team_2');
+    const { hooked, hooks, directory } = setUp();
+    const keyed = (key: string, address: string) => ({
+      ...DOCUMENT,
+      key,
+      when: `hook.address == '${address}'`,
+    });
+    vi.mocked(directory.find).mockImplementation(async (teamId) => ({
+      id: teamId,
+      workspaceId: WorkspaceId.of('ws_1'),
+      key: teamId.equals(TEAM) ? 'core' : 'data',
+      name: 'Either',
+      members: [],
+    }));
+    hooks.listening.mockImplementation(async (teamId) => [
+      {
+        id: HookDefinitionId.of(`hook_of_${teamId.value}`),
+        key: HookKey.of('live'),
+        teamId,
+        document: keyed(
+          'live',
+          teamId.equals(TEAM) ? 'core/live' : 'data/live',
+        ),
+        blocks: false,
+        version: 1,
+      },
+    ]);
+
+    for (const [teamId, team] of [
+      [TEAM, 'core'],
+      [other, 'data'],
+    ] as const) {
+      const listening = await hooked.listening(teamId, 'tool.used', [
+        {
+          key: HookKey.of('first'),
+          definition: keyed('first', `${team}/first`),
+        },
+        {
+          key: HookKey.of('second'),
+          definition: keyed('second', `${team}/second`),
+        },
+      ]);
+
+      expect(
+        listening.map((each) => [
+          each.key.value,
+          hooked.condition(each, INSTANCE),
+        ]),
+      ).toEqual([
+        ['first', 'holds'],
+        ['live', 'holds'],
+        ['second', 'holds'],
+      ]);
+    }
   });
 
   it('reads no team where no hook listens', async () => {
