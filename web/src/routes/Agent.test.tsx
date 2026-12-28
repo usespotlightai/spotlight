@@ -1,5 +1,12 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import userEvent from '@testing-library/user-event';
+import {
+  type Location,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAgents } from '@/hooks/api/useAgents';
@@ -11,10 +18,14 @@ vi.mock('@/hooks/api/useAgents', () => ({
   useAgents: vi.fn(),
   useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
 }));
-const hasChats = vi.fn<() => boolean>();
+const hasChats = vi.fn<() => boolean | undefined>();
 
 vi.mock('@/hooks/api/useHasChats', () => ({
-  useHasChats: () => ({ data: hasChats(), isPending: false }),
+  useHasChats: () => ({
+    data: hasChats(),
+    isPending: hasChats() === undefined,
+    errorUpdateCount: hasChats() === undefined ? 1 : 0,
+  }),
 }));
 vi.mock('@/hooks/api/useAddAgent', () => ({
   useAddAgent: () => ({ isPending: false, error: null }),
@@ -38,20 +49,28 @@ const teamHas = (names: readonly string[]) =>
   );
 
 function Address() {
-  return <p>{useLocation().pathname}</p>;
+  const location: Location<unknown> = useLocation();
+
+  return (
+    <>
+      <p>{location.pathname}</p>
+      <output>{JSON.stringify(location.state)}</output>
+    </>
+  );
 }
 
-const open = (state?: unknown) =>
-  render(
-    <MemoryRouter
-      initialEntries={[{ pathname: '/w/acme/team/team_1/agent', state }]}
-    >
-      <Routes>
-        <Route path="/w/:slug/team/:teamId/agent" element={<Agent />} />
-        <Route path="*" element={<Address />} />
-      </Routes>
-    </MemoryRouter>,
-  );
+const page = (state?: unknown) => (
+  <MemoryRouter
+    initialEntries={[{ pathname: '/w/acme/team/team_1/agent', state }]}
+  >
+    <Routes>
+      <Route path="/w/:slug/team/:teamId/agent" element={<Agent />} />
+      <Route path="*" element={<Address />} />
+    </Routes>
+  </MemoryRouter>
+);
+
+const open = (state?: unknown) => render(page(state));
 
 describe('Agent', () => {
   beforeEach(() => {
@@ -89,6 +108,37 @@ describe('Agent', () => {
     expect(
       screen.getByRole('dialog', { name: 'Name your team’s agent' }),
     ).toBeInTheDocument();
+  });
+
+  it('stays closed once declined, and a later agent still gets the question', async () => {
+    const asked = { prompt: 'Why did this fail?' };
+    const { rerender } = open(asked);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    teamHas(['Juno']);
+    rerender(page(asked));
+
+    expect(
+      screen.getByText('/w/acme/team/team_1/agents/juno/chats/new'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Why did this fail?');
+  });
+
+  it('does not ask again on the way back to a declined page', () => {
+    open({ prompt: 'Why did this fail?', declined: true });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says the chats could not be loaded', () => {
+    hasChats.mockReturnValue(undefined);
+    open();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load chats.');
+    expect(screen.queryByText('No agents yet')).not.toBeInTheDocument();
   });
 
   it('says the agents could not be loaded, and asks for none', () => {

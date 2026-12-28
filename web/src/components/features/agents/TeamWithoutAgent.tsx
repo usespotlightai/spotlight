@@ -6,6 +6,8 @@ import { AgentPageSkeleton } from '@/components/features/agents/AgentPageSkeleto
 import { NewAgentDialog } from '@/components/features/agents/NewAgentDialog';
 import { NoAgents } from '@/components/features/agents/NoAgents';
 import { TeamSectionPage } from '@/components/features/team/TeamSectionPage';
+import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { Notice } from '@/components/shared/Notice';
 import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -13,7 +15,7 @@ import { useTeamsWithAgents } from '@/hooks/api/useAgents';
 import { useHasChats } from '@/hooks/api/useHasChats';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { t } from '@/lib/i18n';
-import { loading } from '@/lib/query';
+import { failed, loading } from '@/lib/query';
 import { teamCrumb } from '@/lib/team-crumb';
 
 type TeamWithoutAgentProps = {
@@ -21,6 +23,7 @@ type TeamWithoutAgentProps = {
   teamId: string;
   // Whether the person came here to ask an agent about something.
   asking: boolean;
+  onDecline: () => void;
 };
 
 /** Asks for the team's first agent. Chats from before stay readable. */
@@ -28,6 +31,7 @@ export function TeamWithoutAgent({
   slug,
   teamId,
   asking,
+  onDecline,
 }: TeamWithoutAgentProps) {
   const { data: workspace } = useWorkspace(slug);
   const teams = useTeamsWithAgents(slug, workspace?.teams ?? []);
@@ -63,14 +67,29 @@ export function TeamWithoutAgent({
         </>
       ) : (
         <TeamSectionPage section="agent" actions={create}>
-          <AgentChats slug={slug} teamId={teamId} />
+          {failed(hasChats) ? (
+            <Notice>
+              <CouldNotLoad
+                what={t('agent.agentChats.loadErrorSubject')}
+                retrying={hasChats.isFetching}
+                onRetry={() => void hasChats.refetch()}
+              />
+            </Notice>
+          ) : (
+            <AgentChats slug={slug} teamId={teamId} />
+          )}
         </TeamSectionPage>
       )}
 
       {/* The page leads to the new agent by itself, with what the person asks about. */}
       <NewAgentDialog
         open={creating}
-        onOpenChange={setCreating}
+        onOpenChange={(open) => {
+          setCreating(open);
+          if (!open) {
+            onDecline();
+          }
+        }}
         teams={teams}
         teamId={teamId}
         onCreated={() => setCreating(false)}
