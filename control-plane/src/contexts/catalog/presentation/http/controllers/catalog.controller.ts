@@ -24,7 +24,7 @@ const exampleQuery = (example: string): readonly DataSourceQuery[] => [
   {
     name: 'version',
     description:
-      'The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches',
+      'The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. One difference: ~> 1 stops below 2.0.0, while Terraform sets no upper limit.',
     example: '~> 1.0',
   },
 ];
