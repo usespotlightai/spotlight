@@ -43,6 +43,23 @@ const readersOf = (content: string) =>
     repository: [],
   });
 
+describe('a text that the grammar misreads', () => {
+  it.each([
+    [String.raw`" a b "`, ' a b '],
+    [String.raw`" \" # \\ "`, ' " # \\ '],
+    ['" " # " "', ' '],
+    ['" " /* " */', ' '],
+    ['[" }", " ]"]', [' }', ' ]']],
+  ])('is read whole: %s', async (written, value) => {
+    const { attributes } = await parsedHcl(`a = ${written}\nb = " "\n`);
+
+    expect(attributes.map((each) => each.read)).toEqual([
+      { kind: 'literal', value },
+      { kind: 'literal', value: ' ' },
+    ]);
+  });
+});
+
 describe('a file that is nested deeply', () => {
   it.each(Object.keys(SHAPES))(
     'takes twice the steps for twice the %s, and not more',

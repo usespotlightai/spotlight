@@ -102,6 +102,9 @@ const PROMPTS: readonly string[] = [
   '# a\n}\n"\n*/\n',
   'EOT\n  EOT1\nEOT2 \n',
   '  indented\n\ttab  \n   \nend\n',
+  '  Build it. ',
+  ' ',
+  '\tTab. \t',
   'é 😀\n\u2028x\u00a0\ny\n',
   'a\r\nb\r\n',
   'a\u0000\u001b\u007f\nb\n',
@@ -121,10 +124,7 @@ const NEW_SKILL = { names: 'spotlight_skill.core_new.key' };
 
 const CHANGES: readonly Change[] = [
   ...PROMPT_FORMS.flatMap(([prompt, undoes]) =>
-    PROMPTS.filter(
-      // Beside a comment a text is quoted, and spaces at the start of a quoted text are a known fault.
-      (to) => prompt.endsWith('»') || !to.startsWith(' '),
-    ).map((to) =>
+    PROMPTS.map((to) =>
       changed(
         { station: { prompt } },
         { prompt: PROMPT },
@@ -604,7 +604,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with $${ or %%{ is refused.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

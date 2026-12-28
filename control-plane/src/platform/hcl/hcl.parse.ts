@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { refusedIn } from '@platform/hcl/hcl.check';
+import { coveredHcl } from '@platform/hcl/hcl.covered';
 import { type HclNode, hclTree } from '@platform/hcl/hcl.tree';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -625,7 +626,7 @@ export const readingHcl = async <T>(
   try {
     parser.setLanguage(loaded);
     const until = performance.now() + LONGEST_PARSE_MS;
-    const tree = parser.parse(text, null, {
+    const tree = parser.parse(coveredHcl(text), null, {
       progressCallback: () => performance.now() > until,
     });
 

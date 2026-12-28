@@ -81,6 +81,15 @@ const VALUES: readonly string[] = [
   `"${D}{ x.y.z }.k"`,
   `"${D}{x.y.z}.${D}{x.y.z}"`,
   `"k.${D}{x.y.z}"`,
+  `"${D}{x.y.z} .k "`,
+  `" ${D}{x.y.z}"`,
+  `"${D}{x.y.z} "`,
+  `"  ${D}{upper(" a ")}  "`,
+  '" a b "',
+  '["a ", " b"]',
+  'file(" p ")',
+  `file("${D}{path.module}/p ")`,
+  `<<EOT\n${D}{upper(" }' ")}\nEOT`,
   `"${D}{x.y}.k"`,
   '"%{ if x }a%{ endif }"',
   'x.y.z',
@@ -290,10 +299,10 @@ const around = (value: string): readonly string[] => [
 
 const PIECES = [D, '%', '{', '}', '\\\\', '\\"', '\\n', ' ', 'a', '😀'];
 
-// Spaces at either end and an empty ${} are known faults.
+// An empty ${} is refused.
 const quoted = sequences(PIECES, 3)
   .map((pieces) => pieces.join(''))
-  .filter((text) => text === text.trim() && text !== `${D}{}`)
+  .filter((text) => text !== `${D}{}`)
   .map((text) => `a = "${text}"\n`);
 
 // A line of nothing but spaces under <<- is a known fault.
@@ -467,7 +476,7 @@ oracleProperty({
       "The answers in hcl/answers.jsonl come from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how. hcl-edit.spec.ts: 'reads literals, heredocs, file() calls and references, and leaves other expressions computed'.",
     limits:
       // oxlint-disable-next-line no-template-curly-in-string -- what a customer may write
-      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It loses spaces at either end of a quoted text, and those beside a reference in it. With <<- it passes over lines of nothing but spaces, and drops the carriage return of an empty line. It takes $$${ in a text, and ${1}, for something that Terraform works out. It refuses a whole file for a number such as 1e3 or for the text %%%{. It does not join a letter with a separate accent as Terraform does, and reads \\u0024\\u0024{ as ${. It takes [for a inb: a] for [for a in b: a].',
+      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. With <<- it passes over lines of nothing but spaces, and drops the carriage return of an empty line. It takes $$${ in a text, and ${1}, for something that Terraform works out. It refuses a whole file for a number such as 1e3 or for the text %%%{. It does not join a letter with a separate accent as Terraform does, and reads \\u0024\\u0024{ as ${. It takes [for a inb: a] for [for a in b: a].',
   },
   owns: [
     'src/platform/hcl/hcl.parse.ts#parsedHcl',
