@@ -203,6 +203,9 @@ export const outcomeIn = (
 ): Outcome | undefined =>
   OUTCOME.optional().parse(seen(observations, checkpoint));
 
+const folderOf = (path: string): string =>
+  path.slice(0, path.lastIndexOf('/') + 1);
+
 export const asked = async (
   path: string,
   files: Files,
@@ -212,10 +215,12 @@ export const asked = async (
     file: { path, content: files[path] ?? '' },
     teamKey: 'core',
     lineKey: 'delivery',
-    configFiles: Object.entries(files).map(([each, content]) => ({
-      path: each,
-      content,
-    })),
+    // As Spotlight reads them: what is in the folder of the edited file and below, without the file itself.
+    configFiles: Object.entries(files).flatMap(([each, content]) =>
+      each !== path && each.startsWith(folderOf(path))
+        ? [{ path: each, content }]
+        : [],
+    ),
   };
 
   const edited = await ('raise' in request

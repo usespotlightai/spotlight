@@ -23,16 +23,16 @@ const PLACES = [
   OWN,
   'prompts/core/delivery/build-2.md',
   'prompts/shared.md',
-  '../prompts/build.md',
 ] as const;
 
-// What else reads the file of the prompt.
+// What else reads the file of the prompt, or of the description.
 const READERS = [
   'nothing',
   'a station of the same file',
   'a station of the same file, without the spaces around it',
   'a station of another file',
   'another module',
+  'a station of the same file that has the same description',
 ] as const;
 
 interface History {
@@ -78,6 +78,12 @@ ${station.map((each) => `    ${each}\n`).join('')}  }
 }
 `;
 
+// The file that something else reads.
+const readFile = ({ place, description, reader }: History): string =>
+  reader === 'a station of the same file that has the same description'
+    ? (description ?? place)
+    : place;
+
 const readBy = ({ folder, place, reader }: History): Files => {
   const other = (path: string) => line('other', [`prompt = ${file(path)}`]);
 
@@ -85,6 +91,7 @@ const readBy = ({ folder, place, reader }: History): Files => {
     case 'nothing':
     case 'a station of the same file':
     case 'a station of the same file, without the spaces around it':
+    case 'a station of the same file that has the same description':
       return {};
     case 'a station of another file':
       return { [`${folder}other.tf`]: other(place) };
@@ -94,20 +101,24 @@ const readBy = ({ folder, place, reader }: History): Files => {
 };
 
 const mainText = (
-  { reader, place }: History,
+  history: History,
   prompt: string,
   described: string | null,
 ): string => {
+  const { reader } = history;
+  const read = file(readFile(history));
   const own = line('delivery', [
     `prompt = ${file(prompt)} # the prompt`,
     ...(described === null ? [] : [`description = ${file(described)}`]),
   ]);
 
   return reader === 'a station of the same file'
-    ? `${line('other', [`prompt = ${file(place)}`])}\n${own}`
+    ? `${line('other', [`prompt = ${read}`])}\n${own}`
     : reader === 'a station of the same file, without the spaces around it'
-      ? `${own}\n${line('other', [`prompt = trimspace(${file(place)})`])}`
-      : own;
+      ? `${own}\n${line('other', [`prompt = trimspace(${read})`])}`
+      : reader === 'a station of the same file that has the same description'
+        ? `${own}\n${line('other', [`description = ${read}`])}`
+        : own;
 };
 
 const PROMPT = 'Build it.\nTest it.\n';
@@ -163,7 +174,7 @@ const numbered = (path: string, number: number): string =>
   number === 1 ? path : path.replace(/\.md$/, `-${number}.md`);
 
 const isRead = (history: History, path: string): boolean =>
-  history.reader !== 'nothing' && path === history.place;
+  history.reader !== 'nothing' && path === readFile(history);
 
 // The file each new text belongs in: the station's own if nothing else reads it, else the first name that is free.
 const owedOf = (history: History): Files => {
@@ -230,14 +241,19 @@ const histories: readonly History[] = ['', 'spotlight/', 'infra/spotlight/']
     ),
   )
   .filter(
-    ({ folder, place, reader }) =>
-      // Outside the repository.
-      !(folder === '' && place.startsWith('../')) &&
+    ({ place, reader, description, changes }) =>
+      (description !== null ||
+        reader !==
+          'a station of the same file that has the same description') &&
       // The known fault: only direct readers in the same file are looked for.
       !(
         place === OWN &&
-        reader !== 'nothing' &&
-        reader !== 'a station of the same file'
+        changes.some((each) => each === 'prompt') &&
+        [
+          'a station of the same file, without the spaces around it',
+          'a station of another file',
+          'another module',
+        ].includes(reader)
       ),
   )
   .map((each, at) => ({
@@ -254,7 +270,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One station with a prompt and at most one description, one other reader, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Left out is the known fault: when the station’s own file is also read by another file of the module, by another module, or inside a function such as trimspace, it is written all the same, and the other reader changes with it.',
+      'One station with a prompt and at most one description, one other reader of either, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Left out is the known fault: when the station’s own file is also read by another file of the module, by another module, or inside a function such as trimspace, it is written all the same, and the other reader changes with it.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

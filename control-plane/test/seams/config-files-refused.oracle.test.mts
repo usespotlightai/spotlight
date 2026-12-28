@@ -393,11 +393,14 @@ const TWICE: readonly Trouble[] = [
 
 const MISSING: readonly Trouble[] = [
   ['x.md', 'prompt'],
+  // In the repository, but not below the folder of the Terraform file.
+  ['../prompts/build.md', 'prompt'],
   ['../../x.md', null],
   ['../../../etc/passwd', null],
 ].map(([path, of]) => ({
   name: `a prompt in ${path}, which is not there`,
   written: { station: { prompt: `file("${D}{path.module}/${path}")` } },
+  files: { 'prompts/build.md': 'Build it.\n' },
   refuses: ({ request }: Change) =>
     'raise' in request ? null : { refused: 'file-missing', of: of ?? null },
 }));

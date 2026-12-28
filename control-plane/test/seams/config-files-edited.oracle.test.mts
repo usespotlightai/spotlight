@@ -162,10 +162,10 @@ const CHANGES: readonly Change[] = [
     { harness: 'dev', model: 'opus' },
   ),
   changed(
+    // Undone, it names the resource instead of its key.
     { station: { profile: '«"big"»' } },
     {},
     { profile: 'tiny' },
-    { undoes: true },
   ),
   changed(
     { station: { profile: '«spotlight_harness_profile.big.key»' } },
@@ -176,6 +176,7 @@ const CHANGES: readonly Change[] = [
     { station: { profile: '«spotlight_harness_profile.big.key»' } },
     {},
     { profile: 'tiny' },
+    { undoes: true },
   ),
   ...[
     '[spotlight_skill.careful.key, "quick"]',
@@ -200,7 +201,7 @@ const CHANGES: readonly Change[] = [
     ),
   ),
   changed(
-    { station: { skills: '«["careful", "quick"]»' } },
+    { station: { skills: '«[spotlight_skill.careful.key, "quick"]»' } },
     {},
     { skills: ['quick'] },
     { undoes: true },
@@ -243,7 +244,7 @@ const CHANGES: readonly Change[] = [
         model: '«"sonnet"»',
         effort: '«"low"» # low',
         prompt: '«"Build it.\\n"»',
-        skills: '«["careful", "quick"]»',
+        skills: '«[spotlight_skill.careful.key, "quick"]»',
       },
     },
     {},
