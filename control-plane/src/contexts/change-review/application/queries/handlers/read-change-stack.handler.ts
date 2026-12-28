@@ -1,6 +1,7 @@
 import type { ChangeStackDto } from '@change-review/application/dto/change-stack.dto';
 import type { ChangeStackReaderPort } from '@change-review/application/ports/change-stack-reader.port';
 import type { ReadChangeStackQuery } from '@change-review/application/queries/read-change-stack.query';
+import { withGenerationOffers } from '@change-review/application/services/generation-offers';
 import { withHarnessHoldWaits } from '@change-review/application/services/hold-waits';
 import type { TeamWorkAccess } from '@change-review/application/services/team-work-access.service';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -42,7 +43,11 @@ export class ReadChangeStackHandler implements QueryHandlerPort<
 
       return (
         firstOf(
-          await withHarnessHoldWaits(stack ? [stack] : [], this.limits),
+          await withGenerationOffers(
+            await withHarnessHoldWaits(stack ? [stack] : [], this.limits),
+            this.access,
+            query,
+          ),
         ) ?? null
       );
     } catch (error) {

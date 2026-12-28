@@ -46,16 +46,23 @@ export const HOOK_EVENT_CEL_FIELDS: {
     branch: TEXT,
     title: TEXT,
     changed: PATHS,
+    changedComplete: { cel: 'bool' },
   },
   'pull-request.merged': {
     pullRequest: { cel: 'string', as: 'url' },
     repository: TEXT,
     mergeCommit: TEXT,
     changed: PATHS,
+    changedComplete: { cel: 'bool' },
   },
   'task.opened': {},
   'task.moved': { from: TEXT, to: TEXT },
 };
+
+const changesTold = ({ toldPaths }: HookEventFacts): HookEventRecord =>
+  toldPaths === null
+    ? {}
+    : { changed: [...toldPaths.paths], changedComplete: toldPaths.complete };
 
 export const recordOfEvent = (facts: HookEventFacts): HookEventRecord => {
   const { fields } = facts;
@@ -82,14 +89,14 @@ export const recordOfEvent = (facts: HookEventFacts): HookEventRecord => {
         repository: fields.repository.value,
         branch: fields.branch,
         title: fields.title,
-        changed: [...fields.changed],
+        ...changesTold(facts),
       };
     case 'pull-request.merged':
       return {
         url: fields.pullRequest.value,
         repository: fields.repository.value,
         mergeCommit: fields.mergeCommit,
-        ...(fields.changed === null ? {} : { changed: [...fields.changed] }),
+        ...changesTold(facts),
       };
     case 'task.moved':
       return { from: fields.from, to: fields.to };
@@ -115,6 +122,13 @@ const textsAt = (record: HookEventRecord, on: HookEventName, field: string) => {
   return Array.isArray(value) && value.every((each) => typeof each === 'string')
     ? value
     : unreadable(on, field);
+};
+
+// A record from before this was kept does not say: its paths were taken for all of them.
+const completeAt = (record: HookEventRecord, on: HookEventName): boolean => {
+  const value = record.changedComplete ?? true;
+
+  return typeof value === 'boolean' ? value : unreadable(on, 'changedComplete');
 };
 
 const inputsAt = (
@@ -178,6 +192,7 @@ export const eventOfRecord = (
         branch: textAt(record, on, 'branch'),
         title: textAt(record, on, 'title'),
         changed: textsAt(record, on, 'changed'),
+        changedComplete: completeAt(record, on),
       });
     case 'pull-request.merged':
       return HookEventFacts.of({
@@ -195,6 +210,8 @@ export const eventOfRecord = (
         mergeCommit: textAt(record, on, 'mergeCommit'),
         changed:
           record.changed === undefined ? null : textsAt(record, on, 'changed'),
+        changedComplete:
+          record.changed === undefined ? null : completeAt(record, on),
       });
     case 'task.moved':
       return HookEventFacts.of({

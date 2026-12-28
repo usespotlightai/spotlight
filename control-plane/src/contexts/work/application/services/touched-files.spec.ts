@@ -39,7 +39,10 @@ const touching = (input: {
       changesOfTask: async () => input.changes,
     }),
     partial<PullRequestPort>({
-      changedIn: input.changedIn ?? (async () => []),
+      changedIn: async (...on) => ({
+        paths: (await input.changedIn?.(...on)) ?? [],
+        complete: true,
+      }),
     }),
     { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() },
     {

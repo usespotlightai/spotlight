@@ -10,6 +10,7 @@ import {
   CHECKOUT,
   CHECKOUT_FAILED,
   CHECKOUT_GENERATING,
+  CHECKOUT_NOT_GENERATED,
   CHECKOUT_REDRAFTING,
   CHECKOUT_REPLACED,
   CHECKOUT_WAITING,
@@ -173,6 +174,52 @@ export const Failed: Story = {
     ).toBeVisible();
     await expect(
       canvas.getByRole('link', { name: 'Back to the task' }),
+    ).toBeVisible();
+  },
+};
+
+const againAnswers = (answer: () => Response) =>
+  useHandlers(
+    api.post('/teams/:teamId/change-stacks/:stackId/generate-again', answer),
+  );
+
+export const GenerateAgain: Story = {
+  beforeEach: () => {
+    serving(CHECKOUT_NOT_GENERATED);
+    againAnswers(() => json(CHECKOUT_GENERATING));
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Generate again' }),
+    );
+    await expect(
+      await canvas.findByText('Generating the change stack'),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('button', { name: 'Generate again' }),
+    ).toBeNull();
+  },
+};
+
+export const GenerateAgainRefused: Story = {
+  beforeEach: () => {
+    serving(CHECKOUT_NOT_GENERATED);
+    againAnswers(() => {
+      serving(CHECKOUT_GENERATING);
+      return problem(409, 'Spotlight is already generating this change stack.');
+    });
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Generate again' }),
+    );
+    await expect(
+      await screen.findByText(
+        'Spotlight is already generating this change stack.',
+      ),
+    ).toBeVisible();
+    await expect(
+      await canvas.findByText('Generating the change stack'),
     ).toBeVisible();
   },
 };

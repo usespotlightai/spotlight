@@ -2,7 +2,7 @@ import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import {
-  isShownForTask,
+  isFollowed,
   type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 
@@ -53,11 +53,11 @@ export const newestPerRepository = <T>(
     [],
   );
 
-export const latestShownPerRepository = <T>(
+export const latestFollowedPerRepository = <T>(
   stacks: readonly T[],
   shownOf: (item: T) => ShownStack,
 ): T[] =>
   newestPerRepository(
-    stacks.filter((each) => isShownForTask(shownOf(each))),
+    stacks.filter((each) => isFollowed(shownOf(each))),
     shownOf,
   );

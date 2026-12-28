@@ -78,6 +78,7 @@ export class HookOccurrence {
         repository,
         mergeCommit,
         changed: null,
+        changedComplete: null,
       }),
     );
   }

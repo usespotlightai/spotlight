@@ -34,6 +34,7 @@ const stack = (over: Partial<ChangeStack> = {}): ChangeStack => ({
   runId: 'run_1',
   push: null,
   awaitingDraftSince: null,
+  canGenerateAgain: false,
   waiting: null,
   repository: null,
   state: 'ready',

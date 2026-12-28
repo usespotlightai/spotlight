@@ -2506,8 +2506,8 @@ describe('maintenance from corrections', () => {
 
       // A retraction meanwhile is kept for the reader, not marked unknown.
       await corrections.causeKnown(recorded.id, 'retracted');
-      await corrections.causeUnknown(recorded.id, new Date());
-      await corrections.causeUnknownUntil(recorded.id, new Date());
+      await corrections.causeUnknown(recorded.id, 0, new Date());
+      await corrections.causeUnknownUntil(recorded.id, 0, new Date());
       const [retracted] = await db
         .select()
         .from(schema.causeUnreadCorrection)
@@ -2518,6 +2518,44 @@ describe('maintenance from corrections', () => {
         found: 'retracted',
         dueAt: null,
         unknownReads: 0,
+        unknownSince: null,
+      });
+    });
+
+    it('counts a day GitHub could not say once when two servers asked at the same time', async () => {
+      const taskId = withPullRequest();
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      const later = new Date(Date.now() + 1e9);
+      const seen = { unknownReads: 3, dueAt: later, found: null };
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value, ...seen })
+        .onConflictDoUpdate({
+          target: schema.causeUnreadCorrection.correctionId,
+          set: seen,
+        });
+      const stored = async () => {
+        const [row] = await db
+          .select()
+          .from(schema.causeUnreadCorrection)
+          .where(
+            eq(schema.causeUnreadCorrection.correctionId, recorded.id.value),
+          );
+        return row;
+      };
+
+      await Promise.all([
+        corrections.causeUnknownUntil(recorded.id, 3, later),
+        corrections.causeUnknownUntil(recorded.id, 3, later),
+      ]);
+      expect(await stored()).toMatchObject({ unknownReads: 4 });
+
+      await corrections.causeUnknown(recorded.id, 3, new Date());
+      expect(await stored()).toMatchObject({
+        unknownReads: 4,
         unknownSince: null,
       });
     });

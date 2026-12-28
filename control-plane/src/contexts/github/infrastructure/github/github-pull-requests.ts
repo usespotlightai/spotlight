@@ -1,4 +1,5 @@
 import type {
+  ChangedPathsDto,
   CommitPullRequestDto,
   OpenedPullRequestDto,
   PullRequestAt,
@@ -38,7 +39,11 @@ const UNPROCESSABLE = 422;
 
 const FILES_PER_PAGE = 100;
 
-const MAX_CHANGED = 3_000;
+// GitHub lists no more files of a pull request, on all pages together.
+const MOST_LISTED = 3_000;
+
+// GitHub names no more files of a comparison. They all come on its first page: the pages after it have only commits.
+const MOST_COMPARED = 300;
 
 interface Opened {
   readonly html_url?: string;
@@ -103,7 +108,23 @@ const associatedOf = (found: Associated): CommitPullRequestDto[] =>
 
 interface ChangedFile {
   readonly filename?: string;
+  readonly previous_filename?: string;
 }
+
+// As many files as GitHub names at most may be all of them or not, and it does not say which.
+const changedPathsOf = (
+  files: readonly ChangedFile[],
+  most: number,
+): ChangedPathsDto => ({
+  paths: [
+    ...new Set(
+      files.flatMap((each) =>
+        [each.filename, each.previous_filename].filter(nonEmpty),
+      ),
+    ),
+  ],
+  complete: files.length < most,
+});
 
 interface Compared {
   readonly files?: ChangedFile[];
@@ -283,29 +304,29 @@ export class GitHubPullRequests implements PullRequestPort {
     repository: Repository,
     branch: string,
     base: string | null,
-  ): Promise<readonly string[]> {
+  ): Promise<ChangedPathsDto> {
     const token = await this.tokenFor(workspaceId);
     const into = base ?? (await this.defaultBranch(repository, token));
 
-    return this.paged(
-      (page) =>
-        `${this.at(repository)}/compare/${encodeURI(into)}...${encodeURI(branch)}?per_page=${FILES_PER_PAGE}&page=${page}`,
-      token,
-      async (response) =>
-        (
-          await answered<Compared>(
-            response,
-            `GitHub would not compare ${branch} with ${into}`,
-          )
-        ).files ?? [],
+    const compared = await answered<Compared>(
+      await callRetrying(
+        `${this.at(repository)}/compare/${encodeURI(into)}...${encodeURI(branch)}?per_page=1`,
+        token,
+      ),
+      `GitHub would not compare ${branch} with ${into}`,
     );
+
+    // An answer that names no list at all says nothing of what changed.
+    return compared.files === undefined
+      ? { paths: [], complete: false }
+      : changedPathsOf(compared.files, MOST_COMPARED);
   }
 
   async changedIn(
     workspaceId: WorkspaceId,
     repository: Repository,
     pullRequest: PullRequestUrl,
-  ): Promise<readonly string[]> {
+  ): Promise<ChangedPathsDto> {
     const number = pullRequest.number;
 
     if (number === null) {
@@ -316,16 +337,25 @@ export class GitHubPullRequests implements PullRequestPort {
 
     const token = await this.tokenFor(workspaceId);
 
-    return this.paged(
-      (page) =>
-        `${this.at(repository)}/pulls/${number}/files?per_page=${FILES_PER_PAGE}&page=${page}`,
-      token,
-      (response) =>
-        answered<ChangedFile[]>(
-          response,
-          `GitHub would not list the files that ${pullRequest.value} changes`,
+    const files: ChangedFile[] = [];
+
+    for (let page = 1; files.length < MOST_LISTED; page += 1) {
+      const listed = await answered<ChangedFile[]>(
+        await callRetrying(
+          `${this.at(repository)}/pulls/${number}/files?per_page=${FILES_PER_PAGE}&page=${page}`,
+          token,
         ),
-    );
+        `GitHub would not list the files that ${pullRequest.value} changes`,
+      );
+
+      files.push(...listed);
+
+      if (listed.length < FILES_PER_PAGE) {
+        break;
+      }
+    }
+
+    return changedPathsOf(files, MOST_LISTED);
   }
 
   async ofCommit(
@@ -352,31 +382,6 @@ export class GitHubPullRequests implements PullRequestPort {
       ),
       `GitHub would not return ${at.repository.value}#${at.number}`,
     );
-  }
-
-  private async paged(
-    pageAt: (page: number) => string,
-    token: string,
-    filesIn: (response: Response) => Promise<ChangedFile[]>,
-  ): Promise<readonly string[]> {
-    const changed = new Set<string>();
-
-    for (let page = 1; changed.size < MAX_CHANGED; page += 1) {
-      const files = await filesIn(await callRetrying(pageAt(page), token));
-      const before = changed.size;
-
-      for (const file of files) {
-        if (nonEmpty(file.filename)) {
-          changed.add(file.filename);
-        }
-      }
-
-      if (files.length < FILES_PER_PAGE || changed.size === before) {
-        break;
-      }
-    }
-
-    return [...changed].slice(0, MAX_CHANGED);
   }
 
   private async pullRequestFor(

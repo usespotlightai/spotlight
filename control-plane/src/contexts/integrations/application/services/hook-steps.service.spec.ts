@@ -66,6 +66,7 @@ const HOOK: ListeningHook = {
   compiled: null,
   broken: null,
   written: Hook.of({
+    when: null,
     key: HookKey.of('grafana-reads'),
     event: EVENT,
     match: HookMatch.anything(EVENT),
@@ -281,6 +282,7 @@ describe('HookSteps', () => {
     const starting: ListeningHook = {
       ...HOOK,
       written: Hook.of({
+        when: null,
         key: HookKey.of('grafana-reads'),
         event: STARTING,
         match: HookMatch.anything(STARTING),

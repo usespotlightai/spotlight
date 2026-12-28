@@ -173,7 +173,7 @@ describe('RunChangeStack', () => {
           {
             ...INVITATIONS,
             state: 'failed',
-            failure: 'Spotlight couldn’t generate the change stack.',
+            failure: 'Spotlight didn’t get a usable draft.',
             cohorts: [],
           },
         ],
@@ -182,6 +182,9 @@ describe('RunChangeStack', () => {
 
       expect(
         screen.getByText('Couldn’t generate the change stack'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Spotlight didn’t get a usable draft.'),
       ).toBeInTheDocument();
     });
   });

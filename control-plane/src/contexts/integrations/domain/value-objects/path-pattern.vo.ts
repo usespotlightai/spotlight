@@ -1,8 +1,14 @@
 type Piece =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'one' | 'within-folder' | 'any' };
+  | { readonly kind: 'one' | 'within-folder' | 'any' | 'folders' | 'below' };
 
-const PIECE = /\*\*|\*|\?|[^*?]+/g;
+// A `**/` that begins the name of a folder stands for any number of folders, also for none.
+const PIECE = /(?<![^/])(?:\*\*\/)+|\*\*|\*|\?|[^*?]+/g;
+
+// Changed paths are named from the root without a slash before them.
+const FROM_ROOT = /^\//;
+
+const BELOW = /(?:\/\*\*)+$/;
 
 const pieceOf = (written: string): Piece => {
   switch (written) {
@@ -13,7 +19,9 @@ const pieceOf = (written: string): Piece => {
     case '?':
       return { kind: 'one' };
     default:
-      return { kind: 'text', text: written };
+      return written.startsWith('**/')
+        ? { kind: 'folders' }
+        : { kind: 'text', text: written };
   }
 };
 
@@ -47,6 +55,28 @@ const endsOf = (
     return ends;
   }
 
+  if (piece.kind === 'below') {
+    for (const at of starts) {
+      if (at === path.length || path[at] === SEPARATOR) {
+        ends.add(path.length);
+      }
+    }
+
+    return ends;
+  }
+
+  if (piece.kind === 'folders') {
+    const first = Math.min(...starts);
+
+    for (let at = first; at < path.length; at += 1) {
+      if (path[at] === SEPARATOR) {
+        ends.add(at + 1);
+      }
+    }
+
+    return new Set([...starts, ...ends]);
+  }
+
   for (const start of starts) {
     // What a start before this one already reached, it reached for this one too.
     for (let at = start; at <= path.length && !ends.has(at); at += 1) {
@@ -61,14 +91,22 @@ const endsOf = (
   return ends;
 };
 
-/** A pattern for changed files: `*` and `?` stay within a folder, `**` and a `/` at the end reach into every folder below. */
+/** A pattern for changed files: `*` and `?` stay within a folder. `db/` and `db/**` are db itself, as a link or a submodule is, and all below it. A `**` before a folder or a file is any number of folders, also none. Every pattern starts at the root, with or without a `/` before it. */
 export class PathPattern {
   private constructor(private readonly pieces: readonly Piece[]) {}
 
   static of(glob: string): PathPattern {
-    const whole = glob.endsWith(SEPARATOR) ? `${glob}**` : glob;
+    const whole = (glob.endsWith(SEPARATOR) ? `${glob}**` : glob).replace(
+      FROM_ROOT,
+      '',
+    );
 
-    return new PathPattern((whole.match(PIECE) ?? []).map(pieceOf));
+    const named = whole.replace(BELOW, '');
+    const pieces = (named.match(PIECE) ?? []).map(pieceOf);
+
+    return new PathPattern(
+      named === whole ? pieces : [...pieces, { kind: 'below' }],
+    );
   }
 
   // Follows every way to match at once, so more `*` in a pattern do not multiply the work.

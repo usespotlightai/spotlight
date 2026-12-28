@@ -1,5 +1,6 @@
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
 import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
+import { GenerateChangeStackAgainCommand } from '@change-review/application/commands/generate-change-stack-again.command';
 import type {
   ChangeStackDto,
   LatestChangeStackDto,
@@ -27,6 +28,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   Post,
@@ -111,7 +114,7 @@ export class ChangeStackController {
   @Get('tasks/:taskId/change-stacks')
   @ApiOperation({
     operationId: 'listTaskChangeStacks',
-    summary: 'The newest change stack of each repository that did not fail',
+    summary: 'The newest change stack of each repository',
   })
   @ApiParam({ name: 'taskId', type: String })
   @ApiOkResponse({ type: ChangeStacksResponseDto })
@@ -148,6 +151,54 @@ export class ChangeStackController {
     @Param('stackId') stackId: string,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<ChangeStackResponseDto> {
+    const found = await this.shown(teamId, stackId, user);
+
+    await this.draftShown([found]);
+
+    return ChangeStackHttpMapper.toStack(found);
+  }
+
+  @Post('change-stacks/:stackId/generate-again')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    operationId: 'generateChangeStackAgain',
+    summary: 'Generate a failed change stack again',
+    description:
+      'Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.',
+  })
+  @ApiParam({ name: 'stackId', type: String })
+  @ApiOkResponse({
+    type: ChangeStackResponseDto,
+    description: 'The change stack, which is generating again',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'Only team members and workspace admins can generate a change stack again',
+  })
+  @ApiNotFoundResponse({ description: 'No such change stack for this caller' })
+  @ApiConflictResponse({
+    description:
+      'The stack is already generating or ready, or its change is too large',
+  })
+  async generateAgain(
+    @Param('teamId') teamId: string,
+    @Param('stackId') stackId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChangeStackResponseDto> {
+    await this.commandBus.execute<GenerateChangeStackAgainCommand, void>(
+      new GenerateChangeStackAgainCommand(teamId, stackId, user.id),
+    );
+
+    return ChangeStackHttpMapper.toStack(
+      await this.shown(teamId, stackId, user),
+    );
+  }
+
+  private async shown(
+    teamId: string,
+    stackId: string,
+    user: AuthenticatedUser,
+  ): Promise<ChangeStackDto> {
     const found = await this.queryBus.execute<
       ReadChangeStackQuery,
       ChangeStackDto | null
@@ -157,9 +208,7 @@ export class ChangeStackController {
       throw new NotFoundException(`Change stack ${stackId} not found.`);
     }
 
-    await this.draftShown([found]);
-
-    return ChangeStackHttpMapper.toStack(found);
+    return found;
   }
 
   private async draftShown(shown: readonly ChangeStackDto[]): Promise<void> {
