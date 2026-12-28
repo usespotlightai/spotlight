@@ -848,6 +848,17 @@ export class Replay extends EventRecorder {
     );
   }
 
+  // A replay of the answer settles a live replay while it goes or once it finished. One that ended early settles the live replay it answers, whatever the clocks of two servers say, and any that finished before it did, so news that comes late or again starts no second one.
+  settlesOracleFor(live: Replay): boolean {
+    return (
+      !this.endedEarly ||
+      this.referenceReplayId?.equals(live.id) === true ||
+      (live.endedAt !== null &&
+        this.endedAt !== null &&
+        live.endedAt.getTime() <= this.endedAt.getTime())
+    );
+  }
+
   get isOracle(): boolean {
     return this.state.answers !== null;
   }
