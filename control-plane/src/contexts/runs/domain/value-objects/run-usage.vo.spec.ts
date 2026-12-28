@@ -21,6 +21,7 @@ const attempt = (over: Partial<AttemptReading> = {}): AttemptReading => ({
   tokens: Tokens.UNREPORTED,
   metered: ModelUsage.none(),
   calls: [],
+  sessionTotals: new Map(),
   usageUnreadable: false,
   contextOverflowed: false,
   workingCopyChangedLines: null,

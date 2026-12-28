@@ -5,6 +5,7 @@ import {
   type StackNoticeBack,
 } from '@/components/features/changes/ChangeStackNotice';
 import { ChangeStackView } from '@/components/features/changes/ChangeStackView';
+import { NewerStackNotice } from '@/components/features/changes/NewerStackNotice';
 import { StackPushOrigin } from '@/components/features/changes/StackPushOrigin';
 import { StackRepositoryPills } from '@/components/features/changes/StackRepositoryPills';
 import { DecisionsProvider } from '@/components/features/decisions/DecisionsProvider';
@@ -32,7 +33,7 @@ type ChangeStackLayoutProps = {
 };
 
 function ChangeStackLayout({
-  view: { current, stack, layerId, pick, switchTo },
+  view: { current, stack, newer, layerId, visit, pick, switchTo, showNewer },
   title,
   actions,
   back,
@@ -44,12 +45,12 @@ function ChangeStackLayout({
       <PageHeader
         title={title}
         trailing={
-          ready && (
+          stack && (
             <>
-              <StackPushOrigin stack={ready} />
+              {ready && <StackPushOrigin stack={ready} />}
               <StackRepositoryPills
                 stacks={current}
-                stack={ready}
+                stack={stack}
                 onChange={switchTo}
                 className="hidden shrink grow justify-end-safe pr-2 @4xl/pane:flex"
               />
@@ -59,17 +60,24 @@ function ChangeStackLayout({
         actions={actions}
       />
 
-      {ready !== null && (
+      {stack !== null && (
         <StackRepositoryPills
           stacks={current}
-          stack={ready}
+          stack={stack}
           onChange={switchTo}
           className="border-border border-b-[0.5px] @md/pane:px-4 @4xl/pane:hidden"
         />
       )}
 
+      {newer !== null && <NewerStackNotice newer={newer} onShow={showNewer} />}
+
       {ready !== null ? (
-        <ChangeStackView stack={ready} layerId={layerId} onPick={pick} />
+        <ChangeStackView
+          stack={ready}
+          layerId={layerId}
+          visit={visit}
+          onPick={pick}
+        />
       ) : (
         <ChangeStackNotice stack={stack} back={back} />
       )}
@@ -82,6 +90,7 @@ type ChangeStackPageProps = {
   teamId: string;
   taskId: string | null | undefined;
   stacks: readonly ChangeStack[];
+  catchingUp: boolean;
   review: CodeReview | undefined;
   trail: readonly BreadcrumbSegment[];
   back: StackNoticeBack;
@@ -92,11 +101,12 @@ export function ChangeStackPage({
   teamId,
   taskId,
   stacks,
+  catchingUp,
   review,
   trail,
   back,
 }: ChangeStackPageProps) {
-  const view = useStackInView(stacks);
+  const view = useStackInView(stacks, { teamId, catchingUp });
 
   return (
     <ReviewProvider
@@ -113,7 +123,10 @@ export function ChangeStackPage({
           title={<Breadcrumbs segments={trail} />}
           actions={
             nonEmpty(taskId) ? (
-              <SubmitReviewButton ready={view.stack?.state === 'ready'} />
+              <SubmitReviewButton
+                ready={view.stack?.state === 'ready'}
+                newer={view.newer !== null}
+              />
             ) : undefined
           }
           back={back}
@@ -125,14 +138,16 @@ export function ChangeStackPage({
 
 type PublicChangeStackPageProps = {
   stacks: readonly ChangeStack[];
+  catchingUp: boolean;
   signedIn: boolean;
 };
 
 export function PublicChangeStackPage({
   stacks,
+  catchingUp,
   signedIn,
 }: PublicChangeStackPageProps) {
-  const view = useStackInView(stacks);
+  const view = useStackInView(stacks, { catchingUp });
 
   return (
     <StackVisitorContext value={{ signedIn }}>

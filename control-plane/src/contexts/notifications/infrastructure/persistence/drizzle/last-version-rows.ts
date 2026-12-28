@@ -1,0 +1,80 @@
+import {
+  announcementKey,
+  type InboxAnnouncement,
+} from '@notifications/domain/value-objects/inbox-sighting.vo';
+import type {
+  arrivalLedger,
+  InboxAnnouncementRow,
+} from '@notifications/infrastructure/persistence/drizzle/schemas/arrival-ledger.schema';
+
+// How a row of a ledger is kept while servers of the last version read and write it too. Such a server knows of an announcement
+// only the person, the item and askedAt, for which it takes the time the item last moved, and drops the rest when it writes.
+type Row = typeof arrivalLedger.$inferSelect;
+
+const laterOf = (one: Date, other: Date): Date => (one > other ? one : other);
+
+const toAnnouncement = (
+  row: InboxAnnouncementRow,
+  opened: boolean,
+): InboxAnnouncement => ({
+  person: row.person,
+  itemId: row.itemId,
+  askedAt: row.lastAskedAt === undefined ? null : new Date(row.lastAskedAt),
+  movedAt: new Date(row.askedAt),
+  opened,
+});
+
+const toAnnouncementRow = (each: InboxAnnouncement): InboxAnnouncementRow => ({
+  person: each.person,
+  itemId: each.itemId,
+  askedAt: (each.askedAt === null
+    ? each.movedAt
+    : laterOf(each.askedAt, each.movedAt)
+  ).toISOString(),
+  ...(each.askedAt === null ? {} : { lastAskedAt: each.askedAt.toISOString() }),
+});
+
+// It leaves the opened ones as they were, so what it announced since comes first.
+export const announcedIn = (
+  row: Pick<Row, 'announced' | 'announcedOpened'>,
+): readonly InboxAnnouncement[] => {
+  const unopened = row.announced.map((each) => toAnnouncement(each, false));
+  const known = new Set(
+    unopened.map((each) => announcementKey(each.person, each.itemId)),
+  );
+
+  return [
+    ...unopened,
+    ...(row.announcedOpened ?? [])
+      .filter((each) => !known.has(announcementKey(each.person, each.itemId)))
+      .map((each) => toAnnouncement(each, true)),
+  ];
+};
+
+export const announcedColumnsOf = (
+  announced: readonly InboxAnnouncement[],
+): Pick<Row, 'announced' | 'announcedOpened'> => ({
+  announced: announced
+    .filter((each) => !each.opened)
+    .map((each) => toAnnouncementRow(each)),
+  announcedOpened: announced
+    .filter((each) => each.opened)
+    .map((each) => toAnnouncementRow(each)),
+});
+
+// It moves sighted_at alone, so the version counts only for the time it was stored with.
+export const sightedFromIn = (
+  row: Pick<Row, 'sightedAt' | 'sightedFrom' | 'sightedFromAt'>,
+): number | null =>
+  row.sightedFromAt?.getTime() === row.sightedAt?.getTime()
+    ? row.sightedFrom
+    : null;
+
+export const sightedColumnsOf = (sighted: {
+  readonly sightedAt: Date | null;
+  readonly sightedFrom: number | null;
+}): Pick<Row, 'sightedAt' | 'sightedFrom' | 'sightedFromAt'> => ({
+  sightedAt: sighted.sightedAt,
+  sightedFrom: sighted.sightedFrom,
+  sightedFromAt: sighted.sightedFrom === null ? null : sighted.sightedAt,
+});

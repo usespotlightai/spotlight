@@ -26,6 +26,16 @@ type generated struct {
 	repository string
 	diff       string
 	base       string
+	attempt    int
+	tooLarge   bool
+}
+
+func handedOver(request protocol.ChangeStackGenerationRequest) generated {
+	handed := generated{repository: request.Repository, base: request.Base, attempt: request.Attempt, tooLarge: request.Diff == nil}
+	if request.Diff != nil {
+		handed.diff = *request.Diff
+	}
+	return handed
 }
 
 type journal struct {
@@ -136,12 +146,12 @@ func (j *journal) UseTool(
 }
 
 func (j *journal) GenerateChangeStack(
-	_ context.Context, _ string, repository, diff, base string,
+	_ context.Context, _ string, request protocol.ChangeStackGenerationRequest,
 ) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.calls = append(j.calls, "generate")
-	j.generated = append(j.generated, generated{repository: repository, diff: diff, base: base})
+	j.generated = append(j.generated, handedOver(request))
 	return nil
 }
 
@@ -349,6 +359,15 @@ func (j *journal) GrantAttachment(
 	j.calls = append(j.calls, "attachment "+request.Name)
 	j.mu.Unlock()
 	return protocol.AttachmentGrant{}, errors.New("422 Unprocessable Entity: nowhere to store one")
+}
+
+func (j *journal) PublishArtifact(
+	_ context.Context, _ string, publication protocol.ArtifactPublication,
+) (json.RawMessage, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.calls = append(j.calls, "artifact "+publication.Title)
+	return json.Marshal(protocol.PublishedArtifact{Title: publication.Title, Version: 1})
 }
 
 func (j *journal) CompleteArchive(_ context.Context, _ string, archiveID string) error {
@@ -628,7 +647,8 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 
 func stopOnceWritten(ctx context.Context, stop context.CancelFunc, path string) {
 	for ctx.Err() == nil {
-		if _, err := os.Stat(path); err == nil {
+		// It is there before its content is.
+		if written, err := os.Stat(path); err == nil && written.Size() > 0 {
 			stop()
 			return
 		}

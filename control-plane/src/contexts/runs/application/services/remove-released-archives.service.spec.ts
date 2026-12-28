@@ -32,6 +32,7 @@ const dueAs = (id: string, name = 'task-task_1'): ArchiveDue => ({
   workingCopyKey: WorkingCopyKey.of('work', name),
   grantedAt: GRANTED_AT,
   supersededAt: null,
+  olderStored: false,
   lastStartedFromAt: null,
   pinned: false,
 });
@@ -205,6 +206,62 @@ describe('RemoveReleasedArchives', () => {
 
     expect(store.removed).toEqual(['gone']);
     expect([...archives.stored.keys()]).toEqual(['owned']);
+  });
+
+  it('keeps the archive of a task that was opened again after the page was read', async () => {
+    const task = { released: true, changedAt: later(0) };
+    const held = { 'task-task_1': task };
+    const { archives, store, service } = await setUp(
+      async () => ({ due: [dueAs('gone'), dueAs('owned')], next: null }),
+      holdingWork(held),
+      () => later(30 * DAY),
+    );
+    const remove = store.remove.bind(store);
+    store.remove = async (archive) => {
+      await remove(archive);
+      held['task-task_1'] = { released: false, changedAt: later(0) };
+    };
+
+    await service.processDue();
+
+    expect(store.removed).toEqual(['gone']);
+    expect([...archives.stored.keys()]).toEqual(['owned']);
+  });
+
+  it('keeps the newest archive of a closed task while an older one is stored', async () => {
+    const { archives, store, service } = await setUp(
+      async () => ({
+        due: [dueAs('gone'), { ...dueAs('owned'), olderStored: true }],
+        next: null,
+      }),
+      holdingWork({ 'task-task_1': { released: true, changedAt: later(0) } }),
+      () => later(30 * DAY),
+    );
+
+    await service.processDue();
+
+    expect(store.removed).toEqual(['gone']);
+    expect([...archives.stored.keys()]).toEqual(['owned']);
+  });
+
+  it('keeps an archive when it cannot be told whether its task goes on', async () => {
+    const holders = new ArchiveHolders();
+    holders.register({
+      owner: 'work',
+      heldOf: async () => {
+        throw new Error('the database is gone');
+      },
+    });
+    const { archives, store, logger, service } = await setUp(
+      async () => ({ due: [dueAs('gone')], next: null }),
+      holders,
+    );
+
+    await service.processDue();
+
+    expect(store.removed).toEqual([]);
+    expect([...archives.stored.keys()]).toContain('gone');
+    expect(logger.error).toHaveBeenCalledOnce();
   });
 
   it('keeps a snapshot archive when its removal cannot be queued, so the snapshot is never left behind', async () => {

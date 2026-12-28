@@ -5,6 +5,7 @@ import type {
   ConfigPullRequestOpening,
   ConfigPullRequestStatus,
   ConfigRepositoryPort,
+  EarlierConfigPullRequest,
 } from '@replays/application/ports/config-repository.port';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
@@ -41,6 +42,7 @@ import { SearchFindings } from '@replays/application/services/search-findings.se
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { ValidatedCandidate } from '@replays/application/services/station-configs.service';
 import {
   BLOCKED_FOR_MS,
   BLOCKED_RETRY_MS,
@@ -48,7 +50,7 @@ import {
   MAX_RETRIES,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
@@ -68,6 +70,7 @@ import {
   replayFor,
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
+import type { CanaryOutlook } from '@replays/domain/services/canary-route';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -87,8 +90,10 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -125,14 +130,18 @@ class FakeConfigs implements ConfigRepositoryPort {
     );
   }
 
+  async pathsAt() {
+    return [{ path: 'teams/growth/lines.tf', isLink: false }];
+  }
+
   async committed(
     _workspace: unknown,
     _repository: unknown,
     commit: ConfigCommit,
+    keep: (commit: string) => Promise<void>,
   ) {
+    await keep(`commit_${this.commits.length + 1}`);
     this.commits.push(commit);
-
-    return `commit_${this.commits.length}`;
   }
 
   async opened(
@@ -156,6 +165,51 @@ class FakeConfigs implements ConfigRepositoryPort {
       hostId: 100 + number,
       repository: 'Acme/Platform',
     };
+  }
+
+  readonly lookedFor: string[] = [];
+
+  async newestFrom(
+    _workspace: unknown,
+    repository: { value: string },
+    branch: string,
+  ): Promise<EarlierConfigPullRequest | null> {
+    this.lookedFor.push(branch);
+
+    const number =
+      this.openings.findIndex((each) => each.branch === branch) + 1;
+
+    return number === 0
+      ? null
+      : {
+          url: `https://github.com/${repository.value}/pull/${number}`,
+          number,
+          hostId: 100 + number,
+          repository: 'Acme/Platform',
+          state: this.statuses.get(number)?.state ?? 'open',
+          closedAt: this.statuses.get(number)?.closedAt ?? null,
+        };
+  }
+
+  // The commit of Spotlight at the head of a branch that somebody else has written on since is none.
+  head: string | null | undefined = undefined;
+
+  // One from before commits had marks is known only as the one that Spotlight kept.
+  isMarked = true;
+
+  async ownHead(
+    _workspace: unknown,
+    _repository: unknown,
+    _branch: string,
+    { kept }: { readonly kept: string | null },
+  ) {
+    if (!this.isMarked && this.head !== kept) {
+      return null;
+    }
+
+    return this.head === undefined
+      ? `commit_${this.commits.length}`
+      : this.head;
   }
 
   async statusOf(
@@ -212,6 +266,9 @@ class FakeEditor implements StationSourceEditorPort {
     files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
     unchecked: [],
     drifted: [],
+    cautions: [],
+    leftFiles: [],
+    movedComments: [],
   };
 
   readonly raises: CeilingRaiseEdit[] = [];
@@ -266,6 +323,40 @@ const searchWithTerse = (): Search => {
     );
 };
 
+// It ended, and the candidate is its pick.
+const pickedOf = (search: Search, forCanary = false): Search =>
+  Search.rehydrate({
+    id: search.id,
+    station: search.station,
+    setId: search.setId,
+    agent: search.agent,
+    budget: search.budget,
+    objective: search.objective,
+    aim: search.aim,
+    gate: search.gate,
+    split: search.split,
+    calibrates: search.calibrates,
+    seed: search.seed,
+    iterations: search.iterations,
+    stage: {
+      kind: 'finished',
+      endedAt: later(3),
+      stopReason: 'iterations-spent',
+      heldOut: search.heldOut,
+      dropped: [],
+      pick: {
+        outcome: 'picked',
+        candidateId: TERSE,
+        ...(forCanary ? { forCanary } : {}),
+      },
+    },
+    asks: search.asks,
+    trigger: search.trigger,
+    startedAt: search.startedAt,
+    judgeSpends: [],
+    version: search.version,
+  });
+
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
@@ -273,6 +364,8 @@ let configs: FakeConfigs;
 let editor: FakeEditor;
 let search: Search;
 let now: Date;
+
+let outlook: CanaryOutlook;
 
 const clock: ClockPort = { ...CLOCK, now: () => now };
 
@@ -303,16 +396,23 @@ const picking = () =>
     QUIET,
   );
 
-const pick = (candidateId = TERSE.value) =>
-  picking().candidatePicked(
+// The search ends with the candidate picked, and the news of it comes.
+const pick = async (candidateId = TERSE.value) => {
+  const found = memory.searches.get(search.id.value);
+
+  if (found?.pick === null && candidateId === TERSE.value) {
+    memory.searches.set(search.id.value, pickedOf(found));
+  }
+  await picking().candidatePicked(
     new SearchCandidatePicked(
       search.id,
       search.workspaceId,
       CandidateId.of(candidateId),
     ),
   );
+};
 
-const opening = () =>
+const opening = (logger: LoggerPort = QUIET) =>
   new OpenConfigPullRequests(
     pullRequests,
     memory.searchRepository,
@@ -325,7 +425,7 @@ const opening = () =>
     editor,
     TRANSACTION,
     clock,
-    QUIET,
+    logger,
     new SetHealths(
       suppliers.configs,
       memory.replayRepository,
@@ -333,11 +433,12 @@ const opening = () =>
     ),
     memory.setRepository,
     new SearchFindings(suppliers.trialableRuns),
-    { outlook: async () => ({ kind: 'off' }) },
+    { outlook: async () => outlook },
     calibrationsFor(memory, suppliers),
     memory.proposalRepository,
     memory.proposalSpendRepository,
     suppliers.configs,
+    following(),
   );
 
 const following = () =>
@@ -456,6 +557,7 @@ const only = (): ConfigPullRequest => {
 };
 
 beforeEach(() => {
+  outlook = { kind: 'off' };
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
   pullRequests = new InMemoryConfigPullRequests();
@@ -474,6 +576,22 @@ beforeEach(() => {
     memory.candidates.set(each.id.value, each);
   }
 });
+
+// The commit was kept and the pull request opened, and its server was lost before it kept its number.
+const lostOnceOpened = async (id: ConfigPullRequestId) => {
+  const before = present(pullRequests.stored.get(id.value));
+
+  await opening().processDue();
+  pullRequests.stored.set(
+    id.value,
+    before.commit(
+      present(present(pullRequests.stored.get(id.value)).lastCommit),
+      present(pullRequests.stored.get(id.value)).madeFiles,
+      now,
+    ),
+  );
+  pullRequests.events.splice(0);
+};
 
 describe('picking a search candidate', () => {
   it('opens one pull request as Spotlight however often the pick is heard', async () => {
@@ -517,6 +635,7 @@ describe('picking a search candidate', () => {
         branch: only().branch,
         base: 'c1',
         replacing: null,
+        mark: `Spotlight-Config-Change: ${only().id.value}`,
         message: expect.stringMatching(/^build: terse\n/) as unknown,
         files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       },
@@ -533,6 +652,7 @@ describe('picking a search candidate', () => {
         expect.objectContaining({ path: 'teams/core/skills.tf' }),
         expect.objectContaining({ path: 'README.md' }),
       ],
+      repositoryPaths: [{ path: 'teams/growth/lines.tf', isLink: false }],
     });
   });
 
@@ -586,12 +706,90 @@ describe('picking a search candidate', () => {
     expect(configs.commits).toEqual([]);
   });
 
+  it('says in the body that Spotlight cannot tell whose line it changes, and that a dynamic block adds stations', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown', 'dynamic-stations'],
+      leftFiles: [],
+      movedComments: [],
+    };
+    await pick();
+    await opening().processDue();
+
+    const [first, ...sections] = configs.openings[0]?.body.split('\n\n') ?? [];
+
+    expect(first).toContain('Spotlight searched for a better config');
+    expect(sections.slice(0, 4)).toEqual([
+      '## Check whose line this is',
+      "Terraform works out which team the `delivery` line in this file belongs to, so Spotlight can't tell whether it's the `core` team's. It may also stand for lines of other teams, for example when two teams use this folder as a module. Then this change reaches all of them. Check that before you merge.",
+      '## Check the generated stations',
+      'A `dynamic "station"` block adds more stations to the `delivery` line. Spotlight can\'t tell which ones, and this change doesn\'t reach them. If one of them has the same key, edit it manually in the Terraform source.',
+    ]);
+  });
+
+  it('says in the body which comments stand at another item now, and which file nothing reads', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [{ field: 'description', path: 'about.md', instead: null }],
+      movedComments: [
+        {
+          field: 'skills',
+          comment: '# for @oncall,\n `night`',
+          was: '"a"',
+          now: `"${'n'.repeat(100)}"`,
+        },
+      ],
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body.split('\n\n').slice(1, 4)).toEqual([
+      'The description is gone, so the station no longer reads `about.md`. Spotlight left that file because something else may use it. If nothing does, you can delete it.',
+      '## Check the comments',
+      `- In \`skills\`, the comment \`# for @\u200boncall, 'night'\` was at \`"a"\`. Now it's at \`"${'n'.repeat(78)}…\`. Check that it still fits.`,
+    ]);
+  });
+
+  it('says in the body which file it left, and why', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        {
+          field: 'prompt',
+          path: 'prompts/core/delivery/build.md',
+          instead: 'prompts/core/delivery/build-2.md',
+        },
+      ],
+      movedComments: [],
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body.split('\n\n')[1]).toBe(
+      'The new prompt is in `prompts/core/delivery/build-2.md`. Spotlight left `prompts/core/delivery/build.md` unchanged because something else may use it. If nothing does, you can delete that file.',
+    );
+  });
+
   it('lists in the body what the edit could not check', async () => {
     editor.answer = {
       ok: true,
       files: [],
       unchecked: ['judge.claims'],
       drifted: [],
+      cautions: [],
+      leftFiles: [],
+      movedComments: [],
     };
     await pick();
     await opening().processDue();
@@ -627,13 +825,19 @@ describe('picking a search candidate', () => {
     configs.failing = null;
     await pick();
 
+    const refusal = new ConfigRepositoryError(
+      'github-error',
+      'Resource not accessible by integration',
+    );
+    const warned: unknown[] = [];
+
     configs.opened = async () => {
-      throw new ConfigRepositoryError(
-        'github-error',
-        'Resource not accessible by integration',
-      );
+      throw refusal;
     };
-    await opening().processDue();
+    await opening({
+      ...QUIET,
+      warn: (fields) => warned.push(fields),
+    }).processDue();
 
     expect(only()).toMatchObject({
       current: 'failed',
@@ -644,6 +848,8 @@ describe('picking a search candidate', () => {
       code: 'github-error',
       message: 'Resource not accessible by integration',
     });
+    // The notice says that its text is in the logs.
+    expect(warned).toEqual([{ err: refusal, pullRequestId: only().id.value }]);
   });
 
   it('records the pull request a lost answer already opened when it tries again', async () => {
@@ -665,7 +871,259 @@ describe('picking a search candidate', () => {
     expect(only().current).toBe('opened');
     expect(only().url?.value).toBe('https://github.com/acme/platform/pull/1');
     expect(configs.openings).toHaveLength(1);
-    expect(configs.commits[1]?.replacing).toBe('commit_1');
+    expect(configs.commits).toHaveLength(1);
+  });
+
+  it('writes its commit again over the one it kept, when no pull request came of it', async () => {
+    await pick();
+    const { opened } = configs;
+
+    configs.opened = async () => {
+      throw new Error('socket hang up');
+    };
+    await opening().processDue();
+    configs.opened = opened;
+    now = new Date(now.getTime() + 60 * 60_000);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', lastCommit: 'commit_2' });
+    expect(configs.commits.map((each) => each.replacing)).toEqual([
+      null,
+      'commit_1',
+    ]);
+  });
+
+  const openedAndLost = async () => {
+    await pick();
+    await lostOnceOpened(only().id);
+  };
+
+  it('takes up the open pull request of an earlier try as it is, and writes nothing on its branch', async () => {
+    await openedAndLost();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', number: 1 });
+    expect(configs.commits).toHaveLength(1);
+    expect(configs.openings).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      holds: 'a commit of Spotlight',
+      head: 'commit_1',
+      route: { kind: 'canary', days: 9 },
+      lastCommit: 'commit_1',
+    },
+    {
+      holds: 'the commit of Spotlight that another server opened it with',
+      head: 'commit_7',
+      route: { kind: 'canary', days: 9 },
+      lastCommit: 'commit_7',
+    },
+    {
+      holds: 'the commit it kept, from before commits had marks',
+      head: 'commit_1',
+      isMarked: false,
+      route: { kind: 'canary', days: 9 },
+      lastCommit: 'commit_1',
+    },
+    {
+      holds: 'the commit of a person',
+      head: null,
+      route: { kind: 'person', because: 'other-commit', days: 9 },
+      lastCommit: 'commit_1',
+    },
+  ] as const)(
+    'gives the open pull request of an earlier try the canary only for what it holds: $holds',
+    async ({ head, route, lastCommit, ...other }) => {
+      outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+      memory.searches.set(search.id.value, pickedOf(search, true));
+      await openedAndLost();
+      configs.head = head;
+      configs.isMarked = !('isMarked' in other);
+      await opening().processDue();
+
+      expect(only()).toMatchObject({
+        current: 'opened',
+        number: 1,
+        canaryRoute: route,
+        lastCommit,
+      });
+    },
+  );
+
+  it.each(['closed', 'merged'] as const)(
+    'opens no other when somebody %s the pull request before Spotlight knew of it, says so of the time GitHub names, and tells nobody that it opened',
+    async (state) => {
+      outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+      memory.searches.set(search.id.value, pickedOf(search, true));
+      await openedAndLost();
+      configs.statuses.set(1, { state, closedAt: later(9), head: null });
+      await opening().processDue();
+
+      expect(only()).toMatchObject({
+        current: state,
+        number: 1,
+        canaryRoute: null,
+        basedOn: candidateOf('live', 'x').fingerprint,
+        proposing: PROPOSED,
+        stateAt: later(9),
+        mergedAt: state === 'merged' ? later(9) : null,
+      });
+      expect(configs.commits).toHaveLength(1);
+      expect(configs.openings).toHaveLength(1);
+      expect(pullRequests.events.map((each) => each.kind)).toEqual([
+        `config-pull-request.${state}`,
+      ]);
+    },
+  );
+
+  it('knows the merged pull request of an earlier try as in effect when the live config has its change already', async () => {
+    await openedAndLost();
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+    liveIs(PROPOSED, { prompt: TERSE_PROMPT });
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'merged', appliedAt: now });
+  });
+
+  it.each([
+    { state: 'open', head: 'commit_1', files: ['prompts/build-2.md'], own: [] },
+    {
+      state: 'merged',
+      head: 'commit_1',
+      files: ['prompts/build-2.md'],
+      own: ['prompts/build-2.md'],
+    },
+    { state: 'merged', head: 'commit_7', files: [], own: [] },
+    { state: 'merged', head: null, files: [], own: [] },
+    { state: 'open', head: 'commit_7', files: [], own: [] },
+  ] as const)(
+    'counts the file an earlier try made as its own only where its $state pull request holds the commit that made it: $head',
+    async ({ state, head, files, own }) => {
+      editor.answer = {
+        ok: true,
+        files: [],
+        unchecked: [],
+        drifted: [],
+        cautions: [],
+        leftFiles: [
+          {
+            field: 'prompt',
+            path: 'prompts/build.md',
+            instead: 'prompts/build-2.md',
+          },
+        ],
+        movedComments: [],
+      };
+      await openedAndLost();
+      configs.statuses.set(1, {
+        state,
+        closedAt: state === 'open' ? null : later(9),
+        head,
+      });
+      await opening().processDue();
+
+      const known = only();
+
+      expect(known).toMatchObject({
+        current: state === 'open' ? 'opened' : state,
+        madeFiles: files,
+      });
+      // The next change writes into these alone, and makes a new file beside any other that somebody may read.
+      expect(
+        await pullRequests.madeFilesAt(
+          known.station.stationId,
+          Repository.of('acme/platform'),
+        ),
+      ).toEqual(own);
+    },
+  );
+
+  it('forgets the file its own commit made when the pull request holds the commit of another server', async () => {
+    outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+    memory.searches.set(search.id.value, pickedOf(search, true));
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        {
+          field: 'prompt',
+          path: 'prompts/build.md',
+          instead: 'prompts/build-2.md',
+        },
+      ],
+      movedComments: [],
+    };
+    await openedAndLost();
+    configs.head = 'commit_7';
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ lastCommit: 'commit_7', madeFiles: [] });
+  });
+
+  it('asks GitHub nothing more about an earlier pull request whose commit made no file', async () => {
+    await openedAndLost();
+    configs.statusChecks.splice(0);
+    await opening().processDue();
+
+    expect(only().current).toBe('opened');
+    expect(configs.statusChecks).toEqual([]);
+  });
+
+  it('keeps the merge of an earlier try also while the live config cannot be read, and leaves the look at it to the hourly pass', async () => {
+    await openedAndLost();
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+
+    const { live } = suppliers.configs;
+
+    suppliers.configs.live = async () => {
+      throw new Error('The live config is not read');
+    };
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'merged',
+      mergedAt: later(9),
+      appliedAt: null,
+    });
+
+    suppliers.configs.live = live;
+    liveIs(PROPOSED, { prompt: TERSE_PROMPT });
+    await reconciling().processDue();
+
+    expect(only().appliedAt).toEqual(now);
+  });
+
+  it('takes up the open pull request of an earlier try though the file no longer takes the change, and closes it as stale once the live config moved on', async () => {
+    await openedAndLost();
+    configs.failing = new Error('The file is not read');
+    liveMovedOn();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', number: 1 });
+
+    await following().check(only().id);
+
+    expect(only().closedBecause).toBe('stale');
+  });
+
+  it('looks for an earlier pull request only after a try that kept its commit', async () => {
+    await pick();
+    await opening().processDue();
+
+    expect(configs.lookedFor).toEqual([]);
   });
 
   it('retries later when GitHub fails, and fails after the last try', async () => {
@@ -855,6 +1313,73 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     expect(configs.openings[0]?.body).toContain(
       '| Replays of first runs people sent back that succeed | 100% (12 of 12) | 0% (0 of 12) | at most 30% |',
     );
+  });
+
+  it('knows its pull request that an earlier try opened, merged and applied before Spotlight knew of it', async () => {
+    const live = await proposing();
+    const claimed = StationFingerprint.of('f'.repeat(64));
+
+    await lostOnceOpened(only().id);
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+    suppliers.candidates.live = async () => ({
+      lineKey: 'delivery',
+      fingerprint: claimed,
+      agentFingerprint: claimed,
+      scoring: live.scoring,
+      hashes: live.hashes,
+    });
+    suppliers.configs.validate = async () =>
+      partial<Extract<ValidatedCandidate, { ok: true }>>({
+        ok: true,
+        fingerprint: claimed,
+      });
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'merged',
+      basedOn: live.fingerprint,
+      proposing: claimed,
+      appliedAt: now,
+    });
+  });
+
+  it('knows its open pull request also when the station takes no such judge any more', async () => {
+    const live = await proposing();
+
+    await lostOnceOpened(only().id);
+    suppliers.configs.validate = async () => null;
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      basedOn: live.fingerprint,
+      proposing: live.fingerprint,
+    });
+  });
+
+  it('remembers the file it made, as a later edit may change that one', async () => {
+    await proposing();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'judge', path: 'claims/a.md', instead: 'claims/a-2.md' },
+      ],
+      movedComments: [],
+    };
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['claims/a-2.md'],
+    });
   });
 
   it('opens a draft a person took, unproved, with what it rests on in the body (R11-P2-93)', async () => {
@@ -1711,6 +2236,9 @@ describe('a pick the file in the repository stops', () => {
       ok: true,
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
+      cautions: [],
+      leftFiles: [],
+      movedComments: [],
       drifted: [
         { field: 'model', values: { applied: 'sonnet', inFile: 'opus' } },
         {
@@ -1781,6 +2309,9 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       drifted: [],
+      cautions: [],
+      leftFiles: [],
+      movedComments: [],
     };
     await closedOnHost(true, { repository: 'acme/other', number: 7 });
     await opening().processDue();
@@ -1805,6 +2336,9 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       drifted: [],
+      cautions: [],
+      leftFiles: [],
+      movedComments: [],
     };
     await following().lineChanged(search.station.lineId);
     await opening().processDue();
@@ -1841,7 +2375,7 @@ describe('a pick the file in the repository stops', () => {
       ok: false,
       reason: ConfigPullRequestReason.of({
         code: 'edit-failed',
-        message: 'Please change it by hand.',
+        message: 'Edit it manually in the Terraform source.',
       }),
     };
     await pick();
@@ -1925,6 +2459,24 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
     expect(configs.openings[0]?.title).toBe(
       'Raise the delivery line’s replay_check ceiling to 21 USD',
     );
+  });
+
+  it('says in the body that Spotlight cannot tell whose line it raises', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown'],
+      leftFiles: [],
+      movedComments: [],
+    };
+    suppliers.lines.search = policyOf(10, true);
+
+    await proposing(suppliers.lines.search.raiseTo(usd(20.3)));
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body).toContain('## Check whose line this is');
   });
 
   it('raises the station’s own search ceiling where the station writes it', async () => {
@@ -2067,6 +2619,89 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     await following().lineChanged(STATION_VIEW.lineId);
 
     expect(revertNow().appliedAt).toEqual(now);
+  });
+
+  it('knows its pull request that an earlier try opened and somebody merged, though the pick is undone already', async () => {
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await lostOnceOpened(revertNow().id);
+    configs.statuses.set(2, {
+      state: 'merged',
+      closedAt: later(9),
+      head: null,
+    });
+    liveIs(StationFingerprint.of('f'.repeat(64)), {
+      ...OWN_CLAIMS,
+      prompt: undefined,
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(pickNow().revertable).toBe(false);
+
+    await opening().processDue();
+
+    expect(revertNow()).toMatchObject({
+      current: 'merged',
+      basedOn: pickNow().proposing,
+      proposing: pickNow().basedOn,
+      appliedAt: now,
+    });
+  });
+
+  it('says in the body that the file has the prompt from before the change', async () => {
+    await mergedBesideOwnClaims();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+      ],
+      movedComments: [],
+    };
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(configs.openings[1]?.body).toContain(
+      'The prompt from before the change is in `prompts/a-2.md`. Spotlight left `prompts/a.md` unchanged',
+    );
+  });
+
+  it('tells the next edit which files the merged ones made, and nothing of one that did not merge', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+        { field: 'description', path: 'about.md', instead: null },
+      ],
+      movedComments: [],
+    };
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(editor.edits.map((each) => each.madeFiles)).toEqual([
+      [],
+      ['prompts/a-2.md'],
+    ]);
+    expect(
+      await pullRequests.madeFilesAt(
+        STATION_VIEW.stationId,
+        Repository.of('ACME/platform'),
+      ),
+    ).toEqual(['prompts/a-2.md']);
+
+    // The revert made the same file again, but it is still open.
+    expect(revertNow()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['prompts/a-2.md'],
+    });
   });
 
   it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {

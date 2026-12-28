@@ -5,6 +5,7 @@ import { ReviewCommentItem } from '@/components/features/review/ReviewCommentIte
 import { Collapsible } from '@/components/shared/Collapsible';
 import { useDraftReviewComment } from '@/hooks/api/useDraftReviewComment';
 import { t } from '@/lib/i18n';
+import { commentText, useKeptTexts } from '@/lib/kept-texts';
 import { linesOf, type ReviewThread } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
 
@@ -20,7 +21,10 @@ export function ReviewThreadCard({
   onPointedAt,
 }: ReviewThreadCardProps) {
   const reviewing = useReviewing();
-  const [replying, setReplying] = useState(false);
+  const kept = useKeptTexts();
+  const replyTo = thread.root.id;
+  const keepAs = commentText(reviewing?.repository ?? null, { replyTo });
+  const [replying, setReplying] = useState(() => kept?.has(keepAs) ?? false);
   const draft = useDraftReviewComment();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 
@@ -77,6 +81,7 @@ export function ReviewThreadCard({
         {answerable && (
           <ReplyBox
             label={t('review.reviewThreadCard.replyLabel')}
+            keepAs={keepAs}
             open={replying}
             onOpenChange={setReplying}
             pending={draft.isPending}
@@ -87,7 +92,7 @@ export function ReviewThreadCard({
                   taskId: reviewing.taskId,
                   repository: reviewing.repository,
                   body,
-                  on: { replyTo: thread.root.id },
+                  on: { replyTo },
                 },
                 { onSuccess: () => setReplying(false) },
               )

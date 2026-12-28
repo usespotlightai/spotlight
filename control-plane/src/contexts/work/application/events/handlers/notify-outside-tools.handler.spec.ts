@@ -11,15 +11,20 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
+import { bindableTaskEventOf } from '@work/application/mappers/bindable-task-event.mapper';
 import type { OutboundTaskNotifier } from '@work/application/services/outside-task-notices.service';
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { asksPeopleNow } from '@work/domain/services/outside-notices';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
 import {
@@ -27,6 +32,8 @@ import {
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { Mark } from '@work/domain/value-objects/mark.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -85,8 +92,8 @@ const notifying = (
   marks: readonly Mark[] = [],
   markedTask: Task | null = null,
   requestOf: (task: Task) => InboxRequest | null = alertRequest,
+  task = handed(),
 ) => {
-  const task = handed();
   const request = requestOf(task);
   const save = vi.fn<(task: Task) => Promise<void>>(async () => {});
   const notify = vi.fn(async () => marks);
@@ -121,6 +128,33 @@ const opened = (task: Task) =>
   );
 
 describe('NotifyOutsideTools', () => {
+  it('asks people outside only once the agent that goes first leaves them the question', () => {
+    const agent = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
+    const asked = new TaskAsked(
+      handed().id,
+      WORKSPACE,
+      STATION,
+      null,
+      new Date(),
+      null,
+      'line',
+      false,
+    );
+    const left = new TaskAskLeftToPeople(
+      handed().id,
+      WORKSPACE,
+      agent.id,
+      NotePosition.of(1),
+      new Date(),
+    );
+    const firstResponder = FirstResponder.askedAt(agent, new Date());
+
+    expect(asksPeopleNow(asked, { firstResponder })).toBe(false);
+    expect(asksPeopleNow(asked, { firstResponder: null })).toBe(true);
+    expect(asksPeopleNow(left, { firstResponder: null })).toBe(true);
+    expect(bindableTaskEventOf(left)).toBe('task.asked');
+  });
+
   it('tells outside tools a person is being asked', async () => {
     const { handler, task, notify } = notifying();
 
@@ -137,7 +171,36 @@ describe('NotifyOutsideTools', () => {
       ),
     );
 
-    expect(notify).toHaveBeenCalledWith(task, 'task.asked');
+    expect(notify).toHaveBeenCalledWith(task, 'task.asked', null);
+  });
+
+  it('tells outside tools what a named agent said on the task', async () => {
+    const agent = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
+    const at = new Date('2026-09-17T09:30:00.000Z');
+    const spoken = handed().tagUnanswered(agent, NotePosition.of(0), at);
+    const { notify, handler } = notifying([], null, alertRequest, spoken);
+
+    for (const event of spoken.pullEvents()) {
+      if (event instanceof TaskAgentSpoke) {
+        await handler.on(event);
+      }
+    }
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(spoken, 'task.agent-replied', {
+      agent: 'Juno',
+      body: 'I couldn’t answer this.',
+    });
+  });
+
+  it('posts nothing when no agent wrote the note', async () => {
+    const { task, notify, handler } = notifying();
+
+    await handler.on(
+      new TaskAgentSpoke(task.id, WORKSPACE, NotePosition.of(99), new Date()),
+    );
+
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('tells outside tools of a task opened from what they said', async () => {
@@ -156,7 +219,7 @@ describe('NotifyOutsideTools', () => {
       ),
     );
 
-    expect(notify).toHaveBeenCalledWith(task, 'task.opened');
+    expect(notify).toHaveBeenCalledWith(task, 'task.opened', null);
   });
 
   it('tells outside tools of a pull request the task opened', async () => {
@@ -173,7 +236,7 @@ describe('NotifyOutsideTools', () => {
       ),
     );
 
-    expect(notify).toHaveBeenCalledWith(task, 'task.pull-request-opened');
+    expect(notify).toHaveBeenCalledWith(task, 'task.pull-request-opened', null);
   });
 
   it('keeps quiet about a task somebody opened here', async () => {

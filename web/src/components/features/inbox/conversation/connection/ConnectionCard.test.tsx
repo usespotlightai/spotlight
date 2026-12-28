@@ -84,7 +84,7 @@ describe('ConnectionCard', () => {
       screen.getByRole('heading', { name: 'Connect Linear?' }),
     ).toBeInTheDocument();
     expect(
-      sentence('If you connect your Linear account, the run carries on.'),
+      sentence('Connect your Linear account to resume the run.'),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
@@ -106,11 +106,11 @@ describe('ConnectionCard', () => {
     const { unmount } = showing(changed, 'user_maya');
 
     expect(
-      screen.getByRole('heading', { name: 'Connect Linear again?' }),
+      screen.getByRole('heading', { name: 'Reconnect Linear?' }),
     ).toBeInTheDocument();
     expect(
       sentence(
-        'A change to Linear added files.example.com. If you connect again, the run carries on.',
+        'Linear now includes files.example.com. Reconnect to resume the run.',
       ),
     ).toBeInTheDocument();
     await userEvent.click(
@@ -118,7 +118,7 @@ describe('ConnectionCard', () => {
     );
     expect(
       screen.getByRole('dialog', {
-        name: 'Connect your Linear account again?',
+        name: 'Reconnect your Linear account?',
       }),
     ).toBeInTheDocument();
 
@@ -127,7 +127,7 @@ describe('ConnectionCard', () => {
 
     expect(
       sentence(
-        'A change to Linear added files.example.com. The run is waiting for Maya Chen to connect again.',
+        'Linear now includes files.example.com. Waiting for Maya Chen to reconnect.',
       ),
     ).toBeInTheDocument();
   });

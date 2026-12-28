@@ -1,4 +1,6 @@
+import type { AgentRecordsPort } from '@agents/application/ports/agent-records.port';
 import type { HookToolsPort } from '@integrations/application/ports/hook-tools.port';
+import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { ToolUses } from '@integrations/domain/value-objects/tool-uses.vo';
 import type { EnabledAtStationsPort } from '@lines/application/ports/enabled-at-stations.port';
@@ -9,6 +11,7 @@ export class EnabledTools {
   constructor(
     private readonly enabledAtStations: EnabledAtStationsPort,
     private readonly hooks: HookToolsPort,
+    private readonly agents: AgentRecordsPort,
     private readonly locks: StationReferenceLocksPort,
   ) {}
 
@@ -21,6 +24,7 @@ export class EnabledTools {
     // One after the other: the transaction they are read in holds one connection.
     const stations = await this.enabledAtStations.onTeam(teamId, 'tool');
     const hooks = await this.hooks.ofTeam(teamId);
+    const agents = await this.agents.ofTeam(teamId);
 
     return ToolUses.of([
       ...stations.flatMap((each) => {
@@ -34,6 +38,12 @@ export class EnabledTools {
         hook.tools.map((tool) => ({
           tool,
           by: `the hook ${hook.hook.value}`,
+        })),
+      ),
+      ...agents.flatMap((agent) =>
+        agent.tools.map((granted) => ({
+          tool: ToolName.parsed(granted) ?? IntegrationKey.rehydrate(granted),
+          by: `the agent ${agent.key}`,
         })),
       ),
     ]);

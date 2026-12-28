@@ -39,6 +39,7 @@ export const LineMapper = {
         catastropheMargin: policy.catastropheMargin,
         gateTasks: policy.gateTasks,
         gateWaitDays: policy.gateWaitDays,
+        keep: policy.keep,
       }
     );
   },

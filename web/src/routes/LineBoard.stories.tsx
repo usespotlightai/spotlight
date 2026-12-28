@@ -147,7 +147,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the line' }),
+      await canvas.findByRole('status', { name: 'Loading line' }),
     ).toBeVisible();
   },
 };
@@ -157,7 +157,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The line could not be loaded.'),
+      await canvas.findByText('Couldn’t load the line.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

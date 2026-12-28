@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const UPDATED_AT = new Date('2026-11-21T10:00:00.000Z');
+// GitHub updates a pull request after it closed, too, as with a comment.
+const CLOSED_AT = new Date('2026-11-21T09:00:00.000Z');
 
 const urlOf = (number: number, repository = 'acme/api') =>
   PullRequestUrl.of(`https://github.com/${repository}/pull/${number}`);
@@ -32,6 +34,7 @@ const stored = (
   deletions: 3,
   changedFiles: 2,
   updatedAt: UPDATED_AT,
+  closedAt: state === 'merged' || state === 'closed' ? CLOSED_AT : null,
   headChecks: null,
 });
 
@@ -45,6 +48,7 @@ const summaryOf = (number: number, state: PullRequestStatus) => ({
   deletions: 3,
   changedFiles: 2,
   updatedAt: UPDATED_AT,
+  mergedAt: state === 'merged' ? CLOSED_AT : null,
   checks: null,
 });
 

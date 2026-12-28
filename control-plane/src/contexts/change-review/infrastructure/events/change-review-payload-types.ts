@@ -1,8 +1,10 @@
 import { ChangeStackBecameReady } from '@change-review/domain/events/change-stack-became-ready.event';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
+import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
 import { DecisionsRecorded } from '@change-review/domain/events/decisions-recorded.event';
 import { DecisionsRestored } from '@change-review/domain/events/decisions-restored.event';
@@ -40,6 +42,7 @@ import { DecisionStatus } from '@change-review/domain/value-objects/decision-sta
 import { DeliveryAttempts } from '@change-review/domain/value-objects/delivery-attempts.vo';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
@@ -55,6 +58,7 @@ import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { ReviewDeliveryId } from '@change-review/domain/value-objects/review-delivery-id.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
+import { RunAttempt } from '@change-review/domain/value-objects/run-attempt.vo';
 import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
 import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
@@ -67,6 +71,7 @@ import { WorkingCopyPath } from '@change-review/domain/value-objects/working-cop
 export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   AuthorName,
   ChangeStackId,
+  RunAttempt,
   PendingOwnEdits,
   RunnerClaim,
   RunnerAssignment,
@@ -87,7 +92,9 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   ChangeStackRedrafted,
   ChangeStackRedraftingEnded,
   ChangeStackCompleted,
+  ChangeStackFailed,
   ChangeStackHeld,
+  ChangeStackTooLarge,
   ChangeStackBecameReady,
   StackCheckReservationDropped,
   StackCheckLeaseReleased,
@@ -128,6 +135,7 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   TeamStanding,
   StackProblem,
   SessionFailure,
+  DraftingJob,
   DraftingRound,
   GradingRound,
 ] as const;

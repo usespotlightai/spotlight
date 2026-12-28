@@ -53,7 +53,7 @@ export const Notices: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('heading', {
-        name: 'The search of the Implementation station stalled on causes outside the config',
+        name: 'Issues outside the configuration blocked the search for the Implementation station',
       }),
     ).toBeVisible();
     await expect(
@@ -141,7 +141,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The notice could not be loaded.'),
+      await canvas.findByText('Couldn’t load the notice.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

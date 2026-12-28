@@ -5,8 +5,12 @@ import { ChangeNotices } from '@platform/live/change-notices';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import { ArtifactPublished } from '@work/domain/events/artifact-published.event';
+import { ArtifactShared } from '@work/domain/events/artifact-shared.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import { NoticeResolved } from '@work/domain/events/notice-resolved.event';
@@ -14,6 +18,8 @@ import { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import { TaskBlockersChanged } from '@work/domain/events/task-blockers-changed.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskNoted } from '@work/domain/events/task-noted.event';
+import { ArtifactId } from '@work/domain/value-objects/artifact-id.vo';
+import { ArtifactVersionNumber } from '@work/domain/value-objects/artifact-version-number.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
@@ -31,6 +37,33 @@ const noticesOf = (...events: DomainEvent[]) => {
 };
 
 describe('Work change notices', () => {
+  it('tells the person about a private artifact, and the workspace about one of the team', () => {
+    const of = [
+      ArtifactId.of('artifact_1'),
+      WORKSPACE,
+      TeamId.of('team_1'),
+    ] as const;
+    const ada = UserId.of('user_1');
+
+    expect(
+      noticesOf(
+        new ArtifactPublished(...of, ada, ArtifactVersionNumber.first()),
+        new ArtifactShared(...of, ada),
+        new ArtifactDeleted(
+          ArtifactId.of('artifact_2'),
+          WORKSPACE,
+          TeamId.of('team_1'),
+          null,
+          [],
+        ),
+      ).map((each) => [each.channel, each.topic, each.ids]),
+    ).toEqual([
+      ['person:user_1', 'artifact', { artifactId: 'artifact_1' }],
+      ['workspace:ws_1', 'artifact', { artifactId: 'artifact_1' }],
+      ['workspace:ws_1', 'artifact', { artifactId: 'artifact_2' }],
+    ]);
+  });
+
   it('tells the chat’s starter about the chat, and the workspace about tasks and runs', () => {
     expect(
       noticesOf(

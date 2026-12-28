@@ -426,6 +426,19 @@ export class NoteMoveResponseDto {
   }
 }
 
+export class NoteAgentResponseDto {
+  @ApiProperty({ example: 'agent_4f1c' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Juno' })
+  readonly name: string;
+
+  constructor(id: string, name: string) {
+    this.id = id;
+    this.name = name;
+  }
+}
+
 export class NoteResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -446,7 +459,8 @@ export class NoteResponseDto {
   @ApiProperty({
     example: 'station',
     enum: [...NOTE_VOICES],
-    description: 'Who wrote it: the station, a person, or the world outside it',
+    description:
+      'Who wrote it: the station, a person, a named agent, or the world outside it',
   })
   readonly voice: string;
 
@@ -557,6 +571,21 @@ export class NoteResponseDto {
   })
   readonly suggestsClosing: boolean;
 
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    nullable: true,
+    description: 'The named agent that wrote it, when an agent did',
+  })
+  readonly agent: NoteAgentResponseDto | null;
+
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    isArray: true,
+    description:
+      'The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer',
+  })
+  readonly tagged: readonly NoteAgentResponseDto[];
+
   constructor(
     position: number,
     kind: string,
@@ -571,6 +600,8 @@ export class NoteResponseDto {
     at: string,
     author: InboxAuthorResponseDto | null,
     coAuthors: readonly InboxAuthorResponseDto[],
+    agent: NoteAgentResponseDto | null,
+    tagged: readonly NoteAgentResponseDto[],
     source: string | null,
     deferredTo: string | null,
     approval: InboxApprovalResponseDto | null,
@@ -593,6 +624,8 @@ export class NoteResponseDto {
     this.at = at;
     this.author = author;
     this.coAuthors = coAuthors;
+    this.agent = agent;
+    this.tagged = tagged;
     this.source = source;
     this.deferredTo = deferredTo;
     this.approval = approval;

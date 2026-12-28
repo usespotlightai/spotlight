@@ -143,6 +143,8 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     attachments: attachmentsOf(reply.attachments),
     at: now(),
     author: SAM,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,
@@ -177,6 +179,8 @@ const notedBySam = (
     attachments: [],
     at: now(),
     author: SAM,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,
@@ -726,7 +730,13 @@ const memoryReviewOf = (
   if (taskOfAnyRun(runId) !== taskId) {
     return undefined;
   }
-  store.memoryReviews[runId] ??= { taskId, runId, memories: [], failures: [] };
+  store.memoryReviews[runId] ??= {
+    taskId,
+    runId,
+    memories: [],
+    failures: [],
+    mayDecide: true,
+  };
 
   return store.memoryReviews[runId];
 };
@@ -792,6 +802,7 @@ const memoryHandlers = [
     memory.state = 'closed';
     memory.closedBy = { id: SAM.id, name: SAM.name, image: SAM.image };
     memory.settledAt = now();
+    memory.ending = 'dismissed';
     memory.pullRequest = memory.pullRequest && {
       ...memory.pullRequest,
       state: 'closed',

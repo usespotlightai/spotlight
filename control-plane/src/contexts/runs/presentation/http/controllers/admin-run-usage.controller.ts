@@ -27,7 +27,7 @@ import {
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const UNCLEAR =
-  'Sorry, the body must give since as an ISO 8601 time, as in {"since": "2026-11-28T09:00:00Z"}, and after as the next cursor of the call before and limit as a whole number above 0, if it gives them.';
+  'Provide since as an ISO 8601 timestamp, for example {"since": "2026-11-28T09:00:00Z"}. Optional fields: use the previous response’s next cursor for after and a positive integer for limit.';
 
 const announcementOf = (raw: unknown): AnnounceRunUsageCommand => {
   const body: object = typeof raw === 'object' && raw !== null ? raw : {};

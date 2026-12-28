@@ -1,3 +1,10 @@
+import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
+import { AgentWoken } from '@work/domain/events/agent-woken.event';
+import { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import { ArtifactPublished } from '@work/domain/events/artifact-published.event';
+import { ArtifactShared } from '@work/domain/events/artifact-shared.event';
+import { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -33,9 +40,13 @@ import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event'
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
+import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
@@ -45,6 +56,7 @@ import { TaskConversationRead } from '@work/domain/events/task-conversation-read
 import { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
+import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskHeld } from '@work/domain/events/task-held.event';
@@ -74,14 +86,20 @@ import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.even
 import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
+import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { AppGrants } from '@work/domain/value-objects/app-grants.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
+import { ArtifactAudience } from '@work/domain/value-objects/artifact-audience.vo';
+import { ArtifactId } from '@work/domain/value-objects/artifact-id.vo';
+import { ArtifactTitle } from '@work/domain/value-objects/artifact-title.vo';
+import { ArtifactVersionNumber } from '@work/domain/value-objects/artifact-version-number.vo';
 import { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
@@ -93,8 +111,12 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatRenewal } from '@work/domain/value-objects/chat-renewal.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { CoAuthors } from '@work/domain/value-objects/co-authors.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
@@ -107,6 +129,8 @@ import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
@@ -142,9 +166,11 @@ import {
 } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { PushAnswer } from '@work/domain/value-objects/push-answer.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
@@ -163,10 +189,13 @@ import { RunPriority } from '@work/domain/value-objects/run-priority.vo';
 import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { SecretAwaitingValue } from '@work/domain/value-objects/secret-awaiting-value.vo';
 import { SecretSandboxNotAllowed } from '@work/domain/value-objects/secret-sandbox-not-allowed.vo';
+import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { Station } from '@work/domain/value-objects/station.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
@@ -205,9 +234,18 @@ export const WORK_PAYLOAD_TYPES = [
   Branch,
   RequestedBase,
   CommitSha,
+  ArtifactAudience,
+  ArtifactId,
+  ArtifactTitle,
+  ArtifactVersionNumber,
   ChatId,
   ChatPullRequest,
   ChatMessageBody,
+  ChatScope,
+  ChatRenewal,
+  ChatWakeUp,
+  SessionSize,
+  ChatSetup,
   ChatTitle,
   CorrelationKeys,
   ConnectionAsk,
@@ -233,7 +271,10 @@ export const WORK_PAYLOAD_TYPES = [
   OwnedPullRequest,
   PullRequestChecks,
   PushedHead,
+  PullRequestBeingOpened,
   PullRequestOpeningHold,
+  FilesOfPush,
+  PushAnswer,
   PullRequestTitle,
   AppGrants,
   Mark,
@@ -251,6 +292,7 @@ export const WORK_PAYLOAD_TYPES = [
   ProposalPosition,
   ProposalPlacement,
   ReviewComment,
+  TaskEnding,
   TaskFailure,
   RunPriority,
   Anchor,
@@ -259,6 +301,11 @@ export const WORK_PAYLOAD_TYPES = [
   TaskNoteBody,
   TaskRank,
   TaskOrigin,
+  AgentStart,
+  TaskAgentsTagged,
+  TaskToldAgent,
+  FirstResponder,
+  SpeakingAgent,
   TaskRevision,
   TaskTitle,
   TeamMembers,
@@ -285,6 +332,10 @@ export const WORK_PAYLOAD_TYPES = [
   InboxRequestRead,
   BriefedMemories,
   BriefedTask,
+  AgentChatOpened,
+  ArtifactDeleted,
+  ArtifactPublished,
+  ArtifactShared,
   ChatDeleted,
   ChatMarkedRead,
   ChatReopened,
@@ -292,6 +343,9 @@ export const WORK_PAYLOAD_TYPES = [
   ChatRunAssigned,
   ChatRunNotStarted,
   ChatHeardFromTask,
+  ChatApprovalAsked,
+  ChatApprovalDecided,
+  AgentWoken,
   ChatPullRequestOpened,
   ChatMessageSent,
   ChatMessagesAcknowledged,
@@ -339,6 +393,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskPassed,
   TaskActedOn,
   TaskHeld,
+  TaskEndingReported,
   TaskNotedForChat,
   TaskRunNotStarted,
   TaskRunStartDropped,
@@ -346,7 +401,10 @@ export const WORK_PAYLOAD_TYPES = [
   HoldId,
   TurnHeads,
   TaskAnswered,
+  TaskAgentSpoke,
   TaskAsked,
+  TaskAskedAgent,
+  TaskAskLeftToPeople,
   TaskAssigned,
   TaskConversationReopened,
   InboxRequestOpened,

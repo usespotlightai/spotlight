@@ -18,11 +18,14 @@ docker compose exec -T control-plane npm run check       # oxfmt and type-aware 
 docker compose exec -T control-plane npm run openapi:generate   # writes openapi.json (web) and openapi.<audience>.json per audience
 ```
 
+CI deals the database tests out to its machines by the seconds in `test/support/e2e-seconds.json`. When one machine takes much
+longer than the others, copy the times of the files over 45 seconds there from the logs of a CI run on `develop`.
+
 ## Oracles
 
 `test/seams/*.oracle.test.mts` states rules of the product with [`@tanstack/oracles`](https://www.npmjs.com/package/@tanstack/oracles)
 and checks each on many histories: the same steps in other orders, repeated or arriving late, or many inputs and states.
-`npm run test:oracles` runs them all, or with part of a file name only those that match.
+`npm run test:oracles` with part of a file name runs those that match. `npm run test:oracles:all` runs them all, in four parts one after the other: the results of all at once do not fit into the memory of one process.
 
 - **When to write one:** for a rule that must hold in whatever order or however often things happen, or for every combination of
   inputs. A plain spec beside the code is enough for a few examples.
@@ -32,7 +35,9 @@ and checks each on many histories: the same steps in other orders, repeated or a
 - **Say what is left out.** `law.limits` names what the histories don't try, and `calibrations` show that a wrong answer is
   caught.
 
-Some tests against a real database, such as most of `test/*-races.e2e-spec.ts`, use `fast-check` directly.
+Some oracles run against a real database, such as those in `test/*-races.e2e-spec.mts`, and run with `npm run test:e2e`. They use
+`judgedBy` (`test/support/laws.mts`): it runs each history once and judges what it came to by several laws. The database decides
+who comes first, so their histories come from new seeds on each run.
 
 ## Semi-live check of the improvement loop (before a release, by hand)
 

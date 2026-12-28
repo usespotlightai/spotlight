@@ -51,6 +51,7 @@ const edited = (
 ) =>
   new HclStationSourceEdits().edited({
     file: { path: 'main.tf', content: file },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: StationKey.of('build'),
@@ -58,6 +59,11 @@ const edited = (
     candidate: { ...SEED, ...candidate },
     fields: STATION_SOURCE_FIELDS,
     configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+    madeFiles: [],
+    repositoryPaths: [
+      { path: 'main.tf', isLink: false },
+      { path: 'prompts/build.md', isLink: false },
+    ],
   });
 
 describe('HclStationSourceEdits', () => {
@@ -97,6 +103,7 @@ describe('HclStationSourceEdits', () => {
   it('writes only the fields the request may change', async () => {
     const answer = await new HclStationSourceEdits().edited({
       file: { path: 'main.tf', content: LINE },
+      teamId: 'team-core',
       teamKey: 'core',
       lineKey: LineKey.of('delivery'),
       stationKey: StationKey.of('build'),
@@ -104,9 +111,22 @@ describe('HclStationSourceEdits', () => {
       candidate: { ...SEED, model: 'opus' },
       fields: ['prompt'],
       configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+      madeFiles: [],
+      repositoryPaths: [
+        { path: 'main.tf', isLink: false },
+        { path: 'prompts/build.md', isLink: false },
+      ],
     });
 
-    expect(answer).toEqual({ ok: true, files: [], unchecked: [], drifted: [] });
+    expect(answer).toEqual({
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown'],
+      leftFiles: [],
+      movedComments: [],
+    });
   });
 
   it('names the error', async () => {
@@ -378,6 +398,7 @@ const raised = (
 ) =>
   new HclStationSourceEdits().raised({
     file: { path: 'main.tf', content: CEILINGS },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: station === null ? null : StationKey.of(station),
@@ -386,11 +407,13 @@ const raised = (
     from,
     to: 21,
     configFiles: [],
+    repositoryPaths: null,
   });
 
 const monthRaised = (content: string, from: number | null) =>
   new HclStationSourceEdits().raised({
     file: { path: 'main.tf', content },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: null,
@@ -399,6 +422,7 @@ const monthRaised = (content: string, from: number | null) =>
     from,
     to: 56,
     configFiles: [],
+    repositoryPaths: null,
   });
 
 describe('HclStationSourceEdits raising a written ceiling (R11 F1)', () => {

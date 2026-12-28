@@ -4,9 +4,7 @@ export class RunnerTrustVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(trustId: string) {
-    super(
-      `Runner trust ${trustId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Runner trust ${trustId} has changed. Reload and try again.`);
     this.name = 'RunnerTrustVersionConflictError';
   }
 }

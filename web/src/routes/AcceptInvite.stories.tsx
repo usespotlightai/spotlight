@@ -18,7 +18,8 @@ const meta = {
       invite: choice('Invite', {
         invite_sam: 'For you, on two teams',
         invite_admin: 'As an admin, on no team',
-        invite_left: 'From someone who has left',
+        invite_left: 'From a former admin',
+        invite_deleted: 'From someone who has left',
         invite_platform: 'For another account',
         invite_unknown: 'Not found',
         invite_accepted: 'Already accepted',
@@ -62,7 +63,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The invitation could not be loaded.'),
+      await canvas.findByText('Couldn’t load the invitation.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -87,26 +88,28 @@ export const SignedOut: Story = {
 export const AsAnAdminOnNoTeam = shows(
   'invite_admin',
   'Sam Rivera invited you to Acme',
-  'You join as an admin of the workspace on Spotlight.',
+  'You’ll join Spotlight as a workspace admin.',
+);
+
+export const FromAFormerAdmin = shows(
+  'invite_left',
+  'Tom Becker invited you to Acme',
+  'You’ll join Spotlight as a workspace member.',
 );
 
 export const FromSomeoneWhoHasLeft = shows(
-  'invite_left',
+  'invite_deleted',
   'Someone who has left invited you to Acme',
-  'You join as a member of the workspace on Spotlight.',
-);
-
-export const Stopped = shows(
-  'invite_left',
-  'Someone who has left invited you to Acme',
-  'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+  'You’ll join Spotlight as a workspace member.',
 );
 
 export const ForAnotherAccount: Story = {
   args: { invite: 'invite_platform' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^The invitation is for jordan\.lee@acme\.dev/),
+      await canvas.findByText(
+        'This invitation isn’t for sam@example.com. Sign in with the invited address.',
+      ),
     ).toBeVisible();
     await expect(
       canvas.queryByRole('button', { name: 'Accept invitation' }),
@@ -117,13 +120,13 @@ export const ForAnotherAccount: Story = {
 export const NotFound = shows(
   'invite_unknown',
   'Invitation link doesn’t work',
-  'The invitation may be revoked, or the link may be incomplete. Please request a new one.',
+  'This invitation may have been revoked or the link may be incomplete. Request a new invitation.',
 );
 
 export const AlreadyAccepted = shows(
   'invite_accepted',
   'Sam Rivera invited you to Acme',
-  'This invitation is already accepted.',
+  'This invitation has already been accepted.',
 );
 
 export const Revoked = shows(
@@ -135,7 +138,7 @@ export const Revoked = shows(
 export const Expired = shows(
   'invite_expired',
   'Priya Nair invited you to Acme',
-  'This invitation has expired. Please request a new one.',
+  'This invitation has expired. Request a new one.',
 );
 
 export const Accepting: Story = {
@@ -176,7 +179,7 @@ export const AcceptedMeanwhile: Story = {
       await screen.findByText('This invite has already been accepted.'),
     ).toBeVisible();
     await expect(
-      await canvas.findByText('This invitation is already accepted.'),
+      await canvas.findByText('This invitation has already been accepted.'),
     ).toBeVisible();
     await expect(
       canvas.queryByRole('button', { name: 'Accept invitation' }),
@@ -191,7 +194,7 @@ export const SignInFails: Story = {
       await canvas.findByRole('button', { name: 'Continue with GitHub' }),
     );
     await expect(
-      await screen.findByText('Sorry, sign-in failed. Please try again.'),
+      await screen.findByText('Sign-in failed. Try again.'),
     ).toBeVisible();
   },
 };

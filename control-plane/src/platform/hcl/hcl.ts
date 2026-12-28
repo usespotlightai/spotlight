@@ -101,7 +101,22 @@ const escapedLiteral = (text: string): string =>
       `\\u${found.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 
-export const quoted = (text: string): string => `"${escapedLiteral(text)}"`;
+/** The text as Terraform has it: a letter and its accent as one character, where there is one for both. */
+export const joinedAccents = (text: string): string => text.normalize('NFC');
+
+// What Terraform takes for a space. A byte order mark is none.
+const SPACE =
+  '[\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+
+export const LEADING_SPACES = new RegExp(`^${SPACE}*`);
+
+const TRAILING_SPACES = new RegExp(`(?<!${SPACE})${SPACE}+$`);
+
+export const trimmedLine = (line: string): string =>
+  line.replace(LEADING_SPACES, '').replace(TRAILING_SPACES, '');
+
+export const quoted = (text: string): string =>
+  `"${escapedLiteral(joinedAccents(text))}"`;
 
 export const withoutInterpolation = (text: string): string =>
   text.replace(/\$\{|%\{/g, (found) => ESCAPED[found] ?? found);

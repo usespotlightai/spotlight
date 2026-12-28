@@ -19,10 +19,13 @@ import {
 import type { TraceParentPort } from '@work/application/ports/trace-parent.port';
 import { Attached } from '@work/application/rendering/attached';
 import { ChatBriefing } from '@work/application/rendering/chat-briefing';
+import { IntegrationToolsBriefing } from '@work/application/rendering/integration-tools-briefing';
+import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
 import type {
   ChatToolExtensions,
   OfferedChatTool,
 } from '@work/application/services/chat-tool-extensions.service';
+import type { NamedAgents } from '@work/application/services/named-agents.service';
 import {
   type OrderedRun,
   runOrderOf,
@@ -38,6 +41,7 @@ import {
 } from '@work/domain/services/chat-placement';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import { builtInToolsForChat } from '@work/domain/value-objects/built-in-tools';
+import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { RunPriority } from '@work/domain/value-objects/run-priority.vo';
 
@@ -58,17 +62,47 @@ export class DispatchChat implements ChatDispatching {
     private readonly logger: LoggerPort,
     private readonly savepoint: SavepointPort,
     private readonly extensions: ChatToolExtensions,
+    private readonly agents: NamedAgents,
   ) {}
 
   async takenUp(chat: Chat): Promise<Chat> {
-    const command = this.launch.commandFor(chat.harness, {
-      model: chat.model,
-      effort: chat.effort,
-    });
+    const setup = await this.agents.setupFor(chat);
+    const command = setup && this.launch.commandFor(setup.harness, setup);
 
-    return command
-      ? chat.assignRun(RunId.of(this.ids.generate()), this.clock.now())
+    if (!command) {
+      return chat;
+    }
+
+    const due = chat.renewalDue(setup.harness, this.clock.now());
+
+    // A session that is only quiet still answers. Renewing it then would make the person wait.
+    return due !== null && due !== 'quiet' && this.canSummarize(chat)
+      ? chat.summarize(RunId.of(this.ids.generate()), due)
+      : chat.assignRun(RunId.of(this.ids.generate()), this.clock.now(), setup);
+  }
+
+  async renewedUnlessQuiet(chat: Chat): Promise<Chat> {
+    return this.renewed(chat, false);
+  }
+
+  // Renews the session of an idle chat, where one is due.
+  async renewed(chat: Chat, quietToo = true): Promise<Chat> {
+    const setup = await this.agents.setupFor(chat);
+    const due = setup && chat.renewalDue(setup.harness, this.clock.now());
+
+    return due && (quietToo || due !== 'quiet') && this.canSummarize(chat)
+      ? chat.summarize(RunId.of(this.ids.generate()), due)
       : chat;
+  }
+
+  private canSummarize(chat: Chat): boolean {
+    return (
+      chat.harness !== null &&
+      this.launch.commandFor(chat.harness, {
+        model: chat.model,
+        effort: chat.effort,
+      }) !== null
+    );
   }
 
   async ordered(
@@ -76,10 +110,13 @@ export class DispatchChat implements ChatDispatching {
     runId: RunId,
     handed: readonly MessagePosition[],
   ): Promise<OrderedRun | null> {
-    const command = this.launch.commandFor(chat.harness, {
-      model: chat.model,
-      effort: chat.effort,
-    });
+    const { harness } = chat;
+    const command =
+      harness &&
+      this.launch.commandFor(harness, {
+        model: chat.model,
+        effort: chat.effort,
+      });
 
     if (!command) {
       this.notDispatched(chat, runId, 'harness-has-no-command');
@@ -120,26 +157,38 @@ export class DispatchChat implements ChatDispatching {
         return NOTHING_REMEMBERED;
       });
     const offered = await this.extensions.offeredTo(chat);
+    const tools = (await this.agents.toolsFor(chat)).filter(
+      (each) => chat.toolRefusal(each) === null,
+    );
     const briefing = await this.briefed(
       chat,
       memories.briefed,
       memories.folder,
       offered,
+      tools,
     );
-    const followUp = resume.session
-      ? ChatBriefing.followUp(chat, handed)
-      : null;
+    const followUp = !resume.session
+      ? null
+      : chat.purpose === 'summarizing'
+        ? RenewalBriefing.request
+        : ChatBriefing.followUp(
+            chat,
+            handed,
+            await this.agents.peopleIn(chat, chat.messagesAt(handed)),
+          );
 
     const placing = linesPlacingChat(chat.repositories, lines);
 
     const order = runOrderOf({
       id,
       workspaceId: chat.workspaceId,
-      harness: chat.harness,
-      priority: RunPriority.chat,
+      harness,
+      priority: chat.waitedForByAPerson
+        ? RunPriority.chat
+        : RunPriority.unattended,
       requester: WorkRequesters.chat(chat.id, chat.teamId),
       policy: WorkRequesters.chatPolicy,
-      workingCopy: WorkRequesters.chatWorkingCopy(chat.id),
+      workingCopy: WorkRequesters.chatWorkingCopy(chat.id, chat.scope),
       tags: {},
       line: null,
       placement,
@@ -170,7 +219,10 @@ export class DispatchChat implements ChatDispatching {
         manifest: [
           ...builtInToolsForChat().map((each) => each.declared),
           ...offered.map((each) => each.declared),
-        ].map(toolManifestOf),
+          ...tools,
+        ]
+          .filter((each) => chat.toolRefusal(each) === null)
+          .map(toolManifestOf),
         attachments: Attached.shapes(chat.sharedAttachments),
       },
     });
@@ -193,17 +245,24 @@ export class DispatchChat implements ChatDispatching {
     memories: readonly BriefedMemory[],
     memoryFolder: MemoryFolder | null,
     offered: readonly OfferedChatTool[],
+    tools: readonly DeclaredTool[],
   ): Promise<string> {
     const team = await this.teams.find(chat.teamId);
     const lines = await this.lines.ofTeam(chat.teamId);
 
     return ChatBriefing.brief({
       chat,
+      agent: await this.agents.briefed(chat),
+      startedFrom: await this.agents.startOf(chat),
+      people: await this.agents.peopleIn(chat),
       team: team?.name ?? null,
       lines,
       memories,
       memoryFolder,
-      extensions: offered.flatMap((each) => each.briefing ?? []),
+      extensions: [
+        ...offered.flatMap((each) => each.briefing ?? []),
+        IntegrationToolsBriefing.section('Your team gave you', tools) ?? [],
+      ].flat(),
     });
   }
 

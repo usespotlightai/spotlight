@@ -84,6 +84,8 @@ describe('ChangeStackHttpMapper', () => {
           runId: 'run-1',
           push: null,
           waiting: null,
+          awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -143,12 +145,15 @@ describe('ChangeStackHttpMapper', () => {
             status: 'checked',
             skip: null,
             wholeFailed: true,
+            unchecked: { contents: [], submodules: [] },
             whole: step,
             layers: [step],
           },
           runId: null,
           push: { head: 'b'.repeat(40), pushedBy: 'octocat' },
           waiting: null,
+          awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -179,12 +184,21 @@ describe('ChangeStackHttpMapper', () => {
 
     const response = ChangeStackHttpMapper.toResponse({
       stacks: [
-        { ...stack, runId: 'run-1', push: null, waiting: 'usage-limit' },
+        {
+          ...stack,
+          runId: 'run-1',
+          push: null,
+          waiting: 'usage-limit',
+          awaitingDraftSince: '2026-12-10T11:46:00.000Z',
+          canGenerateAgain: false,
+        },
         {
           ...stack,
           runId: null,
           push: { head: 'b'.repeat(40), pushedBy: null },
           waiting: null,
+          awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -196,6 +210,8 @@ describe('ChangeStackHttpMapper', () => {
             runId: each.runId,
             push: each.push,
             waiting: each.waiting,
+            awaitingDraftSince: each.awaitingDraftSince,
+            canGenerateAgain: false,
           })),
         ),
       ),
@@ -204,11 +220,15 @@ describe('ChangeStackHttpMapper', () => {
         runId: 'run-1',
         push: null,
         waiting: 'Waiting for the usage limit to reset.',
+        awaitingDraftSince: '2026-12-10T11:46:00.000Z',
+        canGenerateAgain: false,
       },
       {
         runId: null,
         push: { head: 'b'.repeat(40), pushedBy: null },
         waiting: null,
+        awaitingDraftSince: null,
+        canGenerateAgain: false,
       },
     ]);
   });
@@ -221,7 +241,6 @@ describe('ChangeStackHttpMapper for the public', () => {
     check: { command: 'npm test' },
     runId: 'run-1',
     push: { head: 'abc', pushedBy: 'octocat' },
-    failure: 'broke',
     startedAt: '2026-09-16T10:00:00.000Z',
   };
 
@@ -290,6 +309,7 @@ describe('ChangeStackHttpMapper for the public', () => {
   it('names exactly the fields of a stack that anybody may read', () => {
     expect(keysOf(stack)).toEqual([
       'cohorts',
+      'failure',
       'files',
       'id',
       'removed',
@@ -297,6 +317,28 @@ describe('ChangeStackHttpMapper for the public', () => {
       'state',
     ]);
   });
+
+  it.each([
+    ['too-large', 'The change is too large for one change stack.'],
+    ['insufficient-credits', 'Spotlight didn’t get a usable draft.'],
+  ] as const)(
+    'says why a stack failed (%s), but nothing about the workspace’s model provider',
+    (failure, text) => {
+      const failed = ChangeStackHttpMapper.toPublicResponse({
+        stacks: [
+          partial<PublicChangeStackDto>({
+            state: 'failed',
+            failure,
+            files: [],
+            cohorts: [],
+            removed: [],
+          }),
+        ],
+      });
+
+      expect(firstOf(failed.stacks)?.failure).toContain(text);
+    },
+  );
 
   it('names exactly the fields of a layer', () => {
     expect(keysOf(layer)).toEqual([

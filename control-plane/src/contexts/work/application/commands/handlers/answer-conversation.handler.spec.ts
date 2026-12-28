@@ -21,6 +21,7 @@ import type { AttachmentStorePort } from '@work/application/ports/attachment-sto
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
@@ -220,6 +221,7 @@ const tasks = (found: Task) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -295,6 +297,7 @@ const answer = (
     files,
     sending(access),
     processed,
+    new AgentTags({ ofTeam: async () => [] }, access),
   ).execute(command);
 
 describe('AnswerConversation', () => {
@@ -665,7 +668,7 @@ describe('AnswerConversation', () => {
           },
         ),
       ),
-    ).rejects.toThrow(/A dismissed request cannot run with changes/);
+    ).rejects.toThrow(/You can’t run a dismissed request with changes/);
     expect(saved).toBeUndefined();
   });
 

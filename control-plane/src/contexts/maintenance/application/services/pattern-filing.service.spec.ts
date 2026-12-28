@@ -818,6 +818,7 @@ const watchedCorrections = (): Pattern =>
       stationId: BUILD.id,
       at: NOW,
       by: 'person' as const,
+      revert: false,
     },
     surfaces: true,
   });
@@ -916,6 +917,7 @@ describe('filing a pattern of corrections that is still watched', () => {
           stationId: BUILD.id,
           at: NOW,
           by: 'person' as const,
+          revert: false,
         },
         surfaces: true,
       }).linkedTo(pattern, 'The same null check', NOW),
@@ -1817,7 +1819,7 @@ describe('filing station patterns to searches by itself', () => {
           stationId: null,
           ...changed,
         }),
-      ).rejects.toThrow('only a task can be changed before it is filed');
+      ).rejects.toThrow('only tasks can be edited before filing');
     }
     expect(asked).toEqual([]);
     expect(stored.get(pattern.id.value)).toBe(pattern);
@@ -1975,6 +1977,7 @@ describe('the station of a search while a pattern’s corrections move (R8-22)',
       stationId,
       at: NOW,
       by: 'person' as const,
+      revert: false,
     })).reduce((found, each) => found.joined(each, true), pattern);
   const atBuild = (): Pattern =>
     corrected(
@@ -1992,6 +1995,7 @@ describe('the station of a search while a pattern’s corrections move (R8-22)',
           stationId: BUILD.id,
           at: NOW,
           by: 'person',
+          revert: false,
         },
         surfaces: true,
       }),
@@ -2120,6 +2124,7 @@ describe('what a pattern of corrections takes with it when it is filed', () => {
             stationId: BUILD.id,
             at: NOW,
             by: 'person',
+            revert: false,
           },
           true,
         ),
@@ -2137,6 +2142,7 @@ describe('what a pattern of corrections takes with it when it is filed', () => {
           stationId: BUILD.id,
           at: NOW,
           by: 'person',
+          revert: false,
         },
         surfaces: true,
       }),

@@ -1,0 +1,426 @@
+import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import {
+  actingAs,
+  LINE,
+  PEOPLE,
+  START,
+} from '@work/domain/aggregates/delivery-tasks.fake-spec';
+import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
+import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
+import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
+import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
+import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
+import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { describe, expect, it } from 'vitest';
+
+const JUNO = SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' });
+const MILO = SpeakingAgent.of({ id: 'agent_milo', name: 'Milo' });
+const WORKS = LINE.stations.find((each) => each.harness) ?? LINE.backlog;
+
+const taskOf = (startedByAgent: SpeakingAgent | null) => {
+  let next = 0;
+
+  return Task.add({
+    line: LINE,
+    at: WORKS.id,
+    title: TaskTitle.of('Fix the login'),
+    rank: TaskRank.of('i'),
+    startedByAgent: startedByAgent && AgentStart.onItsOwn(startedByAgent),
+    now: START,
+    newId: () => `task_${next++}`,
+  });
+};
+
+const said = (words: string, voice: Voice) => ({
+  line: LINE,
+  body: TaskNoteBody.of(words),
+  at: START,
+  voice,
+});
+
+const lastOf = <T>(items: readonly T[]): T | undefined =>
+  itemAt(items, items.length - 1);
+
+const asking = (task: Task) =>
+  task.askedAbout(said('Which table?', Voice.station()), null);
+
+describe('Task with an agent that follows it', () => {
+  it('asks the agent that started it before it asks people', () => {
+    const task = asking(taskOf(JUNO));
+
+    expect(task.openedFrom.agent).toEqual(JUNO);
+    expect(task.firstResponder?.is(JUNO.id)).toBe(true);
+    expect(task.firstResponder?.until).toEqual(
+      new Date(+START + FIRST_RESPONSE_MS),
+    );
+    expect(
+      task.pullEvents().filter((event) => event instanceof TaskAskedAgent),
+    ).toHaveLength(1);
+  });
+
+  it('asks people at once when no agent follows it', () => {
+    expect(asking(taskOf(null)).firstResponder).toBeNull();
+  });
+
+  it('goes on with the answer of its agent, in the agent’s own voice', () => {
+    const answered = asking(taskOf(JUNO)).answeredByAgent(
+      said('The users table.', Voice.agent(JUNO)),
+    );
+
+    expect(answered.waitsOnAQuestion).toBe(false);
+    expect(answered.firstResponder).toBeNull();
+    expect(answered.assignee).toBeNull();
+    expect(lastOf(answered.notes)).toMatchObject({
+      kind: 'answered',
+      isNewsToTheAgent: true,
+      voice: { kind: 'agent', agent: JUNO },
+    });
+  });
+
+  it('takes no answer from an agent that does not follow it, or when it asks nothing', () => {
+    const answer = said('The users table.', Voice.agent(MILO));
+
+    expect(() => asking(taskOf(JUNO)).answeredByAgent(answer)).toThrow(
+      InvalidTaskTransitionError,
+    );
+    expect(() =>
+      taskOf(JUNO).answeredByAgent(said('Yes', Voice.agent(JUNO))),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('waits for people once its agent passes the question on, with what it found', () => {
+    const passed = asking(taskOf(JUNO)).passedToPeople(
+      said('I would take the users table.', Voice.agent(JUNO)),
+    );
+
+    expect(passed.waitsOnAQuestion).toBe(true);
+    expect(passed.firstResponder).toBeNull();
+    expect(
+      instanceOf(
+        TaskAskLeftToPeople,
+        passed
+          .pullEvents()
+          .find((event) => event instanceof TaskAskLeftToPeople),
+      ).ask,
+    ).toEqual(NotePosition.of(0));
+  });
+
+  it('says that its agent spoke, whatever it said', () => {
+    const task = asking(taskOf(JUNO));
+    const words = said('Users.', Voice.agent(JUNO));
+
+    for (const spoken of [
+      task.answeredByAgent(words),
+      task.passedToPeople(words),
+      task.takenOver(words),
+    ]) {
+      expect(
+        spoken
+          .pullEvents()
+          .flatMap((event) =>
+            event instanceof TaskAgentSpoke ? [event.said] : [],
+          ),
+      ).toEqual([NotePosition.of(1)]);
+    }
+  });
+
+  it('leaves only the question it is told to leave, and only once', () => {
+    const task = asking(taskOf(JUNO));
+
+    expect(task.leftToPeople(NotePosition.of(7), START)).toBe(task);
+
+    const left = task.leftToPeople(NotePosition.of(0), START);
+
+    expect(left.firstResponder).toBeNull();
+    expect(left.leftToPeople(null, START)).toBe(left);
+  });
+
+  it('lets a person answer first', () => {
+    const task = asking(taskOf(JUNO));
+    const from = task.openConversation?.from ?? NotePosition.of(0);
+    const answered = task.answerAs(
+      actingAs(PEOPLE.maya),
+      from,
+      said('The accounts table.', Voice.person(PEOPLE.maya)),
+    );
+
+    expect(answered.firstResponder).toBeNull();
+    expect(answered.waitsOnAQuestion).toBe(false);
+  });
+
+  it('gives an agent the question that is open when a person hands the task over', () => {
+    const handed = asking(taskOf(null)).handedTo(MILO, START);
+
+    expect(handed.follower).toEqual(MILO);
+    expect(handed.firstResponder?.is(MILO.id)).toBe(true);
+    expect(handed.openedFrom.kind).toBe('person');
+  });
+
+  it('remembers in its origin which agent started it', () => {
+    const origin = TaskOrigin.agent(
+      SpeakingAgent.of({ id: 'agent_1', name: 'Ops: nights' }),
+      true,
+    );
+
+    expect(TaskOrigin.decode(origin.encoded).isAgentsOwn).toBe(true);
+    expect(TaskOrigin.decode(origin.encoded).agent).toEqual(
+      SpeakingAgent.of({ id: 'agent_1', name: 'Ops: nights' }),
+    );
+    expect(origin.agent?.id).toEqual(AgentId.of('agent_1'));
+    expect(WorkspaceId.of('ws_1').equals(taskOf(JUNO).workspaceId)).toBe(true);
+  });
+});
+
+describe('Task on which a person tags an agent', () => {
+  const MEMBERS = TeamMembers.of([PEOPLE.maya]);
+  const tagging = (task: Task, ...agents: readonly SpeakingAgent[]) =>
+    task.tagAgents(
+      agents,
+      said('@Milo what would you do?', Voice.person(PEOPLE.maya)),
+      actingAs(PEOPLE.maya),
+      MEMBERS,
+    );
+
+  it('keeps waiting, keeps the line out of it, and becomes that person’s', () => {
+    const tagged = tagging(asking(taskOf(null)), MILO);
+
+    expect(tagged.waitsOnAQuestion).toBe(true);
+    expect(tagged.running).toBe(false);
+    expect(tagged.assignee).toEqual(PEOPLE.maya);
+    expect(tagged.unacknowledged).toEqual([]);
+    expect(
+      tagged.pullEvents().filter((event) => event instanceof TaskAgentsTagged),
+    ).toMatchObject([{ agents: [MILO], note: { value: 1 } }]);
+  });
+
+  it('tells the line nothing of a tag or of advice', () => {
+    const advised = tagging(asking(taskOf(null)), MILO).passedToPeople(
+      said('I would take the users table.', Voice.agent(MILO)),
+    );
+
+    expect(advised.waitsOnAQuestion).toBe(true);
+    expect(advised.unacknowledged).toEqual([]);
+    expect(advised.briefedOn(LINE).notes.map((note) => note.body)).toEqual([
+      'Which table?',
+    ]);
+  });
+
+  it('takes the answer of a tagged agent, and not of another one', () => {
+    const tagged = tagging(asking(taskOf(null)), MILO);
+
+    expect(
+      tagged.answeredByAgent(said('The users table.', Voice.agent(MILO)))
+        .waitsOnAQuestion,
+    ).toBe(false);
+    expect(() =>
+      tagged.answeredByAgent(said('The users table.', Voice.agent(JUNO))),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('lets a tagged agent take it over', () => {
+    const taken = tagging(asking(taskOf(null)), MILO).takenOver(
+      said('I take it from here.', Voice.agent(MILO)),
+    );
+
+    expect(taken.follower).toEqual(MILO);
+    expect(taken.firstResponder?.is(MILO.id)).toBe(true);
+  });
+
+  it('says once that a tagged agent gave no answer', () => {
+    const tagged = tagging(asking(taskOf(null)), MILO);
+    const unanswered = tagged.tagUnanswered(MILO, NotePosition.of(1), START);
+
+    expect(lastOf(unanswered.notes)?.voice.agent).toEqual(MILO);
+    expect(unanswered.tagUnanswered(MILO, NotePosition.of(1), START)).toBe(
+      unanswered,
+    );
+  });
+
+  it('sends a correction of an agent’s answer to the line, without a hold', () => {
+    const corrected = asking(taskOf(JUNO))
+      .answeredByAgent(said('The users table.', Voice.agent(JUNO)))
+      .corrected(
+        said('No, the accounts table.', Voice.person(PEOPLE.maya)),
+        actingAs(PEOPLE.maya),
+        MEMBERS,
+      );
+
+    expect(corrected.onHold).toBe(false);
+    expect(corrected.assignee).toEqual(PEOPLE.maya);
+    expect(corrected.agentAnswer?.body.value).toBe('The users table.');
+    expect(lastOf(corrected.unacknowledged)?.body.value).toBe(
+      'No, the accounts table.',
+    );
+    expect(
+      corrected.pullEvents().find((event) => event instanceof TaskToldAgent),
+    ).toMatchObject({ agent: JUNO.id, what: 'corrected' });
+  });
+
+  describe('what the line hears', () => {
+    const answered = asking(taskOf(JUNO)).answeredByAgent(
+      said('The users table.', Voice.agent(JUNO)),
+    );
+    const byMaya = (task: Task, words: string) =>
+      task.corrected(
+        said(words, Voice.person(PEOPLE.maya)),
+        actingAs(PEOPLE.maya),
+        MEMBERS,
+      );
+    const heard = (task: Task) =>
+      task.notes.slice(1).map((note) => task.tells(note, LINE).value);
+
+    it('says that an agent answered, and that a person counts more', () => {
+      expect(heard(answered)).toEqual([
+        'Juno, an agent of the team, answered this. If a person says something else, follow the person.\n\nThe users table.',
+      ]);
+    });
+
+    const over =
+      'A person corrected the answer of Juno. Where the two differ, follow the person.';
+
+    it('says that a correction goes over the answer, also a second one', () => {
+      expect(
+        heard(
+          byMaya(byMaya(answered, 'No, accounts.'), 'With the old rows.'),
+        ).slice(1),
+      ).toEqual([`${over}\n\nNo, accounts.`, `${over}\n\nWith the old rows.`]);
+    });
+
+    it('answers what the line asks now with a correction, so that it goes on', () => {
+      const asked = answered.askedAbout(
+        said('Which rows?', Voice.station()),
+        null,
+      );
+
+      expect(asked.waitsOnAQuestion).toBe(true);
+
+      const corrected = byMaya(asked, 'No, accounts. All rows.');
+
+      expect(corrected.waitsOnAQuestion).toBe(false);
+      expect(corrected.assignee).toEqual(PEOPLE.maya);
+      expect(lastOf(corrected.notes)).toMatchObject({
+        kind: 'answered',
+        form: 'correction',
+      });
+    });
+
+    it('leaves the question to its assignee when somebody else corrects', () => {
+      const asked = answered
+        .assign(PEOPLE.leon, TeamMembers.of([PEOPLE.leon, PEOPLE.maya]))
+        .askedAbout(said('Which rows?', Voice.station()), null);
+      const corrected = byMaya(asked, 'No, accounts.');
+
+      expect(corrected.waitsOnAQuestion).toBe(true);
+      expect(corrected.assignee).toEqual(PEOPLE.leon);
+      expect(lastOf(corrected.unacknowledged)?.body.value).toBe(
+        'No, accounts.',
+      );
+    });
+
+    it('leaves a connection that the line asks for to whom it asks', () => {
+      const run = RunId.of('run_2');
+      const { task: asking } = answered.assignRun(run, LINE).askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run)),
+        ConnectionAsk.of({
+          teamId: LINE.teamId,
+          integration: IntegrationName.of('linear'),
+          providedBy: 'Linear',
+          personId: PEOPLE.maya,
+        }),
+      );
+      const corrected = byMaya(asking, 'No, accounts.');
+
+      expect(corrected.awaitingReview).toBe(true);
+      expect(lastOf(corrected.notes)?.kind).toBe('message');
+    });
+
+    it('tells the agent that follows the task, and the one it corrects', () => {
+      const asked = tagging(asking(taskOf(JUNO)), MILO)
+        .answeredByAgent(said('The users table.', Voice.agent(MILO)))
+        .askedAbout(said('Which rows?', Voice.station()), null);
+
+      asked.pullEvents();
+
+      expect(
+        byMaya(asked, 'No, accounts. All rows.')
+          .pullEvents()
+          .flatMap((event) =>
+            event instanceof TaskToldAgent
+              ? [[event.agent.value, event.what]]
+              : [],
+          ),
+      ).toEqual([
+        [MILO.id.value, 'corrected'],
+        [JUNO.id.value, 'answered'],
+      ]);
+    });
+
+    it('says so also when the line spoke in between', () => {
+      const asked = answered.askedAbout(
+        said('Which rows?', Voice.station()),
+        null,
+      );
+
+      expect(lastOf(heard(byMaya(asked, 'No, accounts.')))).toBe(
+        `${over}\n\nNo, accounts.`,
+      );
+    });
+
+    it('keeps a correction among what a person told the run', () => {
+      expect(lastOf(byMaya(answered, 'No, accounts.').notes)).toMatchObject({
+        form: 'correction',
+        tellsInWords: true,
+      });
+    });
+
+    it('leaves alone other words, and what Spotlight writes for a person', () => {
+      const held = answered.heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: MEMBERS,
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        said('Take your time.', Voice.person(PEOPLE.maya)),
+        answered.stationId,
+        actingAs(PEOPLE.maya),
+      );
+
+      expect(held.notes.length).toBeGreaterThan(answered.notes.length);
+      expect(
+        heard(held).filter((words) => words.includes('corrected the answer')),
+      ).toEqual([]);
+    });
+  });
+
+  it('has nothing to correct before an agent answered', () => {
+    expect(() =>
+      asking(taskOf(JUNO)).corrected(
+        said('No.', Voice.person(PEOPLE.maya)),
+        actingAs(PEOPLE.maya),
+        MEMBERS,
+      ),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+});

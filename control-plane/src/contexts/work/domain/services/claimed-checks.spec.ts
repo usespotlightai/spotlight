@@ -31,15 +31,15 @@ const ran = (
   changed: false,
 });
 
-const edited = (): RanStep => ({
+const edited = (status = 'completed'): RanStep => ({
   index: (next += 1),
   kind: 'tool',
   tool: 'edit',
-  status: 'completed',
+  status,
   text: 'Edit api/src/routes/services.ts',
   input: null,
   output: null,
-  changed: true,
+  changed: status === 'completed',
 });
 
 const PASSES = '`npm run typecheck` and `npm test` pass.';
@@ -86,6 +86,40 @@ describe('claimedChecksIn', () => {
       ),
     ).toEqual([]);
     expect(claimedChecksIn('Tests pass in CI.')).toEqual([]);
+  });
+
+  it('claims nothing where the note hopes for a pass or asks for one', () => {
+    for (const note of [
+      'Merge it once the tests pass.',
+      'The tests should pass now.',
+      'Make sure the typecheck passes.',
+      'Do the tests pass?',
+      '**Do the tests pass?**',
+      'Merge it once lint and the tests pass.',
+      'The typecheck and the tests should pass.',
+      'Make sure the typecheck passes and the tests pass.',
+    ]) {
+      expect(claimedChecksIn(note), note).toEqual([]);
+    }
+    expect(claimedChecksIn('Tests pass if `CI_URL` is unset.')).toEqual([
+      'tests',
+    ]);
+  });
+
+  it('reads a claim beside a hope for something else', () => {
+    for (const note of [
+      'It returns 404 if the user is missing, and all tests pass.',
+      'It returns 404 if the user is missing and all tests pass.',
+      'Fixed the bug where a retry would crash, and the tests pass.',
+      'Once I fixed the import, all tests passed.',
+      'I ran them to make sure: all tests pass.',
+      'I will hand over now: tests pass.',
+      'All tests pass, and the typecheck and lint should pass too.',
+      'The tests pass, see https://acme.dev/runs?id=7 for the log.',
+      'All tests pass, should I merge?',
+    ]) {
+      expect(claimedChecksIn(note), note).toEqual(['tests']);
+    }
   });
 });
 
@@ -148,6 +182,179 @@ describe('unbackedClaims', () => {
     ]);
   });
 
+  it('takes an edit that failed for no change', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test', 'Tests  3 passed (3)'),
+        edited('failed'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('says where Spotlight did not see the last run end', () => {
+    const lost = (command: string, output: string | null = null) =>
+      unbackedClaims('Tests pass.', [ran(command, output, 'in_progress')]);
+
+    // A package script may run more suites after the one whose summary it shows.
+    for (const command of ['npm test', 'npm test | tail -8']) {
+      expect(lost(command, '  Tests  3 passed (3)')).toEqual([
+        {
+          claim: 'tests',
+          why: 'end-unseen',
+          command: 'npm test',
+          failedBefore: null,
+        },
+      ]);
+    }
+    expect(
+      unbackedClaims('The typecheck passes.', [
+        ran('npx tsc --noEmit', null, 'pending'),
+      ]),
+    ).toEqual([
+      {
+        claim: 'typecheck',
+        why: 'end-unseen',
+        command: 'npx tsc --noEmit',
+        failedBefore: null,
+      },
+    ]);
+  });
+
+  it('goes by the run before one it did not see end, while the files are the same', () => {
+    const lost = () => ran('npm test', null, 'in_progress');
+    const gaps = (...steps: readonly RanStep[]) =>
+      unbackedClaims('Tests pass.', steps);
+    const unseen = {
+      claim: 'tests',
+      why: 'end-unseen',
+      command: 'npm test',
+      failedBefore: null,
+    };
+
+    expect(gaps(ran('npm test'), lost())).toEqual([]);
+    expect(gaps(ran('npm test'), lost(), lost())).toEqual([]);
+    expect(gaps(ran('npm test'), edited('failed'), lost())).toEqual([]);
+    expect(gaps(ran('npm test'), edited(), lost())).toEqual([unseen]);
+    expect(gaps(ran('npm test | tail -8'), lost())).toEqual([unseen]);
+    expect(gaps(ran('go test ./...', null, 'failed'), lost())).toEqual([
+      { ...unseen, failedBefore: 'go test ./...' },
+    ]);
+    expect(gaps(ran('npm test'), lost(), edited())).toEqual([
+      { claim: 'tests', why: 'changed-after', command: 'npm test' },
+    ]);
+  });
+
+  it('takes no missing end from a step that tells no status', () => {
+    expect(
+      unbackedClaims('Tests pass.', [{ ...ran('npm test'), status: null }]),
+    ).toEqual([]);
+  });
+
+  it('sees that a typecheck passed by the line it ends with', () => {
+    const why = (command: string, output: string) =>
+      unbackedClaims('The typecheck passes.', [
+        ran(command, output, 'in_progress'),
+      ]).map((each) => each.why);
+
+    for (const [command, output] of [
+      ['npx tsc --watch', '[09:12:26] Found 0 errors. Watching for changes.'],
+      ['npx tsc -w', '9:12:26 AM - Found 0 errors. Watching for changes.'],
+      ['mypy src', 'Success: no issues found in 3 source files'],
+      ['npx pyright', '0 errors, 0 warnings, 0 informations'],
+    ]) {
+      expect(why(command, output), output).toEqual([]);
+    }
+    expect(why('npx pyright', '10 errors, 0 warnings')).toEqual(['failed']);
+    expect(why('npx pyright', '10 errors, and more')).toEqual(['end-unseen']);
+    // Each line speaks only for its own kind of check.
+    expect(why('npx tsc --noEmit', '  Tests  3 passed (3)')).toEqual([
+      'end-unseen',
+    ]);
+  });
+
+  it('says nothing of a command it did not see end where more came after the check, or it showed its summary', () => {
+    for (const [command, output] of [
+      ['npm test && spotlight handover', null],
+      ['npx vitest run', '      Tests  3 passed (3)'],
+    ] as const) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(command, output, 'in_progress')]),
+        command,
+      ).toEqual([]);
+    }
+  });
+
+  it('says a failure that a command showed, though its end was not seen', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test', 'npm error Lifecycle script failed', 'in_progress'),
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'failed', command: 'npm test' }]);
+  });
+
+  it('reads the command where the title quotes it, describes it, or has more of it', () => {
+    const titled = (text: string, command: string) =>
+      unbackedClaims('Tests pass.', [{ ...ran(command), text }]);
+
+    expect(titled('`npm test`', 'npm test')).toEqual([]);
+    expect(titled('Run every test of the api', 'npm test')).toEqual([]);
+    expect(titled('cd api && npm test', 'cd api')).toEqual([]);
+    expect(titled('cd api && npm test', 'cd api && npm…')).toEqual([]);
+    expect(titled('`cd api && npm test`', 'cd api && npm...')).toEqual([]);
+    expect(titled('Run every test of the api', 'go test ./...')).toEqual([]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        {
+          ...ran('cd api && npm…', null, 'failed'),
+          text: 'cd api && npm test',
+        },
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'step-failed', command: 'npm test' }]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        { ...ran('npm test'), text: '`npm test`', input: null },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('sees a pass in an output in colour', () => {
+    const escape = String.fromCharCode(27);
+
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran(
+          'npx vitest run | tail -5',
+          `${escape}[2m      Tests ${escape}[22m ${escape}[32m3 passed${escape}[39m (3)`,
+        ),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('sees a failure in an output in colour, whatever its pipe hides', () => {
+    const escape = String.fromCharCode(27);
+    const red = (text: string) => `${escape}[31m${text}${escape}[39m`;
+
+    for (const [command, output] of [
+      ['npx mocha', `  5 passing (9ms)\n${red('  1 failing')}`],
+      [
+        'npx jest',
+        `${red('Test Suites: ')}${red('1 failed')}, 1 total\nTests:       3 passed, 3 total`,
+      ],
+      [
+        'npx vitest run',
+        `      Tests  3 passed (3)\n${red('     Errors ')} ${red('1 error')}`,
+      ],
+      [
+        'pytest',
+        `${red('=== ')}3 passed, ${red('1 error')} in 0.1s ${red('===')}`,
+      ],
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(`${command} | tail -5`, output)]),
+      ).toEqual([{ claim: 'tests', why: 'failed', command }]);
+    }
+  });
+
   it('blames a failed step only on the command whose status it is', () => {
     expect(
       unbackedClaims('Tests pass.', [
@@ -167,6 +374,11 @@ describe('unbackedClaims', () => {
       'pnpm vitest run',
       'pnpm --filter api test',
       'uv run pytest -q',
+      'python3 -m pytest -q',
+      'timeout -k 5 --signal=INT 300 npm test',
+      'nice -n 10 npm test',
+      'env -u CI npm test',
+      'npx --yes -p vitest vitest run',
       'timeout 300 env CI=1 npx vitest run',
       'bash -lc "cd api && npm test"',
       'cargo nextest run',
@@ -174,6 +386,13 @@ describe('unbackedClaims', () => {
     ]) {
       expect(unbackedClaims('Tests pass.', [ran(command)])).toEqual([]);
     }
+    expect(
+      unbackedClaims('The typecheck passes.', [ran('python -m mypy src')]),
+    ).toEqual([]);
+    // It only says where the program is.
+    expect(unbackedClaims('Tests pass.', [ran('command -v vitest')])).toEqual([
+      { claim: 'tests', why: 'not-run' },
+    ]);
     expect(
       unbackedClaims('Tests pass.', [ran('bash -c "npm test | tail -3"')]),
     ).toEqual([
@@ -410,12 +629,98 @@ describe('unbackedClaims', () => {
     ).toEqual([]);
   });
 
-  it('trusts a pipe under pipefail', () => {
+  it('trusts no pipe that cuts what such a command passed on', () => {
     expect(
       unbackedClaims('Tests pass.', [
-        ran('set -euo pipefail\nnpm test 2>&1 | tail -8', 'Tests  462 passed'),
+        ran('npm test 2>&1 | tee test.log | tail -8', CUT_NPM_TEST),
+      ]),
+    ).toEqual([
+      {
+        claim: 'tests',
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'pipe', command: 'tail' },
+      },
+    ]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npx vitest run | tee test.log | tail -8', CUT_NPM_TEST),
       ]),
     ).toEqual([]);
+  });
+
+  it('says where `|| true` swallows the status that pipefail kept', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('set -o pipefail; npm test | tail -8 || true', CUT_NPM_TEST),
+      ]),
+    ).toEqual([
+      {
+        claim: 'tests',
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'or', command: '|| true' },
+      },
+    ]);
+  });
+
+  it('trusts a pipe under pipefail', () => {
+    for (const command of [
+      'set -euo pipefail\nnpm test 2>&1 | tail -8',
+      'bash -o pipefail -c "npm test | tail -8"',
+      'bash -eo pipefail -c "npm test | tail -8"',
+      'bash -euo pipefail -c "npm test | tee t.log | tail -8"',
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(command, CUT_NPM_TEST)]),
+        command,
+      ).toEqual([]);
+    }
+  });
+
+  it('takes pipefail only for the shell that has it', () => {
+    for (const command of [
+      'bash +o pipefail -c "npm test | tail -8"',
+      'bash -o pipefail -c "npm test" | tail -8',
+      'bash -o pipefail -c "npm run lint"; npm test | tail -8',
+      'bash -c "set -o pipefail; npm run lint"; npm test | tail -8',
+      'set -o pipefail; bash -c "npm test | tail -8"',
+    ]) {
+      expect(
+        unbackedClaims('Tests pass.', [ran(command, CUT_NPM_TEST)]),
+        command,
+      ).toEqual([
+        {
+          claim: 'tests',
+          why: 'unseen',
+          command: 'npm test',
+          hiddenBy: { by: 'pipe', command: 'tail' },
+        },
+      ]);
+    }
+  });
+
+  it('names what hid the status first', () => {
+    const hiddenBy = (command: string) =>
+      unbackedClaims('Tests pass.', [ran(command)]).map((each) =>
+        each.why === 'unseen' ? each.hiddenBy.command : each.why,
+      );
+
+    expect(hiddenBy('npm test | tail -8 | head -3')).toEqual(['tail']);
+    expect(hiddenBy('npm test || :')).toEqual(['|| :']);
+    expect(hiddenBy('bash -c "npm test" || true')).toEqual(['|| true']);
+    expect(hiddenBy('npm test; true')).toEqual([]);
+    expect(hiddenBy('npm test || exit 1')).toEqual([]);
+  });
+
+  it.each([
+    ['checks', 'npm test | tail -8; '.repeat(20_000)],
+    ['pipes', `npm test ${'| tail -8 '.repeat(20_000)}`],
+    ['shells', 'bash -c "npm test | tail -8"; '.repeat(10_000)],
+  ])('reads a long command of %s quickly', (_, command) => {
+    expect(
+      cpuMsOf(() => unbackedClaims('Tests pass.', [ran(command)])),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });
 
@@ -431,6 +736,18 @@ describe('unbackedNotice', () => {
         },
         { claim: 'typecheck', why: 'changed-after', command: 'tsc' },
         { claim: 'tests', why: 'not-run' },
+        {
+          claim: 'tests',
+          why: 'end-unseen',
+          command: 'npm test',
+          failedBefore: null,
+        },
+        {
+          claim: 'tests',
+          why: 'end-unseen',
+          command: 'npm test',
+          failedBefore: 'npx vitest run',
+        },
       ]),
     ).toBe(
       [
@@ -438,6 +755,8 @@ describe('unbackedNotice', () => {
         '- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.',
         '- It says the typecheck passes, but the run changed files after its last typecheck command, `tsc`.',
         '- It says the tests pass, but the run ran no test command Spotlight recognises.',
+        '- It says the tests pass, but Spotlight did not see its last test command, `npm test`, end.',
+        '- It says the tests pass, but Spotlight did not see its last test command, `npm test`, end, and an earlier one, `npx vitest run`, did not pass.',
         'Run them again before relying on the note.',
       ].join('\n'),
     );
@@ -529,6 +848,29 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
         pullRequest(699, 'open'),
       ]),
     ).toEqual([]);
+  });
+
+  it('takes a number that two pull requests have for either of them', () => {
+    const docs = (state: 'open' | 'merged') => ({
+      ...pullRequest(699, state),
+      url: PullRequestUrl.of('https://github.com/usespotlightai/docs/pull/699'),
+    });
+
+    expect(
+      misstatedPullRequests('PR #699 merged.', [
+        pullRequest(699, 'merged'),
+        docs('open'),
+      ]),
+    ).toEqual([]);
+    expect(
+      misstatedPullRequests('PR #699 merged.', [
+        pullRequest(699, 'open'),
+        docs('open'),
+      ]),
+    ).toMatchObject([
+      { pullRequest: 'usespotlightai/qa-tidepool#699' },
+      { pullRequest: 'usespotlightai/docs#699' },
+    ]);
   });
 
   it('flags a close of a pull request that is open', () => {

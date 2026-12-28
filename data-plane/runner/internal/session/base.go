@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
+	"usespotlight.ai/data-plane/runner/internal/shell"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
@@ -24,11 +24,11 @@ func markStarts(
 	}
 }
 
-func markBases(ctx context.Context, dir string, checkouts []protocol.Checkout, log *slog.Logger) map[string]string {
+func markBases(ctx context.Context, as account.Owner, dir string, checkouts []protocol.Checkout, log *slog.Logger) map[string]string {
 	marked := make(map[string]string, len(checkouts))
 
 	for _, checkout := range checkouts {
-		git := gitIn(ctx, filepath.Join(dir, checkout.Path))
+		git := gitIn(ctx, as, filepath.Join(dir, checkout.Path))
 		branch := baseBranchOf(checkout)
 
 		base := "HEAD"
@@ -71,12 +71,12 @@ func baseBranchOf(checkout protocol.Checkout) string {
 	return "refs/remotes/origin/HEAD"
 }
 
-func checkBranches(ctx context.Context, dir string, checkouts []protocol.Checkout, journal *journalWriter) {
+func checkBranches(ctx context.Context, as account.Owner, dir string, checkouts []protocol.Checkout, journal *journalWriter) {
 	for _, checkout := range checkouts {
 		if checkout.Branch == "" {
 			continue
 		}
-		on, err := gitIn(ctx, filepath.Join(dir, checkout.Path))("branch", "--show-current")
+		on, err := gitIn(ctx, as, filepath.Join(dir, checkout.Path))("branch", "--show-current")
 		if err != nil || on == checkout.Branch {
 			continue
 		}
@@ -91,11 +91,8 @@ func checkBranches(ctx context.Context, dir string, checkouts []protocol.Checkou
 	}
 }
 
-func gitIn(ctx context.Context, repository string) func(args ...string) (string, error) {
+func gitIn(ctx context.Context, as account.Owner, repository string) func(args ...string) (string, error) {
 	return func(args ...string) (string, error) {
-		output, err := exec.CommandContext(ctx, "git",
-			append([]string{"-c", "safe.directory=*", "-C", repository}, args...)...,
-		).CombinedOutput()
-		return strings.TrimSpace(string(output)), err
+		return shell.Git(ctx, repository, as, args...)
 	}
 }

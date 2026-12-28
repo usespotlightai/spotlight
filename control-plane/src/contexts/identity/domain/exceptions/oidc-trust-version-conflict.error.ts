@@ -4,9 +4,7 @@ export class OidcTrustVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(trustId: string) {
-    super(
-      `OIDC trust ${trustId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`OIDC trust ${trustId} has changed. Reload and try again.`);
     this.name = 'OidcTrustVersionConflictError';
   }
 }

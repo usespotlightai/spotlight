@@ -1,5 +1,6 @@
 import { ChevronRight, MessageSquarePlus } from 'lucide-react';
 
+import { LayerFilePath } from '@/components/features/changes/LayerFilePath';
 import { DiffStat } from '@/components/shared/DiffStat';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,17 +57,21 @@ export function LayerFileHeader({
             open && 'rotate-90',
           )}
         />
-        <span className="min-w-0 truncate font-medium text-foreground">
-          {nonEmpty(file.previousPath) && (
-            <span className="text-muted-foreground">
-              {file.previousPath} →{' '}
-            </span>
-          )}
-          {file.path}
-        </span>
+        <LayerFilePath path={file.path} />
 
-        {nonEmpty(status) && (
-          <span className="shrink-0 text-faint">{status}</span>
+        {nonEmpty(file.previousPath) ? (
+          <span
+            title={file.previousPath}
+            className="min-w-20 flex-1 truncate text-faint"
+          >
+            {t('changes.layerFileHeader.status.renamedFrom', {
+              path: file.previousPath,
+            })}
+          </span>
+        ) : (
+          nonEmpty(status) && (
+            <span className="shrink-0 text-faint">{status}</span>
+          )
         )}
       </button>
 

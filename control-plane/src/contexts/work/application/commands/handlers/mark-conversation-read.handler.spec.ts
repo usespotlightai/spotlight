@@ -99,6 +99,7 @@ const tasks = (found: Task | null) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -143,11 +144,16 @@ describe('MarkConversationRead', () => {
   it('marks what was put to them as seen', async () => {
     await read(waiting()).done;
 
-    expect(saved?.notes[0]?.readAt).toEqual(NOW);
+    expect(saved?.notes[0]).toMatchObject({
+      readAt: NOW,
+      readBy: UserId.of('user_1'),
+    });
   });
 
   it('does not write when it had already been read', async () => {
-    const { repository, done } = read(waiting().read(NotePosition.of(0), NOW));
+    const { repository, done } = read(
+      waiting().read(NotePosition.of(0), NOW, UserId.of('user_1')),
+    );
     await done;
 
     expect(repository.save).not.toHaveBeenCalled();

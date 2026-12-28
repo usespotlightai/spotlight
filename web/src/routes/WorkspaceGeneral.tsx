@@ -26,10 +26,7 @@ export function WorkspaceGeneral() {
   }
 
   return (
-    <SettingsPage
-      title={t('pages.workspaceGeneral.title')}
-      description={t('pages.workspaceGeneral.description')}
-    >
+    <SettingsPage title={t('pages.workspaceGeneral.title')}>
       {failed(workspace) ? (
         <SettingsSection>
           <CouldNotLoad

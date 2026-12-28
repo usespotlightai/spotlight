@@ -8,6 +8,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
@@ -49,6 +50,8 @@ const baseOf = (named: string | null | undefined): Branch | null => {
 interface Opening {
   readonly chat: Chat;
   readonly runId: RunId;
+  // Who approved it, where the run acts for nobody.
+  readonly approver: UserId | null;
   readonly repository: Repository;
   readonly branch: Branch;
   readonly base: Branch | null;
@@ -76,7 +79,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
   ) {}
 
   async call(
-    { runId, chatId }: ChatToolContext,
+    { runId, chatId, approver }: ChatToolContext,
     inputs: ToolInputs,
   ): Promise<unknown> {
     const chat = await this.found(chatId);
@@ -91,6 +94,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     const opening: Opening = {
       chat,
       runId,
+      approver,
       repository,
       branch: Branch.of(inputs.requiredText(this.tool, 'branch')),
       base,
@@ -142,27 +146,31 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       return { task, url: step.url };
     }
 
-    await this.openingHook.allows({
+    const over = await this.openingHook.allows({
       task,
       runId: null,
       repository: opening.repository,
       title: opening.title.value,
     });
 
-    const url = await this.opened({ ...opening, base: task.base });
+    try {
+      const url = await this.opened({ ...opening, base: task.base });
 
-    await this.transaction.inTransaction(async () => {
-      await this.tasks.save(
-        (await this.taskFound(task.id)).recordChatPullRequest(
-          opening.chat.id,
-          url,
-          this.clock.now(),
-          step.line,
-        ),
-      );
-    });
+      await this.transaction.inTransaction(async () => {
+        await this.tasks.save(
+          (await this.taskFound(task.id)).recordChatPullRequest(
+            opening.chat.id,
+            url,
+            this.clock.now(),
+            step.line,
+          ),
+        );
+      });
 
-    return { task, url };
+      return { task, url };
+    } finally {
+      await over();
+    }
   }
 
   private async withNewTask(
@@ -171,6 +179,16 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     inputs: ToolInputs,
   ): Promise<{ task: Task; url: PullRequestUrl }> {
     const { chat, branch, repository } = opening;
+    const by = chat.requester ?? opening.approver;
+
+    if (!by) {
+      throw new InvalidChatTransitionError(
+        chat.actingRefusal
+          ? ChatRefused.text(chat.actingRefusal)
+          : `Chat ${chat.id.value} has nobody to act for.`,
+      );
+    }
+
     const { line, station } = chatPullRequestPlacement(
       lines,
       repository,
@@ -183,7 +201,13 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       opening.base?.value ?? null,
     );
 
-    if (changed.length === 0) {
+    if (changed.paths.length === 0 && !changed.complete) {
+      throw new InvalidChatTransitionError(
+        `GitHub didn’t list the files that branch ${branch.value} of ${repository.value} changes, so no pull request was opened. The branch may still have changes. Try opening the pull request again.`,
+      );
+    }
+
+    if (changed.paths.length === 0) {
       throw new InvalidChatTransitionError(
         `Branch ${branch.value} has no changes from ${opening.base ? `branch ${opening.base.value}` : 'the default branch'} of ${repository.value}. Commit the change on its own branch, push it, then open the pull request.`,
       );
@@ -203,7 +227,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
           (each) => each.rank,
         ),
       ),
-      by: chat.startedBy,
+      by,
       members: (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
       chat: chat.id,
       hold: HoldId.of(this.ids.generate()),
@@ -211,36 +235,39 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       newId: () => this.ids.generate(),
     });
 
-    await this.openingHook.allowsNew({
+    const over = await this.openingHook.allowsNew({
       task: draft,
       repository,
       title: opening.title.value,
-      changed,
     });
 
-    const url = await this.opened(opening);
-
     try {
-      return {
-        task: await this.createTask.create({
-          task: draft.recordChatPullRequest(
-            chat.id,
-            url,
-            this.clock.now(),
+      const url = await this.opened(opening);
+
+      try {
+        return {
+          task: await this.createTask.create({
+            task: draft.recordChatPullRequest(
+              chat.id,
+              url,
+              this.clock.now(),
+              line,
+            ),
             line,
-          ),
-          line,
-        }),
-        url,
-      };
-    } catch (error) {
-      const raced = await this.tasks.onBranch(chat.workspaceId, branch);
+          }),
+          url,
+        };
+      } catch (error) {
+        const raced = await this.tasks.onBranch(chat.workspaceId, branch);
 
-      if (!raced) {
-        throw error;
+        if (!raced) {
+          throw error;
+        }
+
+        return await this.onTaskOf(opening, lines, raced);
       }
-
-      return this.onTaskOf(opening, lines, raced);
+    } finally {
+      await over();
     }
   }
 

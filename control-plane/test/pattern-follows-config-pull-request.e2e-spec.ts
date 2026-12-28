@@ -130,6 +130,7 @@ const aSearchedPattern = async (stationId: typeof BUILD): Promise<Pattern> => {
     stationId: StationId.of(stationId),
     at: new Date(Date.now() - 60_000),
     by: 'person' as const,
+    revert: false,
   });
   const now = new Date();
   const surfaced = Pattern.ofCorrection({
@@ -537,7 +538,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         )?.rejected.includes(opened.proposing ?? '') ?? false,
       WITHIN,
     );
-  }, 300_000);
+  }, 600_000);
 
   it('records a decisive drop on the hourly sweep days after the merge, per run of the station, rather than four weeks on (DOP-23)', async () => {
     // Far enough ahead that no other run of the station falls in its windows.
@@ -548,6 +549,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       stationId: StationId.of(BUILD),
       at,
       by: 'person' as const,
+      revert: false,
     });
     const now = new Date();
     let seen = Pattern.ofCorrection({

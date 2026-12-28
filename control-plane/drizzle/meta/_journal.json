@@ -1660,6 +1660,118 @@
       "when": 1798267440446,
       "tag": "20261226064400_review_reviewed_commit",
       "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "7",
+      "when": 1798291895439,
+      "tag": "20261226133135_answers_beside_each_other",
+      "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1798313760998,
+      "tag": "20261226193600_correction_grouping_decided",
+      "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1798318790964,
+      "tag": "20261226205950_change_stack_session_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1798325319139,
+      "tag": "20261226224839_change_stack_binary_patches",
+      "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1798345158976,
+      "tag": "20261227041918_correction_line_gone",
+      "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1798415846333,
+      "tag": "20261227235726_search_keeps_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "7",
+      "when": 1798440887206,
+      "tag": "20261228065447_network_call_confidential_headers",
+      "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1798440947000,
+      "tag": "20261228065547_named_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "7",
+      "when": 1798441007000,
+      "tag": "20261228065647_text_from_outside",
+      "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "7",
+      "when": 1798441067000,
+      "tag": "20261228065747_corrections_of_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1798449649320,
+      "tag": "20261228092049_session_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1798465503193,
+      "tag": "20261228134503_chat_message_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1798470242425,
+      "tag": "20261228150402_config_pull_request_made_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1798484458489,
+      "tag": "20261228190058_arrivals_opened_first",
+      "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1798486969947,
+      "tag": "20261228194249_search_iteration_unwritable",
+      "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "7",
+      "when": 1798490663447,
+      "tag": "20261228204423_hooks_of_later_pushes",
+      "breakpoints": true
     }
   ]
 }

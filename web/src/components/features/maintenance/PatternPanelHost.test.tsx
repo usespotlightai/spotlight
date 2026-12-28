@@ -101,6 +101,8 @@ const detailOf = (each: PatternFromCorrectionsResponseDto): PatternDetail => ({
   source: 'corrections',
   pattern: each,
   filingBlock: null,
+  mayChange: true,
+  fixLandedAgain: null,
   corrections: [],
 });
 
@@ -243,7 +245,7 @@ describe('PatternPanelHost', () => {
 
     expect(
       within(shown()).getByRole('status', {
-        name: 'Loading the pattern',
+        name: 'Loading pattern',
       }),
     ).toBeInTheDocument();
   });

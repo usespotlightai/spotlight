@@ -34,6 +34,7 @@ export interface ReviewedTask {
   readonly reviewedPullRequest: PullRequestUrl | null;
   readonly reviewing: boolean;
   readonly currentRunId: RunId | null;
+  readonly working: boolean;
 }
 
 export interface WorkPort {

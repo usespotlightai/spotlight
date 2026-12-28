@@ -54,6 +54,7 @@ const publicStackOf = ({
   id,
   repository,
   state,
+  failure,
   files,
   cohorts,
   removed,
@@ -61,6 +62,7 @@ const publicStackOf = ({
   id,
   repository: repository ?? 'acme/app',
   state,
+  failure,
   files,
   removed,
   cohorts: cohorts.map((cohort) => ({
@@ -589,6 +591,35 @@ export const workHandlers: RequestHandler[] = [
       ? json({ stacks: changeStacksOf(located.run.id) })
       : notFound();
   }),
+
+  api.get('/teams/:teamId/change-stacks/:stackId', ({ params }) => {
+    const stack = teamRunsOf(String(params.teamId))
+      .flatMap((run) => changeStacksOf(run.id))
+      .find((each) => each.id === String(params.stackId));
+    return stack ? json(stack) : notFound();
+  }),
+
+  api.post(
+    '/teams/:teamId/change-stacks/:stackId/generate-again',
+    ({ params }) => {
+      const stack = teamRunsOf(String(params.teamId))
+        .flatMap((run) => changeStacksOf(run.id))
+        .find((each) => each.id === String(params.stackId));
+
+      if (!stack) {
+        return notFound();
+      }
+
+      return stack.canGenerateAgain
+        ? json({
+            ...stack,
+            state: 'generating',
+            failure: null,
+            canGenerateAgain: false,
+          })
+        : problem(409, 'This change stack is ready.');
+    },
+  ),
 
   api.get('/teams/:teamId/tasks/:taskId/change-stacks', ({ params }) =>
     findTask(String(params.teamId), String(params.taskId))

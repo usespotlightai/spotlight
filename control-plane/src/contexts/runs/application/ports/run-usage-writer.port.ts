@@ -43,6 +43,15 @@ export interface RunUsageWriterPort {
     usageOf: (read: UsageReadings) => RecordedRunUsage,
   ): Promise<UsageRecording>;
 
+  // As `record`, but a failure leaves the transaction that it runs in whole.
+  recordApart(
+    runId: RunId,
+    usageOf: (read: UsageReadings) => RecordedRunUsage,
+  ): Promise<UsageRecording>;
+
+  // The ended runs without usage that the same chat or task started before this run, oldest first.
+  earlierDueOf(runId: RunId): Promise<readonly RunId[]>;
+
   recordUnread(
     runId: RunId,
     usageOf: (run: UsingRun) => RecordedRunUsage,

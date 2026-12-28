@@ -66,12 +66,12 @@ export const canarySubscribers = (
   subscribing<ConfigPullRequestMerged>(
     'replays.end-canary-of-merged-config-pull-request',
     ['config-pull-request.merged'],
-    (event) => concluding.pullRequestEnded(event.pullRequestId, true),
+    (event) => concluding.pullRequestMerged(event.pullRequestId),
   ),
   subscribing<ConfigPullRequestClosed>(
     'replays.end-canary-of-closed-config-pull-request',
     ['config-pull-request.closed'],
-    (event) => concluding.pullRequestEnded(event.pullRequestId, false),
+    (event) => concluding.pullRequestClosed(event.pullRequestId, event.at),
   ),
   subscribing<LineChangedIntegrationEvent>(
     'replays.stop-canary-of-changed-live-config',

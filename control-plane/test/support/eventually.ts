@@ -21,3 +21,32 @@ export const eventually = async <T>(
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 };
+
+interface Patience {
+  // How long the wait lasts while nothing changes.
+  readonly still: number;
+  // How long it lasts in all, however much changes.
+  readonly atMost: number;
+}
+
+// Whether to wait on for what is still open: slow work that moves is given its time, and work that hangs is not.
+export const patienceOf = ({
+  still,
+  atMost,
+}: Patience): ((open: unknown) => boolean) => {
+  const startedAt = Date.now();
+  let changedAt = startedAt;
+  let before: string | null = null;
+
+  return (open) => {
+    const seen = JSON.stringify(open);
+    const now = Date.now();
+
+    if (seen !== before) {
+      before = seen;
+      changedAt = now;
+    }
+
+    return now - changedAt < still && now - startedAt < atMost;
+  };
+};

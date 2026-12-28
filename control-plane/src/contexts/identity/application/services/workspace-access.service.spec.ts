@@ -126,6 +126,36 @@ describe('WorkspaceAccess.teamAccessIn', () => {
   });
 });
 
+describe('WorkspaceAccess.teamAccessOfMember', () => {
+  it.each(['owner_1', 'admin_1', 'member_1'])(
+    'gives %s the same team access as their own inbox',
+    async (person) => {
+      const { access } = accessIn(acme);
+      const own = await access.teamAccessIn('acme', UserId.of(person));
+
+      expect(own).not.toBeNull();
+      expect(
+        await access.teamAccessOfMember(acme.id, UserId.of(person)),
+      ).toEqual(own);
+    },
+  );
+
+  it('finds nothing for one who is no member, nor without a workspace', async () => {
+    expect(
+      await accessIn(acme).access.teamAccessOfMember(
+        acme.id,
+        UserId.of('stranger_1'),
+      ),
+    ).toBeNull();
+    expect(
+      await accessIn(null).access.teamAccessOfMember(
+        acme.id,
+        UserId.of('owner_1'),
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('WorkspaceAccess.teamAccessOfMembers', () => {
   it('finds no one in a workspace that does not exist', async () => {
     expect(
@@ -219,5 +249,45 @@ describe('WorkspaceAccess.accessOnTeam', () => {
       actsOn: false,
       joined: false,
     });
+  });
+});
+
+describe('who may act on a team, for its money and its patterns', () => {
+  const actor = (person: string, teamId = platform.id) =>
+    accessIn(acme).access.actorOnTeam(
+      teamId,
+      PersonPrincipal.of(UserId.of(person)),
+    );
+
+  it.each(['member_1', 'admin_1', 'owner_1'])(
+    'is %s: on the team, or an admin or owner of its workspace',
+    async (person) => {
+      expect(await actor(person)).toEqual({
+        workspaceId: acme.id,
+        mayPlan: true,
+      });
+    },
+  );
+
+  it('is neither a member of another team nor a stranger', async () => {
+    expect(await actor('member_1', billing.id)).toBeNull();
+    expect(await actor('stranger_1')).toBeNull();
+  });
+
+  it.each([
+    [['read'], false],
+    [['read', 'plan'], true],
+  ] as const)('is a token with the scopes %j: %s', async (scopes, mayPlan) => {
+    expect(
+      await accessIn(acme).access.actorOnTeam(
+        platform.id,
+        IssuedTokenGrant.principal({
+          tokenId: WorkspaceTokenId.of('token_1'),
+          workspaceId: acme.id,
+          scopes: TokenScopes.named(scopes),
+          issuedBy: UserId.of('member_1'),
+        }),
+      ),
+    ).toEqual({ workspaceId: acme.id, mayPlan });
   });
 });

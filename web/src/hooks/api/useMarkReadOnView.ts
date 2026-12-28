@@ -22,7 +22,8 @@ export function useMarkReadOnView(
       return;
     }
 
-    const at = `${item.id}:${unread.map((part) => part.id).join(',')}`;
+    // With when each part came: one that was read asks something new while the person looks at it.
+    const at = `${item.id}:${unread.map((part) => `${part.id}@${part.at}`).join(',')}`;
 
     if (seen.current === at) {
       return;

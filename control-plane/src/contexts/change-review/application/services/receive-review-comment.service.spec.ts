@@ -73,6 +73,7 @@ const receiving = (stored: ReviewComment[] = []) => {
         reviewedPullRequest: null,
         reviewing: false,
         currentRunId: null,
+        working: false,
       }),
     },
     repository,

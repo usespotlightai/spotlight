@@ -211,14 +211,14 @@ describe('a correction', () => {
   });
 
   it('finds the last revert among the corrections of a task', () => {
-    const revertBy = (number: number, at: Date) =>
+    const revertBy = (number: number, at: Date, fix = 155) =>
       noted({
         source: 'revert',
         key: revertKeyOf(
           PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`),
         ),
         text: null,
-        reverted: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
+        reverted: PullRequestUrl.of(`https://github.com/acme/api/pull/${fix}`),
         notePosition: null,
         author: null,
         at,
@@ -226,10 +226,53 @@ describe('a correction', () => {
     const later = new Date(NOW.getTime() + 60_000);
 
     expect(
-      lastRevertOf([revertBy(162, later), noted(), revertBy(150, NOW)])?.by
-        .value,
+      lastRevertOf(
+        [revertBy(162, later), noted(), revertBy(150, NOW)],
+        new Map(),
+        [],
+      )?.by.value,
     ).toBe('https://github.com/acme/api/pull/162');
-    expect(lastRevertOf([noted()])).toBeNull();
+    // Recorded later, but merged before the other one.
+    expect(
+      lastRevertOf(
+        [revertBy(162, later), revertBy(150, NOW)],
+        new Map([
+          ['https://github.com/acme/api/pull/162', NOW],
+          ['https://github.com/acme/api/pull/150', later],
+        ]),
+        [],
+      ),
+    ).toMatchObject({
+      by: PullRequestUrl.of('https://github.com/acme/api/pull/150'),
+      madeAt: later,
+    });
+    // The time of the older one is forgotten, though it was recorded last: it undid an earlier merge.
+    expect(
+      lastRevertOf(
+        [revertBy(162, NOW, 170), revertBy(150, later)],
+        new Map([
+          [
+            'https://github.com/acme/api/pull/162',
+            new Date(NOW.getTime() + 3000),
+          ],
+        ]),
+        [155, 170].map((number, place) => ({
+          url: PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`),
+          merged: true,
+          closed: true,
+          mergedAt: new Date(NOW.getTime() + place * 1000),
+        })),
+      )?.by.value,
+    ).toBe('https://github.com/acme/api/pull/162');
+    expect(lastRevertOf([noted()], new Map(), [])).toBeNull();
+    // One that the team took back says nothing.
+    expect(
+      lastRevertOf(
+        [revertBy(150, NOW), revertBy(162, later).retractedBy(null, later)],
+        new Map(),
+        [],
+      )?.by.value,
+    ).toBe('https://github.com/acme/api/pull/150');
   });
 
   it('says something when it comes from a person’s words', () => {

@@ -168,7 +168,7 @@ describe('the update rules of the lessons store', () => {
     });
     expect(mergedVia('person')).toMatchObject({
       finding: null,
-      note: `Merged in ${PR} on a person’s judgement, without a canary: the line ran none, or none could decide at the station’s volume.`,
+      note: `Merged in ${PR} on a person’s judgement, without a canary: the line ran none, none could decide at the station’s volume, or its branch held another commit than the one Spotlight wrote.`,
     });
     expect(mergedVia('canary')).toMatchObject({
       finding: null,

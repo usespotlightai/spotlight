@@ -268,6 +268,8 @@ const turning = (over: Turning = {}) => {
     partial<TaskViewsPort>({ of: async () => TASK_VIEW }),
     {
       listens: async () => true,
+      revisionOf: async () => null,
+      beforePush: async () => ({ denial: null, afterFailure: false }),
       before: async (_task, event) => {
         hookCalls.push(event);
         return over.decision ?? { kind: 'allowed' };

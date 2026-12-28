@@ -81,7 +81,7 @@ describe('ApprovalCard', () => {
     expect(onDecide).toHaveBeenCalledWith({ approve: true, body: '' });
   });
 
-  it('lets only the person it was asked of approve it, and anyone dismiss it', async () => {
+  it('lets only the assigned approver approve it, and anyone dismiss it', async () => {
     const onDecide = vi.fn();
     render(
       <ApprovalCard
@@ -108,7 +108,7 @@ describe('ApprovalCard', () => {
     ).toBeEnabled();
   });
 
-  it('lets the person it was asked of approve it', async () => {
+  it('lets the assigned approver approve it', async () => {
     const onDecide = vi.fn();
     render(
       <ApprovalCard
@@ -249,7 +249,9 @@ describe('ApprovalCard', () => {
       screen.getByRole('button', { name: 'Dismiss linear.comment' }),
     );
     await userEvent.type(
-      screen.getByRole('textbox', { name: 'Why dismiss linear.comment' }),
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing linear.comment',
+      }),
       'Not yet.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -258,7 +260,9 @@ describe('ApprovalCard', () => {
     );
 
     expect(
-      screen.getByRole('textbox', { name: 'Why dismiss linear.comment' }),
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing linear.comment',
+      }),
     ).toHaveValue('');
   });
 
@@ -282,7 +286,9 @@ describe('ApprovalCard', () => {
       screen.getByRole('button', { name: 'Dismiss linear.comment' }),
     );
     await userEvent.type(
-      screen.getByRole('textbox', { name: 'Why dismiss linear.comment' }),
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing linear.comment',
+      }),
       'Not before the release.',
     );
     await userEvent.click(

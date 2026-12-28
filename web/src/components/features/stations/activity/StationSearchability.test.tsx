@@ -33,51 +33,56 @@ vi.mock('@/hooks/api/useCalibration', () => ({
 const UNCALIBRATED: NotSearchableResponseDto = {
   kind: 'replay-uncalibrated',
   reason: 'Too few tasks were replayed twice to calibrate.',
-  todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
+  todo: 'Tasks replayed twice: 3 of 10 needed. Calibrate the station.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
   kind: 'searches-off',
   reason: 'Searches are off for this station.',
-  todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
+  todo: 'Turn on search for this line or station to compare configurations.',
   blocking: true,
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_RUNS: NotSearchableResponseDto = {
   kind: 'no-runs-to-replay',
-  reason: 'The station has no accepted runs to replay.',
-  todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+  reason: 'No accepted runs to replay.',
+  todo: 'Review the work at this station. Only accepted tasks are eligible for replay.',
   blocking: true,
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_REPLAY_CHECK: NotSearchableResponseDto = {
   kind: 'no-replay-check',
   reason: 'The line has no replay_check block.',
-  todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+  todo: 'Add a replay_check block to the line to set the budget for calibration.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
   kind: 'no-judge',
   reason: 'The station has no judge.',
-  todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+  todo: 'Searches can only compare replays with the accepted change. Add a judge block that defines what a successful run should do.',
   blocking: false,
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
@@ -88,6 +93,7 @@ const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
   severity: 'info',
   retryCeiling: null,
   draft: null,
+  pendingJudgings: 0,
 };
 
 type Query = ComponentProps<typeof StationSearchability>['searchability'];
@@ -196,7 +202,7 @@ describe('StationSearchability', () => {
     });
 
     const [only] = reasons();
-    expect(only).toHaveTextContent('Searches need a search ceiling of $21.');
+    expect(only).toHaveTextContent('Searches require a spending limit of $21.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Propose $21' }));
 
@@ -396,7 +402,7 @@ describe('StationSearchability', () => {
         {
           ...UNCALIBRATED,
           reason: 'The calibration stopped at its 9.26 USD ceiling.',
-          todo: 'Tasks replayed twice: 7 of 10 needed. Please calibrate again for about 22.00 USD.',
+          todo: 'Tasks replayed twice: 7 of 10 needed. Run calibration again. Estimated cost: 22.00 USD.',
           retryCeiling: { amount: 22, currency: 'USD' },
         },
       ]),
@@ -458,7 +464,7 @@ describe('StationSearchability', () => {
 
     expect(
       screen.getByText(
-        'The station’s config search status could not be loaded.',
+        'Couldn’t load the station’s configuration search status.',
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -494,12 +500,13 @@ describe('StationSearchability', () => {
 
     const OFF_LIVE: NotSearchableResponseDto = {
       kind: 'replay-off-live',
-      reason: 'Replays of the live config don’t track live runs.',
+      reason: 'Replay results differ from live runs.',
       todo: 'The judge passes 15 of 27 runs people sent back. People sent 9 of the 15 runs it passed back for api-spec-not-updated. Propose the must-hold claim “The change updates openapi.yaml.” to fail them.',
       blocking: true,
       severity: 'warning',
       retryCeiling: null,
       draft: DRAFT,
+      pendingJudgings: 0,
     };
 
     it('links the sent-back runs the judge passed and their pattern, with a count of the rest', () => {
@@ -650,7 +657,7 @@ describe('StationSearchability', () => {
               proposed: {
                 url: null,
                 state: 'failed',
-                reason: 'Spotlight could not open the pull request.',
+                reason: 'Spotlight couldn’t open the pull request.',
               },
             },
           },
@@ -662,7 +669,7 @@ describe('StationSearchability', () => {
         within(only).getByRole('button', { name: 'Propose' }),
       ).toBeTruthy();
       expect(within(only).getByRole('alert').textContent).toBe(
-        'Spotlight could not open the pull request.',
+        'Spotlight couldn’t open the pull request.',
       );
     });
   });

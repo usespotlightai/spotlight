@@ -2,6 +2,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { unread } from '@work/domain/services/unread';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type {
@@ -18,6 +19,7 @@ import type { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import type { Resumption } from '@work/domain/value-objects/resumption.vo';
 import type { ReviewComment } from '@work/domain/value-objects/review-comment.vo';
+import type { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import type { Voice } from '@work/domain/value-objects/voice.vo';
@@ -43,7 +45,14 @@ export const TASK_NOTE_FORMS = [
   'held',
   'resumed',
   'reported',
+  // Between people and a named agent. The line does not get it.
+  'agent-talk',
+  // A person puts right what an agent answered.
+  'correction',
 ] as const;
+
+/** The forms in which a person tells the line something in their own words. */
+export const TELLING_FORMS: readonly TaskNoteForm[] = ['words', 'correction'];
 
 const FOR_THE_AGENT: readonly TaskNoteForm[] = ['held', 'resumed'];
 
@@ -67,6 +76,8 @@ export class TaskNote {
     readonly answeredAt: Date | null,
     readonly kind: TaskNoteKind,
     readonly readAt: Date | null,
+    // Null too where Spotlight did not note yet who reads, and where the answer came from an agent, a rule of the line or somebody without an account.
+    readonly readBy: UserId | null,
     readonly acknowledgedAt: Date | null,
     readonly form: TaskNoteForm,
     readonly attachments: readonly Attachment[],
@@ -79,6 +90,8 @@ export class TaskNote {
     readonly move: NoteMove | null,
     /** What Spotlight found under the station's note, as claims its run's commands do not back: the body ends with it, after the note's own words. */
     readonly notice: string | null,
+    // The agents that a person tagged in it, the first one named first.
+    readonly tagged: readonly SpeakingAgent[],
   ) {}
 
   static of(input: {
@@ -92,6 +105,7 @@ export class TaskNote {
     answeredAt?: Date | null;
     kind: TaskNoteKind;
     readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     form?: TaskNoteForm;
     attachments?: readonly Attachment[];
@@ -103,6 +117,7 @@ export class TaskNote {
     suggestsClosing?: boolean;
     move?: NoteMove | null;
     notice?: string | null;
+    tagged?: readonly SpeakingAgent[];
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -157,6 +172,16 @@ export class TaskNote {
     }
 
     if (
+      form === 'correction' &&
+      (!['message', 'answered'].includes(input.kind) || !input.voice.isPerson)
+    ) {
+      throw new InconsistentStateError(
+        'task note',
+        'corrects an agent but is not what a person said',
+      );
+    }
+
+    if (
       form === 'reported' &&
       (input.kind !== 'message' || !input.voice.isStation)
     ) {
@@ -177,6 +202,18 @@ export class TaskNote {
       throw new InconsistentStateError(
         'task note',
         `defers a move on a ${input.kind} note`,
+      );
+    }
+
+    const tagged = input.tagged ?? [];
+
+    if (
+      (tagged.length > 0 && form !== 'agent-talk') ||
+      (form === 'agent-talk' && input.kind !== 'message')
+    ) {
+      throw new InconsistentStateError(
+        'task note',
+        'talks to an agent but is not a message to it',
       );
     }
 
@@ -207,6 +244,7 @@ export class TaskNote {
       input.answeredAt ?? null,
       input.kind,
       input.readAt ?? null,
+      input.readBy ?? null,
       input.acknowledgedAt ?? null,
       input.form ?? 'words',
       input.attachments ?? [],
@@ -218,6 +256,7 @@ export class TaskNote {
       input.suggestsClosing ?? false,
       input.move ?? null,
       notice,
+      tagged,
     );
   }
 
@@ -236,7 +275,22 @@ export class TaskNote {
 
   /** Its agent does not know it: a person, another tool, or a hook on an event outside a run said it. */
   get isNewsToTheAgent(): boolean {
-    return !this.voice.isStation || this.form === 'reported';
+    return (
+      this.isForTheLine && (!this.voice.isStation || this.form === 'reported')
+    );
+  }
+
+  get isForTheLine(): boolean {
+    return this.form !== 'agent-talk';
+  }
+
+  get tellsInWords(): boolean {
+    return TELLING_FORMS.includes(this.form);
+  }
+
+  /** The agent that answered the line with it, instead of a person. */
+  get answeredBy(): SpeakingAgent | null {
+    return this.kind === 'answered' ? this.voice.agent : null;
   }
 
   get unacknowledged(): boolean {
@@ -306,6 +360,7 @@ export class TaskNote {
           this.answeredAt,
           this.kind,
           null,
+          null,
           this.acknowledgedAt,
           this.form,
           this.attachments,
@@ -317,6 +372,7 @@ export class TaskNote {
           this.suggestsClosing,
           this.move,
           this.notice,
+          this.tagged,
         )
       : this;
   }
@@ -344,12 +400,17 @@ export class TaskNote {
       : this.with({ acknowledgedAt: null });
   }
 
-  read(at: Date): TaskNote {
-    return this.unread ? this.with({ readAt: at }) : this;
+  read(at: Date, by: UserId | null): TaskNote {
+    return this.unread ? this.with({ readAt: at, readBy: by }) : this;
+  }
+
+  unreadAgain(): TaskNote {
+    return this.with({ readAt: null, readBy: null });
   }
 
   private with(part: {
-    readAt?: Date;
+    readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     answeredAt?: Date;
     approval?: Approval;
@@ -365,7 +426,8 @@ export class TaskNote {
       this.anchor,
       part.answeredAt ?? this.answeredAt,
       this.kind,
-      part.readAt ?? this.readAt,
+      part.readAt === undefined ? this.readAt : part.readAt,
+      part.readBy === undefined ? this.readBy : part.readBy,
       part.acknowledgedAt === undefined
         ? this.acknowledgedAt
         : part.acknowledgedAt,
@@ -379,6 +441,7 @@ export class TaskNote {
       this.suggestsClosing,
       this.move,
       this.notice,
+      this.tagged,
     );
   }
 }

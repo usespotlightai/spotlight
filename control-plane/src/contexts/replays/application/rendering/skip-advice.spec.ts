@@ -1,4 +1,5 @@
 import {
+  againstBar,
   calibrationCaveatText,
   judgeUnstableAdvice,
   judgeUnstableAsked,
@@ -6,6 +7,17 @@ import {
   noisyReason,
 } from '@replays/application/rendering/skip-advice';
 import { describe, expect, it } from 'vitest';
+
+describe('againstBar', () => {
+  it('shows a figure just off its bar on the side it is on, and whole percentages otherwise', () => {
+    expect(againstBar(35 / 44, 0.8)).toEqual({ figure: '79.5%', bar: '80%' });
+    expect(againstBar(9 / 44, 0.2)).toEqual({ figure: '20.5%', bar: '20%' });
+    expect(againstBar(1 / 3, 0.2)).toEqual({ figure: '33%', bar: '20%' });
+    expect(againstBar(4 / 5, 0.8)).toEqual({ figure: '80%', bar: '80%' });
+    expect(againstBar(1 / 8, 0.125)).toEqual({ figure: '12.5%', bar: '12.5%' });
+    expect(againstBar(1 / 20, 0.125)).toEqual({ figure: '5%', bar: '12.5%' });
+  });
+});
 
 describe('calibrationCaveatText', () => {
   it('says a search ran on a reading taken under the previous judge (DOP-73)', () => {
@@ -53,7 +65,7 @@ describe('calibrationCaveatText', () => {
         maxDiscordance: 0.2,
       }),
     ).toMatch(
-      / 2 of its replays never reached the agent, so the reading leaves them out\.$/,
+      / 2 of its replays never reached the agent, so calibration leaves them out\.$/,
     );
   });
 
@@ -69,15 +81,15 @@ describe('calibrationCaveatText', () => {
       });
 
     expect(caveat(4)).toMatch(
-      / 4 runs were sent back only for a conflict with the base, which no replay meets, so the reading leaves them out\.$/,
+      / 4 runs were sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves them out\.$/,
     );
     expect(caveat(1)).toMatch(
-      / 1 run was sent back only for a conflict with the base, which no replay meets, so the reading leaves it out\.$/,
+      / 1 run was sent back only because of a base conflict. Replays don’t encounter these conflicts, so calibration leaves it out\.$/,
     );
     expect(caveat(0)).not.toMatch(/conflict/);
   });
 
-  it('says in one sentence how many runs it left out as coming back with nothing faulting their own change (R11-P3-49)', () => {
+  it('says in one sentence how many runs it left out as coming back for reasons unrelated to their own change (R11-P3-49)', () => {
     const caveat = (unattributedRuns: number) =>
       calibrationCaveatText({
         kind: 'replay-borderline',
@@ -89,10 +101,10 @@ describe('calibrationCaveatText', () => {
       });
 
     expect(caveat(3)).toMatch(
-      / 3 runs came back with nothing faulting their own change, so the reading leaves them out\.$/,
+      / 3 runs came back for reasons unrelated to their change, so calibration leaves them out\.$/,
     );
     expect(caveat(1)).toMatch(
-      / 1 run came back with nothing faulting its own change, so the reading leaves it out\.$/,
+      / 1 run came back for reasons unrelated to its change, so calibration leaves it out\.$/,
     );
     expect(caveat(0)).not.toMatch(/faulting/);
   });
@@ -134,12 +146,25 @@ describe('calibrationCaveatText', () => {
       "Calibrated with a caveat: two replays of the same task disagreed on 80% of the pattern's 5 own tasks and 8% of the 13 others; Spotlight allows at most 20%. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.",
     );
   });
+
+  it('shows each share of that noise on its own side of the bar', () => {
+    expect(
+      calibrationCaveatText({
+        kind: 'replay-noise-on-pattern',
+        inside: { count: 9, of: 44 },
+        outside: { count: 10, of: 51 },
+        maxDiscordance: 0.2,
+      }),
+    ).toContain(
+      "disagreed on 20.5% of the pattern's 44 own tasks and 19.6% of the 51 others; Spotlight allows at most 20%.",
+    );
+  });
 });
 
 describe('noisyReason', () => {
   it('falls back to the advice alone without counts', () => {
     expect(noisyReason(null)).toBe(
-      'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
+      'Replaying the same tasks with the live configuration gives inconsistent results. Spotlight can’t reliably compare configurations. Check that the station’s judge and check give consistent results for the same work.',
     );
   });
 });
@@ -173,7 +198,7 @@ describe('judgeUnstableFigures (DOP-76)', () => {
         { claim: 'The note names the real files.', flipped: 4 },
       ]),
     ).toEqual([
-      `The judge of the station does not give the same verdict twice for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
+      `The station’s judge gave different verdicts for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
       'Spotlight looks again once that calibration ends.',
     ]);
     expect(
@@ -185,10 +210,61 @@ describe('judgeUnstableFigures (DOP-76)', () => {
       `${figures} The station's newer reading (2027-01-04 06:13 UTC) is not judged twice yet; Spotlight reads the judge on it once it is.`,
     );
     expect(judgeUnstableAsked({ ...before, measuring: false })).toBe(
-      'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.',
+      'Calibrate the station. Until calibration is complete, the judge evaluates each run twice.',
     );
     expect(judgeUnstableAsked(warning)).toBe(
-      'Please make the claims of the judge more exact.',
+      'Make the judge’s claims more specific.',
+    );
+  });
+
+  it('says how many second verdicts are still to come, and asks for no change until they are in', () => {
+    const early = {
+      ...warning,
+      agreement: 0,
+      compared: 1,
+      newerAt: null,
+      pending: 23,
+    };
+
+    expect(judgeUnstableAdvice(early, [])).toEqual([
+      'So far, the judge of the station gives different verdicts for the same run too often. Calibration has judged 1 run twice so far, and the two verdicts agreed for 0 of them (0%). 23 second verdicts are still to come. Spotlight needs at least 80%.',
+      'Please leave the claims of the judge as they are for now: once all second verdicts are in, the station page says whether the claims need to be more exact.',
+    ]);
+    expect(judgeUnstableFigures({ ...early, pending: 1 }, [])).toContain(
+      ' 1 second verdict is still to come.',
+    );
+    // A share just under the bar shows on its side of it while more is to come, too.
+    expect(
+      judgeUnstableFigures(
+        { ...early, agreement: 35 / 44, compared: 44, pending: 2 },
+        [],
+      ),
+    ).toBe(
+      'Calibration has judged 44 runs twice so far, and the two verdicts agreed for 35 of them (79.5%). 2 second verdicts are still to come. Spotlight needs at least 80%.',
+    );
+  });
+
+  it('asks for more exact claims once every second verdict is in, and on a warning raised before they were counted', () => {
+    const asked = [
+      'The station’s judge gave different verdicts for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%.',
+      'Make the judge’s claims more specific.',
+    ];
+
+    expect(judgeUnstableAdvice({ ...warning, pending: 0 }, [])).toEqual(asked);
+    expect(judgeUnstableAdvice(warning, [])).toEqual(asked);
+  });
+
+  it('asks for the calibration a changed judge waits on, also while verdicts on the config before are still to come', () => {
+    const before = { ...warning, earlierConfig: true, pending: 4 };
+
+    expect(judgeUnstableFigures(before, [])).toContain(
+      '4 second verdicts are still to come.',
+    );
+    expect(judgeUnstableAsked({ ...before, measuring: true })).toBe(
+      'Spotlight looks again once that calibration ends.',
+    );
+    expect(judgeUnstableAsked({ ...before, measuring: false })).toBe(
+      'Calibrate the station. Until calibration is complete, the judge evaluates each run twice.',
     );
   });
 

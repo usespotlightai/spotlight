@@ -11,10 +11,10 @@ const COMMAND = new UnlinkPatternCommand('team_1', 'pattern_1', 'user_1');
 
 const PATTERN = aSurfacedPattern('pattern_1', new Date('2026-12-04T12:00:00Z'));
 
-const unlinkingWith = (seen: TeamPatterns['seen']) => {
+const unlinkingWith = (toChange: TeamPatterns['toChange']) => {
   const unlinked: string[] = [];
   const handler = new UnlinkPatternHandler(
-    partial<TeamPatterns>({ seen }),
+    partial<TeamPatterns>({ toChange }),
     partial<PatternLinking>({
       unlink: async (id) => {
         unlinked.push(id.value);
@@ -31,8 +31,8 @@ describe('unlinking a pattern a person chose', () => {
   it('unlinks the pattern they see', async () => {
     const seen: unknown[] = [];
     const { handler, unlinked } = unlinkingWith(
-      async ({ teamId, patternId, viewerId }) => {
-        seen.push([teamId, patternId, viewerId]);
+      async ({ teamId, patternId, viewerId }, action) => {
+        seen.push([teamId, patternId, viewerId, action]);
 
         return {
           viewer: partial<Awaited<ReturnType<TeamPatterns['seen']>>['viewer']>(
@@ -45,7 +45,7 @@ describe('unlinking a pattern a person chose', () => {
 
     await handler.execute(COMMAND);
 
-    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1']]);
+    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1', 'unlink']]);
     expect(unlinked).toEqual(['pattern_1']);
   });
 
@@ -56,7 +56,7 @@ describe('unlinking a pattern a person chose', () => {
 
     await expect(handler.execute(COMMAND)).rejects.toMatchObject({
       name: 'TranslatedDomainError',
-      message: 'No pattern pattern_1 on this team.',
+      message: 'Pattern pattern_1 not found on this team.',
     });
     expect(unlinked).toEqual([]);
   });

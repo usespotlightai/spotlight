@@ -343,13 +343,13 @@ describe('TeamInsights', () => {
       ]),
     );
     expect(
-      screen.getByRole('status', { name: 'Loading the stations' }),
+      screen.getByRole('status', { name: 'Loading stations' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the changes' }),
+      screen.getByRole('status', { name: 'Loading changes' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the candidates' }),
+      screen.getByRole('status', { name: 'Loading candidates' }),
     ).toBeInTheDocument();
   });
 
@@ -373,7 +373,7 @@ describe('TeamInsights', () => {
 
     expect(sections()).toEqual([
       'Where work waits',
-      'What the agents ship',
+      'Agent delivery',
       'Review and approval',
       'Pull requests',
     ]);
@@ -385,7 +385,7 @@ describe('TeamInsights', () => {
       ]),
     );
     expect(
-      screen.getByRole('status', { name: 'Loading what the agents ship' }),
+      screen.getByRole('status', { name: 'Loading agent delivery' }),
     ).toBeInTheDocument();
   });
 
@@ -400,10 +400,10 @@ describe('TeamInsights', () => {
       ]),
     );
     expect(
-      screen.getByRole('status', { name: 'Loading the tools' }),
+      screen.getByRole('status', { name: 'Loading tools' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the memory' }),
+      screen.getByRole('status', { name: 'Loading memory' }),
     ).toBeInTheDocument();
   });
 
@@ -467,7 +467,7 @@ describe('TeamInsights', () => {
         .closest('[data-slot="insights-tile"]'),
     );
     const purposes = screen.getByRole('list', {
-      name: 'Spend by what it paid for',
+      name: 'Spending by activity',
     });
 
     expect(spend).toHaveTextContent('Over 120 runs');
@@ -540,9 +540,7 @@ describe('TeamInsights', () => {
 
     expect(
       screen.getByRole('list', { name: 'Stations worth improving' }),
-    ).toHaveTextContent(
-      '2 runs timed out. A timed-out run counts as a run failure.',
-    );
+    ).toHaveTextContent('2 runs timed out. Timeouts count as failures.');
   });
 
   it('says which runs no station’s signals count, so a problem outside the stations stays in sight', () => {
@@ -559,9 +557,7 @@ describe('TeamInsights', () => {
     });
 
     expect(card).toHaveTextContent('All stations are healthy');
-    expect(card).toHaveTextContent(
-      'Not counted: 3 runs refused before they started.',
-    );
+    expect(card).toHaveTextContent('Excluded 3 runs rejected before starting.');
   });
 
   it('says nothing of runs left out when every run counted', () => {
@@ -576,7 +572,7 @@ describe('TeamInsights', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the overview' }),
+      screen.getByRole('status', { name: 'Loading overview' }),
     ).toBeInTheDocument();
   });
 
@@ -591,7 +587,7 @@ describe('TeamInsights', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The overview could not be loaded.',
+      'Couldn’t load the overview.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(failing.refetch).toHaveBeenCalled();
@@ -620,9 +616,7 @@ describe('TeamInsights', () => {
 
     showing('?tab=cost');
 
-    expect(
-      screen.getByText('Prices in more than one currency'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Multiple currencies')).toBeInTheDocument();
   });
 
   it('leaves daily spend out of the overview, saying why, when the period’s prices came in more than one currency', () => {
@@ -636,7 +630,7 @@ describe('TeamInsights', () => {
 
     expect(
       screen.getByText(
-        'Merged pull requests per day. Spend not shown. Prices in more than one currency.',
+        'Merged pull requests per day. Spend not shown. Multiple currencies.',
       ),
     ).toBeInTheDocument();
   });

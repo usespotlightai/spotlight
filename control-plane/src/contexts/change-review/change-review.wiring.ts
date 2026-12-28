@@ -4,6 +4,7 @@ import {
 } from '@assist/application/ports/assist-session-labels.port';
 import {
   ASSIST_SESSIONS,
+  type AssistSessionStatesPort,
   type AssistSessionsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
@@ -13,6 +14,7 @@ import { DraftReviewCommentCommand } from '@change-review/application/commands/d
 import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import { EditReviewCommentCommand } from '@change-review/application/commands/edit-review-comment.command';
 import { FailPushDiffCommand } from '@change-review/application/commands/fail-push-diff.command';
+import { GenerateChangeStackAgainCommand } from '@change-review/application/commands/generate-change-stack-again.command';
 import { GenerateRunChangeStackCommand } from '@change-review/application/commands/generate-run-change-stack.command';
 import { AnswerQuestionHandler } from '@change-review/application/commands/handlers/answer-question.handler';
 import { DeleteReviewCommentHandler } from '@change-review/application/commands/handlers/delete-review-comment.handler';
@@ -21,6 +23,7 @@ import { DraftReviewCommentHandler } from '@change-review/application/commands/h
 import { DraftViewedChangeStacksHandler } from '@change-review/application/commands/handlers/draft-viewed-change-stacks.handler';
 import { EditReviewCommentHandler } from '@change-review/application/commands/handlers/edit-review-comment.handler';
 import { FailPushDiffHandler } from '@change-review/application/commands/handlers/fail-push-diff.handler';
+import { GenerateChangeStackAgainHandler } from '@change-review/application/commands/handlers/generate-change-stack-again.handler';
 import { GenerateRunChangeStackHandler } from '@change-review/application/commands/handlers/generate-run-change-stack.handler';
 import { RecordChangeStackCheckHandler } from '@change-review/application/commands/handlers/record-change-stack-check.handler';
 import { RecordPushDiffHandler } from '@change-review/application/commands/handlers/record-push-diff.handler';
@@ -130,6 +133,7 @@ import { ListPublicRunChangeStacksHandler } from '@change-review/application/que
 import { ListPublicTaskChangeStacksHandler } from '@change-review/application/queries/handlers/list-public-task-change-stacks.handler';
 import { ListRunChangeStacksHandler } from '@change-review/application/queries/handlers/list-run-change-stacks.handler';
 import { ListTaskChangeStacksHandler } from '@change-review/application/queries/handlers/list-task-change-stacks.handler';
+import { ReadChangeStackHandler } from '@change-review/application/queries/handlers/read-change-stack.handler';
 import { ReadQuestionAnswerHandler } from '@change-review/application/queries/handlers/read-question-answer.handler';
 import { ReadTaskChangeStackHandler } from '@change-review/application/queries/handlers/read-task-change-stack.handler';
 import { ReadTaskDecisionsHandler } from '@change-review/application/queries/handlers/read-task-decisions.handler';
@@ -139,6 +143,7 @@ import { ListPublicRunChangeStacksQuery } from '@change-review/application/queri
 import { ListPublicTaskChangeStacksQuery } from '@change-review/application/queries/list-public-task-change-stacks.query';
 import { ListRunChangeStacksQuery } from '@change-review/application/queries/list-run-change-stacks.query';
 import { ListTaskChangeStacksQuery } from '@change-review/application/queries/list-task-change-stacks.query';
+import { ReadChangeStackQuery } from '@change-review/application/queries/read-change-stack.query';
 import { ReadQuestionAnswerQuery } from '@change-review/application/queries/read-question-answer.query';
 import { ReadTaskChangeStackQuery } from '@change-review/application/queries/read-task-change-stack.query';
 import { ReadTaskDecisionsQuery } from '@change-review/application/queries/read-task-decisions.query';
@@ -460,7 +465,7 @@ const adapters: Provider[] = [
   {
     provide: ANSWER_GRADER,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistSessionStatesPort) =>
       new AssistAnswerGrader(sessions),
   },
   {
@@ -1028,6 +1033,11 @@ const handlers: Provider[] = [
     DECISION_READER,
     PEOPLE,
   ]),
+  ...bindCommandHandler(
+    GenerateChangeStackAgainCommand,
+    GenerateChangeStackAgainHandler,
+    [TeamWorkAccess, DrizzleChangeStackRepository],
+  ),
   ...bindCommandHandler(AnswerQuestionCommand, AnswerQuestionHandler, [
     TeamWorkAccess,
     DrizzleChangeStackRepository,
@@ -1038,6 +1048,12 @@ const handlers: Provider[] = [
   ...bindQueryHandler(ReadQuestionAnswerQuery, ReadQuestionAnswerHandler, [
     TeamWorkAccess,
     CHANGE_STACK_READER,
+  ]),
+  ...bindQueryHandler(ReadChangeStackQuery, ReadChangeStackHandler, [
+    TeamWorkAccess,
+    CHANGE_STACK_READER,
+    CLOCK,
+    HELD_HARNESSES,
   ]),
   ...bindQueryHandler(ListRunChangeStacksQuery, ListRunChangeStacksHandler, [
     TeamWorkAccess,

@@ -50,7 +50,7 @@ const NOTHING_SPENT: MonthSpending = {
   judged: new Map(),
   canaryExtra: Money.none('USD'),
   judgeProposals: Money.none('USD'),
-  calibrationJudging: Money.none('USD'),
+  replayJudging: Money.none('USD'),
   secondJudgings: Money.none('USD'),
 };
 
@@ -229,7 +229,7 @@ describe('LineSearchBudget', () => {
       ceilings,
       {
         ...NOTHING_SPENT,
-        calibrationJudging: Money.of(64, 'USD'),
+        replayJudging: Money.of(64, 'USD'),
         secondJudgings: Money.of(6, 'USD'),
       },
     );
@@ -240,7 +240,7 @@ describe('LineSearchBudget', () => {
     const [warning] = during
       .admit(admission('search_b', NOW), STATION.stationId, ceilings, {
         ...NOTHING_SPENT,
-        calibrationJudging: Money.of(66, 'USD'),
+        replayJudging: Money.of(66, 'USD'),
         secondJudgings: Money.of(3, 'USD'),
       })
       .pullEvents();

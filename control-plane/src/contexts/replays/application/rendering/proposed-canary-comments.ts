@@ -26,6 +26,11 @@ export const ProposedCanaryComments = {
     return `Spotlight did not start the canary this pull request describes: ${WHY[refusal.reason]}${nonEmpty(refusal.detail) ? ` (${refusal.detail})` : ''}. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.`;
   },
 
+  // The canary would run the config Spotlight wrote, not what merges.
+  otherCommit(): string {
+    return 'Spotlight did not start the canary this pull request describes: its latest commit is not the one Spotlight wrote, so the canary would not test what you merge. Judge the change yourself and merge it, or close it.';
+  },
+
   mergeUnanswered(): string {
     return 'Spotlight asked GitHub to merge this pull request and could not tell whether it did. If it is still open, Spotlight tries again every few hours; merge it yourself sooner, or close it.';
   },

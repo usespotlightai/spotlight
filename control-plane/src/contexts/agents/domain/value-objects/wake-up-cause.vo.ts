@@ -1,0 +1,71 @@
+import type { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { sameJson } from '@shared-kernel/domain/json-value';
+
+export const WAKE_UP_CAUSES = [
+  'task-tagged',
+  'task-asked',
+  'task-ended',
+  'routine',
+  'follow-up',
+  'resumed',
+] as const;
+
+export type CauseKind = (typeof WAKE_UP_CAUSES)[number];
+
+/** What happened outside, for a routine that waits for an event. */
+export interface OutsideEvent {
+  readonly event: string;
+  readonly facts: Readonly<Record<string, string>>;
+}
+
+/** One thing that wakes an agent. Its key names the occurrence, so the same one wakes the agent only once. */
+export class WakeUpCause {
+  private constructor(
+    readonly kind: CauseKind,
+    readonly key: string,
+    readonly subject: string,
+    readonly instruction: string | null,
+    readonly late: boolean,
+    readonly routine: RoutineId | null,
+    readonly happened: OutsideEvent | null,
+  ) {}
+
+  static of(cause: {
+    kind: CauseKind;
+    key: string;
+    subject: string;
+    instruction: string | null;
+    late?: boolean;
+    routine?: RoutineId | null;
+    happened?: OutsideEvent | null;
+  }): WakeUpCause {
+    return new WakeUpCause(
+      cause.kind,
+      cause.key,
+      cause.subject,
+      cause.instruction,
+      cause.late ?? false,
+      cause.routine ?? null,
+      cause.happened ?? null,
+    );
+  }
+
+  /** A person asked for it, so it is no work that the agent starts by itself. */
+  get isByPerson(): boolean {
+    return this.kind === 'task-tagged';
+  }
+
+  equals(other: WakeUpCause): boolean {
+    return (
+      other instanceof WakeUpCause &&
+      this.kind === other.kind &&
+      this.key === other.key &&
+      this.subject === other.subject &&
+      this.instruction === other.instruction &&
+      this.late === other.late &&
+      this.routine?.value === other.routine?.value &&
+      this.happened?.event === other.happened?.event &&
+      sameJson({ ...this.happened?.facts }, { ...other.happened?.facts })
+    );
+  }
+}

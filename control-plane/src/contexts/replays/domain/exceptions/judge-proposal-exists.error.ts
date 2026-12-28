@@ -6,7 +6,7 @@ export class JudgeProposalExistsError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(readonly stationId: StationId) {
-    super('This draft was proposed already.');
+    super('This draft has already been proposed.');
     this.name = 'JudgeProposalExistsError';
   }
 }

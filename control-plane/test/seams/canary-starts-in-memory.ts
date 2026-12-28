@@ -70,7 +70,7 @@ const DAY = 24 * 60 * 60_000;
 
 const AT = new Date('2026-12-16T12:00:00Z');
 
-const CLOCK = { now: () => AT, sleep: async () => {} };
+const MINUTE = 60_000;
 
 // What one canary may spend over live, which the month holds while it runs.
 const CEILING = 10;
@@ -118,7 +118,7 @@ const pullRequestAt = (id: string, station: ReplayedStation, number: number) =>
     at: AT,
     by: BY,
   })
-    .commit(CommitSha.of('a'.repeat(40)), AT)
+    .commit(CommitSha.of('a'.repeat(40)), [], AT)
     .open(
       {
         url: PullRequestUrl.of(
@@ -254,6 +254,19 @@ export class CanaryStations {
   private canaryOn = true;
   private made = 0;
   private told = 0;
+  // A minute passes with whatever anybody does.
+  private minutes = 0;
+  private readonly clock = {
+    now: () => new Date(AT.getTime() + this.minutes * MINUTE),
+    sleep: async () => {},
+  };
+  private hearing: {
+    readonly session: Session;
+    readonly closedAt: Date;
+    readonly pullRequest: string;
+    begun: boolean;
+    done: boolean;
+  } | null = null;
 
   constructor(private readonly room: number) {
     for (const [at, [id, place]] of (
@@ -292,6 +305,8 @@ export class CanaryStations {
 
   // Someone approves a pull request, and the start goes on to where it next calls a port, or to its end.
   async goesOn(place: number, approval: Approval): Promise<void> {
+    this.minutes += 1;
+
     const starting = (this.startings[place] ??= {
       session: new Session(this.database, true),
       begun: false,
@@ -325,20 +340,56 @@ export class CanaryStations {
   }
 
   async closes(pullRequest: string): Promise<void> {
-    const opened = this.pullRequests.stored.get(pullRequest);
+    const closedAt = this.closesOnHost(pullRequest);
 
-    if (opened) {
-      this.pullRequests.stored.set(
-        pullRequest,
-        opened.recordHostClose({ merged: false, at: AT }),
-      );
-    }
     await this.heard((session) =>
-      this.concludesWithin(session).pullRequestEnded(
+      this.concludesWithin(session).pullRequestClosed(
         ConfigPullRequestId.of(pullRequest),
-        false,
+        closedAt,
       ),
     );
+  }
+
+  // A person closes a pull request, and its event is not heard yet.
+  closesUnheard(pullRequest: string): void {
+    this.hearing = {
+      closedAt: this.closesOnHost(pullRequest),
+      session: new Session(this.database, true),
+      pullRequest,
+      begun: false,
+      done: false,
+    };
+  }
+
+  opensAgain(pullRequest: string): void {
+    this.minutes += 1;
+    this.onHost(pullRequest, (closed) => closed.reopened(this.clock.now()));
+  }
+
+  // The hearing of that close goes on to where it next calls a port, or to its end.
+  async hearsClose(): Promise<void> {
+    const { hearing } = this;
+
+    if (!hearing || hearing.done) {
+      return;
+    }
+    this.minutes += 1;
+    if (hearing.begun) {
+      await hearing.session.next(null);
+    } else {
+      hearing.begun = true;
+      await hearing.session.next(async () => {
+        await this.concludesWithin(hearing.session).pullRequestClosed(
+          ConfigPullRequestId.of(hearing.pullRequest),
+          hearing.closedAt,
+        );
+        hearing.done = true;
+      });
+    }
+    // What follows from a canary it stopped is heard at once.
+    if (this.hearing?.done === true && !this.database.writer) {
+      await this.delivers();
+    }
   }
 
   async liveChanges(place: Place): Promise<void> {
@@ -365,7 +416,7 @@ export class CanaryStations {
             partial<TeamAccess>({ mayPlan: true, sees: () => true }),
         }),
         this.canariesWithin(session),
-        CLOCK,
+        this.clock,
       ).execute(
         new StopCanaryCommand(
           STATION.teamId.value,
@@ -438,6 +489,29 @@ export class CanaryStations {
     this.unheard.push(hears);
     if (!this.database.writer) {
       await this.delivers();
+    }
+  }
+
+  private closesOnHost(pullRequest: string): Date {
+    this.minutes += 1;
+
+    const at = this.clock.now();
+
+    this.onHost(pullRequest, (opened) =>
+      opened.recordHostClose({ merged: false, at }),
+    );
+
+    return at;
+  }
+
+  private onHost(
+    id: string,
+    changes: (pullRequest: ConfigPullRequest) => ConfigPullRequest,
+  ): void {
+    const stored = this.pullRequests.stored.get(id);
+
+    if (stored) {
+      this.pullRequests.stored.set(id, changes(stored));
     }
   }
 
@@ -524,7 +598,7 @@ export class CanaryStations {
 
     return new LinesCanaryStations(
       lines,
-      new StationVariants(variants, lines, CLOCK, canaryTermsFor()),
+      new StationVariants(variants, lines, this.clock, canaryTermsFor()),
     );
   }
 
@@ -624,7 +698,7 @@ export class CanaryStations {
           return `canary_${this.made}`;
         },
       },
-      CLOCK,
+      this.clock,
       QUIET,
       judgesReading(),
       transaction,
@@ -641,7 +715,7 @@ export class CanaryStations {
       { of: async () => new Map() },
       partial<ReadsWith[6]>({ find: async () => null }),
       partial<ReadsWith[7]>({ read: async () => null }),
-      CLOCK,
+      this.clock,
       QUIET,
     );
   }
@@ -662,7 +736,7 @@ export class CanaryStations {
         check: async () => false,
       },
       session.transaction,
-      CLOCK,
+      this.clock,
       QUIET,
     );
   }

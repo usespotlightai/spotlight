@@ -90,6 +90,7 @@ const archiveStore: WorkingCopyArchiveStorePort = {
 };
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));

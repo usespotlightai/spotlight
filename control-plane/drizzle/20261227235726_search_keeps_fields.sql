@@ -1,0 +1,1 @@
+ALTER TABLE "replay_search" ADD COLUMN "keep" jsonb DEFAULT '[]'::jsonb NOT NULL;

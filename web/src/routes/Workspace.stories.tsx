@@ -33,7 +33,7 @@ const OPEN_TABS = {
     {
       id: 'tab_agent',
       path: teamSectionPath(SLUG, GROWTH_ID, 'agent'),
-      title: 'Agent',
+      title: 'Chats',
     },
   ],
   activeId: 'tab_inbox',
@@ -125,7 +125,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The workspace could not be loaded.'),
+      await canvas.findByText('Couldn’t load the workspace.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -137,7 +137,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };
@@ -187,7 +187,7 @@ export const OpenTabs: Story = {
       tabs.getByRole('button', { name: 'Inbox', current: 'page' }),
     ).toBeVisible();
     await expect(tabs.getByRole('button', { name: 'Runs' })).toBeVisible();
-    await expect(tabs.getByRole('button', { name: 'Agent' })).toBeVisible();
+    await expect(tabs.getByRole('button', { name: 'Chats' })).toBeVisible();
   },
 };
 

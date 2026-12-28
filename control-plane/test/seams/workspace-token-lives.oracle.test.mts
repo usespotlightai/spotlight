@@ -55,6 +55,8 @@ const STEPS = [
   'the trust is for another repository',
   'the trust is deleted',
   'the trust is deleted while the repository asks for a token',
+  'the trust gets more scopes while the repository asks for a token',
+  'the trust is for another repository while the repository asks for a token',
   'the tokens of a deleted trust are cleared away',
   'tokens that ran out are cleared away',
   'the token made by hand is revoked',
@@ -153,6 +155,14 @@ const mustBecome = (so: Expected, step: Step): Expected => {
     case 'the trust is deleted':
     case 'the trust is deleted while the repository asks for a token':
       return { ...so, trust: null, isToClear: so.isToClear || !!so.trust };
+    // The oracle's own rule: no spec says which scopes such a token has.
+    case 'the trust gets more scopes while the repository asks for a token':
+      return mustBecome(
+        mustBecome(so, 'the trust gets more scopes'),
+        'the repository asks for a token',
+      );
+    case 'the trust is for another repository while the repository asks for a token':
+      return mustBecome(so, 'the trust is for another repository');
     case 'the tokens of a deleted trust are cleared away':
       return so.isToClear
         ? { ...so, given: cleared(so, () => true), isToClear: false }
@@ -277,6 +287,12 @@ class Tokens {
         return this.#delete();
       case 'the trust is deleted while the repository asks for a token':
         return this.#exchange(() => this.#delete());
+      case 'the trust gets more scopes while the repository asks for a token':
+        return this.#exchange(() => this.#update({ scopes: ['configure'] }));
+      case 'the trust is for another repository while the repository asks for a token':
+        return this.#exchange(() =>
+          this.#update({ subject: 'repo:acme/another:*' }),
+        );
       case 'the tokens of a deleted trust are cleared away':
         for (const each of this.#deleted.splice(0)) {
           await this.#clearing.revokeIssuedBy(each);
@@ -429,11 +445,11 @@ oracleProperty({
   id: 'workspace-token-lives',
   law: {
     statement:
-      'A token that a trust gave works until it runs out, and only while the trust is there and has granted the same ever since: a change of its scopes or of who it is for ends it at once and for good, also when the change is undone. A token made by hand works until it runs out or is revoked. Both keep their first scopes, and go on when the person who made them is suspended. Clearing away takes no token that still works.',
+      'A token that a trust gave works until it runs out, and only while the trust is there and has granted the same ever since: a change of its scopes or of who it is for ends it at once and for good, also when the change is undone. A repository that asks while the trust changes gets what the trust grants after the change: a token that works, or none. A token made by hand works until it runs out or is revoked. Both keep their first scopes, and go on when the person who made them is suspended. Clearing away takes no token that still works.',
     authority:
-      "oidc-trust.aggregate.spec.ts: 'still grants a token only while it grants what it did when the token was issued', 'still grants the tokens it issued when only its description changes', 'cuts the tokens it issued when what it grants changes'. The dialog for suspending somebody: 'Anyone who has a copy can keep using it.'",
+      "oidc-trust.aggregate.spec.ts: 'still grants a token only while it grants what it did when the token was issued', 'still grants the tokens it issued when only its description changes', 'cuts the tokens it issued when what it grants changes'. exchange-workload-token.handler.spec.ts: 'issues nothing through a trust deleted, or changed to deny the workload, while it was verified'. The dialog for suspending somebody: 'Anyone who has a copy can keep using it.'",
     limits:
-      'One trust, one token made by hand and four steps after the trust gave its first token. Of the sequences of four steps, only those in which each of the first three changes something in the model. So a step that wrongly changes something hidden, which shows only two or more steps later, can be missed. The signature of the workload is taken for granted. The database is a stand-in, so it is checked that an exchange reads the trust again, but not that it waits for a lock.',
+      'One trust, one token made by hand and four steps after the trust gave its first token. Of the sequences of four steps, only those in which each of the first three changes something in the model. So a step that wrongly changes something hidden, which shows only two or more steps later, can be missed. That a repository gets a token with the new scopes when the trust gets them while it asks is a rule of this oracle; no spec says so. The signature of the workload is taken for granted. The database is a stand-in, so it is checked that an exchange goes by the trust as it is after the workload was verified, but not that it waits for a lock.',
   },
   owns: [
     'src/contexts/identity/application/services/token-authenticator.service.ts#TokenAuthenticator.authenticate',

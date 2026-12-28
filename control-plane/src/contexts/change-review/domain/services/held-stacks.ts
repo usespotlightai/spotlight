@@ -1,17 +1,11 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import {
-  latestShownPerRepository,
   newestFirst,
-  type ShownStack,
+  newestPerRepository,
+  shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-
-const shownOf = (stack: ChangeStack): ShownStack => ({
-  id: stack.id.value,
-  startedAt: stack.startedAt,
-  repository: stack.repository,
-  state: stack.state,
-});
+import { MAX_WAIT_MS } from '@shared-kernel/domain/value-objects/pending-job.vo';
 
 /**
  * The held stacks people look at once a task's work settles: the newest of each repository. An older one was
@@ -20,14 +14,18 @@ const shownOf = (stack: ChangeStack): ShownStack => ({
 export const settledStacks = (
   taskStacks: readonly ChangeStack[],
 ): ChangeStack[] =>
-  latestShownPerRepository(taskStacks, shownOf).filter((each) => each.held);
+  newestPerRepository(taskStacks, shownStackOf).filter((each) => each.held);
 
-/** The held stacks that show the same change as `ready`, so they take its layers without a session. */
+/**
+ * The held stacks to release once `ready` is, as they show the same change and take its layers without a session. None
+ * after a person asked for `ready`: a released stack may still be drafted, when the layers break the rules for its code,
+ * or mended. It takes the layers once it is wanted for a reason of its own.
+ */
 export const heldTwinsOf = (
   ready: ChangeStack,
   taskStacks: readonly ChangeStack[],
 ): ChangeStack[] =>
-  ready.state === 'ready' && !ready.redrafting
+  ready.state === 'ready' && !ready.redrafting && ready.mayLeadToSessions
     ? taskStacks.filter((each) => each.held && each.sameChangeAs(ready))
     : [];
 
@@ -41,15 +39,61 @@ export const readyTwinOf = (
       (each) =>
         each.state === 'ready' && !each.redrafting && stack.sameChangeAs(each),
     ),
-    shownOf,
+    shownStackOf,
   )[0] ?? null;
+
+/** How long a stack that no session drafted yet lets a session draft another one of the same change. */
+export const TWIN_DRAFT_MS = 30 * 60 * 1000;
+
+/**
+ * Whether `other` is drafted before `stack`: a session drafts it by now, it pauses between two sessions that mend it, or
+ * it waits for its first draft after fewer tries.
+ */
+const goesFirst = (
+  other: ChangeStack,
+  stack: ChangeStack,
+  now: Date,
+): boolean => {
+  const { attempts } = stack.job;
+  // After a draft that failed it waits for as long as a session may take, or its tries are gone before the layers come.
+  const waitMs = attempts > 1 ? MAX_WAIT_MS : TWIN_DRAFT_MS;
+
+  return other.draftedSince
+    ? now.getTime() - other.draftedSince.getTime() < waitMs &&
+        // Taken up at the same time, the one after more tries lets the other go first.
+        !(other.asksForDraft && other.job.attempts > attempts)
+    : // It keeps its layers even if nothing mends them, so they come once its tries are over.
+      (other.redrafting && attempts > 1) ||
+        (other.awaitsDraft && other.job.attempts + 1 < attempts);
+};
+
+/** Whether `stack` follows one of the same change. It takes the layers of that one at once, even while it is mended. */
+const followsTwin = (
+  stack: ChangeStack,
+  twins: readonly ChangeStack[],
+): boolean => twins.some((each) => stack.previous?.equals(each.id));
+
+/** Whether `stack` lets another stack of the same change be drafted first, whose layers it may then take. */
+export const awaitsTwin = (
+  stack: ChangeStack,
+  taskStacks: readonly ChangeStack[],
+  now: Date,
+): boolean => {
+  const twins = taskStacks.filter((each) => stack.sameChangeAs(each));
+
+  return (
+    !readyTwinOf(stack, twins) &&
+    !followsTwin(stack, twins) &&
+    twins.some((each) => goesFirst(each, stack, now))
+  );
+};
 
 /** Whether a newer stack of its task and repository came after it, so nobody looks at its layers by default. */
 export const supersededIn = (
   stack: ChangeStack,
   taskStacks: readonly ChangeStack[],
 ): boolean =>
-  latestShownPerRepository(taskStacks, shownOf).some(
+  newestPerRepository(taskStacks, shownStackOf).some(
     (latest) =>
       RepositoryName.same(latest.repository, stack.repository) &&
       !latest.id.equals(stack.id),

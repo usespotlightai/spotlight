@@ -87,12 +87,12 @@ export const WrittenByOthersWithASpotlightReview = narrowed(
 
 export const WrittenByPeopleAlone = narrowed(
   { author: 'people' },
-  'Written by: People alone',
+  'Written by: Humans only',
 );
 
 export const WrittenByBotsAlone = narrowed(
   { author: 'bots' },
-  'Written by: Bots alone',
+  'Written by: Bots only',
 );
 
 export const Merged = narrowed({ status: 'merged' }, 'State: Merged');
@@ -119,7 +119,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the pull requests' }),
+      await canvas.findByRole('status', { name: 'Loading pull requests' }),
     ).toBeVisible();
   },
 };
@@ -129,7 +129,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The pull requests could not be loaded.'),
+      await canvas.findByText('Couldn’t load the pull requests.'),
     ).toBeVisible();
   },
 };

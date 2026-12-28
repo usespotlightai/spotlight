@@ -4,6 +4,7 @@ import { ThreadEntry } from '@/components/features/review/ThreadEntry';
 import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { useDraftReviewComment } from '@/hooks/api/useDraftReviewComment';
 import { t } from '@/lib/i18n';
+import { commentText } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import { fileCommentsOf } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
@@ -62,6 +63,7 @@ export function FileThread({
                 ? t('changes.fileThread.replyToSummary')
                 : t('changes.fileThread.commentLabel', { path })
             }
+            keepAs={commentText(reviewing.repository, { path })}
             open={replying}
             onOpenChange={onReplying}
             pending={draft.isPending}

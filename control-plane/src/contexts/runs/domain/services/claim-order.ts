@@ -15,6 +15,7 @@ import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.v
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -174,6 +175,10 @@ export const ClaimOrder = {
   },
 
   forRequested,
+
+  leavesImage(queued: readonly Run[], image: RunnerImage): boolean {
+    return queued.some((each) => !each.placement.names(image));
+  },
 
   warmWaitSince(now: Date): Date {
     return new Date(now.getTime() - WARM_WAIT_MS);

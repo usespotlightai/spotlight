@@ -15,6 +15,7 @@ const NOT_TRIED = [
   'DecisionMerge',
   'DecisionStatus',
   'DeliveryFailure',
+  'DraftingJob',
   'EntryPairing',
   'FailureCause',
   'FollowedPullRequest',

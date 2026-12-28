@@ -280,7 +280,7 @@ describe('TeamMemory', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the team’s memory' }),
+      screen.getByRole('status', { name: 'Loading team memory' }),
     ).toBeInTheDocument();
   });
 
@@ -342,7 +342,7 @@ describe('TeamMemory', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the team’s memory' }),
+      screen.getByRole('status', { name: 'Loading team memory' }),
     ).toBeInTheDocument();
   });
 

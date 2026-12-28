@@ -65,10 +65,14 @@ export interface CorrectionRepository {
   causeFound(id: CorrectionId, cause: OutsideCause): Promise<void>;
   // GitHub could not say: the cause stays unread, and is read again at `at`.
   causeUnreadUntil(id: CorrectionId, at: Date): Promise<void>;
-  // GitHub could not say whether the base moved under its run: counted, and read again at `at`.
-  causeUnknownUntil(id: CorrectionId, at: Date): Promise<void>;
-  // GitHub could not say often enough that Spotlight stops asking: the cause is unknown from `at`.
-  causeUnknown(id: CorrectionId, at: Date): Promise<void>;
+  // GitHub could not say whether the base moved under its run: counted, and read again at `at`. Nothing changes when another pass counted since this one saw `readsBefore`, as both read at the same time.
+  causeUnknownUntil(
+    id: CorrectionId,
+    readsBefore: number,
+    at: Date,
+  ): Promise<void>;
+  // GitHub could not say often enough that Spotlight stops asking: the cause is unknown from `at`. Nothing changes when another pass counted since this one saw `readsBefore`.
+  causeUnknown(id: CorrectionId, readsBefore: number, at: Date): Promise<void>;
   // Of these corrections, those whose cause Spotlight stopped asking GitHub for.
   causeUnknownOf(ids: readonly CorrectionId[]): Promise<ReadonlySet<string>>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;

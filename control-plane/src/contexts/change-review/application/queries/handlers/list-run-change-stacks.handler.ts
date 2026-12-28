@@ -1,6 +1,7 @@
 import type { ChangeStacksDto } from '@change-review/application/dto/change-stack.dto';
 import type { ChangeStackReaderPort } from '@change-review/application/ports/change-stack-reader.port';
 import type { ListRunChangeStacksQuery } from '@change-review/application/queries/list-run-change-stacks.query';
+import { withGenerationOffers } from '@change-review/application/services/generation-offers';
 import { withHarnessHoldWaits } from '@change-review/application/services/hold-waits';
 import type { TeamWorkAccess } from '@change-review/application/services/team-work-access.service';
 import type { HeldHarnessesPort } from '@runs/application/ports/held-harnesses.port';
@@ -32,13 +33,17 @@ export class ListRunChangeStacksHandler implements QueryHandlerPort<
 
       return run
         ? {
-            stacks: await withHarnessHoldWaits(
-              await this.stacks.ofRun(
-                run.id,
-                UserId.of(query.viewerId),
-                this.clock.now(),
+            stacks: await withGenerationOffers(
+              await withHarnessHoldWaits(
+                await this.stacks.ofRun(
+                  run.id,
+                  UserId.of(query.viewerId),
+                  this.clock.now(),
+                ),
+                this.limits,
               ),
-              this.limits,
+              this.access,
+              query,
             ),
           }
         : null;

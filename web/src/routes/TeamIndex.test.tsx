@@ -45,7 +45,7 @@ describe('TeamIndex', () => {
     const { container } = renderIndex();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the team' }),
+      screen.getByRole('status', { name: 'Loading team' }),
     ).toBeInTheDocument();
     expect(container.querySelector('header')).toBeInTheDocument();
   });
@@ -73,7 +73,7 @@ describe('TeamIndex', () => {
     renderIndex();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The lines could not be loaded.',
+      'Couldn’t load the lines.',
     );
     expect(screen.queryByText('team section')).not.toBeInTheDocument();
 

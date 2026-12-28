@@ -94,6 +94,12 @@ export interface SandboxesPort {
     madeFrom: string,
   ): Promise<boolean>;
 
+  lostItsImage(
+    sandboxId: string,
+    hostId: string,
+    image: string,
+  ): Promise<boolean>;
+
   liveKeysIn(workspaceId: string, at: Date): Promise<readonly string[]>;
 
   // With the attempt that left, it keeps what a later attempt holds.

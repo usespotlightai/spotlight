@@ -62,6 +62,7 @@ const OF_CORRECTIONS = {
         stationId: partial({}),
         at: new Date(),
         by: 'person' as const,
+        revert: false,
       },
     ],
     historyCheck: null,

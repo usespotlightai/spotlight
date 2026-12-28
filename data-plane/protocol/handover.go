@@ -12,6 +12,7 @@ const (
 	AgentAPIRecallPath                 = "/recall"
 	AgentAPIRememberPath               = "/remember"
 	AgentAPIShowPath                   = "/show"
+	AgentAPIArtifactsPath              = "/artifacts"
 	AgentAPIForgetPath                 = "/forget"
 	AgentAPITouchedPath                = "/touched"
 	AgentAPIHistoryPath                = "/history"
@@ -36,5 +37,6 @@ const PullRequestTool = "pull-request"
 const (
 	MaxHandoverFiles     = 10
 	MaxHandoverFileBytes = 25 * 1024 * 1024
+	MaxArtifactBodyBytes = MaxHandoverFileBytes*4/3 + 1024*1024
 	MaxHandoverBodyBytes = MaxHandoverFiles*MaxHandoverFileBytes*4/3 + 1024*1024
 )

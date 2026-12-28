@@ -7,6 +7,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import {
   type SearchBeginning,
@@ -78,6 +79,7 @@ const starting = () =>
     CLOCK,
     TRANSACTION,
     judgesReading(),
+    usageFor(memory),
   );
 
 const begin = (over: Partial<SearchBeginning> = {}) =>
@@ -141,6 +143,22 @@ describe('StartSearch', () => {
     expect(admissions()).toEqual([]);
     expect(pendingSteps()).toEqual([]);
     expect(memory.candidates.size).toBe(0);
+    expect(memory.searches.has(SEARCH_ID.value)).toBe(false);
+  });
+
+  it('replaces only the search it was told to, and leaves another one that has the station by now', async () => {
+    const replaced = SearchId.of('search_replaced');
+
+    memory.searches.set(another.value, aSearch({ id: another.value }));
+
+    await expect(
+      begin({ replaces: { id: replaced, refreshed: null } }),
+    ).rejects.toThrow(SearchInProgressError);
+
+    expect(admissions()).toEqual([]);
+    expect(pendingSteps()).toEqual([]);
+    expect(memory.candidates.size).toBe(0);
+    expect(memory.searches.get(another.value)?.isActive).toBe(true);
     expect(memory.searches.has(SEARCH_ID.value)).toBe(false);
   });
 

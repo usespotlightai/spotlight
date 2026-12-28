@@ -52,7 +52,7 @@ func pricesFor(ctx context.Context, probe []string, env map[string]string, as *a
 		asked: map[string]*price{},
 		probe: func(ctx context.Context, model string) (string, error) {
 			return shell.Run(ctx, shell.Command{
-				Env: env, RunAs: as, Name: probe[0], Args: append(slices.Clone(probe[1:]), model),
+				Env: env, As: account.OwnerOf(as), Name: probe[0], Args: append(slices.Clone(probe[1:]), model),
 			})
 		},
 	}

@@ -31,7 +31,7 @@ describe('RecordRunMemoryUses', () => {
           trial: true,
           startedAt: null,
         }),
-        contextOfRun: async () => ({
+        workedFor: async () => ({
           teamId: TeamId.of('team_1'),
           lineId: null,
           stationId: null,
@@ -60,7 +60,7 @@ describe('RecordRunMemoryUses', () => {
           trial: false,
           startedAt: started,
         }),
-        contextOfRun: async () => ({
+        workedFor: async () => ({
           teamId: TeamId.of('team_1'),
           lineId: null,
           stationId: null,

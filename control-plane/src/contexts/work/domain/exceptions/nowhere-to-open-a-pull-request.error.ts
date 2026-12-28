@@ -4,7 +4,7 @@ export class NowhereToOpenAPullRequestError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor(reason: string) {
-    super(`The chat cannot open the pull request there: ${reason}`);
+    super(`Can’t open a pull request from this chat. Reason: ${reason}`);
     this.name = 'NowhereToOpenAPullRequestError';
   }
 }

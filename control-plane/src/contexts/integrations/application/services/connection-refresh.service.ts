@@ -192,6 +192,7 @@ export class ConnectionRefresh {
 
     if (
       result.kind === 'not-refreshable' ||
+      result.kind === 'no-client' ||
       result.kind === 'other-token-url' ||
       (result.kind === 'moved-token-url' && !over)
     ) {

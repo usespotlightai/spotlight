@@ -1,0 +1,723 @@
+import { randomUUID } from 'node:crypto';
+
+import type { INestApplication } from '@nestjs/common';
+import {
+  WEB_PUSH,
+  type WebPushPort,
+} from '@notifications/application/ports/web-push.port';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import {
+  INBOX_REQUESTS,
+  type InboxRequestsPort,
+} from '@work/application/ports/inbox-requests.port';
+import {
+  NOTICES,
+  type NoticesPort,
+} from '@work/application/ports/notices.port';
+import { Task } from '@work/domain/aggregates/task.aggregate';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf, parsedAs } from './support/body';
+import { allDelivered } from './support/event-deliveries';
+import { eventually } from './support/eventually';
+import * as schema from './support/schema';
+import { createTeam } from './support/team';
+
+const KEYS = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) };
+
+interface Entry {
+  readonly kind: string;
+  readonly id: string;
+  readonly taskId?: string;
+  readonly conversationId?: string | null;
+}
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: Awaited<ReturnType<typeof createTeam>>;
+
+// What happens while the push service has not answered the first push of a title to a browser. It then answers 503.
+const meanwhile = new Map<string, () => Promise<void>>();
+
+const pushOf = (endpoint: string, title: string): string =>
+  `${title} to ${endpoint}`;
+
+const sent: string[] = [];
+
+const texts: { readonly pushed: string; readonly body: string | null }[] = [];
+
+const textsOf = (title: string, endpoint: string): readonly (string | null)[] =>
+  texts
+    .filter(({ pushed }) => pushed === pushOf(endpoint, title))
+    .map(({ body }) => body);
+
+const push: WebPushPort = {
+  publicKey: 'key',
+  send: async ({ endpoint }, payload) => {
+    const { title, body } = parsedAs<{
+      readonly title: string;
+      readonly body: string | null;
+    }>(payload);
+    const pushed = pushOf(endpoint, title);
+    const change = meanwhile.get(pushed);
+
+    sent.push(pushed);
+    texts.push({ pushed, body });
+
+    if (change) {
+      meanwhile.delete(pushed);
+      await change();
+      throw new Error('The push service answered 503');
+    }
+
+    return 'delivered';
+  },
+};
+
+const turnsOn = async (person: UserId, endpoint: string): Promise<void> => {
+  await served(app)
+    .put('/api/me/push-subscriptions')
+    .set(TEST_USER_HEADER, person.value)
+    .send({ endpoint, keys: KEYS })
+    .expect(204);
+};
+
+interface Seat {
+  readonly person: UserId;
+  readonly endpoint: string;
+}
+
+const member = async (): Promise<Seat> => {
+  const id = randomUUID();
+  const person = UserId.of(id);
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${id}`;
+
+  await db
+    .insert(schema.user)
+    .values({ id, name: 'Ben', email: `${id}@example.com` });
+  await db.insert(schema.workspaceMember).values({
+    workspaceId: team.workspaceId.value,
+    userId: id,
+    role: 'member',
+  });
+  await db.insert(schema.teamMember).values({
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    userId: id,
+  });
+  await turnsOn(person, endpoint);
+
+  return { person, endpoint };
+};
+
+const questionOf = (body: string, at: Date) => ({
+  line: team.line,
+  body: TaskNoteBody.of(body),
+  at,
+  voice: Voice.station(),
+});
+
+const taskTitled = (title: string, now: Date): Task =>
+  Task.add({
+    line: team.line,
+    at: team.stationId,
+    title: TaskTitle.of(title),
+    rank: TaskRank.of(randomUUID().replaceAll('-', '')),
+    now,
+    newId: () => randomUUID(),
+  });
+
+const storedTask = async (title: string): Promise<Task> => {
+  const task = taskTitled(title, new Date());
+
+  await app.get(DrizzleTaskRepository).add(task);
+
+  return task;
+};
+
+const asked = async (
+  title: string,
+  openedBy: UserId | null = null,
+): Promise<string> => {
+  const now = new Date();
+  const task = taskTitled(title, now).askedAbout(
+    questionOf('Which region does the alert come from?', now),
+    null,
+  );
+
+  await app
+    .get(DrizzleTaskRepository)
+    .add(openedBy ? task.read(NotePosition.of(0), now, openedBy) : task);
+
+  return task.id.value;
+};
+
+// In one write, so that no count sees what is in between.
+const changedAtOnce = async (
+  taskId: string,
+  change: (task: Task) => Task,
+): Promise<void> => {
+  const tasks = app.get(DrizzleTaskRepository);
+  const task = await tasks.find(TaskId.of(taskId));
+
+  if (!task) {
+    throw new Error('The task is not there');
+  }
+
+  await tasks.save(change(task));
+};
+
+const askedOnceMore = (task: Task): Task =>
+  task.askedAbout(
+    questionOf('And which account?', new Date()),
+    task.currentRunId,
+  );
+
+const hookFailed = (task: Task): Task =>
+  task.failed(
+    TaskFailure.fromHook('notify', 'loop'),
+    questionOf('The hook ran in a loop.', new Date()),
+    null,
+    team.line,
+  );
+
+const givenTo = async (
+  person: UserId | null,
+  taskId: string,
+): Promise<void> => {
+  await served(app)
+    .put(`/api/teams/${team.teamId.value}/tasks/${taskId}/assignee`)
+    .set(TEST_USER_HEADER, team.owner.value)
+    .send({ assigneeId: person?.value ?? null })
+    .expect((answer) => expect(answer.status).toBeLessThan(300));
+};
+
+// The person has written in the task, which a colleague has now, and the colleague is asked. So the person only follows it.
+const askedOfAColleague = async (
+  { person }: Seat,
+  taskId: string,
+): Promise<void> => {
+  await onConversation(person, taskId, 'answer');
+  await changedAtOnce(taskId, (task) =>
+    askedOnceMore(task).assign(team.owner, TeamMembers.of([team.owner])),
+  );
+};
+
+const noticed = (title: string, addressee: UserId) =>
+  app.get<NoticesPort>(NOTICES).create({
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    addressee,
+    form: 'advice',
+    autoResolve: false,
+    subject: title,
+    link: 'insights',
+    linkLabel: 'Open Insights',
+    externalLink: null,
+    headline: title,
+    points: ['The pass rate fell by 12 points.'],
+  });
+
+const inboxOf = async (viewer: UserId): Promise<readonly Entry[]> =>
+  bodyOf<{ readonly items: Entry[] }>(
+    await served(app)
+      .get(`/api/workspaces/${team.slug}/inbox`)
+      .set(TEST_USER_HEADER, viewer.value)
+      .expect(200),
+  ).items;
+
+const entryOf = async (
+  viewer: UserId,
+  of: (entry: Entry) => boolean,
+): Promise<Entry> => {
+  const entry = (await inboxOf(viewer)).find(of);
+
+  if (!entry) {
+    throw new Error('It is not in the inbox');
+  }
+
+  return entry;
+};
+
+const onConversation = async (
+  viewer: UserId,
+  taskId: string,
+  what: 'answer' | 'resolve' | 'read',
+): Promise<void> => {
+  const { conversationId } = await entryOf(
+    viewer,
+    (each) => each.taskId === taskId,
+  );
+
+  await putTo(viewer, conversationId ?? '', what);
+};
+
+const putTo = async (
+  viewer: UserId,
+  conversationId: string,
+  what: 'answer' | 'resolve' | 'read' | 'reopen',
+): Promise<void> => {
+  await served(app)
+    .post(`/api/workspaces/${team.slug}/inbox/${conversationId}/${what}`)
+    .set(TEST_USER_HEADER, viewer.value)
+    .send(what === 'answer' ? { body: 'From eu-west-1.' } : undefined)
+    .expect(204);
+};
+
+// Nothing that happened so far waits to be counted or told.
+const recounted = () =>
+  eventually(async () => {
+    const heard = await allDelivered(db, [
+      'notifications.recount-inbox-arrivals',
+    ]);
+    const [ledger] = await db
+      .select({ requestedAt: schema.arrivalLedger.recountRequestedAt })
+      .from(schema.arrivalLedger)
+      .where(eq(schema.arrivalLedger.workspaceId, team.workspaceId.value));
+
+    return (
+      heard &&
+      ledger.requestedAt === null &&
+      (await allDelivered(db, ['notifications.push-arrived-item']))
+    );
+  }, 60_000);
+
+// How often the browser gets the title, once no push waits to be tried again.
+const timesPushed = async (
+  title: string,
+  endpoint: string,
+): Promise<number> => {
+  const pushed = pushOf(endpoint, title);
+
+  await eventually(
+    async () =>
+      sent.includes(pushed) &&
+      (await allDelivered(db, [
+        'notifications.recount-inbox-arrivals',
+        'notifications.push-arrived-item',
+      ])),
+    60_000,
+  );
+
+  return sent.filter((each) => each === pushed).length;
+};
+
+beforeAll(async () => {
+  app = await openApp((module) =>
+    module.overrideProvider(WEB_PUSH).useValue(push),
+  );
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `asked-${randomUUID().slice(0, 8)}`,
+  );
+}, 60_000);
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('a push that is tried again', { timeout: 120_000 }, () => {
+  it('goes out again while the question still waits for the person', async () => {
+    const ben = await member();
+    meanwhile.set(pushOf(ben.endpoint, 'Still asked'), async () => {});
+
+    await asked('Still asked');
+
+    expect(await timesPushed('Still asked', ben.endpoint)).toBe(2);
+  });
+
+  it('goes out again when a colleague opens the question without an answer', async () => {
+    const ben = await member();
+    const title = 'Opened by a colleague';
+    let opened = false;
+    const task = asked(title);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      await onConversation(team.owner, await task, 'read');
+      opened = true;
+    });
+
+    await task;
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+    expect(opened).toBe(true);
+  });
+
+  it('tells the others of a question that somebody opened before it was counted', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Opened at once';
+
+    await asked(title, cy.person);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    expect(sent).not.toContain(pushOf(cy.endpoint, title));
+  });
+
+  it('tells somebody whose name an older server left on the read of a colleague', async () => {
+    const cy = await member();
+    const title = 'Read by an older server';
+
+    await app.get(DrizzleContext).inTransaction(async () => {
+      const taskId = await asked(title, cy.person);
+
+      await app
+        .get(DrizzleContext)
+        .db.update(schema.taskNote)
+        .set({ readAt: new Date(Date.now() + 1_000) })
+        .where(eq(schema.taskNote.taskId, taskId));
+    });
+
+    expect(await timesPushed(title, cy.endpoint)).toBe(1);
+  });
+
+  it('tells the person who is given a task whose question somebody opened', async () => {
+    const ben = await member();
+    const title = 'Opened, then given away';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) =>
+      askedOnceMore(task)
+        .assign(team.owner, TeamMembers.of([team.owner]))
+        .read(NotePosition.of(0), new Date(), team.owner),
+    );
+
+    await givenTo(ben.person, taskId.value);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+  });
+
+  it('tells of a failure that comes again below a question that somebody opened', async () => {
+    const ben = await member();
+    const title = 'Fails again';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) =>
+      askedOnceMore(
+        hookFailed(task).answerAs(
+          {
+            person: team.owner,
+            team: TeamStanding.of({
+              seesTeam: true,
+              actsOnTeam: true,
+              memberOfTeam: true,
+            }),
+          },
+          NotePosition.of(0),
+          {
+            ...questionOf('Try again.', new Date()),
+            voice: Voice.person(team.owner),
+          },
+        ),
+      ).unassign(),
+    );
+    await timesPushed(title, ben.endpoint);
+    await onConversation(ben.person, taskId.value, 'read');
+    // Opening it counts nothing, so something else has to.
+    await asked('Asked in between');
+    await recounted();
+    const before = textsOf(title, ben.endpoint).length;
+
+    await changedAtOnce(taskId.value, hookFailed);
+    await recounted();
+
+    const entry = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId.value,
+    );
+    expect(before).toBe(1);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(2);
+    expect(entry).toMatchObject({
+      unread: true,
+      failure: { source: 'hook:notify', code: 'loop', occurrences: 2 },
+    });
+  });
+
+  it('tells the others, and not the person who opens the conversation again', async () => {
+    const [ben, cy, dan] = [await member(), await member(), await member()];
+    const title = 'Opened again';
+    const taskId = await asked(title);
+    await timesPushed(title, ben.endpoint);
+    await timesPushed(title, cy.endpoint);
+    await onConversation(dan.person, taskId, 'read');
+    const { conversationId } = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId,
+    );
+    await onConversation(ben.person, taskId, 'resolve');
+    await givenTo(null, taskId);
+    await recounted();
+    const before = [ben, cy].map(
+      ({ endpoint }) => textsOf(title, endpoint).length,
+    );
+
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await recounted();
+
+    expect(before).toEqual([1, 1]);
+    expect(textsOf(title, cy.endpoint)).toHaveLength(2);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(1);
+  });
+
+  it('tells also the person who opened the conversation again, once it fails as before', async () => {
+    const ben = await member();
+    const title = 'Opened again, fails again';
+    const { id: taskId } = await storedTask(title);
+    await changedAtOnce(taskId.value, (task) => hookFailed(task).unassign());
+    await timesPushed(title, ben.endpoint);
+    const { conversationId } = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId.value,
+    );
+    await onConversation(ben.person, taskId.value, 'read');
+    await onConversation(ben.person, taskId.value, 'resolve');
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await recounted();
+    const before = textsOf(title, ben.endpoint).length;
+
+    await changedAtOnce(taskId.value, hookFailed);
+    await recounted();
+
+    expect(before).toBe(1);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(2);
+  });
+
+  it('says what is asked then, not what is answered already', async () => {
+    const ben = await member();
+    const title = 'Asked twice';
+    const task = asked(title);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      const taskId = await task;
+      await onConversation(ben.person, taskId, 'answer');
+
+      await changedAtOnce(taskId, askedOnceMore);
+    });
+
+    await task;
+    await eventually(
+      async () => textsOf(title, ben.endpoint).length > 1,
+      60_000,
+    );
+    await timesPushed(title, ben.endpoint);
+
+    const [first, ...later] = textsOf(title, ben.endpoint);
+
+    expect(first).toBe('Which region does the alert come from?');
+    expect(new Set(later)).toEqual(new Set(['And which account?']));
+  });
+
+  it.each(['memories', 'task-proposals', 'alert'] as const)(
+    'tells of what is asked about a task: %s',
+    async (form) => {
+      const ben = await member();
+      const title = `Asked with ${form}`;
+      const { id: taskId } = await storedTask(title);
+
+      await app
+        .get<InboxRequestsPort>(INBOX_REQUESTS)
+        .create({ taskId, form, about: randomUUID() });
+
+      expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    },
+  );
+
+  it.each([
+    [
+      'was given the task',
+      async ({ person }: Seat, taskId: string) => givenTo(person, taskId),
+    ],
+    [
+      'has the task no more, which is the whole team’s again',
+      async ({ person }: Seat, taskId: string) => {
+        await givenTo(person, taskId);
+        await givenTo(null, taskId);
+      },
+    ],
+  ])('goes out again to a person who %s', async (title, change) => {
+    const ben = await member();
+    const task = asked(title);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      await change(ben, await task);
+    });
+
+    await task;
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+  });
+
+  it('goes to a person who only followed the task, once they are given it', async () => {
+    const ben = await member();
+    const title = 'Followed first';
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {});
+    const taskId = await asked(title);
+    await timesPushed(title, ben.endpoint);
+    await askedOfAColleague(ben, taskId);
+    await timesPushed(title, ben.endpoint);
+    const whileFollowing = textsOf(title, ben.endpoint);
+
+    await givenTo(ben.person, taskId);
+    await eventually(
+      async () => textsOf(title, ben.endpoint).length > whileFollowing.length,
+      60_000,
+    );
+
+    expect(whileFollowing).not.toContain('And which account?');
+    expect(textsOf(title, ben.endpoint).slice(whileFollowing.length)).toEqual([
+      'And which account?',
+    ]);
+  });
+
+  it('leaves out the browser that has it already', async () => {
+    const ben = await member();
+    const phone = `${ben.endpoint}-phone`;
+    const title = 'Which browser?';
+    await turnsOn(ben.person, phone);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {});
+
+    await asked(title);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+    expect(await timesPushed(title, phone)).toBe(1);
+  });
+
+  const questions: readonly (readonly [
+    string,
+    (ben: Seat, taskId: string) => Promise<void>,
+  ])[] = [
+    [
+      'left the team',
+      async ({ person }) => {
+        await db
+          .delete(schema.teamMember)
+          .where(
+            and(
+              eq(schema.teamMember.teamId, team.teamId.value),
+              eq(schema.teamMember.userId, person.value),
+            ),
+          );
+      },
+    ],
+    [
+      'was suspended from the workspace',
+      async ({ person }) => {
+        await served(app)
+          .put(
+            `/api/workspaces/${team.slug}/members/${person.value}/suspension`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect((answer) => expect(answer.status).toBeLessThan(300));
+      },
+    ],
+    [
+      'is in the workspace no more',
+      async ({ person }) => {
+        await db
+          .delete(schema.teamMember)
+          .where(eq(schema.teamMember.userId, person.value));
+        await db
+          .delete(schema.workspaceMember)
+          .where(eq(schema.workspaceMember.userId, person.value));
+      },
+    ],
+    [
+      'gave the browser to somebody else',
+      async ({ endpoint }) => {
+        const other = UserId.of(randomUUID());
+
+        await db.insert(schema.user).values({
+          id: other.value,
+          name: 'Cy',
+          email: `${other.value}@example.com`,
+        });
+        await turnsOn(other, endpoint);
+      },
+    ],
+    [
+      'opened the question first',
+      ({ person }, taskId) => onConversation(person, taskId, 'read'),
+    ],
+    [
+      'answered the question without opening it',
+      ({ person }, taskId) => onConversation(person, taskId, 'answer'),
+    ],
+    [
+      'lost the question to a colleague who answered it',
+      (_, taskId) => onConversation(team.owner, taskId, 'answer'),
+    ],
+    [
+      'lost the task to a colleague',
+      (_, taskId) => givenTo(team.owner, taskId),
+    ],
+    [
+      'only follows the task, which a colleague is asked about now',
+      askedOfAColleague,
+    ],
+    [
+      'resolved the question',
+      ({ person }, taskId) => onConversation(person, taskId, 'resolve'),
+    ],
+    [
+      'has a question on a task that was deleted',
+      async (_, taskId) => {
+        await served(app)
+          .delete(`/api/teams/${team.teamId.value}/tasks/${taskId}`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect((answer) => expect(answer.status).toBeLessThan(300));
+      },
+    ],
+  ];
+
+  it.each(questions)(
+    'stays away from a person who %s',
+    async (title, change) => {
+      const ben = await member();
+      const changed: string[] = [];
+      const task = asked(title);
+      meanwhile.set(pushOf(ben.endpoint, title), async () => {
+        await change(ben, await task);
+        changed.push(title);
+      });
+
+      await task;
+
+      expect(await timesPushed(title, ben.endpoint)).toBe(1);
+      expect(changed).toEqual([title]);
+    },
+  );
+
+  it('stays away from a person whose notice is settled', async () => {
+    const ben = await member();
+    const title = 'The station drifted';
+    let settled = false;
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      const { id } = await entryOf(
+        ben.person,
+        (each) => each.kind === 'notice',
+      );
+
+      await served(app)
+        .post(`/api/workspaces/${team.slug}/inbox/notices/${id}/resolve`)
+        .set(TEST_USER_HEADER, ben.person.value)
+        .expect(204);
+      settled = true;
+    });
+
+    await noticed(title, ben.person);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    expect(settled).toBe(true);
+  });
+});

@@ -4,9 +4,7 @@ export class StationAlertStateVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(stationId: string) {
-    super(
-      `Alerts of station ${stationId} changed since you loaded them. Please reload and try again.`,
-    );
+    super(`Alerts of station ${stationId} have changed. Reload and try again.`);
     this.name = 'StationAlertStateVersionConflictError';
   }
 }

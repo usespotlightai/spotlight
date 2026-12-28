@@ -4,6 +4,7 @@ import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { useSendMessage, useSendTaskMessage } from '@/hooks/api/useSendMessage';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
+import { useMentions } from '@/hooks/useMentions';
 import { useSharedDraft } from '@/hooks/useSharedDraft';
 import { t } from '@/lib/i18n';
 import {
@@ -86,6 +87,7 @@ export function RunComposer({
   const mode =
     answering && task?.hold ? 'driving' : (MODES[yourMessage] ?? 'message');
   const shared = useSharedDraft(taskId);
+  const mentions = useMentions({ slug, teamId });
 
   return (
     <ChatInput
@@ -95,6 +97,7 @@ export function RunComposer({
       pending={send.isPending || sendToTask.isPending}
       running={stoppable}
       shared={shared}
+      mentions={mentions}
       settings={<FixedAgent agent={currentStation} />}
       below={
         <FixedRepositories

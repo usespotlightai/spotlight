@@ -2,14 +2,17 @@ import type { ChangeJudgePort } from '@replays/application/ports/change-judge.po
 import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
+import type { JudgingsNeeded } from '@replays/application/services/judgings-needed.service';
 import type { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { JudgeRefusalRepository } from '@replays/domain/repositories/judge-refusal.repository';
 import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
 import {
+  type JudgeProfile,
   judgeStampOf,
   judgingWith,
+  type TeamJudge,
 } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -36,6 +39,7 @@ export class WorkChangeJudgings implements PendingJobsPort {
     private readonly judgings: ChangeJudgingRepository,
     private readonly judge: ChangeJudgePort,
     private readonly ceilings: Pick<JudgedCeilings, 'judgingAtCeiling'>,
+    private readonly needs: Pick<JudgingsNeeded, 'needed'>,
     private readonly judges: JudgesPort,
     private readonly refusals: Pick<JudgeRefusalRepository, 'record'>,
     private readonly clock: ClockPort,
@@ -115,22 +119,31 @@ export class WorkChangeJudgings implements PendingJobsPort {
   }
 
   private async judged(judging: ChangeJudging): Promise<ChangeJudging> {
-    // A session already asked for may finish; none is asked for a replay or search at its ceiling (R11-P1-78), and a paused calibration's waits for it to resume.
-    const atCeiling = judging.awaitsSession
-      ? 'judges'
-      : await this.ceilings.judgingAtCeiling(judging.runId, judging.attempt);
+    // Spotlight has no default judge: without one that can judge, the judging is held, never judged by another model.
+    const usable = judgingWith(await this.judges.of(judging.teamId));
+    const unneeded =
+      usable !== null &&
+      !(await this.needs.needed(judging.runId, judging.attempt));
+
+    if (
+      unneeded &&
+      (await this.withdrawn(judging, usable.judge, usable.profile))
+    ) {
+      return judging.stoppedBeforeJudging(this.clock.now());
+    }
+
+    // A session already asked for may finish, and one not taken back was asked for; none is asked for a replay or search at its ceiling (R11-P1-78), and a paused calibration's waits for it to resume.
+    const atCeiling =
+      judging.awaitsSession || unneeded
+        ? 'judges'
+        : await this.ceilings.judgingAtCeiling(judging.runId, judging.attempt);
 
     if (atCeiling === 'stops') {
-      return judging.stoppedAtCeiling(this.clock.now());
+      return judging.stoppedBeforeJudging(this.clock.now());
     }
     if (atCeiling === 'holds') {
       return judging.holdJob(this.clock.now());
     }
-
-    const reading = await this.judges.of(judging.teamId);
-
-    // Spotlight has no default judge: without one that can judge, the judging is held, never judged by another model.
-    const usable = judgingWith(reading);
 
     if (!usable) {
       return judging.holdJob(this.clock.now());
@@ -168,5 +181,25 @@ export class WorkChangeJudgings implements PendingJobsPort {
     return 'status' in judgment
       ? stamped.waitJob(this.clock.now())
       : stamped.recordJudgment(judgment, this.clock.now());
+  }
+
+  // Of every round so far: a server that died after it asked for a session left that one behind.
+  private async withdrawn(
+    judging: ChangeJudging,
+    judge: TeamJudge,
+    judgeProfile: JudgeProfile,
+  ): Promise<boolean> {
+    let withdrawn = true;
+
+    for (const round of judging.roundsSoFar) {
+      withdrawn = await this.judge.withdraw({
+        workspaceId: judging.workspaceId.value,
+        judge,
+        judgeProfile,
+        round,
+      });
+    }
+
+    return withdrawn;
   }
 }

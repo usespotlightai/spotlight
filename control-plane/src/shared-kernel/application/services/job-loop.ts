@@ -19,13 +19,24 @@ export interface JobSource<Job extends HasPendingJob<Job>, Key> {
   readonly batchSize: number;
   due(now: Date): Promise<Job | null>;
   find(key: Key): Promise<Job | null>;
-  save(job: Job): Promise<void>;
+  // With the job as it was leased, when it stores what processing it did.
+  save(job: Job, leased?: Job): Promise<void>;
   keyOf(job: Job): Key;
   ids(job: Job): JobIds;
   about(job: Job): Record<string, unknown>;
   // The job to save, or null when it was saved with what was done for it.
   process(job: Job): Promise<Job | null>;
+  // What settles a job that is about to be given up, or null when nothing does. No transaction is open meanwhile.
+  lastLook?(job: Job): Promise<Job | null>;
   stale(error: unknown): boolean;
+}
+
+interface Leased<Job, Key> {
+  readonly key: Key;
+  readonly ids: JobIds;
+  readonly deadLettered: Job | null;
+  // Not leased: it is to be given up, unless a last look settles it.
+  readonly lastLookAt: Job | null;
 }
 
 export class JobLoop<Job extends HasPendingJob<Job>, Key> {
@@ -66,14 +77,17 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
       return false;
     }
 
-    if (leased.deadLettered) {
-      this.counted('dead_lettered');
-      this.reports.report(
-        new Error(
-          `${this.source.name}: dead-lettered a job that kept being interrupted`,
-        ),
-        this.aboutError(leased.deadLettered),
+    const { lastLookAt } = leased;
+
+    if (lastLookAt) {
+      await this.telemetry.inSpan(this.source.name, leased.ids, () =>
+        this.settleOrGiveUp(lastLookAt),
       );
+      return true;
+    }
+
+    if (leased.deadLettered) {
+      this.reportInterrupted(leased.deadLettered);
     }
 
     const running: Promise<void> = this.telemetry
@@ -84,11 +98,7 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
     return true;
   }
 
-  private leaseNext(): Promise<{
-    key: Key;
-    ids: JobIds;
-    deadLettered: Job | null;
-  } | null> {
+  private leaseNext(): Promise<Leased<Job, Key> | null> {
     return this.transaction.inTransaction(async () => {
       const now = this.clock.now();
       const due = await this.source.due(now);
@@ -97,26 +107,68 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
         return null;
       }
 
-      if (due.jobExhausted) {
-        this.logger.warn(
-          this.described(due),
-          `${this.source.name}: dead-lettering a job that kept being interrupted`,
-        );
-        await this.source.save(due.deadLetter(now));
-        return {
-          key: this.source.keyOf(due),
-          ids: this.source.ids(due),
-          deadLettered: due,
-        };
-      }
-
-      await this.source.save(due.leaseJob(now));
-      return {
+      const leased = {
         key: this.source.keyOf(due),
         ids: this.source.ids(due),
         deadLettered: null,
+        lastLookAt: null,
       };
+
+      if (!due.jobExhausted) {
+        await this.source.save(due.leaseJob(now));
+        return leased;
+      }
+      if (this.source.lastLook) {
+        return { ...leased, lastLookAt: due };
+      }
+
+      await this.deadLetter(due, now);
+      return { ...leased, deadLettered: due };
     });
+  }
+
+  // Outside the transaction that found the job, which a failed look would end for every other job. Another server that
+  // looks at the same time saves the same job, so one of the two is stale.
+  private async settleOrGiveUp(due: Job): Promise<void> {
+    const settled = await this.lastLook(due);
+
+    try {
+      if (settled) {
+        await this.source.save(settled);
+      } else {
+        await this.deadLetter(due, this.clock.now());
+      }
+    } catch (error) {
+      if (!this.source.stale(error)) {
+        throw error;
+      }
+      this.counted('stale');
+      return;
+    }
+
+    if (settled) {
+      this.counted('processed');
+    } else {
+      this.reportInterrupted(due);
+    }
+  }
+
+  private async deadLetter(due: Job, now: Date): Promise<void> {
+    this.logger.warn(
+      this.described(due),
+      `${this.source.name}: dead-lettering a job that kept being interrupted`,
+    );
+    await this.source.save(due.deadLetter(now));
+  }
+
+  private reportInterrupted(job: Job): void {
+    this.counted('dead_lettered');
+    this.reports.report(
+      new Error(
+        `${this.source.name}: dead-lettered a job that kept being interrupted`,
+      ),
+      this.aboutError(job),
+    );
   }
 
   private async run(key: Key): Promise<void> {
@@ -142,7 +194,7 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
       const processed = await this.source.process(job);
 
       if (processed) {
-        await this.source.save(processed);
+        await this.source.save(processed, job);
       }
 
       this.counted('processed');
@@ -157,7 +209,9 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
         return;
       }
 
-      const later = (await this.latest(job)).scheduleRetry(this.clock.now());
+      const { later, outcome } = await this.retriedOrSettled(
+        await this.latest(job),
+      );
 
       await this.source
         .save(later)
@@ -168,11 +222,39 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
           ),
         );
 
-      this.counted(later.hasPendingJob ? 'retried' : 'dead_lettered');
+      this.counted(outcome);
 
-      if (!later.hasPendingJob) {
+      if (outcome === 'dead_lettered') {
         this.reports.report(error, this.aboutError(job));
       }
+    }
+  }
+
+  private async retriedOrSettled(
+    job: Job,
+  ): Promise<{ later: Job; outcome: Outcome }> {
+    const later = job.scheduleRetry(this.clock.now());
+
+    if (later.hasPendingJob) {
+      return { later, outcome: 'retried' };
+    }
+
+    const settled = await this.lastLook(job);
+
+    return settled
+      ? { later: settled, outcome: 'processed' }
+      : { later, outcome: 'dead_lettered' };
+  }
+
+  private async lastLook(job: Job): Promise<Job | null> {
+    try {
+      return (await this.source.lastLook?.(job)) ?? null;
+    } catch (error) {
+      this.logger.error(
+        { ...this.described(job), err: error },
+        `${this.source.name}: looking at a job for the last time`,
+      );
+      return null;
     }
   }
 

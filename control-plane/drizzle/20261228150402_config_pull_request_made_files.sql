@@ -1,0 +1,1 @@
+ALTER TABLE "config_pull_request" ADD COLUMN "made_files" jsonb;

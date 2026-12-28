@@ -26,6 +26,7 @@ import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { describe, expect, it } from 'vitest';
 
 const SEED = ReplayId.of('replay_seed');
@@ -46,7 +47,10 @@ const aim = PatternAim.of({
 
 let runIds = searchRunIds();
 
-const started = (perIteration = 2): Search => {
+const started = (
+  perIteration = 2,
+  keep: readonly SearchableField[] = [],
+): Search => {
   runIds = searchRunIds();
   const search = Search.start({
     id: SEARCH_ID,
@@ -55,6 +59,7 @@ const started = (perIteration = 2): Search => {
     agent: AGENT,
     budget: aBudget({ iterations: 1, perIteration }),
     objective: 'pattern',
+    keep,
     aim,
     split: HeldOutSplit.drawn({
       searchId: SEARCH_ID,
@@ -283,5 +288,12 @@ describe('a search down the cost ladder (R11-P2-75)', () => {
         threshold,
       }),
     ).toBe(false);
+  });
+
+  it('never runs against a model the search keeps', () => {
+    expect(() => started(2, ['model'])).toThrow(
+      'steps down to cheaper models only when it may change the model',
+    );
+    expect(started(2, ['effort']).keep).toEqual(['effort']);
   });
 });

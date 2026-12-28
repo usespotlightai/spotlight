@@ -145,9 +145,9 @@ describe('InboxRequests', () => {
       about: 'run_1',
     };
 
-    await inboxRequests.askAgain({ ...proposals, asks: 2 });
+    await inboxRequests.askAgain({ ...proposals, asks: 2, newestAt: NOW });
     await inboxRequests.resolve(proposals);
-    await inboxRequests.askAgain({ ...proposals, asks: 1 });
+    await inboxRequests.askAgain({ ...proposals, asks: 1, newestAt: NOW });
 
     expect(stored).toHaveLength(1);
     expect(stored[0]?.open).toBe(true);
@@ -158,14 +158,58 @@ describe('InboxRequests', () => {
       stored.length,
       ...stored.map((each) => each.resolve(NOW, true)),
     );
-    await inboxRequests.askAgain({ ...proposals, asks: 1 });
+    await inboxRequests.askAgain({ ...proposals, asks: 1, newestAt: NOW });
 
     expect(stored[0]?.open).toBe(false);
 
-    await inboxRequests.askAgain({ ...proposals, asks: 2 });
+    await inboxRequests.askAgain({ ...proposals, asks: 2, newestAt: NOW });
 
     expect(stored[0]?.open).toBe(true);
     expect(stored[0]?.asks.value).toBe(2);
+  });
+
+  it('asks again: brings back what a person resolved for a question made since', async () => {
+    const { inboxRequests, stored } = asiding();
+    const proposals = {
+      taskId: TASK,
+      form: 'task-proposals',
+      about: 'run_1',
+      asks: 1,
+    } as const;
+
+    await inboxRequests.askAgain({ ...proposals, newestAt: NOW });
+    stored.splice(
+      0,
+      stored.length,
+      ...stored.map((each) => each.resolve(NOW, true)),
+    );
+    await inboxRequests.askAgain({
+      ...proposals,
+      newestAt: new Date(NOW.getTime() + 1),
+    });
+
+    expect(stored[0]?.open).toBe(true);
+  });
+
+  it('opens with a question that a server ahead of this one stamped, so that a close covers it', async () => {
+    const { inboxRequests, stored } = asiding();
+    const asked = {
+      taskId: TASK,
+      form: 'task-proposals',
+      about: 'run_1',
+      asks: 1,
+      newestAt: new Date(NOW.getTime() + 1_000),
+    } as const;
+
+    await inboxRequests.askAgain(asked);
+    stored.splice(
+      0,
+      stored.length,
+      ...stored.map((each) => each.resolve(NOW, true)),
+    );
+    await inboxRequests.askAgain(asked);
+
+    expect(stored[0]?.open).toBe(false);
   });
 
   it('settles: resolves an open request, makes none, and lets a new proposal through once everything a person muted was decided', async () => {
@@ -180,14 +224,14 @@ describe('InboxRequests', () => {
 
     expect(stored).toHaveLength(0);
 
-    await inboxRequests.askAgain({ ...proposals, asks: 3 });
+    await inboxRequests.askAgain({ ...proposals, asks: 3, newestAt: NOW });
     stored.splice(
       0,
       stored.length,
       ...stored.map((each) => each.resolve(NOW, true)),
     );
     await inboxRequests.settle(proposals);
-    await inboxRequests.askAgain({ ...proposals, asks: 1 });
+    await inboxRequests.askAgain({ ...proposals, asks: 1, newestAt: NOW });
 
     expect(stored).toHaveLength(1);
     expect(stored[0]?.open).toBe(true);

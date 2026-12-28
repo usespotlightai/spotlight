@@ -1,3 +1,7 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { BindableChatEvent } from '@work/application/contracts/bindable-chat-events.contract';
@@ -6,6 +10,7 @@ import type { ChannelNoticesPort } from '@work/application/ports/channel-notices
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
+import { TaskEndings } from '@work/application/rendering/task-endings';
 import {
   RunEndedFacts,
   type RunEndingReactions,
@@ -17,11 +22,13 @@ import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import type { ChatStarted } from '@work/domain/events/chat-started.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { NumberedProposal } from '@work/domain/services/proposal-list';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { DispatchEndedBy } from '@work/domain/value-objects/dispatch-ending.vo';
+import { GITHUB_THREAD_MARK_KIND } from '@work/domain/value-objects/mark.vo';
 
 export class NotifyChannel implements RunEndingReactions {
   constructor(
@@ -30,6 +37,7 @@ export class NotifyChannel implements RunEndingReactions {
     private readonly notices: ChannelNoticesPort,
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
+    private readonly agents: AgentsPort,
   ) {}
 
   async onChatStarted(event: ChatStarted): Promise<void> {
@@ -89,6 +97,7 @@ export class NotifyChannel implements RunEndingReactions {
     const body = ChannelReplies.answered(
       (lastWords?.trim() ?? '') || null,
       proposals,
+      await this.mentionIn(chat),
     );
 
     if (body) {
@@ -135,6 +144,19 @@ export class NotifyChannel implements RunEndingReactions {
     );
   }
 
+  async onTaskEnding(event: TaskEndingReported): Promise<void> {
+    const chat = await this.fromChannel(event.chatId);
+
+    if (chat) {
+      await this.post(
+        chat,
+        'chat.replied',
+        TaskEndings.posted(event.ending),
+        event.taskId.value,
+      );
+    }
+  }
+
   async onProposalDismissed(event: ProposalDismissed): Promise<void> {
     const chat = await this.fromChannel(event.chatId);
 
@@ -145,6 +167,21 @@ export class NotifyChannel implements RunEndingReactions {
         ChannelReplies.dismissed(chat.proposalAt(event.position).title.value),
       );
     }
+  }
+
+  private async agentIn(chat: Chat): Promise<TeamAgent | null> {
+    return chat.scope.agent ? this.agents.find(chat.scope.agent) : null;
+  }
+
+  // On GitHub only a comment that mentions Spotlight reaches the agent.
+  private async mentionIn(chat: Chat): Promise<string> {
+    const agent = chat.marks.some(
+      (each) => each.mark.kind === GITHUB_THREAD_MARK_KIND,
+    )
+      ? await this.agentIn(chat)
+      : null;
+
+    return agent ? `@spotlight ask ${agent.name} ` : '';
   }
 
   private async fromChannel(chatId: ChatId | null): Promise<Chat | null> {
@@ -180,10 +217,12 @@ export class NotifyChannel implements RunEndingReactions {
     taskId: string | null = null,
     proposals: readonly ListedProposal[] = [],
   ): Promise<void> {
+    const agent = await this.agentIn(chat);
+
     await this.notices.notify(
       {
         workspaceId: chat.workspaceId.value,
-        teamId: chat.teamId.value,
+        teamId: chat.channelTeam.value,
         marks: chat.marks.map((each) => ({
           kind: each.mark.kind,
           value: each.mark.value,
@@ -192,6 +231,7 @@ export class NotifyChannel implements RunEndingReactions {
         proposals,
         chatId: chat.id.value,
         taskId,
+        agent: agent && { id: agent.id.value, name: agent.name },
       },
       event,
     );

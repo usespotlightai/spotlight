@@ -77,11 +77,12 @@ const keptSetOf = async (
   }
 
   // The set's event adds its schedule. The app delivers events one after another, so a slow one before it would hold it up: this delivers them too.
+  // Earlier tests can leave hundreds of events before it, which take a slow database half a minute.
   await eventually(async () => {
     await app.get(EventDelivery).processDue('contexts');
 
     return app.get(DrizzleStationSearchScheduleRepository).ofSet(set.id);
-  });
+  }, 60_000);
 
   return set.id.value;
 };

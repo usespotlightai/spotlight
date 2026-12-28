@@ -22,6 +22,8 @@ const stack = (
   runId,
   push: null,
   waiting: null,
+  awaitingDraftSince: null,
+  canGenerateAgain: false,
 });
 
 describe('withHarnessHoldWaits (R11-P3-4, R11-P3-14)', () => {

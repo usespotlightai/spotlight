@@ -12,6 +12,7 @@ import { partial } from '@/test/partial';
 
 const runs = vi.fn<() => Run[]>();
 const moves = vi.fn<() => TaskMoveResponseDto[]>(() => []);
+const agentNotes = vi.fn<() => Note[]>(() => []);
 const proposals = vi.fn<() => TaskProposal[]>(() => []);
 
 const inboxItem = vi.fn<() => InboxItemView | undefined>(() => undefined);
@@ -43,6 +44,9 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: runs() }),
 }));
 
+vi.mock('@/hooks/api/useAgentNotes', () => ({
+  useAgentNotes: () => ({ data: agentNotes() }),
+}));
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: moves() }),
 }));
@@ -127,6 +131,7 @@ const asked = (over: Partial<Note> = {}) =>
     position: 3,
     runId: 'run_1',
     voice: 'station',
+    tagged: [],
     station: 'Review',
     body: 'One risk: the cache never expires.',
     suggestsClosing: false,
@@ -291,7 +296,7 @@ describe('TaskActivity', () => {
     closable.mockReturnValue(null);
     shown();
 
-    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+    expect(screen.getByLabelText('Message from Review')).toHaveTextContent(
       'One risk: the cache never expires.',
     );
     expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
@@ -338,7 +343,7 @@ describe('TaskActivity', () => {
     );
     shown();
 
-    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+    expect(screen.getByLabelText('Message from Review')).toHaveTextContent(
       'One risk: the cache never expires.',
     );
     expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
@@ -349,6 +354,31 @@ describe('TaskActivity', () => {
     inboxItem.mockReturnValue(itemWith([asked()]));
     shown();
 
-    expect(screen.queryByLabelText('What Review said')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Message from Review'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows what a person wrote to an agent', () => {
+    runs.mockReturnValue([]);
+    agentNotes.mockReturnValueOnce([
+      partial<Note>({
+        position: 1,
+        form: 'agent-talk',
+        kind: 'message',
+        voice: 'person',
+        tagged: [],
+        author: { id: 'user_maya', name: 'Maya Chen', image: null },
+        agent: null,
+        body: '@Juno do you know the table?',
+        attachments: [],
+        at: '2026-12-27T09:00:00.000Z',
+      }),
+    ]);
+    shown();
+
+    expect(screen.getByLabelText('Maya Chen’s message')).toHaveTextContent(
+      '@Juno do you know the table?',
+    );
   });
 });

@@ -116,6 +116,24 @@ describe('PlannedHookReadings', () => {
     expect(read.every((each) => each.problems.length === 0)).toBe(true);
   });
 
+  it('names what no hook is saved with in a planned hook', async () => {
+    const [read] = await readings().read(TEAM, [
+      {
+        key: 'dba',
+        definition: {
+          ...hookOf('dba', 'clairic.extract', 'pull-request.opening'),
+          match: { paths: ['./db/', 'docs//'] },
+        },
+        removed: false,
+      },
+    ]);
+
+    expect(read.problems.map((each) => each.field.rendered)).toEqual([
+      'match.paths[0]',
+      'match.paths[1]',
+    ]);
+  });
+
   it('names the problems of a planned hook that does not compile, or that names another hook', async () => {
     const [broken, other] = await readings().read(TEAM, [
       {

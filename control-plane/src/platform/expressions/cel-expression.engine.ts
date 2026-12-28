@@ -4,8 +4,10 @@ import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
+import { conditionPartsOf } from '@platform/expressions/condition-parts';
 import type {
   CompileOptions,
+  ConditionParts,
   Expression,
   ExpressionCheck,
   ExpressionEnginePort,
@@ -120,6 +122,15 @@ export class CelExpressionEngine implements ExpressionEnginePort {
       location,
       evaluate: (against: CelVariables) => evaluation.evaluate(against),
     };
+  }
+
+  partsOf(source: string): ConditionParts {
+    const parse = (written: string) => PERMISSIVE.parse(written).ast;
+
+    return conditionPartsOf(parse(source), {
+      parse,
+      compile: (written) => this.compile(written),
+    });
   }
 
   private environmentOf(scope: Scope): Environment {

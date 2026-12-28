@@ -1,0 +1,122 @@
+import type { RunCharges } from '@agents/application/services/run-charges.service';
+import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
+import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
+import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
+import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
+
+const EVERY_MS = 60_000;
+
+const HOUR_MS = 60 * 60_000;
+
+const LAPSES_AFTER_MS = 2 * HOUR_MS;
+
+const SETTLES_AFTER_MS = 3 * HOUR_MS;
+
+const AT_ONCE = 100;
+
+/** Ends what nobody else ends: wake-ups without a run, reservations without a price, and ceilings of past months. */
+export class AgentsUpkeep implements PendingJobsPort {
+  readonly name = 'Upkeep of agents';
+
+  #lookedAt = 0;
+
+  constructor(
+    private readonly wakeUps: WakeUpRepository,
+    private readonly spends: AgentSpendRepository,
+    private readonly charges: RunCharges,
+    private readonly runs: RunFactsPort,
+    private readonly clock: ClockPort,
+  ) {}
+
+  async processDue(): Promise<void> {
+    const now = this.clock.now();
+
+    if (now.getTime() - this.#lookedAt < EVERY_MS) {
+      return;
+    }
+
+    this.#lookedAt = now.getTime();
+    await this.lapse(now);
+    await this.settle(now);
+    await this.turnMonth(now);
+  }
+
+  private async lapse(now: Date): Promise<void> {
+    const before = new Date(now.getTime() - LAPSES_AFTER_MS);
+    let page = await this.wakeUps.inFlightSince(before, AT_ONCE, null);
+
+    while (page.length > 0) {
+      const runs = await this.runs.of(
+        page.flatMap((each) => (each.runId ? [each.runId] : [])),
+      );
+
+      for (const wakeUp of page) {
+        const run = runs.find(
+          (each) => wakeUp.runId?.equals(each.runId) ?? false,
+        );
+
+        if (run?.ended ?? true) {
+          // A run that Spotlight no longer knows counts as begun.
+          const began = run?.started ?? wakeUp.runId !== null;
+
+          await this.unlessChanged(
+            this.wakeUps.save(wakeUp.lapse({ began, at: now })),
+          );
+        }
+      }
+
+      page = await this.wakeUps.inFlightSince(
+        before,
+        AT_ONCE,
+        firstOf(page.slice(-1)) ?? null,
+      );
+    }
+  }
+
+  private async settle(now: Date): Promise<void> {
+    const before = new Date(now.getTime() - SETTLES_AFTER_MS);
+    let page = await this.spends.reservedBefore(before, AT_ONCE, null);
+
+    while (page.length > 0) {
+      for (const { key } of page) {
+        await this.unlessChanged(this.charges.settleForgotten(key));
+      }
+
+      page = await this.spends.reservedBefore(
+        before,
+        AT_ONCE,
+        firstOf(page.slice(-1)) ?? null,
+      );
+    }
+  }
+
+  private async turnMonth(now: Date): Promise<void> {
+    const past = await this.spends.stoppedBefore(
+      SpendingMonth.at(now),
+      AT_ONCE,
+    );
+
+    for (const spend of past) {
+      await this.unlessChanged(this.spends.save(spend.lift(now)));
+    }
+  }
+
+  // Somebody else moved it meanwhile. The next look decides again.
+  private async unlessChanged(work: Promise<void>): Promise<void> {
+    try {
+      await work;
+    } catch (error) {
+      if (
+        !(error instanceof WakeUpVersionConflictError) &&
+        !(error instanceof AgentSpendVersionConflictError)
+      ) {
+        throw error;
+      }
+    }
+  }
+}

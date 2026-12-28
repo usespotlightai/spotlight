@@ -795,8 +795,19 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       }),
     ]);
 
-    // The line's later proposals open their own pull requests, so this one goes back to opening.
-    const { state, open, dueAt, mergedAt, appliedAt } = present(pullRequest);
+    // The line's later proposals open their own pull requests, so this one goes back to opening, also where the app's own worker already failed it and left the reason.
+    const {
+      state,
+      open,
+      dueAt,
+      mergedAt,
+      appliedAt,
+      errorCode,
+      errorMessage,
+      errorAttribute,
+      errorExpression,
+      errorWanted,
+    } = present(pullRequest);
     await db
       .update(schema.configPullRequest)
       .set({
@@ -805,6 +816,11 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         dueAt,
         mergedAt,
         appliedAt,
+        errorCode,
+        errorMessage,
+        errorAttribute,
+        errorExpression,
+        errorWanted,
         version: sql`${schema.configPullRequest.version} + 1`,
       })
       .where(eq(schema.configPullRequest.id, present(pullRequest).id));
@@ -1557,7 +1573,7 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
           kind: 'judge-unstable',
           blocking: true,
           todo: expect.stringMatching(
-            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Please start a calibration of the station: while the judge is unmeasured, it judges each run twice\.$/,
+            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Calibrate the station\. Until calibration is complete, the judge evaluates each run twice\.$/,
           ) as unknown,
         },
       ],
@@ -1608,8 +1624,48 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
     const after = await months.spendingOf(lineId, new Date(), 'USD');
 
     expect(
-      after.calibrationJudging.amount - before.calibrationJudging.amount,
+      after.replayJudging.amount - before.replayJudging.amount,
     ).toBeCloseTo(0.25);
+
+    // Of a check's baseline, only judging its runs a second time: the month held that while the verdicts were out.
+    await db
+      .update(schema.replay)
+      .set({ baseline: true, calibration: false })
+      .where(eq(schema.replay.id, measuring));
+
+    const none = await months.spendingOf(lineId, new Date(), 'USD');
+
+    // The second try of its first judging, the first try of its second, and a session with another purpose.
+    await ledger.record({
+      ...spend,
+      key: 'change-judging:run:1:2:tag',
+      spent: Money.of(0.4, 'USD'),
+    });
+    await ledger.record({ ...spend, key: 'change-judging:run:2:1:tag' });
+    await ledger.record({
+      ...spend,
+      purpose: 'replays.side-by-side-judge',
+      key: 'change-judging:run:2:2:tag',
+      spent: Money.of(0.8, 'USD'),
+    });
+
+    const second = await months.spendingOf(lineId, new Date(), 'USD');
+
+    expect(second.replayJudging.amount - none.replayJudging.amount).toBeCloseTo(
+      0.25,
+    );
+
+    // Of a check's replay of its candidate, nothing.
+    await db
+      .update(schema.replay)
+      .set({ baseline: false, liveCandidate: false })
+      .where(eq(schema.replay.id, measuring));
+
+    const candidates = await months.spendingOf(lineId, new Date(), 'USD');
+
+    expect(candidates.replayJudging.amount).toBeCloseTo(
+      none.replayJudging.amount,
+    );
   }, 180_000);
 });
 
@@ -1680,7 +1736,7 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
       // The waiting proposal says what to do, so the reading asks for no judge fix by hand.
       expect(
         (await searchabilityOf()).reasons.map((each) => each.todo).join(' '),
-      ).not.toContain('Then start a calibration again.');
+      ).not.toContain('Then recalibrate the station.');
     } finally {
       await monthlyCeiling(100);
     }

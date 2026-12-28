@@ -5,7 +5,7 @@ export class TaskNotReopenableError extends DomainError {
 
   constructor(taskId: string) {
     super(
-      `Task ${taskId} is not finished, or it is completed. A word cannot reopen it.`,
+      `A message can’t reopen task ${taskId} because it’s still in progress or already completed.`,
     );
     this.name = 'TaskNotReopenableError';
   }

@@ -15,6 +15,7 @@ export interface StoredSearchIterationWork {
   readonly runId: RunId | null;
   readonly proposals: readonly SearchProposal[];
   readonly attempts: number;
+  readonly unwritable: string | null;
   readonly incumbent: CandidateId | null;
   readonly result: ReflectionResult | null;
   readonly reflectedOn: readonly ReflectedTask[];
@@ -58,7 +59,11 @@ const proposingOf = (stored: Stored) => {
     BOTH,
   );
 
-  return { proposals: [...stored.proposals], attempts: stored.attempts };
+  return {
+    proposals: [...stored.proposals],
+    attempts: stored.attempts,
+    unwritable: stored.unwritable,
+  };
 };
 
 const lookedOf = (stored: Stored) => {
@@ -99,7 +104,7 @@ export const searchIterationWorkOf = (stored: Stored): SearchIterationWork => {
         stored.attempts < stored.proposals.length,
         'holds more proposals than attempts',
       );
-      refuseIf(stored.attempts > 0, BOTH);
+      refuseIf(stored.attempts > 0 || stored.unwritable !== null, BOTH);
 
       return { kind, runId, looked: lookedOf(stored), result: stored.result };
     }

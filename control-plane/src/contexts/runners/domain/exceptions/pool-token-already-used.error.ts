@@ -6,12 +6,10 @@ export class PoolTokenAlreadyUsedError extends DomainError {
   readonly field = 'token';
 
   readonly because =
-    'was used before. Each pool token is single-use. Please use a new token';
+    'has already been used. Provide a new single-use pool token';
 
   constructor() {
-    super(
-      'Pool token was used before. Each pool token is single-use. Please use a new token.',
-    );
+    super('This pool token has already been used. Provide a new token.');
     this.name = 'PoolTokenAlreadyUsedError';
   }
 }

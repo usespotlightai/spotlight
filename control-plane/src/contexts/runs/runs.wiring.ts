@@ -1469,7 +1469,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     RecordHostCallResponseCommand,
     RecordHostCallResponseHandler,
-    [RUNNER_AUTHENTICATOR, NETWORK_CALL_REPOSITORY, CLOCK],
+    [RUNNER_AUTHENTICATOR, RUNNERS, NETWORK_CALL_REPOSITORY, CLOCK],
   ),
 
   ...bindCommandHandler(RedeemCallSecretsCommand, RedeemCallSecretsHandler, [

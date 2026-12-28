@@ -14,10 +14,12 @@ describe('InsightsFailed', () => {
   it('says what could not be loaded, and tries again on request', async () => {
     const failing = query(new Error('The control plane did not answer.'));
 
-    render(<InsightsFailed what="The overview" query={failing} />);
+    render(
+      <InsightsFailed what="Couldn’t load the overview." query={failing} />,
+    );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The overview could not be loaded.',
+      'Couldn’t load the overview.',
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -27,7 +29,10 @@ describe('InsightsFailed', () => {
 
   it('tells someone off the team that only its members can see its Insights', () => {
     render(
-      <InsightsFailed what="The overview" query={query({ statusCode: 404 })} />,
+      <InsightsFailed
+        what="Couldn’t load the overview."
+        query={query({ statusCode: 404 })}
+      />,
     );
 
     expect(

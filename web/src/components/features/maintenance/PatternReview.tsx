@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
+import { FixLandedAgainNote } from '@/components/features/maintenance/FixLandedAgainNote';
 import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
 import { PatternLinks } from '@/components/features/maintenance/PatternLinks';
@@ -15,6 +16,7 @@ import { notFound } from '@/lib/error';
 import { t } from '@/lib/i18n';
 import {
   addressedOf,
+  changeBlockOf,
   filingBlockOf,
   filingOffered,
   refusalOf,
@@ -86,7 +88,17 @@ export function PatternReview({
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
 
-      <PatternLinks slug={slug} teamId={teamId} pattern={pattern} />
+      {/* A server from before this sends no such field. */}
+      {detail.fixLandedAgain && (
+        <FixLandedAgainNote landed={detail.fixLandedAgain} />
+      )}
+
+      <PatternLinks
+        slug={slug}
+        teamId={teamId}
+        pattern={pattern}
+        blocked={changeBlockOf(detail, 'unlink')}
+      />
 
       {detail.source === 'usage' ? (
         <UsageFindingDetails
@@ -114,6 +126,7 @@ export function PatternReview({
         teamId={teamId}
         pattern={pattern}
         blocked={filingBlockOf(detail)}
+        dismissBlocked={changeBlockOf(detail, 'dismiss')}
         offered={filingOffered(detail)}
         pending={decide.isPending}
         onDecide={(decision) =>

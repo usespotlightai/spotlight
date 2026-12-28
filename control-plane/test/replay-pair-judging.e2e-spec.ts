@@ -152,6 +152,7 @@ const generator: ChangeStackGeneratorPort = {
 const requests: ChangeJudgeRequest[] = [];
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request) => {
     requests.push(request);
@@ -599,6 +600,7 @@ describe('a replay at a station whose judge goes by claims', () => {
         .expect(204);
       await bearing(assignment.token)
         .post(`/api/runs/${assignment.runId}/change-stacks`, {
+          attempt: 1,
           diff: diffOf(line),
           repository: 'api',
           base: COMMIT,

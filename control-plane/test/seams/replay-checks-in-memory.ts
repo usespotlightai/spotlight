@@ -10,6 +10,8 @@ import {
   A_JUDGE_PROFILE,
   judgesReading,
 } from '@replays/application/ports/judges.fake-spec';
+import type { PullRequestHeadsPort } from '@replays/application/ports/pull-request-heads.port';
+import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import {
@@ -26,6 +28,7 @@ import {
   snapshotsFor,
   TRANSACTION,
   withAcceptedChanges,
+  STATION_VIEW,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -45,6 +48,7 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
@@ -55,16 +59,26 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
-export type Change = 'A' | 'B';
+export type Change = 'A' | 'B' | 'C' | 'D';
 
 export interface CheckRequest {
   readonly change: Change;
   readonly pullRequest: number | null;
   readonly key: string;
+  // An old CI job that runs again: nobody pushed.
+  readonly isOldJob?: boolean;
+  // The commit it asks for, where several requests ask for one: else each has its own.
+  readonly commit?: string;
 }
+
+// The last commit of the base branch, which nobody pushed for a pull request.
+export const OF_THE_BASE = 'the last commit of the base branch';
+
+export const pushOf = ({ commit, key }: CheckRequest): string => commit ?? key;
 
 interface Pending {
   readonly answer: Promise<ReplayCheckStartedOutcome>;
@@ -80,6 +94,8 @@ const SCORING = CandidateScoring.of({
 const PROMPTS: Record<Change, string> = {
   A: 'Build it carefully.',
   B: 'Build it twice.',
+  C: 'Build it at last.',
+  D: 'Build it once more.',
 };
 
 const blockOf = (prompt: string) => ({
@@ -96,11 +112,16 @@ const hashesOf = (change: Change): StationHashes =>
     scoring: sha256(`${PROMPTS[change]} scored`),
   });
 
+const commitOf = (key: string): string => sha256(key).slice(0, 40);
+
 export class CheckedStation {
   readonly memory = new InMemoryReplays();
   readonly suppliers = new FakeSuppliers();
   readonly checks = new InMemoryChecks(this.memory.events);
   hasJudge = true;
+  // What GitHub has at the head of each pull request, and whether it says so.
+  readonly heads = new Map<number, string>();
+  headsAreKnown = true;
 
   private readonly judges = judgesReading(() =>
     this.hasJudge
@@ -148,9 +169,14 @@ export class CheckedStation {
       agent: null,
     });
     this.suppliers.configs.validate = async (_line, _station, block) => {
-      const change: Change = JSON.stringify(block).includes(PROMPTS.A)
-        ? 'A'
-        : 'B';
+      const written = JSON.stringify(block);
+      const change = (['A', 'B', 'C', 'D'] as const).find((each) =>
+        written.includes(PROMPTS[each]),
+      );
+
+      if (change === undefined) {
+        throw new Error(`no change writes ${written}`);
+      }
 
       return {
         ok: true,
@@ -178,6 +204,18 @@ export class CheckedStation {
 
   minutePasses(): void {
     this.minutes += 1;
+  }
+
+  // As told by a server whose clock is behind the one that wrote last.
+  clockFallsBack(): void {
+    this.minutes -= 1;
+  }
+
+  // A commit comes to the head of the pull request: a new one, or one from before.
+  comesToHead(request: CheckRequest): void {
+    if (request.pullRequest !== null) {
+      this.heads.set(request.pullRequest, commitOf(pushOf(request)));
+    }
   }
 
   // A request that has read all it decides by, and is about to write.
@@ -244,6 +282,18 @@ export class CheckedStation {
     }
   }
 
+  protected stopped(replay: Replay): Replay {
+    return replay.stop(
+      this.clock.now(),
+      ChangeActor.spotlight(replay.workspaceId),
+      'requested',
+    );
+  }
+
+  isCheckOf(check: ReplayCheck, change: Change): boolean {
+    return check.checks(CheckedChange.of(hashesOf(change), LIVE_HASHES));
+  }
+
   async resultOf(check: ReplayCheck): Promise<string> {
     return (await this.evaluations().of(check)).evaluation.result;
   }
@@ -280,12 +330,7 @@ export class CheckedStation {
   }
 
   replacementHeard(event: ReplayCheckStarted): Promise<void> {
-    return new StopSupersededChecks(
-      this.checks,
-      this.memory.whileRunsStart(),
-      this.clock,
-      TRANSACTION,
-    ).started(event);
+    return this.superseding().started(event);
   }
 
   baselineRequestHeard(event: ReplayBaselineRequested): Promise<void> {
@@ -322,12 +367,53 @@ export class CheckedStation {
     ).processDue();
   }
 
+  private readonly headsSaid: PullRequestHeadsPort = {
+    headOf: async (_workspace, { repository, number }) => {
+      const commit = this.heads.get(number);
+
+      if (
+        repository.value !== STATION_VIEW.source?.repository.value ||
+        commit === undefined
+      ) {
+        throw new Error(`no pull request ${repository.value}#${number}`);
+      }
+
+      return this.headsAreKnown ? { commit, merged: null } : null;
+    },
+    // Each commit was forced onto the branch from the same base.
+    lastSharedBy: async (_workspace, _repository, one, other) =>
+      one === other ? one : '0'.repeat(40),
+    isOnBaseOrDefault: async (_workspace, { repository, number }, commit) => {
+      if (
+        repository.value !== STATION_VIEW.source?.repository.value ||
+        !this.heads.has(number)
+      ) {
+        throw new Error(`no pull request ${repository.value}#${number}`);
+      }
+
+      return commit === commitOf(OF_THE_BASE);
+    },
+  };
+
   private evaluations(): CheckEvaluations {
     return new CheckEvaluations(
       this.memory.replayRepository,
       this.memory.setRepository,
       { scored: async () => new Map() },
       QUIET,
+    );
+  }
+
+  private superseding(
+    transaction: TransactionPort = TRANSACTION,
+  ): StopSupersededChecks {
+    return new StopSupersededChecks(
+      this.checks,
+      this.memory.setRepository,
+      this.memory.whileRunsStart(),
+      this.evaluations(),
+      this.clock,
+      transaction,
     );
   }
 
@@ -347,9 +433,11 @@ export class CheckedStation {
   }
 
   private start(
-    { change, pullRequest, key }: CheckRequest,
+    request: CheckRequest,
     transaction: TransactionPort,
   ): Promise<ReplayCheckStartedOutcome> {
+    const { change, pullRequest, key } = request;
+
     return new StartReplayCheckHandler(
       accessFor(this.memory, this.suppliers),
       peopleWho(true),
@@ -358,6 +446,13 @@ export class CheckedStation {
       this.startsAtOnce
         ? this.startingReplays()
         : partial<StartCheckReplays>({ replayOf: async () => {} }),
+      this.superseding(transaction),
+      new AskedPushes(
+        this.checks,
+        this.headsSaid,
+        { sleep: () => new Promise<void>(() => {}) },
+        QUIET,
+      ),
       this.evaluations(),
       new SearchReplaysToReuse(
         this.memory.replayRepository,
@@ -400,7 +495,7 @@ export class CheckedStation {
           station: blockOf(PROMPTS[change]),
           line: undefined,
           changed: {},
-          reference: { commit: null, pullRequest },
+          reference: { commit: commitOf(pushOf(request)), pullRequest },
         },
         1,
         ACTOR,

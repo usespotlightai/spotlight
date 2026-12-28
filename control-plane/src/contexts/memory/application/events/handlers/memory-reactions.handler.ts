@@ -44,7 +44,10 @@ export class MemoryReactions {
     return this.reviewed(event.taskId, event.runId);
   }
 
-  /** A memory set of the team was created or changed: drafts again what may now have a folder to go in. */
+  /**
+   * A memory set of the team was created, changed or deleted: drafts again what may now have a folder to go in, or
+   * waited to learn what became of the memory it forgets.
+   */
   async onFoldersChanged(teamId: TeamId): Promise<void> {
     for (const set of await this.sets.waitingForFolderIn(teamId)) {
       await this.transaction.inTransaction(async () => {
@@ -64,9 +67,12 @@ export class MemoryReactions {
   async onApplied(event: MemorySetApplied): Promise<void> {
     const at = this.clock.now();
     const stood = event.stood.map((each) => MemoryName.of(each));
-    const gone = event.gone.map((each) => MemoryName.of(each));
 
     const memorySet = await this.memorySets.withId(event.id);
+    // An apply heard late may name a file that a later one brought back.
+    const gone = event.gone
+      .map((each) => MemoryName.of(each))
+      .filter((each) => !memorySet?.standing(each));
     const source = memorySet?.source ?? null;
     const folder =
       memorySet && source
@@ -91,19 +97,9 @@ export class MemoryReactions {
         }
       });
     }
-
-    for (const retirement of await this.retirements.openedFor(event.id)) {
-      await this.transaction.inTransaction(async () => {
-        const locked = await this.retirements.withIdLocked(retirement.id);
-        const next = locked?.gone(event.id, gone, at);
-
-        if (locked && next && next !== locked) {
-          await this.retirements.save(next);
-        }
-      });
-    }
   }
 
+  /** A memory pull request merged or closed. */
   async onPullRequestClosed(event: PullRequestSettled): Promise<void> {
     const url = PullRequestUrl.of(event.pullRequest);
     const at =
@@ -133,6 +129,7 @@ export class MemoryReactions {
         const next = locked?.pullRequestSettled({
           url,
           merged: event.merged,
+          set: await this.memorySets.withId(locked.setId),
           at,
         });
 

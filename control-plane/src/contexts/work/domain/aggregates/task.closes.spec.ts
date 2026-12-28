@@ -124,6 +124,7 @@ const reactedTo = (
   const reacted = task.reactTo(outcome, {
     at: NOW,
     voice: Voice.world(),
+    fromOutside: false,
     attachments: [],
     ranksAtDestination: [],
     members: TeamMembers.of([]),

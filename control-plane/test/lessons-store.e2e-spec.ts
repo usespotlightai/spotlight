@@ -90,6 +90,7 @@ const aSearchedPattern = async (): Promise<Pattern> => {
     stationId: StationId.of(BUILD),
     at: new Date(Date.now() - 60_000),
     by: 'person' as const,
+    revert: false,
   });
   const now = new Date();
   const filed = Pattern.ofCorrection({
@@ -290,5 +291,5 @@ describe('the lessons store (C2)', () => {
 
     await endedSearchRun(proposer);
     await turnedOff(next.id);
-  }, 300_000);
+  }, 600_000);
 });

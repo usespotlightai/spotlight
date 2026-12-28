@@ -95,6 +95,9 @@ export interface InboxNote {
   readonly at: Date;
   readonly author: InboxAuthor | null;
   readonly coAuthors: readonly InboxAuthor[];
+  readonly agent: { readonly id: string; readonly name: string } | null;
+  // The named agents that a person tagged in it.
+  readonly tagged: readonly { readonly id: string; readonly name: string }[];
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly readAt: Date | null;
@@ -110,6 +113,12 @@ export interface InboxPartSummary extends InboxPart {
   readonly id: string;
   readonly form: InboxRequestForm | null;
   readonly about: string | null;
+  // Nobody has answered or settled what it asked last, and this person is one of those it asks. Who only follows is not.
+  readonly waitsForViewer: boolean;
+  // Whoever opens a question first reads it for everybody it asks, so only of that person it is known that they saw it.
+  readonly seenByViewer: boolean;
+  // When the question it asked last was opened first. Null for one that nobody opened, and for a request.
+  readonly openedAt: Date | null;
 }
 
 interface InboxFirstUnread {
@@ -299,4 +308,10 @@ export interface InboxReaderPort {
     scope: InboxScope,
     noticeId: string,
   ): Promise<InboxNoticeSummary | null>;
+
+  // The open entry that holds the item, or null when none in this inbox does.
+  openWith(
+    scope: InboxScope,
+    item: { readonly kind: 'task' | 'notice'; readonly id: string },
+  ): Promise<InboxEntrySummary | null>;
 }

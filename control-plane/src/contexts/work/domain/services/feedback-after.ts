@@ -25,7 +25,7 @@ export const feedbackAfter = (
   );
 
   return (next < 0 ? after : after.slice(0, next))
-    .filter((note) => note.voice.isPerson && note.form === 'words')
+    .filter((note) => note.voice.isPerson && note.tellsInWords)
     .map((note) => note.body.value.trim())
     .filter((body) => body.length > 0);
 };
@@ -48,7 +48,7 @@ export const sentBackFeedbackOf = (
       (note) =>
         note.position.value === reply &&
         note.voice.isPerson &&
-        note.form === 'words',
+        note.tellsInWords,
     )
     .map((note) => note.body.value.trim())
     .filter((body) => body.length > 0);

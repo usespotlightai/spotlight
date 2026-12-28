@@ -13,7 +13,7 @@ import {
 import { useSession } from '@/hooks/api/useSession';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
-import { failed, loading } from '@/lib/query';
+import { catchingUp, failed, loading } from '@/lib/query';
 
 export function PublicChangeStack() {
   const { data: session } = useSession();
@@ -52,6 +52,7 @@ export function PublicChangeStack() {
       ) : stacks.data ? (
         <PublicChangeStackPage
           stacks={stacks.data.stacks}
+          catchingUp={catchingUp(stacks)}
           signedIn={signedIn}
         />
       ) : (

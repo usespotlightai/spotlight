@@ -1,10 +1,18 @@
 import { InvalidNetworkCallError } from '@runs/domain/exceptions/invalid-network-call.error';
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { type Redact, redacting } from '@shared-kernel/domain/secrets-in-text';
 
+// A host sends no more of an answer than this, and does not say that there was more.
 const MAX_BODY_BYTES = 256 * 1024;
 
 const MAX_ERROR = 1_000;
+
+const SPACE = 0x20;
+
+// Read as Latin-1, any bytes come back as they were.
+const asLatin1 = (bytes: Uint8Array): string =>
+  Buffer.from(bytes).toString('latin1');
 
 export class NetworkResponse {
   private constructor(
@@ -13,7 +21,54 @@ export class NetworkResponse {
     readonly body: Uint8Array,
     readonly ms: number,
     readonly error: string | null,
+    private readonly isErrorCut = false,
   ) {}
+
+  get mayBeCut(): boolean {
+    return this.body.byteLength >= MAX_BODY_BYTES;
+  }
+
+  // A service can send back what the request was signed with.
+  without(secrets: readonly string[]): NetworkResponse {
+    if (secrets.length === 0) {
+      return this;
+    }
+
+    const redact = redacting(secrets);
+    const body = new Uint8Array(
+      Buffer.from(
+        redact(asLatin1(this.body), { isCut: this.mayBeCut }),
+        'latin1',
+      ),
+    );
+
+    if (this.mayBeCut && body.byteLength < MAX_BODY_BYTES) {
+      // Its length is what says that it may be cut.
+      const filled = new Uint8Array(MAX_BODY_BYTES).fill(SPACE);
+      filled.set(body);
+
+      return this.with(filled, redact);
+    }
+
+    return this.with(body, redact);
+  }
+
+  private with(body: Uint8Array, redact: Redact): NetworkResponse {
+    return new NetworkResponse(
+      this.status,
+      Object.fromEntries(
+        Object.entries(this.headers).map(([name, value]) => [
+          name,
+          redact(value),
+        ]),
+      ),
+      body.slice(0, MAX_BODY_BYTES),
+      this.ms,
+      this.error === null
+        ? null
+        : redact(this.error, { isCut: this.isErrorCut }),
+    );
+  }
 
   static of(input: {
     status: number;
@@ -38,7 +93,8 @@ export class NetworkResponse {
       );
     }
 
-    const written = startOf(input.error?.trim() ?? '', MAX_ERROR);
+    const said = input.error?.trim() ?? '';
+    const written = startOf(said, MAX_ERROR);
     const error = !nonEmpty(written) ? null : written;
 
     if (input.status === 0 && error === null) {
@@ -51,6 +107,7 @@ export class NetworkResponse {
       (input.body ?? new Uint8Array()).slice(0, MAX_BODY_BYTES),
       input.ms,
       error,
+      written.length < said.length,
     );
   }
 }

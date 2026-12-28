@@ -10,9 +10,14 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import {
+  aFixingPattern,
+  aSearchedPattern,
+} from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
+import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
+import { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -429,5 +434,85 @@ describe('a worse change of a pattern’s search (R11-P3-45)', () => {
       }),
       expect.any(String),
     );
+  });
+});
+
+describe('the notice of a reverted fix', () => {
+  const REVERTED_AT = new Date('2026-12-02T03:34:50.000Z');
+  const revertedPattern = () =>
+    aFixingPattern('pattern_1', new Date('2026-12-01T00:00:00.000Z'));
+  const revert = {
+    by: PullRequestUrl.of(PR),
+    reason: null,
+    at: REVERTED_AT,
+  };
+  const noticesFor = async (
+    pattern: Pattern,
+    react: (reactions: PatternReactions) => Promise<void>,
+  ) => {
+    const calls: unknown[] = [];
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({
+        fixReverted: async ({ at }) => {
+          calls.push(['raised', at]);
+        },
+        revertPassed: async (_pattern, _team, at) => {
+          calls.push(['resolved', at]);
+        },
+      }),
+      partial<PatternFiling>({}),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({ find: async () => pattern }),
+      partial<RoutesPort>({}),
+      partial<OutsideChanges>({}),
+      partial<LoggerPort>({}),
+    );
+
+    await react(reactions);
+    return calls;
+  };
+  const raised = new PatternFixReverted(
+    PatternId.of('pattern_1'),
+    WorkspaceId.of('ws_1'),
+    TeamId.of('team_1'),
+    revert.by,
+    null,
+    REVERTED_AT,
+  );
+
+  it('stays open while the pattern waits because of that revert', async () => {
+    const waiting = revertedPattern().fixReverted(revert, REVERTED_AT);
+
+    expect(
+      await noticesFor(waiting, (each) => each.onFixReverted(raised)),
+    ).toEqual([['raised', REVERTED_AT]]);
+  });
+
+  it('is resolved once the task landed a fix again, also when it is raised only after that', async () => {
+    const landed = aFixingPattern(
+      'pattern_1',
+      new Date(REVERTED_AT.getTime() + 60_000),
+    );
+
+    expect(
+      await noticesFor(landed, (each) => each.onFixReverted(raised)),
+    ).toEqual([
+      ['raised', REVERTED_AT],
+      ['resolved', REVERTED_AT],
+    ]);
+    expect(
+      await noticesFor(landed, (each) =>
+        each.onRevertOver(
+          new PatternRevertOver(
+            PatternId.of('pattern_1'),
+            TeamId.of('team_1'),
+            REVERTED_AT,
+            new Date(),
+          ),
+        ),
+      ),
+    ).toEqual([['resolved', REVERTED_AT]]);
   });
 });

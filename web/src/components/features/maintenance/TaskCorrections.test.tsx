@@ -27,6 +27,7 @@ const sentBack = (over: Partial<TaskCorrection> = {}): TaskCorrection => ({
   retracted: false,
   retraction: null,
   causeUnknown: false,
+  mayChange: true,
   ...over,
 });
 
@@ -67,12 +68,33 @@ describe('TaskCorrections (R11-P3-23)', () => {
     );
   });
 
+  it.each([
+    [false, 'Not the agent’s fault'],
+    [true, 'Undo'],
+  ])(
+    'tells a person who is not on the team that they cannot change it (retracted: %s)',
+    (retracted, name) => {
+      listed = [sentBack({ retracted, mayChange: false })];
+      render(<TaskCorrections teamId="team_1" taskId="task_1" />);
+
+      expect(
+        screen.getByRole('button', {
+          name,
+          description:
+            'Only members of the team and workspace admins can retract or restore its corrections.',
+        }),
+      ).toBeDisabled();
+    },
+  );
+
   it('says when GitHub never told whether main moved under it, and still lets the team retract it (R11-P3-30)', () => {
     listed = [sentBack({ causeUnknown: true })];
     render(<TaskCorrections teamId="team_1" taskId="task_1" />);
 
     expect(
-      screen.getByText('GitHub never said whether main moved under it.'),
+      screen.getByText(
+        'GitHub didn’t confirm whether the main branch changed.',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Not the agent’s fault' }),

@@ -1,14 +1,24 @@
 import {
+  awaitsTwin,
   heldTwinsOf,
   readyTwinOf,
   settledStacks,
   supersededIn,
+  TWIN_DRAFT_MS,
 } from '@change-review/domain/services/held-stacks';
 import {
   draftedStack,
   heldStack,
 } from '@change-review/testing/held-stacks.fake-spec';
+import {
+  JOB_LEASE_MS,
+  MAX_WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { describe, expect, it } from 'vitest';
+
+const NOON = new Date(Date.UTC(2026, 11, 3, 12));
+
+const later = (ms: number): Date => new Date(NOON.getTime() + ms);
 
 const idsOf = (stacks: readonly { readonly id: { value: string } }[]) =>
   stacks.map((each) => each.id.value);
@@ -45,6 +55,38 @@ describe('held stacks', () => {
     expect(readyTwinOf(other, stacks)).toBeNull();
   });
 
+  it('releases no held stack for one a person generated again, which it can still copy once it is wanted', () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(NOON)
+        .generateAgain(),
+    );
+    const newer = heldStack('newer', { minute: 2 });
+    const older = heldStack('older', { minute: 0 });
+    const stacks = [older, again, newer];
+
+    expect(heldTwinsOf(again, stacks)).toEqual([]);
+    expect(readyTwinOf(newer.want(), stacks)?.id.value).toBe('again');
+    expect(readyTwinOf(older.want(), stacks)?.id.value).toBe('again');
+    expect(idsOf(settledStacks(stacks))).toEqual(['newer']);
+  });
+
+  it('releases held stacks for one with layers of its own, also next to one a person generated again', () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(NOON)
+        .generateAgain(),
+    );
+    const own = draftedStack(heldStack('own', { minute: 2 }));
+    const held = heldStack('held');
+    const stacks = [held, again, own];
+
+    expect(heldTwinsOf(again, stacks)).toEqual([]);
+    expect(heldTwinsOf(own, stacks)).toEqual([held]);
+  });
+
   it('tells a stack a newer one of its repository superseded from the newest', () => {
     const older = heldStack('older', { minute: 1 });
     const newer = heldStack('newer', { minute: 2 });
@@ -54,5 +96,169 @@ describe('held stacks', () => {
     expect(supersededIn(older, stacks)).toBe(true);
     expect(supersededIn(newer, stacks)).toBe(false);
     expect(supersededIn(api, stacks)).toBe(false);
+  });
+
+  it('lets a session draft another stack of the same change for half an hour, and one of another change never', () => {
+    const asks = heldStack('asks').want().leaseJob(NOON);
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+    const other = heldStack('other', { line: 'something else' })
+      .want()
+      .leaseJob(NOON);
+
+    expect(awaitsTwin(asks, [asks, drafted], later(TWIN_DRAFT_MS - 1))).toBe(
+      true,
+    );
+    expect(awaitsTwin(asks, [asks, drafted], later(TWIN_DRAFT_MS))).toBe(false);
+    expect(awaitsTwin(asks, [asks, other, heldStack('held')], NOON)).toBe(
+      false,
+    );
+  });
+
+  it('lets a session draft another one for up to a day once its own draft failed', () => {
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+    const retriedAt = (now: Date) =>
+      heldStack('retried')
+        .want()
+        .leaseJob(NOON)
+        .scheduleRetry(NOON)
+        .leaseJob(now);
+    const waitsAt = (now: Date): boolean => {
+      const retried = retriedAt(now);
+
+      return awaitsTwin(retried, [retried, drafted], now);
+    };
+
+    expect(waitsAt(later(TWIN_DRAFT_MS))).toBe(true);
+    expect(waitsAt(later(MAX_WAIT_MS - 1))).toBe(true);
+    expect(waitsAt(later(MAX_WAIT_MS))).toBe(false);
+  });
+
+  it('waits while another one pauses between two sessions that mend it, once its own draft failed', () => {
+    const pauses = draftedStack(heldStack('mended'))
+      .requestRedraft()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON);
+    const first = heldStack('first').want().leaseJob(NOON);
+    const second = first.scheduleRetry(NOON).leaseJob(later(TWIN_DRAFT_MS));
+
+    expect(pauses.draftedSince).toBeNull();
+    expect(awaitsTwin(first, [first, pauses], NOON)).toBe(false);
+    expect(awaitsTwin(second, [second, pauses], NOON)).toBe(true);
+    expect(awaitsTwin(second, [second, pauses.stopRedrafting()], NOON)).toBe(
+      false,
+    );
+  });
+
+  it('does not wait for a session whose server was lost before it said when it asked', () => {
+    const lost = heldStack('lost')
+      .want()
+      .leaseJob(NOON)
+      .leaseJob(later(JOB_LEASE_MS));
+    const retried = heldStack('retried')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON)
+      .leaseJob(later(JOB_LEASE_MS));
+
+    expect(awaitsTwin(retried, [retried, lost], later(JOB_LEASE_MS))).toBe(
+      false,
+    );
+    expect(
+      awaitsTwin(
+        retried,
+        [retried, lost.waitJob(later(JOB_LEASE_MS))],
+        later(JOB_LEASE_MS),
+      ),
+    ).toBe(true);
+  });
+
+  it('waits for no draft when it can take layers at once', () => {
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+    const ready = draftedStack(heldStack('ready', { minute: 1 }));
+    const mended = ready.requestRedraft().leaseJob(NOON);
+    const asks = heldStack('asks').want().leaseJob(NOON);
+    const follows = heldStack('follows', { minute: 2, after: [ready] })
+      .want()
+      .leaseJob(NOON);
+
+    expect(awaitsTwin(asks, [asks, drafted, ready], NOON)).toBe(false);
+    expect(awaitsTwin(asks, [asks, mended], NOON)).toBe(true);
+    expect(awaitsTwin(follows, [follows, mended], NOON)).toBe(false);
+    expect(awaitsTwin(follows, [follows, mended, drafted], NOON)).toBe(false);
+  });
+
+  it('does not wait for one that no server took up yet and that would be on the same try', () => {
+    const taken = heldStack('taken').want().leaseJob(NOON);
+    const retried = taken.scheduleRetry(NOON).leaseJob(later(TWIN_DRAFT_MS));
+    const fresh = heldStack('fresh').want();
+    const failedOnce = heldStack('failed-once')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON);
+    const now = later(TWIN_DRAFT_MS);
+
+    expect(awaitsTwin(taken, [taken, fresh], NOON)).toBe(false);
+    expect(awaitsTwin(retried, [retried, failedOnce], now)).toBe(false);
+    expect(awaitsTwin(retried, [retried, fresh], now)).toBe(true);
+  });
+
+  it('lets the one after fewer tries go first, and never both step back', () => {
+    const retried = heldStack('retried')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON)
+      .leaseJob(later(TWIN_DRAFT_MS));
+    const fresh = heldStack('fresh').want();
+    const taken = fresh.leaseJob(later(TWIN_DRAFT_MS));
+    const now = later(TWIN_DRAFT_MS);
+
+    expect(awaitsTwin(retried, [retried, fresh], now)).toBe(true);
+    expect(awaitsTwin(retried, [retried, taken], now)).toBe(true);
+    expect(awaitsTwin(taken, [retried, taken], now)).toBe(false);
+    expect(awaitsTwin(taken, [retried.stepBack(now), taken], now)).toBe(false);
+    expect(awaitsTwin(retried, [retried, heldStack('held')], now)).toBe(false);
+  });
+
+  it('counts a newer stack that failed, as people look at that one', () => {
+    const older = heldStack('older', { minute: 1 });
+    const failed = heldStack('failed', { minute: 2 })
+      .want()
+      .stopUndrafted(NOON);
+
+    expect(settledStacks([older, failed])).toEqual([]);
+    expect(supersededIn(older, [older, failed])).toBe(true);
+  });
+
+  it('lets one a person generates again wait for a draft under way, and keep its one session', () => {
+    const again = heldStack('again').want().stopUndrafted(NOON).generateAgain();
+    const asks = again.leaseJob(NOON);
+    const drafted = heldStack('twin').want().leaseJob(NOON).waitJob(NOON);
+
+    expect(awaitsTwin(asks, [asks, drafted], NOON)).toBe(true);
+    const back = asks.stepBack(NOON);
+    expect(back.awaitsDraft).toBe(true);
+    expect(back.session).toBe(again.session);
+    expect(back.job.attempts).toBe(0);
+    expect(awaitsTwin(asks, [asks, drafted], later(TWIN_DRAFT_MS))).toBe(false);
+  });
+
+  it('lets a retried one wait for one a person generates again, and of two of those only one', () => {
+    const failed = (id: string) => heldStack(id).want().stopUndrafted(NOON);
+    const now = later(TWIN_DRAFT_MS);
+    const again = failed('again').generateAgain();
+    const other = failed('other').generateAgain();
+    const retried = heldStack('retried')
+      .want()
+      .leaseJob(NOON)
+      .scheduleRetry(NOON)
+      .leaseJob(now);
+
+    expect(awaitsTwin(retried, [retried, again], now)).toBe(true);
+    expect(awaitsTwin(retried, [retried, failed('failed')], now)).toBe(false);
+    const both = [again.leaseJob(now), other.leaseJob(now)] as const;
+    expect(awaitsTwin(both[0], both, now)).toBe(true);
+    expect(awaitsTwin(both[1], [both[0].stepBack(now), both[1]], now)).toBe(
+      false,
+    );
   });
 });
