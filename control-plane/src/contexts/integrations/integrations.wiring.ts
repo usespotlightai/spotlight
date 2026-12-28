@@ -1069,8 +1069,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: CONFIGURED_OAUTH2_CLIENTS,
-    inject: [ENV],
-    useFactory: (env: Env) => OAuth2Clients.from(env.OAUTH_CLIENTS),
+    inject: [ENV, LOGGER],
+    useFactory: (env: Env, logger: LoggerPort) => {
+      const clients = OAuth2Clients.from(env.OAUTH_CLIENTS);
+
+      if (clients.unboundIntegrations.length > 0) {
+        logger.warn(
+          { integrations: clients.unboundIntegrations },
+          'OAUTH_CLIENTS entries without both authorize and token are not used',
+        );
+      }
+
+      return clients;
+    },
   },
 
   {

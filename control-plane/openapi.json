@@ -27938,7 +27938,7 @@
             "description": "The integration does not use the servers now that the person agreed to, or the request names none"
           },
           "422": {
-            "description": "The integration has no OAuth2 client, or none for its authorization server"
+            "description": "The integration has no OAuth2 client, or none for its addresses or authorization server"
           },
           "502": {
             "description": "The OAuth2 endpoints of the integration are not found, or its client registration failed"

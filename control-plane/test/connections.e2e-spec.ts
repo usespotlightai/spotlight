@@ -190,7 +190,18 @@ describe('each person’s own connections (e2e)', () => {
     );
 
   beforeAll(async () => {
-    vi.stubEnv('OAUTH_CLIENTS', '{"linear":{"id":"c-1","secret":"s-1"}}');
+    vi.stubEnv(
+      'OAUTH_CLIENTS',
+      JSON.stringify({
+        linear: {
+          id: 'c-1',
+          secret: 's-1',
+          authorize: LINEAR.connection.oauth2.authorize,
+          token: LINEAR.connection.oauth2.token,
+        },
+        tracker: { id: 'c-2', secret: 's-2' },
+      }),
+    );
     app = await openApp();
     db = app.get<DrizzleDatabase>(DRIZZLE);
   });
@@ -298,6 +309,55 @@ describe('each person’s own connections (e2e)', () => {
     }>;
 
     expect(mine.body.mine[0]?.newHosts).toEqual(['files.example.com']);
+  });
+
+  it.each([
+    ['token', 'https://elsewhere.example/oauth/token'],
+    ['authorize', 'https://elsewhere.example/oauth/authorize'],
+  ])(
+    'does not use the deployment’s OAuth2 client for a definition of the same name with another %s address',
+    async (part, address) => {
+      await db
+        .delete(schema.integrationDefinition)
+        .where(eq(schema.integrationDefinition.teamId, workspaceId));
+      await as(seat.owner)
+        .post(`/api/v1/resources/teams/${workspaceId}/integrations`, {
+          ...LINEAR,
+          connection: {
+            ...LINEAR.connection,
+            oauth2: { ...LINEAR.connection.oauth2, [part]: address },
+          },
+        })
+        .expect(201);
+
+      const started = (await beginning(seat.member, 'linear', {
+        actsAs: 'requester',
+      })) as Answer<{ readonly message: string }>;
+
+      expect(started.status).toBe(422);
+      expect(started.body.message).toBe(
+        'The OAuth2 client for integration linear is for another authorize or token address.',
+      );
+    },
+  );
+
+  it('does not use an OAuth2 client of the deployment that names no addresses', async () => {
+    const { client: _own, ...oauth2 } = TRACKER.connection.oauth2;
+    await as(seat.owner)
+      .post(`/api/v1/resources/teams/${workspaceId}/integrations`, {
+        ...TRACKER,
+        connection: { oauth2 },
+      })
+      .expect(201);
+
+    const started = (await beginning(seat.owner, 'tracker', {
+      actsAs: 'team',
+    })) as Answer<{ readonly message: string }>;
+
+    expect(started.status).toBe(422);
+    expect(started.body.message).toBe(
+      'The OAuth2 client for integration tracker has no authorize and token address.',
+    );
   });
 
   it('sends the team’s own OAuth2 client, not the deployment’s, where the definition names one', async () => {
