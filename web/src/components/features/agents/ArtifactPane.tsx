@@ -1,4 +1,4 @@
-import { Download, File, Link2, Share2, Trash2 } from 'lucide-react';
+import { Download, File, Link2, Share, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useHref, useLocation } from 'react-router';
 
@@ -100,7 +100,7 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
                     }
                   : {
                       label: t('agents.artifactPane.share'),
-                      icon: Share2,
+                      icon: Share,
                       onSelect: () => setChange('share'),
                     },
                 {
