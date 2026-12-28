@@ -21,6 +21,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -197,6 +198,8 @@ export class InviteController {
 
   @Get(':token')
   @AllowAnonymous({ readsSession: true })
+  // The answer depends on who is signed in.
+  @Header('Cache-Control', 'private, no-store')
   @RateLimited({ name: 'invite-preview', max: 30, windowSeconds: 60 })
   @ApiOperation({
     operationId: 'readInvite',

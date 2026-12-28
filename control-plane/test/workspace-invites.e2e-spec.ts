@@ -192,6 +192,7 @@ describe('inviting people to a workspace (e2e)', () => {
       .get(`/api/invites/${tokenFor(emailOf(ada))}`)
       .expect(200);
 
+    expect(preview.headers['cache-control']).toBe('private, no-store');
     expect(preview.body).toEqual({
       viewerIsInvitee: null,
       workspaceName: workspaceId,
