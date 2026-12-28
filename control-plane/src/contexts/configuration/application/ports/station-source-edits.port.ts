@@ -23,8 +23,14 @@ interface StationSourceFile {
   readonly content: string;
 }
 
+interface StationSourcePath {
+  readonly path: string;
+  readonly isLink: boolean;
+}
+
 export interface StationSourceEditRequest {
   readonly file: StationSourceFile;
+  readonly teamId: string;
   readonly teamKey: string;
   readonly lineKey: LineKey;
   readonly stationKey: StationKey;
@@ -32,11 +38,13 @@ export interface StationSourceEditRequest {
   readonly candidate: StationSourceBlock;
   readonly fields: readonly StationSourceField[];
   readonly configFiles: readonly StationSourceFile[];
+  readonly repositoryPaths: readonly StationSourcePath[] | null;
 }
 
 // A written ceiling of the line's, or of the station's own search block, raised from what the file says to a new amount.
 export interface CeilingRaiseRequest {
   readonly file: StationSourceFile;
+  readonly teamId: string;
   readonly teamKey: string;
   readonly lineKey: LineKey;
   readonly stationKey: StationKey | null;
@@ -47,6 +55,7 @@ export interface CeilingRaiseRequest {
   readonly from: number | null;
   readonly to: number;
   readonly configFiles: readonly StationSourceFile[];
+  readonly repositoryPaths: readonly StationSourcePath[] | null;
 }
 
 export type StationSourceEditFailureCode =
@@ -82,12 +91,24 @@ interface StationSourceDrift {
   } | null;
 }
 
+// Nothing that Spotlight could tell from the files: whether the line is the team's, or which stations a dynamic block of the line adds.
+type StationSourceCaution = 'owner-unknown' | 'dynamic-stations';
+
+// The file a prompt or a description was in, which the edit left as it is, and the new one it is in now.
+interface StationSourceLeftFile {
+  readonly field: string;
+  readonly path: string;
+  readonly instead: string;
+}
+
 export type StationSourceEdited =
   | {
       readonly ok: true;
       readonly files: readonly StationSourceFile[];
       readonly unchecked: readonly string[];
       readonly drifted: readonly StationSourceDrift[];
+      readonly cautions: readonly StationSourceCaution[];
+      readonly leftFiles: readonly StationSourceLeftFile[];
     }
   | { readonly ok: false; readonly failure: StationSourceEditFailure };
 

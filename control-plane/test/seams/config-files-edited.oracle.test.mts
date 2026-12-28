@@ -448,7 +448,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. Left out are the known faults. Comments inside a list that is written anew are lost, and so are those inside a station on one line that something is added to. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none. With for_each or count on the line, the edit reaches every instance.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. Left out are the known faults. Comments inside a list that is written anew are lost, and so are those inside a station on one line that something is added to. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
@@ -508,8 +508,20 @@ oracleProperty({
 
       return outcome && 'refused' in outcome ? outcome.refused : null;
     };
-    const ONE_FILE = { files: [PATH], unchecked: [], drifted: [] };
-    const NOTHING = { files: [], unchecked: [], drifted: [] };
+    const ONE_FILE = {
+      files: [PATH],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      left: [],
+    };
+    const NOTHING = {
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      left: [],
+    };
     const inStyle = (content: string) =>
       !style.crlf || !/(?<!\r)\n/.test(content);
     const inTerraform = (values: readonly unknown[]) => ({
@@ -601,6 +613,8 @@ oracleProperty({
         files: {},
         unchecked: [],
         drifted: [],
+        cautions: [],
+        left: [],
       }),
     },
     {
@@ -611,6 +625,8 @@ oracleProperty({
         files: { [PATH]: 'model = "opus"' },
         unchecked: [],
         drifted: [],
+        cautions: [],
+        left: [],
       }),
     },
     {
@@ -621,6 +637,8 @@ oracleProperty({
         files: {},
         unchecked: [],
         drifted: [],
+        cautions: [],
+        left: [],
       }),
     },
   ],

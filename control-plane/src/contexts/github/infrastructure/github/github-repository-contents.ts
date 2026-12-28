@@ -10,6 +10,7 @@ import type {
   RepositoryFileDto,
   RepositoryFolderFile,
   RepositoryHead,
+  RepositoryPath,
 } from '@github/application/ports/repository-contents.port';
 import {
   answered,
@@ -60,6 +61,12 @@ interface TreeEntry {
 interface Tree {
   readonly tree?: TreeEntry[];
   readonly truncated?: boolean;
+}
+
+interface ListedTree {
+  readonly entries: readonly TreeEntry[];
+  // GitHub left the rest out.
+  readonly isCut: boolean;
 }
 
 interface Ref {
@@ -126,9 +133,8 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
   // Keyed by workspace as well, so a read one installation could make never answers another.
   readonly #blobs = new RecentReads<string>(KEPT_TEXT, (text) => text.length);
 
-  readonly #trees = new RecentReads<readonly TreeEntry[]>(
-    KEPT_TEXT,
-    sizeOfTree,
+  readonly #trees = new RecentReads<ListedTree>(KEPT_TEXT, ({ entries }) =>
+    sizeOfTree(entries),
   );
 
   readonly #files = new RecentReads<FileAtCommit | null>(
@@ -275,9 +281,8 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
   ): Promise<readonly RepositoryFileContent[]> {
     const token = await this.tokenFor(workspaceId);
     const prefix = directory ? `${directory}/` : '';
-    const files = (
-      await this.treeAt(workspaceId, repository, ref, token)
-    ).flatMap(({ type, mode, path, sha }) =>
+    const found = await this.treeAt(workspaceId, repository, ref, token);
+    const files = (found?.entries ?? []).flatMap(({ type, mode, path, sha }) =>
       type === 'blob' &&
       mode === FILE_MODE &&
       nonEmpty(path) &&
@@ -303,7 +308,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     repository: Repository,
     ref: string,
     token: string,
-  ): Promise<readonly TreeEntry[]> {
+  ): Promise<ListedTree | null> {
     const key = `${workspaceId.value}:${repository.value}@${ref}`;
     const kept = this.#trees.get(key);
 
@@ -317,48 +322,34 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     );
 
     if (response.status === NOT_FOUND) {
-      return [];
+      return null;
     }
 
-    const tree =
-      (
-        await answered<Tree>(
-          response,
-          `GitHub would not list the files of ${repository.value} at ${ref}`,
-        )
-      ).tree ?? [];
+    const { tree = [], truncated = false } = await answered<Tree>(
+      response,
+      `GitHub would not list the files of ${repository.value} at ${ref}`,
+    );
+    const listed = { entries: tree.map(keptOf), isCut: truncated };
 
     if (FIXED.test(ref)) {
-      this.#trees.set(key, tree.map(keptOf));
+      this.#trees.set(key, listed);
     }
 
-    return tree;
+    return listed;
   }
 
   async pathsAt(
     workspaceId: WorkspaceId,
     repository: Repository,
     ref: string,
-  ): Promise<readonly string[] | null> {
+  ): Promise<readonly RepositoryPath[] | null> {
     const token = await this.tokenFor(workspaceId);
-    const response = await call(
-      `${this.at(repository)}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
-      token,
-    );
+    const found = await this.treeAt(workspaceId, repository, ref, token);
 
-    if (response.status === NOT_FOUND) {
-      return null;
-    }
-
-    const found = await answered<Tree>(
-      response,
-      `GitHub would not list the paths of ${repository.value} at ${ref}`,
-    );
-
-    return found.truncated
+    return found === null || found.isCut
       ? null
-      : (found.tree ?? []).flatMap((each) =>
-          nonEmpty(each.path) ? [each.path] : [],
+      : found.entries.flatMap(({ path, mode }) =>
+          nonEmpty(path) ? [{ path, isLink: mode === SYMLINK_MODE }] : [],
         );
   }
 

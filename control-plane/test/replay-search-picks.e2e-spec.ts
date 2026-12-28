@@ -283,7 +283,15 @@ describe('a search for a better station config, ranking and picking its candidat
       );
     }
     expect(body).not.toMatch(/https?:\/\/(?!github\.com\/)/);
-    expect(body).not.toContain(team.slug);
+    // It names the team only in the path of the new prompt and where it asks whose line this is.
+    expect(
+      body
+        .replaceAll(`prompts/${team.slug}/delivery/build.md`, '')
+        .replaceAll(`the \`${team.slug}\` team's`, ''),
+    ).not.toContain(team.slug);
+    expect(body.indexOf('Not calibrated: ')).toBeLessThan(
+      body.indexOf('## Check whose line this is'),
+    );
     expect(github.commits).toHaveLength(1);
     expect(github.commits[0]?.files).toEqual([
       {

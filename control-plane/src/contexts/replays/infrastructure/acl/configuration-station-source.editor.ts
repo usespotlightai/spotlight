@@ -61,6 +61,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
   async edited(edit: StationSourceEdit): Promise<StationSourceEdited> {
     const edited = await this.edits.edited({
       file: edit.file,
+      teamId: edit.teamId,
       teamKey: edit.teamKey,
       lineKey: LineKey.of(edit.lineKey),
       stationKey: StationKey.of(edit.stationKey),
@@ -68,6 +69,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
       candidate: edit.candidate.value,
       fields: SEARCHABLE_FIELDS.map((each) => SOURCE_FIELDS[each]),
       configFiles: edit.configFiles,
+      repositoryPaths: edit.repositoryPaths,
     });
 
     return outcomeOf(edited);
@@ -79,6 +81,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
     return outcomeOf(
       await this.edits.raised({
         file: edit.file,
+        teamId: edit.teamId,
         teamKey: edit.teamKey,
         lineKey: LineKey.of(edit.lineKey),
         stationKey:
@@ -87,6 +90,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
         from: raise.from?.amount ?? null,
         to: raise.to.amount,
         configFiles: edit.configFiles,
+        repositoryPaths: edit.repositoryPaths,
       }),
     );
   }
@@ -99,6 +103,8 @@ const outcomeOf = (edited: EditsOutcome): StationSourceEdited =>
         files: edited.files,
         unchecked: edited.unchecked,
         drifted: edited.drifted,
+        cautions: edited.cautions,
+        leftFiles: edited.leftFiles,
       }
     : {
         ok: false,

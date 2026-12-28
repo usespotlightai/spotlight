@@ -67,6 +67,7 @@ export class SourceDrifts implements StationSourceDrifts {
 
       const edited = await this.editor.edited({
         file: { path, content: file.content },
+        teamId: station.teamId.value,
         teamKey,
         lineKey: station.lineKey,
         stationKey: station.key,
@@ -81,6 +82,11 @@ export class SourceDrifts implements StationSourceDrifts {
             SOURCE_DRIFT_READS,
           )
         ).filter((each) => each.path !== path),
+        repositoryPaths: await this.configs.pathsAt(
+          station.workspaceId,
+          source.repository,
+          file.commit,
+        ),
       });
 
       if (!edited.ok) {

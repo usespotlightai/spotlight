@@ -1,4 +1,3 @@
-import { terraformNameOf } from '@configuration/application/contracts/terraform-names.contract';
 import type {
   CeilingRaiseRequest,
   StationSourceBlock,
@@ -283,7 +282,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
 
 type LineEdit = Pick<
   StationSourceEditRequest,
-  'file' | 'teamKey' | 'lineKey' | 'configFiles'
+  'file' | 'teamId' | 'teamKey' | 'lineKey' | 'configFiles' | 'repositoryPaths'
 >;
 
 const lineEditOf = (request: LineEdit) => {
@@ -298,8 +297,7 @@ const lineEditOf = (request: LineEdit) => {
       attribute: 'team_id',
       type: terraformTypeOf('team'),
       key: request.teamKey,
-      label: terraformNameOf(request.teamKey),
-      labelOf: (key: string) => terraformNameOf(request.teamKey, key),
+      id: request.teamId,
     },
     resource: { type: terraformTypeOf('line'), key: request.lineKey.value },
     module: request.configFiles
@@ -309,6 +307,8 @@ const lineEditOf = (request: LineEdit) => {
           each.endsWith(TERRAFORM_FILE) &&
           directoryOf(each) === directoryOf(request.file.path),
       ),
+    files: request.configFiles,
+    repository: request.repositoryPaths,
     read: async (path: string) => contents.get(path) ?? null,
   };
 };
@@ -326,6 +326,14 @@ const outcomeOf = (edited: HclBlockEdited): StationSourceEdited =>
             inFile: each.values.found,
           },
         })),
+        leftFiles: edited.leftFiles.map(({ attribute, path, instead }) => ({
+          field: attribute,
+          path,
+          instead,
+        })),
+        cautions: edited.cautions.map((each) =>
+          each === 'dynamic-blocks' ? 'dynamic-stations' : each,
+        ),
       }
     : {
         ok: false,

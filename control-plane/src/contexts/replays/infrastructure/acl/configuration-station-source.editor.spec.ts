@@ -12,12 +12,14 @@ import { describe, expect, it } from 'vitest';
 
 const edit = {
   file: { path: 'main.tf', content: '' },
+  teamId: 'team-core',
   teamKey: 'core',
   lineKey: 'delivery',
   stationKey: 'build',
   seed: StationBlock.of({ key: 'build', model: 'sonnet' }),
   candidate: StationBlock.of({ key: 'build', model: 'opus' }),
   configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+  repositoryPaths: null,
 };
 
 describe('ConfigurationStationSourceEditor', () => {
@@ -29,7 +31,14 @@ describe('ConfigurationStationSourceEditor', () => {
       },
       edited: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [], drifted: [] };
+        return {
+          ok: true,
+          files: [],
+          unchecked: [],
+          drifted: [],
+          cautions: [],
+          leftFiles: [],
+        };
       },
     };
 
@@ -68,7 +77,14 @@ describe('ConfigurationStationSourceEditor', () => {
     const edits: StationSourceEditsPort = {
       raised: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [], drifted: [] };
+        return {
+          ok: true,
+          files: [],
+          unchecked: [],
+          drifted: [],
+          cautions: [],
+          leftFiles: [],
+        };
       },
       edited: async () => {
         throw new Error('unused');
@@ -88,11 +104,13 @@ describe('ConfigurationStationSourceEditor', () => {
       }
       await editor.raised({
         file: edit.file,
+        teamId: 'team-core',
         teamKey: 'core',
         lineKey: 'delivery',
         stationKey: null,
         raise,
         configFiles: [],
+        repositoryPaths: null,
       });
     };
 

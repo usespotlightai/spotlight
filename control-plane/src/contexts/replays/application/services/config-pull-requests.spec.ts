@@ -126,6 +126,10 @@ class FakeConfigs implements ConfigRepositoryPort {
     );
   }
 
+  async pathsAt() {
+    return [{ path: 'teams/growth/lines.tf', isLink: false }];
+  }
+
   async committed(
     _workspace: unknown,
     _repository: unknown,
@@ -213,6 +217,8 @@ class FakeEditor implements StationSourceEditorPort {
     files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
     unchecked: [],
     drifted: [],
+    cautions: [],
+    leftFiles: [],
   };
 
   readonly raises: CeilingRaiseEdit[] = [];
@@ -534,6 +540,7 @@ describe('picking a search candidate', () => {
         expect.objectContaining({ path: 'teams/core/skills.tf' }),
         expect.objectContaining({ path: 'README.md' }),
       ],
+      repositoryPaths: [{ path: 'teams/growth/lines.tf', isLink: false }],
     });
   });
 
@@ -587,12 +594,60 @@ describe('picking a search candidate', () => {
     expect(configs.commits).toEqual([]);
   });
 
+  it('says in the body that Spotlight cannot tell whose line it changes, and that a dynamic block adds stations', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown', 'dynamic-stations'],
+      leftFiles: [],
+    };
+    await pick();
+    await opening().processDue();
+
+    const [first, ...sections] = configs.openings[0]?.body.split('\n\n') ?? [];
+
+    expect(first).toContain('Spotlight searched for a better config');
+    expect(sections.slice(0, 4)).toEqual([
+      '## Check whose line this is',
+      "Terraform works out which team the `delivery` line in this file belongs to, so Spotlight can't tell whether it's the `core` team's. It may also stand for lines of other teams, for example when two teams use this folder as a module. Then this change reaches all of them. Check that before you merge.",
+      '## Check the generated stations',
+      'A `dynamic "station"` block adds more stations to the `delivery` line. Spotlight can\'t tell which ones, and this change doesn\'t reach them. If one of them has the same key, edit it manually in the Terraform source.',
+    ]);
+  });
+
+  it('says in the body which file it left, and why', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        {
+          field: 'prompt',
+          path: 'prompts/core/delivery/build.md',
+          instead: 'prompts/core/delivery/build-2.md',
+        },
+      ],
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body.split('\n\n')[1]).toBe(
+      'The new prompt is in `prompts/core/delivery/build-2.md`. Spotlight left `prompts/core/delivery/build.md` unchanged because something else may use it. If nothing does, you can delete that file.',
+    );
+  });
+
   it('lists in the body what the edit could not check', async () => {
     editor.answer = {
       ok: true,
       files: [],
       unchecked: ['judge.claims'],
       drifted: [],
+      cautions: [],
+      leftFiles: [],
     };
     await pick();
     await opening().processDue();
@@ -1720,6 +1775,8 @@ describe('a pick the file in the repository stops', () => {
       ok: true,
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
+      cautions: [],
+      leftFiles: [],
       drifted: [
         { field: 'model', values: { applied: 'sonnet', inFile: 'opus' } },
         {
@@ -1790,6 +1847,8 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       drifted: [],
+      cautions: [],
+      leftFiles: [],
     };
     await closedOnHost(true, { repository: 'acme/other', number: 7 });
     await opening().processDue();
@@ -1814,6 +1873,8 @@ describe('a pick the file in the repository stops', () => {
       files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       unchecked: [],
       drifted: [],
+      cautions: [],
+      leftFiles: [],
     };
     await following().lineChanged(search.station.lineId);
     await opening().processDue();
@@ -1934,6 +1995,23 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
     expect(configs.openings[0]?.title).toBe(
       'Raise the delivery line’s replay_check ceiling to 21 USD',
     );
+  });
+
+  it('says in the body that Spotlight cannot tell whose line it raises', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown'],
+      leftFiles: [],
+    };
+    suppliers.lines.search = policyOf(10, true);
+
+    await proposing(suppliers.lines.search.raiseTo(usd(20.3)));
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body).toContain('## Check whose line this is');
   });
 
   it('raises the station’s own search ceiling where the station writes it', async () => {
@@ -2076,6 +2154,26 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     await following().lineChanged(STATION_VIEW.lineId);
 
     expect(revertNow().appliedAt).toEqual(now);
+  });
+
+  it('says in the body that the file has the prompt from before the change', async () => {
+    await mergedBesideOwnClaims();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+      ],
+    };
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(configs.openings[1]?.body).toContain(
+      'The prompt from before the change is in `prompts/a-2.md`. Spotlight left `prompts/a.md` unchanged',
+    );
   });
 
   it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {

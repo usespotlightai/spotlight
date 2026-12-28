@@ -4,6 +4,8 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Language, type Node, Parser } from '@vscode/tree-sitter-wasm';
 
+export type { Node } from '@vscode/tree-sitter-wasm';
+
 interface HclSpan {
   readonly start: number;
   readonly end: number;
@@ -98,13 +100,13 @@ const language = (): Promise<Language> => {
 const childrenOf = (node: Node): Node[] =>
   node.children.filter((each): each is Node => each !== null);
 
-const namedOf = (node: Node): Node[] =>
+export const namedOf = (node: Node): Node[] =>
   childrenOf(node).filter((each) => each.isNamed && each.type !== 'comment');
 
 const partsOf = (nodes: readonly Node[]): readonly (Node | undefined)[] =>
   nodes;
 
-const childOf = (node: Node, type: string): Node | null =>
+export const childOf = (node: Node, type: string): Node | null =>
   childrenOf(node).find((each) => each.type === type) ?? null;
 
 const ESCAPES: Readonly<Record<string, string>> = {
@@ -118,7 +120,7 @@ const ESCAPES: Readonly<Record<string, string>> = {
 const unescapedTemplate = (text: string): string =>
   text.replace(/\$\$\{/g, '${').replace(/%%\{/g, '%{');
 
-const unescapedQuoted = (text: string): string =>
+export const unescapedQuoted = (text: string): string =>
   unescapedTemplate(
     text.replace(
       /\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/g,
@@ -509,7 +511,11 @@ const firstError = (node: Node): number => {
   return broken ? firstError(broken) : node.startIndex;
 };
 
-export const parsedHcl = async (text: string): Promise<ParsedBody> => {
+/** Reads the syntax tree of a file, which is gone once read returns. */
+export const readingHcl = async <T>(
+  text: string,
+  read: (root: Node) => T,
+): Promise<T> => {
   const loaded = await language();
   const parser = new Parser();
 
@@ -526,7 +532,7 @@ export const parsedHcl = async (text: string): Promise<ParsedBody> => {
         throw new HclSyntaxError(firstError(tree.rootNode));
       }
 
-      return bodyOf(childOf(tree.rootNode, 'body'), 0, text.length, text);
+      return read(tree.rootNode);
     } finally {
       tree.delete();
     }
@@ -534,3 +540,8 @@ export const parsedHcl = async (text: string): Promise<ParsedBody> => {
     parser.delete();
   }
 };
+
+export const parsedHcl = (text: string): Promise<ParsedBody> =>
+  readingHcl(text, (root) =>
+    bodyOf(childOf(root, 'body'), 0, text.length, text),
+  );
