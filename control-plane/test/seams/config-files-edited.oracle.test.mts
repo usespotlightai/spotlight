@@ -203,7 +203,7 @@ const CHANGES: readonly Change[] = [
       ['a"b', `${D}{x}`],
     ].map((to) =>
       changed(
-        { station: { skills: skills.replace('[', '«[').replace(']', ']»') } },
+        { station: { skills: skills.replace(/\[.*\]/su, '«$&»') } },
         {},
         { skills: to },
         to.includes('new') ? NEW_SKILL : {},
