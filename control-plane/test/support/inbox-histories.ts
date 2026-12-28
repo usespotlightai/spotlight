@@ -449,6 +449,8 @@ export interface NoteFacts {
   readonly kind: string;
   readonly at: number;
   readonly isRead: boolean;
+  // Who opened or answered it first.
+  readonly readBy: string | null;
   readonly by: readonly string[];
   readonly isResolving: boolean;
   readonly isFailure: boolean;
@@ -493,6 +495,7 @@ export const factsOf = ({
       kind: note.kind,
       at: note.at.getTime(),
       isRead: note.readAt !== null,
+      readBy: note.readBy?.value ?? null,
       by: [note.voice.author, ...note.voice.coAuthors].flatMap((each) =>
         each instanceof UserId ? [each.value] : [],
       ),

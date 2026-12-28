@@ -8,9 +8,9 @@
 // that was completed and opened again, what else an opened item shows than its notes, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
 //
 // A conversation is shown as what was asked last in it, a question or a failure. A failure that is told while it waits counts too.
+// An answer reads every question before it, whoever gave it. A question that was closed without an answer stays unread.
 //
-// As it is today, which nothing else says: a question that was answered before anybody opened it stays unread. Who has a task finds
-// its memories and proposals also once they no longer see its team.
+// As it is today, which nothing else says: who has a task finds its memories and proposals also once they no longer see its team.
 //
 // The expected inbox comes from plain facts of each task, chat and notice and from the rules in test/seams/inbox-items.ts, never from the reader.
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -320,7 +320,10 @@ const conversationPartsOf = (
     const open = each.to === null;
     const closing = itemAt(each.notes, each.notes.length - 1);
     const unread = each.notes.filter(
-      ({ kind, isRead }) => kind === 'asked' && !isRead,
+      ({ kind, isRead }, place) =>
+        kind === 'asked' &&
+        !isRead &&
+        !each.notes.slice(place).some((later) => later.kind === 'answered'),
     );
     const last = open ? itemAt(task.notes, task.notes.length - 1) : closing;
 
@@ -430,8 +433,7 @@ const hasSeenTheAsk = (
     .filter(({ kind }) => kind === 'reopened');
 
   return (
-    // Only leon opens questions here.
-    (person === PEOPLE.leon.value && itemAt(notes, asked)?.isRead === true) ||
+    itemAt(notes, asked)?.readBy === person ||
     itemAt(reopenings, reopenings.length - 1)?.by.includes(person) === true
   );
 };
@@ -1040,7 +1042,7 @@ it('reads as many tasks, chats and notices as it says', () => {
     elsewhere: HISTORIES.length - ours.length,
     chats: CHATS.length,
     notices: NOTICES.length,
-  }).toEqual({ ours: 3233, elsewhere: 282, chats: 192, notices: 36 });
+  }).toEqual({ ours: 3198, elsewhere: 282, chats: 192, notices: 36 });
 });
 
 describe.each(Object.entries(VIEWERS))(

@@ -547,3 +547,179 @@ describe('a task unassigned while its turn asks a person on its team', () => {
     expect(loadable(answered)).toBe(true);
   });
 });
+
+describe('what an answer reads', () => {
+  const run = RunId.of('run_turn');
+  const minute = (minutes: number) =>
+    new Date(START.getTime() + minutes * 60_000);
+  const said = (body: string, voice: Voice, at: Date) => ({
+    line: LINE,
+    body: TaskNoteBody.of(body),
+    at,
+    voice,
+  });
+  const working = () => opened('implementation').assignRun(run, LINE);
+  const askedAt = (task: Task, minutes: number) =>
+    task.putToAPerson(
+      run,
+      said('Which queue?', Voice.station(run), minute(minutes)),
+    );
+  const answeredBy = (task: Task, by: UserId, minutes: number) =>
+    task.answerAs(
+      actingAs(by),
+      openFrom(task),
+      said('The main one.', Voice.person(by), minute(minutes)),
+    );
+  const heardFrom = (task: Task, voice: Voice, minutes: number): Task => {
+    const heard = task.reactTo(
+      {
+        kind: 'answers',
+        to: openFrom(task),
+        aside: null,
+        line: LINE,
+        body: TaskNoteBody.of('The main one.'),
+        anchor: null,
+      },
+      {
+        at: minute(minutes),
+        voice,
+        fromOutside: false,
+        members: TEAM,
+        attachments: [],
+        ranksAtDestination: [],
+      },
+    );
+
+    if (!heard) {
+      throw new Error('the task did not take the message');
+    }
+
+    return heard;
+  };
+  const readTimes = (task: Task) =>
+    task.notes
+      .filter((note) => note.kind === 'asked')
+      .map((note) => note.readAt);
+
+  it('is every question asked so far, whoever answers, at the time of the answer', () => {
+    const answered = answeredBy(askedAt(working(), 1), PEOPLE.leon, 2);
+
+    expect(readTimes(answered)).toEqual([minute(2)]);
+    expect(
+      answered.notes.find((note) => note.kind === 'asked')?.readBy,
+    ).toEqual(PEOPLE.leon);
+    expect(answered.hasUnreadAsk).toBe(false);
+  });
+
+  it('is not the question asked after it, and not again what was read before', () => {
+    const again = askedAt(answeredBy(askedAt(working(), 1), PEOPLE.leon, 2), 3);
+
+    expect(readTimes(again)).toEqual([minute(2), null]);
+    expect(again.hasUnreadAsk).toBe(true);
+    expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
+      minute(2),
+      minute(4),
+    ]);
+  });
+
+  it('is the question that a message to the run answers', () => {
+    const answered = askedAt(working(), 1).receiveMessage(
+      run,
+      said('The main one.', Voice.person(PEOPLE.leon), minute(2)),
+      stationAt('implementation').id,
+      actingAs(PEOPLE.leon),
+    );
+
+    expect(readTimes(answered)).toEqual([minute(2)]);
+  });
+
+  it('is the question that a colleague answers from another tool', () => {
+    const answered = heardFrom(
+      askedAt(working(), 1),
+      Voice.person(PEOPLE.maya),
+      2,
+    );
+
+    expect(answered.assignee).toEqual(PEOPLE.leon);
+    expect(readTimes(answered)).toEqual([minute(2)]);
+  });
+
+  it('is the approval that was decided and the account that was connected', () => {
+    const approval = askingApproval(working(), run, PEOPLE.leon, minute(1));
+    const decided = approval.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(approval),
+      said('Go ahead.', Voice.person(PEOPLE.leon), minute(2)),
+      'approved',
+    );
+    const connected = working()
+      .askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run), minute(1)),
+        connectionOf(PEOPLE.leon),
+      )
+      .task.connectionMade(TEAM_ID, LINEAR, PEOPLE.leon, {
+        line: LINE,
+        at: minute(2),
+      });
+
+    expect(readTimes(decided)).toEqual([minute(2)]);
+    expect(connected && readTimes(connected)).toEqual([minute(2)]);
+  });
+
+  it('is not a question of an earlier conversation that was closed without an answer', () => {
+    const asked = askedAt(working(), 1);
+    const closed = asked.resolveAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      said('Not needed.', Voice.person(PEOPLE.leon), minute(2)),
+    );
+    const again = closed.askedAbout(
+      said('Which host?', Voice.station(), minute(3)),
+      closed.currentRunId,
+    );
+
+    expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
+      null,
+      minute(4),
+    ]);
+  });
+
+  it('is nothing for a message kept aside while a person holds the task', () => {
+    const held = askedAt(
+      opened('implementation')
+        .assignRun(RunId.of('run_line'), LINE)
+        .heldOnMessage(
+          null,
+          {
+            id: HoldId.of('hold_1'),
+            members: TEAM,
+            line: LINE,
+            currentRunStarted: true,
+            at: START,
+          },
+          said('Use a bounded queue.', Voice.person(PEOPLE.leon), START),
+          stationAt('implementation').id,
+          actingAs(PEOPLE.leon),
+        )
+        .assignRun(run, LINE),
+      1,
+    );
+
+    expect(readTimes(heardFrom(held, Voice.world(), 2))).toEqual([null]);
+    expect(readTimes(answeredBy(held, PEOPLE.leon, 2))).toEqual([minute(2)]);
+  });
+
+  it('is nothing for a message kept while an approval waits, and for a conversation closed without an answer', () => {
+    const approval = askingApproval(working(), run, PEOPLE.leon, minute(1));
+    const kept = heardFrom(approval, Voice.world(), 2);
+    const resolved = askedAt(working(), 1).resolveAs(
+      actingAs(PEOPLE.leon),
+      openFrom(askedAt(working(), 1)),
+      said('Not needed.', Voice.person(PEOPLE.leon), minute(2)),
+    );
+
+    expect(readTimes(kept)).toEqual([null]);
+    expect(readTimes(resolved)).toEqual([null]);
+  });
+});
