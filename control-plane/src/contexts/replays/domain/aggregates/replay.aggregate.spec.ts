@@ -30,6 +30,7 @@ import {
   FINGERPRINT,
   later,
   measuresOf,
+  measuresSpending,
   premeteredMeasuresOf,
   NOW,
   JUDGE,
@@ -1415,7 +1416,7 @@ describe('Replay', () => {
     });
 
     const spending = (
-      costs: readonly (number | null)[],
+      costs: readonly (number | EntryMeasures | null)[],
       input: { ceiling: number; unpricedRate?: number },
     ) => {
       const ids = runIds();
@@ -1440,6 +1441,16 @@ describe('Replay', () => {
       expect(spending(costs, { ceiling: 9 }).replay.current).toBe(
         'ceiling-reached',
       );
+    });
+
+    it('counts what is known of a run with a call nobody could price as spent, but not the run in the mean', () => {
+      const inPart = measuresSpending(ModelSpent.of([Money.of(1, 'USD')], 1));
+
+      // 1 + 5 are spent, and one priced run shares them.
+      expect(nextOf(spending([inPart, 5], { ceiling: 18 }))).toBe(2);
+      // None is priced yet, so 1 is what each costs, as before.
+      expect(nextOf(spending([inPart], { ceiling: 3 }))).toBe(2);
+      expect(nextOf(spending([inPart], { ceiling: 2 }))).toBe(1);
     });
 
     it('takes the mean of all its runs where each without a price is charged a rate', () => {

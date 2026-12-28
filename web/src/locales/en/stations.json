@@ -44,7 +44,7 @@
     "replays_other": "{{tasks}}, {{repeats}}: {{count}} runs",
     "planOverCeiling": "Estimated cost for {{replays}} including judging: {{needed}}. This exceeds the {{ceiling}} limit.",
     "planPaidInPart": "{{replays}} at about {{perRun}} each. The {{ceiling}} limit covers {{paidRuns}} plus judging.",
-    "planWithoutPrice": "Planned replays: {{replays}}. Spending limit: {{ceiling}}. Runs without a price don’t count toward this limit.",
+    "planWithoutPrice": "Planned replays: {{replays}}. Spending limit: {{ceiling}}. Runs with no price don’t count toward this limit. Only two runs go at a time until one has a price, so calibration may take longer.",
     "planWithJudging": "{{replays}} at about {{expected}} plus {{judging}} for judging, within the {{ceiling}} limit.",
     "planJudgingNotPriced": "{{replays}} at about {{expected}}, within the {{ceiling}} limit before judging. Judging cost is unknown."
   },

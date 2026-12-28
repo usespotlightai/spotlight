@@ -1086,15 +1086,20 @@ export class Replay extends EventRecorder {
     return this.state.entries.filter((each) => each.runSpent !== null).length;
   }
 
-  // Whether its ceiling counts anything for a run that ended: money in its currency, or the rate it charges for one without a price.
+  // Whether its ceiling counts all that a run that ended spent. A call that nobody could price, or one in another currency,
+  // leaves the run without a price, however much is known of the rest, unless the replay charges a rate for it.
   private isPriced({ runSpent }: ReplayEntry): boolean {
-    const { ceiling, unpricedRate } = this.state;
+    if (runSpent === null) {
+      return false;
+    }
 
-    return (
-      runSpent !== null &&
-      (spentIn(runSpent, ceiling.currency).amount > 0 ||
-        (unpricedRate !== null && this.unpricedIn(runSpent) > 0))
-    );
+    const { ceiling, unpricedRate } = this.state;
+    const costsMoney = spentIn(runSpent, ceiling.currency).amount > 0;
+    const hasUnpriced = this.unpricedIn(runSpent) > 0;
+
+    return unpricedRate === null
+      ? costsMoney && !hasUnpriced
+      : costsMoney || hasUnpriced;
   }
 
   // Until then its ceiling bounds none of its runs in flight.
@@ -1102,9 +1107,9 @@ export class Replay extends EventRecorder {
     return this.state.entries.some((each) => this.isPriced(each));
   }
 
-  // The runs its mean cost goes by. Without a rate, those nobody priced would make the others look cheaper.
-  // While none is priced, what runs at a runner's limit cost is shared among all that ended.
-  private get runsInItsMean(): number {
+  // The runs that share what is spent, for the mean cost of one. Without a rate, those without a price would make the
+  // others look cheaper. While none has a price, what is known of their cost is shared among all that ended.
+  private get runsToAverageOver(): number {
     const priced = this.state.entries.filter((each) =>
       this.isPriced(each),
     ).length;
@@ -1116,7 +1121,7 @@ export class Replay extends EventRecorder {
 
   /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
   private fitsAnotherRun(inFlight: number): boolean {
-    const runs = this.runsInItsMean;
+    const runs = this.runsToAverageOver;
     const charged = this.charged;
 
     return (

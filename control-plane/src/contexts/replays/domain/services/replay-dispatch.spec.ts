@@ -298,6 +298,14 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
     ['that spent nothing', ModelSpent.none()],
     ['that its harness says cost 0', ModelSpent.of([Money.of(0, 'USD')], 0)],
     ['in another currency', ModelSpent.of([Money.of(1, 'EUR')], 0)],
+    [
+      'with a price for a tool call alone',
+      ModelSpent.of([Money.of(0.01, 'USD')], 1),
+    ],
+    [
+      'priced in part in another currency',
+      ModelSpent.of([Money.of(1, 'USD'), Money.of(1, 'EUR')], 0),
+    ],
   ])(
     'still runs 2 at once after runs %s, however many, until one is priced',
     (_which, spent) => {
@@ -314,6 +322,20 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
       HOST_SLOTS / 2,
     );
     expect(outAfter([ModelSpent.none()], { unpricedRate: 1 })).toBe(
+      REPLAY_RUNS_AT_ONCE,
+    );
+  });
+
+  it('starts no more than 2 beside those already out, however often it looks, until a run is priced', () => {
+    const { replay, ids } = spending([ModelSpent.of([], 1)]);
+    const lookedAt = (before: Replay): Replay =>
+      dispatchedInTurn([before], ids, NO_SEARCHES, HOST_SLOTS, NOW)[0] ??
+      before;
+
+    expect(lookedAt(replay.reserving([0], ids, NOW)).occupying).toHaveLength(
+      REPLAY_RUNS_AT_ONCE,
+    );
+    expect(lookedAt(lookedAt(replay)).occupying).toHaveLength(
       REPLAY_RUNS_AT_ONCE,
     );
   });

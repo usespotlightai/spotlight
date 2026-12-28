@@ -1,7 +1,7 @@
 // The runs a replay starts, against those that the rule before this one would have started from the same runs.
 //
 // That rule took a run without a price for a priced one: any run that ended lifted the limit of two, and any run that
-// ended shared in the mean cost. The rule now is stricter, so no replay can start a run that the old one held back.
+// ended shared in the mean cost. The rule now is stricter, so a replay that is alone in its team can start no run that the old one held back.
 //
 //   three runs ended without a price           // → it had ten out, and now has two
 //   one of 30, one without a price             // → it took the next for 15, and now takes it for 30
@@ -43,6 +43,7 @@ interface Ended {
 
 const ENDED = {
   'without a price': { dollars: 0, unpriced: 1 },
+  'of 0.01 with a call without a price': { dollars: 0.01, unpriced: 1 },
   'that spent nothing': { dollars: 0, unpriced: 0 },
   'in euros': { dollars: 0, unpriced: 0, euros: true },
   'of 5': { dollars: 5, unpriced: 0 },
@@ -112,9 +113,9 @@ oracleProperty({
   id: 'replay-runs-never-more',
   law: {
     statement:
-      'Whatever its runs cost, and whether anybody could price them, a replay outside a search starts no run that it would not have started, with the same runs ended and out, when a run without a price still counted as a priced one: not at once, and not under its ceiling.',
+      'Whatever its runs cost, and whether anybody could price them, a replay outside a search that is alone in its team starts no run that it would not have started, with the same runs ended and out, when a run without a price still counted as a priced one: not at once, and not under its ceiling.',
     authority:
-      "The decision that holding runs without a price to two may make a calibration slower but never dearer; replay.aggregate.ts, at runsInItsMean; replay.aggregate.spec.ts: 'counts what a run stopped by its runner’s limit cost before any of its runs is priced, as it always did'.",
+      "The decision that holding runs without a price to two may make a calibration slower but never dearer; replay.aggregate.ts, at runsToAverageOver; replay.aggregate.spec.ts: 'counts what a run stopped by its runner’s limit cost before any of its runs is priced, as it always did'.",
     limits:
       'One replay alone, with up to two runs that go on and three that end one by one, and what it starts next where the hosts have slots for 10. Where a team has several replays, the slots that one leaves can go to the next, which never gets more than its own ceiling pays: that is in replay-runs-at-once. It goes by one decision at a time, not by whole replays: with fewer runs out, a replay can learn later that a run was dear, and so end with more of them than before.',
   },

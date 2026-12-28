@@ -119,6 +119,17 @@ const COSTS = {
   'runs in euros': [euros(12)],
   'runs in euros and in dollars': [euros(12), dollars(12)],
   'runs of 12 with a call without a price': [{ ...dollars(12), unpriced: 1 }],
+  'runs of which only a tool call of 0.01 has a price': [
+    { ...dollars(0.01), unpriced: 1 },
+  ],
+  'runs of 12, each second one with a call without a price': [
+    { ...dollars(12), unpriced: 1 },
+    dollars(12),
+  ],
+  'runs of 12 dollars and 12 euros, and then of 12 dollars': [
+    { ...dollars(12), euros: 12 },
+    ...Array.from({ length: TASKS - 1 }, () => dollars(12)),
+  ],
 } as const satisfies Record<string, readonly Cost[]>;
 
 const ENDS = [
@@ -182,14 +193,18 @@ interface Going {
   readonly asked: Asked;
   next: number;
   out: number[];
-  // What each run that ended took of the ceiling.
-  readonly took: number[];
+  // What each run that ended took of the ceiling, and whether that is its price.
+  readonly took: { readonly amount: number; readonly priced: boolean }[];
 }
 
 // Its dollars, and the rate for each call without a price and for what it spent in another currency.
-const taken = (cost: Cost, rate: number | null): number =>
-  (cost.dollars ?? 0) +
-  (rate ?? 0) * (cost.unpriced + (cost.euros === null ? 0 : 1));
+// Without a rate it is the price of the run only when all of it has one, in the currency of the ceiling.
+const taken = (cost: Cost, rate: number | null): Going['took'][number] => {
+  const without = cost.unpriced + (cost.euros === null ? 0 : 1);
+  const amount = (cost.dollars ?? 0) + (rate ?? 0) * without;
+
+  return { amount, priced: amount > 0 && (rate !== null || without === 0) };
+};
 
 // The runs that each look starts, by the rule alone: the tasks of each replay in their order.
 const startsOwed = ({
@@ -210,18 +225,20 @@ const startsOwed = ({
       : Math.min(10, Math.max(2, Math.floor(hostSlots / 2)));
   const outOf = (some: readonly Going[]): number =>
     some.reduce((sum, { out }) => sum + out.length, 0);
-  const isPriced = ({ took }: Going): boolean => took.some((each) => each > 0);
-  // Not one more than the ceiling pays, were each of those out as dear as those that ended: as the priced ones, where
-  // no rate stands in for a price.
+  const isPriced = ({ took }: Going): boolean =>
+    took.some((each) => each.priced);
+  // Not one more than the ceiling pays, were each of those out as dear as those that ended share what all of them took:
+  // the priced ones alone, where no rate stands in for a price and one is priced.
   const isPaidFor = (going: Going): boolean => {
-    const counted = going.took.filter(
-      (each) => going.asked.rate !== null || each > 0,
-    );
-    const spent = counted.reduce((sum, each) => sum + each, 0);
+    const { took, asked: its, out } = going;
+    const spent = took.reduce((sum, each) => sum + each.amount, 0);
+    const sharing =
+      its.rate === null && isPriced(going)
+        ? took.filter((each) => each.priced).length
+        : took.length;
 
     return (
-      counted.length === 0 ||
-      spent + (spent * (going.out.length + 1)) / counted.length <= CEILING
+      sharing === 0 || spent + (spent * (out.length + 1)) / sharing <= CEILING
     );
   };
   const told: string[] = [];
@@ -280,7 +297,7 @@ oracleProperty({
   id: 'replay-runs-at-once',
   law: {
     statement:
-      'The replays of a team outside a search have at most half the runner slots of the workspace out at once, no more than 10, less what those of other teams have out, and always 2. When the hosts do not say how many slots they have, it is 2. A replay outside a search has at most 2 runs out until one of its runs is priced: until its ceiling counts something for a run that ended, be it money in its currency or the rate it charges where nobody could price the run. A run that spent nothing, or money of another currency, does not lift that. A search has as many as its own setting says, whatever the hosts have. No replay starts a run that its ceiling could not pay, were every run that is out as dear as the ones that ended, or where it charges no rate, as those of them that have a price. Within that, what can start starts, the replay that began first going first.',
+      'The replays of a team outside a search have at most half the runner slots of the workspace out at once, no more than 10, less what those of other teams have out, and always 2. When the hosts do not say how many slots they have, it is 2. A replay outside a search has at most 2 runs out until one of its runs is priced: until a run ended that cost money, all of it in the currency of the ceiling. A run that spent nothing, money of another currency, or something that nobody could price does not lift that, unless the replay charges a rate for it. One priced run lifts it for good. A search has as many as its own setting says, whatever the hosts have. No replay starts a run that its ceiling could not pay, were every run that is out as dear as the ones that ended, where the priced ones among them share what all of them cost if it charges no rate. Within that, what can start starts, the replay that began first going first.',
     authority:
       "replay-dispatch.ts, at REPLAY_RUNS_AT_ONCE, replayRunsAtOnce, teamReplayRunsAtOnce and offeredTo; replay.aggregate.ts, at hasPricedRun and fitsAnotherRun; replay-dispatch.spec.ts: 'runs 2 at once when no host reports its slots, and before any of its runs is priced', 'still runs 2 at once after runs that nobody could price, however many, until one is priced', 'takes only what other teams’ calibrations leave of the workspace’s half', 'still keeps a replay’s runs in flight within its ceiling, at the mean cost of its runs so far'.",
     limits:
