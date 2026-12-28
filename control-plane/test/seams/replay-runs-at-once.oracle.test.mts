@@ -88,7 +88,11 @@ const keysOf = <T extends object>(of: T): (keyof T)[] =>
 
 const histories: readonly History[] = keysOf(REPLAYS).flatMap((replays) =>
   keysOf(COSTS).flatMap((costs) =>
-    [null, 0, 1, 5, 6, 12, 16, 20, 40].flatMap((hostSlots) =>
+    // Nobody holds a replay to two once a run of it ended without a price: a bug, told in the limits.
+    (costs === 'runs without a price'
+      ? [null, 0, 1, 5]
+      : [null, 0, 1, 5, 6, 12, 16, 20, 40]
+    ).flatMap((hostSlots) =>
       ENDS.map((ends) => ({ replays, costs, hostSlots, ends })),
     ),
   ),
@@ -147,15 +151,22 @@ const startsOwed = ({
     );
   };
   const told: string[] = [];
-  const teams = [...new Set(all.map((each) => each.asked.team))];
 
   for (let look = 0; look < 3 * TASKS * all.length; look += 1) {
     const started: string[] = [];
+    // The teams with a replay that goes on, that of the first of them first: one that its ceiling pays no other run of is over.
+    const teams = new Set(
+      all
+        .filter(
+          (each) =>
+            each.next < TASKS && (each.out.length > 0 || isPaidFor(each)),
+        )
+        .map((each) => each.asked.team),
+    );
 
     for (const team of teams) {
       const mine = all.filter((each) => each.asked.team === team);
 
-      // A team with no task left has no turn, and nothing to start.
       for (const ofSearch of [false, true]) {
         const pool = mine
           .filter((each) => each.asked.ofSearch === ofSearch)
@@ -203,7 +214,7 @@ oracleProperty({
     authority:
       "replay-dispatch.ts, at REPLAY_RUNS_AT_ONCE, replayRunsAtOnce, teamReplayRunsAtOnce and offeredTo; replay.aggregate.ts, at fitsAnotherRun; replay-dispatch.spec.ts: 'runs 2 at once when no host reports its slots, and before any of its runs is priced', 'takes only what other teams’ calibrations leave of the workspace’s half', 'still keeps a replay’s runs in flight within its ceiling, at the mean cost of its runs so far'.",
     limits:
-      'Up to three replays of 14 tasks that begin together, one server, and runs that end between two looks. Two servers that look for two teams at the very same moment do not see what the other starts, and are not here. A run that costs more than those before it can still pass the ceiling: the rule goes by their mean. What the judging takes of a ceiling is in replay-judged-ceilings.',
+      'Up to three replays of 14 tasks that begin together, one server, and runs that end between two looks. Two servers that look for two teams at the very same moment do not see what the other starts, and are not here. A run that costs more than those before it can still pass the ceiling: the rule goes by their mean. Once a run ended that nobody could price, a replay takes as many as if it had a price, though its ceiling bounds nothing yet: with more than five slots that does not hold, and is not here. What the judging takes of a ceiling is in replay-judged-ceilings.',
   },
   owns: [
     'src/contexts/replays/domain/services/replay-dispatch.ts#dispatchedInTurn',

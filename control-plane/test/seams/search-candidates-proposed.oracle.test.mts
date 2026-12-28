@@ -284,7 +284,7 @@ oracleProperty({
           .catch((error: unknown) => {
             // Only what a search refuses: anything else is a failure of this test.
             if (
-              !/no longer the active run|has ended|closed|at most|already/i.test(
+              !/no longer the active run|has proposed its 2 candidates/.test(
                 String(error),
               )
             ) {
