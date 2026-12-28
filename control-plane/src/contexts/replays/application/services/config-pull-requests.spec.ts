@@ -952,6 +952,27 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     );
   });
 
+  it('remembers the file it made, as a later edit may change that one', async () => {
+    await proposing();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'judge', path: 'claims/a.md', instead: 'claims/a-2.md' },
+      ],
+      movedComments: [],
+    };
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['claims/a-2.md'],
+    });
+  });
+
   it('opens a draft a person took, unproved, with what it rests on in the body (R11-P2-93)', async () => {
     const live = await liveFrom(suppliers.configs)();
     const claim =
