@@ -18,7 +18,7 @@ import type { HookEventName } from '@integrations/domain/value-objects/hook-even
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
-import { compileHook } from '@integrations/infrastructure/hooks/hook.compile';
+import { HookCompiler } from '@integrations/infrastructure/hooks/hook-compiler';
 import { CompiledHookRuntime } from '@integrations/infrastructure/hooks/hook.runtime';
 import type {
   DrizzleHookDefinitionsReader,
@@ -395,6 +395,44 @@ const RULES: Readonly<Record<string, Rule>> = {
     over: requesting({ headers: { Authorization: 'x' } }),
     isTaken: never,
   },
+  'has an address without https://': {
+    over: requesting({ url: 'desk.example.com/x' }),
+    isTaken: never,
+  },
+  'has an address without https:// around an expression': {
+    over: requesting({ url: `desk.example.com/${read('task.id')}` }),
+    isTaken: never,
+  },
+  'has a port where the scheme goes, from the network': {
+    over: requesting({ url: 'desk.internal:8443/x', from: 'network' }),
+    isTaken: never,
+  },
+  'goes by FTP from the network': {
+    over: requesting({ url: 'ftp://desk.internal/x', from: 'network' }),
+    isTaken: never,
+  },
+  'has a user and a password in its address': {
+    over: requesting({ url: 'https://user:word@desk.example.com/' }),
+    isTaken: never,
+  },
+  'has a password from an expression in its address': {
+    over: requesting({
+      url: `https://user:${read('vars.team')}@desk.example.com/`,
+    }),
+    isTaken: never,
+  },
+  'has an at sign further on in its address': {
+    over: requesting({ url: 'https://desk.example.com/@me?to=a@b.c' }),
+    isTaken: always,
+  },
+  'has an address from an expression': {
+    over: requesting({ url: read('"https://desk.example.com/" + task.id') }),
+    isTaken: always,
+  },
+  'has a header on two lines': {
+    over: requesting({ headers: { 'X-Note': 'one\ntwo' } }),
+    isTaken: never,
+  },
   'has a condition that is no bool': {
     over: { when: 'task.title' },
     isTaken: never,
@@ -501,7 +539,7 @@ const storedOf = async (
   on: HookEventName,
   document: Document,
 ): Promise<Listening | null> => {
-  const compiled = compileHook(document, expressions);
+  const compiled = new HookCompiler(expressions).compile(document);
 
   if (!compiled.ok) {
     if (compiled.problems.length === 0) {
@@ -523,7 +561,7 @@ const storedOf = async (
     id: HookDefinitionId.of('hook_1'),
     key: HookKey.of('told'),
     teamId: TEAM,
-    blocks: compiled.ir.hook.blocks,
+    blocks: compiled.hook.blocks,
     version: 1,
     document: asStored,
   };
@@ -675,14 +713,15 @@ oracleProperty({
   id: 'hook-definitions-that-run',
   law: {
     statement:
-      'A hook is taken exactly if each of its expressions reads only what its event, its task, its run, its variables and its earlier steps have, and if it keeps the rules for its event: only a hook before an event blocks, only one on run.starting has a brief, and tools and paths are matched only where there are some. What is taken is read back as it was written, without its secret, matches its event exactly if it is for that task and that change, and writes each step with what the expression names.',
+      'A hook is taken exactly if each of its expressions reads only what its event, its task, its run, its variables and its earlier steps have, and if its addresses start with https://, or http:// from the network, and hold no user or password, its headers are on one line, and it keeps the rules for its event: only a hook before an event blocks, only one on run.starting has a brief, and tools and paths are matched only where there are some. What is taken is read back as it was written, without its secret, matches its event exactly if it is for that task and that change, and writes each step with what the expression names.',
     authority:
       "hook.compile.spec.ts: 'lets a step read only the steps before it', 'does not let a hook after an event read a run it has none of', 'rejects a brief on any event but run.starting', 'rejects a block on an event that has already happened', 'rejects reading a secret', 'rejects a request with no signing', 'rejects plain http unless the team’s network sends it', 'takes runners only on a request the network sends'. hook.vo.spec.ts for the timeout and the headers. What each event has is in the fields of HookEventFacts, written out here.",
     limits:
-      'One expression at a time in a hook with up to two steps, on one event of each kind that has a value for every field, and one rule at a time for the rest. Two kinds of hooks are left out, as Spotlight takes them although they can never do what they say: a request to an address without https:// or with a name and password in it, and a header with characters that HTTP does not allow. Left out too: whether the tools exist and the hosts are allowed (hook-definition.aggregate.spec.ts), an address without a scheme that an expression writes, and a merged pull request whose changed files are not known yet.',
+      'One expression at a time in a hook with up to two steps, on one event of each kind that has a value for every field, and one rule at a time for the rest. A line break that an expression brings into a header, other characters that HTTP does not allow there, and an address that starts well but is none, such as https://, are left out: Spotlight takes them, and the request fails. Left out too: whether the tools exist and the hosts are allowed (hook-definition.aggregate.spec.ts), an address without a scheme that an expression writes, and a merged pull request whose changed files are not known yet.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/hooks/hook.compile.ts#compileHook',
+    'src/contexts/integrations/infrastructure/hooks/hook-compiler.ts#HookCompiler.compile',
     'src/contexts/integrations/infrastructure/hooks/hook-scopes.ts#firingScope',
     'src/contexts/integrations/infrastructure/hooks/hook-scopes.ts#steppingScope',
     'src/contexts/integrations/infrastructure/hooks/hook.runtime.ts#CompiledHookRuntime.written',
