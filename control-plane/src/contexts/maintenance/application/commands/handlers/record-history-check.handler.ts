@@ -1,6 +1,5 @@
 import type { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import type { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -9,11 +8,11 @@ import {
   type CheckTally,
   HistoryCheck,
 } from '@maintenance/domain/value-objects/history-check';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
-
-const MAX_SAVE_ATTEMPTS = 3;
+import { onTheLatest } from '@shared-kernel/application/services/on-the-latest';
 
 export class RecordHistoryCheckHandler implements CommandHandlerPort<
   RecordHistoryCheckCommand,
@@ -46,7 +45,10 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
       if (replayedAsOf) {
         pattern.assertReplayCheck(check, replayedAsOf);
       } else {
-        await this.savedOnLatest(pattern, check);
+        await onTheLatest(
+          (error) => error instanceof PatternVersionConflictError,
+          () => this.checked(pattern.id, check),
+        );
       }
 
       return check.tally;
@@ -55,32 +57,13 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
     }
   }
 
-  private async savedOnLatest(
-    pattern: Pattern,
-    check: HistoryCheck,
-  ): Promise<void> {
-    let current = pattern;
+  private async checked(id: PatternId, check: HistoryCheck): Promise<void> {
+    const pattern = await this.patterns.find(id);
 
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        await this.patterns.save(current.checked(check));
-        return;
-      } catch (error) {
-        if (
-          !(error instanceof PatternVersionConflictError) ||
-          attempt >= MAX_SAVE_ATTEMPTS
-        ) {
-          throw error;
-        }
-      }
-
-      const latest = await this.patterns.find(current.id);
-
-      if (!latest) {
-        throw new UnknownPatternError(current.id.value);
-      }
-
-      current = latest;
+    if (!pattern) {
+      throw new UnknownPatternError(id.value);
     }
+
+    await this.patterns.save(pattern.checked(check));
   }
 }
