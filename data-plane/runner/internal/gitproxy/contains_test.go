@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 // A random history, with merges and several roots, in which every commit has a time of its own, also one before its
@@ -63,7 +65,7 @@ func TestAnswersAsGitDoesOnATrueHistory(t *testing.T) {
 	for range 60 {
 		ancestor, descendant := ids[random.IntN(len(ids))], ids[random.IntN(len(ids))]
 		want := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", ancestor, descendant).Run() == nil
-		got, err := pushLimits.contains(t.Context(), dir, ancestor, descendant)
+		got, err := pushLimits.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ancestor, descendant)
 		if err != nil || got != want {
 			t.Fatalf("contains(%s, %s) = %v, %v, want %v", ancestor, descendant, got, err, want)
 		}
@@ -150,7 +152,7 @@ func TestNextRejectsABlobOrTagThatReadsLikeACommit(t *testing.T) {
 
 	for name, id := range map[string]string{"a blob": blobID, "a tag": tagID} {
 		t.Run(name, func(t *testing.T) {
-			objects, err := openObjects(t.Context(), dir)
+			objects, err := openObjects(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -197,7 +199,7 @@ func TestContainsRejectsAFalseCommitInALentStore(t *testing.T) {
 		t.Fatalf("the borrow does not lend its objects: %v", err)
 	}
 
-	got, err := pushLimits.contains(t.Context(), borrow, start, last)
+	got, err := pushLimits.contains(t.Context(), checkout{dir: borrow, as: account.OwnerOf(nil)}, start, last)
 	if wrong := (*falseObjectError)(nil); got || !errors.As(err, &wrong) {
 		t.Fatalf("contains = %v, %v, want a false object", got, err)
 	}
@@ -213,7 +215,7 @@ func TestContainsSaysNoWhenACommitIsCutOff(t *testing.T) {
 	gitRun(t, dir, "commit", "--quiet", "--allow-empty", "-m", "last")
 	last := gitRun(t, dir, "rev-parse", "HEAD")
 
-	if yes, err := pushLimits.contains(t.Context(), dir, start, last); !yes || err != nil {
+	if yes, err := pushLimits.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, start, last); !yes || err != nil {
 		t.Fatalf("a whole history = %v, %v, want yes", yes, err)
 	}
 
@@ -225,7 +227,7 @@ func TestContainsSaysNoWhenACommitIsCutOff(t *testing.T) {
 	if err := os.WriteFile(cut, []byte{0x78}, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	if yes, _ := pushLimits.contains(t.Context(), dir, start, last); yes {
+	if yes, _ := pushLimits.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, start, last); yes {
 		t.Fatal("a cut-off commit was read as a fast-forward")
 	}
 }
@@ -246,7 +248,7 @@ func TestAPushOfTooManyCommitsCountsAsARewrite(t *testing.T) {
 	ids := inARow(t, dir, "0", "1", "2", "3", "4", "5")
 	for most, want := range map[int]bool{4: false, 5: true} {
 		within := limits{commits: most, commit: pushLimits.commit}
-		if got, err := within.contains(t.Context(), dir, ids[0], ids[5]); err != nil || got != want {
+		if got, err := within.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], ids[5]); err != nil || got != want {
 			t.Errorf("five commits with a limit of %d: %v, %v, want %v", most, got, err, want)
 		}
 	}
@@ -257,7 +259,7 @@ func TestAPushOfTooLargeACommitCountsAsARewrite(t *testing.T) {
 	ids := inARow(t, dir, "0", strings.Repeat("x", 5000), "2")
 	for most, want := range map[int]bool{5000: false, 6000: true} {
 		within := limits{commits: pushLimits.commits, commit: most}
-		if got, err := within.contains(t.Context(), dir, ids[0], ids[2]); err != nil || got != want {
+		if got, err := within.contains(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, ids[0], ids[2]); err != nil || got != want {
 			t.Errorf("a commit of over 5000 bytes with a limit of %d: %v, %v, want %v", most, got, err, want)
 		}
 	}
@@ -284,7 +286,7 @@ func TestTheTimeIsForTheWholePush(t *testing.T) {
 	}
 	within := pushLimits
 	within.time = 3 * time.Second
-	verified, err := within.fastForwards(t.Context(), dir, updates)
+	verified, err := within.fastForwards(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, updates)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +295,7 @@ func TestTheTimeIsForTheWholePush(t *testing.T) {
 	}
 
 	within.time = time.Minute
-	if verified, err := within.fastForwards(t.Context(), dir, updates[:1]); err != nil || len(verified) != 1 {
+	if verified, err := within.fastForwards(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, updates[:1]); err != nil || len(verified) != 1 {
 		t.Errorf("one branch with time enough: %v, %v", verified, err)
 	}
 }

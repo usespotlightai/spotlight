@@ -39,6 +39,8 @@ export interface StationSourceEditRequest {
   readonly fields: readonly StationSourceField[];
   readonly configFiles: readonly StationSourceFile[];
   readonly repositoryPaths: readonly StationSourcePath[] | null;
+  // The files that earlier edits made for the station, which are merged.
+  readonly madeFiles: readonly string[];
 }
 
 // A written ceiling of the line's, or of the station's own search block, raised from what the file says to a new amount.
@@ -91,8 +93,11 @@ interface StationSourceDrift {
   } | null;
 }
 
-// Nothing that Spotlight could tell from the files: whether the line is the team's, or which stations a dynamic block of the line adds.
-type StationSourceCaution = 'owner-unknown' | 'dynamic-stations';
+// Nothing that Spotlight could tell from the files: whether the line is the team's, which stations a dynamic block of the line adds, or whether Terraform outside the folder reads a file that Spotlight made and now changes.
+type StationSourceCaution =
+  | 'owner-unknown'
+  | 'dynamic-stations'
+  | 'made-file-shared';
 
 // The file a prompt or a description was in, which the edit left as it is, and the new one it is in now.
 interface StationSourceLeftFile {

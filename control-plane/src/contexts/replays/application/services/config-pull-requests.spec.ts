@@ -586,6 +586,7 @@ const lostOnceOpened = async (id: ConfigPullRequestId) => {
     id.value,
     before.commit(
       present(present(pullRequests.stored.get(id.value)).lastCommit),
+      present(pullRequests.stored.get(id.value)).madeFiles,
       now,
     ),
   );
@@ -990,6 +991,93 @@ describe('picking a search candidate', () => {
     expect(only()).toMatchObject({ current: 'merged', appliedAt: now });
   });
 
+  it.each([
+    { state: 'open', head: 'commit_1', files: ['prompts/build-2.md'], own: [] },
+    {
+      state: 'merged',
+      head: 'commit_1',
+      files: ['prompts/build-2.md'],
+      own: ['prompts/build-2.md'],
+    },
+    { state: 'merged', head: 'commit_7', files: [], own: [] },
+    { state: 'merged', head: null, files: [], own: [] },
+    { state: 'open', head: 'commit_7', files: [], own: [] },
+  ] as const)(
+    'counts the file an earlier try made as its own only where its $state pull request holds the commit that made it: $head',
+    async ({ state, head, files, own }) => {
+      editor.answer = {
+        ok: true,
+        files: [],
+        unchecked: [],
+        drifted: [],
+        cautions: [],
+        leftFiles: [
+          {
+            field: 'prompt',
+            path: 'prompts/build.md',
+            instead: 'prompts/build-2.md',
+          },
+        ],
+        movedComments: [],
+      };
+      await openedAndLost();
+      configs.statuses.set(1, {
+        state,
+        closedAt: state === 'open' ? null : later(9),
+        head,
+      });
+      await opening().processDue();
+
+      const known = only();
+
+      expect(known).toMatchObject({
+        current: state === 'open' ? 'opened' : state,
+        madeFiles: files,
+      });
+      // The next change writes into these alone, and makes a new file beside any other that somebody may read.
+      expect(
+        await pullRequests.madeFilesAt(
+          known.station.stationId,
+          Repository.of('acme/platform'),
+        ),
+      ).toEqual(own);
+    },
+  );
+
+  it('forgets the file its own commit made when the pull request holds the commit of another server', async () => {
+    outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+    memory.searches.set(search.id.value, pickedOf(search, true));
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        {
+          field: 'prompt',
+          path: 'prompts/build.md',
+          instead: 'prompts/build-2.md',
+        },
+      ],
+      movedComments: [],
+    };
+    await openedAndLost();
+    configs.head = 'commit_7';
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ lastCommit: 'commit_7', madeFiles: [] });
+  });
+
+  it('asks GitHub nothing more about an earlier pull request whose commit made no file', async () => {
+    await openedAndLost();
+    configs.statusChecks.splice(0);
+    await opening().processDue();
+
+    expect(only().current).toBe('opened');
+    expect(configs.statusChecks).toEqual([]);
+  });
+
   it('keeps the merge of an earlier try also while the live config cannot be read, and leaves the look at it to the hourly pass', async () => {
     await openedAndLost();
     configs.statuses.set(1, {
@@ -1270,6 +1358,27 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
       current: 'opened',
       basedOn: live.fingerprint,
       proposing: live.fingerprint,
+    });
+  });
+
+  it('remembers the file it made, as a later edit may change that one', async () => {
+    await proposing();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'judge', path: 'claims/a.md', instead: 'claims/a-2.md' },
+      ],
+      movedComments: [],
+    };
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['claims/a-2.md'],
     });
   });
 
@@ -2558,6 +2667,41 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     expect(configs.openings[1]?.body).toContain(
       'The prompt from before the change is in `prompts/a-2.md`. Spotlight left `prompts/a.md` unchanged',
     );
+  });
+
+  it('tells the next edit which files the merged ones made, and nothing of one that did not merge', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+        { field: 'description', path: 'about.md', instead: null },
+      ],
+      movedComments: [],
+    };
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(editor.edits.map((each) => each.madeFiles)).toEqual([
+      [],
+      ['prompts/a-2.md'],
+    ]);
+    expect(
+      await pullRequests.madeFilesAt(
+        STATION_VIEW.stationId,
+        Repository.of('ACME/platform'),
+      ),
+    ).toEqual(['prompts/a-2.md']);
+
+    // The revert made the same file again, but it is still open.
+    expect(revertNow()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['prompts/a-2.md'],
+    });
   });
 
   it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {

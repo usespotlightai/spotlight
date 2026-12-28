@@ -19,7 +19,7 @@
     "test/notified-while-asked.e2e-spec.ts": 107,
     "test/change-stack-flow.e2e-spec.ts": 90,
     "test/replay-search-stalls.e2e-spec.ts": 88,
-    "test/change-stack-races.e2e-spec.ts": 73,
+    "test/change-stack-races.e2e-spec.mts": 73,
     "test/replay-auto-searches.e2e-spec.ts": 72,
     "test/judge-claim-proposals.e2e-spec.ts": 69,
     "test/replay-search-flow.e2e-spec.ts": 68,

@@ -41,7 +41,7 @@ import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, lastOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -294,11 +294,11 @@ oracleProperty({
   id: 'config-pull-requests-opened',
   law: {
     statement:
-      'A change to the config of a station that Spotlight wants has one branch and one pull request on the code host, whatever comes between: a server that dies at any step, also once its commit is on the host and before Spotlight kept which it is, a host that fails, an answer that is lost, another server that looks at once or after the claim of the first is over, a file that somebody else changes, a person who closes or merges the pull request before Spotlight knows of it. Within a day it is open, Spotlight knows its number, its id and its last commit, and that commit holds the change on the file as it was read. From then on nothing is written to it. What a person writes on the branch is never written over, also when it repeats the message of the commit of Spotlight, on top of it or in its place: Spotlight then gives the change up, or knows the pull request that is open from it. One that an earlier try opened is known whatever came of the change since: a file that takes it no more, a live config that moved on or has it already, a change that is not needed any more. One that a person closed or merged is known as that, of the time the code host names; no other is opened, nobody is told that it opened, and a merged one is in effect once the live config has it. A canary tests what the pull request holds: a pick that is meant for one gets it, unless a person wrote on the branch, or settled the pull request, before Spotlight took up the one that an earlier try had opened. A pick that the file stops waits and is opened once the file lets it, unless the live config moved on. A ceiling that the line already pays for, and a pick whose search is gone, open nothing.',
+      'A change to the config of a station that Spotlight wants has one branch and one pull request on the code host, whatever comes between: a server that dies at any step, also once its commit is on the host and before Spotlight kept which it is, a host that fails, an answer that is lost, another server that looks at once or after the claim of the first is over, a file that somebody else changes, a person who closes or merges the pull request before Spotlight knows of it. Within a day it is open, Spotlight knows its number, its id and its last commit, and that commit holds the change on the file as it was read. From then on nothing is written to it. What a person writes on the branch is never written over, also when it repeats the message of the commit of Spotlight, on top of it or in its place: Spotlight then gives the change up, or knows the pull request that is open from it. One that an earlier try opened is known whatever came of the change since: a file that takes it no more, a live config that moved on or has it already, a change that is not needed any more. One that a person closed or merged is known as that, of the time the code host names; no other is opened, nobody is told that it opened, and a merged one is in effect once the live config has it. The files that its commit made count as its own only where the pull request of an earlier try holds the commit that Spotlight kept. A canary tests what the pull request holds: a pick that is meant for one gets it, unless a person wrote on the branch, or settled the pull request, before Spotlight took up the one that an earlier try had opened. A pick that the file stops waits and is opened once the file lets it, unless the live config moved on. A ceiling that the line already pays for, and a pick whose search is gone, open nothing.',
     authority:
       "open-config-pull-requests.service.ts, at CLAIM_MS and at committed; config-pull-requests.spec.ts: 'opens one pull request as Spotlight however often the pick is heard', 'records the pull request a lost answer already opened when it tries again', 'opens a blocked pick once the line is applied or a pull request merges into its repository and the file lets it', 'fails a blocked pick once the live config moved on from the one it was tested against', 'opens nothing once the live ceiling already pays for the start'.",
     limits:
-      'One pick, one raise of the replay_check ceiling, one revert or one proposal of judge claims, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. What a person writes on the branch while the very step that opens the pull request runs, or after it, stops no canary. A canary starts from the route that is kept here, in canary-starts. A raised ceiling is no part of the config of a station, so a merged one counts as in effect at once. A commit from before commits had marks is in the specs. A pick whose search, a revert whose pick or judge claims whose proposal were deleted meanwhile are not here: nothing says then what the pull request changes, and it is given up. That Spotlight hears of a close or a merge later is in replays-config-pull-requests. How long a claim lasts is not held: a much shorter one would pass too. Spotlight looks whether its claim still holds before it moves the branch and before it opens the pull request. Not here is a server that then stands still for longer than its claim, before GitHub has done the one step: once another one opened the pull request, the first still moves its branch to a commit with the same change; and when a person closed that pull request meanwhile, or the change was given up for what a person wrote, it opens one that Spotlight does not know. GitHub cannot be asked to do either only while the claim holds.',
+      'One pick, one raise of the replay_check ceiling, one revert or one proposal of judge claims, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. What a person writes on the branch while the very step that opens the pull request runs, or after it, stops no canary. A canary starts from the route that is kept here, in canary-starts. A raised ceiling is no part of the config of a station, so a merged one counts as in effect at once. A commit from before commits had marks is in the specs. What the next change does with a file that is not known as made is in config-files-prompt-file. A pick whose search, a revert whose pick or judge claims whose proposal were deleted meanwhile are not here: nothing says then what the pull request changes, and it is given up. That Spotlight hears of a close or a merge later is in replays-config-pull-requests. How long a claim lasts is not held: a much shorter one would pass too. Spotlight looks whether its claim still holds before it moves the branch and before it opens the pull request. Not here is a server that then stands still for longer than its claim, before GitHub has done the one step: once another one opened the pull request, the first still moves its branch to a commit with the same change; and when a person closed that pull request meanwhile, or the change was given up for what a person wrote, it opens one that Spotlight does not know. GitHub cannot be asked to do either only while the claim holds.',
   },
   owns: [
     'src/contexts/replays/application/services/open-config-pull-requests.service.ts#OpenConfigPullRequests.processDue',
@@ -306,6 +306,8 @@ oracleProperty({
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.commit',
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.isStillClaimed',
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.openedAndSettled',
+    'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.holding',
+    'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.withoutMadeFiles',
     'src/contexts/replays/domain/services/canary-route.ts#testingWhatItHolds',
   ],
   histories,
@@ -365,6 +367,7 @@ oracleProperty({
       const id = ConfigPullRequestId.of('pr_wanted');
       let isSettledUnseen = false;
       let holdsTheirs = false;
+      const keptCommits: (string | null)[] = [];
       let now = NOW;
       let stops = holds.startsWith('the file stops it');
       let stopsForGood = false;
@@ -385,8 +388,14 @@ oracleProperty({
         }
       };
       const host = new ConfigHost(at);
-      const edited = (content: string): StationSourceEdited =>
-        stops || stopsForGood
+      // Each edit puts what it changes in a new file, which no other makes.
+      let edits = 0;
+      const edited = (content: string): StationSourceEdited => {
+        edits += 1;
+
+        const made = `teams/core/prompts/build-${edits}.md`;
+
+        return stops || stopsForGood
           ? {
               ok: false,
               reason: ConfigPullRequestReason.of({
@@ -401,13 +410,21 @@ oracleProperty({
                   path: STATION_VIEW.source?.path ?? '',
                   content: editOf(content),
                 },
+                { path: made, content: 'As it is told now.' },
               ],
               unchecked: [],
               drifted: [],
               cautions: [],
-              leftFiles: [],
+              leftFiles: [
+                {
+                  field: 'prompt',
+                  path: 'teams/core/prompts/build.md',
+                  instead: made,
+                },
+              ],
               movedComments: [],
             };
+      };
       const healths = new SetHealths(
         suppliers.configs,
         memory.replayRepository,
@@ -422,6 +439,8 @@ oracleProperty({
             partial<ConfigPullRequestRepository>({
               find: (each) => pullRequests.find(each),
               due: (state, when) => pullRequests.due(state, when),
+              madeFilesAt: (station, repository) =>
+                pullRequests.madeFilesAt(station, repository),
               save: async (saved) => {
                 if (!isClaimed) {
                   isClaimed = true;
@@ -431,6 +450,9 @@ oracleProperty({
                 await pullRequests.save(saved);
 
                 // The one that an earlier try opened, as it stands when Spotlight takes it up.
+                if (['opening', 'blocked'].includes(saved.current)) {
+                  keptCommits.push(saved.lastCommit);
+                }
                 if (saved.current === 'opened' && before > 0) {
                   const head = host.headOf(saved.branch);
 
@@ -742,6 +764,19 @@ oracleProperty({
               isOf(change, kept)
           : kept?.number === null,
       );
+      observe(
+        'made files',
+        kept === null || kept.madeFiles.length === 0
+          ? 'none'
+          : head !== null &&
+              kept.madeFiles.join(' ') === host.madeBy(head).join(' ')
+            ? 'those of its commit'
+            : 'those of another commit',
+      );
+      observe(
+        'holds the last kept',
+        head !== null && head === lastOf(keptCommits),
+      );
       observe('head is theirs', head !== null && host.isTheirs(head));
       observe('written over', host.overwritten.length);
       // The file as somebody left it before the last commit, with the change once.
@@ -763,11 +798,21 @@ oracleProperty({
       );
     },
   ),
-  check: (_history, observations, expected): Verdict => {
+  check: ({ lost }, observations, expected): Verdict => {
     const pulls = seen(observations, 'pulls');
     const all: readonly unknown[] = Array.isArray(pulls) ? pulls : [];
     const pull = firstOf(all);
     const state = seen(observations, 'state');
+    const made = seen(observations, 'made files');
+    const isTheirsMeanwhile =
+      lost === null && seen(observations, 'head is theirs') === true;
+    const owedFiles =
+      seen(observations, 'holds the last kept') === true
+        ? 'those of its commit'
+        : // Only one that merged counts; and what a person writes while it is being opened leaves the files as they were.
+          state === 'failed' || (isTheirsMeanwhile && made !== 'none')
+          ? 'those of its commit'
+          : 'none';
     const isGivenUp =
       expected.mayBeGivenUp &&
       seen(observations, 'head is theirs') === true &&
@@ -835,6 +880,12 @@ oracleProperty({
         expected.isInEffectOnceMerged && state === 'merged',
       ) ??
       differs(
+        'made files',
+        'it counts the files of the commit that is in its pull request, and of no other',
+        state === 'failed' ? owedFiles : made,
+        owedFiles,
+      ) ??
+      differs(
         'canary',
         'the canary tests what the pull request holds',
         seen(observations, 'canary'),
@@ -881,6 +932,12 @@ oracleProperty({
       law: 'Spotlight knows the one it opened',
       history: { enumerated: 0 },
       corrupt: saying('known', false),
+    },
+    {
+      name: 'files of a commit that is not in it',
+      law: 'it counts the files of the commit that is in its pull request, and of no other',
+      history: { enumerated: 0 },
+      corrupt: saying('made files', 'those of another commit'),
     },
     {
       name: 'one that is in effect before it merged',

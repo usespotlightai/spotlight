@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -55,7 +56,7 @@ func hosted(t *testing.T, format string) host {
 	}))
 	t.Cleanup(control.Close)
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", space, []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", space, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}

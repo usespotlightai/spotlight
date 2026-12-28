@@ -249,7 +249,11 @@ export const github = {
   closed: [] as PullRequestAt[],
   merged: [] as (PullRequestAt & { readonly head: string })[],
   comments: [] as { number: number; body: string }[],
-  statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
+  statuses: new Map<
+    number,
+    Pick<PullRequestStatusDto, 'state' | 'closedAt'> &
+      Partial<Pick<PullRequestStatusDto, 'head'>>
+  >(),
   failing: null as Error | null,
   commentFailing: null as Error | null,
   before: { keep: null, open: null, answer: null } as Record<
@@ -263,6 +267,7 @@ let written = 1;
 
 // Nothing is on it but the config of the line.
 export const gitHubEmptied = (): void => {
+  github.files.clear();
   github.files.set(CONFIG_FILE, CONFIG_LINE);
   github.files.set(PROMPT_FILE, 'Build it.');
   github.commits.length = 0;

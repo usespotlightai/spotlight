@@ -19,6 +19,7 @@ import type { ChangeStatus } from '@replays/domain/services/change-status';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
@@ -166,6 +167,23 @@ describe('ConfigPullRequest', () => {
       ]);
     },
   );
+
+  it('knows the files of the commit it kept, and of no other that its pull request holds', () => {
+    const kept = picked().commit(CommitSha.of('c1'), ['prompts/b-2.md'], NOW);
+
+    expect(kept.holding(CommitSha.of('c1'), later(1))).toMatchObject({
+      lastCommit: 'c1',
+      madeFiles: ['prompts/b-2.md'],
+    });
+    expect(kept.holding(CommitSha.of('c2'), later(1))).toMatchObject({
+      lastCommit: 'c2',
+      madeFiles: [],
+    });
+    expect(kept.withoutMadeFiles()).toMatchObject({
+      lastCommit: 'c1',
+      madeFiles: [],
+    });
+  });
 
   it('is still claimed while nothing but its commit was kept since', () => {
     const at = (version: number) => partial<ConfigPullRequest>({ version });

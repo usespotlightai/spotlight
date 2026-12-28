@@ -15,15 +15,15 @@ import (
 // whose folder the program works in. A new place belongs here only if no agent can write to the folder, or if the
 // program runs as the agent.
 var startsPrograms = map[string]string{
-	"internal/shell/shell.go run":                  "asks for the owner",
-	"internal/acp/conn.go Dial":                    "the agent, as the agent",
-	"internal/harness/harness.go output":           "an agent's command in the image, for its version",
-	"internal/gitproxy/local.go serveLocally":      "a replay's copy of the remote, which only the runner can write to",
-	"internal/gitproxy/true_objects.go readingGit": "not closed yet: git in a checkout as the runner",
-	"internal/sshd/session.go start":               "a person's shell, in a process that is the agent's",
-	"ports.go runAsAgent":                          "the runner's own binary as the agent",
-	"ssh.go serveSSH":                              "the runner's own binary as the agent",
-	"start.go startKept":                           "a server the agent started, as the agent",
+	"internal/shell/shell.go run":             "asks for the owner",
+	"internal/acp/conn.go Dial":               "the agent, as the agent",
+	"internal/harness/harness.go output":      "an agent's command in the image, for its version",
+	"internal/gitproxy/local.go serveLocally": "a replay's copy of the remote, which only the runner can write to",
+	"internal/gitproxy/true_objects.go git":   "as the owner of the checkout",
+	"internal/sshd/session.go start":          "a person's shell, in a process that is the agent's",
+	"ports.go runAsAgent":                     "the runner's own binary as the agent",
+	"ssh.go serveSSH":                         "the runner's own binary as the agent",
+	"start.go startKept":                      "a server the agent started, as the agent",
 }
 
 // worksAsTheRunner names each place that says a folder is the runner's own, and how often it does.

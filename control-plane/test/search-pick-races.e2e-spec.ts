@@ -14,10 +14,12 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
+import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -29,6 +31,7 @@ import * as schema from './support/schema';
 import {
   app,
   BUILD,
+  CONFIG,
   DELIVERY,
   db,
   github,
@@ -378,6 +381,42 @@ describe('the pull request of a pick that two servers open', () => {
         stateAt: state === 'open' ? null : later(5),
       });
       expect(github.opened).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    { holds: 'the commit that made it', head: 'commit_2', isOwn: true },
+    { holds: 'another commit', head: 'commit_of_somebody', isOwn: false },
+  ])(
+    'knows the file that a merged one made, whose number was lost, only when it holds $holds',
+    async ({ head, isOwn }) => {
+      const search = await openablePick();
+
+      // Terraform outside the folder may read the prompt file, so the change goes into a new one.
+      github.files.set('elsewhere/main.tf', '');
+      github.before.answer = async () => {
+        await claimOver();
+        throw new Error('the answer was lost');
+      };
+      await opening();
+
+      const { madeFiles } = await onlyPullRequestOf(search);
+
+      expect(madeFiles).toHaveLength(1);
+
+      github.statuses.set(1, { state: 'merged', closedAt: later(5), head });
+      await claimOver();
+      await opening();
+
+      expect(await onlyPullRequestOf(search)).toMatchObject({
+        state: 'merged',
+        madeFiles: isOwn ? madeFiles : null,
+      });
+      expect(
+        await app
+          .get(DrizzleConfigPullRequestRepository)
+          .madeFilesAt(STATION_OF_TEAM.stationId, Repository.of(CONFIG)),
+      ).toEqual(isOwn ? madeFiles : []);
     },
   );
 });

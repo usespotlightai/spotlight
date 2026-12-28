@@ -106,7 +106,7 @@ export type Change = Pick<GitChange, 'diff' | 'base'>;
 /** What the runners of the flow do with the work they claim. */
 export interface Hands {
   changes: (runId: string) => Promise<Readonly<Record<string, Change>>>;
-  handedOver: () => Promise<void>;
+  handedOver: (runId: string) => Promise<void>;
   /** Whether the run ends while its changes are still on their way. */
   endsEarly: boolean;
   /** The station a run hands its task to, or `review` to wait for a person. */
@@ -694,7 +694,7 @@ export class StackFlow {
       await each().expect(204);
     }
 
-    await this.hands.handedOver();
+    await this.hands.handedOver(runId);
     await complete();
   }
 

@@ -35,6 +35,8 @@ interface Commit {
   readonly parent: string | null;
   // Written by somebody, not by Spotlight.
   readonly isTheirs: boolean;
+  // The files it has beside that of the line.
+  readonly made?: readonly string[];
 }
 
 // What git names by what is in it.
@@ -97,6 +99,10 @@ export class ConfigHost {
     }
 
     return found.text;
+  }
+
+  madeBy(commit: string): readonly string[] {
+    return this.commits.get(commit)?.made ?? [];
   }
 
   isTheirs(commit: string): boolean {
@@ -235,6 +241,9 @@ export class ConfigHost {
           text,
           parent: commit.base,
           isTheirs: false,
+          made: commit.files.flatMap(({ path }) =>
+            path === FILE ? [] : [path],
+          ),
         });
 
         await keep(written);
