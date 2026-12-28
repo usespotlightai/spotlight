@@ -138,15 +138,24 @@ export const ThreadOpen: Story = {
 };
 
 export const LongConversation: Story = {
+  beforeEach: () => withLongAgentChats(),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Four times this month/),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('textbox', { name: 'Message Juno…' }),
+    ).toBeVisible();
+  },
+};
+
+export const LongThread: Story = {
   args: { where: 'juno?thread=chat_juno_thread' },
   beforeEach: () => withLongAgentChats(),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('11 replies')).toBeInTheDocument();
     await expect(
       canvas.getByRole('textbox', { name: 'Reply in the thread' }),
-    ).toBeVisible();
-    await expect(
-      canvas.getByRole('textbox', { name: 'Message Juno…' }),
     ).toBeVisible();
   },
 };
