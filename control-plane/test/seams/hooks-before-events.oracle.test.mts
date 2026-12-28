@@ -126,9 +126,14 @@ const BEHAVIOURS = {
   'answers in words that say they are JSON': step('request', 'failed'),
   'answers in bytes that are no text': step('request', 'failed'),
   'denies it after a byte order mark': step('request', 'denied'),
+  'denies it behind words that are no JSON': step('request', 'failed'),
+  'answers with nothing that says it was packed': step('request', 'failed'),
+  'answers in a packing that nobody knows': step('request', 'failed'),
+  'answers in lists that go too deep': step('request', 'failed'),
   'answers 500': step('request', 'failed'),
   'sends it elsewhere': step('request', 'failed'),
   'sends our token and signature back': step('request', 'done'),
+  'sends our token back in other letters': step('request', 'done'),
   'denies it with our token': step('request', 'denied'),
   'fails with our token in the error': step('request', 'failed'),
   'cannot be reached': step('request', 'failed'),
@@ -202,6 +207,10 @@ const BEHAVIOURS = {
   'answers from the network with an error': step('network', 'failed'),
   'answers more from the network than a host sends': step('network', 'failed'),
   'sends our token back from the network': step('network', 'done'),
+  'sends the password of its address back from the network': step(
+    'network',
+    'done',
+  ),
   'cannot be reached from the network': step('network', 'failed'),
   'has no host in the network in time': step('network', 'failed', {
     takes: 'all its time',
@@ -284,6 +293,12 @@ const WAYS_TO_SAY: ReadonlySet<Doing> = new Set([
   'answers with JSON that ends early',
   'answers in words that say they are JSON',
   'answers in bytes that are no text',
+  'denies it behind words that are no JSON',
+  'answers with nothing that says it was packed',
+  'answers in a packing that nobody knows',
+  'answers in lists that go too deep',
+  'sends our token back in other letters',
+  'sends the password of its address back from the network',
   'answers from the network with an error',
   'sends our token and signature back',
   'sends our token back from the network',
@@ -446,6 +461,7 @@ const PASSWORD = 'pa55word';
 const urlOf = (key: Key, does: Doing, name: StepName): string => {
   const others: Partial<Record<Doing, string>> = {
     'goes to an address with a password': `https://user:${PASSWORD}@${key}.example.com/${name}`,
+    'sends the password of its address back from the network': `http://user:${PASSWORD}@${key}.example.com/${name}`,
     'goes to a host that nobody allowed': `https://${key}.example.org/${name}`,
     'goes to a host that the workspace does not allow': `https://${key}.others.example.com/${name}`,
     'cannot be written': `https://${key}.example.com/\${{ event.inputs.missing }}`,
@@ -569,7 +585,19 @@ const NETWORK_ANSWERS: Partial<Record<Doing, string>> = {
   'denies it from the network': '{"deny":"no"}',
   'denies it from the network at the end of a long answer': DENIED_AT_THE_END,
   'answers more from the network than a host sends': CUT_BY_HOST,
+  'sends the password of its address back from the network': `{"got":"Basic ${btoa(`user:${PASSWORD}`)} ${PASSWORD}"}`,
 };
+
+// Each letter by its number, as JSON may write it.
+const inNumbers = (text: string): string =>
+  [...text]
+    .map((each) => `\\u${each.charCodeAt(0).toString(16).padStart(4, '0')}`)
+    .join('');
+
+const inLetters = (text: string): string =>
+  text.replace(/\\+u([0-9a-f]{4})/gi, (_all, code: string) =>
+    String.fromCharCode(parseInt(code, 16)),
+  );
 
 const withoutEnd = (): ReadableStream<Uint8Array> => {
   let chunks = 0;
@@ -602,6 +630,19 @@ const ANSWERS: Partial<
     new Response(Uint8Array.of(0x1f, 0x8b, 0x08, 0x00)),
   'denies it after a byte order mark': () =>
     new Response('\uFEFF{"deny":"no"}'),
+  'denies it behind words that are no JSON': () =>
+    new Response(`)]}',\n{"deny":"no"}`),
+  // What is left of an answer that is cut inside its gzip, once fetch has unpacked it.
+  'answers with nothing that says it was packed': () =>
+    new Response('', { headers: { 'content-encoding': 'gzip' } }),
+  'answers in a packing that nobody knows': () =>
+    new Response('ok', { headers: { 'content-encoding': 'compress' } }),
+  'answers in lists that go too deep': () =>
+    new Response(`${'['.repeat(20_000)}${']'.repeat(20_000)}`),
+  'sends our token back in other letters': (sent) =>
+    new Response(
+      `{"got":"${inNumbers(sent['spotlight-callback-token'] ?? '')}","findings":"${LONG}"}`,
+    ),
   'sends our token and signature back': (sent) =>
     new Response(JSON.stringify(sent)),
   'denies it with our token': (sent) =>
@@ -992,6 +1033,14 @@ class World {
           throw new Error('for another workspace, or for another time');
         }
 
+        if (
+          !['spotlight-callback-token', 'webhook-signature'].every((each) =>
+            request.confidentialHeaders.includes(each),
+          )
+        ) {
+          throw new Error('nobody says what must not be stored');
+        }
+
         this.#askedOf(key, pathname.slice(1), 'network', request.timeoutMs);
         guardSigned(
           key,
@@ -1136,6 +1185,7 @@ const secretsOf = (key: Key): readonly string[] => [
   callbackOf(key),
   'v1,',
   PASSWORD,
+  btoa(`user:${PASSWORD}`),
 ];
 
 oracleProperty({
@@ -1146,7 +1196,7 @@ oracleProperty({
     authority:
       "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
     limits:
-      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. Plain words and other keys than deny, such as Deny, let the call go on. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token and the signature are stored in network_call.headers until the call completes. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends a secret back in a spelling of its own, a hook whose answer from the network is read later (network-call.aggregate.spec.ts), replays, the other events, and what the callers do where the hooks cannot be read at all.',
+      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. Plain words and other keys than deny, such as Deny, let the call go on. So does a denial that is no field of the answer: in a list, in a text inside JSON, or in words without deny in quotes and a colon, such as a form or XML. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token, the signature and the password of the address are stored in network_call until the call completes. A password of fewer than eight characters is taken out of addresses, but not out of an answer. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends a secret back in a spelling of its own, what is taken out of an answer from the network before it is stored (network-call.aggregate.spec.ts), replays, the other events, and what the callers do where the hooks cannot be read at all.',
   },
   owns: [
     'src/contexts/integrations/application/services/run-before-hooks.service.ts#RunBeforeHooks.decide',
@@ -1174,7 +1224,9 @@ oracleProperty({
       'secrets told',
       (['a', 'b', 'c'] as const)
         .flatMap(secretsOf)
-        .filter((secret) => told.includes(secret)),
+        .filter(
+          (secret) => told.includes(secret) || inLetters(told).includes(secret),
+        ),
     );
   }),
   check: (_history, observations, expected): Verdict =>

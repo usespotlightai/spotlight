@@ -1,7 +1,70 @@
-import { HookReply } from '@integrations/domain/value-objects/hook-reply.vo';
+import {
+  HookReply,
+  type Said,
+} from '@integrations/domain/value-objects/hook-reply.vo';
 import { describe, expect, it } from 'vitest';
 
+const saying = (text: string, over: Partial<Said> = {}): HookReply =>
+  HookReply.said({
+    status: 200,
+    text,
+    json: null,
+    kept: text,
+    isWhole: true,
+    isDoubted: false,
+    isText: true,
+    claimsJson: false,
+    packing: 'none',
+    ...over,
+  });
+
 describe('HookReply', () => {
+  it.each<[string, HookReply]>([
+    ['plain words', saying('ok')],
+    ['plain words that were packed', saying('ok', { packing: 'unpacked' })],
+    ['nothing', saying('')],
+    ['nothing that says it is JSON', saying(' ', { claimsJson: true })],
+    ['a 204', saying('', { status: 204, packing: 'packed' })],
+    [
+      'JSON that is still named as packed',
+      saying('{}', {
+        json: { value: {} },
+        packing: 'packed',
+      }),
+    ],
+  ])('takes %s for consent', (_name, reply) => {
+    expect(reply).toMatchObject({ unread: null, denyReason: null });
+    expect(reply.failure('why')).toBeNull();
+  });
+
+  it.each<[string, HookReply]>([
+    ['nothing that was packed', saying('', { packing: 'unpacked' })],
+    ['nothing that is still packed', saying('', { packing: 'packed' })],
+    ['words that are still packed', saying('ok', { packing: 'packed' })],
+    ['words that say they are JSON', saying('ok', { claimsJson: true })],
+    ['bytes that are no text', saying('ok', { isText: false })],
+    ['a start of JSON', saying(' {"allow"')],
+    ['a denial behind other words', saying(`)]}',\n{"deny":"no"}`)],
+    ['a denial in single quotes', saying("data: {'deny' : 'no'}")],
+    ['a denial in UTF-16', saying('x {"deny":"no"}'.split('').join('\0'))],
+    [
+      'JSON that is in doubt',
+      saying('{}', {
+        json: { value: {} },
+        isDoubted: true,
+      }),
+    ],
+  ])('cannot read %s', (_name, reply) => {
+    expect(reply).toMatchObject({ unread: 'unreadable', denyReason: null });
+    expect(reply.failure('why')?.code).toBe('errored');
+  });
+
+  it('is cut short where it is not whole, whatever it says', () => {
+    expect(saying('{}', { json: { value: {} }, isWhole: false }).unread).toBe(
+      'cut-short',
+    );
+  });
+
   it('succeeds on any 2xx answer', () => {
     expect(HookReply.answered(204, null).succeeded).toBe(true);
     expect(HookReply.answered(200, { ok: true }).failure('why')).toBeNull();

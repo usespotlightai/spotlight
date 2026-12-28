@@ -1,0 +1,164 @@
+import {
+  HookReply,
+  type Packing,
+} from '@integrations/domain/value-objects/hook-reply.vo';
+import {
+  isDeeperThan,
+  MOST_RECEIVED_LEVELS,
+} from '@platform/persistence/received-json';
+import type { NetworkResponse } from '@runs/application/ports/network-calls.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { Redact } from '@shared-kernel/domain/secrets-in-text';
+
+// The whole answer decides about the event, so more of it is read than is stored.
+const MAX_READ_BYTES = 1024 * 1024;
+
+const MAX_STORED_BYTES = 16 * 1024;
+
+// What fetch unpacks. It leaves the header as it was, and an answer in any other coding packed.
+const UNPACKED_BY_FETCH: ReadonlySet<string> = new Set([
+  'br',
+  'deflate',
+  'gzip',
+  'x-gzip',
+  'zstd',
+]);
+
+export interface HookAnswer {
+  readonly status: number;
+  readonly type: string;
+  readonly packing: Packing;
+  readonly bytes: Uint8Array;
+  readonly isWhole: boolean;
+  // Whoever fetched it says that something is wrong with it.
+  readonly isDoubted: boolean;
+}
+
+export const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+// A character that the cut breaks is left out.
+export const startOfBytes = (text: string): string =>
+  new TextDecoder().decode(
+    new TextEncoder().encode(text).subarray(0, MAX_STORED_BYTES),
+    { stream: true },
+  );
+
+const codingsIn = (encoding: string): readonly string[] =>
+  encoding
+    .split(',')
+    .map((each) => each.trim().toLowerCase())
+    .filter((each) => each !== '');
+
+const packingOf = (
+  encoding: string,
+  unpacked: ReadonlySet<string>,
+): Packing => {
+  const codings = codingsIn(encoding);
+
+  if (codings.every((each) => each === 'identity')) {
+    return 'none';
+  }
+
+  return codings.every((each) => unpacked.has(each)) ? 'unpacked' : 'packed';
+};
+
+const readUpTo = async (
+  most: number,
+  response: Response,
+): Promise<Pick<HookAnswer, 'bytes' | 'isWhole'>> => {
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  try {
+    while (reader && size <= most) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        break;
+      }
+
+      chunks.push(value);
+      size += value.length;
+    }
+  } finally {
+    await reader?.cancel().catch(() => {});
+  }
+
+  return {
+    bytes: Buffer.concat(chunks).subarray(0, most),
+    isWhole: size <= most,
+  };
+};
+
+export const answerFetched = async (
+  response: Response,
+): Promise<HookAnswer> => ({
+  ...(await readUpTo(MAX_READ_BYTES, response)),
+  status: response.status,
+  type: response.headers.get('content-type') ?? '',
+  packing: packingOf(
+    response.headers.get('content-encoding') ?? '',
+    UNPACKED_BY_FETCH,
+  ),
+  isDoubted: false,
+});
+
+export const answerFromNetwork = (response: NetworkResponse): HookAnswer => ({
+  status: response.status,
+  type: response.headers['content-type'] ?? '',
+  packing: packingOf(response.headers['content-encoding'] ?? '', new Set()),
+  bytes: response.body,
+  isWhole: !response.mayBeCut,
+  isDoubted: nonEmpty(response.error),
+});
+
+// Proxies write a header twice at times, joined by a comma.
+const claimsJson = (type: string): boolean =>
+  type
+    .split(',')
+    .some((each) =>
+      /^\s*(application|text)\/([\w.-]+\+)?json\s*(;|$)/i.test(each),
+    );
+
+const isUtf8 = (bytes: Uint8Array): boolean => {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const replyIn = (answer: HookAnswer, redact: Redact): HookReply => {
+  const { bytes, isWhole } = answer;
+  const text = new TextDecoder().decode(bytes);
+  // Before it is cut, so that no part of a secret is left at the end.
+  const shown = redact(text, { isCut: !isWhole });
+  const value = parsed(shown);
+  // The text stays a text where it is no JSON.
+  const isJson = value !== shown;
+  const isStorable = isJson && !isDeeperThan(value, MOST_RECEIVED_LEVELS);
+
+  return HookReply.said({
+    status: answer.status,
+    text,
+    json: isStorable ? { value } : null,
+    kept:
+      isStorable && bytes.length <= MAX_STORED_BYTES
+        ? value
+        : startOfBytes(shown),
+    isWhole,
+    isDoubted: answer.isDoubted,
+    isText: isUtf8(bytes),
+    claimsJson: claimsJson(answer.type),
+    packing: answer.packing,
+  });
+};

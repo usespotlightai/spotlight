@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { brotliCompressSync, gzipSync, zstdCompressSync } from 'node:zlib';
 
 import { OutboundHostsUnreadError } from '@identity/application/errors/outbound-hosts-unread.error';
 import {
@@ -33,7 +35,10 @@ import {
 } from '@integrations/integrations.requests.fake-spec';
 import { fieldOf } from '@platform/json/field-of';
 import { signatureOf } from '@platform/outbound/standard-webhooks';
-import type { NetworkCallsPort } from '@runs/application/ports/network-calls.port';
+import type {
+  NetworkCallsPort,
+  NetworkCallState,
+} from '@runs/application/ports/network-calls.port';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -98,6 +103,47 @@ const network = (): NetworkCallsPort => ({
     },
   })),
 });
+
+const answeredWith = (
+  body: string,
+  over: Partial<
+    Extract<NetworkCallState, { kind: 'answered' }>['response']
+  > = {},
+): NetworkCallState => ({
+  kind: 'answered',
+  response: {
+    status: 200,
+    headers: {},
+    body: new TextEncoder().encode(body),
+    mayBeCut: false,
+    ms: 30,
+    error: null,
+    ...over,
+  },
+});
+
+// As a service answers whose connection ends too early. Fetch unpacks what came.
+const cutInside = async (coding: string, bytes: Uint8Array) => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'content-encoding': coding });
+    response.end(bytes);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+
+  if (address === null || typeof address === 'string') {
+    throw new Error('it listens nowhere');
+  }
+
+  return {
+    fetched: () => fetch(`http://127.0.0.1:${address.port}/`),
+    close: () => server.close(),
+  };
+};
+
+const DENIAL = '{"deny":"no"}';
 
 const requests = (
   reply: typeof globalThis.fetch,
@@ -423,6 +469,28 @@ describe('HookRequests', () => {
     ['words that say they are JSON', 'no', 'application/json; charset=utf-8'],
     ['words that say they are a problem', 'no', 'application/problem+json'],
     ['bytes that are no text', Uint8Array.of(0x1f, 0x8b, 8, 0), 'text/plain'],
+    ['words that say they are JSON in text', 'no', 'text/json'],
+    [
+      'words that say it twice',
+      'no',
+      'text/plain, application/json; charset=utf-8',
+    ],
+    ['a denial after a guard', `)]}',\n${DENIAL}`, 'text/plain'],
+    ['a denial after a comment', `/* rule 7 */ ${DENIAL}`, 'text/plain'],
+    ['a denial after a space of no width', `\u200B${DENIAL}`, 'text/plain'],
+    ['a denial after a NUL', `\0${DENIAL}`, 'text/plain'],
+    ['a denial in an event stream', `data: ${DENIAL}`, 'text/event-stream'],
+    ['a denial in UTF-16', Buffer.from(`x ${DENIAL}`, 'utf16le'), 'text/plain'],
+    [
+      'lists in lists without end',
+      `${'['.repeat(400_000)}${']'.repeat(400_000)}`,
+      'application/json',
+    ],
+    [
+      'the same around its own token',
+      `${'['.repeat(400_000)}"\\u0063allback_token"${']'.repeat(400_000)}`,
+      'application/json',
+    ],
   ])('fails on %s, and does not ask again', async (_name, body, type) => {
     const { requests: sending } = requests(
       async () => new Response(body, { headers: { 'content-type': type } }),
@@ -459,6 +527,56 @@ describe('HookRequests', () => {
   });
 
   it.each([
+    ['gzip', gzipSync(DENIAL), [0, 1, 4, 10]],
+    ['br', brotliCompressSync(DENIAL), [0, 1, 4]],
+    ['zstd', zstdCompressSync(DENIAL), [0, 1, 4]],
+  ])(
+    'fails on an answer that is cut inside its %s',
+    async (coding, packed, cuts) => {
+      for (const bytes of cuts) {
+        const service = await cutInside(coding, packed.subarray(0, bytes));
+
+        try {
+          const { requests: sending } = requests(service.fetched);
+          const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+          expect(stepResult.outcome).toMatchObject({ code: 'errored' });
+        } finally {
+          service.close();
+        }
+      }
+    },
+  );
+
+  it('fails on an answer in a coding that it does not know, and reads one that it does', async () => {
+    const stepOf = async (coding: string, body: string | null, status = 200) =>
+      requests(
+        async () =>
+          new Response(body, {
+            status,
+            headers: { 'content-encoding': coding },
+          }),
+      ).requests.sent(hookRequest(), TOKEN, NOW);
+
+    for (const coding of ['compress', 'gzip, foo', 'aws-chunked']) {
+      expect((await stepOf(coding, 'ok')).outcome).toMatchObject({
+        code: 'errored',
+      });
+    }
+
+    expect((await stepOf('gzip', DENIAL)).denyReason).toBe('no');
+    for (const [coding, body, status] of [
+      ['GZIP', 'ok', 200],
+      ['identity', '', 200],
+      ['gzip', null, 204],
+    ] as const) {
+      expect((await stepOf(coding, body, status)).outcome).toMatchObject({
+        status: 'done',
+      });
+    }
+  });
+
+  it.each([
     [{}, "The response was compressed, so egress couldn't redact it.", ''],
     [{ 'content-encoding': 'br' }, null, 'ok'],
   ])(
@@ -490,9 +608,62 @@ describe('HookRequests', () => {
       expect(stepResult.outcome).toMatchObject({
         status: 'failed',
         code: 'errored',
+        reason: `was answered 200 by https://dba.example.com/review, but Spotlight could not read the answer${error === null ? '' : `: ${error}`}`,
       });
     },
   );
+
+  it('takes out its token in any spelling, also from the start of a long answer', async () => {
+    const spelled = [...TOKEN]
+      .map((each) => `\\u${each.charCodeAt(0).toString(16).padStart(4, '0')}`)
+      .join('');
+    const { requests: sending } = requests(
+      async () =>
+        new Response(`{"got":"${spelled}","findings":"${'x'.repeat(20_000)}"}`),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(JSON.stringify(stepResult)).not.toContain('u0063');
+    expect(fieldOf(stepResult.outcome, 'output')).toMatch(
+      /^\{"got":"\[secret\]","findings":"x/,
+    );
+  });
+
+  it('says which headers of a request from the network are confidential, and takes out a password sent back', async () => {
+    const calls = network();
+    vi.mocked(calls.answered).mockResolvedValueOnce(
+      answeredWith(`{"got":"${btoa('user:pa55word')} pa55word"}`),
+    );
+    const { requests: sending } = requests(
+      async () => new Response('{}'),
+      calls,
+    );
+
+    const stepResult = await sending.sent(
+      hookRequest({
+        fromNetwork: true,
+        url: 'http://user:pa55word@dba.internal/',
+      }),
+      TOKEN,
+      NOW,
+    );
+
+    expect(stepResult.outcome).toMatchObject({
+      output: { got: '[secret] [secret]' },
+    });
+    expect(calls.queue).toHaveBeenCalledWith(
+      'workspace_1',
+      expect.objectContaining({
+        confidentialHeaders: [
+          'authorization',
+          'spotlight-callback-token',
+          'webhook-signature',
+        ],
+      }),
+      expect.any(Date),
+    );
+  });
 
   it('fails a call whose answer stops early, in place of keeping part of it', async () => {
     const { requests: sending } = requests(
