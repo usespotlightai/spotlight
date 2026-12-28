@@ -23,6 +23,8 @@ const sighting = (
   teamId: TeamId.of('team_1'),
   itemId,
   kind: 'task',
+  title: `Item ${itemId}`,
+  summary: null,
   asks,
   opened,
   askedAt,
@@ -208,7 +210,7 @@ describe('ArrivalLedger', () => {
     ]);
   });
 
-  it('stays silent about what was opened when the count before it noted no version', () => {
+  it('stays silent about what was opened long before a count that noted no version', () => {
     const old = ArrivalLedger.rehydrate({
       workspaceId: WorkspaceId.of('ws_1'),
       watching: ['user_1/team_1'],
@@ -219,16 +221,45 @@ describe('ArrivalLedger', () => {
       version: 7,
     });
     const next = read(old, at(6), [
-      sighting('opened', at(4), SAM, true, true),
-      sighting('unopened', at(4)),
+      sighting('opened', at(-20), SAM, true, true),
+      sighting('opened since', at(4), SAM, true, true),
+      sighting('unopened', at(-20)),
     ]);
 
-    expect(arrivedIn(next)).toEqual(['user_1 unopened']);
+    expect(arrivedIn(next)).toEqual(['user_1 opened since', 'user_1 unopened']);
     expect(
       arrivedIn(
-        read(next, at(7), [sighting('opened', at(4), SAM, true, true)]),
+        read(next, at(7), [sighting('opened', at(-20), SAM, true, true)]),
       ),
     ).toEqual([]);
+  });
+
+  it('counts once more when a count that noted no version was stored meanwhile', () => {
+    const countedByAnOlderServer = ArrivalLedger.rehydrate({
+      workspaceId: WorkspaceId.of('ws_1'),
+      watching: ['user_1/team_1'],
+      announced: [],
+      sightedAt: at(5),
+      sightedFrom: null,
+      recount: null,
+      version: 7,
+    });
+    const settledSince = [sighting('settled since', at(3))];
+    const overtaken = read(
+      countedByAnOlderServer,
+      at(4),
+      settledSince,
+      [SAM],
+      ['team_1'],
+      [],
+      watched(),
+    );
+
+    expect(arrivedIn(overtaken)).toEqual([]);
+    expect(overtaken.hasPendingJob).toBe(true);
+    expect(arrivedIn(read(overtaken, at(4), settledSince, [SAM]))).toEqual([
+      'user_1 settled since',
+    ]);
   });
 
   it('announces one item to each person who sees it', () => {

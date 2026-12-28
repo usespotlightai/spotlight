@@ -278,6 +278,7 @@ export const taskNote = pgTable(
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
     readBy: text('read_by'),
+    readByAt: timestamptz('read_by_at'),
     acknowledgedAt: timestamptz('acknowledged_at'),
   },
   (table) => [

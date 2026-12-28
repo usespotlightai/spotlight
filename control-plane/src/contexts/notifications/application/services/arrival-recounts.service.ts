@@ -27,6 +27,8 @@ const sightingsOf = (inbox: MemberInbox): InboxSighting[] =>
     teamId: item.teamId === null ? null : TeamId.of(item.teamId),
     itemId: item.id,
     kind: item.kind,
+    title: item.title,
+    summary: item.summary,
     asks: ArrivalStanding.asks(item),
     opened: !item.unread,
     askedAt: item.askedAt,

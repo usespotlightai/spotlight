@@ -69,6 +69,7 @@ import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
+import { firstOpenerOf } from '@work/infrastructure/persistence/drizzle/first-opener';
 import { ApprovalMapper } from '@work/infrastructure/persistence/drizzle/mappers/approval.mapper';
 import {
   toDeferredMove,
@@ -199,6 +200,12 @@ const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
   newHost: ask.newHost,
 });
 
+const toFirstOpener = (row: NoteRow): UserId | null => {
+  const opener = firstOpenerOf(row);
+
+  return nonEmpty(opener) ? UserId.of(opener) : null;
+};
+
 const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
   TaskNote.of({
     position: NotePosition.of(row.position),
@@ -220,7 +227,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     answeredAt: row.answeredAt,
     kind: row.kind,
     readAt: row.readAt,
-    readBy: nonEmpty(row.readBy) ? UserId.of(row.readBy) : null,
+    readBy: toFirstOpener(row),
     acknowledgedAt: row.acknowledgedAt,
     form: row.form,
     approval: row.approval ? ApprovalMapper.toDomain(row.approval) : null,
@@ -1351,6 +1358,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closesConversation: saved.closesAConversationAt(note.position),
           readAt: note.readAt,
           readBy: note.readBy?.value ?? null,
+          readByAt: note.readBy ? note.readAt : null,
           acknowledgedAt: note.acknowledgedAt,
           form: note.form,
           approval: note.approval ? ApprovalMapper.toRow(note.approval) : null,
@@ -1383,6 +1391,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         set: {
           readAt: sql`excluded.read_at`,
           readBy: sql`excluded.read_by`,
+          readByAt: sql`excluded.read_by_at`,
           acknowledgedAt: sql`excluded.acknowledged_at`,
           answeredAt: sql`excluded.answered_at`,
           approval: sql`excluded.approval`,

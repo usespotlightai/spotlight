@@ -7,6 +7,7 @@ import {
 } from '@notifications/application/ports/web-push.port';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import {
@@ -330,6 +331,23 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
 
     expect(await timesPushed(title, ben.endpoint)).toBe(1);
     expect(sent).not.toContain(pushOf(cy.endpoint, title));
+  });
+
+  it('tells somebody whose name an older server left on the read of a colleague', async () => {
+    const cy = await member();
+    const title = 'Read by an older server';
+
+    await app.get(DrizzleContext).inTransaction(async () => {
+      const taskId = await asked(title, cy.person);
+
+      await app
+        .get(DrizzleContext)
+        .db.update(schema.taskNote)
+        .set({ readAt: new Date(Date.now() + 1_000) })
+        .where(eq(schema.taskNote.taskId, taskId));
+    });
+
+    expect(await timesPushed(title, cy.endpoint)).toBe(1);
   });
 
   it('tells the person who is given a task whose question somebody opened', async () => {

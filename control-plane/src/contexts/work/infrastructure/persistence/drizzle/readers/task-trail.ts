@@ -36,6 +36,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
 import { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { firstOpenerOf } from '@work/infrastructure/persistence/drizzle/first-opener';
 import { toDeferredMove } from '@work/infrastructure/persistence/drizzle/mappers/deferred-move.mapper';
 import {
   OWNED_PULL_REQUEST_COLUMNS,
@@ -600,7 +601,7 @@ export type ConversationMark = Pick<
   | 'agent'
 >;
 
-interface MarkedNote extends ConversationMark {
+export interface MarkedNote extends ConversationMark {
   // Who opened a question first, which reads it for everybody it asks.
   readonly readBy: string | null;
 }
@@ -623,6 +624,7 @@ export const marksFor = async (
       kind: taskNote.kind,
       readAt: taskNote.readAt,
       readBy: taskNote.readBy,
+      readByAt: taskNote.readByAt,
       at: taskNote.at,
       station: taskNote.station,
       stationColor: workStation.color,
@@ -645,11 +647,12 @@ export const marksFor = async (
     )
     .orderBy(asc(taskNote.taskId), asc(taskNote.position));
 
-  for (const { taskId, agentId, agentName, ...row } of rows) {
+  for (const { taskId, readByAt, agentId, agentName, ...row } of rows) {
     marks.set(taskId, [
       ...(marks.get(taskId) ?? []),
       {
         ...row,
+        readBy: firstOpenerOf({ ...row, readByAt }),
         stationColor: row.stationColor ?? PLAIN_STATION_COLOR,
         stationPosition: row.stationPosition ?? 0,
         failure: failed(row.failure),

@@ -26,7 +26,7 @@ interface ArrivalLedgerState {
   readonly watching: readonly string[];
   readonly announced: readonly InboxAnnouncement[];
   readonly sightedAt: Date | null;
-  // The version from which the count began that this ledger took last. Null when none did, or one did that noted no version.
+  // The version from which the count began that this ledger took last. Null when none did, or when the last one noted no version.
   readonly sightedFrom: number | null;
   readonly recount: Recount | null;
   readonly version: number;
@@ -200,6 +200,15 @@ export class ArrivalLedger
   }): ArrivalLedger {
     const recount = this.recountAfterReadingFrom(input.readFrom);
 
+    if (this.wasOvertakenUnnoted(input)) {
+      return this.with({
+        recount: recount ?? {
+          requestedAt: input.readAt,
+          job: PendingJob.fresh(),
+        },
+      });
+    }
+
     if (
       this.state.sightedFrom !== null &&
       input.readFrom <= this.state.sightedFrom
@@ -222,7 +231,7 @@ export class ArrivalLedger
         return this.hasAskedAgain(each, last);
       }
 
-      if (each.opened && this.forgetsWhatWasOpened) {
+      if (each.opened && this.mayHaveForgotten(each.askedAt)) {
         return false;
       }
 
@@ -254,12 +263,28 @@ export class ArrivalLedger
           each.person,
           each.itemId,
           each.kind,
+          each.title,
+          each.summary,
           each.askedAt,
         ),
       );
     }
 
     return next;
+  }
+
+  // A server of the last version notes no version. When it stored a count with a later time since this one began, nobody knows
+  // which of the two read last, so the inboxes are counted once more.
+  private wasOvertakenUnnoted(count: {
+    readonly readFrom: number;
+    readonly readAt: Date;
+  }): boolean {
+    return (
+      this.state.sightedFrom === null &&
+      this.state.sightedAt !== null &&
+      count.readFrom < this.state.version &&
+      count.readAt <= this.state.sightedAt
+    );
   }
 
   // At another time, not only at a later one: the server that asked again may have a clock behind. What a count without a
@@ -277,9 +302,14 @@ export class ArrivalLedger
     );
   }
 
-  // A count without a version kept no question that somebody had opened, so whether it was announced is not known.
-  private get forgetsWhatWasOpened(): boolean {
-    return this.state.sightedAt !== null && this.state.sightedFrom === null;
+  // A count without a version, which a server of the last version makes, forgets a question once somebody opens it. So whether
+  // it was announced is not known. What was asked not long before that count, or after it, is rather announced twice than never.
+  private mayHaveForgotten(askedAt: Date): boolean {
+    return (
+      this.state.sightedFrom === null &&
+      this.state.sightedAt !== null &&
+      !ArrivalLedger.isFresh(askedAt, this.state.sightedAt)
+    );
   }
 
   private recountAfterReadingFrom(version: number): Recount | null {

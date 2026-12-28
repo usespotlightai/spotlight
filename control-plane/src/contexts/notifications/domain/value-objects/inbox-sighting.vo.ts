@@ -9,6 +9,8 @@ export interface InboxSighting {
   readonly teamId: TeamId | null;
   readonly itemId: string;
   readonly kind: InboxArrivalKind;
+  readonly title: string;
+  readonly summary: string | null;
   readonly asks: boolean;
   // Somebody has opened it, though perhaps not this person.
   readonly opened: boolean;

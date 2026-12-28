@@ -391,12 +391,18 @@ const everHeard = ({
   return [...arrivals.heard].sort();
 };
 
+const SUMMARY = {
+  question: 'Which queue should I drain?',
+  'old task': null,
+  notice: 'The pass rate fell.',
+} as const;
+
 const itemIn = (item: Item, person: Person): MemberInboxItem => ({
   kind: item.id === 'notice' ? 'notice' : 'task',
   id: item.id,
   teamId: item.id === 'notice' ? null : TEAM.value,
   title: `The ${item.id}`,
-  summary: null,
+  summary: SUMMARY[item.id],
   unread: item.openedBy.length === 0,
   seenByThem: item.openedBy.includes(person),
   waitsForThem: true,
@@ -420,7 +426,11 @@ const isWhole = ({ event }: Told): boolean => {
   return (
     event.workspaceId.value === WORKSPACE &&
     event.itemKind === (isNotice ? 'notice' : 'task') &&
-    (event.teamId?.value ?? null) === (isNotice ? null : TEAM.value)
+    (event.teamId?.value ?? null) === (isNotice ? null : TEAM.value) &&
+    event.title === `The ${itemId}` &&
+    Object.entries(SUMMARY).some(
+      ([id, summary]) => id === itemId && summary === event.summary,
+    )
   );
 };
 
