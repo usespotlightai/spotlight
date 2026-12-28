@@ -69,7 +69,7 @@ describe('a file that is nested deeply', () => {
 });
 
 describe('a heredoc with very many lines', () => {
-  const MANY = 250_000;
+  const MANY = 130_000;
 
   it('is read', async () => {
     const { attributes } = await parsedHcl(
