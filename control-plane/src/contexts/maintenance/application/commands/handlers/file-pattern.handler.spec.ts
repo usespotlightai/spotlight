@@ -10,6 +10,7 @@ import type {
 import type { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
 import { aSurfacedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ const PATTERN = aSurfacedPattern('pattern_1', new Date('2026-12-04T12:00:00Z'));
 
 const filingWith = (refusal: Error | null = null) => {
   const asked: unknown[] = [];
+  const tries: string[] = [];
   const seen: unknown[] = [];
   const handler = new FilePatternHandler(
     partial<TeamPatterns>({
@@ -34,6 +36,8 @@ const filingWith = (refusal: Error | null = null) => {
     }),
     partial<PatternFiling>({
       file: async (id, by, edit?: TaskEdit) => {
+        tries.push(id.value);
+
         if (refusal) {
           throw refusal;
         }
@@ -48,7 +52,7 @@ const filingWith = (refusal: Error | null = null) => {
     }),
   );
 
-  return { handler, asked, seen };
+  return { handler, asked, seen, tries };
 };
 
 const command = (task?: FiledTaskEdit) =>
@@ -93,5 +97,14 @@ describe('filing a pattern a person chose', () => {
       message:
         'The pattern cannot be filed: its cause is in the station config.',
     });
+  });
+
+  it('files it once, whatever comes in between: a second try could file a second task or ask for a second search', async () => {
+    const { handler, tries } = filingWith(new PatternVersionConflictError());
+
+    await expect(handler.execute(command())).rejects.toMatchObject({
+      kind: 'conflict',
+    });
+    expect(tries).toEqual(['pattern_1']);
   });
 });
