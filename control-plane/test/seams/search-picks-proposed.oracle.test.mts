@@ -378,9 +378,11 @@ oracleProperty({
 
     await delivered('one');
     await delivered('two');
-    // Each comes once more, after all.
-    await delivered('one');
-    await delivered('two');
+    // Each comes once more, after all; not where something came between, as that would put right what went wrong.
+    if (incidents.length === 0) {
+      await delivered('one');
+      await delivered('two');
+    }
 
     const mine = (name: Name) =>
       [...pullRequests.stored.values()].filter((each) =>
