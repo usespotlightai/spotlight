@@ -6,10 +6,15 @@ import {
   ArrivalDeliveries,
   type ArrivedItem,
 } from '@notifications/application/services/arrival-deliveries.service';
+import { PushReceipts } from '@notifications/application/services/push-receipts.service';
 import { PushSubscription } from '@notifications/domain/aggregates/push-subscription.aggregate';
 import type { PushSubscriptionRepository } from '@notifications/domain/repositories/push-subscription.repository';
 import { PushEndpoint } from '@notifications/domain/value-objects/push-endpoint.vo';
 import { PushKeys } from '@notifications/domain/value-objects/push-keys.vo';
+import {
+  EveryScope,
+  InMemoryEffects,
+} from '@shared-kernel/application/ports/effects.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -96,6 +101,7 @@ const deliveriesWith = (input: {
       stream,
       push,
       subscriptions,
+      new PushReceipts(new InMemoryEffects(), new EveryScope()),
       inboxes,
       workspaces,
       { pathTo: (slug, kind, id) => `/${slug}/${kind}/${id}` },
@@ -250,5 +256,39 @@ describe('ArrivalDeliveries', () => {
     await deliveries.pushed(ITEM);
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('tries again only the browsers that did not get it', async () => {
+    const { deliveries, send } = deliveriesWith({
+      subscriptions: [
+        subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
+        subscriptionAt('https://web.push.apple.com/two'),
+        subscriptionAt('https://web.push.apple.com/three'),
+      ],
+    });
+    const failingAt =
+      (...failing: string[]): WebPushPort['send'] =>
+      async ({ endpoint }) => {
+        if (failing.some((each) => endpoint.endsWith(each))) {
+          throw new Error('The push service answered 503');
+        }
+
+        return 'delivered';
+      };
+    const tried = async (sending: WebPushPort['send']) => {
+      send.mockClear();
+      send.mockImplementation(sending);
+      await deliveries.pushed(ITEM).catch(() => undefined);
+
+      return send.mock.calls.map(([{ endpoint }]) => endpoint.split('/').pop());
+    };
+
+    expect(await tried(failingAt('two', 'three'))).toEqual([
+      'one',
+      'two',
+      'three',
+    ]);
+    expect(await tried(failingAt('three'))).toEqual(['two', 'three']);
+    expect(await tried(failingAt())).toEqual(['three']);
   });
 });

@@ -404,6 +404,19 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     ]);
   });
 
+  it('leaves out the browser that has it already', async () => {
+    const ben = await member();
+    const phone = `${ben.endpoint}-phone`;
+    const title = 'Which browser?';
+    await turnsOn(ben.person, phone);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {});
+
+    await asked(title);
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+    expect(await timesPushed(title, phone)).toBe(1);
+  });
+
   const questions: readonly (readonly [
     string,
     (ben: Seat, taskId: string) => Promise<void>,
