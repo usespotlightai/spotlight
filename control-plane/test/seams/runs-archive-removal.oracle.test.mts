@@ -246,7 +246,7 @@ const isOver = (
     facts.startedAt !== null &&
     (facts.holders.length > 0 || now < facts.startedAt + 30 * DAY);
   const otherOne = archive === 'first' ? 'second' : 'first';
-  // One that is gone replaces nothing: a task that is opened again goes on from what is left.
+  // One that is gone replaces nothing.
   const other = removed[otherOne] === 'never' ? facts.stored[otherOne] : null;
   const isReplaced = other !== null && other > storedAt && now >= other + 1;
   const isLeft =
@@ -650,7 +650,7 @@ oracleProperty({
     authority:
       "working-copy-archive.aggregate.ts: 'can be removed only when no later run will restore it', with the four waits. remove-released-archives.service.ts: 'a snapshot is never left with no archive and no removal'.",
     limits:
-      'One task and two archives. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives go one pass later. One that is opened again while the removal is written counts as opened after it, and is left out too. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
+      'One task and two archives. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives that were read go in the same pass, the others in the next. Known fault: an archive that a run started from stays for 30 days, so it can outlive the newer one that this run stored, and a task that is opened again then goes on from the older files. One that is opened again while the removal is written counts as opened after it, and is left out too. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/working-copy-archive.aggregate.ts#WorkingCopyArchive',
