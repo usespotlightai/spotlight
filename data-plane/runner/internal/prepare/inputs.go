@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/shell"
 )
 
@@ -32,8 +33,8 @@ func dependencyFile(name string) bool {
 	return strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt")
 }
 
-func SetupInputs(ctx context.Context, tree, command string) (string, error) {
-	listed, err := shell.Git(ctx, tree, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+func SetupInputs(ctx context.Context, as account.Owner, tree, command string) (string, error) {
+	listed, err := shell.Git(ctx, tree, as, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return "", fmt.Errorf("list the files of %s: %w: %s", tree, err, shell.Tail(listed))
 	}

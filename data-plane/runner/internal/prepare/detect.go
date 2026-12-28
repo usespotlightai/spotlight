@@ -61,8 +61,8 @@ var skippedDirs = []string{
 // DetectSetup finds the installs a checkout needs from its lockfiles, one step per independent project. A
 // workspace root (pnpm, Yarn or npm workspaces, a uv workspace, go.work, a Cargo workspace) covers every project of its ecosystem
 // under it, which gets no step of its own. Files git ignores are not looked at.
-func DetectSetup(ctx context.Context, tree string) ([]SetupStep, error) {
-	files, err := listedFiles(ctx, tree)
+func DetectSetup(ctx context.Context, as account.Owner, tree string) ([]SetupStep, error) {
+	files, err := listedFiles(ctx, as, tree)
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +115,8 @@ func Describe(steps []SetupStep) string {
 	return strings.Join(parts, " · ")
 }
 
-func listedFiles(ctx context.Context, tree string) ([]string, error) {
-	listed, err := shell.Git(ctx, tree, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+func listedFiles(ctx context.Context, as account.Owner, tree string) ([]string, error) {
+	listed, err := shell.Git(ctx, tree, as, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return nil, fmt.Errorf("list the files of %s: %w: %s", tree, err, shell.Tail(listed))
 	}
@@ -368,7 +368,7 @@ const parallelSteps = 4
 // step's in a section of its own. Failures has one entry per step, nil where it installed, naming the step where
 // it failed; the others still finish.
 func SetupAll(
-	ctx context.Context, tree string, steps []SetupStep, as *account.User, timeout time.Duration, env map[string]string,
+	ctx context.Context, tree string, steps []SetupStep, as account.Owner, timeout time.Duration, env map[string]string,
 ) (output string, failures []error) {
 	outputs := make([]string, len(steps))
 	failures = make([]error, len(steps))

@@ -71,7 +71,7 @@ func (o Options) stagedWorktree(ctx context.Context, checkout string) (map[strin
 	done := func() { o.drop(ctx, index) }
 
 	// The copy keeps the index's times: git trusts entries older than it, so a fresh one hides same-size edits.
-	if err := shell.CopyFile(ctx, filepath.Join(gitDir, "index"), index, o.RunAs); err != nil {
+	if err := shell.CopyFile(ctx, filepath.Join(gitDir, "index"), index, o.As); err != nil {
 		done()
 		return nil, nil, err
 	}

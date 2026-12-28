@@ -83,7 +83,7 @@ func asked(t *testing.T, root string, as *account.User, asks ...fileAsk) []fileA
 
 	ctx, stop := context.WithTimeout(context.Background(), 60*time.Second)
 	defer stop()
-	client, err := v1.Start(ctx, acp.Options{Executable: script, Root: root, RunAs: as})
+	client, err := v1.Start(ctx, acp.Options{Executable: script, Root: root, As: account.OwnerOf(as)})
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

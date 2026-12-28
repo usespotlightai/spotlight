@@ -5,12 +5,14 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"usespotlight.ai/data-plane/egresskit/tunnel"
@@ -93,7 +95,7 @@ func relayed(t *testing.T, trusts ...*tls.Config) (*passwordEgress, *localproxy.
 	}
 	t.Cleanup(func() { _ = relay.Close() })
 
-	proxy, _ := url.Parse(relay.Env()["HTTPS_PROXY"])
+	proxy, _ := url.Parse("http://" + localproxy.RelayAddress())
 	transport := &http.Transport{Proxy: http.ProxyURL(proxy)}
 	if len(trusts) > 0 {
 		transport.TLSClientConfig = trusts[0]
@@ -134,6 +136,37 @@ func TestTheRelayTunnelsThroughEgressWithItsPassword(t *testing.T) {
 	}
 }
 
+// Some proxies take a token as the user, and no password.
+func TestTheRelayStandsInForATokenWithoutAPassword(t *testing.T) {
+	var given atomic.Value
+	egress := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		given.Store(r.Header.Get("Proxy-Authorization"))
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(egress.Close)
+	relay, err := localproxy.OpenRelay(
+		&url.URL{Scheme: "http", Host: egress.Listener.Addr().String(), User: url.User("t0ken")},
+		localproxy.Options{Listen: "127.0.0.1:0", Log: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = relay.Close() })
+	through, _ := url.Parse("http://" + localproxy.RelayAddress())
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(through)}}
+	t.Cleanup(client.CloseIdleConnections)
+
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("t0ken:"))
+	for _, address := range []string{"http://plain.example.com/", "https://secure.example.com/"} {
+		given.Store("")
+		if response, err := client.Get(address); err == nil {
+			_ = response.Body.Close()
+		}
+		if got := given.Load(); got != want {
+			t.Errorf("%s reached egress with %q", address, got)
+		}
+	}
+}
+
 func TestTheRelayForwardsAPlainRequestToEgressWithItsPassword(t *testing.T) {
 	egress, _, client := relayed(t)
 
@@ -157,18 +190,62 @@ func TestTheRelayPassesOnWhatEgressRefused(t *testing.T) {
 	}
 }
 
-func TestTheRelayGivesTheAgentAnAddressWithoutThePassword(t *testing.T) {
-	_, relay, _ := relayed(t)
-
-	env := relay.Env()
-
-	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
-		if !strings.HasPrefix(env[name], "http://127.0.0.1:") || strings.Contains(env[name], "s3cret") {
-			t.Errorf("%s=%q", name, env[name])
+func TestTheAgentGetsTheRelayInPlaceOfEachPassword(t *testing.T) {
+	relayed(t)
+	relay := "http://" + localproxy.RelayAddress()
+	if !strings.HasPrefix(relay, "http://127.0.0.1:") || relay == "http://"+localproxy.Listen {
+		t.Fatalf("the relay is at %s", relay)
+	}
+	secret := "http://sandbox:s3cret@egress:3128"
+	const here = "localhost,127.0.0.1,::1"
+	in := func(names ...string) map[string]string {
+		env := map[string]string{"NO_PROXY": here, "no_proxy": here}
+		for _, name := range names {
+			env[name] = relay
+		}
+		return env
+	}
+	hosts := func(env map[string]string, upper, lower string) map[string]string {
+		env["NO_PROXY"], env["no_proxy"] = upper, lower
+		return env
+	}
+	for name, each := range map[string]struct{ env, want map[string]string }{
+		"one":                    {map[string]string{"HTTPS_PROXY": secret}, in("HTTPS_PROXY")},
+		"both in upper case":     {map[string]string{"HTTPS_PROXY": secret, "HTTP_PROXY": secret}, in("HTTPS_PROXY", "HTTP_PROXY")},
+		"for every protocol":     {map[string]string{"ALL_PROXY": secret}, in("ALL_PROXY")},
+		"in lower case":          {map[string]string{"all_proxy": secret}, in("all_proxy")},
+		"no scheme":              {map[string]string{"https_proxy": "sandbox:s3cret@egress:3128"}, in("https_proxy")},
+		"a token as the user":    {map[string]string{"https_proxy": "http://t0ken@egress:3128"}, in("https_proxy")},
+		"SOCKS beside another":   {map[string]string{"HTTPS_PROXY": secret, "ALL_PROXY": "socks5://sandbox:s3cret@egress:1080"}, in("HTTPS_PROXY", "ALL_PROXY")},
+		"SOCKS alone":            {map[string]string{"ALL_PROXY": "socks5://sandbox:s3cret@egress:1080"}, nil},
+		"no password at all":     {map[string]string{"HTTPS_PROXY": "http://egress:3128"}, nil},
+		"beside one without":     {map[string]string{"HTTPS_PROXY": "http://open:3128", "HTTP_PROXY": secret}, in("HTTP_PROXY")},
+		"hosts without a proxy":  {map[string]string{"HTTPS_PROXY": secret, "NO_PROXY": "db.internal, 127.0.0.1"}, hosts(in("HTTPS_PROXY"), "db.internal,127.0.0.1,localhost,::1", "db.internal,127.0.0.1,localhost,::1")},
+		"other hosts in each":    {map[string]string{"HTTPS_PROXY": secret, "NO_PROXY": "a", "no_proxy": "b"}, hosts(in("HTTPS_PROXY"), "a,"+here, "b,"+here)},
+		"every host without one": {map[string]string{"HTTPS_PROXY": secret, "no_proxy": "*"}, hosts(in("HTTPS_PROXY"), "*", "*")},
+	} {
+		got := localproxy.WithoutPassword(func(key string) string { return each.env[key] })
+		if !maps.Equal(got, each.want) {
+			t.Errorf("%s: %v, want %v", name, got, each.want)
 		}
 	}
-	if len(env) != 4 {
-		t.Errorf("env %v", env)
+}
+
+func TestTheRelayTakesAnotherPortWhenItsOwnIsTaken(t *testing.T) {
+	writtenDownIn(t, t.TempDir())
+	if taken, err := net.Listen("tcp", localproxy.Listen); err == nil {
+		defer taken.Close()
+	}
+	relay, err := localproxy.OpenRelay(&url.URL{Scheme: "http", Host: "egress:3128", User: url.UserPassword("a", "b")}, localproxy.Options{Log: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := localproxy.RelayAddress(); at == localproxy.Listen {
+		t.Errorf("the relay says it is at %s, which another program has", at)
+	}
+	_ = relay.Close()
+	if at := localproxy.RelayAddress(); at != localproxy.Listen {
+		t.Errorf("a closed relay is still at %s", at)
 	}
 }
 
@@ -177,19 +254,21 @@ func TestFindsAProxyOnlyWhenItsAddressHasAPassword(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"password":           {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
-		"lower case":         {map[string]string{"https_proxy": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
-		"plain HTTP only":    {map[string]string{"HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
-		"user only":          {map[string]string{"HTTPS_PROXY": "http://sandbox@egress:3128"}, ""},
-		"no credentials":     {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128"}, ""},
-		"TLS proxy":          {map[string]string{"HTTPS_PROXY": "https://sandbox:s3cret@egress:3128"}, ""},
-		"HTTPS_PROXY first":  {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128", "HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, ""},
-		"no proxy":           {map[string]string{}, ""},
-		"not an address":     {map[string]string{"HTTPS_PROXY": "://"}, ""},
-		"path dropped":       {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@egress:3128/"}, "http://sandbox:s3cret@egress:3128"},
-		"escaped password":   {map[string]string{"HTTPS_PROXY": "http://sandbox:a%40b@egress:3128"}, "http://sandbox:a%40b@egress:3128"},
-		"empty password":     {map[string]string{"HTTPS_PROXY": "http://sandbox:@egress:3128"}, ""},
-		"hostless with user": {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@:3128"}, ""},
+		"password":             {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
+		"lower case":           {map[string]string{"https_proxy": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
+		"plain HTTP only":      {map[string]string{"HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
+		"user only":            {map[string]string{"HTTPS_PROXY": "http://t0ken@egress:3128"}, "http://t0ken@egress:3128"},
+		"no credentials":       {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128"}, ""},
+		"TLS proxy":            {map[string]string{"HTTPS_PROXY": "https://sandbox:s3cret@egress:3128"}, "https://sandbox:s3cret@egress:3128"},
+		"SOCKS proxy":          {map[string]string{"ALL_PROXY": "socks5://sandbox:s3cret@egress:1080"}, ""},
+		"beside an open one":   {map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128", "HTTP_PROXY": "http://sandbox:s3cret@egress:3128"}, "http://sandbox:s3cret@egress:3128"},
+		"no proxy":             {map[string]string{}, ""},
+		"not an address":       {map[string]string{"HTTPS_PROXY": "://"}, ""},
+		"path dropped":         {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@egress:3128/"}, "http://sandbox:s3cret@egress:3128"},
+		"escaped password":     {map[string]string{"HTTPS_PROXY": "http://sandbox:a%40b@egress:3128"}, "http://sandbox:a%40b@egress:3128"},
+		"empty password":       {map[string]string{"HTTPS_PROXY": "http://sandbox:@egress:3128"}, "http://sandbox:@egress:3128"},
+		"no user, no password": {map[string]string{"HTTPS_PROXY": "http://:@egress:3128"}, ""},
+		"hostless with user":   {map[string]string{"HTTPS_PROXY": "http://sandbox:s3cret@:3128"}, ""},
 	}
 
 	for name, each := range cases {
