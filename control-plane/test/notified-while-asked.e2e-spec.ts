@@ -7,7 +7,12 @@ import {
 } from '@notifications/application/ports/web-push.port';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import {
+  INBOX_REQUESTS,
+  type InboxRequestsPort,
+} from '@work/application/ports/inbox-requests.port';
 import {
   NOTICES,
   type NoticesPort,
@@ -49,14 +54,25 @@ const pushOf = (endpoint: string, title: string): string =>
 
 const sent: string[] = [];
 
+const texts: { readonly pushed: string; readonly body: string | null }[] = [];
+
+const textsOf = (title: string, endpoint: string): readonly (string | null)[] =>
+  texts
+    .filter(({ pushed }) => pushed === pushOf(endpoint, title))
+    .map(({ body }) => body);
+
 const push: WebPushPort = {
   publicKey: 'key',
   send: async ({ endpoint }, payload) => {
-    const { title } = parsedAs<{ readonly title: string }>(payload);
+    const { title, body } = parsedAs<{
+      readonly title: string;
+      readonly body: string | null;
+    }>(payload);
     const pushed = pushOf(endpoint, title);
     const change = meanwhile.get(pushed);
 
     sent.push(pushed);
+    texts.push({ pushed, body });
 
     if (change) {
       meanwhile.delete(pushed);
@@ -104,22 +120,35 @@ const member = async (): Promise<Seat> => {
   return { person, endpoint };
 };
 
-const asked = async (title: string): Promise<string> => {
-  const now = new Date();
-  const task = Task.add({
+const questionOf = (body: string, at: Date) => ({
+  line: team.line,
+  body: TaskNoteBody.of(body),
+  at,
+  voice: Voice.station(),
+});
+
+const taskTitled = (title: string, now: Date): Task =>
+  Task.add({
     line: team.line,
     at: team.stationId,
     title: TaskTitle.of(title),
     rank: TaskRank.of(randomUUID().replaceAll('-', '')),
     now,
     newId: () => randomUUID(),
-  }).askedAbout(
-    {
-      line: team.line,
-      body: TaskNoteBody.of('Which region does the alert come from?'),
-      at: now,
-      voice: Voice.station(),
-    },
+  });
+
+const storedTask = async (title: string): Promise<Task> => {
+  const task = taskTitled(title, new Date());
+
+  await app.get(DrizzleTaskRepository).add(task);
+
+  return task;
+};
+
+const asked = async (title: string): Promise<string> => {
+  const now = new Date();
+  const task = taskTitled(title, now).askedAbout(
+    questionOf('Which region does the alert come from?', now),
     null,
   );
 
@@ -227,6 +256,76 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     expect(await timesPushed('Still asked', ben.endpoint)).toBe(2);
   });
 
+  // Whoever opens a question reads it for the whole team, so nobody can tell who has seen it.
+  it.each([
+    ['a colleague opens it', () => team.owner],
+    ['the person opens it', ({ person }: Seat) => person],
+  ])('goes out again when %s without an answer', async (title, reader) => {
+    const ben = await member();
+    let opened = false;
+    const task = asked(title);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      await onConversation(reader(ben), await task, 'read');
+      opened = true;
+    });
+
+    await task;
+
+    expect(await timesPushed(title, ben.endpoint)).toBe(2);
+    expect(opened).toBe(true);
+  });
+
+  it('says what is asked then, not what is answered already', async () => {
+    const ben = await member();
+    const title = 'Asked twice';
+    const task = asked(title);
+    meanwhile.set(pushOf(ben.endpoint, title), async () => {
+      const taskId = await task;
+      await onConversation(ben.person, taskId, 'answer');
+
+      const tasks = app.get(DrizzleTaskRepository);
+      const answered = await tasks.find(TaskId.of(taskId));
+
+      if (!answered) {
+        throw new Error('The task is not there');
+      }
+
+      await tasks.save(
+        answered.askedAbout(
+          questionOf('And which account?', new Date()),
+          answered.currentRunId,
+        ),
+      );
+    });
+
+    await task;
+    await eventually(
+      async () => textsOf(title, ben.endpoint).length > 1,
+      60_000,
+    );
+    await timesPushed(title, ben.endpoint);
+
+    const [first, ...later] = textsOf(title, ben.endpoint);
+
+    expect(first).toBe('Which region does the alert come from?');
+    expect(new Set(later)).toEqual(new Set(['And which account?']));
+  });
+
+  it.each(['memories', 'task-proposals', 'alert'] as const)(
+    'tells of what is asked about a task: %s',
+    async (form) => {
+      const ben = await member();
+      const title = `Asked with ${form}`;
+      const { id: taskId } = await storedTask(title);
+
+      await app
+        .get<InboxRequestsPort>(INBOX_REQUESTS)
+        .create({ taskId, form, about: randomUUID() });
+
+      expect(await timesPushed(title, ben.endpoint)).toBe(1);
+    },
+  );
+
   const questions: readonly (readonly [
     string,
     (ben: Seat, taskId: string) => Promise<void>,
@@ -284,10 +383,6 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
       ({ person }, taskId) => onConversation(person, taskId, 'answer'),
     ],
     [
-      'read the question',
-      ({ person }, taskId) => onConversation(person, taskId, 'read'),
-    ],
-    [
       'lost the question to a colleague who answered it',
       (_, taskId) => onConversation(team.owner, taskId, 'answer'),
     ],
@@ -311,13 +406,13 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     async (title, change) => {
       const ben = await member();
       const changed: string[] = [];
-      let taskId = '';
+      const task = asked(title);
       meanwhile.set(pushOf(ben.endpoint, title), async () => {
-        await change(ben, taskId);
+        await change(ben, await task);
         changed.push(title);
       });
 
-      taskId = await asked(title);
+      await task;
 
       expect(await timesPushed(title, ben.endpoint)).toBe(1);
       expect(changed).toEqual([title]);

@@ -154,6 +154,7 @@ describe('MemberInboxes', () => {
           title: 'The station drifted',
           summary: 'The pass rate fell.',
           unread: true,
+          isReadTogether: false,
           waits: true,
           askedAt: ASKED_AT,
         },
@@ -180,6 +181,7 @@ describe('MemberInboxes', () => {
         id: 'request_1',
         summary: 'The queue stalls.',
         unread: true,
+        isReadTogether: false,
         askedAt: ASKED_AT,
       }),
       expect.objectContaining({ id: 'request_2', unread: false }),
@@ -188,6 +190,7 @@ describe('MemberInboxes', () => {
         title: 'Fix the queue',
         summary: 'Which queue?',
         unread: true,
+        isReadTogether: true,
         askedAt: LATER,
       }),
     ]);

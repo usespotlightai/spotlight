@@ -7,7 +7,7 @@ import { NotificationText } from '@notifications/application/services/notificati
 import type { PushSubscription } from '@notifications/domain/aggregates/push-subscription.aggregate';
 import { PushSubscriptionVersionConflictError } from '@notifications/domain/exceptions/push-subscription-version-conflict.error';
 import type { PushSubscriptionRepository } from '@notifications/domain/repositories/push-subscription.repository';
-import { NoticeStanding } from '@notifications/domain/services/notice-standing';
+import { ArrivalStanding } from '@notifications/domain/services/arrival-standing';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -19,9 +19,6 @@ export interface ArrivedItem {
   readonly personId: string;
   readonly itemId: string;
   readonly itemKind: 'task' | 'notice';
-  readonly title: string;
-  readonly summary: string | null;
-  readonly askedAt: string;
 }
 
 export class ArrivalDeliveries {
@@ -138,6 +135,7 @@ export class ArrivalDeliveries {
   private async notificationOf(
     item: ArrivedItem,
   ): Promise<NotificationDto | null> {
+    // What it says now, not when it arrived: a title may have been corrected since.
     const inboxed = await this.inboxes.itemOf({
       workspaceId: item.workspaceId,
       personId: item.personId,
@@ -145,7 +143,7 @@ export class ArrivalDeliveries {
       id: item.itemId,
     });
 
-    if (!NoticeStanding.goesOut(inboxed)) {
+    if (!inboxed || !ArrivalStanding.goesOut(inboxed)) {
       return null;
     }
 
@@ -155,7 +153,7 @@ export class ArrivalDeliveries {
       return null;
     }
 
-    const text = NotificationText.of(item.title, item.summary);
+    const text = NotificationText.of(inboxed.title, inboxed.summary);
 
     return {
       id: item.itemId,
@@ -163,7 +161,7 @@ export class ArrivalDeliveries {
       title: text.title,
       body: text.body,
       path: this.links.pathTo(slug, item.itemKind, item.itemId),
-      at: item.askedAt,
+      at: inboxed.askedAt.toISOString(),
     };
   }
 }

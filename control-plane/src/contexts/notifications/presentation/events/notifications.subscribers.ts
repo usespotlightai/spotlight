@@ -58,9 +58,6 @@ const arrivedItemOf = (event: ItemArrived) => ({
   personId: event.person.value,
   itemId: event.itemId,
   itemKind: event.itemKind,
-  title: event.title,
-  summary: event.summary,
-  askedAt: event.askedAt.toISOString(),
 });
 
 export const notificationsSubscribers = (

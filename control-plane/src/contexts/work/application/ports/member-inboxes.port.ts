@@ -8,6 +8,8 @@ export interface MemberInboxItem {
   readonly title: string;
   readonly summary: string | null;
   readonly unread: boolean;
+  // Whoever reads it reads it for everybody who is asked, so it can wait for a person who never saw it.
+  readonly isReadTogether: boolean;
   // Nobody has answered or settled it yet.
   readonly waits: boolean;
   readonly askedAt: Date;

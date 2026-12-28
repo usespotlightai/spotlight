@@ -11,6 +11,7 @@ import type {
   MemberItem,
 } from '@work/application/ports/member-inboxes.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
+import { TaskInbox } from '@work/domain/services/task-inbox';
 
 const INBOXES_AT_ONCE = 4;
 
@@ -29,6 +30,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
             ? (entry.lastNote?.body ?? entry.description)
             : entry.description,
         unread: part.unread,
+        isReadTogether: TaskInbox.isConversation(part.kind),
         waits: part.unanswered,
         askedAt: part.interactedAt,
       }));
@@ -41,6 +43,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           title: entry.headline,
           summary: entry.points[0] ?? null,
           unread: entry.unread,
+          isReadTogether: false,
           waits: !entry.resolved,
           askedAt: entry.askedAt,
         },

@@ -24,9 +24,15 @@ const ITEM: ArrivedItem = {
   personId: 'user_1',
   itemId: 'task_1:0',
   itemKind: 'task',
+};
+const INBOXED = {
+  teamId: 'team_1',
   title: 'Which database?',
   summary: 'Postgres or SQLite\nfor the cache?',
-  askedAt: '2026-11-08T10:00:00.000Z',
+  unread: true,
+  isReadTogether: false,
+  waits: true,
+  askedAt: new Date('2026-11-08T10:00:00.000Z'),
 };
 
 const subscriptionAt = (endpoint: string) =>
@@ -42,7 +48,7 @@ const deliveriesWith = (input: {
   outcome?: 'delivered' | 'gone';
   subscriptions?: PushSubscription[];
   takenOverMeanwhile?: boolean;
-  inboxed?: Pick<MemberInboxItem, 'unread' | 'waits'> | null;
+  inboxed?: Partial<MemberInboxItem> | null;
 }) => {
   const published: { personId: string; notification: NotificationDto }[] = [];
   const stream: NotificationStreamPort = {
@@ -70,23 +76,13 @@ const deliveriesWith = (input: {
   const workspaces = partial<WorkspaceReaderPort>({
     slugOf: async () => 'acme',
   });
-  const inboxed =
-    input.inboxed === undefined ? { unread: true, waits: true } : input.inboxed;
   const inboxes = partial<MemberInboxesPort>({
     itemOf: async ({ kind, id }) => {
       isLookedUp = true;
 
-      return (
-        inboxed && {
-          kind,
-          id,
-          teamId: 'team_1',
-          title: ITEM.title,
-          summary: ITEM.summary,
-          askedAt: new Date(ITEM.askedAt),
-          ...inboxed,
-        }
-      );
+      return input.inboxed === null
+        ? null
+        : { ...INBOXED, kind, id, ...input.inboxed };
     },
   });
   const logger = partial<LoggerPort>({
@@ -212,8 +208,8 @@ describe('ArrivalDeliveries', () => {
 
   it.each([
     ['is not in their inbox any more', null],
-    ['is read', { unread: false, waits: true }],
-    ['is answered', { unread: true, waits: false }],
+    ['was read by the person', { unread: false }],
+    ['is answered', { waits: false }],
   ])(
     'says nothing, and tries nothing again, when the item %s',
     async (_, inboxed) => {
@@ -232,6 +228,16 @@ describe('ArrivalDeliveries', () => {
       expect(send).not.toHaveBeenCalled();
     },
   );
+
+  it('still tells of a question that somebody else read', async () => {
+    const { deliveries, seenBy } = deliveriesWith({
+      inboxed: { unread: false, isReadTogether: true },
+    });
+
+    await deliveries.streamed(ITEM);
+
+    expect(seenBy('user_1')).toHaveLength(1);
+  });
 
   it('pushes nothing to a browser that somebody else takes over while Spotlight looks up the item', async () => {
     const { deliveries, send } = deliveriesWith({
