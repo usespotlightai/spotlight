@@ -981,6 +981,16 @@ mcp:
     expect(await stored()).toMatchObject({ usable: true, refreshClaim: null });
   });
 
+  it('keeps such a connection also where the service refused the token itself', async () => {
+    const { afterUnauthorized, stored, sentTo } = discovering(
+      '{"slack":{"id":"c-1","secret":"s-1"}}',
+    );
+
+    expect(await afterUnauthorized()).toBeNull();
+    expect(sentTo).toEqual([]);
+    expect(await stored()).toMatchObject({ usable: true, refreshClaim: null });
+  });
+
   it('asks to connect again where the service refused the token itself, whatever its time says', async () => {
     const { afterUnauthorized, stored, refuses } = discovering();
     refuses();

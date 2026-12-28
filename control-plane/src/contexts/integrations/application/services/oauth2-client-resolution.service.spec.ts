@@ -287,14 +287,14 @@ describe('OAuth2ClientResolution', () => {
       'any address where it names none itself',
       '{"tracker":{"id":"c-1","secret":"s-1"}}',
       at(null),
-      'no-addresses',
+      'unbound',
       'The OAuth2 client for integration tracker has no authorize and token address.',
     ],
     [
       'any address where it names only its issuer',
       '{"tracker":{"id":"c-1","secret":"s-1","issuer":"https://auth.tracker.example"}}',
       at(server()),
-      'no-addresses',
+      'unbound',
       'The OAuth2 client for integration tracker has no authorize and token address.',
     ],
   ])(

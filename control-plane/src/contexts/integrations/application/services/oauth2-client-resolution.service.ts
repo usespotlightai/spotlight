@@ -46,7 +46,7 @@ const refusalOf = (
 ): OAuth2ClientRefusal | null =>
   binding
     ? binding.mismatchWith({ issuer: server?.issuer ?? null, authorize, token })
-    : 'no-addresses';
+    : 'unbound';
 
 export class OAuth2ClientResolution implements OAuth2ClientsPort {
   constructor(
