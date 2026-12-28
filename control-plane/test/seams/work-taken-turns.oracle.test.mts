@@ -76,6 +76,9 @@ const TURNS = [
   'says nothing',
   'fails',
   'was stopped',
+  'passes the task on, though asked to stop',
+  'asks a person, though asked to stop',
+  'passes the task on, though it failed',
 ] as const;
 
 const BEFORE = [
@@ -261,6 +264,21 @@ const factsOf = (turn: History['turn']): TurnFacts => {
           stopped: false,
         },
       });
+    case 'passes the task on, though asked to stop':
+      return { ...handing('deploy'), stopRequested: true };
+    case 'asks a person, though asked to stop':
+      return { ...handing('review'), stopRequested: true };
+    case 'passes the task on, though it failed':
+      return {
+        ...handing('deploy'),
+        outcome: {
+          exitCode: 1,
+          failure: 'exited',
+          message: null,
+          githubUnanswered: false,
+          stopped: false,
+        },
+      };
     case 'was stopped':
       return turnFacts({
         runId: RUN,
@@ -308,7 +326,10 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
   if (before === 'a person moved the task') {
     return moved;
   }
-  const isPassing = turn === 'passes the task on';
+  // A stop that comes once the run handed over ends the run, not what it handed over. Only a person's hold stays.
+  const isPassing =
+    turn === 'passes the task on' ||
+    (turn === 'passes the task on, though asked to stop' && !isHeld);
   const isDone = turn === 'says that the task is done';
 
   // The run has not read the answer yet, so what it asks is asked too early.
@@ -364,6 +385,7 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
   let ended: Outcome['turn'] | 'pending' = 'pending';
   let isAmid = false;
   let isToTrouble = true;
+  let isToldTooEarly = false;
 
   const troubles = (kind: History['trouble']): void => {
     if (trouble === kind && isToTrouble) {
@@ -402,6 +424,8 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
   const runs = partial<RunsPort>({
     keep: async (id, attempt) => {
       if (id.equals(RUN) && attempt === 1) {
+        // Kept for a question that the task does not have yet, it would wait for nothing.
+        isToldTooEarly ||= stored?.awaitingReview !== true;
         told('kept');
       }
     },
@@ -516,7 +540,7 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
       isOnHold: stored?.onHold ?? false,
       isDone: stored?.finished ?? false,
       writes,
-      turn: ended,
+      turn: isToldTooEarly ? 'kept too early' : ended,
     }),
   };
 };
@@ -527,11 +551,11 @@ oracleProperty({
   id: 'work-taken-turns',
   law: {
     statement:
-      'However often word of an ended turn comes, and wherever Spotlight fails on the way, the turn counts once. In the end the task moved on, or was put to a person, or its run went on, and the run is told the same: it is finished once the task no longer has it, and is kept only while the task waits with it for a person. A task that a person moved meanwhile stays where they put it.',
+      'However often word of an ended turn comes, and wherever Spotlight fails on the way, the turn counts once. In the end the task moved on, or was put to a person, or its run went on, and the run is told the same: it is finished once the task no longer has it, and is kept only once the task waits with it for a person. A run that failed moves nothing on: a person is asked. A run that was asked to stop is never kept, though the hand-over it had written counts, unless a person holds the task. A task that a person moved meanwhile stays where they put it.',
     authority:
       "take-turn.service.spec.ts: 'decides a redelivered turn once: the task is asked once and the turn stays kept (R5, R6)', 'keeps the turn on redelivery after the task was saved but before the run was kept (R6)' and 'resumes the run at once, asking nothing, when messages came in during the turn (R1)'.",
     limits:
-      'One task on one line, one trouble, and word of the turn until Spotlight takes it, and once more. A person who moves the task at the very moment that its run goes on is left out: the move ends that run itself. What the note says is in work-handover-ends, and which way a turn goes in work-handover-routes. Hooks allow everything.',
+      'One task on one line, one trouble, and word of the turn until Spotlight takes it, and once more. A person who moves the task at the very moment that its run goes on is left out: the move ends that run itself. What the note says is in work-handover-ends, and which way a turn goes in work-handover-routes. Hooks allow everything. No task already waits for a person when its run fails or is stopped.',
   },
   owns: [
     'src/contexts/work/application/services/take-turn.service.ts#TakeTurn',
