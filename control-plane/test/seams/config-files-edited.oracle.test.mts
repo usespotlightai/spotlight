@@ -55,6 +55,10 @@ interface History {
   readonly change: Change;
 }
 
+// Terraform joins a letter and its accent.
+const joined = (value: unknown): unknown =>
+  typeof value === 'string' ? value.normalize('NFC') : value;
+
 const changed = (
   written: Written,
   from: Fields,
@@ -68,8 +72,8 @@ const changed = (
     Object.keys({ ...from, ...to }).map((field) => [
       `${STATION}/${field}`,
       [
-        (field in from ? from : APPLIED)[field] ?? null,
-        (field in to ? to : APPLIED)[field] ?? null,
+        joined((field in from ? from : APPLIED)[field] ?? null),
+        joined((field in to ? to : APPLIED)[field] ?? null),
       ],
     ]),
   ),
@@ -116,6 +120,8 @@ const PROMPTS: readonly string[] = [
   'station {\n  key = "build"\n}\n',
   `${D}\n{x}\n`,
   '« »',
+  'Cafe\u0301 e\u0302.\nCaf\u00e9.\n',
+  'Cafe\u0301',
 ];
 
 const list = (...items: readonly string[]): string =>
@@ -135,6 +141,27 @@ const CHANGES: readonly Change[] = [
         { prompt: to },
         undoes && { undoes },
       ),
+    ),
+  ),
+  // The live config has the accent in either form, as somebody applied it or typed it into the web app.
+  ...['"Caf\u00e9.\\n"', '"Cafe\u0301.\\n"', '<<EOT\nCafe\u0301.\nEOT'].flatMap(
+    (text) =>
+      ['Caf\u00e9.\n', 'Cafe\u0301.\n'].map((prompt) =>
+        changed(
+          { station: { prompt: `«${text}»` } },
+          { prompt },
+          { prompt: 'Tea.\n' },
+        ),
+      ),
+  ),
+  ...[
+    '<<-EOT\n      One.\n\n\t  \n\t\n      Two.\n    EOT',
+    '<<-EOT\n      One.\n\n\t  \n\t\n      Two.\n      EOT',
+  ].map((text) =>
+    changed(
+      { station: { prompt: `«${text}»` } },
+      { prompt: 'One.\n\n\t  \n\t\nTwo.\n' },
+      { prompt: 'One.\n' },
     ),
   ),
   ...PROMPTS.map((to) =>

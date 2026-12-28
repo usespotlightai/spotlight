@@ -1,3 +1,5 @@
+import { trimmedLine } from '@platform/hcl/hcl';
+
 type Around =
   | { readonly kind: 'code'; braces: number }
   | { readonly kind: 'quoted' }
@@ -8,7 +10,7 @@ type Around =
 const CODE =
   /(\d+(?:\.\d*)?[eE][+-]?\d+)(?!\.?\d|[eE][+-]?\d)|\d[\d.]*|[\p{ID_Start}_][\p{ID_Continue}-]*|(?:#|\/\/)[^\n]*|\/\*(?:[^]*?\*\/|[^]*)|<<-?([\p{ID_Start}_][\p{ID_Continue}-]*)\r?\n|[^]/uy;
 const QUOTED =
-  /\\[^]|([ \t]+|\$\$\{|%%\{|[$%](?!\{))|[$%]\{|[^\\"$% \t]+|[^]/uy;
+  /\\[^]|([\s\u0085]+|\$\$\{|%%\{|[$%](?!\{))|[$%]\{|[^\\"$%\s\u0085]+|[^]/uy;
 const HEREDOC = /(\$\$\{|%%\{|[$%](?!\{))|[$%]\{|\n|[^$%\n]+|[^]/uy;
 
 const TOKENS = { code: CODE, quoted: QUOTED, heredoc: HEREDOC };
@@ -43,7 +45,7 @@ export const coveredHcl = (text: string): string => {
     if (here.kind === 'heredoc' && text.charAt(at - 1) === '\n') {
       const line = matchAt(LINE, text, at)?.[0] ?? '';
 
-      if (line.trim() === here.marker) {
+      if (trimmedLine(line) === here.marker) {
         around.pop();
         at += line.length;
         continue;

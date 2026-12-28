@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 
+import { joinedAccents } from '@platform/hcl/hcl';
 import {
   childOf,
   HclSyntaxError,
@@ -145,7 +146,7 @@ const textUse = (node: HclNode, as: Use['as']): Use => {
 
   const tail = parts
     .slice(last + 1)
-    .map((each) => unescapedQuoted(each.text))
+    .map((each) => joinedAccents(unescapedQuoted(each.text)))
     .join('');
   const isBehindFolder =
     computed.length === 1 &&

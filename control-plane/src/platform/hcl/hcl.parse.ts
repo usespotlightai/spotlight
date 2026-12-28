@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { joinedAccents, LEADING_SPACES, trimmedLine } from '@platform/hcl/hcl';
 import { refusedIn } from '@platform/hcl/hcl.check';
 import { coveredHcl } from '@platform/hcl/hcl.covered';
 import { type HclNode, hclTree } from '@platform/hcl/hcl.tree';
@@ -205,16 +206,34 @@ const quotedTemplate = (node: HclNode): string | null =>
     unescapedQuoted,
   );
 
-const LEADING = /^[ \t]*/;
+const CHARACTERS = new Intl.Segmenter();
 
+const without = (line: string, spaces: number): string => {
+  let left = spaces;
+
+  // An accent belongs to the space before it.
+  for (const { index } of CHARACTERS.segment(line)) {
+    if (left === 0) {
+      return line.slice(index);
+    }
+    left -= 1;
+  }
+
+  return '';
+};
+
+// As Terraform does it: a line of nothing but spaces doesn't count, and stays as it is.
 const dedent = (lines: readonly string[]): string[] => {
-  const indents = lines
-    .filter((each) => each.trim().length > 0)
-    .map((each) => (LEADING.exec(each)?.[0] ?? '').length);
-  const least = indents.reduce((one, other) => Math.min(one, other), Infinity);
-  const common = indents.length > 0 ? least : 0;
+  const isBlank = (line: string) => trimmedLine(line) === '';
+  const common = lines.reduce(
+    (least, each) =>
+      isBlank(each)
+        ? least
+        : Math.min(least, LEADING_SPACES.exec(each)?.[0].length ?? 0),
+    Infinity,
+  );
 
-  return lines.map((each) => each.slice(Math.min(common, each.length)));
+  return lines.map((each) => (isBlank(each) ? each : without(each, common)));
 };
 
 const heredoc = (node: HclNode, text: string): string | null => {
@@ -284,9 +303,14 @@ const literalIn = (node: HclNode, text: string): HclLiteral | undefined => {
     }
     case 'string_lit':
     case 'quoted_template':
-      return quotedTemplate(node) ?? undefined;
-    case 'heredoc_template':
-      return heredoc(node, text) ?? undefined;
+    case 'heredoc_template': {
+      const value =
+        node.type === 'heredoc_template'
+          ? heredoc(node, text)
+          : quotedTemplate(node);
+
+      return value === null ? undefined : joinedAccents(value);
+    }
     case 'numeric_lit': {
       const number = Number(node.text);
 
@@ -372,7 +396,7 @@ const fileOf = (node: HclNode): ParsedValue | null => {
 
     return {
       kind: 'file',
-      path: unescapedQuoted(rest.text).slice(1),
+      path: joinedAccents(unescapedQuoted(rest.text)).slice(1),
       fromModule: true,
     };
   }
@@ -430,7 +454,11 @@ const referenceOf = (node: HclNode): HclReference | null => {
     end?.type === 'quoted_template_end' &&
     more.length === 0 &&
     traversed
-    ? { kind: 'reference', ...traversed, suffix: unescapedQuoted(rest.text) }
+    ? {
+        kind: 'reference',
+        ...traversed,
+        suffix: joinedAccents(unescapedQuoted(rest.text)),
+      }
     : null;
 };
 
@@ -472,7 +500,7 @@ function entriesOf(
         const named = key ? inner(key) : null;
         const label =
           named?.type === 'variable_expr'
-            ? named.text
+            ? joinedAccents(named.text)
             : named
               ? literalOf(named, text)
               : undefined;

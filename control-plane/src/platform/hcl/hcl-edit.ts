@@ -6,6 +6,7 @@ import {
   HclExpression,
   HclLines,
   type HclValue,
+  joinedAccents,
 } from '@platform/hcl/hcl';
 import {
   listWithComments,
@@ -194,10 +195,22 @@ const fail = (
 
 const normalised = (value: HclLiteral): HclLiteral =>
   typeof value === 'string'
-    ? value.replace(/\r\n/g, '\n')
+    ? joinedAccents(value).replace(/\r\n/g, '\n')
     : Array.isArray(value)
       ? value.map(normalised)
       : value;
+
+// Terraform takes both ways to write an accent for the same, so a line that stays keeps the one it has.
+const withAccentsOf = (before: string, after: string): string => {
+  const lines = new Map(
+    before.split('\n').map((each) => [joinedAccents(each), each]),
+  );
+
+  return joinedAccents(after)
+    .split('\n')
+    .map((each) => lines.get(each) ?? each)
+    .join('\n');
+};
 
 const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
@@ -1133,9 +1146,12 @@ class Editing {
 
           this.pendingFiles.set(
             target,
-            expected.includes('\r\n')
-              ? desired.replace(/\r?\n/g, '\r\n')
-              : desired,
+            withAccentsOf(
+              expected,
+              expected.includes('\r\n')
+                ? desired.replace(/\r?\n/g, '\r\n')
+                : desired,
+            ),
           );
 
           if (chosen !== null) {

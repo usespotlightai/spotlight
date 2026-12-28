@@ -800,6 +800,25 @@ describe('editedHclBlock', () => {
     expect(prompt.content).toBe('Build.\r\nThen ship.\r\n');
   });
 
+  it('keeps the way a line of a prompt file writes its accents, and joins them in a new line', async () => {
+    const edited = await editedTo(
+      editOf(
+        {},
+        {
+          fields: fieldsOf(
+            { ...BUILD, prompt: 'Caf\u00e9.\nTea.\n' },
+            { prompt: 'Caf\u00e9.\nMate\u0301.\n' },
+          ),
+        },
+        { ...FILES, 'teams/core/prompts/shared.md': 'Cafe\u0301.\nTea.\n' },
+      ),
+    );
+
+    expect(edited.files.map((each) => each.content)).toContain(
+      'Cafe\u0301.\nMat\u00e9.\n',
+    );
+  });
+
   it('replaces a heredoc prompt in place, and writes a quoted string when something follows the value on its line', async () => {
     const polish = {
       block: { type: 'station', key: 'polish' },

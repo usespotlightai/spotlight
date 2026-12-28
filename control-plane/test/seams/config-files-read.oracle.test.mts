@@ -103,6 +103,25 @@ const VALUES: readonly string[] = [
   '1',
   '1.0',
   '1.50',
+  '"e\u0301"',
+  '"\u2028a\u0085"',
+  '"\u00a0\u3000"',
+  '"e\\u0301"',
+  '["e\u0301", "\u00e9"]',
+  '{ e\u0301 = "e\u0301" }',
+  '{ "e\u0301" = 1 }',
+  'file("e\u0301")',
+  `file("${D}{path.module}/e\u0301")`,
+  `"${D}{x.y.z}.e\u0301"`,
+  '<<EOT\ne\u0301\nEOT',
+  '<<-EOT\n  a\n  \u0301b\nEOT',
+  '<<-EOT\n  \u0301a\n    b\nEOT',
+  '<<-EOT\n\u00a0\u3000a\n \u2028\n  b\nEOT',
+  '<<-EOT\n\ufeff a\n  b\nEOT',
+  '<<-EOT\n\u0085 a\n  b\nEOT',
+  '<<EOT\na\n\u0085EOT',
+  '<<EOT\na\n\ufeffEOT\nEOT',
+  `<<-EOT\n  a\n ${D} b\n   ${D}\nEOT`,
   '1e3',
   '1E3',
   '1.5e3',
@@ -231,6 +250,11 @@ const FILES: readonly string[] = [
   'q "a""b" {}',
   'q "a\\"b" {}',
   `q "${D}${D}{x}" {}`,
+  'q "e\u0301" {}',
+  'q "\u2028a " {}',
+  'q "\n" {}',
+  'q "a\r\nb" {}',
+  'e\u0301 = 1',
   `q "${D}${D}${D}{x}" {}`,
   'q "%%%{" {}',
   `q "${D}${D}${D}{{" {}`,
@@ -297,6 +321,8 @@ const FILES: readonly string[] = [
   'a = { for b in c :\n  b => b }',
   'a = [for b in c :\n  b\n  if b]',
   'a = "b\nc"',
+  'a = "\n"',
+  'a = "b\r\n"',
   `a = "${D}{\nx\n}"`,
   `a = "${D}{"b\nc"}"`,
   `a = "${D}{}"`,
@@ -343,20 +369,13 @@ const quoted = sequences(PIECES, 3)
   .filter((text) => text !== `${D}{}`)
   .map((text) => `a = "${text}"\n`);
 
-// A line of nothing but spaces under <<- is a known fault.
 const heredocs = ['<<', '<<-'].flatMap((opening) =>
-  sequences(['', '  a', ' b', '\tc', '    ', ' '], 3)
-    .filter(
-      (lines) =>
-        opening === '<<' ||
-        lines.every((each) => each === '' || each.trim() !== ''),
-    )
-    .flatMap((lines) =>
-      ['', '  '].map(
-        (indent) =>
-          `a = ${opening}EOT\n${lines.map((each) => `${each}\n`).join('')}${indent}EOT\n`,
-      ),
+  sequences(['', '  a', ' b', '\tc', '    ', ' '], 3).flatMap((lines) =>
+    ['', '  '].map(
+      (indent) =>
+        `a = ${opening}EOT\n${lines.map((each) => `${each}\n`).join('')}${indent}EOT\n`,
     ),
+  ),
 );
 
 const histories: readonly History[] = [
@@ -514,7 +533,7 @@ oracleProperty({
       "The answers in hcl/answers.jsonl come from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how. hcl-edit.spec.ts: 'reads literals, heredocs, file() calls and references, and leaves other expressions computed'.",
     limits:
       // oxlint-disable-next-line no-template-curly-in-string -- what a customer may write
-      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. With <<- it passes over lines of nothing but spaces, and drops the carriage return of an empty line. It takes ${1} for something that Terraform works out. It does not join a letter with a separate accent as Terraform does. It takes [for a inb: a] for [for a in b: a].',
+      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It takes ${1} for something that Terraform works out. It takes [for a inb: a] for [for a in b: a].',
   },
   owns: [
     'src/platform/hcl/hcl.parse.ts#parsedHcl',
