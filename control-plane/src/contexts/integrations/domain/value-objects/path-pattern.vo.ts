@@ -5,6 +5,9 @@ type Piece =
 // A `**/` that begins the name of a folder stands for any number of folders, also for none.
 const PIECE = /(?<![^/])(?:\*\*\/)+|\*\*|\*|\?|[^*?]+/g;
 
+// Changed paths are named from the root without a slash before them.
+const FROM_ROOT = /^\//;
+
 const BELOW = /(?:\/\*\*)+$/;
 
 const pieceOf = (written: string): Piece => {
@@ -88,12 +91,15 @@ const endsOf = (
   return ends;
 };
 
-/** A pattern for changed files: `*` and `?` stay within a folder. `db/` and `db/**` are db itself, as a link or a submodule is, and all below it. A `**` before a folder or a file is any number of folders, also none. */
+/** A pattern for changed files: `*` and `?` stay within a folder. `db/` and `db/**` are db itself, as a link or a submodule is, and all below it. A `**` before a folder or a file is any number of folders, also none. Every pattern starts at the root, with or without a `/` before it. */
 export class PathPattern {
   private constructor(private readonly pieces: readonly Piece[]) {}
 
   static of(glob: string): PathPattern {
-    const whole = glob.endsWith(SEPARATOR) ? `${glob}**` : glob;
+    const whole = (glob.endsWith(SEPARATOR) ? `${glob}**` : glob).replace(
+      FROM_ROOT,
+      '',
+    );
 
     const named = whole.replace(BELOW, '');
     const pieces = (named.match(PIECE) ?? []).map(pieceOf);

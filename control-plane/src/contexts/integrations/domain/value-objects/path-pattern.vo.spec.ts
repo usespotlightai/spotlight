@@ -37,6 +37,12 @@ describe('PathPattern', () => {
     ['src/*-*.ts', 'src/a/b-c.ts', false],
     ['***', 'a/b', true],
     ['src', 'src/a.ts', false],
+    ['/db/', 'db/1', true],
+    ['/db/**', 'db', true],
+    ['/db/', 'a/db/1', false],
+    ['/*.sql', 'x.sql', true],
+    ['/**/x.sql', 'a/x.sql', true],
+    ['/', 'a/b', true],
   ])('%s against %s is %s', (glob, path, matched) => {
     expect(PathPattern.of(glob).matches(path)).toBe(matched);
   });
