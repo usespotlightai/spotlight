@@ -5,9 +5,13 @@ import {
 } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { describe, expect, it } from 'vitest';
 
-const note = (position: number, failure: InboxNote['failure']): InboxNote => ({
+const note = (
+  position: number,
+  failure: InboxNote['failure'],
+  kind: InboxNote['kind'] = 'asked',
+): InboxNote => ({
   position,
-  kind: 'asked',
+  kind,
   form: failure ? 'failure' : 'words',
   voice: 'station',
   station: 'Implementation',
@@ -51,9 +55,34 @@ describe('failureIn', () => {
       failureIn([
         note(0, { source: 'run', code: 'exited', occurrences: 2 }),
         note(1, looped),
-        note(2, null),
+        note(2, null, 'message'),
+        note(3, null, 'answered'),
       ]),
     ).toEqual(looped);
+  });
+
+  it('is a failure that is told while a question waits', () => {
+    const looped = { source: 'hook:notify', code: 'loop', occurrences: 1 };
+
+    expect(failureIn([note(0, null), note(1, looped, 'message')])).toEqual(
+      looped,
+    );
+  });
+
+  it('is nothing once a later question asks for something else', () => {
+    const exited = { source: 'run', code: 'exited', occurrences: 1 };
+
+    expect(
+      failureIn([
+        note(0, exited),
+        note(1, null, 'answered'),
+        note(2, null),
+        note(3, null, 'message'),
+      ]),
+    ).toBeNull();
+    expect(
+      failureIn([note(0, exited), note(1, null), note(2, exited)]),
+    ).toEqual(exited);
   });
 
   it('is nothing where the conversation is not about a failure', () => {

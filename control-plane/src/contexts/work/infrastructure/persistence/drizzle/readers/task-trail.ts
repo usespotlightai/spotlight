@@ -160,11 +160,13 @@ const connecting = (
       }
     : null;
 
+// A conversation is about what was asked last. Another note changes that only if it carries a failure.
 export const failureIn = (
-  notes: readonly Pick<InboxNote, 'failure'>[],
+  notes: readonly Pick<InboxNote, 'failure' | 'kind'>[],
 ): InboxFailure | null =>
   notes.reduce<InboxFailure | null>(
-    (about, note) => note.failure ?? about,
+    (about, note) =>
+      note.kind === 'asked' ? note.failure : (note.failure ?? about),
     null,
   );
 

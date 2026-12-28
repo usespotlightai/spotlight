@@ -7,9 +7,10 @@
 // Not here: a task on hold, a move that waits, a run that was stopped or suspended, a message with several authors, a question about a task
 // that was completed and opened again, what else an opened item shows than its notes, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
 //
-// As it is today, which nothing else says: a question that was answered before anybody opened it stays unread, and a conversation in which a run
-// failed is shown as a failure, also once a later run asks a question in it. Who has a task finds its memories and proposals also once they no
-// longer see its team.
+// A conversation is shown as what was asked last in it, a question or a failure. A failure that is told while it waits counts too.
+//
+// As it is today, which nothing else says: a question that was answered before anybody opened it stays unread. Who has a task finds
+// its memories and proposals also once they no longer see its team.
 //
 // The expected inbox comes from plain facts of each task, chat and notice and from the rules in test/seams/inbox-items.ts, never from the reader.
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -247,6 +248,14 @@ const newestAsk = ({ notes }: Conversation): NoteFacts | null => {
   return itemAt(asks, asks.length - 1) ?? null;
 };
 
+const isAboutAFailure = ({ notes }: Conversation): boolean => {
+  const telling = notes.filter(
+    ({ kind, isFailure }) => kind === 'asked' || isFailure,
+  );
+
+  return itemAt(telling, telling.length - 1)?.isFailure === true;
+};
+
 const waitsOnAPerson = ({ notes }: Conversation): boolean => {
   let waits = false;
 
@@ -317,9 +326,7 @@ const conversationPartsOf = (
 
     return {
       id: `${task.id}:${each.from}`,
-      kind: each.notes.some(({ isFailure }) => isFailure)
-        ? 'failure'
-        : 'question',
+      kind: isAboutAFailure(each) ? 'failure' : 'question',
       open,
       isWorkedOn: open && task.run !== null && !waitsOnAPerson(each),
       unread: unread.length > 0 && !task.isFinished && standing !== 'following',
