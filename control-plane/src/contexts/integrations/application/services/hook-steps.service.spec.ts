@@ -367,6 +367,14 @@ describe('HookSteps', () => {
           code: 'unwritable',
           reason: 'could not be written: no such key: missing',
         },
+        trace: {
+          hook: 'grafana-reads',
+          step: 'audit',
+          kind: 'request',
+          target: 'https://audit.example.com/',
+          response: 'could not be written: no such key: missing',
+          failed: true,
+        },
       });
     });
   });

@@ -60,6 +60,9 @@ const setUp = (
   };
 };
 
+const traceOf = (name: string) =>
+  done(name).trace ?? expect.unreachable('it leaves no trace');
+
 describe('RunBeforeHooks', () => {
   it('allows the event when every step succeeds, tracing each call', async () => {
     const { before, calls } = setUp([hookNamed('audit', ['tell'])], (request) =>
@@ -224,6 +227,31 @@ describe('RunBeforeHooks', () => {
       expect(continuing.take).not.toHaveBeenCalled();
     },
   );
+
+  it('adds why it asked to what the trace says already, and to the denial of a step that failed', async () => {
+    const { before, calls } = setUp(
+      [hookNamed('dba', ['check'], { blocks: true })],
+      () => ({
+        ...failed('check'),
+        trace: { ...traceOf('check'), note: 'Its answer was cut.' },
+      }),
+      () => 'neither',
+    );
+
+    const { denyReason } = await before.decide(TASK, USING);
+
+    expect(denyReason).toMatch(
+      /^Hook dba failed at step check .* Reason: was answered 503\. The condition gave neither true nor false/,
+    );
+    expect(calls.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        note: expect.stringMatching(
+          /^The condition gave neither .* Its answer was cut\.$/,
+        ) as unknown,
+      }),
+    );
+  });
 
   it('hands later steps the outputs of earlier ones', async () => {
     const seen: number[] = [];

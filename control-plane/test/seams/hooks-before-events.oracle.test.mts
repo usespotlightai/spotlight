@@ -48,6 +48,7 @@ import type {
 } from '@runs/application/ports/network-calls.port';
 import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { isJsonObject } from '@shared-kernel/domain/json-value';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
@@ -190,6 +191,10 @@ const BEHAVIOURS = {
   'has a condition that fails': {
     reads: 'in doubt',
     steps: step('request', 'denied').steps,
+  },
+  'has a condition that fails and a step that cannot be written': {
+    reads: 'in doubt',
+    steps: unsent('request').steps,
   },
   'has a condition about a name that cannot be read': {
     reads: 'a condition',
@@ -354,6 +359,8 @@ const mostOf = ({ c }: History): number => (c === null ? HOOK_MS : LONGEST_MS);
 interface Expected {
   readonly decision: 'goes on' | `stopped by ${Key}`;
   readonly asked: readonly string[];
+  // Where people read why a hook was asked whose condition was in doubt.
+  readonly doubts: readonly string[];
 }
 
 const writtenIn = ({
@@ -372,11 +379,16 @@ const decidedBy = (history: History): Expected => {
   );
   const until = history.within === 'a minute' ? ALL_MS : HOOK_MS;
   const asked: string[] = [];
+  const doubts: string[] = [];
   let now = 0;
 
   for (const [key, { does, mode }] of writtenIn(history)) {
     const { reads, steps }: Behaviour = BEHAVIOURS[does];
-    const stopped: Expected = { decision: `stopped by ${key}`, asked };
+    const stopped: Expected = {
+      decision: `stopped by ${key}`,
+      asked,
+      doubts,
+    };
 
     if (
       reads === 'broken' ||
@@ -408,11 +420,20 @@ const decidedBy = (history: History): Expected => {
         now += each.takes === 'all its time' ? left : 0;
       }
 
+      const isDenied = left > 0 && each.ends === 'denied';
+
+      if (reads === 'in doubt') {
+        doubts.push(
+          ...(left > 0 ? [`${key} in the trace`] : []),
+          ...(isDenied ? [] : [`${key} in the log`, `${key} in the denial`]),
+        );
+      }
+
       if (left > 0 && each.ends === 'done') {
         continue;
       }
 
-      if ((left > 0 && each.ends === 'denied') || mode === 'block') {
+      if (isDenied || mode === 'block') {
         return stopped;
       }
 
@@ -420,7 +441,7 @@ const decidedBy = (history: History): Expected => {
     }
   }
 
-  return { decision: 'goes on', asked };
+  return { decision: 'goes on', asked, doubts };
 };
 
 // What b does once it is changed. Deleted, it does what one does that is for another tool.
@@ -471,6 +492,7 @@ const urlOf = (key: Key, does: Doing, name: StepName): string => {
     'goes to a host that nobody allowed': `https://${key}.example.org/${name}`,
     'goes to a host that the workspace does not allow': `https://${key}.others.example.com/${name}`,
     'cannot be written': `https://${key}.example.com/\${{ event.inputs.missing }}`,
+    'has a condition that fails and a step that cannot be written': `https://${key}.example.com/\${{ event.inputs.missing }}`,
   };
 
   return others[does] ?? `https://${key}.example.com/${name}`;
@@ -481,6 +503,8 @@ const CONDITIONS: Partial<Record<Doing, string>> = {
   'has a condition on its address': "hook.address.startsWith('core/')",
   'has a condition that says neither': 'event.inputs.query',
   'has a condition that fails': "event.inputs.missing == 'memory'",
+  'has a condition that fails and a step that cannot be written':
+    "event.inputs.missing == 'memory'",
   [UNREADABLE]: "event.inputs.query == 'cpu'",
 };
 
@@ -698,6 +722,8 @@ class World {
   // What a person could read of it afterwards.
   readonly told: unknown[] = [];
 
+  readonly doubts: string[] = [];
+
   readonly #calls = new Map<
     string,
     { readonly key: Key; readonly timeoutMs: number }
@@ -756,6 +782,11 @@ class World {
     );
     const logged = (...said: unknown[]): void => {
       this.told.push(said);
+      const [fields] = said;
+
+      if (isJsonObject(fields)) {
+        this.#doubted(fields.hook, fields.askedBecause, 'log');
+      }
     };
     const logger: LoggerPort = {
       debug: logged,
@@ -820,6 +851,7 @@ class World {
           }
 
           this.told.push(call);
+          this.#doubted(call.hook, call.note, 'trace');
         },
       },
       { record: async () => 'journalled' },
@@ -852,6 +884,11 @@ class World {
       );
 
       this.told.push(decision.denyReason);
+      this.#doubted(
+        /hook (\w+)/i.exec(decision.denyReason ?? '')?.[1],
+        decision.denyReason,
+        'denial',
+      );
 
       return decision.denies
         ? `stopped by ${keyOf(/hook (\w+)/i.exec(decision.denyReason ?? '')?.[1])}`
@@ -866,6 +903,12 @@ class World {
     this.asked.push('again');
 
     return [first, await decide()];
+  }
+
+  #doubted(hook: unknown, text: unknown, where: string): void {
+    if (typeof text === 'string' && text.includes('so the hook was asked')) {
+      this.doubts.push(`${keyOf(hook)} in the ${where}`);
+    }
   }
 
   #doing(key: Key): Doing {
@@ -1199,7 +1242,7 @@ oracleProperty({
   id: 'hooks-before-events',
   law: {
     statement:
-      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. A hook whose condition fails, as over an input that is not there, or says neither true nor false, is asked if it blocks and not asked if it continues. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads or that it cannot read, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature, its token to call back with and a password in its address are in nothing that is recorded, logged or answered.',
+      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. A hook whose condition fails, as over an input that is not there, or says neither true nor false, is asked if it blocks and not asked if it continues. Why it was asked is in its trace, and where it fails also in the log and in the denial. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads or that it cannot read, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature, its token to call back with and a password in its address are in nothing that is recorded, logged or answered.',
     authority:
       "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
     limits:
@@ -1222,6 +1265,7 @@ oracleProperty({
 
     observe('decision', await world.decided());
     observe('asked', world.asked);
+    observe('doubts', world.doubts);
 
     const told = JSON.stringify(world.told, (_key, each: unknown) =>
       each instanceof Error ? `${each.message} ${each.stack}` : each,
@@ -1255,6 +1299,12 @@ oracleProperty({
         : expected.first.asked,
     ) ??
     differs(
+      'doubts',
+      'people read why a hook was asked in doubt',
+      seen(observations, 'doubts'),
+      [...expected.first.doubts, ...(expected.again?.doubts ?? [])],
+    ) ??
+    differs(
       'secrets told',
       'nobody is told a secret',
       seen(observations, 'secrets told'),
@@ -1279,6 +1329,12 @@ oracleProperty({
       law: 'each is asked in turn, for the time that is left',
       history: { enumerated: 0 },
       corrupt: saying('asked', []),
+    },
+    {
+      name: 'a hook is said to be in doubt where it is not',
+      law: 'people read why a hook was asked in doubt',
+      history: { enumerated: 0 },
+      corrupt: saying('doubts', ['a in the trace']),
     },
     {
       name: 'a secret is told',

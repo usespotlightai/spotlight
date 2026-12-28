@@ -248,7 +248,12 @@ export class RunBeforeHooks {
 
       if (failedBecause !== null && stepResult.denyReason === null) {
         this.logger.warn(
-          { hook: hook.key.value, step: step.value, reason: failedBecause },
+          {
+            hook: hook.key.value,
+            step: step.value,
+            reason: failedBecause,
+            ...(note === null ? {} : { askedBecause: note }),
+          },
           'A hook before an event failed',
         );
       }
@@ -256,6 +261,7 @@ export class RunBeforeHooks {
       const decision = written.decisionOn(step, {
         denyReason: stepResult.denyReason,
         failedBecause,
+        askedBecause: note,
       });
 
       if (decision?.denies) {
