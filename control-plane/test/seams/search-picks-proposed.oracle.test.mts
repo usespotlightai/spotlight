@@ -24,32 +24,21 @@ import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
-import {
-  aSearch,
-  BY,
-  later,
-  NOW,
-  searchRunIds,
-  STATION,
-} from '@replays/domain/replays.fake-spec';
+import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
-import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
-import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
-import { scoreOf, SEED } from './searches-in-memory';
+import { pickedSearch } from './searches-in-memory';
 import { Servers } from './servers';
 
 const POINTS = [
@@ -107,57 +96,6 @@ type Name = (typeof NAMES)[number];
 
 const candidateIn = (name: Name): CandidateId =>
   CandidateId.of(`candidate_of_${name}`);
-
-const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
-
-// A search that ended with its one candidate picked.
-const pickedIn = (name: Name, repicked: boolean): Search => {
-  const runIds = searchRunIds();
-  const replayId = ReplayId.of(`replay_of_${name}`);
-  let search = aSearch({ id: `search_${name}` })
-    .recordReplayEndState(SEED, 'finished', charged, NOW, runIds, true)
-    .acceptProposal(
-      RunId.of('search_run_1'),
-      {
-        candidateId: candidateIn(name),
-        name: CandidateName.searched(name),
-        replayId,
-      },
-      null,
-    )
-    .recordReplayEndState(
-      replayId,
-      'finished',
-      charged,
-      later(1),
-      runIds,
-      true,
-    );
-
-  while (search.activeRun) {
-    const run = search.activeRun;
-
-    search = search
-      .recordRunEnd(run, { failed: false, started: true }, later(2), runIds)
-      .recordAgentSpend(run, ModelSpent.of([], 0), later(2), runIds);
-  }
-
-  return search
-    .heldOutFrom(
-      { seed: scoreOf(search.seed.candidateId, SEED, true), candidates: [] },
-      () => ReplayId.of('replay_held_out'),
-      later(3),
-    )
-    .picked(
-      {
-        outcome: 'picked',
-        candidateId: candidateIn(name),
-        forCanary: true,
-        ...(repicked ? { repicked } : {}),
-      },
-      later(4),
-    );
-};
 
 // The search as the database hands it out: a copy at the version it is kept at.
 const searchAt = (search: Search, version: number): Search =>
@@ -398,7 +336,12 @@ oracleProperty({
     for (const name of NAMES) {
       memory.searches.set(
         `search_${name}`,
-        pickedIn(name, begins === 'the picks were made again'),
+        pickedSearch({
+          id: `search_${name}`,
+          candidateId: candidateIn(name),
+          name,
+          repicked: begins === 'the picks were made again',
+        }),
       );
     }
     if (begins === 'a pull request is open there') {

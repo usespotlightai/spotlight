@@ -2,6 +2,7 @@
 //
 //   its server dies once it is opened          // → a later look finds that one, and opens no other
 //   another server looks once its claim is over  // → both write one branch, and one pull request is open
+//   a person writes on the branch before Spotlight knows of the pull request  // → no canary starts
 //   the live ceiling pays already              // → nothing is opened
 import type {
   StationSourceEdited,
@@ -22,13 +23,7 @@ import {
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
-import {
-  aSearch,
-  candidateOf,
-  NOW,
-  searchRunIds,
-  STATION,
-} from '@replays/domain/replays.fake-spec';
+import { candidateOf, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -46,7 +41,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { ConfigHost, type HostPoint } from './config-host';
 import { noting, saying, seen } from './histories';
-import { proposed, SEED } from './searches-in-memory';
+import { pickedSearch } from './searches-in-memory';
 import { Servers } from './servers';
 
 const MINUTE = 60_000;
@@ -178,16 +173,18 @@ oracleProperty({
   id: 'config-pull-requests-opened',
   law: {
     statement:
-      'A change to the config of a station that Spotlight wants has one branch and one pull request on the code host, whatever comes between: a server that dies at any step, also once its commit is on the host and before Spotlight kept which it is, a host that fails, an answer that is lost, another server that looks at once or after the claim of the first is over, a file that somebody else changes, a person who closes or merges the pull request before Spotlight knows of it. Within a day it is open, Spotlight knows its number, its id and its last commit, and that commit holds the change on the file as it was read. From then on nothing is written to it. What a person writes on the branch is never written over, also when it repeats the message of the commit of Spotlight, on top of it or in its place: Spotlight then gives the change up, or knows the pull request that is open from it. One that a person closed or merged is known as that, and no other is opened. A pick that the file stops waits and is opened once the file lets it, unless the live config moved on. A ceiling that the line already pays for, and a pick whose search is gone, open nothing.',
+      'A change to the config of a station that Spotlight wants has one branch and one pull request on the code host, whatever comes between: a server that dies at any step, also once its commit is on the host and before Spotlight kept which it is, a host that fails, an answer that is lost, another server that looks at once or after the claim of the first is over, a file that somebody else changes, a person who closes or merges the pull request before Spotlight knows of it. Within a day it is open, Spotlight knows its number, its id and its last commit, and that commit holds the change on the file as it was read. From then on nothing is written to it. What a person writes on the branch is never written over, also when it repeats the message of the commit of Spotlight, on top of it or in its place: Spotlight then gives the change up, or knows the pull request that is open from it. One that a person closed or merged is known as that, and no other is opened. A canary tests what the pull request holds: a pick that is meant for one gets it, unless a person wrote on the branch, or settled the pull request, before Spotlight took up the one that an earlier try had opened. A pick that the file stops waits and is opened once the file lets it, unless the live config moved on. A ceiling that the line already pays for, and a pick whose search is gone, open nothing.',
     authority:
       "open-config-pull-requests.service.ts, at CLAIM_MS and at committed; config-pull-requests.spec.ts: 'opens one pull request as Spotlight however often the pick is heard', 'records the pull request a lost answer already opened when it tries again', 'opens a blocked pick once the line is applied or a pull request merges into its repository and the file lets it', 'fails a blocked pick once the live config moved on from the one it was tested against', 'opens nothing once the live ceiling already pays for the start'.",
     limits:
-      'One pick or one raise of the replay_check ceiling, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. Pull requests of judge claims and of reverts go the same way through committed and opened and are not here. That Spotlight hears of a close or a merge later is in replays-config-pull-requests. How long a claim lasts is not held: a much shorter one would pass too. Spotlight looks whether its claim still holds before it moves the branch and before it opens the pull request. Not here is a server that then stands still for longer than its claim, before GitHub has done the one step: once another one opened the pull request, the first still moves its branch to a commit with the same change; and when a person closed that pull request meanwhile, or the change was given up for what a person wrote, it opens one that Spotlight does not know. GitHub cannot be asked to do either only while the claim holds.',
+      'One pick or one raise of the replay_check ceiling, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. What a person writes on the branch while the very step that opens the pull request runs, or after it, stops no canary. A canary starts from the route that is kept here, in canary-starts. Pull requests of judge claims and of reverts go the same way through committed and opened and are not here. That Spotlight hears of a close or a merge later is in replays-config-pull-requests. How long a claim lasts is not held: a much shorter one would pass too. Spotlight looks whether its claim still holds before it moves the branch and before it opens the pull request. Not here is a server that then stands still for longer than its claim, before GitHub has done the one step: once another one opened the pull request, the first still moves its branch to a commit with the same change; and when a person closed that pull request meanwhile, or the change was given up for what a person wrote, it opens one that Spotlight does not know. GitHub cannot be asked to do either only while the claim holds.',
   },
   owns: [
     'src/contexts/replays/application/services/open-config-pull-requests.service.ts#OpenConfigPullRequests.processDue',
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.claimed',
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.commit',
+    'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.isAtItsCommit',
+    'src/contexts/replays/domain/services/canary-route.ts#testingWhatItHolds',
   ],
   histories,
   label: ({ change, holds, incidents }) =>
@@ -203,6 +200,7 @@ oracleProperty({
           branches: 1,
           pulls: ['open'],
           isSettled: has(history, SETTLES),
+          isForCanary: history.change === 'a pick',
           same: true,
         }
       : {
@@ -210,6 +208,7 @@ oracleProperty({
           branches: 0,
           pulls: [],
           isSettled: false,
+          isForCanary: false,
           same: true,
         },
   driver: noting(async ({ change, holds, incidents }: History, observe) => {
@@ -220,6 +219,7 @@ oracleProperty({
     const left = [...incidents];
     const id = ConfigPullRequestId.of('pr_wanted');
     let isSettledUnseen = false;
+    let holdsTheirs = false;
     let now = NOW;
     let stops = holds.startsWith('the file stops it');
     const clock = { now: () => now, sleep: async () => {} };
@@ -267,6 +267,7 @@ oracleProperty({
     );
     const look = (): Promise<void> => {
       let isClaimed = false;
+      const before = host.pulls.length;
 
       return servers.work(() =>
         new OpenConfigPullRequests(
@@ -279,7 +280,14 @@ oracleProperty({
                 await at('before it is claimed');
               }
 
-              return pullRequests.save(saved);
+              await pullRequests.save(saved);
+
+              // The one that an earlier try opened, as it stands when Spotlight takes it up.
+              if (saved.current === 'opened' && before > 0) {
+                const head = host.headOf(saved.branch);
+
+                holdsTheirs = head !== null && host.isTheirs(head);
+              }
             },
           }),
           memory.searchRepository,
@@ -299,7 +307,13 @@ oracleProperty({
           healths,
           memory.setRepository,
           new SearchFindings(suppliers.trialableRuns),
-          { outlook: async () => ({ kind: 'off' }) },
+          {
+            outlook: async () => ({
+              kind: 'decidable',
+              days: 9,
+              onPass: 'suggest',
+            }),
+          },
           calibrationsFor(memory, suppliers),
           memory.proposalRepository,
           memory.proposalSpendRepository,
@@ -332,18 +346,11 @@ oracleProperty({
     };
 
     if (change === 'a pick') {
-      const search = proposed(
-        aSearch().recordReplayEndState(
-          SEED,
-          'finished',
-          { spent: usd(1), unpriced: 0 },
-          NOW,
-          searchRunIds(),
-          true,
-        ),
-        searchRunIds()(),
-        'terse',
-      );
+      const search = pickedSearch({
+        id: 'search_picked',
+        candidateId: PICKED,
+        name: 'terse',
+      });
 
       if (holds !== 'the change is not needed any more') {
         memory.searches.set(search.id.value, search);
@@ -422,6 +429,8 @@ oracleProperty({
 
     observe('state', kept?.current ?? 'gone');
     observe('settled unseen', isSettledUnseen);
+    observe('canary', kept?.canaryRoute?.kind === 'canary');
+    observe('held theirs', holdsTheirs);
     observe('branches', host.branches.length);
     observe(
       'pulls',
@@ -512,6 +521,14 @@ oracleProperty({
         expected.same,
       ) ??
       differs(
+        'canary',
+        'the canary tests what the pull request holds',
+        seen(observations, 'canary'),
+        expected.isForCanary &&
+          state === 'opened' &&
+          seen(observations, 'held theirs') === false,
+      ) ??
+      differs(
         'holds the change',
         'its commit holds the change',
         seen(observations, 'holds the change'),
@@ -538,6 +555,12 @@ oracleProperty({
       law: 'what a person wrote stays',
       history: { enumerated: 0 },
       corrupt: saying('written over', 1),
+    },
+    {
+      name: 'a pick without its canary',
+      law: 'the canary tests what the pull request holds',
+      history: { enumerated: 0 },
+      corrupt: saying('canary', false),
     },
     {
       name: 'one that Spotlight lost',

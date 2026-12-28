@@ -51,7 +51,10 @@ import type {
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import { canaryRouteOf } from '@replays/domain/services/canary-route';
+import {
+  canaryRouteOf,
+  testingWhatItHolds,
+} from '@replays/domain/services/canary-route';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { withClaims } from '@replays/domain/services/judge-claim-block';
 import { overfitOf } from '@replays/domain/services/overfit';
@@ -376,7 +379,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       station.key,
       edited,
     );
-    const canaryRoute = search.goesToCanary
+    const proposed = search.goesToCanary
       ? canaryRouteOf(await this.canaries.outlook(pullRequest), {
           aim: search.aim,
           changes: facts.changes,
@@ -387,6 +390,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           ),
         })
       : null;
+    const canaryRoute =
+      earlier && proposed?.kind === 'canary'
+        ? testingWhatItHolds(
+            proposed,
+            await this.isAtItsCommit(pullRequest, repository, earlier),
+          )
+        : proposed;
     const title = ConfigPullRequestBody.titleOf(facts);
 
     const opened = await this.onHost(
@@ -468,6 +478,20 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           repository,
           pullRequest.branch,
         );
+  }
+
+  // Somebody may have written on its branch before Spotlight knew of it.
+  private async isAtItsCommit(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    { number }: EarlierConfigPullRequest,
+  ): Promise<boolean> {
+    const { head } = await this.configs.statusOf(pullRequest.workspaceId, {
+      repository,
+      number,
+    });
+
+    return pullRequest.isAtItsCommit(head);
   }
 
   private settled(

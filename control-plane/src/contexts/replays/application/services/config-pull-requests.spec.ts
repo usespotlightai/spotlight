@@ -69,6 +69,7 @@ import {
   replayFor,
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
+import type { CanaryOutlook } from '@replays/domain/services/canary-route';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -300,7 +301,7 @@ const searchWithTerse = (): Search => {
 };
 
 // It ended, and the candidate is its pick.
-const pickedOf = (search: Search): Search =>
+const pickedOf = (search: Search, forCanary = false): Search =>
   Search.rehydrate({
     id: search.id,
     station: search.station,
@@ -320,7 +321,11 @@ const pickedOf = (search: Search): Search =>
       stopReason: 'iterations-spent',
       heldOut: search.heldOut,
       dropped: [],
-      pick: { outcome: 'picked', candidateId: TERSE },
+      pick: {
+        outcome: 'picked',
+        candidateId: TERSE,
+        ...(forCanary ? { forCanary } : {}),
+      },
     },
     asks: search.asks,
     trigger: search.trigger,
@@ -336,6 +341,8 @@ let configs: FakeConfigs;
 let editor: FakeEditor;
 let search: Search;
 let now: Date;
+
+let outlook: CanaryOutlook;
 
 const clock: ClockPort = { ...CLOCK, now: () => now };
 
@@ -403,7 +410,7 @@ const opening = (logger: LoggerPort = QUIET) =>
     ),
     memory.setRepository,
     new SearchFindings(suppliers.trialableRuns),
-    { outlook: async () => ({ kind: 'off' }) },
+    { outlook: async () => outlook },
     calibrationsFor(memory, suppliers),
     memory.proposalRepository,
     memory.proposalSpendRepository,
@@ -526,6 +533,7 @@ const only = (): ConfigPullRequest => {
 };
 
 beforeEach(() => {
+  outlook = { kind: 'off' };
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
   pullRequests = new InMemoryConfigPullRequests();
@@ -866,6 +874,49 @@ describe('picking a search candidate', () => {
     expect(only()).toMatchObject({ current: 'opened', number: 1 });
     expect(configs.commits).toHaveLength(1);
     expect(configs.openings).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      holds: 'the commit Spotlight kept',
+      head: 'commit_1',
+      route: { kind: 'canary', days: 9 },
+    },
+    {
+      holds: 'the commit of a person',
+      head: 'commit_of_a_person',
+      route: { kind: 'person', because: 'other-commit', days: 9 },
+    },
+    {
+      holds: 'a commit that GitHub does not name',
+      head: null,
+      route: { kind: 'person', because: 'other-commit', days: 9 },
+    },
+  ] as const)(
+    'gives the open pull request of an earlier try the canary only for what it holds: $holds',
+    async ({ head, route }) => {
+      outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+      memory.searches.set(search.id.value, pickedOf(search, true));
+      await openedAndLost();
+      configs.statuses.set(1, { state: 'open', closedAt: null, head });
+      await opening().processDue();
+
+      expect(only()).toMatchObject({
+        current: 'opened',
+        number: 1,
+        canaryRoute: route,
+      });
+    },
+  );
+
+  it('asks GitHub for the head of a pull request only when an earlier try opened it and it goes to a canary', async () => {
+    outlook = { kind: 'decidable', days: 9, onPass: 'suggest' };
+    memory.searches.set(search.id.value, pickedOf(search, true));
+    await pick();
+    await opening().processDue();
+
+    expect(only().canaryRoute).toEqual({ kind: 'canary', days: 9 });
+    expect(configs.statusChecks).toEqual([]);
   });
 
   it.each(['closed', 'merged'] as const)(

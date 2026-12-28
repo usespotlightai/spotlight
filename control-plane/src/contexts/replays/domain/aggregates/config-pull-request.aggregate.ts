@@ -719,6 +719,11 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ lastCommit: commit, updatedAt: at });
   }
 
+  // Unknown is not its own.
+  isAtItsCommit(head: string | null): boolean {
+    return head !== null && head === this.lastCommit;
+  }
+
   open(
     opened: OpenedPullRequest,
     at: Date,
