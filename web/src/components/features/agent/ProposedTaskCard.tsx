@@ -58,6 +58,8 @@ export function ProposedTaskCard({
   const titleId = useId();
   const docked = use(DockedContext) !== null;
   const [unfolded, setUnfolded] = useState(false);
+  // Null until the person starts to dismiss it. Kept while it is dismissed, so that a dismissal that fails loses no text.
+  const [reason, setReason] = useState<string | null>(null);
   const dismissed =
     proposal.state === 'dismissed' || proposal.state === 'replaced';
   const folded = dismissed && !unfolded;
@@ -105,6 +107,7 @@ export function ProposedTaskCard({
                 focusNext
                 onClick={() => {
                   setUnfolded(false);
+                  setReason(null);
                   onRestore();
                 }}
               >
@@ -151,6 +154,8 @@ export function ProposedTaskCard({
             proposal={proposal}
             pending={pending}
             titleId={titleId}
+            reason={reason}
+            onReason={setReason}
             onCreate={onCreate}
             onDismiss={onDismiss}
           />
@@ -163,18 +168,21 @@ export function ProposedTaskCard({
 type ProposalOutcomeProps = Pick<
   ProposedTaskCardProps,
   'proposal' | 'pending' | 'onCreate' | 'onDismiss'
-> & { titleId: string };
+> & {
+  titleId: string;
+  reason: string | null;
+  onReason: (reason: string | null) => void;
+};
 
 function ProposalOutcome({
   proposal,
   pending,
   titleId,
+  reason,
+  onReason,
   onCreate,
   onDismiss,
 }: ProposalOutcomeProps) {
-  // Null until the person starts to dismiss it.
-  const [reason, setReason] = useState<string | null>(null);
-
   if (proposal.state === 'open' && reason !== null) {
     return (
       <DismissalForm
@@ -182,12 +190,9 @@ function ProposalOutcome({
         pending={pending}
         reason={reason}
         maxLength={REASON_MAX_LENGTH}
-        onReason={setReason}
-        onDismiss={() => {
-          setReason(null);
-          onDismiss(reason);
-        }}
-        onCancel={() => setReason(null)}
+        onReason={onReason}
+        onDismiss={() => onDismiss(reason)}
+        onCancel={() => onReason(null)}
       />
     );
   }
@@ -197,7 +202,7 @@ function ProposalOutcome({
       <DecisionControls>
         <DecisionButton
           disabled={pending}
-          onClick={() => setReason('')}
+          onClick={() => onReason('')}
           aria-describedby={titleId}
         >
           {t('agent.proposedTaskCard.dismiss')}

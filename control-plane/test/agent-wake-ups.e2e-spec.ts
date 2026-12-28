@@ -205,6 +205,17 @@ describe('what an agent starts by itself (e2e)', () => {
     expect(await inState('waiting')).toHaveLength(0);
   });
 
+  it('keeps a look back at completed tasks apart from other work in the same chat', async () => {
+    const chat = chatOf(seat.member);
+
+    await wakeFor('first', chat);
+    await wakeFor('plan', chat, 'routine');
+    await wakeFor('look', chat, 'team-task-ended');
+    await wakeFor('another look', chat, 'team-task-ended');
+
+    expect(await inState('waiting')).toHaveLength(2);
+  });
+
   it('takes a newer run for a wake-up, and does not end with the run it replaced', async () => {
     await wakeFor('one', chatOf(seat.member));
     const wakeUp = await oneIn('admitted');

@@ -56,6 +56,11 @@ export class WakeUpCause {
     return this.kind === 'task-tagged';
   }
 
+  /** Its run may only read and propose, so it shares no run with work that may do more. */
+  get isLookBack(): boolean {
+    return this.kind === 'team-task-ended';
+  }
+
   equals(other: WakeUpCause): boolean {
     return (
       other instanceof WakeUpCause &&

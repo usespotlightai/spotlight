@@ -750,6 +750,16 @@ describe('a run that only looks back at completed tasks', () => {
     expect(proposes(two, [1]).openProposals).toHaveLength(2);
   });
 
+  it('proposes no more once people decided on the first ones', () => {
+    const two = proposes(proposes(lookingBack()));
+    const decided = two.messages
+      .filter((message) => message.proposal)
+      .reduce((chat, { position }) => chat.dismiss(position, ADA, SOON), two);
+
+    expect(decided.openProposals).toEqual([]);
+    expect(() => proposes(decided)).toThrow(InvalidTaskProposalError);
+  });
+
   it('cannot start what it proposed', () => {
     const chat = proposes(lookingBack());
     const position = itemAt(chat.messages, chat.messages.length - 1)?.position;

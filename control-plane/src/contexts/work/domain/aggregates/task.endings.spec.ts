@@ -235,13 +235,9 @@ describe('whether an agent looks what a task left behind', () => {
     expect(closed.callsForALookBack).toBe(false);
   });
 
-  it('leaves it to the chat when its agent hears there how it ended', () => {
-    const followed = (proposedIn: ProposalOrigin | null) =>
-      merged(finished(opened(proposedIn))).handedTo(JUNO, LATER)
-        .callsForALookBack;
-
-    expect(followed(IN_CHAT)).toBe(false);
-    expect(followed(null)).toBe(true);
-    expect(merged(finished(opened(IN_CHAT))).callsForALookBack).toBe(true);
+  it('does also when an agent follows it from a chat', () => {
+    expect(
+      merged(finished(opened(IN_CHAT))).handedTo(JUNO, LATER).callsForALookBack,
+    ).toBe(true);
   });
 });

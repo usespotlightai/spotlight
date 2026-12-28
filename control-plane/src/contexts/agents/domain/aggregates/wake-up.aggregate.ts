@@ -36,7 +36,7 @@ interface Props {
   readonly version: number;
 }
 
-/** One time that an agent starts something by itself, for one or more causes in the same place. */
+/** One time that an agent starts something by itself, for one or more causes in the same queue. */
 export class WakeUp extends EventRecorder {
   private constructor(
     private readonly props: Props,
@@ -84,12 +84,24 @@ export class WakeUp extends EventRecorder {
     return new WakeUp(props);
   }
 
+  /** What waits in the same queue wakes the agent as one. */
+  static queueFor(place: WakeUpPlace, cause: WakeUpCause): string {
+    return cause.isLookBack ? `${place.key}:look-back` : place.key;
+  }
+
   /** Adds a cause while it waits. The same occurrence counts once. */
   join(cause: WakeUpCause, at: Date): WakeUp {
     if (this.state !== 'waiting') {
       throw new InconsistentStateError(
         'wake-up',
         `cannot join while ${this.state}`,
+      );
+    }
+
+    if (WakeUp.queueFor(this.place, cause) !== this.queue) {
+      throw new InconsistentStateError(
+        'wake-up',
+        'cannot look back in the same run as other work',
       );
     }
 
@@ -232,6 +244,10 @@ export class WakeUp extends EventRecorder {
 
   get causes(): readonly WakeUpCause[] {
     return this.props.causes;
+  }
+
+  get queue(): string {
+    return WakeUp.queueFor(this.place, this.causes[0]);
   }
 
   /** A person waits for it, so neither a pause nor the ceiling holds it back. */

@@ -73,6 +73,15 @@ describe('LookBackAtTasks', () => {
     expect(asked.agentId).toEqual(MILO);
   });
 
+  it('wakes the oldest agent when the one that follows the task is gone', async () => {
+    const [asked] = await finished(
+      { follower: SpeakingAgent.of({ id: MILO.value, name: 'Milo' }) },
+      [agent(JUNO)],
+    );
+
+    expect(asked.agentId).toEqual(JUNO);
+  });
+
   it('wakes nobody for a task that calls for none', async () => {
     expect(await finished({ callsForALookBack: false })).toEqual([]);
   });

@@ -9,7 +9,7 @@ export class LookBackAtTasks {
   constructor(
     private readonly tasks: Pick<TaskRepository, 'find'>,
     private readonly lines: Pick<LineMapsPort, 'findByStation'>,
-    private readonly agents: Pick<AgentsPort, 'oldestOfTeam'>,
+    private readonly agents: Pick<AgentsPort, 'find' | 'oldestOfTeam'>,
     private readonly wakeUps: Pick<WakeUpsPort, 'request'>,
   ) {}
 
@@ -21,8 +21,10 @@ export class LookBackAtTasks {
     }
 
     const line = await this.lines.findByStation(task.stationId);
+    // The one that follows it can be gone.
     const agent =
-      task.follower ?? (line && (await this.agents.oldestOfTeam(line.teamId)));
+      (task.follower && (await this.agents.find(task.follower.id))) ??
+      (line && (await this.agents.oldestOfTeam(line.teamId)));
 
     if (!agent) {
       return;
@@ -36,7 +38,7 @@ export class LookBackAtTasks {
         // Once for each task and agent, also when it is reopened and completed again.
         key: `team-task-ended:${task.id.value}`,
         subject: task.title.value,
-        instruction: `The team completed task ${task.id.value}. Read it with \`spotlight tools call open-tasks --task ${task.id.value}\`. It names the pull requests that it merged.`,
+        instruction: `The team completed task ${task.id.value}. Read it with \`spotlight tools call open-tasks --task ${task.id.value}\`. It names its pull requests.`,
       },
     });
   }

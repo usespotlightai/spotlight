@@ -11,7 +11,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 
-/** Lets something wake an agent: it joins the wake-up that waits in the same place, or becomes a new one. */
+/** Lets something wake an agent: it joins the wake-up that waits in the same queue, or becomes a new one. */
 export class RequestWakeUps {
   constructor(
     private readonly agents: AgentRepository,
@@ -56,7 +56,10 @@ export class RequestWakeUps {
         return 'waiting';
       }
 
-      const waiting = await this.wakeUps.waitingAt(agentId, place);
+      const waiting = await this.wakeUps.waitingIn(
+        agentId,
+        WakeUp.queueFor(place, cause),
+      );
 
       await this.wakeUps.save(
         waiting?.join(cause, this.clock.now()) ??

@@ -108,11 +108,11 @@ export class DrizzleWakeUps implements WakeUpRepository {
     return joined ? this.withId(WakeUpId.of(joined.id)) : null;
   }
 
-  waitingAt(agentId: AgentId, place: WakeUpPlace): Promise<WakeUp | null> {
+  waitingIn(agentId: AgentId, queue: string): Promise<WakeUp | null> {
     return this.first(
       and(
         eq(wakeUp.agentId, agentId.value),
-        eq(wakeUp.placeKey, place.key),
+        eq(wakeUp.placeKey, queue),
         eq(wakeUp.state, 'waiting'),
       ),
     );
@@ -218,7 +218,7 @@ export class DrizzleWakeUps implements WakeUpRepository {
         placeKind: saved.place.kind,
         placeReference: saved.place.reference,
         personId: saved.place.person?.value ?? null,
-        placeKey: saved.place.key,
+        placeKey: saved.queue,
         requestedAt: saved.requestedAt,
         version: 1,
         ...progress,

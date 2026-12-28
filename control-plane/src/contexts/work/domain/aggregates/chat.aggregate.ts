@@ -105,8 +105,6 @@ import type { TraceReference } from '@work/domain/value-objects/trace-reference.
 import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 import { WorkingCopyRelease } from '@work/domain/value-objects/working-copy-release.vo';
 
-const PROPOSALS_PER_COMPLETED_TASK = 2;
-
 export interface ChatRunEnding {
   readonly session: HarnessSession | null;
   readonly claimedBy: RunnerId | null;
@@ -1791,21 +1789,21 @@ export class Chat extends EventRecorder {
     return proposed;
   }
 
-  // A run that nobody asked for must not flood the team. One that takes the place of another counts once.
+  // A run that nobody asked for must not flood the team, however fast people decide. One that takes the place of another counts once.
   private assertLooksBackWithinBounds(runId: RunId): void {
-    if (!this.onlyLooksBack) {
-      return;
-    }
-
-    const looksAt = this.currentWakeUp?.completedTasks.length ?? 0;
-    const open = this.messages.filter(
-      (message) =>
-        message.proposal?.isOpen && message.runId?.equals(runId) === true,
+    const atMost = this.onlyLooksBack
+      ? (this.currentWakeUp?.proposalsAtMost ?? 0)
+      : Number.POSITIVE_INFINITY;
+    const proposed = this.messages.filter(
+      ({ proposal, runId: by }) =>
+        proposal !== null &&
+        proposal.state !== 'replaced' &&
+        by?.equals(runId) === true,
     ).length;
 
-    if (open > looksAt * PROPOSALS_PER_COMPLETED_TASK) {
+    if (proposed > atMost) {
       throw new InvalidTaskProposalError(
-        `This run looks back at ${looksAt === 1 ? 'one completed task' : `${looksAt} completed tasks`}, so it proposes at most ${looksAt * PROPOSALS_PER_COMPLETED_TASK} tasks. Replace a weaker proposal with --replaces, or stop here.`,
+        `This run looks back at completed tasks, so it proposes at most ${atMost} tasks. Replace a weaker proposal with --replaces, or stop here.`,
       );
     }
   }

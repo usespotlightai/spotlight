@@ -30,7 +30,7 @@ export type ConnectionAsked =
   | { readonly kind: 'asked' }
   | { readonly kind: 'denied'; readonly reason: string };
 
-// Where a run publishes an artifact. The one place that says whether an event from outside the team started it.
+// Where a run publishes an artifact. The one place that says why the run may only read and propose.
 export interface ArtifactSource {
   readonly chatId: ChatId;
   readonly limit: UnattendedLimit | null;

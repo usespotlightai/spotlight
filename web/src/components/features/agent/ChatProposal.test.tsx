@@ -202,6 +202,35 @@ describe('ChatProposal', () => {
     );
   });
 
+  it('keeps the reason when the dismissal fails, and drops it when it is restored', async () => {
+    const shown = showing();
+    const reason = () =>
+      screen.queryByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      });
+    const dismissing = { ...OPEN, state: 'dismissed' } as const;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.type(
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      }),
+      'Too risky{Enter}',
+    );
+    shown.rerender(proposing(dismissing));
+    shown.rerender(proposing(OPEN));
+
+    expect(reason()).toHaveValue('Too risky');
+
+    shown.rerender(proposing(dismissing));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Restore Back off exponentially' }),
+    );
+    shown.rerender(proposing(OPEN));
+
+    expect(reason()).not.toBeInTheDocument();
+  });
+
   it('shows why it was dismissed, until it is open again', () => {
     const reasoned = { ...OPEN, dismissedBecause: 'Too risky' };
     const shown = showing({ ...reasoned, state: 'dismissed' });

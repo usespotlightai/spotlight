@@ -1,6 +1,8 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+export const PROPOSALS_PER_COMPLETED_TASK = 2;
+
 export type WakeUpTrust = 'internal' | 'external';
 
 type WakeUpCauseKind =
@@ -81,16 +83,14 @@ export class ChatWakeUp {
     );
   }
 
-  /** The completed tasks to look back at. */
-  get completedTasks(): readonly WakeUpCause[] {
-    return this.causes.filter(
-      ({ kind }) => kind === 'task-ended' || kind === 'team-task-ended',
-    );
-  }
-
-  /** It looks back at tasks that the agent does not follow, and has nothing else to do. */
+  /** It looks what completed tasks left behind, and has nothing else to do. */
   get onlyLooksBack(): boolean {
     return this.causes.every(({ kind }) => kind === 'team-task-ended');
+  }
+
+  /** How many tasks a run that only looks back may propose. */
+  get proposalsAtMost(): number {
+    return this.causes.length * PROPOSALS_PER_COMPLETED_TASK;
   }
 
   get isQuiet(): boolean {

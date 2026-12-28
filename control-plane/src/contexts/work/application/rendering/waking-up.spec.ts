@@ -110,25 +110,20 @@ describe('WakingUp', () => {
       instruction: null,
     });
 
-    it.each(['task-ended', 'team-task-ended'] as const)(
-      'asks to look for related work, and to read what was turned down first (%s)',
-      (kind) => {
-        const told = wokenBy('internal', ended(kind));
+    it('asks to look for related work, and to read what was turned down first', () => {
+      const told = wokenBy('internal', ended('team-task-ended'));
 
-        expect(told).toContain(LOOKS);
-        expect(told).toContain('dismissed-proposals');
-        expect(told).toContain('at most two tasks for each completed task');
-        expect(told).toContain('Finding nothing is a normal result');
-      },
-    );
+      expect(told).toContain(LOOKS);
+      expect(told).toContain('dismissed-proposals');
+      expect(told).toContain('at most 2 tasks for each completed task');
+      expect(told).toContain('Finding nothing is a normal result');
+      expect(told).toContain('you can only read and propose tasks');
+    });
 
-    it('says that it can only propose when it follows none of the tasks', () => {
-      const limit = 'you can only read and propose tasks';
-
-      expect(wokenBy('internal', ended('team-task-ended'))).toContain(limit);
-      expect(wokenBy('internal', ended('task-ended'))).not.toContain(limit);
+    it('does not ask a run that may do more', () => {
+      expect(wokenBy('internal', ended('task-ended'))).not.toContain(LOOKS);
       expect(wokenBy('internal', ended('team-task-ended'), PLAN)).not.toContain(
-        limit,
+        LOOKS,
       );
     });
 
