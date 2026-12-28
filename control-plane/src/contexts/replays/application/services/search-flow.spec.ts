@@ -1321,6 +1321,34 @@ describe('ProposeSearchCandidateHandler', () => {
     });
   });
 
+  it('takes a proposal that can be written though the file differs from the live config', async () => {
+    await seeded();
+
+    drift = async () => ({
+      kind: 'drifted',
+      repository: 'acme/platform',
+      path: 'main.tf',
+      fields: ['judge'],
+    });
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+
+    // Only the field that the change writes differs.
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'drifted',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            fields: ['prompt'],
+          }
+        : { kind: 'matches' };
+    await expect(propose(activeRun(), 'two')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {
     await seeded();
     const run = activeRun();
