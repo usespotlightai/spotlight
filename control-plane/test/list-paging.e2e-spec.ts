@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import {
+  encodeCursor,
+  sortableTimeOf,
+} from '@platform/persistence/drizzle/keyset';
 import { InvalidPageCursorError } from '@shared-kernel/application/errors/invalid-page-cursor.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -447,6 +451,180 @@ describe('the inbox, open and resolved', () => {
     } while (nonEmpty(before));
 
     expect(seen).toEqual([many, one]);
+  });
+
+  // Everything of one kind, or of every kind, resolved at one instant, with one thing before it.
+  const resolvedTogether = async (
+    kinds: readonly ('conversation' | 'request' | 'notice' | 'chat')[],
+    count: number,
+  ) => {
+    const line = await aLine();
+    // An order of the database that goes by language would put these otherwise than the reader does.
+    const idOf = (place: number) =>
+      `${['a', 'B', '_', 'b', 'A', '-'][place % 6]}${place}_${randomUUID()}`;
+    const added = async (
+      kind: (typeof kinds)[number],
+      place: number,
+      minute: number,
+    ): Promise<string> => {
+      if (kind === 'conversation' || kind === 'request') {
+        const taskId = await line.addTask({ stationId: line.work });
+
+        await (kind === 'conversation'
+          ? line.addNotes(taskId, [
+              { kind: 'asked', at: at(0) },
+              { kind: 'passed', at: at(minute) },
+            ])
+          : line.addRequest({
+              taskId,
+              openedAt: at(0),
+              resolvedAt: at(minute),
+            }));
+
+        return `task:${taskId}`;
+      }
+
+      const id = idOf(place);
+      const shared = {
+        id,
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        createdAt: at(0),
+        resolvedAt: at(minute),
+      };
+
+      await (kind === 'notice'
+        ? db.insert(schema.notice).values({
+            ...shared,
+            form: 'advice',
+            subject: id,
+            link: 'insights',
+            linkLabel: 'Open Insights',
+            headline: id,
+            points: [],
+          })
+        : db.insert(schema.chat).values({
+            ...shared,
+            startedById: line.viewer,
+            title: id,
+            harness: 'claude-code',
+          }));
+
+      return `${kind}:${id}`;
+    };
+    const together = await Promise.all(
+      kinds.flatMap((kind) =>
+        Array.from({ length: count }, (_, place) => added(kind, place, 10)),
+      ),
+    );
+    const before = await Promise.all(
+      kinds.map((kind) => added(kind, count, 5)),
+    );
+
+    return { line, together, before };
+  };
+
+  const everyResolved = async (
+    line: Awaited<ReturnType<typeof aLine>>,
+    limit: number,
+    from: string | null = null,
+  ): Promise<readonly string[]> => {
+    const inbox = inboxOf(line.workspaceId, line.teamId);
+    const seen: string[] = [];
+    const cursors = new Set<string>();
+    let before: string | null = from;
+
+    do {
+      const page: Awaited<ReturnType<typeof inbox.resolvedForWorkspaceMember>> =
+        await inbox.resolvedForWorkspaceMember(
+          'acme',
+          UserId.of(line.viewer),
+          pageAfter(before, limit),
+        );
+
+      seen.push(...page.items.map((each) => `${each.kind}:${each.id}`));
+      before = page.next ?? null;
+
+      if (nonEmpty(before)) {
+        expect(cursors, 'a page that leads back to itself').not.toContain(
+          before,
+        );
+        cursors.add(before);
+      }
+    } while (nonEmpty(before));
+
+    return seen;
+  };
+
+  it.each([
+    [['notice'], 3, 1],
+    [['chat'], 3, 1],
+    [['request'], 3, 1],
+    [['conversation'], 3, 1],
+    [['notice'], 7, 2],
+    [['conversation', 'request', 'notice', 'chat'], 3, 1],
+    [['conversation', 'request', 'notice', 'chat'], 4, 3],
+  ] as const)(
+    'reads past everything that was resolved at one instant: %j, %i each, pages of %i',
+    async (kinds, count, limit) => {
+      const { line, together, before } = await resolvedTogether(kinds, count);
+      const seen = await everyResolved(line, limit);
+
+      expect([...seen].sort()).toEqual([...together, ...before].sort());
+      expect(seen.slice(together.length).sort()).toEqual([...before].sort());
+    },
+    60_000,
+  );
+
+  it('keeps the order where one task was resolved more often than a page reads', async () => {
+    const line = await aLine();
+    const often = await line.addTask({ stationId: line.work });
+    const once = await line.addTask({ stationId: line.work });
+    const passed = (minutes: readonly number[]) =>
+      minutes.flatMap((minute) => [
+        { kind: 'asked' as const, at: at(minute - 1) },
+        { kind: 'passed' as const, at: at(minute) },
+      ]);
+
+    await line.addNotes(often, passed([14, 16, 18, 20]));
+    await line.addNotes(once, passed([12]));
+
+    const notices = await Promise.all(
+      [10, 8, 6].map(async (minute) => {
+        const id = randomUUID();
+
+        await db.insert(schema.notice).values({
+          id,
+          workspaceId: line.workspaceId,
+          teamId: line.teamId,
+          form: 'advice',
+          subject: id,
+          link: 'insights',
+          linkLabel: 'Open Insights',
+          headline: id,
+          points: [],
+          createdAt: at(0),
+          resolvedAt: at(minute),
+        });
+
+        return `notice:${id}`;
+      }),
+    );
+
+    expect(await everyResolved(line, 1)).toEqual([
+      `task:${often}`,
+      `task:${once}`,
+      ...notices,
+    ]);
+  });
+
+  it('goes on from a cursor that names only an instant, as Spotlight gave them out before', async () => {
+    const { line, together, before } = await resolvedTogether(['notice'], 3);
+    const from = encodeCursor({ key: sortableTimeOf(at(10)), id: '' });
+
+    expect([...(await everyResolved(line, 1, from))].sort()).toEqual(
+      [...together, ...before].sort(),
+    );
   });
 
   it('puts a task whose request reopened at the top of Open', async () => {
