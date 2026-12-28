@@ -29,6 +29,7 @@ import { SIDE_BY_SIDE_JUDGE_SESSIONS } from '@replays/application/ports/side-by-
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -1123,6 +1124,19 @@ export const delivered = async (event: DomainEvent): Promise<void> => {
 export let tenTasks: Original[];
 // oxlint-disable-next-line import/no-mutable-exports -- openSearchFlow sets it in beforeAll; specs read the live binding
 export let fiveTasks: Original[];
+
+// An oracle replay plays every run of the baseline once more and decides nothing in a search. For flows that read nothing of it.
+export const withoutOracles = (
+  module: TestingModuleBuilder,
+): TestingModuleBuilder =>
+  module
+    .overrideProvider(StartOracleReplay)
+    .useValue(
+      partial<StartOracleReplay>({ baselineEnded: async () => undefined }),
+    );
+
+// The fewest tasks a candidate can pass every gate on: a search holds out five of them, and fewer prove no gain.
+export const PROVABLE_TASKS = 14;
 
 export const openSearchFlow = (
   overriding: (module: TestingModuleBuilder) => TestingModuleBuilder = (
