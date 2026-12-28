@@ -98,6 +98,7 @@ beforeEach(() => {
     drifted: [],
     cautions: [],
     leftFiles: [],
+    movedComments: [],
   };
   edits = [];
   warned = [];
@@ -139,6 +140,7 @@ describe('SourceDrifts', () => {
       unchecked: [],
       cautions: [],
       leftFiles: [],
+      movedComments: [],
       drifted: [
         {
           field: 'prompt',

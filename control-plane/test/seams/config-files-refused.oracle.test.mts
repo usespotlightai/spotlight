@@ -205,8 +205,17 @@ const BROKEN: readonly string[] = [
   '}',
   'locals {\n  a = [1 2]\n}',
   'locals {\n  a = "\\q"\n}',
+  'locals {\n  a = "\\U00110000"\n}',
+  'locals {\n  a = "\\ud83d"\n}',
+  `locals {\n  a = "${D}{var.x}\\UFFFFFFFF"\n}`,
   'locals {\n  a = <<EOT\n}',
   'locals {\n  a = \n}',
+  'locals {\n  a = 1\n  a = 2\n}',
+  'locals {\n  a = 1 b = 2\n}',
+  'locals { a = 1, b = 2 }',
+  'locals {\n  a = 1 }',
+  'locals\n{\n}',
+  'locals {\n  a = "b\nc"\n}',
   'a = "${',
   '<<<<<<< HEAD',
 ];
@@ -630,8 +639,7 @@ const TWICE: readonly Trouble[] = [
 ].map((field) => ({
   name: `${field} twice`,
   written: { end: `\n    ${field} = null\n    ${field} = null` },
-  refuses: ({ request }) =>
-    'raise' in request ? null : { refused: 'file-unparsable', of: field },
+  refuses: always('file-unparsable'),
 }));
 
 const MISSING: readonly Trouble[] = [
@@ -770,6 +778,48 @@ const JUDGES: readonly Trouble[] = [
   ),
 ];
 
+// The comment would have to go, or nobody can say where to.
+const COMMENTED: readonly Trouble[] = [
+  // Somebody else may read that file, so the new prompt gets one of its own.
+  ...[
+    `file(/* why */ "${D}{path.module}/shared.md")`,
+    `file(\n      # why\n      "${D}{path.module}/shared.md"\n    )`,
+  ].map((prompt): Trouble => ({
+    name: `prompt = ${JSON.stringify(prompt)}`,
+    written: { station: { prompt } },
+    files: { 'spotlight/shared.md': 'Build it.\n' },
+    refuses: ({ of }) =>
+      of.includes('prompt') ? { refused: 'edit-failed', of: 'prompt' } : null,
+  })),
+  ...[
+    '["careful", /* two */ "quick"]',
+    '[ # both\n      "careful", "quick"]',
+    '[\n      "careful", # one\n      "quick",\n    ]',
+    '[\n      # one\n      "careful",\n      "quick",\n    ]',
+    '[\n      "careful",\n      "quick" # two\n    ]',
+    '[\n      "careful",\n      # two\n      "quick",\n    ]',
+    '[\n      ("careful" /* one */),\n      "quick",\n    ]',
+    '[\n      "careful"\n      , # one\n      "quick",\n    ]',
+  ].map((skills): Trouble => ({
+    name: `skills = ${JSON.stringify(skills)}`,
+    written: { station: { skills } },
+    refuses: ({ of }) =>
+      of.includes('skills') ? { refused: 'edit-failed', of: 'skills' } : null,
+  })),
+  ...[
+    '["It builds.", /* two */ "It runs."]',
+    '[\n        "It builds.", # one\n        "It runs.",\n      ]',
+  ].map((claims) =>
+    inBlock(
+      `claims = ${JSON.stringify(claims)}`,
+      asJudge({ claims }),
+      [CLAIMS],
+      { refused: 'edit-failed', of: 'judge.claims' },
+      {},
+    ),
+  ),
+];
+
 const lineBlocks = (
   search: string,
   check = 'replay_check {\n    ceiling = 10\n  }',
@@ -863,6 +913,7 @@ const TOGETHER = [
   ...COMPUTED,
   ...MOVED,
   ...JUDGES,
+  ...COMMENTED,
   ...TWICE,
   ...MISSING,
 ].filter((_each, at) => at % 14 === 0);
@@ -888,6 +939,7 @@ const TROUBLES = new Map(
     ...COMPUTED,
     ...MOVED,
     ...JUDGES,
+    ...COMMENTED,
     ...CEILINGS,
   ].map((each) => [each.name, each]),
 );
@@ -903,7 +955,7 @@ const troubled: readonly {
         troubles: [trouble],
       })),
   ),
-  ...JUDGES.flatMap((trouble) =>
+  ...[...JUDGES, ...COMMENTED].flatMap((trouble) =>
     FIELD_CHANGES.map((change) => ({ change, troubles: [trouble] })),
   ),
   // Every change that it is in the way of, and two of the others in turn.
@@ -962,11 +1014,11 @@ oracleProperty({
   id: 'config-files-refused',
   law: {
     statement:
-      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines (a count that is 1 or 0 by a condition does not), an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
+      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines (a count that is 1 or 0 by a condition does not), an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a comment would be lost, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:
-      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. A ceiling is raised also in a file that sets an attribute of the station twice, which Terraform refuses. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: a file with \\U00110000 ends in an error instead of a refusal; and the broken files that Spotlight reads anyway, which config-files-read names.',
+      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. Not held: messages, the expression a refusal quotes, and the values named beside what changed since.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
@@ -1070,10 +1122,7 @@ oracleProperty({
           after: { [PATH]: edit.files[PATH] ?? '' },
           asked: Object.keys(says).map((each) => `${PATH}/${each}`),
         }),
-        // Terraform refuses these before the edit as well.
-        troublesOf(history).some((each) => TWICE.includes(each))
-          ? { refused: true }
-          : { values: Object.values(says) },
+        { values: Object.values(says) },
       ) ??
       pass
     );
@@ -1089,6 +1138,7 @@ oracleProperty({
         drifted: [],
         cautions: [],
         left: [],
+        moved: [],
       }),
     },
     {

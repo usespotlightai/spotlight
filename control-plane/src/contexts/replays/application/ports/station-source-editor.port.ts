@@ -51,7 +51,16 @@ export type SourceCaution = 'owner-unknown' | 'dynamic-stations';
 export interface LeftFile {
   readonly field: string;
   readonly path: string;
-  readonly instead: string;
+  // Null when the field has none now.
+  readonly instead: string | null;
+}
+
+// A comment in a list that stood at one item and now stands at another, each as the file writes it.
+export interface MovedComment {
+  readonly field: string;
+  readonly comment: string;
+  readonly was: string;
+  readonly now: string;
 }
 
 export type StationSourceEdited =
@@ -62,6 +71,7 @@ export type StationSourceEdited =
       readonly drifted: readonly DriftedField[];
       readonly cautions: readonly SourceCaution[];
       readonly leftFiles: readonly LeftFile[];
+      readonly movedComments: readonly MovedComment[];
     }
   | { readonly ok: false; readonly reason: ConfigPullRequestReason };
 

@@ -219,6 +219,7 @@ class FakeEditor implements StationSourceEditorPort {
     drifted: [],
     cautions: [],
     leftFiles: [],
+    movedComments: [],
   };
 
   readonly raises: CeilingRaiseEdit[] = [];
@@ -602,6 +603,7 @@ describe('picking a search candidate', () => {
       drifted: [],
       cautions: ['owner-unknown', 'dynamic-stations'],
       leftFiles: [],
+      movedComments: [],
     };
     await pick();
     await opening().processDue();
@@ -614,6 +616,33 @@ describe('picking a search candidate', () => {
       "Terraform works out which team the `delivery` line in this file belongs to, so Spotlight can't tell whether it's the `core` team's. It may also stand for lines of other teams, for example when two teams use this folder as a module. Then this change reaches all of them. Check that before you merge.",
       '## Check the generated stations',
       'A `dynamic "station"` block adds more stations to the `delivery` line. Spotlight can\'t tell which ones, and this change doesn\'t reach them. If one of them has the same key, edit it manually in the Terraform source.',
+    ]);
+  });
+
+  it('says in the body which comments stand at another item now, and which file nothing reads', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [{ field: 'description', path: 'about.md', instead: null }],
+      movedComments: [
+        {
+          field: 'skills',
+          comment: '# for @oncall,\n `night`',
+          was: '"a"',
+          now: `"${'n'.repeat(100)}"`,
+        },
+      ],
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body.split('\n\n').slice(1, 4)).toEqual([
+      'The description is gone, so the station no longer reads `about.md`. Spotlight left that file because something else may use it. If nothing does, you can delete it.',
+      '## Check the comments',
+      `- In \`skills\`, the comment \`# for @\u200boncall, 'night'\` was at \`"a"\`. Now it's at \`"${'n'.repeat(78)}…\`. Check that it still fits.`,
     ]);
   });
 
@@ -631,6 +660,7 @@ describe('picking a search candidate', () => {
           instead: 'prompts/core/delivery/build-2.md',
         },
       ],
+      movedComments: [],
     };
     await pick();
     await opening().processDue();
@@ -648,6 +678,7 @@ describe('picking a search candidate', () => {
       drifted: [],
       cautions: [],
       leftFiles: [],
+      movedComments: [],
     };
     await pick();
     await opening().processDue();
@@ -1777,6 +1808,7 @@ describe('a pick the file in the repository stops', () => {
       unchecked: [],
       cautions: [],
       leftFiles: [],
+      movedComments: [],
       drifted: [
         { field: 'model', values: { applied: 'sonnet', inFile: 'opus' } },
         {
@@ -1849,6 +1881,7 @@ describe('a pick the file in the repository stops', () => {
       drifted: [],
       cautions: [],
       leftFiles: [],
+      movedComments: [],
     };
     await closedOnHost(true, { repository: 'acme/other', number: 7 });
     await opening().processDue();
@@ -1875,6 +1908,7 @@ describe('a pick the file in the repository stops', () => {
       drifted: [],
       cautions: [],
       leftFiles: [],
+      movedComments: [],
     };
     await following().lineChanged(search.station.lineId);
     await opening().processDue();
@@ -2005,6 +2039,7 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
       drifted: [],
       cautions: ['owner-unknown'],
       leftFiles: [],
+      movedComments: [],
     };
     suppliers.lines.search = policyOf(10, true);
 
@@ -2167,6 +2202,7 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
       leftFiles: [
         { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
       ],
+      movedComments: [],
     };
     await proposeRevert();
     await opening().processDue();

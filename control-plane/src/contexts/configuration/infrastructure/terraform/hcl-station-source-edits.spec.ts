@@ -123,6 +123,7 @@ describe('HclStationSourceEdits', () => {
       drifted: [],
       cautions: ['owner-unknown'],
       leftFiles: [],
+      movedComments: [],
     });
   });
 

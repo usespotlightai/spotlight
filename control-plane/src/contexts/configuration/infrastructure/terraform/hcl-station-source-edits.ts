@@ -33,7 +33,7 @@ const TERRAFORM_FILE = '.tf';
 const directoryOf = (path: string): string =>
   path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
-/** What the station has when its block leaves a field out, so an attribute that says the same is dropped. */
+/** What the station has when its block leaves a field out. An edit that asks for it drops the attribute if it stands as an edit added it, and else writes it out. */
 const unsetFor = (
   station: StationSourceBlock,
 ): Readonly<Record<StationSourceField, HclLiteral>> => {
@@ -331,6 +331,14 @@ const outcomeOf = (edited: HclBlockEdited): StationSourceEdited =>
           path,
           instead,
         })),
+        movedComments: edited.movedComments.map(
+          ({ attribute, comment, was, now }) => ({
+            field: attribute,
+            comment,
+            was,
+            now,
+          }),
+        ),
         cautions: edited.cautions.map((each) =>
           each === 'dynamic-blocks' ? 'dynamic-stations' : each,
         ),

@@ -385,6 +385,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           lineKey: station.lineKey,
           cautions: edited.cautions,
           leftFiles: edited.leftFiles,
+          movedComments: edited.movedComments,
         },
       ),
     });
@@ -580,6 +581,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
             lineKey: station.lineKey,
             cautions: written.edited.cautions,
             leftFiles: written.edited.leftFiles,
+            movedComments: written.edited.movedComments,
             isRevert: true,
           },
         ),
@@ -693,6 +695,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
             lineKey: station.lineKey,
             cautions: edited.cautions,
             leftFiles: edited.leftFiles,
+            movedComments: edited.movedComments,
           },
         ),
       },
@@ -850,6 +853,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           lineKey: station.lineKey,
           cautions: written.edited.cautions,
           leftFiles: written.edited.leftFiles,
+          movedComments: written.edited.movedComments,
         }),
       },
     );

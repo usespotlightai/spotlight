@@ -8,6 +8,9 @@ const EDITED = {
   leftFiles: [
     { field: 'prompt', path: 'prompts/build.md', instead: 'prompts/new.md' },
   ],
+  movedComments: [
+    { field: 'skills', comment: '# why', was: '"a"', now: '"b"' },
+  ],
 } as const;
 
 const headed = (body: string): string[] =>
@@ -26,6 +29,8 @@ describe('withSourceCautions', () => {
         'Not calibrated.',
         '## Check whose line this',
         'Terraform works out whic',
+        '## Check the comments',
+        '- In `skills`, the comment',
         '## What changes',
         'A prompt.',
       ].map((each) => each.slice(0, 24)),
@@ -37,6 +42,8 @@ describe('withSourceCautions', () => {
       'Why.',
       '## Check whose line this',
       'Terraform works out whic',
+      '## Check the comments',
+      '- In `skills`, the comme',
     ]);
   });
 });

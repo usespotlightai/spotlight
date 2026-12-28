@@ -222,7 +222,13 @@ const OUTCOME = z.union([
     drifted: NAMES,
     cautions: NAMES,
     // The files that stay behind, and the ones to read instead.
-    left: z.array(z.tuple([z.string(), z.string(), z.string()])).readonly(),
+    left: z
+      .array(z.tuple([z.string(), z.string(), z.string().nullable()]))
+      .readonly(),
+    // The comments that stood at one item of a list and now stand at another.
+    moved: z
+      .array(z.tuple([z.string(), z.string(), z.string(), z.string()]))
+      .readonly(),
   }),
   z.object({ refused: z.string(), of: z.string().nullable() }),
 ]);
@@ -298,6 +304,12 @@ export const asked = async (
           field,
           old,
           instead,
+        ]),
+        moved: edited.movedComments.map(({ field, comment, was, now }) => [
+          field,
+          comment,
+          was,
+          now,
         ]),
       }
     : { refused: edited.reason.code, of: edited.reason.attribute };

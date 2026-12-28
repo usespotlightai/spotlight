@@ -1,3 +1,4 @@
+import { listWithComments } from '@platform/hcl/hcl-comments';
 import {
   editedHclBlock,
   type HclBlockEdit,
@@ -211,7 +212,7 @@ describe('parsedHcl', () => {
     const readOf = (from: typeof build, name: string) =>
       from.body.attributes.find((each) => each.name === name)?.read;
 
-    expect(readOf(build, 'skills')).toEqual({
+    expect(readOf(build, 'skills')).toMatchObject({
       kind: 'list',
       items: [
         {
@@ -675,6 +676,27 @@ describe('editedHclBlock', () => {
       });
     });
 
+    it('says that a file is there, but cannot be read', async () => {
+      for (const [isLink, what] of [
+        [false, 'executable'],
+        [true, 'a symbolic link'],
+      ] as const)
+        expect(
+          await errorOf(
+            editOf(
+              { prompt: 'Ship it.\n' },
+              {
+                file: { path: 'teams/core/lines.tf', content: own },
+                repository: [{ path: OWN_PROMPT, isLink }],
+              },
+            ),
+          ),
+        ).toMatchObject({
+          code: 'file-missing',
+          message: `\`prompt\` reads "${OWN_PROMPT}". Spotlight can't read this file because it's ${what}. Make it a regular file, or edit it manually in the Terraform source.`,
+        });
+    });
+
     it('edits it in place beside files that cannot read it', async () => {
       expect(
         await promptPathBeside({
@@ -687,6 +709,33 @@ describe('editedHclBlock', () => {
       ).toBe(OWN_PROMPT);
     });
   });
+
+  it('goes on with very many comments in a list, or labels in a file beside it', async () => {
+    const comments = '#\n'.repeat(130_000);
+    const other = 'teams/core/other.tf';
+    const edited = await editedTo(
+      editOf(
+        { skills: ['oncall'] },
+        {
+          file: {
+            path: 'teams/core/lines.tf',
+            content: LINES.replace(
+              '[spotlight_skill.core_grafana.key]',
+              () =>
+                `[\n${comments}      spotlight_skill.core_grafana.key,\n    ]`,
+            ),
+          },
+          module: [other],
+        },
+        { ...FILES, [other]: `locals ${'a '.repeat(130_000)}{}\n` },
+      ),
+    );
+
+    expect(edited.files[0]?.content).toContain(
+      `${comments}      spotlight_skill.core_oncall.key,\n`,
+    );
+    expect(edited.movedComments).toHaveLength(130_000);
+  }, 30_000);
 
   it('keeps CRLF line endings in the file and in a rewritten prompt', async () => {
     const crlf = LINES.replace(/\n/g, '\r\n');
@@ -759,6 +808,184 @@ describe('editedHclBlock', () => {
       `resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  station {\n    key = "build"\n\n    model = "opus"\n  }\n}\n`,
     );
     expect(fmtClean(main)).toBe(true);
+  });
+
+  it('does not touch a file that Terraform refuses', async () => {
+    for (const [content, message] of [
+      [
+        'locals {\n  a = 1\n  a = 2\n}\n',
+        'The file sets `a` more than once in the same block, near character 19.',
+      ],
+      [
+        'locals {\n  a = 1 }\n',
+        'The file does not parse as HCL, near character 17.',
+      ],
+    ]) {
+      expect(
+        await errorOf(
+          editOf({ model: 'opus' }, { file: { path: 'main.tf', content } }),
+        ),
+      ).toMatchObject({ code: 'unparsable', message });
+    }
+  });
+
+  it('names the file of a description that is gone', async () => {
+    const edited = await editedTo(
+      editOf(
+        {},
+        {
+          file: {
+            path: 'main.tf',
+            content:
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  station {\n    key = "build"\n    description = file("${path.module}/about.md")\n  }\n}\n',
+          },
+          fields: fieldsOf(
+            { description: 'It builds.\n' },
+            { description: null },
+          ),
+          blocks: [],
+        },
+        { 'about.md': 'It builds.\n' },
+      ),
+    );
+
+    expect(edited.leftFiles).toEqual([
+      { attribute: 'description', path: 'about.md', instead: null },
+    ]);
+  });
+
+  // In steps that grow with the square of the spaces this takes hours.
+  it('reads a list with very many spaces in it', async () => {
+    const spaces = ' '.repeat(1_000_000);
+
+    expect(
+      listWithComments(
+        `[\n${spaces}"a",${spaces}# one\n${spaces}"b"${spaces}x\n]`,
+        {
+          span: { start: 0, end: 4_000_015 },
+          items: [
+            [1_000_002, 1_000_005],
+            [3_000_012, 3_000_015],
+          ].map(([start, end]) => ({
+            span: { start, end },
+            sourceText: '',
+            read: { kind: 'computed' },
+          })),
+          comments: [],
+        },
+        [],
+        '\n',
+      ),
+    ).toBeNull();
+    expect(
+      listWithComments(
+        `[\n${spaces}"a",\n]`,
+        {
+          span: { start: 0, end: 1_000_008 },
+          items: [
+            {
+              span: { start: 1_000_002, end: 1_000_005 },
+              sourceText: '"a"',
+              read: { kind: 'computed' },
+            },
+          ],
+          comments: [],
+        },
+        [
+          { text: '"a"', was: 0 },
+          { text: '"b"', was: null },
+        ],
+        '\n',
+      )?.text,
+    ).toBe(`[\n${spaces}"a",\n${spaces}"b",\n]`);
+  });
+
+  it('keeps every comment, or says why it changes nothing', async () => {
+    const withStation = (station: string) => ({
+      file: {
+        path: 'main.tf',
+        content: `resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  ${station}\n}\n`,
+      },
+      blocks: [],
+    });
+    const skills = (from: readonly string[], to: readonly string[]) => ({
+      fields: fieldsOf({ skills: from }, { skills: to }),
+    });
+
+    expect(
+      await mainOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = [\n      "a", # first\n      "b"  # second\n    ]\n  }',
+            ),
+            ...skills(['a', 'b'], ['b', 'a', 'c']),
+          },
+        ),
+      ),
+    ).toContain(
+      'skills = [\n      "b",  # second\n      "a", # first\n      "c",\n    ]',
+    );
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = ["a", /* second */ "b"]\n  }',
+            ),
+            ...skills(['a', 'b'], ['a']),
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      attribute: 'skills',
+      message:
+        '`skills` has a comment that this edit would remove. Edit it manually in the Terraform source.',
+    });
+    // The comma of the first item is on the line of the second.
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = [\n      "a" # first\n      , "b"\n    ]\n  }',
+            ),
+            ...skills(['a', 'b'], ['a', 'b', 'c']),
+          },
+        ),
+      ),
+    ).toMatchObject({ code: 'edit-failed', attribute: 'skills' });
+
+    const inside = withStation(
+      'station {\n    key = "build"\n    skills = [\n      ("a" /* first */),\n    ]\n  }',
+    );
+
+    expect(
+      await mainOf(editOf({}, { ...inside, ...skills(['a'], ['a', 'b']) })),
+    ).toContain('      ("a" /* first */),\n      "b",\n');
+    expect(
+      await errorOf(editOf({}, { ...inside, ...skills(['a'], ['b']) })),
+    ).toMatchObject({ code: 'edit-failed', attribute: 'skills' });
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation('station { key = "build" /* why */ }'),
+            fields: fieldsOf({ model: null }, { model: 'opus' }),
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      message:
+        "The station block is written on one line with a comment, so Spotlight can't add to it. Edit it manually in the Terraform source.",
+    });
   });
 
   it('keeps references, refers to the team’s own skills and integrations, and writes the rest as literals', async () => {

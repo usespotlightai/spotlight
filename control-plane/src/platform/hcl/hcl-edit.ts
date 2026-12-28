@@ -8,6 +8,10 @@ import {
   type HclValue,
 } from '@platform/hcl/hcl';
 import {
+  listWithComments,
+  type MovedComment,
+} from '@platform/hcl/hcl-comments';
+import {
   isOverride,
   overriding,
   severalInstances,
@@ -18,10 +22,15 @@ import {
   mayBeReadElsewhere,
   type RepositoryPath,
 } from '@platform/hcl/hcl-readers';
-import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
+import {
+  formatHclAttributes,
+  formatHclValue,
+  isList,
+} from '@platform/hcl/hcl.format';
 import {
   type HclLiteral,
   type HclReference,
+  type HclSpan,
   HclSyntaxError,
   type ParsedAttribute,
   type ParsedBlock,
@@ -118,7 +127,13 @@ type HclCaution = 'owner-unknown' | 'dynamic-blocks';
 interface HclLeftFile {
   readonly attribute: string;
   readonly path: string;
-  readonly instead: string;
+  // Null when it reads none.
+  readonly instead: string | null;
+}
+
+// A comment in a list that stood at one item and now stands at another.
+interface HclMovedComment extends MovedComment {
+  readonly attribute: string;
 }
 
 export type HclBlockEdited =
@@ -129,6 +144,7 @@ export type HclBlockEdited =
       readonly drifted: readonly HclDrift[];
       readonly cautions: readonly HclCaution[];
       readonly leftFiles: readonly HclLeftFile[];
+      readonly movedComments: readonly HclMovedComment[];
     }
   | { readonly ok: false; readonly error: HclEditError };
 
@@ -154,6 +170,8 @@ interface GuardedChange {
   readonly type: string;
   readonly name: string;
   readonly desired: HclLiteral;
+  // What it is without the attribute.
+  readonly unset?: HclLiteral;
 }
 
 const fail = (
@@ -180,8 +198,11 @@ const normalised = (value: HclLiteral): HclLiteral =>
 const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
 
-const labelKey = (...names: readonly (string | null)[]): string =>
+const labelKey = (names: readonly (string | null)[]): string =>
   JSON.stringify(names);
+
+const isLiteralList = (value: HclLiteral): value is readonly HclLiteral[] =>
+  Array.isArray(value);
 
 const quotedKey = (key: string): string => JSON.stringify(key);
 
@@ -311,6 +332,7 @@ class Editing {
   private readonly eol: string;
   private readonly reads = new Map<string, Promise<string | null>>();
   private readonly pendingFiles = new Map<string, string>();
+  private readonly movedComments: HclMovedComment[] = [];
   private readonly sources: readonly TerraformSource[];
   private readonly resources: readonly ParsedBlock[];
   // The first block of each type with each pair of labels.
@@ -327,7 +349,7 @@ class Editing {
     this.resources = this.sources.flatMap(({ body }) => resourcesIn(body));
 
     for (const block of this.sources.flatMap(({ body }) => body.blocks)) {
-      const key = labelKey(block.type, ...block.labels);
+      const key = labelKey([block.type, ...block.labels]);
 
       if (!this.labelled.has(key)) {
         this.labelled.set(key, block);
@@ -365,7 +387,7 @@ class Editing {
     kind: string,
     name: string,
   ): ParsedBlock | undefined {
-    return this.labelled.get(labelKey(type, kind, name));
+    return this.labelled.get(labelKey([type, kind, name]));
   }
 
   // Null when only Terraform can tell. The name of a resource says nothing.
@@ -608,21 +630,31 @@ class Editing {
         const path = inRepository(this.edit.file.path, read.path);
         const content = await this.read(path);
 
-        const folder = posix.dirname(this.edit.file.path);
-
         return content === null
-          ? fail(
-              'file-missing',
-              folder === '.' || path.startsWith(`${folder}/`)
-                ? `\`${name}\` reads ${quotedKey(path)}. The repository doesn't have this file.`
-                : `\`${name}\` reads ${quotedKey(path)}. Spotlight reads only the files in ${quotedKey(folder)} and its subfolders. Edit it manually in the Terraform source.`,
-              { attribute: name, expression: existing.sourceText },
-            )
+          ? fail('file-missing', this.whyMissing(name, path), {
+              attribute: name,
+              expression: existing.sourceText,
+            })
           : { ok: true, value: content, path };
       }
       case 'computed':
         return computed;
     }
+  }
+
+  private whyMissing(name: string, path: string): string {
+    const folder = posix.dirname(this.edit.file.path);
+    const reads = `\`${name}\` reads ${quotedKey(path)}.`;
+
+    if (folder !== '.' && !path.startsWith(`${folder}/`)) {
+      return `${reads} Spotlight reads only the files in ${quotedKey(folder)} and its subfolders. Edit it manually in the Terraform source.`;
+    }
+
+    const listed = this.edit.repository?.find((each) => each.path === path);
+
+    return listed
+      ? `${reads} Spotlight can't read this file because it's ${listed.isLink ? 'a symbolic link' : 'executable'}. Make it a regular file, or edit it manually in the Terraform source.`
+      : `${reads} The repository doesn't have this file.`;
   }
 
   private referenceFor(
@@ -697,6 +729,105 @@ class Editing {
       : field.desired === null
         ? null
         : element(field.desired);
+  }
+
+  // The value alone where a comment stands around it.
+  private placeOf(existing: ParsedAttribute): {
+    readonly span: HclSpan;
+    readonly comments: readonly HclSpan[];
+  } {
+    const { core, value, comments } = existing;
+
+    return comments.length === 0
+      ? { span: value, comments }
+      : {
+          span: core,
+          comments: comments.filter(
+            (each) => each.start >= core.start && each.end <= core.end,
+          ),
+        };
+  }
+
+  // The new value in the place of the old one, with every comment that is there.
+  private replacing(
+    existing: ParsedAttribute,
+    name: string,
+    desired: HclLiteral,
+    formatted: (isOneLine: boolean) => HclValue,
+    level: number,
+  ): TextEdit {
+    const { span, comments } = this.placeOf(existing);
+    const isOneLine = restOfLine(this.text, span.end).trim().length > 0;
+    const value = formatted(isOneLine);
+
+    if (comments.length === 0) {
+      return {
+        ...span,
+        text: this.lined(formatHclValue(value, level, !isOneLine)),
+      };
+    }
+
+    const items = existing.items ?? [];
+    const values = isLiteralList(desired) ? desired : null;
+    const texts = isList(value)
+      ? value.map((each) => formatHclValue(each, level + 1, false))
+      : [];
+    const used = new Set<number>();
+    const kept = texts.map((text, at) => {
+      const was = items.findIndex(
+        (each, place) =>
+          !used.has(place) &&
+          (each.sourceText === text ||
+            (each.read.kind === 'literal' &&
+              same(each.read.value, values?.[at] ?? null))),
+      );
+
+      if (was >= 0) {
+        used.add(was);
+      }
+
+      return was;
+    });
+    const list =
+      values &&
+      listWithComments(
+        this.text,
+        { span, items, comments },
+        texts.map((text, at) => {
+          const was = kept[at];
+
+          // One item instead of another, at the same place.
+          return was >= 0
+            ? { text: items[was].sourceText, was }
+            : {
+                text,
+                was: texts.length === items.length && !used.has(at) ? at : null,
+              };
+        }),
+        this.eol,
+      );
+
+    if (!list) {
+      return this.commentLost(existing, name, desired);
+    }
+
+    for (const each of list.moved) {
+      this.movedComments.push({ ...each, attribute: name });
+    }
+
+    return { ...span, text: list.text };
+  }
+
+  private commentLost(
+    existing: ParsedAttribute,
+    name: string,
+    wanted: HclLiteral,
+  ): never {
+    return fail(
+      'edit-failed',
+      `\`${name}\` has a comment that this edit would remove. Edit it manually in the Terraform source.`,
+      { attribute: name, expression: existing.sourceText, wanted },
+    );
   }
 
   private lined(text: string): string {
@@ -793,6 +924,74 @@ class Editing {
     }
   }
 
+  // The attributes that stand as an edit adds them: behind all others and a blank line, without a comment.
+  private addedIn(body: ParsedBody): {
+    readonly behind: ParsedAttribute;
+    readonly added: readonly ParsedAttribute[];
+  } | null {
+    const added: ParsedAttribute[] = [];
+
+    for (const each of [...body.attributes].reverse()) {
+      const next = itemAt(added, 0);
+      const between = this.text.slice(
+        each.span.end,
+        next?.span.start ?? body.closesAt,
+      );
+
+      if (next && /^[^\n]*\n[ \t]*\r?\n[ \t]*$/.test(between)) {
+        return { behind: each, added };
+      }
+      if (
+        each.comments.length > 0 ||
+        !(next ? /^[ \t]*\r?\n[ \t]*$/ : /^[ \t]*\r?\n/).test(between)
+      ) {
+        return null;
+      }
+      added.unshift(each);
+    }
+
+    return null;
+  }
+
+  private addedNames(body: ParsedBody): ReadonlySet<string> {
+    return new Set(this.addedIn(body)?.added.map((each) => each.name));
+  }
+
+  // Undone, what an edit added is gone. Anything else that is unset stays where it is, as null.
+  private removals(
+    body: ParsedBody,
+    gone: ReadonlySet<string>,
+  ): readonly TextEdit[] {
+    const group = this.addedIn(body);
+
+    if (!group || gone.size === 0) {
+      return [];
+    }
+
+    const { behind, added } = group;
+    const lineEnd = ({ span }: ParsedAttribute): number => {
+      const newline = this.text.indexOf('\n', span.end);
+
+      return this.text[newline - 1] === '\r' ? newline - 1 : newline;
+    };
+
+    return added.every((each) => gone.has(each.name))
+      ? [
+          {
+            start: lineEnd(behind),
+            end: lineEnd(added[added.length - 1]),
+            text: '',
+          },
+        ]
+      : added
+          .filter((each) => gone.has(each.name))
+          .map((each) => ({
+            start: lineStart(this.text, each.span.start),
+            end: this.text.indexOf('\n', each.span.end) + 1,
+            text: '',
+          }));
+  }
+
   private insertion(
     body: ParsedBody,
     indent: string,
@@ -814,7 +1013,9 @@ class Editing {
     return {
       start: at,
       end: at,
-      text: `${this.eol}${this.eol}${lines.map((each) => `${indent}${each}`).join(this.eol)}`,
+      text: this.lined(
+        `\n\n${lines.map((each) => `${indent}${each}`).join('\n')}`,
+      ),
     };
   }
 
@@ -824,6 +1025,7 @@ class Editing {
     readonly drifted: readonly HclDrift[];
     readonly cautions: readonly HclCaution[];
     readonly leftFiles: readonly HclLeftFile[];
+    readonly movedComments: readonly HclMovedComment[];
   }> {
     const holder = this.holder();
 
@@ -839,22 +1041,14 @@ class Editing {
     const drifted: HclDrift[] = [];
     const leftFiles: HclLeftFile[] = [];
     const changed: HclField[] = [];
+    const gone = new Set<string>();
+    const added = this.addedNames(block.body);
     const writes: (() => Promise<void>)[] = [];
 
     for (const field of this.edit.fields) {
-      const found = block.body.attributes.filter(
+      const existing = block.body.attributes.find(
         (each) => each.name === field.name,
       );
-
-      if (found.length > 1) {
-        fail(
-          'unparsable',
-          `The ${this.blockType} block sets \`${field.name}\` more than once.`,
-          { attribute: field.name },
-        );
-      }
-
-      const existing = firstOf(found);
       const current = await this.resolved(existing, field.unset, field.name);
       const changes = !same(field.expected, field.desired);
 
@@ -885,6 +1079,18 @@ class Editing {
 
       changed.push(field);
 
+      if (nonEmpty(current.path) && field.desired === null) {
+        leftFiles.push({
+          attribute: field.name,
+          path: current.path,
+          instead: null,
+        });
+      }
+
+      if (added.has(field.name) && same(field.desired, field.unset)) {
+        gone.add(field.name);
+        continue;
+      }
       if (!existing) {
         inserted.push(attribute(field.name, this.valueFor(field, existing)));
         continue;
@@ -901,6 +1107,7 @@ class Editing {
         const fresh = field.freshFile;
         const path = current.path;
         const desired = field.desired;
+        const place = this.placeOf(existing);
 
         writes.push(async () => {
           const chosen = await this.freshPath(fresh, path, existing);
@@ -916,9 +1123,12 @@ class Editing {
 
           if (chosen !== null) {
             leftFiles.push({ attribute: field.name, path, instead: target });
+            if (place.comments.length > 0) {
+              this.commentLost(existing, field.name, desired);
+            }
+
             edits.push({
-              start: existing.value.start,
-              end: existing.value.end,
+              ...place.span,
               text: HclExpression.moduleFile(chosen).sourceText,
             });
           }
@@ -938,20 +1148,19 @@ class Editing {
         );
       }
 
-      const oneLine =
-        restOfLine(this.text, existing.value.end).trim().length > 0;
-
-      edits.push({
-        start: existing.value.start,
-        end: existing.value.end,
-        text: this.lined(
-          formatHclValue(
-            this.valueFor(field, existing),
-            levelOf(indent),
-            !oneLine,
-          ),
+      edits.push(
+        this.replacing(
+          existing,
+          field.name,
+          field.desired,
+          () => this.valueFor(field, existing),
+          levelOf(indent),
         ),
-      });
+      );
+    }
+
+    for (const each of this.removals(block.body, gone)) {
+      edits.push(each);
     }
 
     const rewritten: GuardedChange[] = [];
@@ -978,7 +1187,14 @@ class Editing {
     }));
 
     if (edits.length === 0) {
-      return { files, unchecked, drifted, cautions, leftFiles };
+      return {
+        files,
+        unchecked,
+        drifted,
+        cautions,
+        leftFiles,
+        movedComments: [],
+      };
     }
 
     const content = [...edits]
@@ -997,6 +1213,7 @@ class Editing {
       drifted,
       cautions,
       leftFiles,
+      movedComments: this.movedComments,
     };
   }
 
@@ -1059,6 +1276,8 @@ class Editing {
   ): readonly GuardedChange[] {
     const changes: GuardedChange[] = [];
     const inserted: HclAttribute[] = [];
+    const gone = new Set<string>();
+    const added = this.addedNames(nested.body);
 
     for (const name of changingIn(guarded)) {
       const desired = guarded.desired?.[name] ?? null;
@@ -1074,6 +1293,22 @@ class Editing {
         continue;
       }
 
+      if (
+        added.has(name) &&
+        guarded.unset &&
+        name in guarded.unset &&
+        same(desired, guarded.unset[name])
+      ) {
+        gone.add(name);
+        changes.push({
+          type: guarded.type,
+          name,
+          desired,
+          unset: guarded.unset[name],
+        });
+        continue;
+      }
+
       if (!existing || existing.read.kind !== 'literal') {
         return fail(
           'edit-failed',
@@ -1086,21 +1321,25 @@ class Editing {
         );
       }
 
-      const oneLine =
-        restOfLine(this.text, existing.value.end).trim().length > 0;
+      const hasComments = this.placeOf(existing).comments.length > 0;
 
-      edits.push({
-        start: existing.value.start,
-        end: existing.value.end,
-        text: this.lined(
-          formatHclValue(
-            oneLine ? desired : laidOut(desired, existing.sourceText),
-            levelOf(indentAt(this.text, existing.span.start)),
-            !oneLine,
-          ),
+      edits.push(
+        this.replacing(
+          existing,
+          path,
+          desired,
+          (isOneLine) =>
+            isOneLine || hasComments
+              ? desired
+              : laidOut(desired, existing.sourceText),
+          levelOf(indentAt(this.text, existing.span.start)),
         ),
-      });
+      );
       changes.push({ type: guarded.type, name, desired });
+    }
+
+    for (const each of this.removals(nested.body, gone)) {
+      edits.push(each);
     }
 
     const { attributes } = nested.body;
@@ -1193,7 +1432,7 @@ class Editing {
       const read = nested
         ? await again.resolved(
             nested.body.attributes.find((each) => each.name === change.name),
-            null,
+            change.unset ?? null,
             attribute,
           )
         : null;
@@ -1215,7 +1454,7 @@ class Editing {
     if (body.commented || body.blocks.length > 0) {
       return fail(
         'edit-failed',
-        `The ${this.blockType} block is written on one line. Spotlight can add to a block only if it spans several lines.`,
+        `The ${this.blockType} block is written on one line${body.commented ? ' with a comment' : ''}, so Spotlight can't add to it. Edit it manually in the Terraform source.`,
       );
     }
 

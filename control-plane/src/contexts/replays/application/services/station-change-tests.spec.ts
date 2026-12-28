@@ -1382,7 +1382,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'source-drifted',
       reason: expect.stringContaining(
-        'Spotlight cannot edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
+        'Spotlight can’t apply the change as tested, because it can’t edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
       ) as unknown,
     });
 
@@ -1390,6 +1390,35 @@ describe('StationChangeTests', () => {
 
     expect(await asked()).toMatchObject({ outcome: 'started' });
   });
+
+  it.each([
+    ['a change', {}],
+    ['an ask', { mode: 'search' as const, name: 'pattern-p2', fields: {} }],
+  ])(
+    'refuses %s for a running search too when the line was not applied from its declared source, and counts nothing',
+    async (kind, over) => {
+      await asked({ mode: 'search', name: 'first' });
+      if (kind === 'an ask') {
+        unchanged();
+      }
+
+      const before = memory.schedules.get(STATION.stationId.value);
+
+      drift = {
+        kind: 'drifted',
+        repository: 'acme/platform',
+        path: 'teams/core/delivery.tf',
+        fields: ['prompt'],
+      };
+
+      expect(await asked(over)).toMatchObject({ code: 'source-drifted' });
+      expect(memory.schedules.get(STATION.stationId.value)).toEqual(before);
+
+      drift = { kind: 'matches' };
+
+      expect(await asked(over)).toMatchObject({ outcome: 'joined' });
+    },
+  );
 
   it('refuses while a config pull request of the station is open, or the last search has not given its result', async () => {
     await pullRequests.add(
