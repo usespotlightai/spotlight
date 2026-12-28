@@ -52,7 +52,7 @@ const part = (
   about: `about_${id}`,
   open: true,
   waits: true,
-  unanswered: true,
+  waitsForViewer: true,
   unread: true,
   asks: 1,
   unreadSince: ASKED_AT,
@@ -155,7 +155,7 @@ describe('MemberInboxes', () => {
           summary: 'The pass rate fell.',
           unread: true,
           isReadTogether: false,
-          waits: true,
+          waitsForThem: true,
           askedAt: ASKED_AT,
         },
       ],
@@ -202,7 +202,7 @@ describe('MemberInboxes', () => {
 
     expect(
       await inboxes.itemOf({ ...item, kind: 'task', id: 'task_1:2' }),
-    ).toMatchObject({ id: 'task_1:2', unread: true, waits: true });
+    ).toMatchObject({ id: 'task_1:2', unread: true, waitsForThem: true });
     expect(
       await inboxes.itemOf({ ...item, kind: 'task', id: 'task_1:9' }),
     ).toBeNull();
@@ -226,9 +226,11 @@ describe('MemberInboxes', () => {
     expect(opened).toEqual([]);
   });
 
-  it('says that an unread question somebody answered waits no more', async () => {
+  it('says that a question which waits for somebody else does not wait for the person', async () => {
     const { inboxes } = inboxesWith([
-      groupedWith([part('task_1:2', { kind: 'question', unanswered: false })]),
+      groupedWith([
+        part('task_1:2', { kind: 'question', waitsForViewer: false }),
+      ]),
     ]);
 
     expect(
@@ -238,6 +240,6 @@ describe('MemberInboxes', () => {
         kind: 'task',
         id: 'task_1:2',
       }),
-    ).toMatchObject({ unread: true, waits: false });
+    ).toMatchObject({ unread: true, waitsForThem: false });
   });
 });

@@ -6,6 +6,7 @@
 //   it says so while ada turns it on again                    // → Spotlight keeps it
 //   the service of the laptop fails                           // → the phone still gets it, and the laptop when it is tried again
 //   it fails, and ada answers the question meanwhile          // → nothing more goes out, and it is not tried again
+//   it fails, and the task goes to a colleague meanwhile     // → nothing more goes out, though the question waits
 //   it fails, and a colleague only opens the question         // → ada still gets it when it is tried again
 //   it fails, and the title is changed meanwhile              // → what is tried again has the new title
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
@@ -78,8 +79,8 @@ const MEANWHILE: readonly (Change | null)[] = [
   { kind: 'off', by: 'ada', browser: 'laptop' },
 ];
 
-// What becomes of the item. It is over when it is not in the inbox of its person any more, as they left or lost it, when they read it, or when it is answered. It is not when somebody read a question, which they read for everybody, or when its title changes.
-const ENDS = ['gone', 'read', 'answered'] as const;
+// What becomes of the item. It is over when it is not in the inbox of its person any more, as they left or lost it, when they read it, when it is answered, or when it waits for somebody else, as the task was given to them. It is not when somebody read a question, which they read for everybody, or when its title changes.
+const ENDS = ['gone', 'read', 'answered', 'asks somebody else'] as const;
 const FATES = [...ENDS, 'read for everybody', 'renamed'] as const;
 
 interface Fate {
@@ -449,9 +450,11 @@ oracleProperty({
                 teamId: 'team_1',
                 title: how === 'renamed' ? RENAMED : PAYLOAD.title,
                 summary: 'The upload queue\nor the mail queue?',
-                unread: how !== 'read' && how !== 'read for everybody',
-                isReadTogether: how === 'read for everybody',
-                waits: how !== 'answered',
+                unread: how === null || how === 'renamed' || how === 'answered',
+                isReadTogether:
+                  how === 'read for everybody' || how === 'asks somebody else',
+                waitsForThem:
+                  how !== 'answered' && how !== 'asks somebody else',
                 askedAt: new Date(PAYLOAD.at),
               }
             : null;

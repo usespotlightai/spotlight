@@ -128,6 +128,8 @@ interface Shown {
   readonly parts: string;
   readonly resolves: string;
   readonly reopens: string;
+  // The parts that somebody still has to answer, where the viewer is one of those they ask.
+  readonly waiting: string;
   readonly mayAnswer: boolean;
   readonly mayStop: boolean;
 }
@@ -148,6 +150,7 @@ const plain = (
   parts: '',
   resolves: '',
   reopens: '',
+  waiting: '',
   mayAnswer: false,
   mayStop: false,
   ...shown,
@@ -176,6 +179,11 @@ const shownBy = (entry: InboxEntrySummary): Shown => ({
         opensOn: entry.conversationId,
         firstUnread: entry.firstUnread?.partId ?? null,
         parts: entry.parts.map(({ id }) => id).join(),
+        waiting: entry.parts
+          .filter(({ waitsForViewer }) => waitsForViewer)
+          .map(({ id }) => id)
+          .sort()
+          .join(),
         resolves: entry.parts
           .filter(({ resolvable }) => resolvable)
           .map(({ id }) => id)
@@ -369,29 +377,51 @@ const requestPartsOf = (
     });
 };
 
+type Allowed = Pick<Shown, 'waiting' | 'mayAnswer' | 'mayStop'>;
+
+// A question asks who has the task, or the whole team while nobody has it, and who it asks by name. Who only wrote in the task is not asked. A
+// request asks everybody who finds it.
+const waitingFor = (
+  item: ShownItem,
+  task: PlacedTask,
+  viewer: Viewer,
+): readonly string[] => {
+  const standing = standingOf(task, viewer);
+  const isAsked =
+    standing === 'assignee' || standing === 'team' || standing === 'asked';
+  const questions = isAsked
+    ? conversationsIn(task.notes).filter(
+        (each) => each.to === null && waitsOnAPerson(each),
+      )
+    : [];
+  const requests = task.requests.filter(({ closedAt }) => closedAt === null);
+
+  return [
+    ...questions.map(({ from }) => `${task.id}:${from}`),
+    ...requests.map(({ id }) => id),
+  ].filter((id) => item.parts.includes(id));
+};
+
 // Who the question waits for may answer it, and who is on the team may stop the run that the item shows. An admin counts as on every team.
 const allowedOn = (
   item: ShownItem,
   task: PlacedTask,
   viewer: Viewer,
   showsRun: boolean,
-): Pick<Shown, 'mayAnswer' | 'mayStop'> => {
+): Allowed => {
   const acts = viewer.actsOn.includes(task.team);
   const isOpen = conversationsIn(task.notes).some(
     ({ from, to }) => `${task.id}:${from}` === item.opensOn && to === null,
   );
 
   return {
+    waiting: [...waitingFor(item, task, viewer)].sort().join(),
     mayAnswer: isOpen && acts && standingOf(task, viewer) !== 'following',
     mayStop: acts && task.run !== null && (isOpen || showsRun),
   };
 };
 
-const ofTask = (
-  id: string,
-  item: ShownItem,
-  allowed: Pick<Shown, 'mayAnswer' | 'mayStop'>,
-): Shown => ({
+const ofTask = (id: string, item: ShownItem, allowed: Allowed): Shown => ({
   id,
   kind: 'task',
   section: item.section,
@@ -844,6 +874,7 @@ const inWords = (each: Shown): string =>
     `opens on ${each.opensOn ?? 'no conversation'}`,
     `first unread ${each.firstUnread ?? 'none'}`,
     `parts ${each.parts}`,
+    `waiting ${each.waiting}`,
     `resolves ${each.resolves}`,
     `reopens ${each.reopens}`,
     each.mayAnswer ? 'may answer' : 'may not answer',

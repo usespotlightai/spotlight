@@ -110,8 +110,8 @@ export interface InboxPartSummary extends InboxPart {
   readonly id: string;
   readonly form: InboxRequestForm | null;
   readonly about: string | null;
-  // Nobody has answered or settled what it asked last, though it may be unread still.
-  readonly unanswered: boolean;
+  // Nobody has answered or settled what it asked last, and this person is one of those it asks. Who only follows is not.
+  readonly waitsForViewer: boolean;
 }
 
 interface InboxFirstUnread {

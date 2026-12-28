@@ -64,7 +64,7 @@ const piece = (
     about: kind === 'alert' ? `alert_${id}` : null,
     open: true,
     waits: overrides.open ?? true,
-    unanswered: overrides.open ?? true,
+    waitsForViewer: overrides.open ?? true,
     unread: true,
     asks: 1,
     unreadSince: at(minute),

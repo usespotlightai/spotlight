@@ -353,7 +353,7 @@ const itemIn = (item: Item, person: Person): MemberInboxItem => ({
   summary: SUMMARY[item.id],
   unread: !item.readBy.includes(person),
   isReadTogether: false,
-  waits: true,
+  waitsForThem: true,
   askedAt: new Date(item.askedAt),
 });
 
