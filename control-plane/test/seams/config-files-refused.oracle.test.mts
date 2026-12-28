@@ -205,6 +205,9 @@ const BROKEN: readonly string[] = [
   '}',
   'locals {\n  a = [1 2]\n}',
   'locals {\n  a = "\\q"\n}',
+  'locals {\n  a = "\\U00110000"\n}',
+  'locals {\n  a = "\\ud83d"\n}',
+  `locals {\n  a = "${D}{var.x}\\UFFFFFFFF"\n}`,
   'locals {\n  a = <<EOT\n}',
   'locals {\n  a = \n}',
   'a = "${',
@@ -999,7 +1002,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:
-      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. A ceiling is raised also in a file that sets an attribute of the station twice, which Terraform refuses. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: a file with \\U00110000 ends in an error instead of a refusal; and the broken files that Spotlight reads anyway, which config-files-read names.',
+      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. A ceiling is raised also in a file that sets an attribute of the station twice, which Terraform refuses. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: the broken files that Spotlight reads anyway, which config-files-read names.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

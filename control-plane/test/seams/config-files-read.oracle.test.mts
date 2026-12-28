@@ -54,6 +54,15 @@ const VALUES: readonly string[] = [
   '"a\\r\\tb"',
   '"\\u00e9"',
   '"\\u00E9 \\U0001F600"',
+  '"\\U0010FFFF"',
+  '"\\\\U00110000"',
+  '"\\U00110000"',
+  '"\\UFFFFFFFF"',
+  '"\\ud83d"',
+  '"\\ud83d\\ude00"',
+  `"${D}{x}\\U00110000"`,
+  `"${D}{upper("\\udfff")}"`,
+  '<<EOT\n\\U00110000\nEOT',
   '"a\\\\nb"',
   '"say \\"hi\\""',
   '"é😀"',
@@ -382,7 +391,7 @@ oracleProperty({
       "The answers in hcl/answers.jsonl come from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how. hcl-edit.spec.ts: 'reads literals, heredocs, file() calls and references, and leaves other expressions computed'.",
     limits:
       // oxlint-disable-next-line no-template-curly-in-string -- what a customer may write
-      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It loses spaces at either end of a quoted text, and those beside a reference in it. With <<- it passes over lines of nothing but spaces, and drops the carriage return of an empty line. It takes $$${ in a text, and ${1}, for something that Terraform works out. It refuses a whole file for a number such as 1e3 or for the text %%%{. An escape beyond the last character, \\U00110000, ends in an error. It does not join a letter with a separate accent as Terraform does, and reads \\u0024\\u0024{ as ${. And it reads some files that Terraform refuses: attributes twice or two on one line, a block that ends on the line of its last attribute, one written on one line with a block in it or right behind another, an opening bracket or a value on the next line, a label with a variable, a line break in a quoted text, text after the marker of a heredoc, an empty ${}, half a character pair, and a carriage return alone as the end of a line.',
+      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It loses spaces at either end of a quoted text, and those beside a reference in it. With <<- it passes over lines of nothing but spaces, and drops the carriage return of an empty line. It takes $$${ in a text, and ${1}, for something that Terraform works out. It refuses a whole file for a number such as 1e3 or for the text %%%{. It does not join a letter with a separate accent as Terraform does, and reads \\u0024\\u0024{ as ${. And it reads some files that Terraform refuses: attributes twice or two on one line, a block that ends on the line of its last attribute, one written on one line with a block in it or right behind another, an opening bracket or a value on the next line, a label with a variable, a line break in a quoted text, text after the marker of a heredoc, an empty ${}, and a carriage return alone as the end of a line.',
   },
   owns: [
     'src/platform/hcl/hcl.parse.ts#parsedHcl',

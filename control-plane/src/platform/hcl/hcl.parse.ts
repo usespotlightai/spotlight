@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { refusedIn } from '@platform/hcl/hcl.check';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Language, type Node, Parser } from '@vscode/tree-sitter-wasm';
@@ -560,6 +561,12 @@ export const readingHcl = async <T>(
     try {
       if (tree.rootNode.hasError) {
         throw new HclSyntaxError(firstError(tree.rootNode));
+      }
+
+      const refused = refusedIn(tree.rootNode);
+
+      if (refused) {
+        throw new HclSyntaxError(refused.at);
       }
 
       return read(tree.rootNode);
