@@ -14,7 +14,7 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
-func changedIn(t *testing.T, dir string, within listLimits, base, head string) ([]string, error) {
+func changedIn(t *testing.T, dir string, within listLimits, base, head string) ([]string, bool, error) {
 	t.Helper()
 	reading, err := changesIn(t.Context(), checkout{dir: dir, as: account.OwnerOf(nil)}, within)
 	if err != nil {
@@ -109,15 +109,25 @@ func TestListsTheFilesOfABranchAsGitDoes(t *testing.T) {
 		t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("%d +0000", 1_700_000_000+random.IntN(1000)))
 		ids = append(ids, gitRun(t, dir, args...))
 	}
+	seen := [3]bool{}
 	for range 80 {
 		base, head := ids[random.IntN(len(ids))], ids[random.IntN(len(ids))]
-		got, err := changedIn(t, dir, changeLimits, base, head)
+		got, clear, err := changedIn(t, dir, changeLimits, base, head)
+		out, _ := exec.Command("git", "-C", dir, "merge-base", "--all", base, head).Output()
+		left := len(strings.Fields(string(out)))
+		seen[min(left, 2)] = true
+		if clear != (left == 1) {
+			t.Fatalf("%.8s to %.8s: clear %v, though git names %d merge bases", base, head, clear, left)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
 		if want := asGitLists(t, dir, base, head); !slices.Equal(got, want) {
 			t.Fatalf("%.8s to %.8s: %q, git says %q", base, head, got, want)
 		}
+	}
+	if seen != [3]bool{true, true, true} {
+		t.Errorf("tried none, one and several merge bases: %v", seen)
 	}
 }
 
@@ -137,7 +147,7 @@ func TestAFileTurnedBackShowsAsChanged(t *testing.T) {
 
 	// What git says of the history does not count.
 	saying(t, `case "$*" in *cat-file*) exec "$GIT" "$@";; esac; echo `+old)
-	if got, err := changedIn(t, dir, changeLimits, base, head); err != nil || !slices.Equal(got, []string{"guarded"}) {
+	if got, _, err := changedIn(t, dir, changeLimits, base, head); err != nil || !slices.Equal(got, []string{"guarded"}) {
 		t.Errorf("listed %q, %v", got, err)
 	}
 }
@@ -158,7 +168,7 @@ func TestListsNothingItCannotReadWhole(t *testing.T) {
 		"trees":   within(func(l *listLimits) { l.trees = 1 }),
 		"files":   within(func(l *listLimits) { l.files = 0 }),
 	} {
-		if got, err := changedIn(t, dir, few, first, second); !errors.Is(err, errTooMuch) || got != nil {
+		if got, _, err := changedIn(t, dir, few, first, second); !errors.Is(err, errTooMuch) || got != nil {
 			t.Errorf("over the limit of %s: %q, %v", name, got, err)
 		}
 	}
@@ -177,12 +187,12 @@ func TestListsNothingItCannotReadWhole(t *testing.T) {
 	} {
 		head := stored(t, dir, "commit", "tree "+stored(t, dir, "tree", content)+"\nparent "+first+
 			"\nauthor a <a> 1 +0000\ncommitter a <a> 1 +0000\n\nx\n")
-		if got, err := changedIn(t, dir, changeLimits, first, head); err == nil || !strings.Contains(err.Error(), "no tree that git writes") {
+		if got, _, err := changedIn(t, dir, changeLimits, first, head); err == nil || !strings.Contains(err.Error(), "no tree that git writes") {
 			t.Errorf("%s: listed %q, %v", name, got, err)
 		}
 	}
 
-	if _, err := changedIn(t, dir, changeLimits, strings.Repeat("ab", 20), second); !errors.Is(err, errMissing) {
+	if _, _, err := changedIn(t, dir, changeLimits, strings.Repeat("ab", 20), second); !errors.Is(err, errMissing) {
 		t.Errorf("a base that is not there: %v", err)
 	}
 }

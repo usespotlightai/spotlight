@@ -55,16 +55,17 @@ func (c *changes) object(id, kind string) ([]byte, error) {
 	return c.objects.next(id, kind, c.limits.object)
 }
 
-// files names, in order, what the branch at head changes against the base. A branch that left the base in several
-// places counts against each of them.
-func (c *changes) files(base, head string) ([]string, error) {
+// files names, in order, what the branch at head changes against the base. Only a branch that left the base at one
+// commit has a clear answer. One that left it in several places counts against each of them, and one that shares no
+// history with it has only new files, but another reader could answer otherwise.
+func (c *changes) files(base, head string) (names []string, clear bool, err error) {
 	left, err := c.leftAt(base, head)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	tip, err := c.commit(head)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	changed := map[string]bool{}
@@ -82,15 +83,15 @@ func (c *changes) files(base, head string) ([]string, error) {
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	names := make([]string, 0, len(changed))
+	names = make([]string, 0, len(changed))
 	for name := range changed {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	return names, nil
+	return names, len(left) == 1, nil
 }
 
 func (c *changes) commit(id string) (commitRead, error) {

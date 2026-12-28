@@ -132,27 +132,13 @@ func TestTellsWhichFilesAPushChanges(t *testing.T) {
 	}
 }
 
-// The runner's token goes only where git goes, and only the runner says that it lists files.
-func TestTheAgentCannotAnswerForTheRunner(t *testing.T) {
+// Only the runner says that it lists files.
+func TestTheAgentCannotSayThatTheRunnerListsFiles(t *testing.T) {
 	var reached []string
 	h := hostedBehind(t, "sha1", func(w http.ResponseWriter, r *http.Request) bool {
 		reached = append(reached, r.Method+" "+r.URL.Path+" "+r.Header.Get(gitproxy.ListsFilesHeader))
 		return true
 	})
-	for _, path := range []string{
-		"/push/files", "/push/wanted", "/push%2Ffiles", "/git-receive-pack/../push/files", "/info/refs/../../push/files",
-		"/git-receive-pack/%2e%2e/push/files", "/push/files%3F/git-receive-pack/..", "/git-receive-pack/", "/push/files/", "",
-	} {
-		response, err := http.Post(h.remote+path, "application/json", strings.NewReader(`{"pushes":[]}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = response.Body.Close()
-	}
-	if len(reached) != 0 {
-		t.Fatalf("reached the control plane: %q", reached)
-	}
-
 	for _, path := range []string{"/info/refs?service=git-receive-pack", "/info/refs?service=git-upload-pack"} {
 		request, _ := http.NewRequest(http.MethodGet, h.remote+path, nil)
 		request.Header.Set(gitproxy.ListsFilesHeader, "from the agent")

@@ -45,7 +45,7 @@ type wantedList struct {
 }
 
 // pushFiles is what one push changes. Files is every file the pull request changes after the push. Adds says whether
-// one of them is new in it. Complete is false when the runner could not read them all, and then Adds says nothing.
+// one of them is new in it. Complete is false when the runner could not read them all, or has no one clear answer, and then Adds says nothing.
 type pushFiles struct {
 	pushedRef
 	Files    []string `json:"files"`
@@ -139,11 +139,11 @@ func (p pushTeller) filesOf(ctx context.Context, repository checkout, push pushe
 	}
 	defer reading.close()
 
-	after, err := reading.files(base, push.To)
+	after, clear, err := reading.files(base, push.To)
 	if err != nil {
 		return pushFiles{}, err
 	}
-	told := pushFiles{pushedRef: push, Files: make([]string, 0, len(after)), Complete: true}
+	told := pushFiles{pushedRef: push, Files: make([]string, 0, len(after)), Complete: clear}
 	for _, name := range after {
 		// A pattern cannot match a name that is no text, so the list counts as one that lacks it.
 		if !utf8.ValidString(name) {
@@ -155,9 +155,10 @@ func (p pushTeller) filesOf(ctx context.Context, repository checkout, push pushe
 
 	var before []string
 	if !isNoObject(push.From) {
-		if before, err = reading.files(base, push.From); err != nil {
+		if before, clear, err = reading.files(base, push.From); err != nil {
 			return pushFiles{}, err
 		}
+		told.Complete = told.Complete && clear
 	}
 	told.Adds = slices.ContainsFunc(after, func(name string) bool {
 		_, known := slices.BinarySearch(before, name)
