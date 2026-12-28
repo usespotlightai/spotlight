@@ -21,7 +21,7 @@ const RULES: readonly PermissionRuleParts[] = [
     DECISIONS.map((decision) => ({ kind, decision, pattern: null })),
   ),
   ...KINDS.flatMap((kind) =>
-    (['allow', 'deny'] as const).map((decision) => ({
+    DECISIONS.map((decision) => ({
       kind,
       decision,
       pattern: 'src/**',
