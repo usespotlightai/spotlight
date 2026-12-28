@@ -274,6 +274,7 @@ describe('Search', () => {
         heldOutTasks: 3,
         repeats: 1,
         objective: 'success',
+        keep: [],
       });
     });
 

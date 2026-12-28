@@ -69,6 +69,8 @@ export interface LineSearchRow {
   readonly catastropheMargin?: number;
   readonly gateTasks?: number;
   readonly gateWaitDays?: number;
+  // Missing on a line stored before it was kept.
+  readonly keep?: readonly string[];
 }
 
 export interface StationSearchRow {
@@ -86,6 +88,7 @@ export interface StationSearchRow {
   readonly repeats: number | null;
   readonly objective: string | null;
   readonly requestsPerDay?: number | null;
+  readonly keep?: readonly string[] | null;
 }
 
 export interface ConfigSourceRow {

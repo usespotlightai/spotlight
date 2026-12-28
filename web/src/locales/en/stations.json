@@ -384,6 +384,7 @@
     "repeats": "Repeats",
     "objective": "Objective",
     "stationHealthPicks": "Station health picks",
+    "keep": "Keeps unchanged",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
     "hours_one": "{{count}} hour",

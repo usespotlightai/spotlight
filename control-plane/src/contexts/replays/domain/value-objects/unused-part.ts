@@ -31,11 +31,13 @@ export const keysOf = (raw: unknown): readonly string[] =>
 
 const FIELD_OF = { tool: 'tools', skill: 'skills' } as const;
 
+// The station field that lists it.
+export const fieldOf = (unused: UnusedPart): 'tools' | 'skills' =>
+  FIELD_OF[unused.part];
+
 // The unused parts the config still has.
 export const stillConfigured = (
   unused: readonly UnusedPart[],
   config: Block,
 ): UnusedPart[] =>
-  unused.filter((each) =>
-    keysOf(config[FIELD_OF[each.part]]).includes(each.name),
-  );
+  unused.filter((each) => keysOf(config[fieldOf(each)]).includes(each.name));

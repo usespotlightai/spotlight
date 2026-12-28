@@ -210,6 +210,7 @@ export class DispatchSearchIteration {
       searchedTasks: search.split.searchedTasks,
       heldOutTasks: search.split.heldOutTasks,
       objective: search.objective,
+      keep: search.keep,
       configCauses: (reflection?.causes ?? []).filter(
         (each) => each.configCanFix,
       ),
@@ -263,6 +264,7 @@ export class DispatchSearchIteration {
           )?.name.value ?? SEED_NAME),
       seed,
       tasks: focus.tasks,
+      keep: search.keep,
     });
   }
 
