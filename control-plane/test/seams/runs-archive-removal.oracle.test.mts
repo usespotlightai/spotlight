@@ -55,8 +55,8 @@ type What =
 interface Event {
   readonly at: number;
   readonly what: What;
-  // It comes while Spotlight clears up: once the job read what is due, or in the middle of the removal.
-  readonly amid?: 'the reading' | 'the removal';
+  // It comes while Spotlight clears up: once the job read what is due, while it waits for the lock, or in the middle of the removal.
+  readonly amid?: 'the reading' | 'the wait' | 'the removal';
 }
 
 interface History {
@@ -93,6 +93,13 @@ const TASK: readonly (readonly Event[])[] = [
     { at: 50, what: 'the task is opened again' },
     { at: 60, what: 'the task is closed' },
   ],
+  // At the moment that it would have been removed: a week after the task was closed, or after the first or the second was stored.
+  ...(['the reading', 'the wait'] as const).flatMap((amid) =>
+    [173, 192, 216].map((at): readonly Event[] => [
+      { at: 5, what: 'the task is closed' },
+      { at, what: 'the task is opened again', amid },
+    ]),
+  ),
   [{ at: 3, what: 'the task is deleted' }],
   [{ at: 200, what: 'the task is deleted' }],
 ];
@@ -219,7 +226,12 @@ const after = (facts: Facts, { at, what }: Event): Facts => {
   }
 };
 
-const isOver = (facts: Facts, archive: Archive, now: number): boolean => {
+const isOver = (
+  facts: Facts,
+  archive: Archive,
+  now: number,
+  removed: Readonly<Record<Archive, string>>,
+): boolean => {
   const storedAt = facts.stored[archive];
 
   if (storedAt === null) {
@@ -233,7 +245,9 @@ const isOver = (facts: Facts, archive: Archive, now: number): boolean => {
     archive === 'first' &&
     facts.startedAt !== null &&
     (facts.holders.length > 0 || now < facts.startedAt + 30 * DAY);
-  const other = facts.stored[archive === 'first' ? 'second' : 'first'];
+  const otherOne = archive === 'first' ? 'second' : 'first';
+  // One that is gone replaces nothing: a task that is opened again goes on from what is left.
+  const other = removed[otherOne] === 'never' ? facts.stored[otherOne] : null;
   const isReplaced = other !== null && other > storedAt && now >= other + 1;
   const isLeft =
     facts.task !== 'open' &&
@@ -283,7 +297,7 @@ const expectedOf = (history: History): Outcome => {
     for (const archive of ['first', 'second'] as const) {
       if (
         removed[archive] !== 'never' ||
-        !isOver(facts, archive, now) ||
+        !isOver(facts, archive, now, removed) ||
         (archive === 'first' && isLost)
       ) {
         continue;
@@ -395,6 +409,7 @@ const aTask = ({ kept, fails }: History) => {
   let isTellingFailing = fails && kept !== 'in Spotlight';
   let notFound: readonly string[] = [];
   let afterReading: (() => Promise<void>) | null = null;
+  let whileWaiting: (() => Promise<void>) | null = null;
   const holders = new ArchiveHolders();
 
   holders.register({
@@ -410,6 +425,7 @@ const aTask = ({ kept, fails }: History) => {
   const locks = {
     referencing: async <T,>(_id: WorkspaceId, work: () => Promise<T>) => work(),
     removing: async <T,>(_id: WorkspaceId, work: () => Promise<T>) => {
+      await whileWaiting?.();
       const before = told;
 
       try {
@@ -583,20 +599,24 @@ const aTask = ({ kept, fails }: History) => {
       now = START + moment;
     },
     clearsUp: async (amid: readonly Event[]): Promise<void> => {
-      const once = (event: Event | undefined) => {
-        let isDone = event === undefined;
+      const once = (when: Event['amid']) => {
+        let left = amid.filter((each) => each.amid === when);
 
         return async () => {
-          if (event !== undefined && !isDone) {
-            isDone = true;
+          const now = left;
+
+          left = [];
+          for (const event of now) {
             await happens(event);
           }
         };
       };
-      const reading = once(amid.find((each) => each.amid === 'the reading'));
-      const removing = once(amid.find((each) => each.amid === 'the removal'));
+      const reading = once('the reading');
+      const waiting = once('the wait');
+      const removing = once('the removal');
 
       afterReading = reading;
+      whileWaiting = waiting;
       archives.beforeSaving = removing;
       await removal.processDue();
       archives.beforeSaving = null;
@@ -605,6 +625,7 @@ const aTask = ({ kept, fails }: History) => {
         throw new Error('the query would not have found what was removed');
       }
       await reading();
+      await waiting();
       await removing();
     },
     left: (): readonly string[] => [...archives.stored.keys()],
@@ -629,7 +650,7 @@ oracleProperty({
     authority:
       "working-copy-archive.aggregate.ts: 'can be removed only when no later run will restore it', with the four waits. remove-released-archives.service.ts: 'a snapshot is never left with no archive and no removal'.",
     limits:
-      'One task and two archives. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives go one pass later. A task that is opened again in the moment between the reading of its page and the removal is left out: the job reads the tasks once for a page of 50, and removes by what it read. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
+      'One task and two archives. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives go one pass later. One that is opened again while the removal is written counts as opened after it, and is left out too. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/working-copy-archive.aggregate.ts#WorkingCopyArchive',
