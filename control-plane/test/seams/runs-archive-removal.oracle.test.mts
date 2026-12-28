@@ -3,6 +3,7 @@
 //   the task is closed, and a week passes                               // → deleted
 //   a later run stored its files, and an hour passes                    // → deleted
 //   a run started from them 20 days ago, or somebody holds that run     // → kept
+//   older files of the task are still kept                              // → kept, so no run goes back to the older ones
 import type { ArchiveDue } from '@runs/application/ports/archive-references.port';
 import { ArchiveGrants } from '@runs/application/services/archive-grants.service';
 import { ArchiveHolders } from '@runs/application/services/archive-holders.service';
@@ -14,7 +15,6 @@ import {
 } from '@runs/application/services/working-copy-archives.fake-spec';
 import type { StartingPointHold } from '@runs/domain/aggregates/starting-point-hold.aggregate';
 import {
-  type ArchiveRemovalCutoffs,
   type HolderState,
   WorkingCopyArchive,
 } from '@runs/domain/aggregates/working-copy-archive.aggregate';
@@ -27,7 +27,6 @@ import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-ar
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
-import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -43,14 +42,20 @@ const SHA256 = 'c'.repeat(64);
 type What =
   | 'the first is stored'
   | 'the second is stored'
+  | 'the third is begun'
+  | 'the third is stored'
+  | 'another workspace stores files under the same name'
   | 'the task is closed'
   | 'the task is opened again'
   | 'the task is deleted'
   | 'a run starts from the first'
+  | 'a run starts from the second'
   | 'Ada holds that run'
   | 'Bob holds that run'
   | 'Ada holds another run instead'
-  | 'Ada lets go';
+  | 'Ada lets go'
+  | 'Cleo holds the run from the second'
+  | 'Cleo lets go';
 
 interface Event {
   readonly at: number;
@@ -100,6 +105,15 @@ const TASK: readonly (readonly Event[])[] = [
       { at, what: 'the task is opened again', amid },
     ]),
   ),
+  // Long after the week, while the first may still be kept, and at the moment that the first goes.
+  [
+    { at: 5, what: 'the task is closed' },
+    { at: 400, what: 'the task is opened again' },
+  ],
+  ...(['the reading', 'the wait'] as const).map((amid): readonly Event[] => [
+    { at: 5, what: 'the task is closed' },
+    { at: 722.5, what: 'the task is opened again', amid },
+  ]),
   [{ at: 3, what: 'the task is deleted' }],
   [{ at: 200, what: 'the task is deleted' }],
 ];
@@ -138,9 +152,12 @@ const USES: readonly (readonly Event[])[] = [
   ]),
 ];
 
-const histories = (
-  ['in Spotlight', 'in a store of the hosts'] as const
-).flatMap((kept) =>
+const KEPT = ['in Spotlight', 'in a store of the hosts'] as const;
+
+const inOrder = (...parts: readonly (readonly Event[])[]): readonly Event[] =>
+  parts.flat().sort((one, other) => one.at - other.at);
+
+const twoArchives = KEPT.flatMap((kept) =>
   FIRST.flatMap((first) =>
     SECOND.flatMap((second) =>
       TASK.flatMap((task) =>
@@ -150,9 +167,7 @@ const histories = (
             : [false]
           ).map((fails): History => ({
             kept,
-            events: [...first, ...second, ...task, ...uses].sort(
-              (one, other) => one.at - other.at,
-            ),
+            events: inOrder(first, second, task, uses),
             fails,
           })),
         ),
@@ -160,6 +175,76 @@ const histories = (
     ),
   ),
 );
+
+const NEXT_RUN: Event = { at: 50.5, what: 'a run starts from the second' };
+
+const THIRD: readonly (readonly Event[])[] = [
+  [],
+  [NEXT_RUN, { at: 51, what: 'the third is stored' }],
+  [NEXT_RUN, { at: 51, what: 'the third is begun' }],
+  // It waits for its upload at the moment that the second goes, if nothing older is kept.
+  [{ at: 170, what: 'the third is begun' }],
+];
+
+const HELD: readonly (readonly Event[])[] = [
+  [],
+  [
+    { at: 4, what: 'Ada holds that run' },
+    { at: 800, what: 'Ada lets go' },
+  ],
+  [
+    { at: 60, what: 'Cleo holds the run from the second' },
+    { at: 1_000, what: 'Cleo lets go' },
+  ],
+];
+
+const CLOSED_TWICE: readonly Event[] = [
+  { at: 5, what: 'the task is closed' },
+  { at: 50, what: 'the task is opened again' },
+  { at: 60, what: 'the task is closed' },
+];
+
+const REOPENED: readonly (readonly Event[])[] = [
+  [],
+  [{ at: 5, what: 'the task is closed' }],
+  CLOSED_TWICE,
+  [...CLOSED_TWICE, { at: 900, what: 'the task is opened again' }],
+  [...CLOSED_TWICE, { at: 780, what: 'the task is deleted' }],
+];
+
+const ELSEWHERE: readonly (readonly Event[])[] = [
+  [],
+  ...[0.5, 60].map((at): readonly Event[] => [
+    { at, what: 'another workspace stores files under the same name' },
+  ]),
+];
+
+// The second is stored by the run that started from the first, and the third by the one that started from the second.
+const oneAfterTheOther = KEPT.flatMap((kept) =>
+  THIRD.flatMap((third) =>
+    HELD.flatMap((held) =>
+      REOPENED.flatMap((task) =>
+        ELSEWHERE.map((elsewhere): History => ({
+          kept,
+          events: inOrder(
+            [
+              { at: 1, what: 'the first is stored' },
+              BEGUN,
+              { at: 3, what: 'the second is stored' },
+            ],
+            third,
+            held,
+            task,
+            elsewhere,
+          ),
+          fails: false,
+        })),
+      ),
+    ),
+  ),
+);
+
+const histories = [...twoArchives, ...oneAfterTheOther];
 
 // The job runs a millisecond before and at every moment that could matter: each event, and an hour, a day, a week and 30 days after it.
 const momentsOf = ({ events }: History): readonly number[] =>
@@ -176,35 +261,87 @@ const momentsOf = ({ events }: History): readonly number[] =>
     .filter((each) => each >= 0)
     .sort((one, other) => one - other);
 
-type Archive = 'first' | 'second';
+const ARCHIVES = ['first', 'second', 'third'] as const;
 
-interface Facts {
-  readonly stored: Readonly<Record<Archive, number | null>>;
-  readonly task: 'open' | 'deleted' | { readonly closedAt: number };
+type Archive = (typeof ARCHIVES)[number];
+
+interface ArchiveSoFar {
+  readonly begunAt: number | null;
+  readonly storedAt: number | null;
   readonly startedAt: number | null;
   readonly holders: readonly string[];
 }
 
-const BEGUN_FACTS: Facts = {
-  stored: { first: null, second: null },
-  task: 'open',
+interface Facts {
+  readonly archives: Readonly<Record<Archive, ArchiveSoFar>>;
+  readonly task: 'open' | 'deleted' | { readonly closedAt: number };
+}
+
+const NOTHING: ArchiveSoFar = {
+  begunAt: null,
+  storedAt: null,
   startedAt: null,
   holders: [],
 };
 
-const isThere = (facts: Facts): boolean => facts.stored.first !== null;
+const BEGUN_FACTS: Facts = {
+  archives: {
+    first: { ...NOTHING, begunAt: 0 },
+    second: NOTHING,
+    third: NOTHING,
+  },
+  task: 'open',
+};
 
-const heldBy = (facts: Facts, holder: string): Facts =>
-  facts.startedAt === null
-    ? facts
-    : { ...facts, holders: [...facts.holders, holder] };
+type Removed = Readonly<Record<Archive, string>>;
 
-const after = (facts: Facts, { at, what }: Event): Facts => {
+const after = (facts: Facts, { at, what }: Event, removed: Removed): Facts => {
+  // Nobody can store or start from what is gone.
+  const having = (
+    archive: Archive,
+    change: (soFar: ArchiveSoFar) => Partial<ArchiveSoFar>,
+  ): Facts => {
+    const soFar = facts.archives[archive];
+
+    return removed[archive] === 'never'
+      ? {
+          ...facts,
+          archives: {
+            ...facts.archives,
+            [archive]: { ...soFar, ...change(soFar) },
+          },
+        }
+      : facts;
+  };
+  const stored = (archive: Archive): Facts =>
+    having(archive, ({ begunAt }) => ({
+      begunAt: begunAt ?? at,
+      storedAt: at,
+    }));
+  const started = (archive: Archive): Facts =>
+    having(archive, ({ storedAt }) =>
+      storedAt === null ? {} : { startedAt: at },
+    );
+  const held = (archive: Archive, holder: string): Facts =>
+    having(archive, ({ startedAt, holders }) =>
+      startedAt === null ? {} : { holders: [...holders, holder] },
+    );
+  const letGo = (archive: Archive, holder: string): Facts =>
+    having(archive, ({ holders }) => ({
+      holders: holders.filter((each) => each !== holder),
+    }));
+
   switch (what) {
     case 'the first is stored':
-      return { ...facts, stored: { ...facts.stored, first: at } };
+      return stored('first');
     case 'the second is stored':
-      return { ...facts, stored: { ...facts.stored, second: at } };
+      return stored('second');
+    case 'the third is begun':
+      return having('third', () => ({ begunAt: at }));
+    case 'the third is stored':
+      return stored('third');
+    case 'another workspace stores files under the same name':
+      return facts;
     case 'the task is closed':
       return { ...facts, task: { closedAt: at } };
     case 'the task is opened again':
@@ -212,65 +349,77 @@ const after = (facts: Facts, { at, what }: Event): Facts => {
     case 'the task is deleted':
       return { ...facts, task: 'deleted' };
     case 'a run starts from the first':
-      return isThere(facts) ? { ...facts, startedAt: at } : facts;
+      return started('first');
+    case 'a run starts from the second':
+      return started('second');
     case 'Ada holds that run':
-      return heldBy(facts, 'Ada');
+      return held('first', 'Ada');
     case 'Bob holds that run':
-      return heldBy(facts, 'Bob');
+      return held('first', 'Bob');
     case 'Ada holds another run instead':
     case 'Ada lets go':
-      return {
-        ...facts,
-        holders: facts.holders.filter((each) => each !== 'Ada'),
-      };
+      return letGo('first', 'Ada');
+    case 'Cleo holds the run from the second':
+      return held('second', 'Cleo');
+    case 'Cleo lets go':
+      return letGo('second', 'Cleo');
   }
 };
 
 const isOver = (
-  facts: Facts,
+  { archives, task }: Facts,
   archive: Archive,
   now: number,
-  removed: Readonly<Record<Archive, string>>,
+  removed: Removed,
 ): boolean => {
-  const storedAt = facts.stored[archive];
+  const { begunAt, storedAt, startedAt, holders } = archives[archive];
 
   if (storedAt === null) {
-    // The first was granted at the start, and the second only when it is stored.
-    return archive === 'first' && now >= DAY;
+    return begunAt !== null && now >= begunAt + DAY;
   }
-  if (facts.task === 'deleted') {
+  if (task === 'deleted') {
     return true;
   }
-  const isUsed =
-    archive === 'first' &&
-    facts.startedAt !== null &&
-    (facts.holders.length > 0 || now < facts.startedAt + 30 * DAY);
-  const otherOne = archive === 'first' ? 'second' : 'first';
-  // One that is gone replaces nothing.
-  const other = removed[otherOne] === 'never' ? facts.stored[otherOne] : null;
-  const isReplaced = other !== null && other > storedAt && now >= other + 1;
-  const isLeft =
-    facts.task !== 'open' &&
-    now >= Math.max(storedAt, facts.task.closedAt) + 7 * DAY;
+  if (
+    startedAt !== null &&
+    (holders.length > 0 || now < startedAt + 30 * DAY)
+  ) {
+    return false;
+  }
 
-  return !isUsed && (isReplaced || isLeft);
+  // One that is gone replaces nothing, and holds up nothing.
+  const others = ARCHIVES.flatMap((each) =>
+    removed[each] === 'never' ? (archives[each].storedAt ?? []) : [],
+  );
+  const isReplaced = others.some((each) => each > storedAt && now >= each + 1);
+  const isLeft =
+    task !== 'open' && now >= Math.max(storedAt, task.closedAt) + 7 * DAY;
+
+  return isReplaced || (isLeft && others.every((each) => each >= storedAt));
 };
 
-const hoursOf = (moment: number): string =>
-  (moment + 1) % HOUR === 0
-    ? `just before ${(moment + 1) / HOUR} h`
-    : `${moment / HOUR} h`;
+const hoursOf = (moment: number, pass: number): string =>
+  `${
+    (moment + 1) % HOUR === 0
+      ? `just before ${(moment + 1) / HOUR} h`
+      : `${moment / HOUR} h`
+  }${pass === 0 ? '' : `, ${pass} later`}`;
 
 interface Outcome {
-  // When it was removed, in hours since the first was granted.
-  readonly first: string;
-  readonly second: string;
+  // When each was removed, in hours since the first was granted, and how many passes later.
+  readonly removed: Removed;
   // Whose files Spotlight deleted, or told the hosts to delete.
   readonly files: readonly string[];
 }
 
+const NONE_REMOVED: Removed = {
+  first: 'never',
+  second: 'never',
+  third: 'never',
+};
+
 const expectedOf = (history: History): Outcome => {
-  const removed: Record<Archive, string> = { first: 'never', second: 'never' };
+  const removed: Record<Archive, string> = { ...NONE_REMOVED };
   const files: string[] = [];
   let facts = BEGUN_FACTS;
   let toCome = history.events;
@@ -279,44 +428,48 @@ const expectedOf = (history: History): Outcome => {
   for (const moment of momentsOf(history)) {
     const now = moment / HOUR;
     // Another request wrote first, so this time the job leaves it.
-    const isLost = toCome.some(
+    let isLost = toCome.some(
       (each) => each.at <= now && each.amid === 'the removal',
     );
 
     for (const event of toCome.filter((each) => each.at <= now)) {
-      // Nobody can store or start from what is gone.
-      facts =
-        removed.first !== 'never' &&
-        (event.what === 'the first is stored' ||
-          event.what === 'a run starts from the first')
-          ? facts
-          : after(facts, event);
+      facts = after(facts, event, removed);
     }
     toCome = toCome.filter((each) => each.at > now);
 
-    for (const archive of ['first', 'second'] as const) {
-      if (
-        removed[archive] !== 'never' ||
-        !isOver(facts, archive, now, removed) ||
-        (archive === 'first' && isLost)
-      ) {
-        continue;
-      }
-      if (archive === 'first' && isFailing) {
-        isFailing = false;
+    let isAnyGone = true;
 
-        // The hosts must hear of it, so it stays until they do. What is left in the storage is only written to the log.
-        if (history.kept === 'in Spotlight') {
-          removed.first = hoursOf(moment);
+    // Whatever went may let another one go in the next pass, a minute later.
+    for (let pass = 0; isAnyGone; pass += 1) {
+      isAnyGone = false;
+
+      for (const archive of ARCHIVES) {
+        if (
+          removed[archive] !== 'never' ||
+          !isOver(facts, archive, now, removed) ||
+          (archive === 'first' && isLost)
+        ) {
+          continue;
         }
-        continue;
+        if (archive === 'first' && isFailing) {
+          isFailing = false;
+
+          // The hosts must hear of it, so it stays until they do. What is left in the storage is only written to the log.
+          if (history.kept === 'in Spotlight') {
+            removed.first = hoursOf(moment, pass);
+            isAnyGone = true;
+          }
+          continue;
+        }
+        removed[archive] = hoursOf(moment, pass);
+        isAnyGone = true;
+        files.push(archive);
       }
-      removed[archive] = hoursOf(moment);
-      files.push(archive);
+      isLost = false;
     }
   }
 
-  return { ...removed, files: files.sort() };
+  return { removed, files: files.sort() };
 };
 
 const KEY = WorkingCopyKey.of('work', 'task-task_1');
@@ -407,6 +560,10 @@ const aTask = ({ kept, fails }: History) => {
   // When the hosts were told of any.
   const toldAt = new Set<number>();
   let isTellingFailing = fails && kept !== 'in Spotlight';
+  // When the last of the task's files were stored, and the moments at which a run would have got older ones.
+  let newestAt = 0;
+  const wentBack = new Set<number>();
+  let cutoffs = WorkingCopyArchive.removalCutoffs(new Date(now));
   let notFound: readonly string[] = [];
   let afterReading: (() => Promise<void>) | null = null;
   let whileWaiting: (() => Promise<void>) | null = null;
@@ -422,26 +579,54 @@ const aTask = ({ kept, fails }: History) => {
       ),
   });
 
+  // Whatever a run that begins now would go on from.
+  const looks = async (): Promise<void> => {
+    const got = await archives.newestCompleted(WorkspaceId.of('ws_1'), KEY);
+
+    if (
+      task !== null &&
+      got?.completedAt &&
+      got.completedAt.getTime() < newestAt
+    ) {
+      wentBack.add((now - START) / HOUR);
+    }
+  };
+
   const locks = {
     referencing: async <T,>(_id: WorkspaceId, work: () => Promise<T>) => work(),
     removing: async <T,>(_id: WorkspaceId, work: () => Promise<T>) => {
       await whileWaiting?.();
       const before = told;
+      // The query may find more than what goes, but no less: what goes now, it finds in the next pass at the latest.
+      const hidden = [...archives.stored.values()].filter(
+        (each) => !mayGo(each),
+      );
 
       try {
-        return await work();
+        const done = await work();
+
+        notFound = [
+          ...notFound,
+          ...hidden
+            .map((each) => each.id.value)
+            .filter((each) => !archives.stored.has(each)),
+        ];
+
+        await looks();
+
+        return done;
       } catch (error) {
         told = before;
         throw error;
       }
     },
   };
-  const ids = ['first', 'second'];
+  let nextId = '';
   const grants = new ArchiveGrants(
     archives,
     store,
     holders,
-    { generate: () => present(ids.shift()) },
+    { generate: () => nextId },
     clock,
   );
   const holding = new HoldStartingPoints(
@@ -451,11 +636,16 @@ const aTask = ({ kept, fails }: History) => {
   );
 
   const referenceOf = (archive: WorkingCopyArchive): ArchiveDue => {
-    const newer = [...archives.stored.values()].flatMap(({ completedAt }) =>
-      archive.completedAt && completedAt && completedAt > archive.completedAt
-        ? [completedAt.getTime()]
-        : [],
-    );
+    const ownAt = archive.completedAt?.getTime() ?? null;
+    const others =
+      ownAt === null
+        ? []
+        : [...archives.stored.values()].flatMap((each) =>
+            each.workspaceId.equals(archive.workspaceId) && each.completedAt
+              ? [each.completedAt.getTime()]
+              : [],
+          );
+    const newer = others.filter((each) => ownAt !== null && each > ownAt);
     const own = starts.filter((each) => each.archive === archive.id.value);
 
     return {
@@ -463,6 +653,7 @@ const aTask = ({ kept, fails }: History) => {
       workingCopyKey: archive.workingCopyKey,
       grantedAt: archive.grantedAt,
       supersededAt: newer.length === 0 ? null : new Date(Math.min(...newer)),
+      olderStored: others.some((each) => ownAt !== null && each < ownAt),
       lastStartedFromAt:
         own.length === 0
           ? null
@@ -472,12 +663,10 @@ const aTask = ({ kept, fails }: History) => {
       ),
     };
   };
-  const mayGo = (
-    archive: WorkingCopyArchive,
-    cutoffs: ArchiveRemovalCutoffs,
-  ): boolean => {
+  const mayGo = (archive: WorkingCopyArchive): boolean => {
     const { completedAt } = archive;
-    const { supersededAt, lastStartedFromAt, pinned } = referenceOf(archive);
+    const { supersededAt, olderStored, lastStartedFromAt, pinned } =
+      referenceOf(archive);
 
     return completedAt === null
       ? archive.grantedAt <= cutoffs.grantedIncompleteBy
@@ -486,20 +675,15 @@ const aTask = ({ kept, fails }: History) => {
             (lastStartedFromAt === null ||
               lastStartedFromAt <= cutoffs.startedFromBy) &&
             ((supersededAt !== null && supersededAt <= cutoffs.supersededBy) ||
-              completedAt <= cutoffs.releasedBy));
+              (completedAt <= cutoffs.releasedBy && !olderStored)));
   };
   const removal = new RemoveReleasedArchives(
     {
-      due: async (cutoffs) => {
-        const all = [...archives.stored.values()];
-
-        // The query may find more than what goes, but no less.
-        notFound = all
-          .filter((each) => !mayGo(each, cutoffs))
-          .map((each) => each.id.value);
-        const due = all.map(referenceOf);
+      due: async (given) => {
+        const due = [...archives.stored.values()].map(referenceOf);
         const meanwhile = afterReading;
 
+        cutoffs = given;
         afterReading = null;
         await meanwhile?.();
 
@@ -531,9 +715,10 @@ const aTask = ({ kept, fails }: History) => {
     partial<LoggerPort>({ error: () => {} }),
   );
 
-  const granted = async (): Promise<string> => {
-    const { id } = await grants.grant({
-      workspaceId: WorkspaceId.of('ws_1'),
+  const granted = async (id: string, workspace = 'ws_1'): Promise<void> => {
+    nextId = id;
+    await grants.grant({
+      workspaceId: WorkspaceId.of(workspace),
       workingCopyKey: KEY,
       grantee: ArchiveGrantee.run(RunId.of('run_1')),
       requested:
@@ -546,8 +731,6 @@ const aTask = ({ kept, fails }: History) => {
           : { store: WorkingCopyStoreName.of('s3://team-a'), base: null },
       restoring: null,
     });
-
-    return id;
   };
   const stored = async (id: string): Promise<void> => {
     const archive = await archives.find(WorkingCopyArchiveId.of(id));
@@ -555,6 +738,15 @@ const aTask = ({ kept, fails }: History) => {
     if (archive) {
       store.uploaded.set(id, storedAs(2_048, SHA256));
       await grants.complete(archive);
+
+      if (archive.workspaceId.value === 'ws_1') {
+        newestAt = now;
+      }
+    }
+  };
+  const startsFrom = (id: string, run: string): void => {
+    if (archives.stored.get(id)?.isCompleted === true) {
+      starts.push({ run: RunId.of(run), archive: id, at: clock.now() });
     }
   };
   const happens = async ({ what }: Event): Promise<void> => {
@@ -562,7 +754,19 @@ const aTask = ({ kept, fails }: History) => {
       case 'the first is stored':
         return stored('first');
       case 'the second is stored':
-        return stored(await granted());
+        await granted('second');
+        return stored('second');
+      case 'the third is begun':
+        return granted('third');
+      case 'the third is stored':
+        await granted('third');
+        return stored('third');
+      case 'another workspace stores files under the same name':
+        // It is held for good, so it is there all the time.
+        await granted('theirs', 'ws_2');
+        await stored('theirs');
+        startsFrom('theirs', 'run_9');
+        return holding.hold('Dan', 'ws_2', ['run_9']);
       case 'the task is closed':
         task = { released: true, changedAt: clock.now() };
         return;
@@ -573,14 +777,9 @@ const aTask = ({ kept, fails }: History) => {
         task = null;
         return;
       case 'a run starts from the first':
-        if (archives.stored.get('first')?.isCompleted === true) {
-          starts.push({
-            run: RunId.of('run_2'),
-            archive: 'first',
-            at: clock.now(),
-          });
-        }
-        return;
+        return startsFrom('first', 'run_2');
+      case 'a run starts from the second':
+        return startsFrom('second', 'run_3');
       case 'Ada holds that run':
         return holding.hold('Ada', 'ws_1', ['run_2']);
       case 'Bob holds that run':
@@ -589,6 +788,10 @@ const aTask = ({ kept, fails }: History) => {
         return holding.hold('Ada', 'ws_1', ['run_1']);
       case 'Ada lets go':
         return holding.release('Ada');
+      case 'Cleo holds the run from the second':
+        return holding.hold('Cleo', 'ws_1', ['run_3']);
+      case 'Cleo lets go':
+        return holding.release('Cleo');
     }
   };
 
@@ -599,6 +802,7 @@ const aTask = ({ kept, fails }: History) => {
       now = START + moment;
     },
     clearsUp: async (amid: readonly Event[]): Promise<void> => {
+      await looks();
       const once = (when: Event['amid']) => {
         let left = amid.filter((each) => each.amid === when);
 
@@ -620,15 +824,24 @@ const aTask = ({ kept, fails }: History) => {
       archives.beforeSaving = removing;
       await removal.processDue();
       archives.beforeSaving = null;
-
-      if (notFound.some((each) => !archives.stored.has(each))) {
-        throw new Error('the query would not have found what was removed');
-      }
       await reading();
       await waiting();
       await removing();
+      await looks();
     },
-    left: (): readonly string[] => [...archives.stored.keys()],
+    wentBack: (): readonly number[] => [...wentBack],
+    notFound: (): readonly string[] => notFound,
+    left: (): readonly string[] =>
+      [...archives.stored.keys()].filter((each) => each !== 'theirs'),
+    // Nobody needs anything any more.
+    isOver: async (): Promise<void> => {
+      if (task?.released === false) {
+        task = { released: true, changedAt: clock.now() };
+      }
+      for (const holder of ['Ada', 'Bob', 'Cleo']) {
+        await holding.release(holder);
+      }
+    },
     files: (): readonly string[] =>
       [
         ...store.removed,
@@ -638,7 +851,9 @@ const aTask = ({ kept, fails }: History) => {
             ? each.archiveId.value
             : 'lost',
         ),
-      ].sort(),
+      ]
+        .filter((each) => each !== 'theirs')
+        .sort(),
   };
 };
 
@@ -646,11 +861,11 @@ oracleProperty({
   id: 'runs-archive-removal',
   law: {
     statement:
-      'Stored files stay as long as a later run may need them, and go at the first moment that none does. One that was never completely stored goes a day after it was granted. Of a deleted task all go. Otherwise they stay while somebody holds a run that started from them, and for 30 days after a run last did. Then they go an hour after a later run stored its files, or a week after the task was closed or they were stored, whichever is later. What happens while Spotlight clears up counts. With them go the files: from Spotlight’s storage, or by telling the hosts of their store.',
+      'Stored files stay as long as a later run may need them, and go at the first moment that none does. One that was never completely stored goes a day after it was granted. Of a deleted task all go. Otherwise they stay while somebody holds a run that started from them, and for 30 days after a run last did. Then they go an hour after a later run stored its files, or a week after the task was closed or they were stored, whichever is later. The newest outlast that week for as long as older ones of the task are kept, and go in the next pass after the last of those at the latest: a run of a task that is opened again never gets files older than the newest that were stored. What happens while Spotlight clears up counts. With them go the files: from Spotlight’s storage, or by telling the hosts of their store.',
     authority:
       "working-copy-archive.aggregate.ts: 'can be removed only when no later run will restore it', with the four waits. remove-released-archives.service.ts: 'a snapshot is never left with no archive and no removal'.",
     limits:
-      'One task and two archives. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives that were read go in the same pass, the others in the next. Known fault: an archive that a run started from stays for 30 days, so it can outlive the newer one that this run stored, and a task that is opened again then goes on from the older files. One that is opened again while the removal is written counts as opened after it, and is left out too. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
+      'One task and three archives, and one of another workspace. No two requests write one hold at the same time. A task that is deleted between the reading and the removal is left out: its archives that were read go in the same pass, the others in the next. One that is opened again while the removal is written counts as opened after it, and is left out too. A replay goes on from the files that it asks for, however old they are. The stand-in for the query copies its rule from the repository: working-copy-archives.e2e-spec.ts holds the query. Files that Spotlight’s storage does not delete at the first try stay there for good, and only the log says so.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/working-copy-archive.aggregate.ts#WorkingCopyArchive',
@@ -672,43 +887,74 @@ oracleProperty({
   model: expectedOf,
   driver: noting(async (history: History, observe) => {
     const task = aTask(history);
-    const removed: Record<Archive, string> = {
-      first: 'never',
-      second: 'never',
-    };
+    const removed: Record<Archive, string> = { ...NONE_REMOVED };
     let toCome = history.events;
 
-    await task.granted();
+    await task.granted('first');
 
     for (const moment of momentsOf(history)) {
       const due = toCome.filter((each) => each.at * HOUR <= moment);
-      const before = task.left();
-
       toCome = toCome.filter((each) => each.at * HOUR > moment);
       task.at(moment);
 
       for (const event of due.filter((each) => each.amid === undefined)) {
         await task.happens(event);
       }
-      const there = new Set([...before, ...task.left()]);
+      let amid = due.filter((each) => each.amid !== undefined);
+      let isAnyGone = true;
 
-      await task.clearsUp(due.filter((each) => each.amid !== undefined));
+      for (let pass = 0; isAnyGone; pass += 1) {
+        const there = task.left();
 
-      for (const archive of ['first', 'second'] as const) {
-        if (there.has(archive) && !task.left().includes(archive)) {
-          removed[archive] = hoursOf(moment);
+        await task.clearsUp(amid);
+        amid = [];
+
+        const gone = ARCHIVES.filter(
+          (each) => there.includes(each) && !task.left().includes(each),
+        );
+
+        for (const archive of gone) {
+          removed[archive] = hoursOf(moment, pass);
         }
+        isAnyGone = gone.length > 0;
       }
     }
-    observe('outcome', { ...removed, files: task.files() });
+    observe('went back', task.wentBack());
+    observe('outcome', { removed, files: task.files() });
+
+    await task.isOver();
+    task.at((2_000 + 30 * DAY) * HOUR);
+    await task.clearsUp([]);
+    // The next pass, for what waited for the last older one.
+    await task.clearsUp([]);
+    observe('left in the end', task.left());
+    observe('not found', task.notFound());
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'went back',
+      'no run gets files older than the newest',
+      seen(observations, 'went back'),
+      [],
+    ) ??
     differs(
       'outcome',
       'kept while needed, and then removed',
       seen(observations, 'outcome'),
       expected,
+    ) ??
+    differs(
+      'left in the end',
+      'nothing stays for good',
+      seen(observations, 'left in the end'),
+      [],
+    ) ??
+    differs(
+      'not found',
+      'the query finds what goes',
+      seen(observations, 'not found'),
+      [],
     ) ??
     pass,
   calibrations: [
@@ -719,10 +965,28 @@ oracleProperty({
       corrupt: saying('error', 'Error'),
     },
     {
+      name: 'a run would have got older files',
+      law: 'no run gets files older than the newest',
+      history: { enumerated: 0 },
+      corrupt: saying('went back', [400]),
+    },
+    {
       name: 'nothing is said',
       law: 'kept while needed, and then removed',
       history: { enumerated: 0 },
       corrupt: saying('outcome', null),
+    },
+    {
+      name: 'one stays for good',
+      law: 'nothing stays for good',
+      history: { enumerated: 0 },
+      corrupt: saying('left in the end', ['second']),
+    },
+    {
+      name: 'the query leaves one out',
+      law: 'the query finds what goes',
+      history: { enumerated: 0 },
+      corrupt: saying('not found', ['second']),
     },
   ],
 });
