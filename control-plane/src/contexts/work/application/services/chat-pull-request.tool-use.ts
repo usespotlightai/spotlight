@@ -146,27 +146,31 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       return { task, url: step.url };
     }
 
-    await this.openingHook.allows({
+    const over = await this.openingHook.allows({
       task,
       runId: null,
       repository: opening.repository,
       title: opening.title.value,
     });
 
-    const url = await this.opened({ ...opening, base: task.base });
+    try {
+      const url = await this.opened({ ...opening, base: task.base });
 
-    await this.transaction.inTransaction(async () => {
-      await this.tasks.save(
-        (await this.taskFound(task.id)).recordChatPullRequest(
-          opening.chat.id,
-          url,
-          this.clock.now(),
-          step.line,
-        ),
-      );
-    });
+      await this.transaction.inTransaction(async () => {
+        await this.tasks.save(
+          (await this.taskFound(task.id)).recordChatPullRequest(
+            opening.chat.id,
+            url,
+            this.clock.now(),
+            step.line,
+          ),
+        );
+      });
 
-    return { task, url };
+      return { task, url };
+    } finally {
+      await over();
+    }
   }
 
   private async withNewTask(
@@ -231,36 +235,39 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       newId: () => this.ids.generate(),
     });
 
-    await this.openingHook.allowsNew({
+    const over = await this.openingHook.allowsNew({
       task: draft,
       repository,
       title: opening.title.value,
-      changed,
     });
 
-    const url = await this.opened(opening);
-
     try {
-      return {
-        task: await this.createTask.create({
-          task: draft.recordChatPullRequest(
-            chat.id,
-            url,
-            this.clock.now(),
+      const url = await this.opened(opening);
+
+      try {
+        return {
+          task: await this.createTask.create({
+            task: draft.recordChatPullRequest(
+              chat.id,
+              url,
+              this.clock.now(),
+              line,
+            ),
             line,
-          ),
-          line,
-        }),
-        url,
-      };
-    } catch (error) {
-      const raced = await this.tasks.onBranch(chat.workspaceId, branch);
+          }),
+          url,
+        };
+      } catch (error) {
+        const raced = await this.tasks.onBranch(chat.workspaceId, branch);
 
-      if (!raced) {
-        throw error;
+        if (!raced) {
+          throw error;
+        }
+
+        return await this.onTaskOf(opening, lines, raced);
       }
-
-      return this.onTaskOf(opening, lines, raced);
+    } finally {
+      await over();
     }
   }
 

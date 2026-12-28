@@ -236,6 +236,14 @@ export class CompiledHookRuntime implements HookRuntimePort {
     return [...live, ...asPlanned].sort(byKey);
   }
 
+  async revisionOf(teamId: TeamId, on: HookEventName): Promise<string | null> {
+    const stored = await this.hooks.listening(teamId, on);
+
+    return stored.length === 0
+      ? null
+      : stored.map(({ id, version }) => `${id.value}@${version}`).join(' ');
+  }
+
   async hook(hookId: HookDefinitionId): Promise<ListeningHook | null> {
     const hook = await this.hooks.withId(hookId);
 

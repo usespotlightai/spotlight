@@ -602,7 +602,7 @@ const aTask = () => {
     }),
     pullRequests,
     { inTransaction: (work) => work() },
-    partial<PullRequestOpeningHook>({ allows: async () => {} }),
+    partial<PullRequestOpeningHook>({ allows: async () => async () => {} }),
     clock,
     heldPorts,
     logger,

@@ -38,6 +38,8 @@ export type HookEventFields =
     }
   | {
       readonly on: 'pull-request.opening';
+      // The open pull request a push adds files to. Null while it is being opened.
+      readonly pullRequest: PullRequestUrl | null;
       readonly repository: Repository;
       readonly branch: string;
       readonly title: string;

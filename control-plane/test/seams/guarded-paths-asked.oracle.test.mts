@@ -39,6 +39,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { TaskViewDto } from '@work/application/ports/task-views.port';
+import { openingsInMemory } from '@work/application/services/later-push-hook.fake-spec';
 import { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { PullRequestHookDeniedError } from '@work/domain/exceptions/pull-request-hook-denied.error';
@@ -390,6 +391,9 @@ class World {
           partial<LifecycleHookTriggers>({}),
         ),
         this.#pullRequests,
+        openingsInMemory(),
+        clock,
+        logger,
       ).allows({
         task: partial<Task>({
           id: TaskId.of('task_1'),

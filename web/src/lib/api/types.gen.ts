@@ -14456,7 +14456,7 @@ export type HookMatchDto = {
    */
   repositories: Array<string>;
   /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when some of the files may be missing, for example because GitHub lists only so many
    */
   paths: Array<string>;
 };
@@ -14529,6 +14529,9 @@ export type HookSigningRequestDto = {
 
 export type HookDefinitionRequestDto = {
   key: string;
+  /**
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
+   */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
   /**
@@ -14585,7 +14588,7 @@ export type HookResourceResponseDto = {
    */
   key: string;
   /**
-   * The event the hook fires on
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
    */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match: HookMatchDto;
@@ -14667,6 +14670,9 @@ export type HookSigningRequestDtoWritable = {
 
 export type HookDefinitionRequestDtoWritable = {
   key: string;
+  /**
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
+   */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
   /**

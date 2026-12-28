@@ -332,6 +332,24 @@ describe('CompiledHookRuntime', () => {
     expect(broken.broken).toContain('steps');
   });
 
+  it('names the hooks that listen with their versions, so an answer they gave ends when one changes', async () => {
+    const { hooked, hooks } = setUp();
+    const hook = await hooks.withId();
+
+    await expect(hooked.revisionOf(TEAM, 'tool.used')).resolves.toBe(
+      'hook_1@1',
+    );
+    await expect(hooked.revisionOf(TEAM, 'run.ended')).resolves.toBeNull();
+
+    hooks.listening.mockResolvedValueOnce([
+      { ...hook, version: 2 },
+      { ...hook, id: HookDefinitionId.of('hook_2') },
+    ]);
+    await expect(hooked.revisionOf(TEAM, 'tool.used')).resolves.toBe(
+      'hook_1@2 hook_2@1',
+    );
+  });
+
   it('finds a hook by its id', async () => {
     const { hooked, hooks } = setUp();
 

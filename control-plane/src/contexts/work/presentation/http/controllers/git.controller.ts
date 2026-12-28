@@ -1,7 +1,10 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   Post,
@@ -9,15 +12,23 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { AcceptsLargeBody } from '@platform/http/decorators/accepts-large-body.decorator';
 import { CurrentMachine } from '@platform/http/decorators/current-machine.decorator';
 import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
 import { CarryGitCallCommand } from '@work/application/commands/carry-git-call.command';
+import { TellPushFilesCommand } from '@work/application/commands/tell-push-files.command';
 import type {
   GitAnswerDto,
   GitService,
 } from '@work/application/dto/git-call.dto';
+import type { WantedPushFilesDto } from '@work/application/dto/push-files.dto';
+import { WantedPushFilesQuery } from '@work/application/queries/wanted-push-files.query';
+import {
+  TellPushFilesRequestDto,
+  WantedPushFilesRequestDto,
+} from '@work/presentation/http/dto/push-files.request.dto';
 import {
   type GitIncoming,
   type GitOutgoing,
@@ -29,7 +40,10 @@ import {
 @Controller('git/:workId/:repo')
 @MachineOnly()
 export class GitController {
-  constructor(private readonly commandBus: CommandBus) {}
+  constructor(
+    private readonly commandBus: CommandBus,
+    private readonly queryBus: QueryBus,
+  ) {}
 
   @Get('info/refs')
   async advertise(
@@ -78,6 +92,38 @@ export class GitController {
         body: request,
       }),
       response,
+    );
+  }
+
+  /** Which branches of a push the runner lists the files of before it sends the push. */
+  @Post('push/wanted')
+  @HttpCode(HttpStatus.OK)
+  async wantedFiles(
+    @Param('workId') workId: string,
+    @Param('repo') repo: string,
+    @CurrentMachine() runnerId: string,
+    @Body() body: WantedPushFilesRequestDto,
+  ): Promise<{ lists: readonly WantedPushFilesDto[] }> {
+    return {
+      lists: await this.queryBus.execute<
+        WantedPushFilesQuery,
+        readonly WantedPushFilesDto[]
+      >(new WantedPushFilesQuery(workId, runnerId, repo, body.updates)),
+    };
+  }
+
+  /** Answers once the hooks of the team have said whether the push may go on. */
+  @AcceptsLargeBody()
+  @Post('push/files')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async tellFiles(
+    @Param('workId') workId: string,
+    @Param('repo') repo: string,
+    @CurrentMachine() runnerId: string,
+    @Body() body: TellPushFilesRequestDto,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new TellPushFilesCommand(workId, runnerId, repo, body.pushes),
     );
   }
 

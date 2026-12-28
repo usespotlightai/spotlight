@@ -34,11 +34,13 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { HarnessPermission } from '@work/domain/value-objects/harness-permission.vo';
@@ -48,8 +50,11 @@ import {
   NoteMove,
 } from '@work/domain/value-objects/note-move.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { PushAnswer } from '@work/domain/value-objects/push-answer.vo';
+import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
@@ -222,6 +227,44 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         ({ sent, lastRefused }) => ({ sent, lastRefused }),
         ({ sent, lastRefused }) =>
           PendingOwnEdits.rehydrate({ sent, lastRefused }),
+      ),
+    PullRequestBeingOpened: (raw) =>
+      kept(
+        PullRequestBeingOpened.begun({
+          workspaceId: WorkspaceId.of(raw),
+          repository: Repository.of('acme/api'),
+          branch: Branch.of('fix/queue'),
+          since: AT,
+        }),
+        (one) => [one.workspaceId.value, one.branch.value, one.since],
+        (one) =>
+          PullRequestBeingOpened.rehydrate({
+            workspaceId: WorkspaceId.of(one.workspaceId.value),
+            repository: one.repository,
+            branch: Branch.of(one.branch.value),
+            since: one.since,
+          }),
+      ),
+    PushAnswer: (raw) =>
+      kept(
+        PushAnswer.given({
+          pushed: {
+            runId: RunId.of(ID),
+            repository: Repository.of('acme/api'),
+            update: RefUpdate.of({
+              ref: 'refs/heads/fix/queue',
+              from: COMMIT,
+              to: COMMIT,
+            }),
+          },
+          taskId: TaskId.of(ID),
+          denial: raw,
+          hooks: raw,
+          once: true,
+          at: AT,
+        }),
+        (one) => [one.denial, one.hooks, one.once, one.at],
+        (one) => PushAnswer.rehydrate(one),
       ),
     PullRequestOpeningHold: (raw) =>
       kept(

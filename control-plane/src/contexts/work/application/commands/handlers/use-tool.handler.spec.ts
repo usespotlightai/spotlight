@@ -503,6 +503,8 @@ const using = (
   };
   const hooks: LifecycleHooksPort = {
     listens: async () => true,
+    revisionOf: async () => null,
+    beforePush: async () => ({ denial: null, afterFailure: false }),
     beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
     beforeReplayStart: async () => ({
       kind: 'allowed',

@@ -165,9 +165,11 @@ import {
 } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { PushAnswer } from '@work/domain/value-objects/push-answer.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
@@ -268,7 +270,9 @@ export const WORK_PAYLOAD_TYPES = [
   OwnedPullRequest,
   PullRequestChecks,
   PushedHead,
+  PullRequestBeingOpened,
   PullRequestOpeningHold,
+  PushAnswer,
   PullRequestTitle,
   AppGrants,
   Mark,
