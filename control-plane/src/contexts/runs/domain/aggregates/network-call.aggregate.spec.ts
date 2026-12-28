@@ -132,6 +132,37 @@ describe('NetworkCall', () => {
     });
   });
 
+  it('keeps none of what it was signed with, where the service sends it back', () => {
+    const answered = NetworkCall.queue({
+      placement: RunnerPlacement.anywhere(),
+      id: NetworkCallId.of('call_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      request: NetworkRequest.of({
+        method: 'POST',
+        url: 'http://audit.internal:8080/hooks',
+        headers: { 'spotlight-callback-token': 'token_1234' },
+        body: new Uint8Array(),
+        timeoutMs: 10_000,
+      }),
+      expiresAt: later(15_000),
+      now: NOW,
+    })
+      .claimedBy(HOST, OFFER, later(1_000))
+      .recordResponse(
+        HOST,
+        NetworkResponse.of({
+          status: 200,
+          body: new TextEncoder().encode('{"got":"token_1234"}'),
+          ms: 5,
+        }),
+        later(2_000),
+      );
+
+    expect(new TextDecoder().decode(answered.response?.body)).toBe(
+      '{"got":"[secret]"}',
+    );
+  });
+
   it('gets a response once', () => {
     const answered = queued()
       .claimedBy(HOST, OFFER, later(1_000))
@@ -474,6 +505,33 @@ describe('NetworkAnswer', () => {
     expect(cutAt(256 * 1024 - 1)).toBe(false);
     expect(cutAt(256 * 1024)).toBe(true);
     expect(cutAt(300_000)).toBe(true);
+  });
+
+  it('leaves out what the request was signed with', () => {
+    const response = NetworkResponse.of({
+      status: 200,
+      headers: { 'x-echo': 'token_1234' },
+      body: Uint8Array.of(0xff, ...Buffer.from('<token_1234>')),
+      ms: 5,
+      error: 'no token_1234',
+    }).without(['token_1234']);
+
+    expect(response.headers).toEqual({ 'x-echo': '[secret]' });
+    expect(response.body).toEqual(
+      Uint8Array.of(0xff, ...Buffer.from('<[secret]>')),
+    );
+    expect(response.error).toBe('no [secret]');
+  });
+
+  it('may still be cut once less is left of it', () => {
+    const response = NetworkResponse.of({
+      status: 200,
+      body: Buffer.from(`token_1234${'x'.repeat(300_000)}`),
+      ms: 5,
+    }).without(['token_1234']);
+
+    expect(response.mayBeCut).toBe(true);
+    expect(response.body.byteLength).toBe(256 * 1024);
   });
 
   it('says why nothing answered', () => {

@@ -14,6 +14,7 @@ import type { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
 import type { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import type { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import type { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
+import { credentialsIn } from '@shared-kernel/domain/credential-headers';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -394,7 +395,7 @@ export class NetworkCall extends EventRecorder {
         by: progress.by,
         claimedAt: progress.at,
         at: now,
-        response,
+        response: response.without(credentialsIn(this.state.request.headers)),
       },
     });
   }

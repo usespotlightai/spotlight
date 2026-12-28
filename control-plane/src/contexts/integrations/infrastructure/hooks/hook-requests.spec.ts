@@ -99,7 +99,7 @@ const network = (): NetworkCallsPort => ({
 });
 
 const requests = (
-  reply: () => Promise<Response>,
+  reply: typeof globalThis.fetch,
   calls: NetworkCallsPort = network(),
   allowed = ['example.com', '*.example.com'],
   secret: SigningSecret | null = SECRET,
@@ -188,6 +188,80 @@ describe('HookRequests', () => {
     expect(JSON.stringify(stepResult.trace)).not.toMatch(
       /callback_token|webhook-signature/,
     );
+  });
+
+  it('takes out its token and signature where the service sends them back', async () => {
+    const { requests: sending } = requests(async (_url, init) => {
+      const headers = headersOf(init);
+
+      return new Response(
+        JSON.stringify({
+          deny: `token ${headers['spotlight-callback-token']}`,
+          signature: headers['webhook-signature'],
+          escaped: 'ESCAPED',
+          id: headers['webhook-id'],
+        }).replace('ESCAPED', String.raw`\u0063allback_token`),
+      );
+    });
+
+    const { outcome, trace, denyReason } = await sending.sent(
+      hookRequest(),
+      TOKEN,
+      NOW,
+    );
+
+    expect(outcome).toMatchObject({
+      output: {
+        deny: 'token [secret]',
+        signature: '[secret]',
+        escaped: '[secret]',
+        id: expect.stringMatching(/^msg_/) as unknown,
+      },
+    });
+    expect(denyReason).toBe('token [secret]');
+    expect(JSON.stringify(trace)).not.toContain(TOKEN);
+  });
+
+  it('leaves no part of its token where a long answer is cut', async () => {
+    const { requests: sending } = requests(
+      async () =>
+        new Response(`${'x'.repeat(16 * 1024 - 8)}${TOKEN}${'x'.repeat(100)}`),
+    );
+
+    const { outcome } = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(fieldOf(outcome, 'output')).toBe(
+      `${'x'.repeat(16 * 1024 - 8)}[secret]`,
+    );
+  });
+
+  it('takes out its token and signature from an error and from a host', async () => {
+    const calls = network();
+    vi.mocked(calls.answered).mockResolvedValueOnce({
+      kind: 'answered',
+      response: {
+        status: 0,
+        headers: {},
+        body: new Uint8Array(),
+        mayBeCut: false,
+        ms: 30,
+        error: `no ${TOKEN}`,
+      },
+    });
+    const { requests: sending } = requests(async () => {
+      throw new Error(`bad header ${TOKEN}`);
+    }, calls);
+
+    for (const fromNetwork of [false, true]) {
+      const stepResult = await sending.sent(
+        hookRequest({ fromNetwork }),
+        TOKEN,
+        NOW,
+      );
+
+      expect(JSON.stringify(stepResult)).toContain('[secret]');
+      expect(JSON.stringify(stepResult)).not.toContain(TOKEN);
+    }
   });
 
   it('sends nothing when a hook that signs with a secret has none', async () => {

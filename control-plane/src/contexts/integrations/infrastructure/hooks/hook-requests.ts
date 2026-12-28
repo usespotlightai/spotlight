@@ -26,8 +26,17 @@ import type {
   NetworkResponse,
 } from '@runs/application/ports/network-calls.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import {
+  credentialsIn,
+  isCredentialHeader,
+} from '@shared-kernel/domain/credential-headers';
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import {
+  type Redact,
+  redactedIn,
+  redacting,
+} from '@shared-kernel/domain/secrets-in-text';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -141,42 +150,55 @@ const readUpTo = async (most: number, reply: Response): Promise<ReadAnswer> => {
 };
 
 // A character that the cut breaks is left out.
-const startOfBytes = (bytes: Uint8Array): string =>
-  new TextDecoder().decode(bytes.subarray(0, MAX_STORED_BYTES), {
-    stream: true,
-  });
+const startOfBytes = (text: string): string =>
+  new TextDecoder().decode(
+    new TextEncoder().encode(text).subarray(0, MAX_STORED_BYTES),
+    { stream: true },
+  );
 
-const replyOf = (status: number, { bytes, isWhole }: ReadAnswer): HookReply => {
+// JSON can write any character by its number, and a secret with it.
+const readable = (text: string, redact: Redact): unknown =>
+  text.includes('\\u') ? redactedIn(redact, parsed(text)) : parsed(text);
+
+const replyOf = (
+  status: number,
+  { bytes, isWhole }: ReadAnswer,
+  redact: Redact,
+): HookReply => {
+  // Before it is cut, so that no part of a secret is left at the end.
+  const text = redact(new TextDecoder().decode(bytes));
+
   if (!isWhole) {
-    return HookReply.cutShort(status, startOfBytes(bytes));
+    return HookReply.cutShort(status, startOfBytes(text));
   }
 
-  const body = parsed(new TextDecoder().decode(bytes));
+  const body = readable(text, redact);
 
   return HookReply.answered(
     status,
     body,
-    bytes.length > MAX_STORED_BYTES ? startOfBytes(bytes) : body,
+    bytes.length > MAX_STORED_BYTES ? startOfBytes(text) : body,
   );
 };
 
-const UNANSWERED = (error: string): Answered => ({
+const unansweredFor = (error: string, redact: Redact): Answered => ({
   reply: HookReply.unanswered(),
-  error,
+  error: redact(error),
 });
 
 const messageId = (hook: string, occurrence: string, step: string): string =>
   `msg_${createHash('sha256').update(`${hook}\u0000${occurrence}\u0000${step}`).digest('hex').slice(0, 32)}`;
 
-const fromResponse = (response: NetworkResponse): Answered =>
+const fromResponse = (response: NetworkResponse, redact: Redact): Answered =>
   response.status === 0
-    ? UNANSWERED(response.error ?? 'nothing answered there')
+    ? unansweredFor(response.error ?? 'nothing answered there', redact)
     : {
-        reply: replyOf(response.status, {
-          bytes: response.body,
-          isWhole: !response.mayBeCut,
-        }),
-        error: response.error,
+        reply: replyOf(
+          response.status,
+          { bytes: response.body, isWhole: !response.mayBeCut },
+          redact,
+        ),
+        error: response.error === null ? null : redact(response.error),
       };
 
 export class HookRequests implements HookRequestsPort {
@@ -257,6 +279,7 @@ export class HookRequests implements HookRequestsPort {
       );
     }
 
+    const redact = redacting(credentialsIn(headers));
     let answered: Answered;
 
     try {
@@ -271,11 +294,15 @@ export class HookRequests implements HookRequestsPort {
       });
 
       answered = {
-        reply: replyOf(reply.status, await readUpTo(MAX_READ_BYTES, reply)),
+        reply: replyOf(
+          reply.status,
+          await readUpTo(MAX_READ_BYTES, reply),
+          redact,
+        ),
         error: null,
       };
     } catch (error) {
-      answered = UNANSWERED(described(error));
+      answered = unansweredFor(described(error), redact);
     }
 
     return this.resultOf(request, headers, answered, started, this.clock.now());
@@ -383,13 +410,14 @@ export class HookRequests implements HookRequestsPort {
     }
 
     const state = await this.network.answered(call, timeout);
+    const redact = redacting(credentialsIn(headers));
 
     return this.resultOf(
       request,
       headers,
       state.kind === 'answered'
-        ? fromResponse(state.response)
-        : UNANSWERED(noHostAnswered(request)),
+        ? fromResponse(state.response, redact)
+        : unansweredFor(noHostAnswered(request), redact),
       started,
       this.clock.now(),
     );
@@ -413,7 +441,8 @@ export class HookRequests implements HookRequestsPort {
     return this.resultOf(
       request,
       {},
-      fromResponse(state.response),
+      // The network call took out what it was sent with, when the answer came.
+      fromResponse(state.response, redacting([])),
       new Date(now.getTime() - state.response.ms),
       now,
     );
@@ -423,7 +452,7 @@ export class HookRequests implements HookRequestsPort {
     return this.resultOf(
       request,
       {},
-      UNANSWERED(noHostAnswered(request)),
+      unansweredFor(noHostAnswered(request), redacting([])),
       now,
       now,
     );
@@ -442,12 +471,7 @@ export class HookRequests implements HookRequestsPort {
       : `was answered ${reply.status} by ${request.url ?? 'its address'}${reply.isWhole ? '' : ', but the answer was longer than Spotlight reads'}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
-      Object.entries(headers).filter(
-        ([name]) =>
-          name !== 'spotlight-callback-token' &&
-          name !== 'authorization' &&
-          name !== 'webhook-signature',
-      ),
+      Object.entries(headers).filter(([name]) => !isCredentialHeader(name)),
     );
 
     return {
