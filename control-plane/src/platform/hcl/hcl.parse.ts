@@ -1,10 +1,11 @@
 import { join } from 'node:path';
 
-import { joinedAccents, LEADING_SPACES, trimmedLine } from '@platform/hcl/hcl';
+import { LEADING_SPACES, trimmedLine } from '@platform/hcl/hcl';
 import { refusedIn } from '@platform/hcl/hcl.check';
 import { coveredHcl } from '@platform/hcl/hcl.covered';
 import { type HclNode, hclTree } from '@platform/hcl/hcl.tree';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Language, type Node, Parser } from '@vscode/tree-sitter-wasm';
 

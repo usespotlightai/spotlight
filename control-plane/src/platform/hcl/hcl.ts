@@ -1,3 +1,5 @@
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
+
 // oxlint-disable-next-line no-template-curly-in-string -- a Terraform interpolation
 const MODULE_PATH = '${path.module}';
 
@@ -100,9 +102,6 @@ const escapedLiteral = (text: string): string =>
       ESCAPED[found] ??
       `\\u${found.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
-
-/** The text as Terraform has it: a letter and its accent as one character, where there is one for both. */
-export const joinedAccents = (text: string): string => text.normalize('NFC');
 
 // What Terraform takes for a space. A byte order mark is none.
 const SPACE =

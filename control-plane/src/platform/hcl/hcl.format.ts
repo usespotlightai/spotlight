@@ -5,12 +5,12 @@ import {
   type HclItem,
   HclLines,
   type HclValue,
-  joinedAccents,
   quoted,
   trimmedLine,
   withoutInterpolation,
 } from '@platform/hcl/hcl';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
 
 type Line =
   | { readonly indent: number; readonly text: string }

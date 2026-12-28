@@ -19,6 +19,7 @@ import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { inTheFormOf } from '@replays/domain/services/field-comparison';
 import { searchedProposalOf } from '@replays/domain/services/searched-proposal';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -110,7 +111,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       const validated = await this.configs.validate(
         lineId,
         stationId,
-        command.station,
+        seed ? inTheFormOf(seed.block, command.station) : command.station,
       );
 
       if (!station || !nonEmpty(teamKey) || !seed || !validated) {

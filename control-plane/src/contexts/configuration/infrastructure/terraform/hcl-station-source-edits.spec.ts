@@ -100,6 +100,32 @@ describe('HclStationSourceEdits', () => {
     );
   });
 
+  it('writes a change beside a prompt that Terraform computes, whichever way its accents are stored, and not beside one with another accent', async () => {
+    const computed = LINE.replace(
+      // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+      '    prompt  = file("${path.module}/prompts/build.md")\n    tools',
+      '    prompt  = local.build_prompt\n    tools',
+    );
+    const beside = (prompt: string) =>
+      edited({ prompt, model: 'opus' }, computed, {
+        ...SEED,
+        prompt: 'Pr\u00fcfe es.\n',
+      });
+
+    for (const prompt of ['Pr\u00fcfe es.\n', 'Pru\u0308fe es.\n']) {
+      const answer = await beside(prompt);
+
+      expect(answer.ok && answer.unchecked).toEqual(['prompt']);
+      expect(answer.ok && answer.files.map((each) => each.path)).toEqual([
+        'main.tf',
+      ]);
+    }
+
+    const other = await beside('Pru\u0302fe es.\n');
+
+    expect(!other.ok && other.failure.code).toBe('computed-attribute');
+  });
+
   it('writes only the fields the request may change', async () => {
     const answer = await new HclStationSourceEdits().edited({
       file: { path: 'main.tf', content: LINE },

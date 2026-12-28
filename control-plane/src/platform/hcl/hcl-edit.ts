@@ -6,7 +6,6 @@ import {
   HclExpression,
   HclLines,
   type HclValue,
-  joinedAccents,
 } from '@platform/hcl/hcl';
 import {
   listWithComments,
@@ -41,6 +40,7 @@ import {
   parsedHcl,
 } from '@platform/hcl/hcl.parse';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 interface HclFile {
