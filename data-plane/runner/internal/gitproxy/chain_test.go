@@ -141,7 +141,7 @@ func TestARefusedPushIsAnsweredHereForEachBranch(t *testing.T) {
 		t.Error("a refused push reached the control plane")
 	}))
 	defer control.Close()
-	served, err := Serve(control.URL, "runner-token", "run_1", workspace, false, nil)
+	served, err := Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

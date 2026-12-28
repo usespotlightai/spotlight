@@ -100,10 +100,8 @@ func isNoObject(id string) bool {
 	return strings.Trim(id, "0") == ""
 }
 
-func checkoutOf(workspace, path, prefix string) (string, bool) {
-	relative := strings.TrimSuffix(strings.TrimPrefix(path, prefix), "/"+receivePack)
-	relative = strings.TrimSuffix(relative, ".git")
-	cleaned := filepath.Clean(filepath.FromSlash(relative))
+func checkoutOf(workspace, repository string) (string, bool) {
+	cleaned := filepath.Clean(filepath.FromSlash(repository))
 	if workspace == "" || !filepath.IsLocal(cleaned) {
 		return "", false
 	}

@@ -55,7 +55,7 @@ func hosted(t *testing.T, format string) host {
 	}))
 	t.Cleanup(control.Close)
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", space, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", space, []string{"api"}, false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
