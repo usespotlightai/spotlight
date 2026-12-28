@@ -136,6 +136,7 @@ const CHANGES: readonly Change[] = [
       { station: { prompt: null }, end: '«»' },
       { prompt: null },
       { prompt: to },
+      { undoes: true },
     ),
   ),
   changed(
@@ -160,11 +161,48 @@ const CHANGES: readonly Change[] = [
     { station: { effort: null }, end: '«»' },
     { effort: null },
     { effort: 'high' },
+    { undoes: true },
   ),
   changed(
     { station: { harness: null, model: null }, end: '«»' },
     { harness: null, model: null },
     { harness: 'dev', model: 'opus' },
+    { undoes: true },
+  ),
+  // What an edit added goes away again, and what somebody wrote stays, as null.
+  changed(
+    {
+      station: { effort: null, model: null },
+      end: '\n\n    effort = "low"\n«    model  = "sonnet"\n»',
+    },
+    {},
+    { model: null },
+  ),
+  changed(
+    {
+      station: { effort: null },
+      end: '\n\n    effort = «"low"» # the least',
+    },
+    {},
+    { effort: null },
+    { undoes: true },
+  ),
+  changed(
+    {
+      station: { effort: null },
+      end: '\n    # the least\n    effort = «"low"»',
+    },
+    {},
+    { effort: null },
+    { undoes: true },
+  ),
+  changed(
+    {
+      station: { effort: null, model: null },
+      end: '«\n\n    effort = "low"»',
+    },
+    { model: null },
+    { effort: null, model: 'opus' },
   ),
   changed(
     // Undone, it names the resource instead of its key.
@@ -267,6 +305,7 @@ const CHANGES: readonly Change[] = [
     { station: { model: '«"sonnet"»', effort: null }, end: '«»' },
     { effort: null },
     { model: 'opus', effort: 'high' },
+    { undoes: true },
   ),
 ];
 
@@ -440,6 +479,8 @@ const JUDGES: readonly Change[] = [
   judged(
     { judge: { claims: `${CLAIMS}«»` } },
     { claims: ['It builds.', 'It runs.'], mustHold: ['It runs.'] },
+    [],
+    true,
   ),
   judged(
     { judge: { claims: `«${CLAIMS}» # both«»` } },
@@ -533,11 +574,11 @@ oracleProperty({
   id: 'config-files-edited',
   law: {
     statement:
-      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. A new value that a resource of the team has, in any file of the module, is written as its name. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the old value was written as Spotlight writes it.",
+      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. A new value that a resource of the team has, in any file of the module, is written as its name. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the edit only added, or the old value was written as Spotlight writes it.",
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

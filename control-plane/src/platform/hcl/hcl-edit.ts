@@ -156,6 +156,8 @@ interface GuardedChange {
   readonly type: string;
   readonly name: string;
   readonly desired: HclLiteral;
+  // What it is without the attribute.
+  readonly unset?: HclLiteral;
 }
 
 const fail = (
@@ -888,6 +890,74 @@ class Editing {
     }
   }
 
+  // The attributes that stand as an edit adds them: behind all others and a blank line, without a comment.
+  private addedIn(body: ParsedBody): {
+    readonly behind: ParsedAttribute;
+    readonly added: readonly ParsedAttribute[];
+  } | null {
+    const added: ParsedAttribute[] = [];
+
+    for (const each of [...body.attributes].reverse()) {
+      const next = itemAt(added, 0);
+      const between = this.text.slice(
+        each.span.end,
+        next?.span.start ?? body.closesAt,
+      );
+
+      if (next && /^[^\n]*\n[ \t]*\r?\n[ \t]*$/.test(between)) {
+        return { behind: each, added };
+      }
+      if (
+        each.comments.length > 0 ||
+        !(next ? /^[ \t]*\r?\n[ \t]*$/ : /^[ \t]*\r?\n/).test(between)
+      ) {
+        return null;
+      }
+      added.unshift(each);
+    }
+
+    return null;
+  }
+
+  private addedNames(body: ParsedBody): ReadonlySet<string> {
+    return new Set(this.addedIn(body)?.added.map((each) => each.name));
+  }
+
+  // Undone, what an edit added is gone. Anything else that is unset stays where it is, as null.
+  private removals(
+    body: ParsedBody,
+    gone: ReadonlySet<string>,
+  ): readonly TextEdit[] {
+    const group = this.addedIn(body);
+
+    if (!group || gone.size === 0) {
+      return [];
+    }
+
+    const { behind, added } = group;
+    const lineEnd = ({ span }: ParsedAttribute): number => {
+      const newline = this.text.indexOf('\n', span.end);
+
+      return this.text[newline - 1] === '\r' ? newline - 1 : newline;
+    };
+
+    return added.every((each) => gone.has(each.name))
+      ? [
+          {
+            start: lineEnd(behind),
+            end: lineEnd(added[added.length - 1]),
+            text: '',
+          },
+        ]
+      : added
+          .filter((each) => gone.has(each.name))
+          .map((each) => ({
+            start: lineStart(this.text, each.span.start),
+            end: this.text.indexOf('\n', each.span.end) + 1,
+            text: '',
+          }));
+  }
+
   private insertion(
     body: ParsedBody,
     indent: string,
@@ -936,6 +1006,8 @@ class Editing {
     const drifted: HclDrift[] = [];
     const leftFiles: HclLeftFile[] = [];
     const changed: HclField[] = [];
+    const gone = new Set<string>();
+    const added = this.addedNames(block.body);
     const writes: (() => Promise<void>)[] = [];
 
     for (const field of this.edit.fields) {
@@ -982,6 +1054,10 @@ class Editing {
 
       changed.push(field);
 
+      if (added.has(field.name) && same(field.desired, field.unset)) {
+        gone.add(field.name);
+        continue;
+      }
       if (!existing) {
         inserted.push(attribute(field.name, this.valueFor(field, existing)));
         continue;
@@ -1049,6 +1125,8 @@ class Editing {
         ),
       );
     }
+
+    edits.push(...this.removals(block.body, gone));
 
     const rewritten: GuardedChange[] = [];
 
@@ -1155,6 +1233,8 @@ class Editing {
   ): readonly GuardedChange[] {
     const changes: GuardedChange[] = [];
     const inserted: HclAttribute[] = [];
+    const gone = new Set<string>();
+    const added = this.addedNames(nested.body);
 
     for (const name of changingIn(guarded)) {
       const desired = guarded.desired?.[name] ?? null;
@@ -1167,6 +1247,22 @@ class Editing {
       if (!existing && guarded.unset && name in guarded.unset) {
         inserted.push(attribute(name, laidOut(desired, null)));
         changes.push({ type: guarded.type, name, desired });
+        continue;
+      }
+
+      if (
+        added.has(name) &&
+        guarded.unset &&
+        name in guarded.unset &&
+        same(desired, guarded.unset[name])
+      ) {
+        gone.add(name);
+        changes.push({
+          type: guarded.type,
+          name,
+          desired,
+          unset: guarded.unset[name],
+        });
         continue;
       }
 
@@ -1198,6 +1294,8 @@ class Editing {
       );
       changes.push({ type: guarded.type, name, desired });
     }
+
+    edits.push(...this.removals(nested.body, gone));
 
     const { attributes } = nested.body;
     const last = itemAt(attributes, attributes.length - 1);
@@ -1289,7 +1387,7 @@ class Editing {
       const read = nested
         ? await again.resolved(
             nested.body.attributes.find((each) => each.name === change.name),
-            null,
+            change.unset ?? null,
             attribute,
           )
         : null;
