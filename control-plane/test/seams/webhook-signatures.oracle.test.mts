@@ -249,7 +249,7 @@ const WAYS: Readonly<Record<string, Way>> = {
 
 interface Sent {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  readonly raw: string | null;
+  readonly raw: string | Buffer | null;
 }
 
 interface Alteration {
@@ -278,17 +278,18 @@ const signedAt = (
   way: Way,
   time: string,
   by: 'ours' | 'others' = 'ours',
+  body = BODY,
 ): Sent => ({
   headers: {
     'x-time': time,
     'x-signature': way.signed(
       way.family === 'bytes' || way.family === 'key over the bytes'
-        ? BODY
-        : `${time}.${BODY}`,
+        ? body
+        : `${time}.${body}`,
       by,
     ),
   },
-  raw: BODY,
+  raw: body,
 });
 
 const genuine = (way: Way): Sent => signedAt(way, String(NOW));
@@ -317,6 +318,19 @@ const SIGNATURES: Readonly<Record<string, Alteration>> = {
     of: SIGNED,
     sent: (way) => ({ ...genuine(way), raw: CHANGED }),
     // A token says who sends, and nothing about what.
+    isTaken: (family) => family === 'token',
+  },
+  'with a character that stands for unreadable bytes': {
+    of: SIGNED,
+    sent: (way) => signedAt(way, String(NOW), 'ours', '{"a":"\uFFFD"}'),
+    isTaken: true,
+  },
+  'with unreadable bytes for that character': {
+    of: SIGNED,
+    sent: (way) => ({
+      ...signedAt(way, String(NOW), 'ours', '{"a":"\uFFFD"}'),
+      raw: Buffer.from('{"a":"\xFF"}', 'latin1'),
+    }),
     isTaken: (family) => family === 'token',
   },
   'without a signature': {
@@ -679,7 +693,7 @@ const deliveryOf = ({ headers, raw }: Sent): UnverifiedDelivery => ({
   headers,
   raw: raw === null ? null : Buffer.from(raw),
   hasMoreValuesThan: (most) => most < 3,
-  read: (): unknown => (raw === null ? {} : JSON.parse(raw)),
+  read: (): unknown => (raw === null ? {} : JSON.parse(raw.toString())),
 });
 
 const runtimeOf = (
@@ -753,7 +767,7 @@ oracleProperty({
     authority:
       "webhook.runtime.crypto.spec.ts and webhook.runtime.slack.spec.ts: 'rejects one signed by another key', 'refuses %s, and says why', 'rejects one for another audience', 'rejects one from another issuer', 'rejects a token tampered after signing', 'rejects a replay outside the freshness window', 'takes one still inside it' and 'fails one where the workspace has no such secret'. webhook.runtime.ts: 'Without an answer nothing was signed'. RFC 7519 for a JWT: exp is the time on or after which it is not taken.",
     limits:
-      'One delivery at a time, with one thing altered. A JWT that somebody has read can be sent again with any body until its exp. Its iat is not read, so one that says it was issued in the future is taken. An end that is years away is taken as the service wrote it. That only the first of several headers of one name counts and that a JWT without a kid is checked with the first key is the code’s own. The same delivery again within its time is taken here: that it is read once is for its id. Left out: a definition whose signed text leaves the time out; more after an ed25519 or RSA signature, which the decoding drops; expressions that are too slow or read too much (webhook.runtime.limits.spec.ts); how the keys are fetched and kept (jwks.ts); the webhooks of GitHub, which have their own provider.',
+      'One delivery at a time, with one thing altered. A JWT that somebody has read can be sent again with any body until its exp. Its iat is not read, so one that says it was issued in the future is taken. An end that is years away is taken as the service wrote it. That only the first of several headers of one name counts and that a JWT without a kid is checked with the first key is the code’s own. The same delivery again within its time is taken here: that it is read once is for its id. Left out: a definition whose signed text leaves out the time or the body, or whose key comes with the delivery. None is saved any more where Spotlight can tell that from the expression, and one that is stored keeps working with a warning (verification-gaps.spec.ts); more after an ed25519 or RSA signature, which the decoding drops; expressions that are too slow or read too much (webhook.runtime.limits.spec.ts); how the keys are fetched and kept (jwks.ts); the webhooks of GitHub, which have their own provider.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/integrations/webhook.runtime.ts#WebhookRuntime.verifies',

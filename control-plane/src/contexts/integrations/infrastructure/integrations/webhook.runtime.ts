@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import {
   createHash,
   createHmac,
@@ -101,6 +102,11 @@ const signedOver = (
 ): Buffer | null => {
   if (!signed) {
     return rawOf(delivered);
+  }
+
+  // An expression reads the body as text. Other bytes would read as the same text.
+  if (/\braw\b/.test(signed.source) && !isUtf8(rawOf(delivered))) {
+    return null;
   }
 
   const text = evaluateText(signed, against());

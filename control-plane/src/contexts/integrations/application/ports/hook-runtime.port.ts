@@ -102,9 +102,13 @@ export interface PlannedHookDefinition {
   readonly definition: Readonly<Record<string, unknown>> | null;
 }
 
+// It was read, but failed or gave neither true nor false.
+export type ConditionUndecided = 'failed' | 'neither';
+
 export type HookCondition =
   | 'holds'
   | 'does-not-hold'
+  | ConditionUndecided
   // It had no answer because of its time, its size or what it cannot read: "took too long".
   | ConditionUnanswered;
 

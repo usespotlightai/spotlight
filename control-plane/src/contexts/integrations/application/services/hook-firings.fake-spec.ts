@@ -52,11 +52,13 @@ export const hookNamed = (
     timeoutSeconds = 10,
     on = 'tool.using',
     briefs = false,
+    when = null,
   }: {
     blocks?: boolean;
     timeoutSeconds?: number;
     on?: HookEventName;
     briefs?: boolean;
+    when?: string | null;
   } = {},
 ): ListeningHook => {
   const event = HookEvent.of(on);
@@ -69,7 +71,7 @@ export const hookNamed = (
     compiled: null,
     broken: null,
     written: Hook.of({
-      when: null,
+      when,
       key: HookKey.of(key),
       event,
       match: HookMatch.anything(event),
