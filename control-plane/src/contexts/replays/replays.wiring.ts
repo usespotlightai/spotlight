@@ -2614,6 +2614,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       CONFIG_REPOSITORY,
       STATION_SOURCE_EDITOR,
+      DrizzleConfigPullRequestRepository,
       LOGGER,
     ],
     useFactory: (
@@ -2622,8 +2623,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       configs: ConfigRepositoryPort,
       editor: StationSourceEditorPort,
+      pullRequests: DrizzleConfigPullRequestRepository,
       logger: LoggerPort,
-    ) => new SourceDrifts(lines, stations, people, configs, editor, logger),
+    ) =>
+      new SourceDrifts(
+        lines,
+        stations,
+        people,
+        configs,
+        editor,
+        pullRequests,
+        logger,
+      ),
   },
   {
     provide: SEARCH_OUTCOMES,

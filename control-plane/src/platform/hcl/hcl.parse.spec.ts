@@ -37,6 +37,7 @@ const stepsOf = async (read: () => Promise<unknown>): Promise<number> => {
 const readersOf = (content: string) =>
   mayBeReadElsewhere({
     target: 'a.md',
+    isMade: false,
     own: { path: 'main.tf', start: 0, end: 0 },
     files: [{ path: 'main.tf', content }],
     repository: [],

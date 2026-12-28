@@ -251,6 +251,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
         block: { type: 'station', key: request.stationKey.value },
         fields,
         blocks: [judge],
+        made: request.madeFiles,
       }),
     );
   }
@@ -266,6 +267,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
           key: request.stationKey.value,
         },
         fields: [],
+        made: [],
         blocks: [
           {
             type: request.block,

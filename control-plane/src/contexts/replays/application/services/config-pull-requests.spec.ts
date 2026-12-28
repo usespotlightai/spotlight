@@ -952,6 +952,27 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     );
   });
 
+  it('remembers the file it made, as a later edit may change that one', async () => {
+    await proposing();
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'judge', path: 'claims/a.md', instead: 'claims/a-2.md' },
+      ],
+      movedComments: [],
+    };
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['claims/a-2.md'],
+    });
+  });
+
   it('opens a draft a person took, unproved, with what it rests on in the body (R11-P2-93)', async () => {
     const live = await liveFrom(suppliers.configs)();
     const claim =
@@ -2210,6 +2231,41 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
     expect(configs.openings[1]?.body).toContain(
       'The prompt from before the change is in `prompts/a-2.md`. Spotlight left `prompts/a.md` unchanged',
     );
+  });
+
+  it('tells the next edit which files the merged ones made, and nothing of one that did not merge', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: [],
+      leftFiles: [
+        { field: 'prompt', path: 'prompts/a.md', instead: 'prompts/a-2.md' },
+        { field: 'description', path: 'about.md', instead: null },
+      ],
+      movedComments: [],
+    };
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await opening().processDue();
+
+    expect(editor.edits.map((each) => each.madeFiles)).toEqual([
+      [],
+      ['prompts/a-2.md'],
+    ]);
+    expect(
+      await pullRequests.madeFilesAt(
+        STATION_VIEW.stationId,
+        Repository.of('ACME/platform'),
+      ),
+    ).toEqual(['prompts/a-2.md']);
+
+    // The revert made the same file again, but it is still open.
+    expect(revertNow()).toMatchObject({
+      current: 'opened',
+      madeFiles: ['prompts/a-2.md'],
+    });
   });
 
   it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {

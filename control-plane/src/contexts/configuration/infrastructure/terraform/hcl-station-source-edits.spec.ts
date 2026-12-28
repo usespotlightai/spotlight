@@ -59,6 +59,7 @@ const edited = (
     candidate: { ...SEED, ...candidate },
     fields: STATION_SOURCE_FIELDS,
     configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+    madeFiles: [],
     repositoryPaths: [
       { path: 'main.tf', isLink: false },
       { path: 'prompts/build.md', isLink: false },
@@ -110,6 +111,7 @@ describe('HclStationSourceEdits', () => {
       candidate: { ...SEED, model: 'opus' },
       fields: ['prompt'],
       configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+      madeFiles: [],
       repositoryPaths: [
         { path: 'main.tf', isLink: false },
         { path: 'prompts/build.md', isLink: false },

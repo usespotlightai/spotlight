@@ -20,6 +20,7 @@ const edit = {
   candidate: StationBlock.of({ key: 'build', model: 'opus' }),
   configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
   repositoryPaths: null,
+  madeFiles: ['prompts/build-2.md'],
 };
 
 describe('ConfigurationStationSourceEditor', () => {

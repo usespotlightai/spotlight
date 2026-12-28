@@ -240,7 +240,7 @@ oracleProperty({
       at: NOW,
       by: BY,
     })
-      .commit(CommitSha.of(head), NOW)
+      .commit(CommitSha.of(head), [], NOW)
       .open(
         {
           url,

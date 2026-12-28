@@ -268,6 +268,8 @@ oracleProperty({
           partial<ConfigPullRequestRepository>({
             find: (each) => pullRequests.find(each),
             due: (state, when) => pullRequests.due(state, when),
+            madeFilesAt: (station, repository) =>
+              pullRequests.madeFilesAt(station, repository),
             save: async (saved) => {
               if (!isClaimed) {
                 isClaimed = true;

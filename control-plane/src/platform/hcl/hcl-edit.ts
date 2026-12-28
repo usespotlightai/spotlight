@@ -18,6 +18,7 @@ import {
   type TerraformSource,
 } from '@platform/hcl/hcl-instances';
 import {
+  hasUnreadTerraform,
   isTerraform,
   mayBeReadElsewhere,
   type RepositoryPath,
@@ -88,6 +89,8 @@ export interface HclBlockEdit {
   readonly files: readonly HclFile[];
   // Every path of the repository, or null when nobody can say.
   readonly repository: readonly RepositoryPath[] | null;
+  // The files that earlier edits made for this block.
+  readonly made: readonly string[];
   readonly read: (path: string) => Promise<string | null>;
 }
 
@@ -118,10 +121,11 @@ interface HclDrift {
 }
 
 /**
- * What Spotlight could not tell from the files: whose the resource is, as Terraform works its owner out, or which blocks
- * a dynamic block beside the edited one adds.
+ * What Spotlight could not tell from the files: whose the resource is, as Terraform works its owner out, which blocks a
+ * dynamic block beside the edited one adds, or whether Terraform outside the folder reads a file that an earlier edit
+ * made and this one changes.
  */
-type HclCaution = 'owner-unknown' | 'dynamic-blocks';
+type HclCaution = 'owner-unknown' | 'dynamic-blocks' | 'made-file-shared';
 
 // A file an attribute read until now, which the edit left as it is, and the new one it reads instead.
 interface HclLeftFile {
@@ -333,6 +337,7 @@ class Editing {
   private readonly reads = new Map<string, Promise<string | null>>();
   private readonly pendingFiles = new Map<string, string>();
   private readonly movedComments: HclMovedComment[] = [];
+  private changesSharedFile = false;
   private readonly sources: readonly TerraformSource[];
   private readonly resources: readonly ParsedBlock[];
   // The first block of each type with each pair of labels.
@@ -853,6 +858,12 @@ class Editing {
         });
   }
 
+  private withShared(cautions: readonly HclCaution[]): readonly HclCaution[] {
+    return this.changesSharedFile
+      ? [...cautions, 'made-file-shared']
+      : cautions;
+  }
+
   // Null to write into the file it reads now.
   private async freshPath(
     fresh: string,
@@ -863,11 +874,17 @@ class Editing {
       isOwnFile(current, inRepository(this.edit.file.path, fresh)) &&
       !(await mayBeReadElsewhere({
         target: current,
+        isMade: this.edit.made.includes(current),
         own: { path: this.edit.file.path, ...attribute.value },
         files: this.files,
         repository: this.edit.repository,
       }))
     ) {
+      this.changesSharedFile ||= hasUnreadTerraform(
+        this.edit.repository,
+        this.files,
+      );
+
       return null;
     }
 
@@ -1191,7 +1208,7 @@ class Editing {
         files,
         unchecked,
         drifted,
-        cautions,
+        cautions: this.withShared(cautions),
         leftFiles,
         movedComments: [],
       };
@@ -1211,7 +1228,7 @@ class Editing {
       files: [{ path: this.edit.file.path, content }, ...files],
       unchecked,
       drifted,
-      cautions,
+      cautions: this.withShared(cautions),
       leftFiles,
       movedComments: this.movedComments,
     };

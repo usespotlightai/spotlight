@@ -18,6 +18,8 @@ export interface StationSourceEdit {
   // The files under the folder of the edited one, and every path of the repository, or null when it has too many to list.
   readonly configFiles: readonly ConfigFileContent[];
   readonly repositoryPaths: readonly ConfigPath[] | null;
+  // The files that merged pull requests of Spotlight's made for the station.
+  readonly madeFiles: readonly string[];
 }
 
 // A written ceiling raised where it is written: the station's own search block when stationKey is given, else the line's.
@@ -44,8 +46,11 @@ interface DriftedField {
   } | null;
 }
 
-// What Spotlight could not tell from the files: whether the line is the team's, or which stations a dynamic block of the line adds.
-export type SourceCaution = 'owner-unknown' | 'dynamic-stations';
+// What Spotlight could not tell from the files: whether the line is the team's, which stations a dynamic block of the line adds, or whether Terraform outside the folder reads a file that Spotlight made and now changes.
+export type SourceCaution =
+  | 'owner-unknown'
+  | 'dynamic-stations'
+  | 'made-file-shared';
 
 // The file a prompt or a description was in, which the edit left as it is, and the new one it is in now.
 export interface LeftFile {

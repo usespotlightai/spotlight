@@ -252,13 +252,15 @@ export interface Unread {
   readonly files?: readonly string[];
   // GitHub does not list every path.
   readonly isCut?: boolean;
+  // Those that earlier edits made for the station.
+  readonly made?: readonly string[];
 }
 
 export const asked = async (
   path: string,
   files: Files,
   request: Request,
-  { links = [], files: unread = [], isCut = false }: Unread = {},
+  { links = [], files: unread = [], isCut = false, made = [] }: Unread = {},
 ): Promise<Outcome> => {
   const where = {
     file: { path, content: files[path] ?? '' },
@@ -288,6 +290,7 @@ export const asked = async (
     : editor.edited({
         ...where,
         stationKey: 'build',
+        madeFiles: made,
         seed: StationBlock.of(request.from),
         candidate: StationBlock.of(request.to),
       }));

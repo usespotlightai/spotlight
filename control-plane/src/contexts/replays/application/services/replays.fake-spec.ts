@@ -1994,6 +1994,19 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async madeFilesAt(
+    stationId: StationId,
+    repository: Repository,
+  ): Promise<readonly string[]> {
+    return [...this.stored.values()].flatMap((each) =>
+      each.station.stationId.equals(stationId) &&
+      each.current === 'merged' &&
+      each.repository?.value.toLowerCase() === repository.value.toLowerCase()
+        ? each.madeFiles
+        : [],
+    );
+  }
+
   async mergedAt(stationId: StationId): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
       (each) =>
@@ -2096,6 +2109,7 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
         stage: saved.stage,
         retries: saved.retries,
         lastCommit: saved.lastCommit,
+        madeFiles: saved.madeFiles,
         canaryRoute: saved.canaryRoute,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
