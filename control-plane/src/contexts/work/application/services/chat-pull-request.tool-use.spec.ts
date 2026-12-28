@@ -128,9 +128,10 @@ const using = (
     (held ?? []).map((each) => [each.id.value, each]),
   );
   const open = vi.fn(async () => opened(URL));
-  const changedOn = vi.fn(async (): Promise<readonly string[]> => [
-    'web/src/icons.ts',
-  ]);
+  const changedOn = vi.fn(async () => ({
+    paths: ['web/src/icons.ts'],
+    complete: true,
+  }));
   const defaultBranchNameOf = vi.fn(async () => 'main');
   const allows = vi.fn(async () => {});
   const allowsNew = vi.fn(async () => {});
@@ -262,7 +263,7 @@ describe('ChatPullRequestToolUse', () => {
       }) as unknown,
       repository: expect.objectContaining({ value: 'acme/web' }) as unknown,
       title: 'Show video icons',
-      changed: ['web/src/icons.ts'],
+      changed: { paths: ['web/src/icons.ts'], complete: true },
     });
   });
 
@@ -316,7 +317,7 @@ describe('ChatPullRequestToolUse', () => {
 
   it('creates no task from a branch with no changes', async () => {
     const { tool, context, changedOn, open, created } = using();
-    changedOn.mockResolvedValueOnce([]);
+    changedOn.mockResolvedValueOnce({ paths: [], complete: true });
 
     await expect(
       tool.call(context, ToolInputs.of({ branch: 'fix/empty', title: 'Fix' })),

@@ -679,9 +679,14 @@ describe('HookFiring', () => {
     });
 
     it('hands over its event with what changed', () => {
-      expect(merged(false).eventWithChanges(['db/1.sql'])).toEqual(
+      const learned = (complete: boolean) =>
+        merged(false).eventWithChanges({ paths: ['db/1.sql'], complete });
+
+      expect(learned(true)).toEqual(
         pullRequestMerged('acme/api', ['db/1.sql']),
       );
+      expect(learned(true).mayHaveChangedMore).toBe(false);
+      expect(learned(false).mayHaveChangedMore).toBe(true);
     });
   });
 

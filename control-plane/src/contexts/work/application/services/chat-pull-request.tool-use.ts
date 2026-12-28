@@ -183,7 +183,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       opening.base?.value ?? null,
     );
 
-    if (changed.length === 0) {
+    if (changed.paths.length === 0) {
       throw new InvalidChatTransitionError(
         `Branch ${branch.value} has no changes from ${opening.base ? `branch ${opening.base.value}` : 'the default branch'} of ${repository.value}. Commit the change on its own branch, push it, then open the pull request.`,
       );

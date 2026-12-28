@@ -54,7 +54,7 @@ export class HookMatchDto {
     type: [String],
     example: ['db/migrations/**'],
     description:
-      'Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged',
+      'Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing',
   })
   readonly paths: string[];
 
@@ -227,7 +227,8 @@ export class HookResourceResponseDto extends ResourceResponseDto {
 
   @ApiPropertyOptional({
     example: 'event.changed.size() > 0',
-    description: 'A CEL condition the event must meet, besides match',
+    description:
+      'A CEL condition the event must meet, besides match. event.changed has 512 paths at most, and event.changedComplete is false when some may be missing: then a condition that reads event.changed counts as met',
   })
   readonly when?: string;
 

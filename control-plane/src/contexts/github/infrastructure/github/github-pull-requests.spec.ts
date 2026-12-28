@@ -516,70 +516,99 @@ describe('GitHubPullRequests', () => {
           : answering(404, { message: 'Not Found' });
       });
 
-    it('compares a branch with the default branch, page after page', async () => {
-      changing({
-        1: { files: files(0, 100) },
-        2: { files: files(100, 20) },
+    // As GitHub answers: the files of the whole comparison, 300 at most, on its first page and on no other.
+    const comparing = (all: readonly unknown[]) =>
+      vi.stubGlobal('fetch', async (url: string) => {
+        sent.push({ url, method: 'GET', body: {} });
+
+        if (url.endsWith('/repos/acme/api')) {
+          return answering(200, { default_branch: 'trunk' });
+        }
+
+        const page = Number(new URL(url).searchParams.get('page') ?? 1);
+
+        return answering(
+          200,
+          page === 1
+            ? { commits: [], files: all.slice(0, 300) }
+            : { commits: [] },
+        );
       });
 
-      const changed = await new GitHubPullRequests(access).changedOn(
+    const changedOn = () =>
+      new GitHubPullRequests(access).changedOn(
         WorkspaceId.of('ws_1'),
         Repository.of('acme/api'),
         'spotlight/task_1',
         null,
       );
 
-      expect(changed).toHaveLength(120);
-      expect(changed[0]).toBe('src/file-0.ts');
-      expect(sentTo('/compare/trunk...spotlight/task_1')).toHaveLength(2);
-    });
-
-    it('stops at 3000 files', async () => {
-      changing(
-        Object.fromEntries(
-          Array.from({ length: 40 }, (_, at) => [
-            at + 1,
-            { files: files(at * 100, 100) },
-          ]),
-        ),
-      );
-
-      const changed = await new GitHubPullRequests(access).changedOn(
-        WorkspaceId.of('ws_1'),
-        Repository.of('acme/api'),
-        'spotlight/task_1',
-        null,
-      );
-
-      expect(changed).toHaveLength(3_000);
-      expect(sentTo('/compare/')).toHaveLength(30);
-    });
-
-    it('stops when a page names nothing new', async () => {
-      changing({ 1: { files: files(0, 100) }, 2: { files: files(0, 100) } });
-
-      const changed = await new GitHubPullRequests(access).changedOn(
-        WorkspaceId.of('ws_1'),
-        Repository.of('acme/api'),
-        'spotlight/task_1',
-        null,
-      );
-
-      expect(changed).toHaveLength(100);
-      expect(sentTo('/compare/')).toHaveLength(2);
-    });
-
-    it('lists the files of a pull request', async () => {
-      changing({ 1: files(0, 100), 2: files(100, 1) });
-
-      const changed = await new GitHubPullRequests(access).changedIn(
+    const changedIn = () =>
+      new GitHubPullRequests(access).changedIn(
         WorkspaceId.of('ws_1'),
         Repository.of('acme/api'),
         PullRequestUrl.of('https://github.com/acme/api/pull/9'),
       );
 
-      expect(changed).toHaveLength(101);
+    it('compares a branch with the default branch in one call', async () => {
+      comparing(files(0, 299));
+
+      const changed = await changedOn();
+
+      expect(changed.paths).toHaveLength(299);
+      expect(changed.paths[0]).toBe('src/file-0.ts');
+      expect(changed.complete).toBe(true);
+      expect(sentTo('/compare/trunk...spotlight/task_1')).toHaveLength(1);
+    });
+
+    it('says that a comparison may lack files once GitHub names as many as it does at most', async () => {
+      comparing(files(0, 300));
+
+      const changed = await changedOn();
+
+      expect(changed.paths).toHaveLength(300);
+      expect(changed.complete).toBe(false);
+    });
+
+    it('names a file that moved under both its paths, once each', async () => {
+      const moved = [
+        { filename: 'src/b.ts', previous_filename: 'db/a.sql' },
+        { filename: 'src/c.ts', previous_filename: 'src/b.ts' },
+      ];
+      const both = {
+        paths: ['src/b.ts', 'db/a.sql', 'src/c.ts'],
+        complete: true,
+      };
+
+      comparing(moved);
+      expect(await changedOn()).toEqual(both);
+
+      changing({ 1: moved });
+      expect(await changedIn()).toEqual(both);
+    });
+
+    it('lists the files of a pull request, page after page', async () => {
+      changing({ 1: files(0, 100), 2: files(100, 1) });
+
+      const changed = await changedIn();
+
+      expect(changed.paths).toHaveLength(101);
+      expect(changed.complete).toBe(true);
       expect(sentTo('/repos/acme/api/pulls/9/files')).toHaveLength(2);
+    });
+
+    it('says that the files of a pull request may lack some at 3000, and asks for no more', async () => {
+      changing(
+        Object.fromEntries(
+          Array.from({ length: 30 }, (_, at) => [at + 1, files(at * 100, 100)]),
+        ),
+      );
+
+      const changed = await changedIn();
+
+      expect(changed.paths).toHaveLength(3_000);
+      expect(changed.complete).toBe(false);
+      expect(sentTo('/pulls/9/files')).toHaveLength(30);
     });
 
     it('rejects a link that names no pull request', async () => {

@@ -9,14 +9,25 @@ export const hookMatching = (
   runtime: HookRuntimePort,
   hook: ListeningHook,
   instance: HookEventInstance,
-): HookCondition =>
-  hook.written?.matches(
-    {
-      line: instance.task.line,
-      stationKey: instance.task.stationKey,
-      repositories: instance.task.repositories,
-    },
-    instance.event,
-  )
-    ? runtime.condition(hook, instance)
-    : 'does-not-hold';
+): HookCondition => {
+  const { written } = hook;
+
+  if (
+    !written?.matches(
+      {
+        line: instance.task.line,
+        stationKey: instance.task.stationKey,
+        repositories: instance.task.repositories,
+      },
+      instance.event,
+    )
+  ) {
+    return 'does-not-hold';
+  }
+
+  const condition = runtime.condition(hook, instance);
+
+  return condition === 'does-not-hold' && written.mayHoldForMore(instance.event)
+    ? 'holds'
+    : condition;
+};
