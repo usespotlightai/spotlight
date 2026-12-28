@@ -12601,6 +12601,7 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": true,
+                "description": "The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one",
                 "example": {
                   "integration": "linear",
                   "actions": {
@@ -12876,6 +12877,7 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": true,
+                "description": "The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one",
                 "example": {
                   "integration": "linear",
                   "actions": {
@@ -16745,7 +16747,7 @@
           "when": {
             "type": "string",
             "example": "event.changed.exists(path, path.startsWith(vars.migrations))",
-            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met."
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional."
           },
           "vars": {
             "type": "object",
@@ -16872,7 +16874,7 @@
           "when": {
             "type": "string",
             "example": "event.changed.size() > 0",
-            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met."
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional."
           },
           "vars": {
             "type": "object",

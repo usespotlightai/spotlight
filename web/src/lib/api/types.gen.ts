@@ -13766,7 +13766,7 @@ export type HookDefinitionRequestDto = {
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   vars?: {
@@ -13824,7 +13824,7 @@ export type HookResourceResponseDto = {
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   /**
@@ -13904,7 +13904,7 @@ export type HookDefinitionRequestDtoWritable = {
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   vars?: {
@@ -28517,6 +28517,9 @@ export type SetMyToolRuleResponses = {
 export type SetMyToolRuleResponse = SetMyToolRuleResponses[keyof SetMyToolRuleResponses];
 
 export type CreateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };
@@ -28686,6 +28689,9 @@ export type ReadIntegrationResponses = {
 export type ReadIntegrationResponse = ReadIntegrationResponses[keyof ReadIntegrationResponses];
 
 export type UpdateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };

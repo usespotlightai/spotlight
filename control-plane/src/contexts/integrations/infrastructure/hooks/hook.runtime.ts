@@ -46,7 +46,7 @@ import {
   ExpressionFailedError,
   TooLargeToReadError,
 } from '@platform/expressions/expression.errors';
-import { isTrue, required } from '@platform/expressions/readings';
+import { truthOf, required } from '@platform/expressions/readings';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { MOST_ADDRESS_CHARACTERS } from '@shared-kernel/domain/address-without-password';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -272,18 +272,19 @@ export class CompiledHookRuntime implements HookRuntimePort {
       throw error;
     }
 
-    if (isTrue(compiled.ir.when, variables)) {
+    const truth = truthOf(compiled.ir.when, variables);
+
+    if (truth === 'true') {
       return 'holds';
     }
 
     const unanswered = firstOf(budget.unanswered);
 
-    return unanswered
-      ? {
-          unanswered: unanswered.reason,
-          code: unansweredAs(budget),
-        }
-      : 'does-not-hold';
+    if (unanswered) {
+      return { unanswered: unanswered.reason, code: unansweredAs(budget) };
+    }
+
+    return truth === 'false' ? 'does-not-hold' : truth;
   }
 
   written(

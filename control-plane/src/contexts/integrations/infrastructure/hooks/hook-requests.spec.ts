@@ -593,6 +593,67 @@ describe('HookRequests', () => {
     expect(stepResult.outcome).toMatchObject({ code: expected });
   });
 
+  const brokenAfter = (start: string) =>
+    requests(async () => {
+      const parts = [new TextEncoder().encode(start)];
+
+      return new Response(
+        new ReadableStream({
+          pull: (controller) => {
+            const part = parts.shift();
+
+            if (part) {
+              controller.enqueue(part);
+
+              return;
+            }
+
+            controller.error(
+              Object.assign(new TypeError('terminated'), {
+                cause: Object.assign(new Error('it broke'), {
+                  code: 'Z_DATA_ERROR',
+                }),
+              }),
+            );
+          },
+        }),
+        { headers: { 'content-encoding': 'gzip' } },
+      );
+    }).requests.sent(hookRequest(), TOKEN, NOW);
+
+  it.each(['{"ok":true}', 'ok', 'null'])(
+    'takes %s for no consent if the answer breaks after it',
+    async (start) => {
+      const stepResult = await brokenAfter(start);
+
+      expect(stepResult.outcome).toMatchObject({ code: 'errored' });
+    },
+  );
+
+  it.each([
+    ['breaks', brokenAfter],
+    [
+      'just ends',
+      (start: string) =>
+        requests(
+          async () =>
+            new Response(start, {
+              headers: { 'content-type': 'application/json' },
+            }),
+        ).requests.sent(hookRequest(), TOKEN, NOW),
+    ],
+  ])(
+    'stores no start of a secret from an answer that %s inside it',
+    async (_name, answered) => {
+      const stored = JSON.stringify(
+        await answered(`{"echo":"${TOKEN.slice(0, 9)}`),
+      );
+
+      expect(stored).toContain('echo');
+      expect(stored).not.toContain('callback_');
+    },
+  );
+
   it('fails on an answer in a coding that it does not know, and reads one that it does', async () => {
     const stepOf = async (coding: string, body: string | null, status = 200) =>
       requests(

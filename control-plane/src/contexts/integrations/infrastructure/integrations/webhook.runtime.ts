@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import {
   createHash,
   createHmac,
@@ -7,6 +8,7 @@ import {
 } from 'node:crypto';
 
 import type { WorkspaceOutboundScopePort } from '@identity/application/ports/workspace-outbound-scope.port';
+import { DeliveryTokenOutOfTimeError } from '@integrations/application/errors/delivery-token-out-of-time.error';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { OutboundLimitReachedError } from '@integrations/application/errors/outbound-limit-reached.error';
@@ -58,6 +60,7 @@ import {
   textUnlessStopped,
 } from '@platform/expressions/readings';
 import { fieldOf } from '@platform/json/field-of';
+import { CLOCK_TOLERANCE_S } from '@platform/time/clock-tolerance';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -101,6 +104,11 @@ const signedOver = (
     return rawOf(delivered);
   }
 
+  // An expression reads the body as text. Other bytes would read as the same text.
+  if (/\braw\b/.test(signed.source) && !isUtf8(rawOf(delivered))) {
+    return null;
+  }
+
   const text = evaluateText(signed, against());
 
   return text === null ? null : Buffer.from(text);
@@ -139,6 +147,31 @@ const UNAUTHORIZED = 401;
 
 // Anyone can send what is read before the signature is checked.
 const BEFORE_SIGNATURE_MS = 50;
+
+// Longer than any service keeps a key, so an end beyond it is none. Milliseconds taken for seconds are far beyond it.
+const LONGEST_TOKEN_S = 10 * 366 * 24 * 60 * 60;
+
+const outOfTimeAs = (
+  claims: unknown,
+  now: Date,
+): DeliveryTokenOutOfTimeError['reason'] | null => {
+  const at = now.getTime() / 1000;
+  const from = fieldOf(claims, 'nbf');
+  const until = fieldOf(claims, 'exp');
+
+  if (
+    from !== undefined &&
+    (typeof from !== 'number' || at < from - CLOCK_TOLERANCE_S)
+  ) {
+    return 'token-not-begun';
+  }
+
+  if (typeof until !== 'number' || until > at + LONGEST_TOKEN_S) {
+    return 'token-without-end';
+  }
+
+  return at < until + CLOCK_TOLERANCE_S ? null : 'token-over';
+};
 
 export class WebhookRuntime implements WebhookProviderPort {
   #connection: Promise<ActiveConnection | null> | null = null;
@@ -368,12 +401,6 @@ export class WebhookRuntime implements WebhookProviderPort {
       return false;
     }
 
-    const exp = fieldOf(payload, 'exp');
-
-    if (typeof exp === 'number' && this.clock.now().getTime() / 1000 >= exp) {
-      return false;
-    }
-
     if (
       nonEmpty(auth.audience) &&
       !within(fieldOf(payload, 'aud'), auth.audience)
@@ -381,7 +408,18 @@ export class WebhookRuntime implements WebhookProviderPort {
       return false;
     }
 
-    return !nonEmpty(auth.issuer) || fieldOf(payload, 'iss') === auth.issuer;
+    if (nonEmpty(auth.issuer) && fieldOf(payload, 'iss') !== auth.issuer) {
+      return false;
+    }
+
+    // Last, so that it says why only of a token that is good otherwise.
+    const outOfTime = outOfTimeAs(payload, this.clock.now());
+
+    if (outOfTime !== null) {
+      throw new DeliveryTokenOutOfTimeError(outOfTime);
+    }
+
+    return true;
   }
 
   private fresh(

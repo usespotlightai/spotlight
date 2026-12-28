@@ -10,6 +10,7 @@ import type { EnabledTools } from '@integrations/application/services/enabled-to
 import type { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
 import { HookDefinition } from '@integrations/domain/aggregates/hook-definition.aggregate';
 import type { HookDefinitionRepository } from '@integrations/domain/repositories/hook-definition.repository';
+import type { HookRefusal } from '@integrations/domain/services/hook-refusals';
 import { DefinitionDocument } from '@integrations/domain/value-objects/definition-document.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
@@ -28,6 +29,8 @@ import type { CredentialEncryptionPort } from '@secrets/application/ports/creden
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
+import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -45,7 +48,10 @@ const SUPPLIED = {
 
 const KEPT = { secret: null, version: 1 };
 
-const compiling = (secret: SigningSecretInput): HookCompilerPort => ({
+const compiling = (
+  secret: SigningSecretInput,
+  refusedOnSaving: readonly HookRefusal[] = [],
+): HookCompilerPort => ({
   compile: () => ({
     ok: true,
     hook: Hook.of({
@@ -70,6 +76,7 @@ const compiling = (secret: SigningSecretInput): HookCompilerPort => ({
     }),
     document: DefinitionDocument.of({ key: KEY.value }),
     secret,
+    refusedOnSaving,
   }),
 });
 
@@ -86,7 +93,10 @@ const stored = HookDefinition.rehydrate({
   version: 3,
 });
 
-const saving = (secret: SigningSecretInput) => {
+const saving = (
+  secret: SigningSecretInput,
+  refusedOnSaving: readonly HookRefusal[] = [],
+) => {
   const steps: string[] = [];
   const allowances = partial<HookAllowancesService>({
     hostsOf: async () => {
@@ -131,7 +141,7 @@ const saving = (secret: SigningSecretInput) => {
       new CreateHookHandler(
         access(),
         teams(),
-        compiling(secret),
+        compiling(secret, refusedOnSaving),
         allowances,
         enabledTools,
         encryption,
@@ -145,7 +155,7 @@ const saving = (secret: SigningSecretInput) => {
     update: () =>
       new UpdateHookHandler(
         access(),
-        compiling(secret),
+        compiling(secret, refusedOnSaving),
         allowances,
         enabledTools,
         encryption,
@@ -164,6 +174,33 @@ describe('saving a hook', () => {
       await saves[kind]();
 
       expect(steps).toEqual(['hosts', 'key', 'begin', 'lock', 'tools', 'save']);
+    },
+  );
+
+  it.each(['create', 'update'] as const)(
+    'names all that no hook is saved with at once, and saves nothing, on %s',
+    async (kind) => {
+      const { steps, ...saves } = saving(SUPPLIED, [
+        { at: FieldPath.of(['match', 'paths', 0]), reason: 'matches no file' },
+        { at: FieldPath.of(['steps', 0]), reason: 'goes nowhere' },
+      ]);
+
+      await expect(saves[kind]()).resolves.toEqual({
+        outcome: 'invalid',
+        problems: [
+          ConfigurationProblem.of({
+            path: 'hooks/grafana-reads',
+            at: FieldPath.of(['match', 'paths', 0]),
+            reason: 'matches no file',
+          }),
+          ConfigurationProblem.of({
+            path: 'hooks/grafana-reads',
+            at: FieldPath.of(['steps', 0]),
+            reason: 'goes nowhere',
+          }),
+        ],
+      });
+      expect(steps).not.toContain('save');
     },
   );
 
