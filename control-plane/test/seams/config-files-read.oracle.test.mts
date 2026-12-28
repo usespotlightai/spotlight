@@ -11,6 +11,7 @@ import {
 } from '@platform/hcl/hcl.parse';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
+import { parsedAs } from '../support/body';
 import { noting, saying, seen, sequences } from './histories';
 import {
   type TerraformBody,
@@ -79,6 +80,13 @@ const VALUES: readonly string[] = [
   `"${D}{x.y.z}"`,
   `"${D}{x.y.z}.k"`,
   `"${D}{ x.y.z }.k"`,
+  // Terraform takes the spaces away on the side of a ~.
+  `"${D}{x.y.z ~} .k"`,
+  `"${D}{x.y.z ~}.k"`,
+  `"${D}{~ x.y.z}.k "`,
+  `["${D}{x.y.z~} .k", "a"]`,
+  `file("${D}{path.module ~} /p")`,
+  `file("${D}{path.module ~}/p")`,
   `"${D}{x.y.z}.${D}{x.y.z}"`,
   `"k.${D}{x.y.z}"`,
   `"${D}{x.y.z} .k "`,
@@ -474,6 +482,19 @@ const agrees = (read: Read, owed: TerraformRead): boolean => {
   return 'literal' in read && 'value' in owed && is(read.literal, owed.value);
 };
 
+// A text with a ~ counts as something that Terraform works out, whatever it names.
+const owedFor = (text: string): TerraformBody | null => {
+  const owed = terraformReads(text);
+
+  return text.includes('~')
+    ? parsedAs<TerraformBody | null>(
+        JSON.stringify(owed, (key, value: unknown) =>
+          key === 'reference' || key === 'file' ? undefined : value,
+        ),
+      )
+    : owed;
+};
+
 const misreadIn = (
   body: Seen,
   owed: TerraformBody,
@@ -528,7 +549,7 @@ oracleProperty({
   id: 'config-files-read',
   law: {
     statement:
-      'Spotlight finds in a Terraform file what Terraform finds: the same attributes and blocks at the same places, and the same value for each text, number, switch and list written out in full. It follows a name such as spotlight_skill.x.key and file() of a path that is written out. For everything else it says that Terraform works it out, or the same value. A file that Terraform refuses is refused.',
+      'Spotlight finds in a Terraform file what Terraform finds: the same attributes and blocks at the same places, and the same value for each text, number, switch and list written out in full. It follows a name such as spotlight_skill.x.key and file() of a path that is written out, unless a ~ in the text takes spaces away. For everything else it says that Terraform works it out, or the same value. A file that Terraform refuses is refused.',
     authority:
       "The answers in hcl/answers.jsonl come from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how. hcl-edit.spec.ts: 'reads literals, heredocs, file() calls and references, and leaves other expressions computed'.",
     limits:
@@ -541,7 +562,7 @@ oracleProperty({
   ],
   histories,
   label: ({ text }) => JSON.stringify(text),
-  model: ({ text }) => terraformReads(text),
+  model: ({ text }) => owedFor(text),
   driver: noting(async ({ text }: History, observe) => {
     try {
       observe('read', seenIn(await parsedHcl(text)));

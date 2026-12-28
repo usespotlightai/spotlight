@@ -144,10 +144,15 @@ const textUse = (node: HclNode, as: Use['as']): Use => {
     return expression ? pathNamed(expression) : null;
   });
 
-  const tail = parts
+  const written = parts
     .slice(last + 1)
     .map((each) => joinedAccents(unescapedQuoted(each.text)))
     .join('');
+  // Terraform takes the spaces behind a ~ away.
+  const tail =
+    last >= 0 && parts[last].text.endsWith('~}')
+      ? written.trimStart()
+      : written;
   const isBehindFolder =
     computed.length === 1 &&
     last === 0 &&

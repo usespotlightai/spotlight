@@ -343,6 +343,10 @@ const inner = (node: HclNode): HclNode => {
     : node;
 };
 
+// With a ~, Terraform takes the spaces beside it away, so the text isn't the one that stands there.
+const trimsSpaces = (interpolation: HclNode): boolean =>
+  childOf(interpolation, 'strip_marker') !== null;
+
 const isModulePath = (node: HclNode): boolean => {
   const named = namedOf(node);
   const [start, interpolation, rest, end] = partsOf(named);
@@ -353,6 +357,7 @@ const isModulePath = (node: HclNode): boolean => {
     interpolation?.type !== 'template_interpolation' ||
     rest?.type !== 'template_literal' ||
     end?.type !== 'quoted_template_end' ||
+    trimsSpaces(interpolation) ||
     !rest.text.startsWith('/')
   ) {
     return false;
@@ -450,6 +455,7 @@ const referenceOf = (node: HclNode): HclReference | null => {
 
   return start?.type === 'quoted_template_start' &&
     interpolation?.type === 'template_interpolation' &&
+    !trimsSpaces(interpolation) &&
     rest?.type === 'template_literal' &&
     end?.type === 'quoted_template_end' &&
     more.length === 0 &&
