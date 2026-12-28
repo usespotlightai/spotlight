@@ -10,15 +10,13 @@ const webAddress = z.url({ protocol: /^https?$/ });
 
 const clientsSchema = z.record(
   z.string(),
-  z
-    .object({
-      id: z.string().min(1),
-      secret: z.string().min(1),
-      authorize: webAddress.optional(),
-      token: webAddress.optional(),
-      issuer: webAddress.optional(),
-    })
-    .refine(({ authorize, token }) => nonEmpty(authorize) === nonEmpty(token)),
+  z.object({
+    id: z.string().min(1),
+    secret: z.string().min(1),
+    authorize: webAddress.optional(),
+    token: webAddress.optional(),
+    issuer: webAddress.optional(),
+  }),
 );
 
 const bindingOf = ({
@@ -40,17 +38,20 @@ export class OAuth2Clients implements ConfiguredOAuth2ClientsPort {
 
     try {
       parsed = JSON.parse(json || '{}');
-    } catch (error) {
-      throw new Error(
-        `OAUTH_CLIENTS is not JSON: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    } catch {
+      // The parser's own message quotes the value, and so a secret.
+      throw new Error('OAUTH_CLIENTS is not JSON');
     }
 
     const read = clientsSchema.safeParse(parsed);
 
     if (!read.success) {
+      const wrong = read.error.issues.map(({ path }) =>
+        path.length === 0 ? 'its top level' : path.join('.'),
+      );
+
       throw new Error(
-        'OAUTH_CLIENTS must map an integration name to { id, secret, authorize, token }, with the issuer of its authorization server for an MCP server it discovers, as in {"slack":{"id":"...","secret":"...","authorize":"https://slack.com/oauth/v2/authorize","token":"https://slack.com/api/oauth.v2.access"}}',
+        `OAUTH_CLIENTS is wrong at ${wrong.join(', ')}. It must map an integration name to { id, secret, authorize, token }, with the issuer of its authorization server for an MCP server it discovers, as in {"slack":{"id":"...","secret":"...","authorize":"https://slack.com/oauth/v2/authorize","token":"https://slack.com/api/oauth.v2.access"}}`,
       );
     }
 

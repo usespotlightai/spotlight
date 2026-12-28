@@ -970,6 +970,17 @@ mcp:
     expect((await stored()).usable).toBe(false);
   });
 
+  it('keeps a connection whose configured client names no addresses, also once the token is over', async () => {
+    const { ahead, stored, sentTo, runOut } = discovering(
+      '{"slack":{"id":"c-1","secret":"s-1"}}',
+    );
+    runOut();
+
+    expect(await ahead()).toBe('no-client');
+    expect(sentTo).toEqual([]);
+    expect(await stored()).toMatchObject({ usable: true, refreshClaim: null });
+  });
+
   it('asks to connect again where the service refused the token itself, whatever its time says', async () => {
     const { afterUnauthorized, stored, refuses } = discovering();
     refuses();

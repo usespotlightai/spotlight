@@ -55,9 +55,12 @@ describe('OAuth2ClientBinding', () => {
     expect(binding.givesTokensAt('https://evil.example/token')).toBe(false);
   });
 
-  it('rejects an address that is not a web address', () => {
-    expect(() =>
-      OAuth2ClientBinding.of({ ...PROVIDER, token: 'file:///etc/passwd' }),
-    ).toThrow(/web address/);
-  });
+  it.each(['issuer', 'authorize', 'token'])(
+    'rejects an address that is not a web address: %s',
+    (part) => {
+      expect(() =>
+        OAuth2ClientBinding.of({ ...PROVIDER, [part]: 'file:///etc/passwd' }),
+      ).toThrow(/web address/);
+    },
+  );
 });

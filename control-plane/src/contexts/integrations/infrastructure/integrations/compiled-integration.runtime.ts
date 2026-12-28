@@ -1067,6 +1067,11 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       integration,
       oauth2.token,
     );
+
+    if (client === 'unbound') {
+      return { kind: 'no-client' };
+    }
+
     const tokens =
       client && madeThrough(OAuth2ClientId.of(client.id))
         ? await this.exchange.refresh(oauth2, client, refreshToken.value)

@@ -90,11 +90,15 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
     teamId: TeamId,
     integration: IntegrationKey,
     tokenUrl: string,
-  ): Promise<OAuth2Client | null> {
+  ): Promise<OAuth2Client | 'unbound' | null> {
     const configured = this.configured.of(integration.value);
 
     if (configured) {
-      return configured.binding?.givesTokensAt(tokenUrl)
+      if (!configured.binding) {
+        return 'unbound';
+      }
+
+      return configured.binding.givesTokensAt(tokenUrl)
         ? configuredClientOf(configured)
         : null;
     }

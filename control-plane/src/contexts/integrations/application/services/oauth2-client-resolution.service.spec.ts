@@ -320,12 +320,12 @@ describe('OAuth2ClientResolution', () => {
     },
   );
 
-  it('has no configured client for an agreed address where it names no addresses', async () => {
+  it('says that the configured client names no addresses, also for an agreed address', async () => {
     const { clients } = resolving('{"tracker":{"id":"c-1","secret":"s-1"}}');
 
     await expect(
       clients.existingAt(TEAM, TRACKER, ADDRESSES.token),
-    ).resolves.toBeNull();
+    ).resolves.toBe('unbound');
   });
 
   it('refuses, and asks operators for an OAUTH_CLIENTS entry, where the integration offers no registration', async () => {

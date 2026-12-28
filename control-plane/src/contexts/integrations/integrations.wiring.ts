@@ -1076,7 +1076,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       if (clients.unboundIntegrations.length > 0) {
         logger.warn(
           { integrations: clients.unboundIntegrations },
-          'OAUTH_CLIENTS entries without authorize and token are not used',
+          'OAUTH_CLIENTS entries without both authorize and token are not used',
         );
       }
 

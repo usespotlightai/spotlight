@@ -31,9 +31,10 @@ export interface OAuth2ClientsPort {
   ): Promise<OAuth2Client | null>;
 
   // The client for a token address that was agreed to, where the server names another one now.
+  // An unbound one can be used again once the deployment names its addresses.
   existingAt(
     teamId: TeamId,
     integration: IntegrationKey,
     tokenUrl: string,
-  ): Promise<OAuth2Client | null>;
+  ): Promise<OAuth2Client | 'unbound' | null>;
 }

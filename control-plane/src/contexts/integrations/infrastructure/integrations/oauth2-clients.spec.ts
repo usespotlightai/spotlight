@@ -36,8 +36,6 @@ describe('OAuth2Clients', () => {
   });
 
   it.each([
-    ['only its authorize address', { ...SLACK, token: undefined }],
-    ['only its token address', { ...SLACK, authorize: undefined }],
     ['an empty token address', { ...SLACK, token: '' }],
     [
       'a token address that is no web address',
@@ -60,8 +58,30 @@ describe('OAuth2Clients', () => {
     expect(OAuth2Clients.from('{}').of('slack')).toBeNull();
   });
 
+  it.each([
+    ['authorize', { ...SLACK, token: undefined }],
+    ['token', { ...SLACK, authorize: undefined }],
+  ])('binds an app with only its %s address to none', (_what, slack) => {
+    const clients = OAuth2Clients.from(JSON.stringify({ slack }));
+
+    expect(clients.of('slack')?.binding).toBeNull();
+    expect(clients.unboundIntegrations).toEqual(['slack']);
+  });
+
+  it('names the entry and the field that are wrong', () => {
+    expect(() =>
+      OAuth2Clients.from(JSON.stringify({ slack: { ...SLACK, token: '' } })),
+    ).toThrow(/slack\.token/);
+  });
+
   it('rejects a value that is not JSON', () => {
     expect(() => OAuth2Clients.from('not json')).toThrow(/OAUTH_CLIENTS/);
+  });
+
+  it('quotes nothing of a value that is not JSON, as it holds secrets', () => {
+    expect(() =>
+      OAuth2Clients.from('{"slack":{"id":"c-1","secret":s-1}}'),
+    ).toThrow(/^OAUTH_CLIENTS is not JSON$/);
   });
 
   it('rejects an app missing its id or secret', () => {
