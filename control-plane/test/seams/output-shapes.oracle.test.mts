@@ -89,6 +89,13 @@ const LARGE: readonly (readonly JsonValue[])[] = [
   [Array.from({ length: 20 }, (_, at) => (at < 19 ? 1 : 'x'))],
   [[[[[[1]]]]]],
   [[[[[[[1]]]]]]],
+  // Names at the limits of what counts as a name, and just past them.
+  [{ ['n'.repeat(64)]: 1 }],
+  [{ ['n'.repeat(65)]: 1 }],
+  [{ at_12: 1 }],
+  [{ at_123: 1 }],
+  [{ x_abcdefa: 1 }],
+  [{ x_abcdefab: 1 }],
 ].flatMap((each: readonly JsonValue[]) => [
   each,
   [{ a: 1 }, ...each],

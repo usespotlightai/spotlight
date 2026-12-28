@@ -12,6 +12,7 @@ import {
 } from 'node:crypto';
 
 import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import type { UnverifiedDelivery } from '@integrations/application/ports/webhook-provider.port';
 import {
@@ -64,9 +65,19 @@ const read = (expression: string): string => `\${{ ${expression} }}`;
 const STAMPED = read('headers["x-time"] + "." + raw');
 const FRESHNESS = { at: read('headers["x-time"]'), within: `${WITHIN}s` };
 
-type Family = 'bytes' | 'stamped' | 'token' | 'key' | 'jwt' | 'open jwt';
+type Family =
+  | 'bytes'
+  | 'key over the bytes'
+  | 'stamped'
+  | 'token'
+  | 'key'
+  | 'jwt'
+  | 'open jwt'
+  | 'part of the text'
+  | 'part of the key';
 
 interface Way {
+  readonly prefix?: string;
   readonly family: Family;
   readonly verify: Readonly<Record<string, unknown>>;
   // The header with the signature over the text, by the service or by somebody else.
@@ -80,6 +91,7 @@ const hmacWay = (
   isStamped: boolean,
 ): Way => ({
   family: isStamped ? 'stamped' : 'bytes',
+  prefix,
   verify: {
     hmac: {
       algorithm,
@@ -99,6 +111,35 @@ const hmacWay = (
 
 const ALGORITHMS = ['sha256', 'sha1', 'sha512'] as const;
 const ENCODINGS = ['hex', 'base64'] as const;
+
+const PARTED = '("a".matches(headers["x-part"]) ? "yes" : "no")';
+
+// An expression in the definition that has an answer only with the right header.
+const PARTED_WAYS: Readonly<Record<string, Way>> = {
+  'sha256 over a text with a part that is read': {
+    family: 'part of the text',
+    verify: {
+      hmac: {
+        secret: 'secret.SIGNING',
+        header: 'X-Signature',
+        signed: read(`${PARTED} + raw`),
+      },
+    },
+    signed: (text) => createHmac('sha256', SECRET).update(text).digest('hex'),
+  },
+  'ed25519 with a key with a part that is read': {
+    family: 'part of the key',
+    verify: {
+      asymmetric: {
+        algorithm: 'ed25519',
+        key: `${ED25519_HEX}${read(PARTED)}`,
+        header: 'X-Signature',
+      },
+    },
+    signed: (text) =>
+      sign(null, Buffer.from(text), ED25519.ours.privateKey).toString('hex'),
+  },
+};
 
 const jwtWay = (family: 'jwt' | 'open jwt'): Way => ({
   family,
@@ -175,8 +216,29 @@ const WAYS: Readonly<Record<string, Way>> = {
       ],
     ]),
   ),
+  ...Object.fromEntries(
+    ENCODINGS.map((encoding): readonly [string, Way] => [
+      `ed25519 in ${encoding} over the bytes`,
+      {
+        family: 'key over the bytes',
+        verify: {
+          asymmetric: {
+            algorithm: 'ed25519',
+            encoding,
+            key: ED25519_HEX,
+            header: 'X-Signature',
+          },
+        },
+        signed: (text, by) =>
+          sign(null, Buffer.from(text), ED25519[by].privateKey).toString(
+            encoding,
+          ),
+      },
+    ]),
+  ),
   'a JWT for us': jwtWay('jwt'),
   'a JWT for anybody': jwtWay('open jwt'),
+  ...PARTED_WAYS,
 };
 
 interface Sent {
@@ -187,14 +249,21 @@ interface Sent {
 interface Alteration {
   readonly of: readonly Family[];
   readonly sent: (way: Way) => Sent;
-  readonly isTaken: boolean | ((family: Family) => boolean);
+  readonly isTaken: boolean | ((family: Family, way: Way) => boolean);
+  // The definition reads more than Spotlight reads.
+  readonly isTooLarge?: true;
   // The workspace does not have the secret that the definition names.
   readonly isSecretGone?: true;
 }
 
 const HMAC: readonly Family[] = ['bytes', 'stamped'];
 const WITH_TIME: readonly Family[] = ['stamped', 'key'];
-const SIGNED: readonly Family[] = [...HMAC, 'token', 'key'];
+const SIGNED: readonly Family[] = [
+  ...HMAC,
+  'token',
+  'key',
+  'key over the bytes',
+];
 const BY_JWT: readonly Family[] = ['jwt', 'open jwt'];
 
 const signedAt = (
@@ -205,7 +274,9 @@ const signedAt = (
   headers: {
     'x-time': time,
     'x-signature': way.signed(
-      way.family === 'bytes' ? BODY : `${time}.${BODY}`,
+      way.family === 'bytes' || way.family === 'key over the bytes'
+        ? BODY
+        : `${time}.${BODY}`,
       by,
     ),
   },
@@ -255,6 +326,15 @@ const SIGNATURES: Readonly<Record<string, Alteration>> = {
     sent: (way) =>
       withSignature(genuine(way), flipped(signatureIn(genuine(way)), 12)),
     isTaken: false,
+  },
+  'without the prefix of the signature': {
+    of: HMAC,
+    sent: (way) =>
+      withSignature(
+        genuine(way),
+        signatureIn(genuine(way)).slice(way.prefix?.length ?? 0),
+      ),
+    isTaken: (_family, { prefix }) => prefix === '',
   },
   'with half the signature': {
     of: SIGNED,
@@ -374,8 +454,57 @@ const onlyForAnybody = (family: Family): boolean => family === 'open jwt';
 const GOOD = jwtOf();
 const [HEAD, CLAIMED, SIGNATURE] = GOOD.split('.');
 
+// Longer than a pattern may be.
+const TOO_LONG = 'a'.repeat(4_001);
+
+const parted = (
+  part: string | undefined,
+  text: string,
+  more: Partial<Alteration> = {},
+): Alteration => ({
+  of: ['part of the text', 'part of the key'],
+  sent: (way) => ({
+    headers: { 'x-part': part, 'x-signature': way.signed(text, 'ours') },
+    raw: BODY,
+  }),
+  isTaken: false,
+  ...more,
+});
+
+const PARTS: Readonly<Record<string, Alteration>> = {
+  'with a text that has all its parts': parted('a', `yes${BODY}`, {
+    of: ['part of the text'],
+    isTaken: true,
+  }),
+  'without a part of the text, signed as nothing': parted(undefined, '', {
+    of: ['part of the text'],
+  }),
+  'without a part of the text, signed without it': parted(undefined, BODY, {
+    of: ['part of the text'],
+  }),
+  'with a part that is too long to read, signed as nothing': parted(
+    TOO_LONG,
+    '',
+    { isTooLarge: true },
+  ),
+  'with a part that is too long to read, signed without it': parted(
+    TOO_LONG,
+    BODY,
+    { isTooLarge: true },
+  ),
+};
+
 const JWTS: Readonly<Record<string, Alteration>> = {
   'as it was issued': jwtAlteration(`Bearer ${GOOD}`, true),
+  // It says nothing about the body.
+  'with another body': {
+    of: BY_JWT,
+    sent: () => ({
+      headers: { authorization: `Bearer ${GOOD}` },
+      raw: CHANGED,
+    }),
+    isTaken: true,
+  },
   'in small letters, as bearer': jwtAlteration(`bearer ${GOOD}`, true),
   'alone in its header': jwtAlteration(GOOD, true),
   'in no header': jwtAlteration(undefined, false),
@@ -464,6 +593,7 @@ const JWTS: Readonly<Record<string, Alteration>> = {
 
 const ALTERATIONS: Readonly<Record<string, Alteration>> = {
   ...SIGNATURES,
+  ...PARTS,
   ...Object.fromEntries(
     Object.entries(JWTS).map(([name, each]) => [`a JWT ${name}`, each]),
   ),
@@ -579,17 +709,17 @@ const runtimeOf = (
   );
 };
 
-type Answer = 'taken' | 'refused' | 'no secret';
+type Answer = 'taken' | 'refused' | 'no secret' | 'too large';
 
 oracleProperty({
   id: 'webhook-signatures',
   law: {
     statement:
-      'A delivery is taken for the service only with the signature that the definition asks for: over exactly what came, with the secret or the key of the service, whole, and in the header that is named. Where the definition has a time, it is signed too and is at most as far from now as the definition says. A JWT is signed with RS256 by a published key, is not over, and is for the audience and from the issuer that the definition names, if it names them. Where the workspace does not have the secret, checking fails and nothing is taken, and no error holds a secret.',
+      'A delivery is taken for the service only with the signature that the definition asks for: with the secret or the key of the service, whole, and in the header that is named. An HMAC and a signature with a key are over exactly what came, and nothing is taken where a part of the signed text or of the key has no answer. A token and a JWT say who sends, and nothing about the body. Where the definition has a time, it is signed too and is at most as far from now as the definition says. A JWT is signed with RS256 by a published key, is not over, and is for the audience and from the issuer that the definition names, if it names them. Where the workspace does not have the secret, checking fails and nothing is taken, and no error holds a secret.',
     authority:
       "webhook.runtime.crypto.spec.ts and webhook.runtime.slack.spec.ts: 'rejects one signed by another key', 'rejects an expired one', 'rejects one for another audience', 'rejects one from another issuer', 'rejects a token tampered after signing', 'rejects a replay outside the freshness window', 'takes one still inside it' and 'fails one where the workspace has no such secret'. webhook.runtime.ts: 'Without an answer nothing was signed'. RFC 7519 for a JWT: exp is the time on or after which it is not taken.",
     limits:
-      'One delivery at a time, with one thing altered. That a token says nothing about the body, that only the first of several headers of one name counts and that a JWT without a kid is checked with the first key is the code’s own. The same delivery again within its time is taken here: that it is read once is for its id. Left out: a JWT that has no exp, or one that is no number, which Spotlight takes at any time; nbf, which it does not read; a definition whose signed text leaves the time out; more after an ed25519 or RSA signature, which the decoding drops; expressions that are too slow or read too much (webhook.runtime.limits.spec.ts); how the keys are fetched and kept (jwks.ts); the webhooks of GitHub, which have their own provider.',
+      'One delivery at a time, with one thing altered. A JWT that somebody has read can be sent again with any body until its exp. That only the first of several headers of one name counts and that a JWT without a kid is checked with the first key is the code’s own. The same delivery again within its time is taken here: that it is read once is for its id. Left out: a JWT that has no exp, or one that is no number, which Spotlight takes at any time; nbf, which it does not read; a definition whose signed text leaves the time out; more after an ed25519 or RSA signature, which the decoding drops; expressions that are too slow or read too much (webhook.runtime.limits.spec.ts); how the keys are fetched and kept (jwks.ts); the webhooks of GitHub, which have their own provider.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/integrations/webhook.runtime.ts#WebhookRuntime.verifies',
@@ -598,13 +728,21 @@ oracleProperty({
   label: ({ way, altered }) => `${way}: ${altered}`,
   resolve: (history: History) => history,
   model: ({ way, altered }): Answer => {
-    const { isTaken, isSecretGone } = ALTERATIONS[altered];
+    const { isTaken, isSecretGone, isTooLarge } = ALTERATIONS[altered];
+
+    if (isTooLarge) {
+      return 'too large';
+    }
 
     if (isSecretGone) {
       return 'no secret';
     }
 
-    return (typeof isTaken === 'boolean' ? isTaken : isTaken(WAYS[way].family))
+    return (
+      typeof isTaken === 'boolean'
+        ? isTaken
+        : isTaken(WAYS[way].family, WAYS[way])
+    )
       ? 'taken'
       : 'refused';
   },
@@ -627,11 +765,13 @@ oracleProperty({
     } catch (thrown) {
       error = `${String(thrown)} ${JSON.stringify(thrown)}`;
 
-      if (!error.includes('Secret SIGNING not found')) {
+      if (thrown instanceof DeliveryTooLargeError) {
+        answer = 'too large';
+      } else if (error.includes('Secret SIGNING not found')) {
+        answer = 'no secret';
+      } else {
         throw thrown;
       }
-
-      answer = 'no secret';
     }
 
     observe('delivery', answer);

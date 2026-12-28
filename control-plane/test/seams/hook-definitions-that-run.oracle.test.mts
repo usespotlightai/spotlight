@@ -273,6 +273,8 @@ const readingAt = (
 interface Rule {
   readonly over: Document;
   readonly isTaken: (on: HookEventName) => boolean;
+  // It is taken, but is not for this task or this change.
+  readonly isForOthers?: true;
 }
 
 const always = (): boolean => true;
@@ -297,6 +299,26 @@ const RULES: Readonly<Record<string, Rule>> = {
   'matches a path': {
     over: { match: { paths: ['db/**'] } },
     isTaken: (on) => ABOUT_CHANGES.includes(on),
+  },
+  'matches another path': {
+    over: { match: { paths: ['docs/**'] } },
+    isTaken: (on) => ABOUT_CHANGES.includes(on),
+    isForOthers: true,
+  },
+  'matches another line': {
+    over: { match: { lines: ['others'] } },
+    isTaken: always,
+    isForOthers: true,
+  },
+  'matches the line and another station': {
+    over: { match: { lines: ['delivery'], stations: ['others'] } },
+    isTaken: always,
+    isForOthers: true,
+  },
+  'matches another repository': {
+    over: { match: { repositories: ['acme/others'] } },
+    isTaken: always,
+    isForOthers: true,
   },
   'matches the line and the station': {
     over: { match: { lines: ['delivery'], stations: ['implementation'] } },
@@ -359,6 +381,14 @@ const RULES: Readonly<Record<string, Rule>> = {
     over: requesting({ headers: { 'Webhook-Id': 'x' } }),
     isTaken: never,
   },
+  'sets the content type': {
+    over: requesting({ headers: { 'Content-Type': 'text/plain' } }),
+    isTaken: never,
+  },
+  'sets the host': {
+    over: requesting({ headers: { Host: 'x' } }),
+    isTaken: never,
+  },
   'sets the authorization': {
     over: requesting({ headers: { Authorization: 'x' } }),
     isTaken: never,
@@ -412,13 +442,15 @@ const HISTORIES: readonly History[] = ON.flatMap((on): readonly History[] => [
 type Expected =
   | 'refused'
   | { readonly reads: string }
-  | { readonly runs: true };
+  | { readonly runs: boolean };
 
 const expectedOf = (history: History): Expected => {
   const { on } = history;
 
   if ('rule' in history) {
-    return RULES[history.rule].isTaken(on) ? { runs: true } : 'refused';
+    const { isTaken, isForOthers } = RULES[history.rule];
+
+    return isTaken(on) ? { runs: isForOthers !== true } : 'refused';
   }
 
   const { place, expression } = history;
@@ -623,7 +655,7 @@ oracleProperty({
   id: 'hook-definitions-that-run',
   law: {
     statement:
-      'A hook is taken exactly if each of its expressions reads only what its event, its task, its run, its variables and its earlier steps have, and if it keeps the rules for its event: only a hook before an event blocks, only one on run.starting has a brief, and tools and paths are matched only where there are some. What is taken is read back as it was written, without its secret, matches its event, and writes each step with what the expression names.',
+      'A hook is taken exactly if each of its expressions reads only what its event, its task, its run, its variables and its earlier steps have, and if it keeps the rules for its event: only a hook before an event blocks, only one on run.starting has a brief, and tools and paths are matched only where there are some. What is taken is read back as it was written, without its secret, matches its event exactly if it is for that task and that change, and writes each step with what the expression names.',
     authority:
       "hook.compile.spec.ts: 'lets a step read only the steps before it', 'does not let a hook after an event read a run it has none of', 'rejects a brief on any event but run.starting', 'rejects a block on an event that has already happened', 'rejects reading a secret', 'rejects a request with no signing', 'rejects plain http unless the team’s network sends it', 'takes runners only on a request the network sends'. hook.vo.spec.ts for the timeout and the headers. What each event has is in the fields of HookEventFacts, written out here.",
     limits:
