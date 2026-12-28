@@ -34,6 +34,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
         waitsForThem: part.waitsForViewer,
         // A message of a person moves the item, but asks nothing.
         askedAt: part.arrivedAt,
+        toldAt: part.toldAt,
         movedAt: part.interactedAt,
         standsIn: part.standsIn,
       }));
@@ -50,6 +51,7 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           seenByThem: !entry.unread,
           waitsForThem: !entry.resolved,
           askedAt: entry.askedAt,
+          toldAt: entry.askedAt,
           movedAt: entry.askedAt,
           standsIn: false,
         },

@@ -7,6 +7,10 @@ import type {
 } from '@work/domain/entities/task-note.entity';
 import { anyUnread, type ReadableNote } from '@work/domain/services/unread';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import {
+  isOfAHook,
+  isSameFailure,
+} from '@work/domain/value-objects/task-failure.vo';
 
 const OPENS_A_CONVERSATION = 'asked' satisfies TaskNoteKind;
 
@@ -84,6 +88,48 @@ export const failureIn = <F>(
         : (note.failure ?? about),
     null,
   );
+
+// What failed since the conversation last turned to people, the oldest first.
+export const failuresSinceTurnedIn = <F>(
+  notes: readonly { readonly kind: TaskNoteKind; readonly failure: F | null }[],
+): readonly F[] => {
+  const turned = notes
+    .map((each) => turnsToPeople(each.kind))
+    .lastIndexOf(true);
+
+  return notes.slice(turned).flatMap(({ failure }) => failure ?? []);
+};
+
+// The last note that people are to be told of: what was asked last, or a failure since that had not happened before. So
+// hooks that fail in turn are each told once. What a hook reports while the task is on hold is kept aside.
+export const lastNewsIn = <
+  T extends {
+    readonly kind: TaskNoteKind;
+    readonly failure: { readonly source: string; readonly code: string } | null;
+  },
+>(
+  notes: readonly T[],
+  isOnHold: boolean,
+): T | null => {
+  const asked = notes
+    .map((each) => each.kind)
+    .lastIndexOf(OPENS_A_CONVERSATION);
+
+  if (asked === -1) {
+    return null;
+  }
+
+  const isNews = ({ failure }: T, at: number): boolean =>
+    at === asked ||
+    (at > asked &&
+      failure !== null &&
+      !(isOnHold && isOfAHook(failure)) &&
+      !failuresSinceTurnedIn(notes.slice(0, at)).some((each) =>
+        isSameFailure(each, failure),
+      ));
+
+  return notes.filter(isNews).pop() ?? null;
+};
 
 // Whoever opens a question first has seen it, and so has whoever last opened its conversation again, unless something failed
 // since. Of nobody else it is known.

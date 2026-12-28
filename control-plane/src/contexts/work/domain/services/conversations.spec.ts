@@ -7,6 +7,7 @@ import {
   failureIn,
   hasSeenLastAskIn,
   lastAskIn,
+  lastNewsIn,
   notesIn,
   pendingIn,
   reopenable,
@@ -409,6 +410,77 @@ describe('lastAskIn', () => {
 
   it('finds nothing where nobody was asked', () => {
     expect(lastAskIn([{ kind: 'passed' }] as const)).toBeNull();
+  });
+});
+
+describe('lastNewsIn', () => {
+  const note = (kind: TaskNoteKind, failure: string | null = null) => ({
+    kind,
+    failure: failure === null ? null : { source: failure, code: 'loop' },
+  });
+  const [NOTIFY, AUDIT] = ['hook:notify', 'hook:audit'];
+  const newest = (
+    notes: readonly ReturnType<typeof note>[],
+    isOnHold = false,
+  ) => {
+    const news = lastNewsIn(notes, isOnHold);
+
+    return news && notes.indexOf(news);
+  };
+
+  it('is what was asked last, whatever people say about it', () => {
+    expect(
+      newest([note('asked'), note('answered'), note('asked'), note('message')]),
+    ).toBe(2);
+  });
+
+  it('is a failure that is told while a question waits', () => {
+    expect(newest([note('asked'), note('message', NOTIFY)])).toBe(1);
+    expect(newest([note('asked', NOTIFY), note('message', AUDIT)])).toBe(1);
+  });
+
+  it('is no failure that has happened since the question', () => {
+    expect(
+      newest([
+        note('asked'),
+        note('message', NOTIFY),
+        note('message', AUDIT),
+        note('message', NOTIFY),
+        note('message', AUDIT),
+      ]),
+    ).toBe(2);
+    expect(newest([note('asked', NOTIFY), note('message', NOTIFY)])).toBe(0);
+  });
+
+  it('is a failure of before that comes again after a later question, or after somebody opened the conversation again', () => {
+    const before = [note('asked'), note('message', NOTIFY)];
+
+    expect(
+      newest([
+        ...before,
+        note('answered'),
+        note('asked'),
+        note('message', NOTIFY),
+      ]),
+    ).toBe(4);
+    expect(
+      newest([
+        ...before,
+        note('passed'),
+        note('reopened'),
+        note('message', NOTIFY),
+      ]),
+    ).toBe(4);
+  });
+
+  it('is no failure of a hook while the task is on hold, and is one of the run', () => {
+    const failed = [note('asked'), note('message', 'run')];
+
+    expect(newest([...failed, note('message', NOTIFY)], true)).toBe(1);
+  });
+
+  it('is nothing where nobody was asked', () => {
+    expect(newest([note('message', NOTIFY)])).toBeNull();
   });
 });
 

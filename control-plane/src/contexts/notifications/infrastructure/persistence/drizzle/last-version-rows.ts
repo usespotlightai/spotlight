@@ -9,6 +9,7 @@ import type {
 
 // How a row of a ledger is kept while servers of the last version read and write it too. Such a server knows of an announcement
 // only the person, the item and askedAt, for which it takes the time the item last moved, and drops the rest when it writes.
+// A server of the version between knows lastAskedAt too, and drops only lastToldAt.
 type Row = typeof arrivalLedger.$inferSelect;
 
 const laterOf = (one: Date, other: Date): Date => (one > other ? one : other);
@@ -20,6 +21,7 @@ const toAnnouncement = (
   person: row.person,
   itemId: row.itemId,
   askedAt: row.lastAskedAt === undefined ? null : new Date(row.lastAskedAt),
+  toldAt: row.lastToldAt === undefined ? null : new Date(row.lastToldAt),
   movedAt: new Date(row.askedAt),
   opened,
 });
@@ -32,6 +34,7 @@ const toAnnouncementRow = (each: InboxAnnouncement): InboxAnnouncementRow => ({
     : laterOf(each.askedAt, each.movedAt)
   ).toISOString(),
   ...(each.askedAt === null ? {} : { lastAskedAt: each.askedAt.toISOString() }),
+  ...(each.toldAt === null ? {} : { lastToldAt: each.toldAt.toISOString() }),
 });
 
 // It leaves the opened ones as they were, so what it announced since comes first.

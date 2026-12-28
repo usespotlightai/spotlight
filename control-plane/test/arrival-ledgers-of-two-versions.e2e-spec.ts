@@ -31,6 +31,7 @@ const announcement = (itemId: string, askedAt: Date, opened: boolean) => ({
   person: 'ada',
   itemId,
   askedAt,
+  toldAt: askedAt,
   movedAt: askedAt,
   opened,
 });
@@ -125,6 +126,7 @@ describe('a ledger that servers of two versions count', () => {
         itemId: 'unopened',
         askedAt: NOON.toISOString(),
         lastAskedAt: NOON.toISOString(),
+        lastToldAt: NOON.toISOString(),
       },
     ]);
   });
@@ -150,6 +152,7 @@ describe('a ledger that servers of two versions count', () => {
             seenByThem: false,
             waitsForThem: true,
             askedAt: at(0),
+            toldAt: at(0),
             movedAt,
             standsIn: false,
           },
@@ -175,6 +178,7 @@ describe('a ledger that servers of two versions count', () => {
             opened: false,
             openedAt: null,
             askedAt: item.askedAt,
+            toldAt: item.toldAt,
             movedAt: item.movedAt,
             standsIn: false,
           })),
@@ -225,13 +229,62 @@ describe('a ledger that servers of two versions count', () => {
     expect(told).toEqual(['1: ada', '1: bea']);
   });
 
+  // Such a server takes lastAskedAt for all there is, and writes back what it knows.
+  it('keeps when it asked and when it failed apart, for a server that notes only when it asked', async () => {
+    const workspaceId = WorkspaceId.of(randomUUID());
+    const failed = {
+      ...announcement('failed', NOON, false),
+      toldAt: LATER,
+      movedAt: LATER,
+    };
+
+    await ledgers().add(
+      ArrivalLedger.rehydrate({
+        workspaceId,
+        watching: ['ada'],
+        announced: [failed],
+        sightedAt: LATER,
+        sightedFrom: 3,
+        recount: null,
+        version: 4,
+      }),
+    );
+
+    const [stored] = (await storedRowOf(workspaceId)).announced;
+
+    expect(stored).toMatchObject({ lastAskedAt: NOON.toISOString() });
+    expect((await found(workspaceId))?.announced).toEqual([failed]);
+
+    await db
+      .update(schema.arrivalLedger)
+      .set({
+        announced: [
+          {
+            person: 'ada',
+            itemId: 'failed',
+            askedAt: stored.askedAt,
+            lastAskedAt: stored.lastAskedAt,
+          },
+        ],
+      })
+      .where(eq(schema.arrivalLedger.workspaceId, workspaceId.value));
+
+    expect((await found(workspaceId))?.announced).toEqual([
+      { ...failed, toldAt: null },
+    ]);
+  });
+
   it('takes no version from before the count of an older server, and keeps what was opened', async () => {
     const workspaceId = await counted();
     await countedByAnOlderServer(workspaceId);
 
     expect(await found(workspaceId)).toEqual({
       announced: [
-        { ...announcement('came back', LATER, false), askedAt: null },
+        {
+          ...announcement('came back', LATER, false),
+          askedAt: null,
+          toldAt: null,
+        },
         announcement('opened', NOON, true),
       ],
       sightedFrom: null,

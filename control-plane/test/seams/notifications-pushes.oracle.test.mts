@@ -462,7 +462,8 @@ oracleProperty({
                 waitsForThem:
                   how !== 'answered' && how !== 'asks somebody else',
                 openedAt: null,
-                askedAt: new Date(PAYLOAD.at),
+                askedAt: new Date(Date.parse(PAYLOAD.at) - 60_000),
+                toldAt: new Date(PAYLOAD.at),
                 movedAt: new Date(PAYLOAD.at),
                 standsIn: false,
               }

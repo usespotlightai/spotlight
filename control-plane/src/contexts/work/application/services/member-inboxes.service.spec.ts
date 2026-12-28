@@ -40,6 +40,7 @@ const chat = partial<InboxEntrySummary>({
   unread: true,
 });
 
+const FAILED_AT = new Date('2026-11-11T10:30:00.000Z');
 const LATER = new Date('2026-11-11T11:00:00.000Z');
 
 const part = (
@@ -59,6 +60,7 @@ const part = (
   asks: 1,
   unreadSince: ASKED_AT,
   arrivedAt: ASKED_AT,
+  toldAt: ASKED_AT,
   interactedAt: ASKED_AT,
   resolvedAt: null,
   resolvable: true,
@@ -90,6 +92,7 @@ const grouped = groupedWith([
     form: null,
     about: null,
     arrivedAt: ASKED_AT,
+    toldAt: FAILED_AT,
     interactedAt: LATER,
   }),
 ]);
@@ -178,6 +181,7 @@ describe('MemberInboxes', () => {
           seenByThem: false,
           waitsForThem: true,
           askedAt: ASKED_AT,
+          toldAt: ASKED_AT,
           movedAt: ASKED_AT,
           standsIn: false,
         },
@@ -215,6 +219,7 @@ describe('MemberInboxes', () => {
         unread: true,
         seenByThem: false,
         askedAt: ASKED_AT,
+        toldAt: FAILED_AT,
         movedAt: LATER,
       }),
     ]);

@@ -3591,6 +3591,121 @@ describe('Task, a failure reported on it', () => {
     });
   });
 
+  describe('below something that waits for an answer', () => {
+    const minute = (minutes: number) => new Date(+NOW + minutes * 60_000);
+    const AUDITED = TaskFailure.fromHook('audit', 'loop');
+    const reader = UserId.of('user_1');
+    const asking = () =>
+      withRun().putToAPerson(RUN, {
+        ...newNote,
+        body: TaskNoteBody.of('Which queue?'),
+        voice: Voice.station(RUN),
+      });
+    const opened = (task: Task, at: number) =>
+      task.read(NotePosition.of(0), minute(at), reader);
+    const failing = (
+      task: Task,
+      raised: TaskFailure,
+      at: number,
+      by: RunId | null = null,
+    ) =>
+      task.failed(
+        raised,
+        { ...failure('It failed.'), at: minute(at) },
+        by,
+        LINE,
+      );
+    const told = (task: Task) =>
+      task.notes.map(({ kind, failure: of }) =>
+        of ? `${kind} ${of.source} ×${of.occurrences}` : kind,
+      );
+    const question = (task: Task) => ({
+      isUnread: task.notes[0]?.unread,
+      readBy: task.notes[0]?.readBy ?? null,
+    });
+    const UNREAD = { isUnread: true, readBy: null };
+    const READ = { isUnread: false, readBy: reader };
+
+    it.each([
+      ['its run', RUN_EXITED, RUN],
+      ['a hook', LOOPED, null],
+    ])('makes the question unread again: %s', (_what, raised, by) => {
+      const failed = failing(opened(asking(), 1), raised, 2, by);
+
+      expect(question(failed)).toEqual(UNREAD);
+      expect(told(failed)).toEqual(['asked', `message ${raised.source} ×1`]);
+    });
+
+    it('makes the question unread again for each different failure', () => {
+      const once = opened(failing(asking(), LOOPED, 1), 2);
+      const failed = failing(once, AUDITED, 3);
+
+      expect(question(once)).toEqual(READ);
+      expect(question(failed)).toEqual(UNREAD);
+      expect(told(failed)).toEqual([
+        'asked',
+        'message hook:notify ×1',
+        'message hook:audit ×1',
+      ]);
+    });
+
+    it('makes a failure that waits unread again for a different one', () => {
+      const failed = failing(
+        opened(failing(added(), LOOPED, 1), 2),
+        AUDITED,
+        3,
+      );
+
+      expect(question(failed)).toEqual(UNREAD);
+      expect(told(failed)).toEqual([
+        'asked hook:notify ×1',
+        'message hook:audit ×1',
+      ]);
+    });
+
+    it('says failures that come in turn, each as the first in a row, and leaves the question read', () => {
+      const both = failing(failing(asking(), LOOPED, 1), AUDITED, 2);
+      const again = failing(opened(both, 3), LOOPED, 4);
+      const inTurn = failing(failing(again, AUDITED, 5), LOOPED, 6);
+
+      expect(question(again)).toEqual(READ);
+      expect(question(inTurn)).toEqual(READ);
+      expect(told(inTurn)).toEqual([
+        'asked',
+        'message hook:notify ×1',
+        'message hook:audit ×1',
+        'message hook:notify ×1',
+        'message hook:audit ×1',
+        'message hook:notify ×1',
+      ]);
+    });
+
+    it('takes a failure of before the next question for a new one', () => {
+      const both = failing(failing(asking(), LOOPED, 1), AUDITED, 2);
+      const answered = both.answerAs(OWNER, NotePosition.of(0), {
+        ...newNote,
+        body: TaskNoteBody.of('The main one.'),
+        voice: Voice.person(reader),
+      });
+      const next = RunId.of('run_2');
+      const askedAgain = answered.assignRun(next, LINE).putToAPerson(next, {
+        ...newNote,
+        body: TaskNoteBody.of('And which account?'),
+        voice: Voice.station(next),
+      });
+      const failed = failing(opened(askedAgain, 3), LOOPED, 4);
+
+      expect(failed.notes.map(({ kind, unread }) => [kind, unread])).toEqual([
+        ['asked', false],
+        ['message', false],
+        ['message', false],
+        ['answered', false],
+        ['asked', true],
+        ['message', false],
+      ]);
+    });
+  });
+
   it('detaches the run working it when the failure is not that run’s', () => {
     const failed = withRun().failed(
       LOOPED,

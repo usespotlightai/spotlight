@@ -19,6 +19,9 @@ import {
   type NoticesPort,
 } from '@work/application/ports/notices.port';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { Hold } from '@work/domain/entities/hold.entity';
+import { TaskNote } from '@work/domain/entities/task-note.entity';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -189,13 +192,17 @@ const askedOnceMore = (task: Task): Task =>
     task.currentRunId,
   );
 
-const hookFailed = (task: Task): Task =>
-  task.failed(
-    TaskFailure.fromHook('notify', 'loop'),
-    questionOf('The hook ran in a loop.', new Date()),
-    null,
-    team.line,
-  );
+const failedIn =
+  (hook: string) =>
+  (task: Task): Task =>
+    task.failed(
+      TaskFailure.fromHook(hook, 'loop'),
+      questionOf(`The hook ${hook} ran in a loop.`, new Date()),
+      null,
+      team.line,
+    );
+
+const hookFailed = failedIn('notify');
 
 const answeredByTheLine = (task: Task): Task => {
   const answered = task.reactTo(
@@ -274,6 +281,46 @@ const askedOf = async (
             questionOf('Which region does the alert come from?', at),
             null,
           ),
+    );
+
+  return task.id.value;
+};
+
+// The person holds the task, and is asked about it since.
+const askedOnHold = async (person: UserId, title: string): Promise<string> => {
+  const now = new Date();
+  const task = taskTitled(title, now).assign(person, TeamMembers.of([person]));
+  const held = Task.rehydrate({
+    ...task,
+    notes: [
+      TaskNote.of({
+        ...questionOf('Use a bounded queue.', now),
+        voice: Voice.person(person),
+        position: NotePosition.of(0),
+        station: null,
+        stationId: team.stationId,
+        kind: 'passed',
+        form: 'held',
+      }),
+    ],
+    holds: [
+      Hold.start({
+        id: HoldId.of(randomUUID()),
+        by: person,
+        stationId: team.stationId,
+        from: null,
+        at: now,
+      }),
+    ],
+  });
+
+  await app
+    .get(DrizzleTaskRepository)
+    .add(
+      held.askedAbout(
+        questionOf('Which region does the alert come from?', now),
+        null,
+      ),
     );
 
   return task.id.value;
@@ -508,6 +555,69 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     });
   });
 
+  it('tells everybody of something new that fails below a question, whoever opened it, whether or not it was counted in between', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Fails below';
+    const taskId = await asked(title);
+    const told = () =>
+      [ben, cy].map(({ endpoint }) => textsOf(title, endpoint).slice(1));
+    const entry = () => entryOf(ben.person, (each) => each.taskId === taskId);
+    await recounted();
+    // Opening it counts nothing.
+    await onConversation(ben.person, taskId, 'read');
+
+    await changedAtOnce(taskId, hookFailed);
+    await recounted();
+
+    const first = 'The hook notify ran in a loop.';
+    expect(told()).toEqual([[first], [first]]);
+    expect(await entry()).toMatchObject({
+      unread: true,
+      failure: { source: 'hook:notify', occurrences: 1 },
+    });
+
+    await onConversation(ben.person, taskId, 'read');
+    await asked('Asked between two failures');
+    await recounted();
+    await changedAtOnce(taskId, failedIn('audit'));
+    await recounted();
+
+    const both = [first, 'The hook audit ran in a loop.'];
+    expect(told()).toEqual([both, both]);
+
+    // From here on the two fail in turn.
+    await onConversation(ben.person, taskId, 'read');
+
+    for (const hook of ['notify', 'audit', 'notify']) {
+      await changedAtOnce(taskId, failedIn(hook));
+      await recounted();
+    }
+
+    expect(told()).toEqual([both, both]);
+    expect(await entry()).toMatchObject({
+      unread: false,
+      failure: { source: 'hook:notify', occurrences: 1 },
+    });
+  });
+
+  it('tells nobody of what a hook reports while the task is on hold, also once something else is counted', async () => {
+    const ben = await member();
+    const title = 'Fails on hold';
+    const taskId = await askedOnHold(ben.person, title);
+    await recounted();
+
+    await changedAtOnce(taskId, hookFailed);
+    await asked('Asked while another is on hold');
+    await recounted();
+
+    expect(textsOf(title, ben.endpoint)).toEqual([
+      'Which region does the alert come from?',
+    ]);
+    expect(
+      await entryOf(ben.person, (each) => each.taskId === taskId),
+    ).toMatchObject({ failure: { source: 'hook:notify', occurrences: 1 } });
+  });
+
   it('tells the others, and not the person who opens the conversation again', async () => {
     const [ben, cy, dan] = [await member(), await member(), await member()];
     const title = 'Opened again';
@@ -601,6 +711,25 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
 
     expect(answered?.awaitingReview).toBe(false);
     expect(answered?.assignee).toEqual(ben.person);
+  });
+
+  it('tells the team of a new failure below an old question of somebody who cannot act', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Asked long ago, fails now';
+    const taskId = await askedOf(cy.person, title, 20 * 60_000);
+    await suspended(cy.person);
+    await asked('Asked after the suspension');
+    await recounted();
+    const before = textsOf(title, ben.endpoint);
+
+    await changedAtOnce(taskId, hookFailed);
+    await recounted();
+
+    expect(before).toEqual([]);
+    expect(textsOf(title, ben.endpoint)).toEqual([
+      'The hook notify ran in a loop.',
+    ]);
+    expect(sent).not.toContain(pushOf(cy.endpoint, title));
   });
 
   it('tells nobody of old questions when somebody is back after a week', async () => {

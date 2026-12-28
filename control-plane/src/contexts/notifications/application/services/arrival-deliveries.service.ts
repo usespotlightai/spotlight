@@ -168,7 +168,7 @@ export class ArrivalDeliveries {
       title: text.title,
       body: text.body,
       path: this.links.pathTo(slug, item.itemKind, item.itemId),
-      at: inboxed.askedAt.toISOString(),
+      at: inboxed.toldAt.toISOString(),
     };
   }
 }

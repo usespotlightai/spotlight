@@ -120,6 +120,8 @@ export interface InboxPartSummary extends InboxPart {
   readonly seenByViewer: boolean;
   // When the question it asked last was opened first. Null for one that nobody opened, and for a request.
   readonly openedAt: Date | null;
+  // When there was last something to tell those it asks: the question it asked last, or a failure since that was new.
+  readonly toldAt: Date;
   // It asks this person only because the assignee of the task cannot act on the team now.
   readonly standsIn: boolean;
 }
