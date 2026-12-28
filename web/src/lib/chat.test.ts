@@ -558,6 +558,7 @@ describe('a run whose journal has not loaded', () => {
         runId: 'run_1',
         at: '2026-09-14T09:00:00.500Z',
         count: 3,
+        answers: true,
       },
     ]);
   });

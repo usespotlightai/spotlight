@@ -6,7 +6,7 @@ import { AgentHello } from '@/components/features/agents/AgentHello';
 import { AgentRunNow } from '@/components/features/agents/AgentRunNow';
 import { EntryDay } from '@/components/features/agents/EntryDay';
 import { EntryThread } from '@/components/features/agents/EntryThread';
-import { RepliesRule } from '@/components/features/agents/RepliesRule';
+import { RepliesDivider } from '@/components/features/agents/RepliesDivider';
 import { ComposerFooter } from '@/components/shared/ComposerFooter';
 import { DecisionTray } from '@/components/shared/decision-tray/DecisionTray';
 import { DecisionTraySpace } from '@/components/shared/decision-tray/DecisionTraySpace';
@@ -19,7 +19,7 @@ import { useStickToBottom } from '@/hooks/useStickToBottom';
 import {
   agentEntriesOf,
   type AgentEntry,
-  saidIn,
+  replyCount,
   threadPlacesOf,
   turnsOf,
 } from '@/lib/agent-entries';
@@ -42,6 +42,8 @@ type AgentConversationProps = {
   artifacts: readonly ArtifactResponseDto[];
   // Shown above it: what a thread is about.
   start?: ReactNode;
+  // When that was written.
+  startedAt?: string;
   // Absent where a reply cannot start a thread: in a thread and in a private chat.
   threads?: readonly ChatSummaryResponseDto[];
   // The thread it is, so what is opened from it leads back to it.
@@ -69,6 +71,7 @@ function Conversation({
   journal,
   artifacts,
   start,
+  startedAt,
   threads,
   threadId,
   footer,
@@ -95,11 +98,11 @@ function Conversation({
   );
   const places = threadPlacesOf(entries);
   const inThread = threadId !== undefined;
-  const replies = start === undefined ? 0 : saidIn(entries);
+  const replies = start === undefined ? 0 : replyCount(entries);
   const progress = chat && answersSomeone(chat) ? chat.progress : null;
   const here = chat?.scope === 'main';
   const working = progress !== null || (here && busy(agent.mood));
-  const turns = turnsOf(entries);
+  const turns = turnsOf(entries, startedAt);
   const lastSaid = entries.findLast((entry) => entry.kind === 'agent');
   const newest = entries.at(-1);
   const lastMoment =
@@ -121,6 +124,8 @@ function Conversation({
       <ScrollArea
         className="min-h-0 min-w-0 flex-1"
         viewportRef={scroller}
+        // What a person tabs to does not end up behind the message at the top.
+        viewportClassName="@xl/pane:scroll-pt-24"
         contentClassName="min-h-full flex"
       >
         <div className="flex min-w-0 flex-1 flex-col">
@@ -133,7 +138,7 @@ function Conversation({
             )}
           >
             {start}
-            {replies > 0 && <RepliesRule count={replies} />}
+            {replies > 0 && <RepliesDivider count={replies} />}
 
             {start === undefined && entries.length === 0 && !working && (
               <AgentHello
@@ -146,9 +151,7 @@ function Conversation({
             {chat &&
               turns.map(({ entries: said, newDay }, at) => (
                 <section key={said[0].id} className="flex flex-col gap-6">
-                  {newDay && start === undefined && (
-                    <EntryDay entry={said[0]} />
-                  )}
+                  {newDay && <EntryDay entry={said[0]} />}
 
                   {said.map((entry, place) => {
                     const item = (

@@ -118,6 +118,27 @@ describe('useStickToBottom', () => {
     expect(box.scrollTop).toBe(1400);
   });
 
+  it('keeps following when the log shrinks and grows again at once, as when a message is sent', () => {
+    render(<Log />);
+    const box = screen.getByTestId('scroller');
+    Object.defineProperty(box, 'clientHeight', {
+      configurable: true,
+      value: 500,
+    });
+    grown(box, 1400);
+
+    // The browser moved it up while it was shorter.
+    box.scrollTop = 800;
+    Object.defineProperty(box, 'scrollHeight', {
+      configurable: true,
+      value: 1390,
+    });
+    fireEvent.scroll(box);
+    grow();
+
+    expect(box.scrollTop).toBe(1390);
+  });
+
   it('goes back to the bottom when the box itself changes size', () => {
     render(<Log />);
     const box = screen.getByTestId('scroller');

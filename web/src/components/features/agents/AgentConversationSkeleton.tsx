@@ -12,7 +12,13 @@ export function AgentConversationSkeleton() {
     <div className="flex min-w-0 flex-1 flex-col">
       <div className={cn(THREAD_COLUMN, 'flex flex-1 flex-col gap-6')}>
         <SkeletonLine className="w-28 self-center text-xs" />
-        <Skeleton className="-mx-3 h-[42px] rounded-xl" />
+        <div className="-mx-3 flex flex-col gap-1.5">
+          <div className="flex h-6 items-center justify-end gap-2 px-3">
+            <Skeleton className="size-[22px] rounded-full" />
+            <SkeletonLine className="w-24 text-sm" />
+          </div>
+          <Skeleton className="h-[42px] rounded-xl" />
+        </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex h-6 items-center gap-2">
             <Skeleton className="size-6 rounded-full" />

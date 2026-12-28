@@ -36,7 +36,7 @@ export function PersonEntry({
             at={entry.at}
             deferredTo={null}
           />
-        ) : chat.scope === 'private' ? (
+        ) : entry.signature === null ? (
           <ChatPersonMessage
             slug={slug}
             teamId={teamId}
@@ -47,7 +47,7 @@ export function PersonEntry({
           <PersonMessage
             body={message.body}
             attachments={message.attachments}
-            authors={message.author ? [message.author] : []}
+            authors={[entry.signature]}
             at={entry.at}
           />
         )}

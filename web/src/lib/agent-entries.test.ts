@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   agentEntriesOf,
-  saidIn,
+  replyCount,
   threadPlacesOf,
   turnsOf,
 } from '@/lib/agent-entries';
@@ -101,7 +101,7 @@ describe('threadPlacesOf', () => {
   });
 });
 
-describe('saidIn', () => {
+describe('replyCount', () => {
   it('counts each message, and an answer once however often it is about to come', () => {
     const waiting = agentEntriesOf({
       chat: chatWith('juno', {
@@ -115,7 +115,52 @@ describe('saidIn', () => {
       work: false,
     });
 
-    expect(saidIn(waiting)).toBe(3);
+    expect(replyCount(waiting)).toBe(3);
+  });
+});
+
+describe('replyCount, before the journals of older runs load', () => {
+  it('counts a run that answered, and none that only worked', () => {
+    const run = (runId: string, messageCount: number) => ({
+      runId,
+      createdAt: LATER,
+      stepCount: 2,
+      messageCount,
+    });
+    const unloaded = agentEntriesOf({
+      chat: chatWith('juno', {
+        messages: [asked(0, AT, 'run_1'), asked(1, AT, 'run_2')],
+      }).chat,
+      journals: [],
+      runs: [run('run_1', 1), run('run_2', 0)],
+      artifacts: [],
+      work: false,
+    });
+
+    expect(replyCount(unloaded)).toBe(3);
+  });
+});
+
+describe('signature', () => {
+  const signatureIn = (scope: 'main' | 'private') => {
+    const { chat } = chatWith('juno', {
+      scope,
+      messages: [{ ...asked(0, AT, null), author: null }],
+    });
+    const [entry] = agentEntriesOf({
+      chat,
+      journals: [],
+      runs: [],
+      artifacts: [],
+      work: false,
+    });
+
+    return entry.kind === 'person' ? entry.signature : undefined;
+  };
+
+  it('is there for somebody who is gone, but not in a private chat', () => {
+    expect(signatureIn('main')).toMatchObject({ name: '' });
+    expect(signatureIn('private')).toBeNull();
   });
 });
 
@@ -146,5 +191,25 @@ describe('turnsOf', () => {
     );
 
     expect(turns.map((turn) => turn.newDay)).toEqual([true, true]);
+  });
+
+  it('puts the late answer to an earlier message in a turn of its own', () => {
+    const turns = turnsOf(
+      entries(
+        [asked(0, AT, 'run_1'), asked(1, '2026-12-01T09:02:00.000Z', null)],
+        [chatTurn('run_1', LATER, [{ kind: 'message', text: 'Two tests.' }])],
+      ),
+    );
+
+    expect(
+      turns.map((turn) => turn.entries.map((entry) => entry.kind)),
+    ).toEqual([['person'], ['person'], ['agent']]);
+  });
+
+  it('opens a day in a thread only where it is not the day it started', () => {
+    const replies = entries([asked(0, LATER, null)], []);
+
+    expect(turnsOf(replies, AT)[0].newDay).toBe(false);
+    expect(turnsOf(replies, NEXT_DAY)[0].newDay).toBe(true);
   });
 });

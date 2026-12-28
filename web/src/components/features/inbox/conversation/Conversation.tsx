@@ -22,26 +22,22 @@ import { useConversationScroll } from '@/hooks/useConversationScroll';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
 import { byAgent, lastAgentAnswer, taggedAtWork } from '@/lib/agent-note';
 import type { AskDecision } from '@/lib/approval';
-import { sameDay } from '@/lib/day';
 import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import { placeVisits } from '@/lib/folded-visit';
-import { marksHold } from '@/lib/hold';
 import {
   ARRIVING,
   type ConversationItem,
   latestAskPosition,
   type Note,
-  openedAt,
   type RunJournal,
   type RunPrompt,
   STICKY_AT_TOP,
   showsInThread,
-  signed,
   workedOn,
 } from '@/lib/inbox';
 import { lastNoteOf } from '@/lib/run-notes';
 import { useRunSidePanel } from '@/lib/run-side-panel';
-import { showsMessage } from '@/lib/thread-message';
+import { marksIn, showsMessage, showsTime } from '@/lib/thread-message';
 import { TURNS_SHOWN_FIRST } from '@/lib/turns';
 import { cn } from '@/lib/utils';
 
@@ -97,28 +93,6 @@ const closingPlaceOf = (
   });
 
   return place;
-};
-
-// Whether it shows its own time, so that only a new day has to show above it.
-const timed = (note: Note): boolean => signed(note) && !marksHold(note);
-
-const marksIn = (item: ConversationItem): Set<number> => {
-  let before = item.createdAt;
-  const marked = new Set<number>();
-
-  for (const note of item.notes.filter(showsInThread)) {
-    const same = timed(note)
-      ? sameDay(before, note.at)
-      : openedAt(before) === openedAt(note.at);
-
-    if (!same) {
-      marked.add(note.position);
-    }
-
-    before = note.at;
-  }
-
-  return marked;
 };
 
 export type Deciding = {
@@ -271,7 +245,7 @@ export function Conversation({
                         turn.prompt &&
                         marked.has(turn.prompt.position) && (
                           <div className={cn('mb-3', !afterAnother && 'mt-6')}>
-                            {timed(turn.prompt) ? (
+                            {showsTime(turn.prompt) ? (
                               <DayMarker at={turn.prompt.at} />
                             ) : (
                               <TimeMarker at={turn.prompt.at} />

@@ -7,7 +7,19 @@ export const sameDay = (one: string, other: string): boolean =>
 export const timeOf = (at: string): string =>
   formatDate(new Date(at), { hour: 'numeric', minute: '2-digit' });
 
+const thisYear = (at: string): boolean =>
+  new Date(at).getFullYear() === new Date().getFullYear();
+
+/** The date of a time, with its year where it is not this one. */
+export const dateOf = (at: string): string =>
+  formatDate(new Date(at), {
+    month: 'short',
+    day: 'numeric',
+    ...(thisYear(at) ? {} : { year: 'numeric' }),
+  });
+
+export const isToday = (at: string): boolean =>
+  sameDay(at, new Date().toISOString());
+
 export const dayOf = (at: string): string =>
-  sameDay(at, new Date().toISOString())
-    ? t('shared.dayMarker.today')
-    : formatDate(new Date(at), { month: 'short', day: 'numeric' });
+  isToday(at) ? t('shared.dayMarker.today') : dateOf(at);

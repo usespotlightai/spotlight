@@ -9,6 +9,7 @@ import {
 } from '@/lib/chat';
 import { sameDay } from '@/lib/day';
 import type { JournalledRun, RunJournal } from '@/lib/inbox';
+import type { Person } from '@/lib/person';
 
 type LineKind = 'task-ended' | 'woke' | 'checked' | 'renewed';
 
@@ -32,7 +33,7 @@ export type AgentEntry =
       readonly kind: 'person';
       readonly message: ChatMessage;
       // Null in a private chat, where only one person writes.
-      readonly signedBy: ChatMessage['author'];
+      readonly signature: Person | null;
     })
   // Something outside, which nobody in the workspace wrote.
   | (Entry & { readonly kind: 'happened'; readonly message: ChatMessage })
@@ -69,6 +70,9 @@ const answeredBy = (
   return before.at(-1)?.position ?? taken.at(0)?.position ?? null;
 };
 
+// Whoever wrote it is gone.
+const NOBODY: Person = { id: '', name: '', image: null };
+
 const entryOf = (moment: ChatMoment, { messages, scope }: Chat): AgentEntry => {
   const { key: id, at } = moment;
 
@@ -82,7 +86,7 @@ const entryOf = (moment: ChatMoment, { messages, scope }: Chat): AgentEntry => {
       : {
           ...written,
           kind: 'person',
-          signedBy: scope === 'private' ? null : message.author,
+          signature: scope === 'private' ? null : (message.author ?? NOBODY),
         };
   }
 
@@ -169,7 +173,7 @@ export const agentEntriesOf = ({
 /** Whether it shows who wrote it, and when, above it. */
 export const hasHeader = (entry: AgentEntry): boolean =>
   entry.kind === 'agent' ||
-  (entry.kind === 'person' && entry.signedBy !== null);
+  (entry.kind === 'person' && entry.signature !== null);
 
 /** The last entry of each place that a thread can start from. */
 export const threadPlacesOf = (
@@ -182,12 +186,14 @@ export const threadPlacesOf = (
   );
 
 /** How many messages people and the agent wrote. */
-export const saidIn = (entries: readonly AgentEntry[]): number =>
+export const replyCount = (entries: readonly AgentEntry[]): number =>
   entries.filter(
     (entry) =>
       entry.kind === 'person' ||
       (entry.kind === 'agent' &&
-        entry.moments.some((moment) => moment.kind !== 'pending')),
+        entry.moments.some(
+          (moment) => moment.kind !== 'pending' || moment.answers,
+        )),
   ).length;
 
 export type AgentTurn = {
@@ -196,19 +202,34 @@ export type AgentTurn = {
   readonly newDay: boolean;
 };
 
+const answersAnother = ([first]: AgentTurn['entries'], entry: AgentEntry) =>
+  first.kind === 'person' &&
+  entry.origin !== null &&
+  entry.origin !== first.origin;
+
 /**
  * Entries by what the agent answers in them. A message has only its own answer
- * below it: a wake-up or a new day opens a turn of its own.
+ * below it: a wake-up, a new day or the answer to an earlier message opens a
+ * turn of its own.
  */
-export const turnsOf = (entries: readonly AgentEntry[]): AgentTurn[] => {
+export const turnsOf = (
+  entries: readonly AgentEntry[],
+  // When the message was sent that a thread starts from.
+  startedAt: string | null = null,
+): AgentTurn[] => {
   const turns: AgentTurn[] = [];
 
   for (const entry of entries) {
     const turn = turns.at(-1);
-    const before = turn?.entries.at(-1);
-    const newDay = !before || !sameDay(before.at, entry.at);
+    const before = turn?.entries.at(-1)?.at ?? startedAt;
+    const newDay = before === null || !sameDay(before, entry.at);
 
-    if (turn && !newDay && entry.kind === 'agent') {
+    if (
+      turn &&
+      !newDay &&
+      entry.kind === 'agent' &&
+      !answersAnother(turn.entries, entry)
+    ) {
       turns.splice(-1, 1, { ...turn, entries: [...turn.entries, entry] });
     } else {
       turns.push({ entries: [entry], newDay });

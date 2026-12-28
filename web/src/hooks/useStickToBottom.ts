@@ -26,6 +26,8 @@ export function useStickToBottom<T extends HTMLElement>(
       return;
     }
 
+    let height: number | null = null;
+
     const near = () => el.scrollHeight - el.scrollTop - el.clientHeight < NEAR;
 
     const unfollow = () => {
@@ -34,6 +36,11 @@ export function useStickToBottom<T extends HTMLElement>(
     };
 
     const onScroll = () => {
+      // What it shows changed size since, so the browser moved it, not the person.
+      if (height !== null && el.scrollHeight !== height) {
+        return;
+      }
+
       if (near() || el.scrollTop >= pinnedAt.current) {
         following.current = true;
       } else {
@@ -46,8 +53,6 @@ export function useStickToBottom<T extends HTMLElement>(
         unfollow();
       }
     };
-
-    let height: number | null = null;
 
     const grew = new ResizeObserver(() => {
       const added = height === null ? 0 : el.scrollHeight - height;

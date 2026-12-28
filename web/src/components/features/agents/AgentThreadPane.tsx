@@ -78,6 +78,7 @@ export function AgentThreadPane({
       journal={open.journal}
       artifacts={artifacts}
       start={start}
+      startedAt={about.at(-1)?.at}
       threadId={id}
       footer={
         <AgentComposer

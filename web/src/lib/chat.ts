@@ -153,6 +153,8 @@ export type ChatMoment =
       readonly at: string;
       readonly runId: string;
       readonly count: number;
+      // Whether it answered something, beside its steps.
+      readonly answers: boolean;
     }
   | {
       readonly kind: 'asked';
@@ -386,6 +388,7 @@ const pendingOf = (
       at: run.createdAt,
       runId: run.runId,
       count: run.stepCount,
+      answers: run.messageCount > 0,
     }));
 
 /** Whether what an agent does now shows in a chat: writing a summary does not, unless somebody waits for it. */
