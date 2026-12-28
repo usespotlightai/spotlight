@@ -7,6 +7,10 @@ import {
   HclLines,
   type HclValue,
 } from '@platform/hcl/hcl';
+import {
+  mayBeReadElsewhere,
+  type RepositoryPath,
+} from '@platform/hcl/hcl-readers';
 import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
 import {
   type HclLiteral,
@@ -65,6 +69,10 @@ export interface HclBlockEdit {
   readonly fields: readonly HclField[];
   readonly blocks: readonly HclGuardedBlock[];
   readonly module: readonly string[];
+  // The files under the folder of the edited one, at any depth.
+  readonly files: readonly HclFile[];
+  // Every path of the repository, or null when nobody can say.
+  readonly repository: readonly RepositoryPath[] | null;
   readonly read: (path: string) => Promise<string | null>;
 }
 
@@ -241,11 +249,6 @@ const withSuffix = (path: string, suffix: number): string => {
     : `${path}-${suffix}`;
 };
 
-const everyAttribute = (body: ParsedBody): ParsedAttribute[] => [
-  ...body.attributes,
-  ...body.blocks.flatMap((each) => everyAttribute(each.body)),
-];
-
 class Editing {
   private readonly eol: string;
   private readonly reads = new Map<string, Promise<string | null>>();
@@ -275,6 +278,13 @@ class Editing {
     this.reads.set(path, content);
 
     return content;
+  }
+
+  // With the edited file as it is now.
+  private get files(): readonly HclFile[] {
+    const { file, files } = this.edit;
+
+    return [file, ...files.filter((each) => each.path !== file.path)];
   }
 
   private get resources(): readonly ParsedBlock[] {
@@ -544,22 +554,48 @@ class Editing {
     current: string,
     attribute: ParsedAttribute,
   ): Promise<string> {
-    const referenced = (path: string) =>
-      everyAttribute(this.parsed).filter(
-        (each) =>
-          each !== attribute &&
-          each.read.kind === 'file' &&
-          each.read.fromModule &&
-          inRepository(this.edit.file.path, each.read.path) === path,
-      ).length > 0;
-
     if (
       inRepository(this.edit.file.path, fresh) === current &&
-      !referenced(current) &&
-      !this.pendingFiles.has(current)
+      !this.pendingFiles.has(current) &&
+      !(await mayBeReadElsewhere({
+        target: current,
+        own: { path: this.edit.file.path, ...attribute.value },
+        files: this.files,
+        repository: this.edit.repository,
+      }))
     ) {
       return fresh;
     }
+
+    const paths = this.edit.repository;
+
+    if (paths === null) {
+      return fail(
+        'edit-failed',
+        `The new \`${attribute.name}\` needs a new file. The repository has too many files to list, so Spotlight can't tell which file names are free. Edit it manually in the Terraform source.`,
+        { attribute: attribute.name, expression: attribute.sourceText },
+      );
+    }
+
+    const taken = new Set(paths.map((each) => each.path));
+    const folder = posix.dirname(inRepository(this.edit.file.path, fresh));
+    const link = paths.find(
+      (each) =>
+        each.isLink &&
+        (folder === each.path || folder.startsWith(`${each.path}/`)),
+    );
+
+    if (link) {
+      return fail(
+        'edit-failed',
+        `The new \`${attribute.name}\` needs a new file in ${quotedKey(folder)}, but ${quotedKey(link.path)} is a symbolic link. Edit it manually in the Terraform source.`,
+        { attribute: attribute.name, expression: attribute.sourceText },
+      );
+    }
+
+    // Something may read it already, though it is not there.
+    const isNamed = (chosen: string): boolean =>
+      this.files.some((each) => each.content.includes(chosen));
 
     for (let suffix = 1; ; suffix += 1) {
       const chosen = suffix === 1 ? fresh : withSuffix(fresh, suffix);
@@ -567,9 +603,10 @@ class Editing {
 
       if (
         path !== current &&
-        !referenced(path) &&
+        !taken.has(path) &&
         !this.pendingFiles.has(path) &&
-        (await this.edit.read(path)) === null
+        (await this.edit.read(path)) === null &&
+        !isNamed(chosen)
       ) {
         return chosen;
       }

@@ -57,7 +57,7 @@ resource "spotlight_line" "core_delivery" {
     passes_to = ["completed"]
 
     judge {
-      rubric         = file("\${path.module}/judges/build.md")
+      rubric         = file("\${path.module}/judges/good.md")
       pass_threshold = 0.6
     }
   }
@@ -82,7 +82,7 @@ resource "spotlight_line" "review" {
 
 const FILES: Readonly<Record<string, string>> = {
   'teams/core/prompts/shared.md': 'Build it.\n',
-  'teams/core/judges/build.md': 'Good runs ship.\n',
+  'teams/core/judges/good.md': 'Good runs ship.\n',
 };
 
 const SKILLS: HclReferenceRule = {
@@ -164,6 +164,11 @@ const editOf = (
   fields: fieldsOf(BUILD, desired),
   blocks: [JUDGE],
   module: [],
+  files: Object.entries(files).map(([path, content]) => ({ path, content })),
+  repository: ['teams/core/lines.tf', ...Object.keys(files)].map((path) => ({
+    path,
+    isLink: false,
+  })),
   read: async (path) => files[path] ?? null,
   ...more,
 });
@@ -340,6 +345,126 @@ describe('editedHclBlock', () => {
       'teams/core/lines.tf',
       'teams/core/prompts/core/delivery/build-2.md',
     ]);
+  });
+
+  describe('beside another reader of the station’s own prompt file', () => {
+    const OWN_PROMPT = 'teams/core/prompts/core/delivery/build.md';
+    const own = LINES.replace(
+      /( {4}prompt {4}= .*)shared\.md/,
+      '$1core/delivery/build.md',
+    );
+    const promptPathBeside = async (
+      others: Readonly<Record<string, string>>,
+      more: Partial<HclBlockEdit> = {},
+    ) => {
+      const edited = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          { file: { path: 'teams/core/lines.tf', content: own }, ...more },
+          { ...FILES, [OWN_PROMPT]: 'Build it.\n', ...others },
+        ),
+      );
+
+      return edited.files.find((each) => each.content === 'Ship it.\n')?.path;
+    };
+    const FRESH = 'teams/core/prompts/core/delivery/build-2.md';
+
+    it('writes a new file when anything in the module or in a module inside may read it', async () => {
+      // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+      const reads = '"${path.module}/prompts/core/delivery/build.md"';
+
+      const READERS: readonly Readonly<Record<string, string>>[] = [
+        { 'teams/core/a.tf': `locals {\n  a = trimspace(file(${reads}))\n}\n` },
+        {
+          'teams/core/a.tf': `locals {\n  a = templatefile(${reads}, {})\n}\n`,
+        },
+        {
+          'teams/core/a.tf': 'locals {\n  a = fileset(path.module, "**")\n}\n',
+        },
+        { 'teams/core/a.tf': 'locals {\n  a = file(var.path)\n}\n' },
+        {
+          'teams/core/more/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = file("${path.module}/../prompts/core/delivery/build.md")\n}\n',
+        },
+        { 'teams/core/a.tf': '# See build.md.\n' },
+        { 'teams/core/more/broken.tf': 'locals {' },
+        { 'teams/core/more/a.tf.json': '{}' },
+      ];
+
+      for (const others of READERS) {
+        expect(await promptPathBeside(others)).toBe(FRESH);
+      }
+    });
+
+    it('writes a new file when the repository has Terraform that was not read', async () => {
+      const paths = ['teams/core/lines.tf', OWN_PROMPT];
+
+      expect(
+        await promptPathBeside(
+          {},
+          {
+            repository: [...paths, 'modules/line/main.tf'].map((path) => ({
+              path,
+              isLink: false,
+            })),
+          },
+        ),
+      ).toBe(FRESH);
+    });
+
+    it('changes nothing when nobody can say which file name is free', async () => {
+      const file = { path: 'teams/core/lines.tf', content: LINES };
+
+      expect(
+        await errorOf(
+          editOf({ prompt: 'Ship it.\n' }, { file, repository: null }),
+        ),
+      ).toMatchObject({
+        code: 'edit-failed',
+        attribute: 'prompt',
+        message:
+          "The new `prompt` needs a new file. The repository has too many files to list, so Spotlight can't tell which file names are free. Edit it manually in the Terraform source.",
+      });
+      expect(
+        await errorOf(
+          editOf(
+            { prompt: 'Ship it.\n' },
+            {
+              file,
+              repository: [{ path: 'teams/core/prompts', isLink: true }],
+            },
+          ),
+        ),
+      ).toMatchObject({
+        code: 'edit-failed',
+        message:
+          'The new `prompt` needs a new file in "teams/core/prompts/core/delivery", but "teams/core/prompts" is a symbolic link. Edit it manually in the Terraform source.',
+      });
+    });
+
+    it('takes no name of a file that Spotlight does not read, such as a program', async () => {
+      const edited = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          { repository: [{ path: OWN_PROMPT, isLink: false }] },
+        ),
+      );
+
+      expect(edited.files.map((each) => each.path)).toContain(FRESH);
+    });
+
+    it('edits it in place beside files that cannot read it', async () => {
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = file("${path.module}/prompts/core/delivery/plan.md")\n}\n',
+          'README.md': 'See the prompts.\n',
+          '.terraform.lock.hcl': '# nothing\n',
+        }),
+      ).toBe(OWN_PROMPT);
+    });
   });
 
   it('keeps CRLF line endings in the file and in a rewritten prompt', async () => {
@@ -669,7 +794,7 @@ describe('editedHclBlock', () => {
           editOf(
             { model: 'opus' },
             {},
-            { ...FILES, 'teams/core/judges/build.md': 'Runs ship.\n' },
+            { ...FILES, 'teams/core/judges/good.md': 'Runs ship.\n' },
           ),
         )
       ).drifted,

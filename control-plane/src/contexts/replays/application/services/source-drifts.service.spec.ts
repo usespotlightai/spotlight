@@ -47,6 +47,9 @@ const configs = (): ConfigRepositoryPort => ({
       { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
     ];
   },
+  pathsAt: async (_workspace, _repository, commit) => [
+    { path: `teams/core/delivery.tf@${commit}`, isLink: false },
+  ],
   committed: async () => 'c2',
   opened: async () => ({ url: '', number: 1, hostId: 1, repository: '' }),
   statusOf: async () => ({ state: 'open', closedAt: null, head: null }),
@@ -105,6 +108,7 @@ describe('SourceDrifts', () => {
         configFiles: [
           { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
         ],
+        repositoryPaths: [{ path: 'teams/core/delivery.tf@c1', isLink: false }],
       }),
     ]);
     expect(edits[0]?.candidate).toBe(edits[0]?.seed);

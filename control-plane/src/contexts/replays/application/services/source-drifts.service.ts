@@ -81,6 +81,11 @@ export class SourceDrifts implements StationSourceDrifts {
             SOURCE_DRIFT_READS,
           )
         ).filter((each) => each.path !== path),
+        repositoryPaths: await this.configs.pathsAt(
+          station.workspaceId,
+          source.repository,
+          file.commit,
+        ),
       });
 
       if (!edited.ok) {

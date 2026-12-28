@@ -23,6 +23,11 @@ interface StationSourceFile {
   readonly content: string;
 }
 
+interface StationSourcePath {
+  readonly path: string;
+  readonly isLink: boolean;
+}
+
 export interface StationSourceEditRequest {
   readonly file: StationSourceFile;
   readonly teamKey: string;
@@ -32,6 +37,7 @@ export interface StationSourceEditRequest {
   readonly candidate: StationSourceBlock;
   readonly fields: readonly StationSourceField[];
   readonly configFiles: readonly StationSourceFile[];
+  readonly repositoryPaths: readonly StationSourcePath[] | null;
 }
 
 // A written ceiling of the line's, or of the station's own search block, raised from what the file says to a new amount.
@@ -47,6 +53,7 @@ export interface CeilingRaiseRequest {
   readonly from: number | null;
   readonly to: number;
   readonly configFiles: readonly StationSourceFile[];
+  readonly repositoryPaths: readonly StationSourcePath[] | null;
 }
 
 export type StationSourceEditFailureCode =

@@ -18,6 +18,7 @@ const edit = {
   seed: StationBlock.of({ key: 'build', model: 'sonnet' }),
   candidate: StationBlock.of({ key: 'build', model: 'opus' }),
   configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+  repositoryPaths: null,
 };
 
 describe('ConfigurationStationSourceEditor', () => {
@@ -93,6 +94,7 @@ describe('ConfigurationStationSourceEditor', () => {
         stationKey: null,
         raise,
         configFiles: [],
+        repositoryPaths: null,
       });
     };
 

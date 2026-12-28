@@ -274,7 +274,8 @@ const repositoryContents: RepositoryContentsPort = {
 
     return { commit: 'commit_1', defaultBranch: 'main' };
   },
-  pathsAt: async () => [...github.files.keys()],
+  pathsAt: async () =>
+    [...github.files.keys()].map((path) => ({ path, isLink: false })),
   filesUnder: async (_workspace, _repository, directory) =>
     [...github.files.entries()]
       .filter(([path]) => !directory || path.startsWith(`${directory}/`))

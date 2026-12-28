@@ -283,7 +283,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
 
 type LineEdit = Pick<
   StationSourceEditRequest,
-  'file' | 'teamKey' | 'lineKey' | 'configFiles'
+  'file' | 'teamKey' | 'lineKey' | 'configFiles' | 'repositoryPaths'
 >;
 
 const lineEditOf = (request: LineEdit) => {
@@ -309,6 +309,8 @@ const lineEditOf = (request: LineEdit) => {
           each.endsWith(TERRAFORM_FILE) &&
           directoryOf(each) === directoryOf(request.file.path),
       ),
+    files: request.configFiles,
+    repository: request.repositoryPaths,
     read: async (path: string) => contents.get(path) ?? null,
   };
 };

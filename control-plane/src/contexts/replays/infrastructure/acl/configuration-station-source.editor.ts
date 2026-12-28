@@ -68,6 +68,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
       candidate: edit.candidate.value,
       fields: SEARCHABLE_FIELDS.map((each) => SOURCE_FIELDS[each]),
       configFiles: edit.configFiles,
+      repositoryPaths: edit.repositoryPaths,
     });
 
     return outcomeOf(edited);
@@ -87,6 +88,7 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
         from: raise.from?.amount ?? null,
         to: raise.to.amount,
         configFiles: edit.configFiles,
+        repositoryPaths: edit.repositoryPaths,
       }),
     );
   }

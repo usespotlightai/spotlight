@@ -17,6 +17,7 @@ import {
   outcomeIn,
   type Request,
   STATION,
+  type Unread,
   type Written,
 } from './config-file-edits';
 import { noting, saying, seen } from './histories';
@@ -47,6 +48,7 @@ interface Trouble {
   readonly written?: Written;
   readonly text?: (text: string) => string;
   readonly files?: Files;
+  readonly unread?: Unread;
   // Why this change cannot be made; null when the trouble is not in its way.
   readonly refuses: (change: Change) => Refusal | null;
   readonly unchecked?: readonly string[];
@@ -425,6 +427,21 @@ const MISSING: readonly Trouble[] = [
     'raise' in request ? null : { refused: 'file-missing', of: of ?? null },
 }));
 
+// A new prompt needs a new file, and nobody can say which name is free.
+const NO_NAME: readonly Trouble[] = (
+  [
+    ['in a repository that GitHub does not list to the end', { isCut: true }],
+    ['beside a link in place of a folder', { links: ['spotlight/prompts'] }],
+  ] as const
+).map(([name, unread]) => ({
+  name: `a prompt in a file, ${name}`,
+  written: { station: { prompt: `file("${D}{path.module}/shared.md")` } },
+  files: { 'spotlight/shared.md': 'Build it.\n' },
+  unread,
+  refuses: ({ of }: Change) =>
+    of.includes('prompt') ? { refused: 'edit-failed', of: 'prompt' } : null,
+}));
+
 // Of the block that holds the change: its values, or the block itself.
 const inBlock = (
   name: string,
@@ -645,6 +662,7 @@ const TROUBLES = new Map(
     ...WHOLE,
     ...TWICE,
     ...MISSING,
+    ...NO_NAME,
     ...COMPUTED,
     ...MOVED,
     ...JUDGES,
@@ -656,7 +674,7 @@ const troubled: readonly {
   readonly change: Change;
   readonly troubles: readonly Trouble[];
 }[] = [
-  ...[...WHOLE, ...TWICE, ...MISSING].flatMap((trouble) =>
+  ...[...WHOLE, ...TWICE, ...MISSING, ...NO_NAME].flatMap((trouble) =>
     [...FIELD_CHANGES, ...RAISES].map((change) => ({
       change,
       troubles: [trouble],
@@ -721,7 +739,7 @@ oracleProperty({
   id: 'config-files-refused',
   law: {
     statement:
-      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there or is there twice, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, or a prompt file is missing or outside the repository. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since.',
+      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there or is there twice, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since.',
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:
@@ -755,7 +773,18 @@ oracleProperty({
       ),
     ]);
 
-    observe('edit', await asked(PATH, files, changeOf(history).request));
+    observe(
+      'edit',
+      await asked(
+        PATH,
+        files,
+        changeOf(history).request,
+        troublesOf(history).reduce<Unread>(
+          (all, each) => ({ ...all, ...each.unread }),
+          {},
+        ),
+      ),
+    );
   }),
   check: (history, observations, owed): Verdict => {
     const { says } = changeOf(history);

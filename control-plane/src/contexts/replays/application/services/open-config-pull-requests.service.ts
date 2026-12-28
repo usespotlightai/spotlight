@@ -6,6 +6,7 @@ import type {
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type {
+  StationSourceEdit,
   StationSourceEdited,
   StationSourceEditorPort,
 } from '@replays/application/ports/station-source-editor.port';
@@ -390,6 +391,30 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     };
   }
 
+  // What else an edit of the file can reach: the other files under its folder, and where the repository has more.
+  private async around(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    { path, commit }: ConfigFile,
+  ): Promise<Pick<StationSourceEdit, 'configFiles' | 'repositoryPaths'>> {
+    const { workspaceId } = pullRequest;
+    const configFiles = await this.configs.filesUnder(
+      workspaceId,
+      repository,
+      path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
+      commit,
+    );
+
+    return {
+      configFiles: configFiles.filter((each) => each.path !== path),
+      repositoryPaths: await this.configs.pathsAt(
+        workspaceId,
+        repository,
+        commit,
+      ),
+    };
+  }
+
   private async written(
     pullRequest: ConfigPullRequest,
     edit: {
@@ -425,14 +450,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       };
     }
 
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
+    const around = await this.around(pullRequest, repository, file);
     const edited = await this.editor.edited({
       file: { path, content: file.content },
       teamKey: edit.teamKey,
@@ -440,7 +458,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       stationKey: edit.stationKey,
       seed: edit.seed,
       candidate: edit.candidate,
-      configFiles,
+      ...around,
     });
 
     return edited.ok
@@ -614,21 +632,14 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       };
     }
 
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
+    const around = await this.around(pullRequest, repository, file);
     const edited = await this.editor.raised({
       file: { path, content: file.content },
       teamKey,
       lineKey: station.lineKey,
       stationKey: raise.onStation ? station.key : null,
       raise,
-      configFiles,
+      ...around,
     });
 
     if (!edited.ok) {

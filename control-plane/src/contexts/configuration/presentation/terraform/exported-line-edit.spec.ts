@@ -60,6 +60,7 @@ const editedTo = (now: Partial<LineDefinitionStation>) =>
     candidate: { ...SEED, ...now },
     fields: STATION_SOURCE_FIELDS,
     configFiles: EXPORTED.filter((each) => each.path !== LINE.path),
+    repositoryPaths: EXPORTED.map(({ path }) => ({ path, isLink: false })),
   });
 
 describe('editing a line Spotlight exported', () => {

@@ -234,10 +234,21 @@ export const outcomeIn = (
 const folderOf = (path: string): string =>
   path.slice(0, path.lastIndexOf('/') + 1);
 
+// What the repository has and Spotlight does not read.
+export interface Unread {
+  // Other names for files.
+  readonly links?: readonly string[];
+  // Such as programs.
+  readonly files?: readonly string[];
+  // GitHub does not list every path.
+  readonly isCut?: boolean;
+}
+
 export const asked = async (
   path: string,
   files: Files,
   request: Request,
+  { links = [], files: unread = [], isCut = false }: Unread = {},
 ): Promise<Outcome> => {
   const where = {
     file: { path, content: files[path] ?? '' },
@@ -245,10 +256,16 @@ export const asked = async (
     lineKey: 'delivery',
     // As Spotlight reads them: what is in the folder of the edited file and below, without the file itself.
     configFiles: Object.entries(files).flatMap(([each, content]) =>
-      each !== path && each.startsWith(folderOf(path))
+      each !== path && each.startsWith(folderOf(path)) && !unread.includes(each)
         ? [{ path: each, content }]
         : [],
     ),
+    repositoryPaths: isCut
+      ? null
+      : [
+          ...Object.keys(files).map((each) => ({ path: each, isLink: false })),
+          ...links.map((each) => ({ path: each, isLink: true })),
+        ],
   };
 
   const edited = await ('raise' in request

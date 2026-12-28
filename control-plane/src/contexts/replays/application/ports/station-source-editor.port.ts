@@ -1,6 +1,7 @@
 import type {
   ConfigFileChange,
   ConfigFileContent,
+  ConfigPath,
 } from '@replays/application/ports/config-repository.port';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
@@ -13,7 +14,9 @@ export interface StationSourceEdit {
   readonly stationKey: string;
   readonly seed: StationBlock;
   readonly candidate: StationBlock;
+  // The files under the folder of the edited one, and every path of the repository, or null when it has too many to list.
   readonly configFiles: readonly ConfigFileContent[];
+  readonly repositoryPaths: readonly ConfigPath[] | null;
 }
 
 // A written ceiling raised where it is written: the station's own search block when stationKey is given, else the line's.
@@ -23,7 +26,9 @@ export interface CeilingRaiseEdit {
   readonly lineKey: string;
   readonly stationKey: string | null;
   readonly raise: CeilingRaise;
+  // The files under the folder of the edited one, and every path of the repository, or null when it has too many to list.
   readonly configFiles: readonly ConfigFileContent[];
+  readonly repositoryPaths: readonly ConfigPath[] | null;
 }
 
 type SourceValue = string | number | boolean | null | readonly SourceValue[];

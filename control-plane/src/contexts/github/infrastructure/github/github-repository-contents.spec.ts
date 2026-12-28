@@ -422,7 +422,7 @@ describe('GitHubRepositoryContents', () => {
 });
 
 // A repository of `files` regular files, `spotlight.tf` at its root among them, at one commit; counts every call to GitHub.
-const repositoryOf = (files: number, folder = '') => {
+const repositoryOf = (files: number, folder = '', truncated = false) => {
   const commit = 'a'.repeat(40);
   const calls: string[] = [];
   let inFlight = 0;
@@ -441,6 +441,7 @@ const repositoryOf = (files: number, folder = '') => {
       mode: '100644',
       sha: at.toString(16).padStart(40, '0'),
     })),
+    { path: 'linked.tf', type: 'blob', mode: '120000', sha: 'e'.repeat(40) },
   ];
 
   vi.stubGlobal('fetch', async (url: string) => {
@@ -462,7 +463,7 @@ const repositoryOf = (files: number, folder = '') => {
       });
     }
     if (url.includes(`/git/trees/${commit}`)) {
-      return answering(200, { tree });
+      return answering(200, { tree, truncated });
     }
     if (url.includes('/git/blobs/')) {
       inFlight += 1;
@@ -537,6 +538,30 @@ describe('reading a station config and its folder, as the source drift check doe
       'https://api.github.com/repos/acme/platform',
       'https://api.github.com/repos/acme/platform/commits/trunk',
     ]);
+  });
+
+  it('lists every path of the repository after that, links among them, without another call', async () => {
+    const github = repositoryOf(3, 'spotlight');
+    const reader = contents();
+
+    await check(reader, 'spotlight');
+    github.calls.length = 0;
+
+    expect(await reader.pathsAt(WORKSPACE, PLATFORM, 'a'.repeat(40))).toEqual([
+      { path: 'spotlight/spotlight.tf', isLink: false },
+      { path: 'spotlight/src/file-0.ts', isLink: false },
+      { path: 'spotlight/src/file-1.ts', isLink: false },
+      { path: 'linked.tf', isLink: true },
+    ]);
+    expect(github.calls).toEqual([]);
+  });
+
+  it('lists no paths when GitHub leaves some out', async () => {
+    repositoryOf(3, 'spotlight', true);
+
+    expect(
+      await contents().pathsAt(WORKSPACE, PLATFORM, 'a'.repeat(40)),
+    ).toBeNull();
   });
 
   it('keeps what one workspace read from another', async () => {

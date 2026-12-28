@@ -1,0 +1,307 @@
+import { posix } from 'node:path';
+
+import {
+  childOf,
+  HclSyntaxError,
+  namedOf,
+  type Node,
+  readingHcl,
+  unescapedQuoted,
+} from '@platform/hcl/hcl.parse';
+
+export interface RepositoryPath {
+  readonly path: string;
+  readonly isLink: boolean;
+}
+
+interface NamedFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+// A text in a Terraform file, or an expression, that can name a file or a folder.
+interface Use {
+  readonly at: number;
+  readonly as: 'file' | 'folder' | 'text';
+  // From the folder of the Terraform file, or from somewhere the file does not say.
+  readonly fromModule: boolean;
+  // What comes last, after everything that only Terraform can work out.
+  readonly tail: string;
+  // The tail goes on with a name that Terraform works out.
+  readonly continues: boolean;
+  readonly isPath: boolean;
+}
+
+const FILE_READS = new Set([
+  'file',
+  'filebase64',
+  'filebase64sha256',
+  'filebase64sha512',
+  'fileexists',
+  'filemd5',
+  'filesha1',
+  'filesha256',
+  'filesha512',
+  'templatefile',
+]);
+const FOLDER_READ = 'fileset';
+
+const TERRAFORM = /\.(?:tf|tofu|hcl)(?:\.json)?$/;
+const LOCK_FILE = '.terraform.lock.hcl';
+
+const isTerraform = (path: string): boolean =>
+  TERRAFORM.test(path) && posix.basename(path) !== LOCK_FILE;
+
+/** Whether the repository has Terraform files whose text Spotlight did not read; true when it cannot tell. */
+const hasUnreadTerraform = (
+  repository: readonly RepositoryPath[] | null,
+  read: ReadonlySet<string>,
+): boolean =>
+  repository === null ||
+  repository.some((each) => isTerraform(each.path) && !read.has(each.path));
+
+const TEXTS = new Set(['string_lit', 'quoted_template', 'heredoc_template']);
+
+const pathNamed = (node: Node): string | null =>
+  /^path\s*\.\s*(\w+)$/.exec(node.text.trim())?.[1] ?? null;
+
+const unwrapped = (node: Node): Node => {
+  const named = namedOf(node);
+
+  return ['expression', 'literal_value', 'template_expr'].includes(node.type) &&
+    named.length === 1
+    ? unwrapped(named[0])
+    : node;
+};
+
+const WORKED_OUT = {
+  fromModule: false,
+  tail: '',
+  continues: true,
+  isPath: true,
+} as const;
+
+const textUse = (node: Node, as: Use['as']): Use => {
+  const parts = namedOf(node).filter(
+    ({ type }) =>
+      type !== 'quoted_template_start' && type !== 'quoted_template_end',
+  );
+  const literals = parts.filter(({ type }) => type === 'template_literal');
+  const last = parts.reduce(
+    (at, each, place) => (each.type === 'template_literal' ? at : place),
+    -1,
+  );
+  const computed = parts.filter(({ type }) => type !== 'template_literal');
+  const names = computed.map((each) => {
+    const expression = childOf(each, 'expression');
+
+    return expression ? pathNamed(expression) : null;
+  });
+
+  return {
+    at: node.startIndex,
+    as,
+    fromModule: computed.length === 1 && last === 0 && names[0] === 'module',
+    tail: parts
+      .slice(last + 1)
+      .map((each) => unescapedQuoted(each.text))
+      .join(''),
+    continues: last >= 0,
+    isPath:
+      names.some((each) => each !== null) ||
+      literals.some((each) => each.text.includes('/')),
+  };
+};
+
+const argumentUse = (argument: Node | undefined, as: Use['as']): Use[] => {
+  const text = argument ? unwrapped(argument) : null;
+
+  return text === null
+    ? []
+    : [
+        TEXTS.has(text.type) && text.type !== 'heredoc_template'
+          ? textUse(text, as)
+          : { ...WORKED_OUT, at: text.startIndex, as },
+      ];
+};
+
+const usesIn = (node: Node): Use[] => {
+  const deeper = namedOf(node).flatMap(usesIn);
+
+  if (node.type === 'function_call') {
+    const name = childOf(node, 'identifier')?.text ?? '';
+    const args = childOf(node, 'function_arguments');
+    const [first] = args ? namedOf(args) : [];
+
+    return FILE_READS.has(name)
+      ? [...argumentUse(first, 'file'), ...deeper]
+      : name === FOLDER_READ
+        ? [...argumentUse(first, 'folder'), ...deeper]
+        : deeper;
+  }
+  // No path spans lines.
+  if (TEXTS.has(node.type)) {
+    return node.type === 'heredoc_template'
+      ? deeper
+      : [textUse(node, 'text'), ...deeper];
+  }
+  // The folder itself, outside a text.
+  if (
+    node.type === 'expression' &&
+    node.parent?.type !== 'template_interpolation'
+  ) {
+    const named = pathNamed(node);
+
+    return named === null
+      ? deeper
+      : [
+          {
+            at: node.startIndex,
+            as: 'text',
+            fromModule: named === 'module',
+            tail: '',
+            continues: true,
+            isPath: true,
+          },
+        ];
+  }
+
+  return deeper;
+};
+
+// Without the steps up that nobody can follow.
+const segmentsOf = (path: string): readonly string[] =>
+  posix
+    .normalize(path)
+    .split('/')
+    .filter((each) => each !== '' && each !== '.' && each !== '..');
+
+const endsWith = (
+  path: readonly string[],
+  tail: readonly string[],
+  isCut: boolean,
+): boolean =>
+  path.length >= tail.length &&
+  tail.every((each, at) => {
+    const segment = path[path.length - tail.length + at];
+
+    return isCut && at === 0 ? segment.endsWith(each) : segment === each;
+  });
+
+const isAt = (path: string, folder: string): boolean =>
+  folder === '.' || path === folder || path.startsWith(`${folder}/`);
+
+const isPathUnderOrOver = (
+  one: readonly string[],
+  other: readonly string[],
+): boolean => endsWith(one, other, false) || endsWith(other, one, false);
+
+const names = (use: Use, from: string, target: string): boolean => {
+  if (use.fromModule) {
+    const named = posix.join(posix.dirname(from), use.tail).replace(/\/$/, '');
+
+    // Out of the repository and maybe back in, by the name of the folder it was cloned to.
+    if (named.startsWith('../')) {
+      return isPathUnderOrOver(segmentsOf(target), segmentsOf(named));
+    }
+
+    return use.as === 'file' ? named === target : isAt(target, named);
+  }
+
+  const tail = segmentsOf(use.tail);
+
+  if (tail.length === 0) {
+    return (
+      use.as !== 'text' ||
+      (use.continues
+        ? use.isPath && use.tail === ''
+        : /^\.{1,2}\//.test(use.tail))
+    );
+  }
+  if (use.as === 'text' && !use.isPath) {
+    return false;
+  }
+
+  const path = segmentsOf(target);
+  const isCut = use.continues && !use.tail.startsWith('/');
+  const folders =
+    use.as === 'file'
+      ? []
+      : path.slice(1).map((_each, at) => path.slice(0, at + 1));
+
+  return (
+    [...(use.as === 'folder' ? [] : [path]), ...folders].some((each) =>
+      endsWith(each, tail, isCut),
+    ) || endsWith(tail, path, false)
+  );
+};
+
+// A link is another name for a file or a folder, and only GitHub knows of which.
+const goesThrough = (use: Use, from: string, link: string): boolean =>
+  names(use, from, link) ||
+  (use.fromModule
+    ? posix.join(posix.dirname(from), use.tail).startsWith(`${link}/`)
+    : use.isPath && segmentsOf(use.tail).includes(posix.basename(link)));
+
+/**
+ * Whether anything besides the attribute at own may read the file: its name stands anywhere else in the files that
+ * were read, even in a comment, or Terraform works out a path that can lead to it. What Spotlight cannot tell counts
+ * as a reader.
+ */
+export const mayBeReadElsewhere = async (input: {
+  readonly target: string;
+  readonly own: {
+    readonly path: string;
+    readonly start: number;
+    readonly end: number;
+  };
+  readonly files: readonly NamedFile[];
+  readonly repository: readonly RepositoryPath[] | null;
+}): Promise<boolean> => {
+  const { target, own, repository } = input;
+  const name = posix.basename(target).toLowerCase();
+  const isNamed = ({ path, content }: NamedFile): boolean =>
+    (path === own.path
+      ? `${content.slice(0, own.start)}\n${content.slice(own.end)}`
+      : content
+    )
+      .toLowerCase()
+      .includes(name);
+  const files = input.files.filter((each) => isTerraform(each.path));
+
+  if (
+    hasUnreadTerraform(repository, new Set(files.map((each) => each.path))) ||
+    files.some((each) => each.path.endsWith('.json')) ||
+    input.files.some(isNamed)
+  ) {
+    return true;
+  }
+
+  const links = (repository ?? []).flatMap((each) =>
+    each.isLink ? [each.path] : [],
+  );
+
+  for (const { path, content } of files) {
+    try {
+      const uses = await readingHcl(content, usesIn);
+
+      if (
+        uses.some(
+          (each) =>
+            !(path === own.path && each.at >= own.start && each.at < own.end) &&
+            (names(each, path, target) ||
+              links.some((link) => goesThrough(each, path, link))),
+        )
+      ) {
+        return true;
+      }
+    } catch (error) {
+      if (error instanceof HclSyntaxError) {
+        return true;
+      }
+      throw error;
+    }
+  }
+
+  return false;
+};

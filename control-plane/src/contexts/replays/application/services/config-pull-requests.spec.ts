@@ -126,6 +126,10 @@ class FakeConfigs implements ConfigRepositoryPort {
     );
   }
 
+  async pathsAt() {
+    return [{ path: 'teams/growth/lines.tf', isLink: false }];
+  }
+
   async committed(
     _workspace: unknown,
     _repository: unknown,
@@ -534,6 +538,7 @@ describe('picking a search candidate', () => {
         expect.objectContaining({ path: 'teams/core/skills.tf' }),
         expect.objectContaining({ path: 'README.md' }),
       ],
+      repositoryPaths: [{ path: 'teams/growth/lines.tf', isLink: false }],
     });
   });
 
