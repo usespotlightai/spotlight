@@ -8,7 +8,6 @@ import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-l
 import { UpstreamRefusalError } from '@shared-kernel/application/errors/upstream-refusal.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { FakeOutage } from '@shared-kernel/application/services/entries-apart.fake-spec';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
@@ -71,7 +70,7 @@ const TROUBLES = {
   'no access to this one': () => new UpstreamError('GitHub', '403', 403, false),
   'no access': () => new UpstreamRefusalError('GitHub', 403),
   'an error': () => new UpstreamError('GitHub', '503', 503),
-  'not connected': () => new NoGitHubInstallationError(WorkspaceId.of('ws_1')),
+  'not connected': () => new NoGitHubInstallationError(),
   'a mistake of Spotlight': () => new TypeError('undefined'),
   'the database is gone': () => new FakeOutage(),
 } as const;

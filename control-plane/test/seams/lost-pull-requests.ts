@@ -186,7 +186,7 @@ export const asksGitHub = (input: {
     find: async ({ value }) => stored.get(value) ?? null,
     save: async (task) => {
       if (input.isChangedFirst?.(task.id.value)) {
-        throw new TaskVersionConflictError(task.id);
+        throw new TaskVersionConflictError(task.id.value);
       }
       stored.set(task.id.value, task);
     },

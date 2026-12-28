@@ -278,7 +278,7 @@ const histories: readonly History[] = [
     rival: null,
   })),
   ...(['longer', 'shorter'] as const).flatMap((secondRoundWaited) =>
-    sequences(STEPS, 2).map((steps) => ({
+    sequences(STEPS, 3).map((steps) => ({
       secondRoundWaited,
       steps,
       rival: null,

@@ -306,7 +306,7 @@ const carried = async (history: History) => {
           stored = Task.rehydrate({ ...stored, version: stored.version + 1 });
         }
         if (task.version !== stored.version) {
-          throw new TaskVersionConflictError(task.id);
+          throw new TaskVersionConflictError(task.id.value);
         }
         stored = Task.rehydrate({ ...task, version: task.version + 1 });
       },

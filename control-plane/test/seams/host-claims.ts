@@ -155,7 +155,7 @@ export interface WorkWaiting {
   readonly drainedFor: readonly string[];
 }
 
-export interface Meanwhile {
+interface Meanwhile {
   readonly fault: Fault;
   // Who asks at the same moment, where that is what goes wrong.
   readonly rival: Asking;
@@ -590,7 +590,7 @@ export const workWaiting = (world: World): WorkWaiting => {
           offer: RunnerOffer.of(HOSTS[host].labels).runningIn(
             RunningImage.of(RunnerImage.of(IMAGE), true),
           ),
-          claims: 'any',
+          claims: 'reserved',
           source: { kind: 'pool', key: `pool of ${host}`, platform: false },
         };
       },
