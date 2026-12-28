@@ -1086,16 +1086,42 @@ export class Replay extends EventRecorder {
     return this.state.entries.filter((each) => each.runSpent !== null).length;
   }
 
+  // Whether its ceiling counts anything for a run that ended: money in its currency, or the rate it charges for one without a price.
+  private isPriced({ runSpent }: ReplayEntry): boolean {
+    const { ceiling, unpricedRate } = this.state;
+
+    return (
+      runSpent !== null &&
+      (spentIn(runSpent, ceiling.currency).amount > 0 ||
+        (unpricedRate !== null && this.unpricedIn(runSpent) > 0))
+    );
+  }
+
+  // Until then its ceiling bounds none of its runs in flight.
+  get hasPricedRun(): boolean {
+    return this.state.entries.some((each) => this.isPriced(each));
+  }
+
+  // The runs its mean cost goes by. Without a rate, those nobody priced would make the others look cheaper.
+  // While none is priced, what runs at a runner's limit cost is shared among all that ended.
+  private get runsInItsMean(): number {
+    const priced = this.state.entries.filter((each) =>
+      this.isPriced(each),
+    ).length;
+
+    return this.state.unpricedRate === null && priced > 0
+      ? priced
+      : this.measuredRuns;
+  }
+
   /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
   private fitsAnotherRun(inFlight: number): boolean {
-    const measured = this.measuredRuns;
+    const runs = this.runsInItsMean;
     const charged = this.charged;
 
     return (
-      measured === 0 ||
-      charged
-        .plus(charged.scaled(inFlight + 1, measured))
-        .isWithin(this.runCeiling)
+      runs === 0 ||
+      charged.plus(charged.scaled(inFlight + 1, runs)).isWithin(this.runCeiling)
     );
   }
 

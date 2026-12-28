@@ -363,6 +363,13 @@ export const measuresOf = (
   });
 };
 
+// What a run spent, as Runs tells it: in any currencies, with calls that nobody could price, or nothing.
+export const measuresSpending = (runSpent: ModelSpent): EntryMeasures => {
+  const measures = measuresOf(null);
+
+  return EntryMeasures.of({ ...measures, runSpent });
+};
+
 export const premeteredMeasuresOf = (cost: number | null): EntryMeasures => {
   const measures = measuresOf(cost);
 
@@ -382,13 +389,17 @@ export const ranToEnd = (
   replay: Replay,
   run: RunId,
   result: RunResult,
-  cost: number | null,
+  cost: number | EntryMeasures | null,
 ): Replay =>
   replay
     .confirm(run, FINGERPRINT, NOW)
     .recordRunEnd(run, endOf(result))
     .recordReview(run, ChangeChecks.of([]), null, later(60_000))
-    .measure(run, measuresOf(cost), later(61_000))
+    .measure(
+      run,
+      cost instanceof EntryMeasures ? cost : measuresOf(cost),
+      later(61_000),
+    )
     .recordVerdict(run, REFERENCE_MET, later(62_000));
 
 export const sha256 = (text: string): string =>

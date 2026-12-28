@@ -107,7 +107,7 @@ describe('calibrationPlanText', () => {
         },
       }),
     ).toBe(
-      'Planned replays: 1 task, 2 repeats: 2 runs. Spending limit: $6.00.',
+      'Planned replays: 1 task, 2 repeats: 2 runs. Spending limit: $6.00. Runs without a price don’t count toward this limit.',
     );
   });
 
