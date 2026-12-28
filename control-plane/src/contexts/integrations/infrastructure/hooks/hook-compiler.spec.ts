@@ -113,7 +113,7 @@ describe('HookCompiler', () => {
     },
   );
 
-  it('refuses an address that is too long, and counts no expression', () => {
+  it('refuses an address that is too long, and counts only one that is known as a whole', () => {
     const start = 'https://acme.com/';
 
     expect(refused({ url: start.padEnd(8_192, 'x') })).toEqual([]);
@@ -126,6 +126,9 @@ describe('HookCompiler', () => {
       refused({
         url: `${start.padEnd(7_000, 'x')}\${{ "${'x'.repeat(1_900)}" }}`,
       }),
+    ).toEqual([]);
+    expect(
+      refused({ url: `${start.padEnd(8_300, 'x')}/\${{ vars.host }}` }),
     ).toEqual([]);
   });
 
