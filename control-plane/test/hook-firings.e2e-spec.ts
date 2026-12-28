@@ -22,6 +22,7 @@ import { HookMatch } from '@integrations/domain/value-objects/hook-match.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
 import { Hook } from '@integrations/domain/value-objects/hook.vo';
+import { HookFiringWorker } from '@integrations/presentation/workers/hook-firing.worker';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -141,7 +142,10 @@ describe('hook firings, stored in the database (e2e)', () => {
   };
 
   beforeAll(async () => {
-    app = await openApp();
+    // The app's own worker would work off a firing before the test has made it one that cannot be read.
+    app = await openApp((module) =>
+      module.overrideProvider(HookFiringWorker).useValue({}),
+    );
     firings = app.get<HookFiringRepository>(HOOK_FIRINGS);
     history = app.get<HookFiringHistoryPort>(HOOK_FIRING_HISTORY);
     db = app.get<DrizzleDatabase>(DRIZZLE);
