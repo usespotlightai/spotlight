@@ -14,6 +14,7 @@ export interface ArchiveDue {
   readonly workingCopyKey: WorkingCopyKey;
   readonly grantedAt: Date;
   readonly supersededAt: Date | null;
+  readonly olderStored: boolean;
   readonly lastStartedFromAt: Date | null;
   readonly pinned: boolean;
 }

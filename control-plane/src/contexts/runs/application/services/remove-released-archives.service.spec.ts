@@ -32,6 +32,7 @@ const dueAs = (id: string, name = 'task-task_1'): ArchiveDue => ({
   workingCopyKey: WorkingCopyKey.of('work', name),
   grantedAt: GRANTED_AT,
   supersededAt: null,
+  olderStored: false,
   lastStartedFromAt: null,
   pinned: false,
 });

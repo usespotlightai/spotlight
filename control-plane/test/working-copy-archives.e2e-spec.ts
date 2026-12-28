@@ -185,11 +185,12 @@ const deletedHolder = async (
 const archived = async (
   key: WorkingCopyKey,
   times: { grantedAt: Date; completedAt?: Date; store?: string },
+  workspaceId = 'ws_1',
 ): Promise<WorkingCopyArchive> => {
-  const grantee = await aRunOf(db, { id: randomUUID(), workspaceId: 'ws_1' });
+  const grantee = await aRunOf(db, { id: randomUUID(), workspaceId });
   const granted = WorkingCopyArchive.grant({
     id: WorkingCopyArchiveId.of(randomUUID()),
-    workspaceId: WorkspaceId.of('ws_1'),
+    workspaceId: WorkspaceId.of(workspaceId),
     workingCopyKey: key,
     held: true,
     grantee: ArchiveGrantee.run(RunId.of(grantee)),
@@ -229,6 +230,7 @@ const factsNow = async () => {
       {
         holder: held.get(each.workingCopyKey.value) ?? null,
         supersededAt: each.supersededAt,
+        olderStored: each.olderStored,
         lastStartedFromAt: each.lastStartedFromAt,
         pinned: each.pinned,
       },
@@ -289,6 +291,7 @@ describe('storing working copy archives', () => {
       completed.remove(NOW, {
         holder: null,
         supersededAt: null,
+        olderStored: false,
         lastStartedFromAt: null,
         pinned: false,
       }),
@@ -450,6 +453,7 @@ describe('storing working copy archives', () => {
     expect(due.get(ofADeletedTask.id.value)).toEqual({
       holder: null,
       supersededAt: null,
+      olderStored: false,
       lastStartedFromAt: ago(DAY),
       pinned: false,
     });
@@ -811,6 +815,12 @@ describe('finding the archives due for removal', () => {
   const COMPLETED = [ago(2 * HOUR), ago(7 * DAY), ago(40 * DAY)];
   const SUPERSEDED = [null, ago(HOUR), ago(10 * MINUTE)];
   const STARTED_FROM = [null, ago(5 * DAY), ago(30 * DAY)];
+  // Another archive of the same work, older than each of COMPLETED.
+  const OLDER = [
+    null,
+    { grantedAt: ago(50 * DAY), completedAt: ago(50 * DAY) },
+    { grantedAt: ago(50 * DAY) },
+  ];
   const GRANTED_INCOMPLETE = [ago(DAY), ago(DAY - MINUTE), ago(HOUR)];
 
   // Every archive in the table, with the facts of each read apart from the query under test.
@@ -828,6 +838,7 @@ describe('finding the archives due for removal', () => {
       const facts: ArchiveFacts = {
         holder: held.get(reference.workingCopyKey.value) ?? null,
         supersededAt: reference.supersededAt,
+        olderStored: reference.olderStored,
         lastStartedFromAt: reference.lastStartedFromAt,
         pinned: reference.pinned,
       };
@@ -873,31 +884,42 @@ describe('finding the archives due for removal', () => {
         for (const supersededAt of SUPERSEDED) {
           for (const startedFrom of STARTED_FROM) {
             for (const pinned of [false, true]) {
-              const key = await holder();
-              const archive = await archived(key, {
-                grantedAt: completedAt,
-                completedAt,
-              });
+              for (const older of OLDER) {
+                // What a run started from or a set pins stays for that alone; the older one matters only without them.
+                if (older && (pinned || startedFrom === STARTED_FROM[1])) {
+                  continue;
+                }
 
-              if (supersededAt) {
-                await archived(key, {
+                const key = await holder();
+                const archive = await archived(key, {
                   grantedAt: completedAt,
-                  completedAt: supersededAt,
+                  completedAt,
                 });
-              }
 
-              if (startedFrom) {
-                await startedFromAt(archive, startedFrom);
-              }
+                if (older) {
+                  await archived(key, older);
+                }
 
-              if (pinned) {
-                await pin(archive);
-              }
+                if (supersededAt) {
+                  await archived(key, {
+                    grantedAt: completedAt,
+                    completedAt: supersededAt,
+                  });
+                }
 
-              classes.set(
-                `${holderName}, completed ${completedAt.toISOString()}, superseded ${supersededAt?.toISOString()}, started from ${startedFrom?.toISOString()}, pinned ${pinned}`,
-                archive,
-              );
+                if (startedFrom) {
+                  await startedFromAt(archive, startedFrom);
+                }
+
+                if (pinned) {
+                  await pin(archive);
+                }
+
+                classes.set(
+                  `${holderName}, completed ${completedAt.toISOString()}, superseded ${supersededAt?.toISOString()}, started from ${startedFrom?.toISOString()}, pinned ${pinned}, older ${older ? (older.completedAt?.toISOString() ?? 'incomplete') : 'none'}`,
+                  archive,
+                );
+              }
             }
           }
         }
@@ -922,20 +944,77 @@ describe('finding the archives due for removal', () => {
     const at = (ms: number | null) =>
       ms === null ? undefined : ago(ms).toISOString();
     for (const name of [
-      `a deleted task, completed ${at(2 * HOUR)}, superseded undefined, started from ${at(5 * DAY)}, pinned true`,
-      `an open chat, completed ${at(2 * HOUR)}, superseded ${at(HOUR)}, started from undefined, pinned false`,
-      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from ${at(30 * DAY)}, pinned false`,
+      `a deleted task, completed ${at(2 * HOUR)}, superseded undefined, started from ${at(5 * DAY)}, pinned true, older none`,
+      `an open chat, completed ${at(2 * HOUR)}, superseded ${at(HOUR)}, started from undefined, pinned false, older none`,
+      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from ${at(30 * DAY)}, pinned false, older none`,
+      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from undefined, pinned false, older incomplete`,
       `an open task, granted ${at(DAY)}, incomplete`,
     ]) {
       expect(removable.has(present(classes.get(name)).id.value), name).toBe(
         true,
       );
     }
+    expect(
+      removable.has(
+        present(
+          classes.get(
+            `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from undefined, pinned false, older ${at(50 * DAY)}`,
+          ),
+        ).id.value,
+      ),
+    ).toBe(false);
     expect(missed).toEqual([]);
     expect([...removable].filter((id) => !due.includes(id))).toEqual([]);
     expect(new Set(due).size).toBe(due.length);
     expect(due.length).toBeLessThan(total * 0.75);
   }, 300_000);
+
+  it.each([
+    ['in Spotlight’s storage', undefined],
+    ['in a store of the hosts', 's3://team-a'],
+  ])(
+    'keeps the newest archive %s of a finished task while an older one of its own workspace is stored',
+    async (_place, store) => {
+      const key = forTask(
+        await aTask({ finishedAt: ago(40 * DAY), updatedAt: ago(40 * DAY) }),
+      );
+      const at = (completedAt: Date) => ({
+        grantedAt: completedAt,
+        completedAt,
+        ...(nonEmpty(store) ? { store } : {}),
+      });
+      const older = await archived(key, at(ago(42 * DAY)));
+      const newest = await archived(key, at(ago(41 * DAY)));
+      const elsewhere = await archived(key, at(ago(41.5 * DAY)), 'ws_2');
+      await archived(key, { grantedAt: ago(43 * DAY) });
+      await startedFromAt(older, ago(5 * DAY));
+
+      expect((await references.of(newest.id))?.olderStored).toBe(true);
+      expect((await references.of(older.id))?.olderStored).toBe(false);
+      // Neither the archives of another workspace nor an upload that never finished count.
+      expect((await references.of(elsewhere.id))?.olderStored).toBe(false);
+      expect((await references.of(elsewhere.id))?.supersededAt).toBeNull();
+
+      const whileOlder = await everyDue(500);
+
+      expect(whileOlder).not.toContain(newest.id.value);
+      expect(whileOlder).not.toContain(older.id.value);
+      expect(whileOlder).toContain(elsewhere.id.value);
+
+      await archives.save(
+        present(await archives.find(older.id)).remove(NOW, {
+          holder: null,
+          supersededAt: null,
+          olderStored: false,
+          lastStartedFromAt: null,
+          pinned: false,
+        }),
+      );
+
+      expect((await references.of(newest.id))?.olderStored).toBe(false);
+      expect(await everyDue(500)).toContain(newest.id.value);
+    },
+  );
 
   it('leaves out an archive no rule lets go of yet', async () => {
     const carryingOn = await archived(forTask(await aTask()), {
