@@ -3,6 +3,7 @@
 //   a live replay finishes, and another one     // → one replay of the answer
 //   two servers hear of the same one at once    // → one
 //   it was stopped, and another one finishes    // → a second one, as the first said nothing
+//   it was stopped, and the old news comes again // → none, as nothing new was replayed
 //   the live config changes, and back           // → one for each config, none again
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import {
@@ -22,8 +23,8 @@ import {
   candidateOf,
   concludedAll,
   FINGERPRINT,
+  later,
   LIVE_FINGERPRINT,
-  NOW,
 } from '@replays/domain/replays.fake-spec';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -59,8 +60,8 @@ interface State {
   readonly held: readonly Config[];
   // The config whose replay of the answer goes.
   readonly going: Config | null;
-  // The last live replay of the whole set, and whether one was started for it.
-  readonly last: { readonly config: Config; readonly started: boolean } | null;
+  // The last live replay of the whole set, and whether its news can start one no more: it did, or one was stopped after it finished.
+  readonly last: { readonly config: Config; readonly isOver: boolean } | null;
   readonly started: number;
 }
 
@@ -86,7 +87,7 @@ const starting = (state: State, last: Config): State => {
 
   return {
     ...state,
-    last: { config: last, started: starts },
+    last: { config: last, isOver: starts },
     ...(starts
       ? {
           held: [...state.held, last],
@@ -100,6 +101,10 @@ const starting = (state: State, last: Config): State => {
 const unfinished = (state: State): State => ({
   ...state,
   held: state.held.filter((each) => each !== state.going),
+  last: state.last && {
+    ...state.last,
+    isOver: state.last.isOver || state.last.config === state.going,
+  },
   going: null,
 });
 
@@ -112,13 +117,13 @@ const after = (state: State, step: Step): State => {
       return {
         ...state,
         config: otherThan(state.config),
-        last: { config: state.config, started: false },
+        last: { config: state.config, isOver: false },
       };
     case 'a replay of a part finishes':
     case 'a live replay is stopped':
       return state;
     case 'the news of the last comes again':
-      return state.last === null || state.last.started
+      return state.last === null || state.last.isOver
         ? state
         : starting(state, state.last.config);
     case 'the replay of the answer is stopped':
@@ -141,24 +146,7 @@ const statesOf = (steps: readonly Step[]): readonly State[] =>
     [BEGUN],
   );
 
-// The last live replay had a replay of the answer that did not finish, and its news comes again while another could start: see the limits.
-const paysAgain = (steps: readonly Step[]): boolean => {
-  const states = statesOf(steps);
-
-  return steps.some(
-    (step, at) =>
-      step === 'the news of the last comes again' &&
-      states[at].last?.started === true &&
-      states[at].last.config === states[at].config &&
-      states[at].judge &&
-      states[at].answers &&
-      !states[at].held.includes(states[at].last.config),
-  );
-};
-
-const histories = upToFourSteps(STEPS, BEGUN, after).filter(
-  (steps) => !paysAgain(steps),
-);
+const histories = upToFourSteps(STEPS, BEGUN, after);
 
 const LIVE = {
   one: candidateOf('live', 'candidate_one', null, null, FINGERPRINT),
@@ -188,16 +176,17 @@ oracleProperty({
   id: 'replay-oracle-starts',
   law: {
     statement:
-      'A set has at most one replay of the answer for each live config that goes or finished, however many live replays of the whole set finish, however often the news of one comes and also when two servers hear it at once. One is started only while the config that was replayed is still the live one, also at the last moment, while the team has a judge and while a run of the set has an answer; the replay of a part of the set starts none, nor does one that was stopped. After one was stopped or reached its ceiling, the next live replay that finishes starts another. Each replays only the runs that have an answer, spends no more than the live replay might, and one that is not started leaves no candidate behind.',
+      'A set has at most one replay of the answer for each live config that goes or finished, however many live replays of the whole set finish, however often the news of one comes and also when two servers hear it at once. One is started only while the config that was replayed is still the live one, also at the last moment, while the team has a judge and while a run of the set has an answer; the replay of a part of the set starts none, nor does one that was stopped. After one was stopped or reached its ceiling, the next live replay that finishes starts another; news of one that finished before that, late or again, starts none. Each replays only the runs that have an answer, spends no more than the live replay might, and one that is not started leaves no candidate behind.',
     authority:
       "start-oracle-replay.service.spec.ts: 'starts one for each live config, however often its live replays finish', 'tries again after the next live replay when the last one did not finish', 'starts nothing when the live config moves on while it is starting', 'starts none for a replay of part of the set, one that did not finish, a config no longer live, or a set with no answers'. start-oracle-replay.service.ts: 'Held judging skips the start rather than failing the event; nothing asks for it again.'",
     limits:
-      'One set. That the lock of the set holds until its transaction ends is assumed of the database. The share a search keeps for its answer is in the spec. Not held today, so these histories are left out: when the replay of the answer was stopped or reached its ceiling, and the news of the live replay that started it comes again while its config is live, a second one is started and paid for the same reason.',
+      'One set. That the lock of the set holds until its transaction ends is assumed of the database. The share a search keeps for its answer is in the spec. So are replays that end at the same moment, servers whose clocks differ, and news of a live replay older than the last.',
   },
   owns: [
     'src/contexts/replays/application/services/start-oracle-replay.service.ts#StartOracleReplay.baselineEnded',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.isOracleReference',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.endedEarly',
+    'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.settlesOracleFor',
   ],
   histories,
   label: (steps) => steps.join(' → ') || 'nothing',
@@ -215,7 +204,10 @@ oracleProperty({
     let judge = true;
     let news: ReplayEnded | null = null;
     let lives = 0;
+    let minutes = 0;
     const started: number[] = [];
+    // Each step comes some time after the one before it.
+    const now = () => later(minutes * 60_000);
     const change = () => {
       config = otherThan(config);
     };
@@ -269,7 +261,7 @@ oracleProperty({
         suppliers.dispatch,
         insights,
         IDS,
-        { now: () => NOW, sleep: async () => {} },
+        { now, sleep: async () => {} },
         {
           inTransaction: async (work) => {
             try {
@@ -301,6 +293,7 @@ oracleProperty({
                 runSubset: aSet(4).runs.slice(0, 1),
               }),
         }),
+        { endedAt: now() },
       );
 
       live.pullEvents();
@@ -318,6 +311,7 @@ oracleProperty({
     };
 
     for (const step of steps) {
+      minutes += 5;
       switch (step) {
         case 'a live replay finishes':
           news = await finishes(true);
@@ -352,7 +346,7 @@ oracleProperty({
             id: 'replay_live_stopped',
             count: 4,
             candidate: LIVE[config],
-          }).stop(NOW, BY, 'requested');
+          }).stop(now(), BY, 'requested');
 
           memory.replays.set(live.id.value, live);
           await server().baselineEnded(
@@ -366,15 +360,15 @@ oracleProperty({
           }
           break;
         case 'the replay of the answer is stopped':
-          await ends((each) => each.stop(NOW, BY, 'requested'));
+          await ends((each) => each.stop(now(), BY, 'requested'));
           break;
         case 'it reaches its ceiling':
           await ends((each) =>
-            each.spentSoFarAt(each.ceiling, each.ceiling, NOW),
+            each.spentSoFarAt(each.ceiling, each.ceiling, now()),
           );
           break;
         case 'it finishes':
-          await ends(concludedAll);
+          await ends((each) => concludedAll(each, { endedAt: now() }));
           break;
         case 'the live config changes or changes back':
           change();
