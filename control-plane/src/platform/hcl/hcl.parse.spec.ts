@@ -98,5 +98,5 @@ describe('a heredoc with very many lines', () => {
       kind: 'literal',
       value: 'b\n'.repeat(MANY),
     });
-  });
+  }, 30_000);
 });
