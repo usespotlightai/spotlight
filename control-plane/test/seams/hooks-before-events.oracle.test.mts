@@ -110,6 +110,10 @@ const BEHAVIOURS = {
   'lets it go on': step('request', 'done'),
   'denies it': step('request', 'denied'),
   'denies it, with an error': step('request', 'failed'),
+  'denies it at the end of a long answer': step('request', 'denied'),
+  'lets it go on in a long answer': step('request', 'done'),
+  'answers more than Spotlight reads': step('request', 'failed'),
+  'does not stop answering': step('request', 'failed'),
   'answers without a body': step('request', 'done'),
   'answers in plain words': step('request', 'done'),
   'answers 500': step('request', 'failed'),
@@ -173,6 +177,11 @@ const BEHAVIOURS = {
   'gets no token to call back with': unsent('request'),
   'lets it go on from the network': step('network', 'done'),
   'denies it from the network': step('network', 'denied'),
+  'denies it from the network at the end of a long answer': step(
+    'network',
+    'denied',
+  ),
+  'answers more from the network than a host sends': step('network', 'failed'),
   'cannot be reached from the network': step('network', 'failed'),
   'has no host in the network in time': step('network', 'failed', {
     takes: 'all its time',
@@ -493,7 +502,48 @@ const keyOf = (raw: unknown): Key => {
 
 const expressions = new CelExpressionEngine();
 
+// Longer than what Spotlight stores of an answer.
+const LONG = 'x'.repeat(20_000);
+const DENIED_AT_THE_END = `{"findings":"${LONG}","deny":"no"}`;
+
+// One byte more than Spotlight reads, with the denial in the part that it does read.
+const TOO_LONG = `{"deny":"no","findings":"${'x'.repeat(1024 * 1024 - 26)}"}`;
+
+const HOST_SENDS_BYTES = 256 * 1024;
+const CUT_BY_HOST = `{"findings":"${'x'.repeat(HOST_SENDS_BYTES)}`.slice(
+  0,
+  HOST_SENDS_BYTES,
+);
+
+const NETWORK_ANSWERS: Partial<Record<Doing, string>> = {
+  'denies it from the network': '{"deny":"no"}',
+  'denies it from the network at the end of a long answer': DENIED_AT_THE_END,
+  'answers more from the network than a host sends': CUT_BY_HOST,
+};
+
+const withoutEnd = (): ReadableStream<Uint8Array> => {
+  let chunks = 0;
+
+  return new ReadableStream({
+    pull(controller) {
+      chunks += 1;
+
+      if (chunks > 100) {
+        throw new Error('it would be read until the memory is full');
+      }
+
+      controller.enqueue(new Uint8Array(64 * 1024));
+    },
+  });
+};
+
 const ANSWERS: Partial<Record<Doing, () => Response>> = {
+  'denies it at the end of a long answer': () =>
+    new Response(DENIED_AT_THE_END),
+  'lets it go on in a long answer': () =>
+    new Response(`{"findings":"${LONG}"}`),
+  'answers more than Spotlight reads': () => new Response(TOO_LONG),
+  'does not stop answering': () => new Response(withoutEnd()),
   'denies it, with an error': () =>
     new Response('{"deny":"no"}', { status: 422 }),
   'answers without a body': () => new Response(null, { status: 204 }),
@@ -869,26 +919,23 @@ class World {
           throw new Error(`no such call as ${callId} until then`);
         }
 
-        const { ends, takes } = this.#answering(
-          call.key,
-          'first',
-          call.timeoutMs,
-        );
+        const { takes } = this.#answering(call.key, 'first', call.timeoutMs);
 
         if (takes === 'all its time') {
           return { kind: 'expired', claimed: false };
         }
 
-        const isReached = ends !== 'failed';
+        const does = this.#doing(call.key);
+        const isReached = does !== 'cannot be reached from the network';
+        const body = NETWORK_ANSWERS[does] ?? '{}';
 
         return {
           kind: 'answered',
           response: {
             status: isReached ? 200 : 0,
             headers: {},
-            body: new TextEncoder().encode(
-              ends === 'denied' ? '{"deny":"no"}' : '{}',
-            ),
+            body: new TextEncoder().encode(body),
+            mayBeCut: body.length >= HOST_SENDS_BYTES,
             ms: 5,
             error: isReached ? null : 'nothing answered there',
           },
@@ -992,11 +1039,11 @@ oracleProperty({
   id: 'hooks-before-events',
   law: {
     statement:
-      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature and its token to call back with are in nothing that is recorded, logged or answered.',
+      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature and its token to call back with are in nothing that is recorded, logged or answered.',
     authority:
       "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
     limits:
-      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. Some answers are left out, as Spotlight lets the call go on with them: a denial in an answer of more than 16 KB, a deny that is not a text, one that is only spaces, and an answer that it cannot read, such as broken JSON, JSON after a byte order mark and a compressed one. For a request from the network, the token and the signature are stored in network_call.headers until the call completes. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends the secrets back in its answer, replays, the other events, and what the callers do where the hooks cannot be read at all.',
+      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked, with another call after that. Each has ten seconds. Three hooks of 30 seconds that share the minute, the first two of which let it go on or take all their time. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. So an agent can keep a hook from being asked by leaving out an input that its condition reads. A condition that says neither true nor false does not hold either. Some answers are left out, as Spotlight lets the call go on with them: a deny that is not a text, one that is only spaces, and an answer that it cannot read, such as broken JSON, JSON after a byte order mark and a compressed one. How long an answer may be to the byte is in hook-requests.spec.ts and network-call.aggregate.spec.ts. For a request from the network, the token and the signature are stored in network_call.headers until the call completes. Left out too: a hook for certain paths, as a call of a tool has none (hook-definitions-that-run), a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends the secrets back in its answer, replays, the other events, and what the callers do where the hooks cannot be read at all.',
   },
   owns: [
     'src/contexts/integrations/application/services/run-before-hooks.service.ts#RunBeforeHooks.decide',

@@ -141,6 +141,7 @@ describe('NetworkCalls', () => {
         status: 200,
         headers: {},
         body: new TextEncoder().encode('{"deny":"not today"}'),
+        mayBeCut: false,
         ms: 84,
         error: null,
       },

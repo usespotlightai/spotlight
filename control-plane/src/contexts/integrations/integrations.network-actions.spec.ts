@@ -106,6 +106,7 @@ const answered = (status: number, body: string): NetworkCallState => ({
     status,
     headers: {},
     body: new TextEncoder().encode(body),
+    mayBeCut: false,
     ms: 12,
     error: null,
   },
@@ -241,6 +242,7 @@ describe('an action sent from the network', () => {
           status: 0,
           headers: {},
           body: new Uint8Array(),
+          mayBeCut: false,
           ms: 3,
           error:
             "Egress couldn't redeem the call's secrets, so it didn't send the call.",
@@ -257,6 +259,7 @@ describe('an action sent from the network', () => {
           status: 201,
           headers: {},
           body: new Uint8Array(),
+          mayBeCut: false,
           ms: 3,
           error: "The response was compressed, so egress couldn't redact it.",
         },

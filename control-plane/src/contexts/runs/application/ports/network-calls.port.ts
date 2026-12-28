@@ -15,6 +15,8 @@ export interface NetworkResponse {
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array;
+  // It is as long as an answer can be here, so the service may have said more.
+  readonly mayBeCut: boolean;
   readonly ms: number;
   readonly error: string | null;
 }

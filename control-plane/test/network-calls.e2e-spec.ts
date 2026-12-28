@@ -210,6 +210,7 @@ describe('DrizzleNetworkCallRepository', () => {
         status: 200,
         headers: { 'content-type': 'application/json' },
         body: new TextEncoder().encode('{"deny":"not today"}'),
+        mayBeCut: false,
         ms: 84,
         error: null,
       },

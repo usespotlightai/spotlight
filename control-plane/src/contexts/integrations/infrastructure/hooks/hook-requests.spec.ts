@@ -91,6 +91,7 @@ const network = (): NetworkCallsPort => ({
       status: 200,
       headers: {},
       body: new TextEncoder().encode('{"ok":true}'),
+      mayBeCut: false,
       ms: 40,
       error: null,
     },
@@ -216,6 +217,93 @@ describe('HookRequests', () => {
     const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
 
     expect(fieldOf(stepResult.outcome, 'output')).toHaveLength(16 * 1024);
+  });
+
+  it.each([17_000, 1024 * 1024])(
+    'hears a denial in an answer of %d bytes, and stores its start',
+    async (size) => {
+      const start = '{"findings":"';
+      const end = '","deny":"drops a column"}';
+      const answer = start + 'x'.repeat(size - start.length - end.length) + end;
+      const { requests: sending } = requests(async () => new Response(answer));
+
+      const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+      expect(stepResult.denyReason).toBe('drops a column');
+      expect(stepResult.outcome).toEqual({
+        name: HookStepName.of('check'),
+        status: 'done',
+        output: answer.slice(0, 16 * 1024),
+      });
+      expect(stepResult.trace?.response).toBe(answer.slice(0, 16 * 1024));
+      expect(stepResult.trace?.note).toBeNull();
+    },
+  );
+
+  it('fails a step whose answer is longer than it reads', async () => {
+    const { requests: sending } = requests(
+      async () => new Response('x'.repeat(1024 * 1024 + 1)),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(stepResult.outcome).toEqual({
+      name: HookStepName.of('check'),
+      status: 'failed',
+      code: 'too-large',
+      reason:
+        'was answered 200 by https://dba.example.com/review, but the answer was longer than Spotlight reads',
+      output: 'x'.repeat(16 * 1024),
+    });
+    expect(stepResult.trace).toMatchObject({
+      failed: true,
+      note: 'The answer was longer than Spotlight reads. Spotlight does not know what the rest says.',
+    });
+  });
+
+  it('stops reading an answer that has no end', async () => {
+    let chunks = 0;
+    let isCancelled = false;
+    const { requests: sending } = requests(
+      async () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              chunks += 1;
+              controller.enqueue(new Uint8Array(64 * 1024));
+            },
+            cancel() {
+              isCancelled = true;
+            },
+          }),
+        ),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(stepResult.outcome).toMatchObject({ code: 'too-large' });
+    expect(chunks).toBeLessThan(20);
+    expect(isCancelled).toBe(true);
+  });
+
+  it('breaks no character where it cuts what it stores', async () => {
+    const { requests: sending } = requests(
+      async () => new Response(`x${'é'.repeat(10_000)}`),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(fieldOf(stepResult.outcome, 'output')).toBe(`x${'é'.repeat(8_191)}`);
+  });
+
+  it('hears a denial after a byte order mark', async () => {
+    const { requests: sending } = requests(
+      async () => new Response('\uFEFF{"deny":"no"}'),
+    );
+
+    const stepResult = await sending.sent(hookRequest(), TOKEN, NOW);
+
+    expect(stepResult.denyReason).toBe('no');
   });
 
   it('fails a call whose answer stops early, in place of keeping part of it', async () => {
@@ -578,6 +666,7 @@ describe('HookRequests', () => {
         status: 204,
         headers: {},
         body: new Uint8Array(),
+        mayBeCut: false,
         ms: 30,
         error: null,
       },
@@ -593,6 +682,50 @@ describe('HookRequests', () => {
       outcome: { status: 'done' },
       trace: { status: 204, ms: 30 },
     });
+  });
+
+  it('fails a request whose answer a host may have cut, at once and resumed', async () => {
+    const calls = network();
+    const cut = {
+      kind: 'answered' as const,
+      response: {
+        status: 200,
+        headers: {},
+        body: new TextEncoder().encode('{"findings":"x'),
+        mayBeCut: true,
+        ms: 30,
+        error: null,
+      },
+    };
+    vi.mocked(calls.answered).mockResolvedValueOnce(cut);
+    vi.mocked(calls.stateOf).mockResolvedValueOnce(cut);
+    const { requests: sending } = requests(
+      async () => new Response('{}'),
+      calls,
+    );
+    const failed = {
+      outcome: {
+        status: 'failed',
+        code: 'too-large',
+        output: '{"findings":"x',
+      },
+    };
+
+    await expect(
+      sending.sent(hookRequest({ fromNetwork: true }), TOKEN, NOW),
+    ).resolves.toMatchObject(failed);
+    await expect(
+      sending.resumed(
+        hookRequest({ fromNetwork: true, waitMode: 'suspend' }),
+        {
+          name: HookStepName.of('check'),
+          status: 'waiting',
+          call: 'call_1',
+          until: new Date(NOW.getTime() + 60_000),
+        },
+        NOW,
+      ),
+    ).resolves.toMatchObject(failed);
   });
 
   it('fails a resumed request whose call ended unanswered', async () => {
@@ -636,6 +769,7 @@ describe('HookRequests', () => {
         status: 500,
         headers: {},
         body: new Uint8Array(),
+        mayBeCut: false,
         ms: 30,
         error: null,
       },

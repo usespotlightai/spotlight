@@ -466,6 +466,16 @@ describe('NetworkAnswer', () => {
     expect(response.body.byteLength).toBe(256 * 1024);
   });
 
+  it('may be cut where it is as long as a host sends at most', () => {
+    const cutAt = (bytes: number): boolean =>
+      NetworkResponse.of({ status: 200, body: new Uint8Array(bytes), ms: 5 })
+        .mayBeCut;
+
+    expect(cutAt(256 * 1024 - 1)).toBe(false);
+    expect(cutAt(256 * 1024)).toBe(true);
+    expect(cutAt(300_000)).toBe(true);
+  });
+
   it('says why nothing answered', () => {
     expect(() => NetworkResponse.of({ status: 0, ms: 5 })).toThrow(
       InvalidNetworkCallError,

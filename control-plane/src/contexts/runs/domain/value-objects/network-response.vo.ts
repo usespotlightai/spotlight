@@ -2,6 +2,7 @@ import { InvalidNetworkCallError } from '@runs/domain/exceptions/invalid-network
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+// A host sends no more of an answer than this, and does not say that there was more.
 const MAX_BODY_BYTES = 256 * 1024;
 
 const MAX_ERROR = 1_000;
@@ -14,6 +15,10 @@ export class NetworkResponse {
     readonly ms: number,
     readonly error: string | null,
   ) {}
+
+  get mayBeCut(): boolean {
+    return this.body.byteLength >= MAX_BODY_BYTES;
+  }
 
   static of(input: {
     status: number;

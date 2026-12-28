@@ -18,6 +18,49 @@ describe('HookReply', () => {
     expect(HookReply.answered(200, ['deny']).denyReason).toBeNull();
   });
 
+  it('decides on the whole answer, whatever is kept of it', () => {
+    const reply = HookReply.answered(200, { deny: 'no' }, '{"den');
+
+    expect(reply.denyReason).toBe('no');
+    expect(reply.kept).toBe('{"den');
+    expect(HookReply.answered(200, { deny: 'no' }).kept).toEqual({
+      deny: 'no',
+    });
+  });
+
+  it('gives a reason of at most 16,384 characters', () => {
+    expect(
+      HookReply.answered(200, { deny: 'x'.repeat(20_000) }).denyReason,
+    ).toHaveLength(16_384);
+  });
+
+  it('fails where the answer goes on after what was read, and is not tried again', () => {
+    const failure = HookReply.cutShort(200, '{"den').failure('why');
+
+    expect(failure).toMatchObject({ code: 'too-large', reason: 'why' });
+    expect(failure?.retry.nextAttemptAt(1, new Date())).toBeNull();
+    expect(HookReply.cutShort(200, '{"den').denyReason).toBeNull();
+    expect(HookReply.cutShort(503, '{"den').failure('why')?.code).toBe(
+      'server-error',
+    );
+  });
+
+  it('is not the same as one that was cut short, or of which less is kept', () => {
+    expect(
+      HookReply.answered(200, null).equals(HookReply.cutShort(200, null)),
+    ).toBe(false);
+    expect(
+      HookReply.answered(200, 'abc').equals(
+        HookReply.answered(200, 'abc', 'a'),
+      ),
+    ).toBe(false);
+    expect(
+      HookReply.answered(200, { a: 1 }).equals(
+        HookReply.answered(200, { a: 1 }),
+      ),
+    ).toBe(true);
+  });
+
   it('fails as unreachable when nothing answered', () => {
     expect(HookReply.unanswered().failure('timed out')).toMatchObject({
       code: 'unreachable',

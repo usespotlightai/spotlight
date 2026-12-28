@@ -35,7 +35,13 @@ type Fetch = typeof globalThis.fetch;
 
 const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
 
+// The whole answer decides about the event, so more of it is read than is stored.
+const MAX_READ_BYTES = 1024 * 1024;
+
 const MAX_STORED_BYTES = 16 * 1024;
+
+const CUT_SHORT_NOTE =
+  'The answer was longer than Spotlight reads. Spotlight does not know what the rest says.';
 
 const noHostAnswered = ({ placement }: RequestOnItsWay): string =>
   `${sendingHosts(placement ?? RunnerPlacement.anywhere())} answered in time`;
@@ -92,28 +98,29 @@ const described = (error: unknown): string => {
   return `${error.message}: ${because}`;
 };
 
-const storedBody = (text: string): unknown => {
-  const trimmed = startOf(text, MAX_STORED_BYTES);
-
+const parsed = (text: string): unknown => {
   try {
-    return JSON.parse(trimmed);
+    return JSON.parse(text);
   } catch {
-    return trimmed;
+    return text;
   }
 };
 
-const firstOf = async (reply: Response): Promise<string> => {
+const storedBody = (text: string): unknown =>
+  parsed(startOf(text, MAX_STORED_BYTES));
+
+interface ReadAnswer {
+  readonly bytes: Uint8Array;
+  readonly isWhole: boolean;
+}
+
+const readUpTo = async (most: number, reply: Response): Promise<ReadAnswer> => {
   const reader = reply.body?.getReader();
-
-  if (!reader) {
-    return '';
-  }
-
   const chunks: Uint8Array[] = [];
   let size = 0;
 
   try {
-    while (size < MAX_STORED_BYTES) {
+    while (reader && size <= most) {
       const { done, value } = await reader.read();
 
       if (done) {
@@ -124,10 +131,33 @@ const firstOf = async (reply: Response): Promise<string> => {
       size += value.length;
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    await reader?.cancel().catch(() => {});
   }
 
-  return Buffer.concat(chunks).subarray(0, MAX_STORED_BYTES).toString('utf8');
+  return {
+    bytes: Buffer.concat(chunks).subarray(0, most),
+    isWhole: size <= most,
+  };
+};
+
+// A character that the cut breaks is left out.
+const startOfBytes = (bytes: Uint8Array): string =>
+  new TextDecoder().decode(bytes.subarray(0, MAX_STORED_BYTES), {
+    stream: true,
+  });
+
+const replyOf = (status: number, { bytes, isWhole }: ReadAnswer): HookReply => {
+  if (!isWhole) {
+    return HookReply.cutShort(status, startOfBytes(bytes));
+  }
+
+  const body = parsed(new TextDecoder().decode(bytes));
+
+  return HookReply.answered(
+    status,
+    body,
+    bytes.length > MAX_STORED_BYTES ? startOfBytes(bytes) : body,
+  );
 };
 
 const UNANSWERED = (error: string): Answered => ({
@@ -142,10 +172,10 @@ const fromResponse = (response: NetworkResponse): Answered =>
   response.status === 0
     ? UNANSWERED(response.error ?? 'nothing answered there')
     : {
-        reply: HookReply.answered(
-          response.status,
-          storedBody(Buffer.from(response.body).toString('utf8')),
-        ),
+        reply: replyOf(response.status, {
+          bytes: response.body,
+          isWhole: !response.mayBeCut,
+        }),
         error: response.error,
       };
 
@@ -241,10 +271,7 @@ export class HookRequests implements HookRequestsPort {
       });
 
       answered = {
-        reply: HookReply.answered(
-          reply.status,
-          storedBody(await firstOf(reply)),
-        ),
+        reply: replyOf(reply.status, await readUpTo(MAX_READ_BYTES, reply)),
         error: null,
       };
     } catch (error) {
@@ -412,7 +439,7 @@ export class HookRequests implements HookRequestsPort {
     const { reply } = answered;
     const reason = nonEmpty(answered.error)
       ? `could not reach ${request.url ?? 'its address'}: ${answered.error}`
-      : `was answered ${reply.status} by ${request.url ?? 'its address'}`;
+      : `was answered ${reply.status} by ${request.url ?? 'its address'}${reply.isWhole ? '' : ', but the answer was longer than Spotlight reads'}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
       Object.entries(headers).filter(
@@ -426,13 +453,13 @@ export class HookRequests implements HookRequestsPort {
     return {
       outcome:
         failure === null
-          ? { name: request.step, status: 'done', output: reply.body }
+          ? { name: request.step, status: 'done', output: reply.kept }
           : {
               name: request.step,
               status: 'failed',
               code: failure.code,
               reason,
-              output: reply.body,
+              output: reply.kept,
             },
       denyReason: reply.denyReason,
       trace: {
@@ -444,12 +471,12 @@ export class HookRequests implements HookRequestsPort {
           headers: shown,
           body: request.body === null ? null : storedBody(request.body),
         },
-        response: answered.error ?? reply.body,
+        response: answered.error ?? reply.kept,
         status: reply.status,
         failed: failure !== null,
         startedAt: started,
         ms: Math.max(ended.getTime() - started.getTime(), 0),
-        note: null,
+        note: reply.isWhole ? null : CUT_SHORT_NOTE,
       },
     };
   }
