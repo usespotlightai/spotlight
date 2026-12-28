@@ -211,7 +211,7 @@ describe('parsedHcl', () => {
     const readOf = (from: typeof build, name: string) =>
       from.body.attributes.find((each) => each.name === name)?.read;
 
-    expect(readOf(build, 'skills')).toEqual({
+    expect(readOf(build, 'skills')).toMatchObject({
       kind: 'list',
       items: [
         {
@@ -759,6 +759,68 @@ describe('editedHclBlock', () => {
       `resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  station {\n    key = "build"\n\n    model = "opus"\n  }\n}\n`,
     );
     expect(fmtClean(main)).toBe(true);
+  });
+
+  it('keeps every comment, or says why it changes nothing', async () => {
+    const withStation = (station: string) => ({
+      file: {
+        path: 'main.tf',
+        content: `resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  ${station}\n}\n`,
+      },
+      blocks: [],
+    });
+    const skills = (from: readonly string[], to: readonly string[]) => ({
+      fields: fieldsOf({ skills: from }, { skills: to }),
+    });
+
+    expect(
+      await mainOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = [\n      "a", # first\n      "b"  # second\n    ]\n  }',
+            ),
+            ...skills(['a', 'b'], ['b', 'a', 'c']),
+          },
+        ),
+      ),
+    ).toContain(
+      'skills = [\n      "b",  # second\n      "a", # first\n      "c",\n    ]',
+    );
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = ["a", /* second */ "b"]\n  }',
+            ),
+            ...skills(['a', 'b'], ['a']),
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      attribute: 'skills',
+      message:
+        '`skills` has a comment that this edit would remove. Edit it manually in the Terraform source.',
+    });
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation('station { key = "build" /* why */ }'),
+            fields: fieldsOf({ model: null }, { model: 'opus' }),
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      message:
+        "The station block is written on one line with a comment, so Spotlight can't add to it. Edit it manually in the Terraform source.",
+    });
   });
 
   it('keeps references, refers to the team’s own skills and integrations, and writes the rest as literals', async () => {

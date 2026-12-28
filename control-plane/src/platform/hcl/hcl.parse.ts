@@ -6,7 +6,7 @@ import { Language, type Node, Parser } from '@vscode/tree-sitter-wasm';
 
 export type { Node } from '@vscode/tree-sitter-wasm';
 
-interface HclSpan {
+export interface HclSpan {
   readonly start: number;
   readonly end: number;
 }
@@ -26,7 +26,8 @@ export interface HclReference {
   readonly suffix: string | null;
 }
 
-interface HclListItem {
+export interface HclListItem {
+  readonly span: HclSpan;
   readonly sourceText: string;
   readonly read: ParsedValue;
 }
@@ -47,6 +48,10 @@ export interface ParsedAttribute {
   readonly span: HclSpan;
   readonly value: HclSpan;
   readonly sourceText: string;
+  // The value without the parentheses around it.
+  readonly core: HclSpan;
+  // Those inside of the value.
+  readonly comments: readonly HclSpan[];
   readonly read: ParsedValue;
   readonly items: readonly HclListItem[] | null;
   readonly entries: Readonly<Record<string, ParsedValue>> | null;
@@ -64,6 +69,7 @@ export interface ParsedBody {
   readonly blocks: readonly ParsedBlock[];
   readonly opensAt: number;
   readonly closesAt: number;
+  // Those that no value of its own attributes holds.
   readonly commented: boolean;
 }
 
@@ -102,6 +108,16 @@ const childrenOf = (node: Node): Node[] =>
 
 export const namedOf = (node: Node): Node[] =>
   childrenOf(node).filter((each) => each.isNamed && each.type !== 'comment');
+
+const spanOf = (node: Node): HclSpan => ({
+  start: node.startIndex,
+  end: node.endIndex,
+});
+
+const commentsIn = (node: Node): HclSpan[] =>
+  childrenOf(node).flatMap((each) =>
+    each.type === 'comment' ? [spanOf(each)] : commentsIn(each),
+  );
 
 const partsOf = (nodes: readonly Node[]): readonly (Node | undefined)[] =>
   nodes;
@@ -365,7 +381,11 @@ function itemsOf(node: Node, text: string): HclListItem[] | null {
   return list?.type === 'tuple'
     ? namedOf(list)
         .filter((each) => each.type === 'expression')
-        .map((each) => ({ sourceText: each.text, read: readOf(each, text) }))
+        .map((each) => ({
+          span: spanOf(each),
+          sourceText: each.text,
+          read: readOf(each, text),
+        }))
     : null;
 }
 
@@ -445,9 +465,11 @@ const attributeOf = (node: Node, text: string): ParsedAttribute | null => {
   return name && value
     ? {
         name: name.text,
-        span: { start: node.startIndex, end: node.endIndex },
-        value: { start: value.startIndex, end: value.endIndex },
+        span: spanOf(node),
+        value: spanOf(value),
         sourceText: value.text,
+        core: spanOf(inner(value)),
+        comments: commentsIn(value),
         read: readOf(value, text),
         items: itemsOf(value, text),
         entries: entriesOf(value, text),
@@ -457,21 +479,28 @@ const attributeOf = (node: Node, text: string): ParsedAttribute | null => {
 
 const bodyOf = (
   node: Node | null,
+  comments: readonly HclSpan[],
   opensAt: number,
   closesAt: number,
   text: string,
 ): ParsedBody => {
   const items = node ? namedOf(node) : [];
+  const attributes = items.flatMap((each) => {
+    const read = each.type === 'attribute' ? attributeOf(each, text) : null;
+
+    return read ? [read] : [];
+  });
 
   return {
     opensAt,
-    commented:
-      node !== null && childrenOf(node).some((each) => each.type === 'comment'),
-    attributes: items.flatMap((each) => {
-      const read = each.type === 'attribute' ? attributeOf(each, text) : null;
-
-      return read ? [read] : [];
-    }),
+    commented: comments.some(
+      (each) =>
+        each.start >= opensAt &&
+        !attributes.some(
+          ({ value }) => each.start >= value.start && each.end <= value.end,
+        ),
+    ),
+    attributes,
     blocks: items.flatMap((each) =>
       each.type === 'block' ? [blockOf(each, text)] : [],
     ),
@@ -491,9 +520,10 @@ const blockOf = (node: Node, text: string): ParsedBlock => {
   return {
     type: type?.text ?? '',
     labels: labels.map(labelOf),
-    span: { start: node.startIndex, end: node.endIndex },
+    span: spanOf(node),
     body: bodyOf(
       childOf(node, 'body'),
+      commentsIn(node),
       start?.endIndex ?? node.startIndex,
       end?.startIndex ?? node.endIndex,
       text,
@@ -543,5 +573,5 @@ export const readingHcl = async <T>(
 
 export const parsedHcl = (text: string): Promise<ParsedBody> =>
   readingHcl(text, (root) =>
-    bodyOf(childOf(root, 'body'), 0, text.length, text),
+    bodyOf(childOf(root, 'body'), commentsIn(root), 0, text.length, text),
   );

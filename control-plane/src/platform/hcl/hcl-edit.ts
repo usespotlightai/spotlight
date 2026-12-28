@@ -7,6 +7,7 @@ import {
   HclLines,
   type HclValue,
 } from '@platform/hcl/hcl';
+import { listWithComments } from '@platform/hcl/hcl-comments';
 import {
   isOverride,
   overriding,
@@ -22,6 +23,7 @@ import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
 import {
   type HclLiteral,
   type HclReference,
+  type HclSpan,
   HclSyntaxError,
   type ParsedAttribute,
   type ParsedBlock,
@@ -699,6 +701,99 @@ class Editing {
         : element(field.desired);
   }
 
+  // The value alone where a comment stands around it.
+  private placeOf(existing: ParsedAttribute): {
+    readonly span: HclSpan;
+    readonly comments: readonly HclSpan[];
+  } {
+    const { core, value, comments } = existing;
+
+    return comments.length === 0
+      ? { span: value, comments }
+      : {
+          span: core,
+          comments: comments.filter(
+            (each) => each.start >= core.start && each.end <= core.end,
+          ),
+        };
+  }
+
+  // The new value in the place of the old one, with every comment that is there.
+  private replacing(
+    existing: ParsedAttribute,
+    name: string,
+    desired: HclLiteral,
+    formatted: (isOneLine: boolean) => HclValue,
+    level: number,
+  ): TextEdit {
+    const { span, comments } = this.placeOf(existing);
+    const isOneLine = restOfLine(this.text, span.end).trim().length > 0;
+    const value = formatted(isOneLine);
+
+    if (comments.length === 0) {
+      return {
+        ...span,
+        text: this.lined(formatHclValue(value, level, !isOneLine)),
+      };
+    }
+
+    const items = existing.items ?? [];
+    const values = Array.isArray(desired) ? desired : null;
+    const texts = Array.isArray(value)
+      ? value.map((each) => formatHclValue(each, level + 1, false))
+      : [];
+    const used = new Set<number>();
+    const kept = texts.map((text, at) => {
+      const was = items.findIndex(
+        (each, place) =>
+          !used.has(place) &&
+          (each.sourceText === text ||
+            (each.read.kind === 'literal' &&
+              same(each.read.value, values?.[at] ?? null))),
+      );
+
+      if (was >= 0) {
+        used.add(was);
+      }
+
+      return was;
+    });
+    const list =
+      values &&
+      listWithComments(
+        this.text,
+        { span, items, comments },
+        texts.map((text, at) => {
+          const was = kept[at];
+
+          // One item instead of another, at the same place.
+          return was >= 0
+            ? { text: items[was].sourceText, was }
+            : {
+                text,
+                was: texts.length === items.length && !used.has(at) ? at : null,
+              };
+        }),
+        this.eol,
+      );
+
+    return list === null
+      ? this.commentLost(existing, name, desired)
+      : { ...span, text: list };
+  }
+
+  private commentLost(
+    existing: ParsedAttribute,
+    name: string,
+    wanted: HclLiteral,
+  ): never {
+    return fail(
+      'edit-failed',
+      `\`${name}\` has a comment that this edit would remove. Edit it manually in the Terraform source.`,
+      { attribute: name, expression: existing.sourceText, wanted },
+    );
+  }
+
   private lined(text: string): string {
     return this.eol === '\n' ? text : text.replace(/\r?\n/g, this.eol);
   }
@@ -901,6 +996,7 @@ class Editing {
         const fresh = field.freshFile;
         const path = current.path;
         const desired = field.desired;
+        const place = this.placeOf(existing);
 
         writes.push(async () => {
           const chosen = await this.freshPath(fresh, path, existing);
@@ -916,9 +1012,12 @@ class Editing {
 
           if (chosen !== null) {
             leftFiles.push({ attribute: field.name, path, instead: target });
+            if (place.comments.length > 0) {
+              this.commentLost(existing, field.name, desired);
+            }
+
             edits.push({
-              start: existing.value.start,
-              end: existing.value.end,
+              ...place.span,
               text: HclExpression.moduleFile(chosen).sourceText,
             });
           }
@@ -938,20 +1037,15 @@ class Editing {
         );
       }
 
-      const oneLine =
-        restOfLine(this.text, existing.value.end).trim().length > 0;
-
-      edits.push({
-        start: existing.value.start,
-        end: existing.value.end,
-        text: this.lined(
-          formatHclValue(
-            this.valueFor(field, existing),
-            levelOf(indent),
-            !oneLine,
-          ),
+      edits.push(
+        this.replacing(
+          existing,
+          field.name,
+          field.desired,
+          () => this.valueFor(field, existing),
+          levelOf(indent),
         ),
-      });
+      );
     }
 
     const rewritten: GuardedChange[] = [];
@@ -1086,20 +1180,20 @@ class Editing {
         );
       }
 
-      const oneLine =
-        restOfLine(this.text, existing.value.end).trim().length > 0;
+      const hasComments = this.placeOf(existing).comments.length > 0;
 
-      edits.push({
-        start: existing.value.start,
-        end: existing.value.end,
-        text: this.lined(
-          formatHclValue(
-            oneLine ? desired : laidOut(desired, existing.sourceText),
-            levelOf(indentAt(this.text, existing.span.start)),
-            !oneLine,
-          ),
+      edits.push(
+        this.replacing(
+          existing,
+          path,
+          desired,
+          (isOneLine) =>
+            isOneLine || hasComments
+              ? desired
+              : laidOut(desired, existing.sourceText),
+          levelOf(indentAt(this.text, existing.span.start)),
         ),
-      });
+      );
       changes.push({ type: guarded.type, name, desired });
     }
 
@@ -1215,7 +1309,7 @@ class Editing {
     if (body.commented || body.blocks.length > 0) {
       return fail(
         'edit-failed',
-        `The ${this.blockType} block is written on one line. Spotlight can add to a block only if it spans several lines.`,
+        `The ${this.blockType} block is written on one line${body.commented ? ' with a comment' : ''}, so Spotlight can't add to it. Edit it manually in the Terraform source.`,
       );
     }
 

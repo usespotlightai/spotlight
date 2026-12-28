@@ -770,6 +770,37 @@ const JUDGES: readonly Trouble[] = [
   ),
 ];
 
+// The comment would have to go, or nobody can say where to.
+const COMMENTED: readonly Trouble[] = [
+  ...[
+    '["careful", /* two */ "quick"]',
+    '[ # both\n      "careful", "quick"]',
+    '[\n      "careful", # one\n      "quick",\n    ]',
+    '[\n      # one\n      "careful",\n      "quick",\n    ]',
+    '[\n      "careful",\n      "quick" # two\n    ]',
+    '[\n      "careful",\n      # two\n      "quick",\n    ]',
+    '[\n      ("careful" /* one */),\n      "quick",\n    ]',
+    '[\n      "careful"\n      , # one\n      "quick",\n    ]',
+  ].map((skills): Trouble => ({
+    name: `skills = ${JSON.stringify(skills)}`,
+    written: { station: { skills } },
+    refuses: ({ of }) =>
+      of.includes('skills') ? { refused: 'edit-failed', of: 'skills' } : null,
+  })),
+  ...[
+    '["It builds.", /* two */ "It runs."]',
+    '[\n        "It builds.", # one\n        "It runs.",\n      ]',
+  ].map((claims) =>
+    inBlock(
+      `claims = ${JSON.stringify(claims)}`,
+      asJudge({ claims }),
+      [CLAIMS],
+      { refused: 'edit-failed', of: 'judge.claims' },
+      {},
+    ),
+  ),
+];
+
 const lineBlocks = (
   search: string,
   check = 'replay_check {\n    ceiling = 10\n  }',
@@ -863,6 +894,7 @@ const TOGETHER = [
   ...COMPUTED,
   ...MOVED,
   ...JUDGES,
+  ...COMMENTED,
   ...TWICE,
   ...MISSING,
 ].filter((_each, at) => at % 14 === 0);
@@ -888,6 +920,7 @@ const TROUBLES = new Map(
     ...COMPUTED,
     ...MOVED,
     ...JUDGES,
+    ...COMMENTED,
     ...CEILINGS,
   ].map((each) => [each.name, each]),
 );
@@ -903,7 +936,7 @@ const troubled: readonly {
         troubles: [trouble],
       })),
   ),
-  ...JUDGES.flatMap((trouble) =>
+  ...[...JUDGES, ...COMMENTED].flatMap((trouble) =>
     FIELD_CHANGES.map((change) => ({ change, troubles: [trouble] })),
   ),
   // Every change that it is in the way of, and two of the others in turn.
@@ -962,7 +995,7 @@ oracleProperty({
   id: 'config-files-refused',
   law: {
     statement:
-      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines (a count that is 1 or 0 by a condition does not), an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
+      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines (a count that is 1 or 0 by a condition does not), an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a comment would be lost, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:

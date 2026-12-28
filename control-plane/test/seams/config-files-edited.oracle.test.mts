@@ -273,6 +273,82 @@ const CHANGES: readonly Change[] = [
   ),
 ];
 
+// Every comment stays, on its line.
+const COMMENTED: readonly Change[] = [
+  ...['harness', 'model', 'effort'].map((field) =>
+    changed(
+      {
+        station: {
+          [field]: `( # why\n      «"${String(APPLIED[field])}"» /* now */\n    )`,
+        },
+      },
+      {},
+      { [field]: 'xhigh' },
+      { undoes: true },
+    ),
+  ),
+  changed(
+    { station: { prompt: '(\n# why\n«"Build it.\\n"» // now\n)' } },
+    {},
+    { prompt: 'One.\nTwo.\n' },
+    { undoes: true },
+  ),
+  // One added, one taken away, one moved, and one instead of another.
+  changed(
+    {
+      station: {
+        skills:
+          '[ # all\n      # first\n      spotlight_skill.careful.key, # one\n      "quick",\n«»      # end\n    ]',
+      },
+    },
+    {},
+    { skills: ['careful', 'quick', 'new', 'other'] },
+    { undoes: true, ...NEW_SKILL },
+  ),
+  changed(
+    {
+      station: {
+        skills:
+          '[\n      # one\n      spotlight_skill.careful.key /* a */ , /* b */ // c\n«      "quick",\n»      # end\n    ]',
+      },
+    },
+    {},
+    { skills: ['careful'] },
+  ),
+  changed(
+    {
+      station: {
+        skills:
+          '[\n      spotlight_skill.careful.key, # one\n      "quick"«» # two\n«»    ]',
+      },
+    },
+    {},
+    { skills: ['careful', 'quick', 'other'] },
+  ),
+  changed(
+    {
+      station: {
+        skills:
+          '([\n«      spotlight_skill.careful.key, # one\n      # and two\n      "quick", # two\n»    ])',
+      },
+    },
+    {},
+    { skills: ['quick', 'careful'] },
+    { undoes: true },
+  ),
+  changed(
+    {
+      station: {
+        skills:
+          '[\n      # one\n      spotlight_skill.careful.key,\n      «"quick"», # two\n    ]',
+      },
+    },
+    {},
+    { skills: ['careful', 'other'] },
+    { undoes: true },
+  ),
+];
+
 // A station on one line is spread over several before anything is added to it.
 const SPREAD: readonly Change[] = [
   '«station { key = "build" }»',
@@ -345,6 +421,26 @@ const JUDGES: readonly Change[] = [
     true,
   ),
   judged(
+    {
+      judge: {
+        claims:
+          '[\n        # always\n        "It builds.", # one\n        "It runs.", # two\n«»      ]',
+      },
+    },
+    { claims: ['It builds.', 'It runs.', 'It ships.'] },
+    [],
+    true,
+  ),
+  judged(
+    {
+      judge: {
+        claims:
+          '[\n        # always\n        "It builds.", # one\n        «"It runs."» # two\n      ]',
+      },
+    },
+    { claims: ['It builds.', 'It runs well.'] },
+  ),
+  judged(
     { judge: { claims: `${CLAIMS}«»` } },
     { claims: ['It builds.', 'It runs.'], mustHold: ['It runs.'] },
   ),
@@ -409,6 +505,7 @@ const STYLES: readonly Style[] = [
 
 const histories: readonly History[] = [
   ...CHANGES,
+  ...COMMENTED,
   ...SPREAD,
   ...JUDGES,
   ...RAISES,
@@ -448,7 +545,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. Left out are the known faults. Comments inside a list that is written anew are lost, and so are those inside a station on one line that something is added to. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
