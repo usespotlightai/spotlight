@@ -64,8 +64,10 @@ const STEPS = [
   'Ada answers',
   'Bob answers',
   'Dan answers',
+  'Bob answers as Ada',
   'Dan answers as Ada',
   'a stranger answers as Ada',
+  'a person deletes the host of Ada',
   'the caller asks',
   'the caller waits no longer',
   'Spotlight clears up',
@@ -81,6 +83,8 @@ interface Facts {
   readonly kind: Kind | 'gone';
   readonly by: Host | null;
   readonly fetched: boolean;
+  // A person deleted Ada's host while it had the call.
+  readonly isDeleted: boolean;
   // Seconds since it was queued, and since it was over.
   readonly age: number;
   readonly over: number | null;
@@ -95,6 +99,7 @@ const QUEUED: Facts = {
   kind: 'waiting',
   by: null,
   fetched: false,
+  isDeleted: false,
   age: 0,
   over: null,
 };
@@ -164,7 +169,9 @@ const answers = (facts: Facts, from: Host): After => {
 const after = (facts: Facts, step: Step): After => {
   switch (step) {
     case 'Ada takes it':
-      return takes(facts, 'Ada');
+      return facts.isDeleted
+        ? { facts, says: 'host-unreported' }
+        : takes(facts, 'Ada');
     case 'Bob takes it':
       return takes(facts, 'Bob');
     case 'Cat takes it':
@@ -188,9 +195,13 @@ const after = (facts: Facts, step: Step): After => {
       return answers(facts, 'Ada');
     case 'Bob answers':
       return answers(facts, 'Bob');
+    case 'Bob answers as Ada':
+      return { facts, says: facts.kind === 'gone' ? 'unknown' : 'not-theirs' };
     case 'Dan answers':
     case 'Dan answers as Ada':
       return answers(facts, 'Dan');
+    case 'a person deletes the host of Ada':
+      return { facts: { ...facts, isDeleted: true }, says: 'done' };
     case 'the caller asks':
       return { facts, says: whatTheCallerHears(facts) };
     case 'the caller waits no longer': {
@@ -219,6 +230,14 @@ const after = (facts: Facts, step: Step): After => {
 const isTime = (step: Step): boolean =>
   step === '5 seconds pass' || step === 'a week less 5 seconds passes';
 
+const DELETES: Step = 'a person deletes the host of Ada';
+
+const mayCome = (facts: Facts, step: Step): boolean =>
+  step === DELETES
+    ? facts.kind === 'claimed' && facts.by === 'Ada' && !facts.isDeleted
+    : // Nobody else has the name of a host that is gone, so this answer would count.
+      step !== 'Bob answers as Ada' || !facts.isDeleted;
+
 const takesIt = (step: Step): boolean => step.includes(' takes it');
 
 interface History {
@@ -238,31 +257,37 @@ const WALKS = walksFrom<Facts, Step>({
         ? step !== '5 seconds pass' || facts.age >= EXPIRES_AFTER / SECOND
         : facts.over !== (step === '5 seconds pass' ? WEEK / SECOND - 5 : 0);
 
-    return isTime(step) && ends ? null : after(facts, step).facts;
+    return (isTime(step) && ends) || !mayCome(facts, step)
+      ? null
+      : after(facts, step).facts;
   },
-  facts: ({ kind, by, fetched, age, over }) => [
+  facts: ({ kind, by, fetched, isDeleted, age, over }) => [
     kind,
     by,
     fetched,
+    isDeleted,
     over === null ? age : null,
     over,
   ],
-  apart: ({ kind, by, fetched, age, over }) => [
+  apart: ({ kind, by, fetched, isDeleted, age, over }) => [
     kind,
     by,
     fetched,
+    isDeleted && over === null,
     over === null ? age : null,
     over,
   ],
 });
 
-const histories = WALKS.flatMap(({ steps }) =>
-  STEPS.flatMap((last): History[] => [
+const histories = WALKS.flatMap(({ steps, state }) =>
+  STEPS.filter((last) => mayCome(state, last)).flatMap((last): History[] => [
     { steps, last, meanwhile: null },
     // The row stays locked from the moment that a host finds a waiting call until it took it.
-    ...(isTime(last) || takesIt(last)
+    ...(isTime(last) || takesIt(last) || last === DELETES
       ? []
-      : STEPS.filter((each) => !isTime(each)).map((meanwhile) => ({
+      : STEPS.filter(
+          (each) => !isTime(each) && each !== DELETES && mayCome(state, each),
+        ).map((meanwhile) => ({
           steps,
           last,
           meanwhile,
@@ -415,12 +440,18 @@ const aCall = async () => {
     },
     hash: hashOf,
   };
+  const deleted = new Set<string>();
+  // The pool that each host reports through.
+  const poolOf = (host: string): string | null =>
+    deleted.has(host) ? null : `pool of ${host.replace('host-of-', '')}`;
+  const runners = partial<RunnersPort>({
+    reports: async ({ id: pool }, host) => poolOf(host) === pool,
+    isAnothersHost: async ({ id: pool }, host) =>
+      poolOf(host) !== null && poolOf(host) !== pool,
+  });
   const claim = new ClaimHostCallHandler(
     authenticator,
-    partial<RunnersPort>({
-      reports: async ({ id: pool }, host) =>
-        `pool of ${host.replace('host-of-', '')}` === pool,
-    }),
+    runners,
     new NetworkCallClaims(calls, { inTransaction: (work) => work() }),
     clock,
     // One try, as a poll that finds nothing ends with nothing.
@@ -429,6 +460,7 @@ const aCall = async () => {
   );
   const response = new RecordHostCallResponseHandler(
     authenticator,
+    runners,
     calls,
     clock,
   );
@@ -576,8 +608,13 @@ const aCall = async () => {
         return answering('Bob', 'Bob');
       case 'Dan answers':
         return answering('Dan', 'Dan');
+      case 'Bob answers as Ada':
+        return answering('Bob', 'Ada');
       case 'Dan answers as Ada':
         return answering('Dan', 'Ada');
+      case 'a person deletes the host of Ada':
+        deleted.add('host-of-Ada');
+        return 'done';
       case 'a stranger answers as Ada':
         return answering('nobody', 'Ada');
       case 'the caller asks':
@@ -638,11 +675,11 @@ oracleProperty({
   id: 'runs-network-calls',
   law: {
     statement:
-      'A network call is for one host: the first that asks from its workspace and its network, before it runs out. Only that host fetches its secrets, once, with the token it got, and only it answers, once, before the call runs out or its caller gives up. The caller hears that answer, or that none came and whether a host had taken the call, so that it may have been sent. Two requests that meet end as if the one that wrote first was alone, and the other hears so. Once it is over nothing that was sent is kept, and a week later nothing at all.',
+      'A network call is for one host: the first that asks from its workspace and its network, before it runs out. Only that host fetches its secrets, once, with the token it got, and only it answers, once, before the call runs out or its caller gives up, also when a person deleted it meanwhile. The caller hears that answer, or that none came and whether a host had taken the call, so that it may have been sent. Two requests that meet end as if the one that wrote first was alone, and the other hears so. Once it is over nothing that was sent is kept, and a week later nothing at all.',
     authority:
       "network-call.aggregate.ts: 'cannot be claimed', 'was already answered', 'expired before it was answered', 'is stored for a week after it completes'. network-call.repository.ts: 'Must lock the call it returns until the transaction ends, skipping locked calls.'",
     limits:
-      'One call that names one secret and one label. Which of several calls goes first, the lock and the filter by label are the database’s, and the stand-in copies them: network-calls.e2e-spec.ts holds these. How long a host waits for a call is in runs-long-polls. A host of the same workspace that answers in the name of the one that took the call is left out: Spotlight does not check the name of who answers, as it does of who takes. That a caller which goes on asking gets the answer is not tried, only what it hears at each moment.',
+      'One call that names one secret and one label. Which of several calls goes first, the lock and the filter by label are the database’s, and the stand-in copies them: network-calls.e2e-spec.ts holds these. How long a host waits for a call is in runs-long-polls. The name of a host that a person deleted is nobody’s, so until the call runs out Spotlight does not tell who answers under it: that is left out. That a caller which goes on asking gets the answer is not tried, only what it hears at each moment.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/network-call.aggregate.ts#NetworkCall',

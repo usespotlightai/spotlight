@@ -79,6 +79,7 @@ const hosting = (
     found?: NetworkCall | null;
     clash?: boolean;
     reported?: boolean;
+    anothers?: boolean;
   } = {},
 ) => {
   let now = NOW;
@@ -118,6 +119,7 @@ const hosting = (
   };
   const runners = partial<RunnersPort>({
     reports: vi.fn(async () => over.reported ?? true),
+    isAnothersHost: vi.fn(async () => over.anothers ?? false),
   });
   const calls = {
     claimNext: vi.fn(async () => over.next ?? null),
@@ -147,6 +149,7 @@ const hosting = (
     signals,
     response: new RecordHostCallResponseHandler(
       authenticator,
+      runners,
       partial<NetworkCallRepository>(calls),
       clock,
     ),
@@ -369,6 +372,21 @@ describe('AnswerHostCallHandler', () => {
         }),
       ),
     ).toEqual({ outcome: 'not-theirs' });
+    expect(saved).toEqual([]);
+  });
+
+  it('rejects a response in the name of a host of another pool or trust', async () => {
+    const { response, runners, saved } = hosting({ anothers: true });
+
+    expect(
+      await response.execute(
+        new RecordHostCallResponseCommand(POOL, 'call_1', RESPONSE),
+      ),
+    ).toEqual({ outcome: 'not-theirs' });
+    expect(runners.isAnothersHost).toHaveBeenCalledWith(
+      { kind: 'pool', id: 'pool_1' },
+      HOST,
+    );
     expect(saved).toEqual([]);
   });
 
