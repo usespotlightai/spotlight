@@ -31,6 +31,11 @@ func Serve(
 	if err != nil || !base.IsAbs() {
 		return nil, fmt.Errorf("control plane url %q is not absolute", controlPlane)
 	}
+	for _, name := range append([]string{subject}, repositories...) {
+		if !isPlain(name) {
+			return nil, fmt.Errorf("%q cannot be part of an address", name)
+		}
+	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -137,7 +142,7 @@ func forwarding(
 
 		path, query := asked.address()
 		upstream := *base
-		upstream.Path = strings.TrimSuffix(base.Path, "/") + "/api/git" + prefix + path
+		upstream.Path = strings.TrimRight(base.Path, "/") + "/api/git" + prefix + path
 		upstream.RawPath = ""
 		upstream.RawQuery = query
 

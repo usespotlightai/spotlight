@@ -131,3 +131,35 @@ func TestFollowsNoRedirect(t *testing.T) {
 		t.Errorf("reached %q, want the one request", *reached)
 	}
 }
+
+func TestServesNoNameThatLeadsElsewhere(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "a/../b", "../a", "a//b", "/a", "a/", `a\..\b`} {
+		for _, each := range []struct {
+			subject    string
+			repository string
+		}{{"run_1", name}, {name, "api"}} {
+			served, err := gitproxy.Serve("http://control.test", "t", each.subject, "", []string{each.repository}, false, nil)
+			if err == nil {
+				_ = served.Close()
+				t.Errorf("served %q of %q", each.repository, each.subject)
+			}
+		}
+	}
+}
+
+func TestReachesAControlPlaneWhoseAddressEndsInSlashes(t *testing.T) {
+	reached := ""
+	control := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { reached = r.RequestURI }))
+	t.Cleanup(control.Close)
+	served, err := gitproxy.Serve(control.URL+"/spotlight//", "t", "run_1", "", []string{"acme/api..v2"}, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = served.Close() })
+
+	ask(t, http.MethodPost, served.Remote+"/acme/api..v2/git-upload-pack")
+
+	if want := "/spotlight/api/git/run_1/acme/api..v2/git-upload-pack"; reached != want {
+		t.Errorf("reached %q, want %q", reached, want)
+	}
+}

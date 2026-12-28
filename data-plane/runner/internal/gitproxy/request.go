@@ -52,6 +52,17 @@ func gitRequestOf(r *http.Request, prefix string, repositories []string) (gitReq
 	return asked, true
 }
 
+// isPlain says whether an address with this name in it leads where the name says: no step is empty or leads to where it
+// is or up, which a server on the way would resolve.
+func isPlain(name string) bool {
+	for step := range strings.SplitSeq(strings.ReplaceAll(name, "\\", "/"), "/") {
+		if step == "" || step == "." || step == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 func serviceNamed(name string) string {
 	switch name {
 	case uploadPack:
