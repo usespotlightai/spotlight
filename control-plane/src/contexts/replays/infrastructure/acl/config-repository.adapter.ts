@@ -17,6 +17,7 @@ import type {
   ConfigPullRequestStatus,
   ConfigRepositoryPort,
   OpenedConfigPullRequest,
+  EarlierConfigPullRequest,
 } from '@replays/application/ports/config-repository.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -101,20 +102,27 @@ export class ConfigRepository implements ConfigRepositoryPort {
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: ConfigCommit,
-  ): Promise<string> {
-    return withRepositoryErrors(() =>
-      this.contents.committed(workspaceId, repository, {
-        branch: commit.branch,
-        base: commit.base,
-        replacing: commit.replacing,
-        message: commit.message,
-        files: commit.files.map((each) => ({
-          path: each.path,
-          content: each.content,
-        })),
-        deleting: [],
-        mark: null,
-      }),
+    keep: (commit: string) => Promise<void>,
+  ): Promise<void> {
+    await withRepositoryErrors(() =>
+      this.contents.committed(
+        workspaceId,
+        repository,
+        {
+          branch: commit.branch,
+          base: commit.base,
+          replacing: commit.replacing,
+          message: commit.message,
+          files: commit.files.map((each) => ({
+            path: each.path,
+            content: each.content,
+          })),
+          deleting: [],
+          mark: commit.mark,
+          sealed: true,
+        },
+        keep,
+      ),
     );
   }
 
@@ -140,6 +148,27 @@ export class ConfigRepository implements ConfigRepositoryPort {
       hostId: opened.id,
       repository: opened.repository,
     };
+  }
+
+  async newestFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<EarlierConfigPullRequest | null> {
+    const newest = await withRepositoryErrors(() =>
+      this.pullRequests.newestFromBranch(workspaceId, repository, branch),
+    );
+
+    return newest === null || newest.gitHubId === null
+      ? null
+      : {
+          url: newest.url.value,
+          number: newest.number,
+          hostId: newest.gitHubId,
+          repository: newest.repository.value,
+          state: newest.state,
+          closedAt: newest.closedAt,
+        };
   }
 
   async statusOf(

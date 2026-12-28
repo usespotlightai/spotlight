@@ -5,6 +5,7 @@ import type {
   ConfigPullRequestOpening,
   ConfigPullRequestStatus,
   ConfigRepositoryPort,
+  EarlierConfigPullRequest,
 } from '@replays/application/ports/config-repository.port';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
@@ -48,7 +49,7 @@ import {
   MAX_RETRIES,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
@@ -134,10 +135,10 @@ class FakeConfigs implements ConfigRepositoryPort {
     _workspace: unknown,
     _repository: unknown,
     commit: ConfigCommit,
+    keep: (commit: string) => Promise<void>,
   ) {
+    await keep(`commit_${this.commits.length + 1}`);
     this.commits.push(commit);
-
-    return `commit_${this.commits.length}`;
   }
 
   async opened(
@@ -161,6 +162,30 @@ class FakeConfigs implements ConfigRepositoryPort {
       hostId: 100 + number,
       repository: 'Acme/Platform',
     };
+  }
+
+  readonly lookedFor: string[] = [];
+
+  async newestFrom(
+    _workspace: unknown,
+    repository: { value: string },
+    branch: string,
+  ): Promise<EarlierConfigPullRequest | null> {
+    this.lookedFor.push(branch);
+
+    const number =
+      this.openings.findIndex((each) => each.branch === branch) + 1;
+
+    return number === 0
+      ? null
+      : {
+          url: `https://github.com/${repository.value}/pull/${number}`,
+          number,
+          hostId: 100 + number,
+          repository: 'Acme/Platform',
+          state: this.statuses.get(number)?.state ?? 'open',
+          closedAt: this.statuses.get(number)?.closedAt ?? null,
+        };
   }
 
   async statusOf(
@@ -274,6 +299,36 @@ const searchWithTerse = (): Search => {
     );
 };
 
+// It ended, and the candidate is its pick.
+const pickedOf = (search: Search): Search =>
+  Search.rehydrate({
+    id: search.id,
+    station: search.station,
+    setId: search.setId,
+    agent: search.agent,
+    budget: search.budget,
+    objective: search.objective,
+    aim: search.aim,
+    gate: search.gate,
+    split: search.split,
+    calibrates: search.calibrates,
+    seed: search.seed,
+    iterations: search.iterations,
+    stage: {
+      kind: 'finished',
+      endedAt: later(3),
+      stopReason: 'iterations-spent',
+      heldOut: search.heldOut,
+      dropped: [],
+      pick: { outcome: 'picked', candidateId: TERSE },
+    },
+    asks: search.asks,
+    trigger: search.trigger,
+    startedAt: search.startedAt,
+    judgeSpends: [],
+    version: search.version,
+  });
+
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
@@ -311,14 +366,21 @@ const picking = () =>
     QUIET,
   );
 
-const pick = (candidateId = TERSE.value) =>
-  picking().candidatePicked(
+// The search ends with the candidate picked, and the news of it comes.
+const pick = async (candidateId = TERSE.value) => {
+  const found = memory.searches.get(search.id.value);
+
+  if (found?.pick === null && candidateId === TERSE.value) {
+    memory.searches.set(search.id.value, pickedOf(found));
+  }
+  await picking().candidatePicked(
     new SearchCandidatePicked(
       search.id,
       search.workspaceId,
       CandidateId.of(candidateId),
     ),
   );
+};
 
 const opening = (logger: LoggerPort = QUIET) =>
   new OpenConfigPullRequests(
@@ -525,6 +587,7 @@ describe('picking a search candidate', () => {
         branch: only().branch,
         base: 'c1',
         replacing: null,
+        mark: `Spotlight-Config-Change: ${only().id.value}`,
         message: expect.stringMatching(/^build: terse\n/) as unknown,
         files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
       },
@@ -760,7 +823,73 @@ describe('picking a search candidate', () => {
     expect(only().current).toBe('opened');
     expect(only().url?.value).toBe('https://github.com/acme/platform/pull/1');
     expect(configs.openings).toHaveLength(1);
-    expect(configs.commits[1]?.replacing).toBe('commit_1');
+    expect(configs.commits).toHaveLength(1);
+  });
+
+  it('writes its commit again over the one it kept, when no pull request came of it', async () => {
+    await pick();
+    const { opened } = configs;
+
+    configs.opened = async () => {
+      throw new Error('socket hang up');
+    };
+    await opening().processDue();
+    configs.opened = opened;
+    now = new Date(now.getTime() + 60 * 60_000);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', lastCommit: 'commit_2' });
+    expect(configs.commits.map((each) => each.replacing)).toEqual([
+      null,
+      'commit_1',
+    ]);
+  });
+
+  // The commit was kept and the pull request opened, and its server was lost before it kept its number.
+  const openedAndLost = async () => {
+    await pick();
+
+    const before = only();
+
+    await opening().processDue();
+    pullRequests.stored.set(
+      before.id.value,
+      before.commit(present(only().lastCommit), now),
+    );
+    pullRequests.events.splice(0);
+  };
+
+  it('takes up the open pull request of an earlier try as it is, and writes nothing on its branch', async () => {
+    await openedAndLost();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', number: 1 });
+    expect(configs.commits).toHaveLength(1);
+    expect(configs.openings).toHaveLength(1);
+  });
+
+  it.each(['closed', 'merged'] as const)(
+    'opens no other when somebody %s the pull request before Spotlight knew of it',
+    async (state) => {
+      await openedAndLost();
+      configs.statuses.set(1, { state, closedAt: later(9), head: null });
+      await opening().processDue();
+
+      expect(only()).toMatchObject({
+        current: state,
+        number: 1,
+        canaryRoute: null,
+      });
+      expect(configs.commits).toHaveLength(1);
+      expect(configs.openings).toHaveLength(1);
+    },
+  );
+
+  it('looks for an earlier pull request only after a try that kept its commit', async () => {
+    await pick();
+    await opening().processDue();
+
+    expect(configs.lookedFor).toEqual([]);
   });
 
   it('retries later when GitHub fails, and fails after the last try', async () => {

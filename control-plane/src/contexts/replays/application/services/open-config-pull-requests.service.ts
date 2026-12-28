@@ -1,7 +1,11 @@
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
 import type {
+  ConfigCommit,
   ConfigFile,
+  ConfigPullRequestOpening,
   ConfigRepositoryPort,
+  EarlierConfigPullRequest,
+  OpenedConfigPullRequest,
 } from '@replays/application/ports/config-repository.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
@@ -12,6 +16,7 @@ import type {
 } from '@replays/application/ports/station-source-editor.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import { CeilingRaiseBody } from '@replays/application/rendering/ceiling-raise-body';
+import { configCommitMark } from '@replays/application/rendering/config-commit-mark';
 import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
@@ -31,6 +36,7 @@ import type { StationConfigs } from '@replays/application/services/station-confi
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type {
   ConfigPullRequest,
+  HostClose,
   OpenedPullRequest,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -72,6 +78,7 @@ import type { RegressionLimit } from '@replays/domain/value-objects/regression-l
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -101,6 +108,8 @@ type Opened =
   | {
       readonly opened: OpenedPullRequest;
       readonly canaryRoute: CanaryRoute | null;
+      // Somebody closed or merged it before Spotlight knew of it.
+      readonly settled?: HostClose;
     }
   | { readonly liveMovedOn: true }
   | {
@@ -116,10 +125,33 @@ const goneAs = (
   gone: true,
 });
 
+const hostedAs = (
+  { url, number, hostId, repository }: OpenedConfigPullRequest,
+  basedOn: StationFingerprint,
+  proposing: StationFingerprint,
+): OpenedPullRequest => ({
+  url: PullRequestUrl.of(url),
+  number,
+  hostId,
+  repository: Repository.of(repository),
+  basedOn,
+  proposing,
+});
+
 const stoppedBy = (reason: ConfigPullRequestReason): Opened => ({
   reason,
   gone: false,
 });
+
+const openedOn = (
+  pullRequest: ConfigPullRequest,
+  { opened, canaryRoute, settled }: Extract<Opened, { opened: unknown }>,
+  now: Date,
+): ConfigPullRequest => {
+  const open = pullRequest.open(opened, now, canaryRoute);
+
+  return settled ? open.recordHostClose(settled) : open;
+};
 
 export class OpenConfigPullRequests implements PendingJobsPort {
   readonly name = 'Opening config pull requests';
@@ -227,7 +259,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
     await this.saved(
       'opened' in opened
-        ? pullRequest.open(opened.opened, now, opened.canaryRoute)
+        ? openedOn(pullRequest, opened, now)
         : 'liveMovedOn' in opened
           ? pullRequest.liveMovedOn(now)
           : opened.gone
@@ -301,6 +333,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       );
     }
 
+    const earlier = await this.earlierOf(pullRequest, repository);
+    const settled = this.settled(
+      earlier,
+      seed.fingerprint,
+      candidate.fingerprint,
+    );
+
+    if (settled) {
+      return settled;
+    }
+
     if (pullRequest.current === 'blocked') {
       const { fingerprint } = await this.healths.standardAt(search.station);
 
@@ -346,59 +389,45 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       : null;
     const title = ConfigPullRequestBody.titleOf(facts);
 
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
+    const opened = await this.onHost(
+      pullRequest,
+      repository,
+      earlier,
+      committed,
+      {
         base: file.commit,
-        replacing: pullRequest.lastCommit,
         message: `${title}\n\nPicked from a Spotlight search of the ${station.key} station.`,
         files: edited.files,
-      }),
+        title,
+        body: withSourceCautions(
+          ConfigPullRequestBody.of({
+            ...facts,
+            forCanary: canaryRoute
+              ? {
+                  shows: search.controlUntold
+                    ? null
+                    : (search.aim?.shows ?? null),
+                  route: canaryRoute,
+                  seeded: search.aim ? seededForCanary(search.aim) : null,
+                  replaysUntrusted: search.aim?.replaysUntrusted === true,
+                }
+              : null,
+            judgedClaim: search.aim?.judgedClaim ?? null,
+            claimMarks: search.aim?.claimMarks ?? null,
+          }),
+          {
+            teamKey,
+            lineKey: station.lineKey,
+            cautions: edited.cautions,
+            leftFiles: edited.leftFiles,
+            movedComments: edited.movedComments,
+          },
+        ),
+      },
     );
 
-    const {
-      url,
-      number,
-      hostId,
-      repository: canonical,
-    } = await this.configs.opened(pullRequest.workspaceId, repository, {
-      branch: pullRequest.branch,
-      title,
-      body: withSourceCautions(
-        ConfigPullRequestBody.of({
-          ...facts,
-          forCanary: canaryRoute
-            ? {
-                shows: search.controlUntold
-                  ? null
-                  : (search.aim?.shows ?? null),
-                route: canaryRoute,
-                seeded: search.aim ? seededForCanary(search.aim) : null,
-                replaysUntrusted: search.aim?.replaysUntrusted === true,
-              }
-            : null,
-          judgedClaim: search.aim?.judgedClaim ?? null,
-          claimMarks: search.aim?.claimMarks ?? null,
-        }),
-        {
-          teamKey,
-          lineKey: station.lineKey,
-          cautions: edited.cautions,
-          leftFiles: edited.leftFiles,
-          movedComments: edited.movedComments,
-        },
-      ),
-    });
-
     return {
-      opened: {
-        url: PullRequestUrl.of(url),
-        number,
-        hostId,
-        repository: Repository.of(canonical),
-        basedOn: seed.fingerprint,
-        proposing: candidate.fingerprint,
-      },
+      opened: hostedAs(opened, seed.fingerprint, candidate.fingerprint),
       canaryRoute,
     };
   }
@@ -425,6 +454,87 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         commit,
       ),
     };
+  }
+
+  // The one that an earlier try opened, when its server or GitHub's answer was lost: another would ask people the same again. Only a try that kept its commit can have opened one, so no other asks GitHub.
+  private async earlierOf(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+  ): Promise<EarlierConfigPullRequest | null> {
+    return pullRequest.lastCommit === null
+      ? null
+      : this.configs.newestFrom(
+          pullRequest.workspaceId,
+          repository,
+          pullRequest.branch,
+        );
+  }
+
+  private settled(
+    earlier: EarlierConfigPullRequest | null,
+    basedOn: StationFingerprint,
+    proposing: StationFingerprint,
+  ): Extract<Opened, { opened: unknown }> | null {
+    return earlier === null || earlier.state === 'open'
+      ? null
+      : {
+          opened: hostedAs(earlier, basedOn, proposing),
+          canaryRoute: null,
+          settled: {
+            merged: earlier.state === 'merged',
+            at: earlier.closedAt ?? this.clock.now(),
+          },
+        };
+  }
+
+  // An earlier one that is still open is that one: what people wrote on its branch since stays.
+  private async onHost(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    earlier: EarlierConfigPullRequest | null,
+    committed: (commit: string) => Promise<void>,
+    {
+      title,
+      body,
+      ...commit
+    }: Omit<ConfigCommit, 'branch' | 'replacing' | 'mark'> &
+      Omit<ConfigPullRequestOpening, 'branch'>,
+  ): Promise<OpenedConfigPullRequest> {
+    if (earlier) {
+      return earlier;
+    }
+
+    const { branch, workspaceId } = pullRequest;
+
+    // Kept before the branch moves, so that a server whose claim another took over moves nothing.
+    await this.configs.committed(
+      workspaceId,
+      repository,
+      {
+        ...commit,
+        branch,
+        replacing: pullRequest.lastCommit,
+        mark: configCommitMark(pullRequest.id),
+      },
+      committed,
+    );
+
+    await this.stillClaimed(pullRequest);
+
+    return this.configs.opened(workspaceId, repository, {
+      branch,
+      title,
+      body,
+    });
+  }
+
+  // Its own commit is one version on from the claim; any other means that another server took it over, or that it was deleted.
+  private async stillClaimed(claimed: ConfigPullRequest): Promise<void> {
+    const now = await this.pullRequests.find(claimed.id);
+
+    if (now?.version !== claimed.version + 1) {
+      throw new ConfigPullRequestVersionConflictError(claimed.id.value);
+    }
   }
 
   private async written(
@@ -539,6 +649,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       );
     }
 
+    const earlier = await this.earlierOf(pullRequest, repository);
+    const settled = this.settled(
+      earlier,
+      candidate.fingerprint,
+      seed.fingerprint,
+    );
+
+    if (settled) {
+      return settled;
+    }
+
     const written = await this.written(pullRequest, {
       repository,
       path,
@@ -558,21 +679,15 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       station.key,
     );
 
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
+    const opened = await this.onHost(
+      pullRequest,
+      repository,
+      earlier,
+      committed,
+      {
         base: written.file.commit,
-        replacing: pullRequest.lastCommit,
         message: `${title}\n\nProposed by Spotlight after ${reverted.value} made the ${station.key} station worse.`,
         files: written.edited.files,
-      }),
-    );
-
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
-      repository,
-      {
-        branch: pullRequest.branch,
         title,
         body: withSourceCautions(
           ConfigRevertBody.of(reverted.value, station.key),
@@ -589,14 +704,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     );
 
     return {
-      opened: {
-        url: PullRequestUrl.of(opened.url),
-        number: opened.number,
-        hostId: opened.hostId,
-        repository: Repository.of(opened.repository),
-        basedOn: candidate.fingerprint,
-        proposing: seed.fingerprint,
-      },
+      opened: hostedAs(opened, candidate.fingerprint, seed.fingerprint),
       canaryRoute: null,
     };
   }
@@ -628,6 +736,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     }
     if (!station || !nonEmpty(teamKey) || !live) {
       return goneAs('block-not-found', 'The station is gone from its line.');
+    }
+
+    const earlier = await this.earlierOf(pullRequest, repository);
+    const settled = this.settled(earlier, live.fingerprint, live.fingerprint);
+
+    if (settled) {
+      return settled;
     }
 
     const raise = asked.under(live);
@@ -672,21 +787,15 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
     const title = CeilingRaiseBody.titleOf(raise, station.lineKey, station.key);
 
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
+    const opened = await this.onHost(
+      pullRequest,
+      repository,
+      earlier,
+      committed,
+      {
         base: file.commit,
-        replacing: pullRequest.lastCommit,
         message: `${title}\n\nProposed by Spotlight after a start at the ${station.key} station was refused.`,
         files: edited.files,
-      }),
-    );
-
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
-      repository,
-      {
-        branch: pullRequest.branch,
         title,
         body: withSourceCautions(
           CeilingRaiseBody.of(raise, station.lineKey, station.key),
@@ -702,14 +811,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     );
 
     return {
-      opened: {
-        url: PullRequestUrl.of(opened.url),
-        number: opened.number,
-        hostId: opened.hostId,
-        repository: Repository.of(opened.repository),
-        basedOn: live.fingerprint,
-        proposing: live.fingerprint,
-      },
+      opened: hostedAs(opened, live.fingerprint, live.fingerprint),
       canaryRoute: null,
     };
   }
@@ -776,6 +878,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       );
     }
 
+    const earlier = await this.earlierOf(pullRequest, repository);
+    const settled = this.settled(
+      earlier,
+      proposal.fingerprint,
+      validated.fingerprint,
+    );
+
+    if (settled) {
+      return settled;
+    }
+
     const written = await this.written(pullRequest, {
       repository,
       path,
@@ -796,20 +909,6 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     );
     const title = JudgeProposalBody.titleOf({ stationKey: station.key });
     const { after } = proposal;
-
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
-        base: written.file.commit,
-        replacing: pullRequest.lastCommit,
-        message: `${title}\n\n${
-          after
-            ? `Proposed by Spotlight from what people send the ${station.key} station's work back for.`
-            : `Drafted by Spotlight from its last calibration of the ${station.key} station.`
-        }`,
-        files: written.edited.files,
-      }),
-    );
 
     const body = after
       ? JudgeProposalBody.of({
@@ -842,11 +941,19 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           loosened: proposal.takenLoosened,
           before: proposal.before,
         });
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
+    const opened = await this.onHost(
+      pullRequest,
       repository,
+      earlier,
+      committed,
       {
-        branch: pullRequest.branch,
+        base: written.file.commit,
+        message: `${title}\n\n${
+          after
+            ? `Proposed by Spotlight from what people send the ${station.key} station's work back for.`
+            : `Drafted by Spotlight from its last calibration of the ${station.key} station.`
+        }`,
+        files: written.edited.files,
         title,
         body: withSourceCautions(body, {
           teamKey,
@@ -859,14 +966,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     );
 
     return {
-      opened: {
-        url: PullRequestUrl.of(opened.url),
-        number: opened.number,
-        hostId: opened.hostId,
-        repository: Repository.of(opened.repository),
-        basedOn: proposal.fingerprint,
-        proposing: validated.fingerprint,
-      },
+      opened: hostedAs(opened, proposal.fingerprint, validated.fingerprint),
       canaryRoute: null,
     };
   }

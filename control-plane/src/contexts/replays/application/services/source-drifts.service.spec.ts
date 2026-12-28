@@ -50,8 +50,9 @@ const configs = (): ConfigRepositoryPort => ({
   pathsAt: async (_workspace, _repository, commit) => [
     { path: `teams/core/delivery.tf@${commit}`, isLink: false },
   ],
-  committed: async () => 'c2',
+  committed: async () => {},
   opened: async () => ({ url: '', number: 1, hostId: 1, repository: '' }),
+  newestFrom: async () => null,
   statusOf: async () => ({ state: 'open', closedAt: null, head: null }),
   closed: async () => null,
   merged: async () => {},

@@ -126,6 +126,16 @@ const github = (
         message: 'Remember: queues\n\nSpotlight-Memory-Proposals: set_1\n',
       });
     }
+    if (url.includes('/git/commits/commit_sealed')) {
+      return answering(200, {
+        message:
+          'build: terse\n\nSpotlight-Config-Change: pr_1 commit_0 tree_0',
+        parents: [
+          { sha: url.endsWith('_on_top') ? 'commit_sealed' : 'commit_0' },
+        ],
+        tree: { sha: url.endsWith('_amended') ? 'tree_theirs' : 'tree_0' },
+      });
+    }
     if (url.endsWith('/git/commits/commit_theirs')) {
       return answering(200, { message: 'Fix a typo' });
     }
@@ -333,6 +343,92 @@ describe('GitHubRepositoryContents', () => {
       ).rejects.toBeInstanceOf(BranchTakenError);
       expect(sent.some((each) => each.method === 'PATCH')).toBe(false);
     }
+  });
+
+  const sealedOnto = (head: string, mark: string) => {
+    sent = [];
+    github({ branchTaken: true, head });
+
+    return contents().committed(WORKSPACE, PLATFORM, {
+      branch: 'spotlight/search-1-terse',
+      base: 'commit_1',
+      replacing: null,
+      message: 'build: terse',
+      files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
+      deleting: [],
+      mark,
+      sealed: true,
+    });
+  };
+
+  it('moves a branch from its own sealed commit, and names the parent and the tree of the new one', async () => {
+    await sealedOnto('commit_sealed', 'Spotlight-Config-Change: pr_1');
+
+    expect(
+      sent.find(
+        (each) => each.url.endsWith('/git/commits') && each.method === 'POST',
+      )?.body.message,
+    ).toBe('build: terse\n\nSpotlight-Config-Change: pr_1 commit_1 tree_2');
+    expect(sent.find((each) => each.method === 'PATCH')).toMatchObject({
+      body: { sha: 'commit_2', force: true },
+    });
+  });
+
+  it('hands out the new commit before the branch moves, and moves nothing when that fails', async () => {
+    github();
+
+    const movedWhenKept: boolean[] = [];
+    const committed = (keep: (commit: string) => Promise<void>) =>
+      contents().committed(
+        WORKSPACE,
+        PLATFORM,
+        {
+          branch: 'spotlight/search-1-terse',
+          base: 'commit_1',
+          replacing: null,
+          message: 'build: terse',
+          files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
+          deleting: [],
+          mark: null,
+        },
+        keep,
+      );
+    const hasMoved = () => sent.some((each) => each.url.includes('/git/refs'));
+
+    await expect(
+      committed(async (commit) => {
+        expect(commit).toBe('commit_2');
+        throw new Error('Another took over');
+      }),
+    ).rejects.toThrow('Another took over');
+    expect(hasMoved()).toBe(false);
+
+    await committed(async () => {
+      movedWhenKept.push(hasMoved());
+    });
+
+    expect(movedWhenKept).toEqual([false]);
+    expect(hasMoved()).toBe(true);
+  });
+
+  it.each([
+    ['is another change’s', 'commit_sealed', 'pr_2'],
+    [
+      'somebody amended, with its message as it was',
+      'commit_sealed_amended',
+      'pr_1',
+    ],
+    [
+      'somebody put on top, with the same message',
+      'commit_sealed_on_top',
+      'pr_1',
+    ],
+    ['says nothing of it', 'commit_theirs', 'pr_1'],
+  ])('does not move a branch whose head %s', async (_, head, id) => {
+    await expect(
+      sealedOnto(head, `Spotlight-Config-Change: ${id}`),
+    ).rejects.toBeInstanceOf(BranchTakenError);
+    expect(sent.some((each) => each.method === 'PATCH')).toBe(false);
   });
 
   it('lists the files right inside a folder, with no text for one that is not a regular file, and leaves out folders', async () => {

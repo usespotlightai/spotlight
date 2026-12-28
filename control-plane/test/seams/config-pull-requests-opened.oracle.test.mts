@@ -57,6 +57,7 @@ const POINTS = [
   'before it is claimed',
   'before the file is read',
   'before the commit',
+  'before its branch moves',
   'once the commit is on the host',
   'before it is opened',
   'once it is opened',
@@ -68,7 +69,22 @@ const KINDS = [
   'another server looks',
   'another server looks once its claim is over',
   'somebody changes the file',
+  'somebody commits on top of it',
+  'somebody forces a changed commit onto it',
+  'somebody closes it',
+  'somebody merges it',
 ] as const;
+
+// What Spotlight may not write over.
+const TOUCHES: readonly (typeof KINDS)[number][] = [
+  'somebody commits on top of it',
+  'somebody forces a changed commit onto it',
+];
+
+const SETTLES: readonly (typeof KINDS)[number][] = [
+  'somebody closes it',
+  'somebody merges it',
+];
 
 const HOLDS = [
   'nothing',
@@ -89,8 +105,21 @@ interface History {
   readonly incidents: readonly Incident[];
 }
 
+// A server that stands still for longer than its claim within a step at the host, told in the limits.
+const isOutOfReach = (
+  { kind, point }: Incident,
+  points: readonly Incident['point'][],
+): boolean =>
+  kind === 'another server looks once its claim is over' &&
+  points.includes(point);
+
 const INCIDENTS: readonly Incident[] = KINDS.flatMap((kind) =>
   POINTS.map((point) => ({ kind, point })),
+).filter((each) => !isOutOfReach(each, ['before its branch moves']));
+
+// With something else that comes between, also one that is about to open it.
+const PAIRED = INCIDENTS.filter(
+  (each) => !isOutOfReach(each, ['before it is opened']),
 );
 
 const ONE: readonly (readonly Incident[])[] = [
@@ -111,47 +140,10 @@ const isOpenedAtLast = ({ change, holds }: History): boolean => {
   }
 };
 
-// Its commit reaches the host and Spotlight never keeps which it is, so the next try takes its own branch for that of somebody else and gives the change up. That is a bug, told in the limits.
-const losesItsCommit = (incidents: readonly Incident[]): boolean => {
-  const first = firstOf(incidents);
-  const second = firstOf(incidents.slice(1));
-  const overtakes = 'another server looks once its claim is over';
-  const lost = (each: Incident | undefined): boolean =>
-    each?.point === 'once the commit is on the host' &&
-    ['its server dies', 'the step fails', overtakes].includes(each.kind);
-  const isBefore = (each: Incident): boolean =>
-    ['before the file is read', 'before the commit'].includes(each.point);
-  const ends = (each: Incident | undefined): boolean =>
-    each !== undefined &&
-    ['its server dies', 'the step fails'].includes(each.kind);
-  // Its commit was kept by then, or is kept at once, so that nothing comes at that point again.
-  const isPast =
-    first !== undefined &&
-    ['another server looks', 'somebody changes the file'].includes(
-      first.kind,
-    ) &&
-    [
-      'once the commit is on the host',
-      'before it is opened',
-      'once it is opened',
-    ].includes(first.point);
-  // The one that overtook ended before it had claimed anything.
-  const isAlone =
-    first?.kind === overtakes &&
-    ends(second) &&
-    second?.point === 'before it is claimed';
-
-  return (
-    (lost(first) && !isAlone) ||
-    (lost(second) && !isPast) ||
-    // The one that overtook gave up, and the first goes on without its claim.
-    (first?.kind === overtakes &&
-      isBefore(first) &&
-      second !== undefined &&
-      ends(second) &&
-      isBefore(second))
-  );
-};
+const has = (
+  { incidents }: History,
+  kinds: readonly (typeof KINDS)[number][],
+): boolean => incidents.some(({ kind }) => kinds.includes(kind));
 
 const histories: readonly History[] = (
   ['a pick', 'a raised ceiling'] as const
@@ -160,16 +152,10 @@ const histories: readonly History[] = (
     (holds === 'nothing'
       ? [
           ...ONE,
-          ...INCIDENTS.flatMap((first) =>
-            INCIDENTS.map((second) => [first, second]),
-          ),
+          ...PAIRED.flatMap((first) => PAIRED.map((second) => [first, second])),
         ]
       : ONE
-    )
-      .map((incidents) => ({ change, holds, incidents }))
-      .filter(
-        (each) => !isOpenedAtLast(each) || !losesItsCommit(each.incidents),
-      ),
+    ).map((incidents) => ({ change, holds, incidents })),
   ),
 );
 
@@ -192,11 +178,11 @@ oracleProperty({
   id: 'config-pull-requests-opened',
   law: {
     statement:
-      'A change to the config of a station that Spotlight wants has one branch and one pull request on the code host, whatever comes between: a server that dies at any step, a host that fails, an answer that is lost, another server that looks at once or after the claim of the first is over, a file that somebody else changes. Within a day it is open, Spotlight knows its number, its id and its last commit, and that commit holds the change on the file as it was read. From then on nothing is written to it. A pick that the file stops waits and is opened once the file lets it, unless the live config moved on. A ceiling that the line already pays for, and a pick whose search is gone, open nothing.',
+      'A change to the config of a station that Spotlight wants has one branch and one pull request on the code host, whatever comes between: a server that dies at any step, also once its commit is on the host and before Spotlight kept which it is, a host that fails, an answer that is lost, another server that looks at once or after the claim of the first is over, a file that somebody else changes, a person who closes or merges the pull request before Spotlight knows of it. Within a day it is open, Spotlight knows its number, its id and its last commit, and that commit holds the change on the file as it was read. From then on nothing is written to it. What a person writes on the branch is never written over, also when it repeats the message of the commit of Spotlight, on top of it or in its place: Spotlight then gives the change up, or knows the pull request that is open from it. One that a person closed or merged is known as that, and no other is opened. A pick that the file stops waits and is opened once the file lets it, unless the live config moved on. A ceiling that the line already pays for, and a pick whose search is gone, open nothing.',
     authority:
       "open-config-pull-requests.service.ts, at CLAIM_MS and at committed; config-pull-requests.spec.ts: 'opens one pull request as Spotlight however often the pick is heard', 'records the pull request a lost answer already opened when it tries again', 'opens a blocked pick once the line is applied or a pull request merges into its repository and the file lets it', 'fails a blocked pick once the live config moved on from the one it was tested against', 'opens nothing once the live ceiling already pays for the start'.",
     limits:
-      'One pick or one raise of the replay_check ceiling, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. Pull requests of judge claims and of reverts go the same way through committed and opened and are not here. A pull request that a person closes or merges on the host before Spotlight knows of it is not here. How long a claim lasts is not held: a much shorter one would pass too. Not here either is a commit that reached the host while Spotlight did not keep which it is, as when the server dies between the two: the next try finds a branch it does not know as its own and gives the change up as branch-taken, which it should not.',
+      'One pick or one raise of the replay_check ceiling, at one station, of one repository, with at most two things between. The text of the edit is made up here; the edit itself is in the specs of the editor. Pull requests of judge claims and of reverts go the same way through committed and opened and are not here. That Spotlight hears of a close or a merge later is in replays-config-pull-requests. How long a claim lasts is not held: a much shorter one would pass too. Spotlight looks whether its claim still holds before it moves the branch and before it opens the pull request. Not here is a server that then stands still for longer than its claim, before GitHub has done the one step: once another one opened the pull request, the first still moves its branch to a commit with the same change; and when a person closed that pull request meanwhile, or the change was given up for what a person wrote, it opens one that Spotlight does not know. GitHub cannot be asked to do either only while the claim holds.',
   },
   owns: [
     'src/contexts/replays/application/services/open-config-pull-requests.service.ts#OpenConfigPullRequests.processDue',
@@ -212,8 +198,20 @@ oracleProperty({
     ].join('; '),
   model: (history) =>
     isOpenedAtLast(history)
-      ? { state: 'opened', branches: 1, pulls: ['open'], same: true }
-      : { state: 'failed', branches: 0, pulls: [], same: true },
+      ? {
+          mayBeGivenUp: has(history, TOUCHES),
+          branches: 1,
+          pulls: ['open'],
+          isSettled: has(history, SETTLES),
+          same: true,
+        }
+      : {
+          mayBeGivenUp: false,
+          branches: 0,
+          pulls: [],
+          isSettled: false,
+          same: true,
+        },
   driver: noting(async ({ change, holds, incidents }: History, observe) => {
     const memory = new InMemoryReplays();
     const suppliers = new FakeSuppliers();
@@ -221,6 +219,7 @@ oracleProperty({
     const servers = new Servers();
     const left = [...incidents];
     const id = ConfigPullRequestId.of('pr_wanted');
+    let isSettledUnseen = false;
     let now = NOW;
     let stops = holds.startsWith('the file stops it');
     const clock = { now: () => now, sleep: async () => {} };
@@ -228,6 +227,12 @@ oracleProperty({
       if (left.length > 0 && left[0].point === point) {
         const [{ kind }] = left.splice(0, 1);
 
+        // Nobody has looked at the host since, nor waits for its answer.
+        isSettledUnseen ||=
+          SETTLES.includes(kind) &&
+          point === 'before it is claimed' &&
+          host.pulls.some((each) => each.state === 'open') &&
+          (await pullRequests.find(id))?.current !== 'opened';
         await happens(kind);
       }
     };
@@ -315,6 +320,14 @@ oracleProperty({
           return look();
         case 'somebody changes the file':
           return host.pushed('main', 'a line of a person');
+        case 'somebody commits on top of it':
+          return host.branches.forEach((each) => host.repeated(each));
+        case 'somebody forces a changed commit onto it':
+          return host.branches.forEach((each) => host.amended(each));
+        case 'somebody closes it':
+          return host.branches.forEach((each) => host.settled(each, 'closed'));
+        case 'somebody merges it':
+          return host.branches.forEach((each) => host.settled(each, 'merged'));
       }
     };
 
@@ -408,6 +421,7 @@ oracleProperty({
     const pull = firstOf(host.pulls);
 
     observe('state', kept?.current ?? 'gone');
+    observe('settled unseen', isSettledUnseen);
     observe('branches', host.branches.length);
     observe(
       'pulls',
@@ -418,14 +432,18 @@ oracleProperty({
       pull
         ? kept?.number === pull.number &&
             kept.hostId === pull.hostId &&
-            kept.lastCommit === head &&
+            (head === null ||
+              host.isTheirs(head) ||
+              kept.lastCommit === head) &&
             kept.branch === pull.branch
         : kept?.number === null,
     );
+    observe('head is theirs', head !== null && host.isTheirs(head));
+    observe('written over', host.overwritten.length);
     // The file as somebody left it before the last commit, with the change once.
     observe(
       'holds the change',
-      head === null
+      head === null || host.isTheirs(head)
         ? true
         : ['', 'a line of a person\n', 'a line of a person\n'.repeat(2)].some(
             (theirs) =>
@@ -440,51 +458,86 @@ oracleProperty({
         host.pulls.length === (pull ? 1 : 0),
     );
   }),
-  check: (_history, observations, expected): Verdict =>
-    differs('error', 'no failure', seen(observations, 'error'), null) ??
-    differs(
-      'pulls',
-      'one pull request for a change',
-      seen(observations, 'pulls'),
-      expected.pulls,
-    ) ??
-    differs(
-      'branches',
-      'one branch for a change',
-      seen(observations, 'branches'),
-      expected.branches,
-    ) ??
-    differs(
-      'state',
-      'it is opened at last',
-      seen(observations, 'state'),
-      expected.state,
-    ) ??
-    differs(
-      'known',
-      'Spotlight knows the one it opened',
-      seen(observations, 'known'),
-      expected.same,
-    ) ??
-    differs(
-      'holds the change',
-      'its commit holds the change',
-      seen(observations, 'holds the change'),
-      expected.same,
-    ) ??
-    differs(
-      'left alone',
-      'an open one is left alone',
-      seen(observations, 'left alone'),
-      expected.same,
-    ) ??
-    pass,
+  check: (_history, observations, expected): Verdict => {
+    const pulls = seen(observations, 'pulls');
+    const all: readonly unknown[] = Array.isArray(pulls) ? pulls : [];
+    const pull = firstOf(all);
+    const state = seen(observations, 'state');
+    const isGivenUp =
+      expected.mayBeGivenUp &&
+      seen(observations, 'head is theirs') === true &&
+      pull === undefined;
+
+    return (
+      differs('error', 'no failure', seen(observations, 'error'), null) ??
+      differs(
+        'written over',
+        'what a person wrote stays',
+        seen(observations, 'written over'),
+        0,
+      ) ??
+      differs(
+        'pulls',
+        'one pull request for a change',
+        pulls,
+        isGivenUp
+          ? []
+          : expected.isSettled && ['closed', 'merged'].includes(String(pull))
+            ? [pull]
+            : expected.pulls,
+      ) ??
+      differs(
+        'branches',
+        'one branch for a change',
+        seen(observations, 'branches'),
+        expected.branches,
+      ) ??
+      // One that a person settled after Spotlight saw it open is heard of elsewhere.
+      differs(
+        'state',
+        'it is opened at last',
+        state,
+        pull === undefined
+          ? 'failed'
+          : pull === 'open' ||
+              (state === 'opened' &&
+                seen(observations, 'settled unseen') === false)
+            ? 'opened'
+            : pull,
+      ) ??
+      differs(
+        'known',
+        'Spotlight knows the one it opened',
+        seen(observations, 'known'),
+        expected.same,
+      ) ??
+      differs(
+        'holds the change',
+        'its commit holds the change',
+        seen(observations, 'holds the change'),
+        expected.same,
+      ) ??
+      differs(
+        'left alone',
+        'an open one is left alone',
+        seen(observations, 'left alone'),
+        expected.same,
+      ) ??
+      pass
+    );
+  },
   calibrations: [
     {
       name: 'a second pull request',
       law: 'one pull request for a change',
       history: { enumerated: 0 },
       corrupt: saying('pulls', ['open', 'open']),
+    },
+    {
+      name: 'work of a person that is gone',
+      law: 'what a person wrote stays',
+      history: { enumerated: 0 },
+      corrupt: saying('written over', 1),
     },
     {
       name: 'one that Spotlight lost',

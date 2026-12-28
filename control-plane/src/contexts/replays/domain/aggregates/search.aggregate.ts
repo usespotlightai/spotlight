@@ -1027,6 +1027,11 @@ export class Search extends EventRecorder {
     );
   }
 
+  // Its pick of this candidate stands: it was not taken back since.
+  stillPicks(candidateId: CandidateId): boolean {
+    return this.pickedCandidate?.equals(candidateId) === true;
+  }
+
   get pickedCandidate(): CandidateId | null {
     const { pick } = this;
 

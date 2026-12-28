@@ -26,6 +26,11 @@ export interface RepositoryCommit {
    * same writer, so the commit may replace it as well as `replacing`; null to replace only `replacing`.
    */
   readonly mark: string | null;
+  /**
+   * The mark also names the parent and the tree of the commit. A head that repeats the line on another parent or
+   * with other files, as after an amend, a rebase or a commit on top, is then not the writer's own.
+   */
+  readonly sealed?: boolean;
 }
 
 /** A file right inside a folder: its text, or null when it is not a regular file (a symlink or a submodule). */
@@ -91,9 +96,11 @@ export interface RepositoryContentsPort {
     mark: string,
   ): Promise<boolean | null>;
 
+  /** The branch moves to the new commit only after keep took it; when keep throws, the branch stays as it was. */
   committed(
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: RepositoryCommit,
+    keep?: (commit: string) => Promise<void>,
   ): Promise<string>;
 }

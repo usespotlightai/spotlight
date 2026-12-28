@@ -23,6 +23,7 @@ import {
 } from '@github/infrastructure/github/recent-reads';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -92,14 +93,34 @@ interface BlobContents {
 
 interface Commit {
   readonly tree?: Sha;
+  readonly parents?: readonly Sha[];
   readonly message?: string;
 }
 
-const messageOf = (commit: RepositoryCommit): string =>
-  commit.mark === null ? commit.message : `${commit.message}\n\n${commit.mark}`;
+// The mark as the commit on that parent with that tree carries it.
+const markOn = (
+  { mark, sealed }: Pick<RepositoryCommit, 'mark' | 'sealed'>,
+  parent: string | undefined,
+  tree: string | undefined,
+): string | null =>
+  mark !== null && sealed === true
+    ? `${mark} ${parent ?? ''} ${tree ?? ''}`
+    : mark;
 
-const carries = (message: string | undefined, mark: string | null): boolean =>
-  mark !== null && (message ?? '').trimEnd().endsWith(`\n${mark}`);
+const messageOf = (commit: RepositoryCommit, tree: string): string => {
+  const mark = markOn(commit, commit.base, tree);
+
+  return mark === null ? commit.message : `${commit.message}\n\n${mark}`;
+};
+
+const carries = (
+  { message, parents, tree }: Commit,
+  marking: Pick<RepositoryCommit, 'mark' | 'sealed'>,
+): boolean => {
+  const mark = markOn(marking, firstOf(parents ?? [])?.sha, tree?.sha);
+
+  return mark !== null && (message ?? '').trimEnd().endsWith(`\n${mark}`);
+};
 
 const decoded = (base64: string): string =>
   Buffer.from(base64, 'base64').toString('utf8');
@@ -357,6 +378,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: RepositoryCommit,
+    keep?: (commit: string) => Promise<void>,
   ): Promise<string> {
     const token = await this.tokenFor(workspaceId);
     const base = await answered<Commit>(
@@ -417,7 +439,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
           `${this.at(repository)}/git/commits`,
           token,
           sending({
-            message: messageOf(commit),
+            message: messageOf(commit, written),
             tree: written,
             parents: [commit.base],
           }),
@@ -427,6 +449,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       'writing a commit',
     );
 
+    await keep?.(committed);
     await this.pointed(repository, commit, committed, token);
 
     return committed;
@@ -487,7 +510,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       )
     ).object?.sha;
 
-    return this.marked(repository, head, mark, token);
+    return this.marked(repository, head, { mark }, token);
   }
 
   private async pointed(
@@ -521,7 +544,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     if (
       head !== commit.base &&
       head !== commit.replacing &&
-      !(await this.marked(repository, head, commit.mark, token))
+      !(await this.marked(repository, head, commit, token))
     ) {
       throw new BranchTakenError(branch);
     }
@@ -539,10 +562,10 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
   private async marked(
     repository: Repository,
     head: string | undefined,
-    mark: string | null,
+    marking: Pick<RepositoryCommit, 'mark' | 'sealed'>,
     token: string,
   ): Promise<boolean> {
-    if (mark === null || !nonEmpty(head)) {
+    if (marking.mark === null || !nonEmpty(head)) {
       return false;
     }
 
@@ -551,7 +574,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       `GitHub would not return commit ${head}`,
     );
 
-    return carries(found.message, mark);
+    return carries(found, marking);
   }
 
   private async blob(

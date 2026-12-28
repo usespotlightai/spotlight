@@ -285,9 +285,12 @@ const repositoryContents: RepositoryContentsPort = {
       .map(([path, content]) => ({ path, content })),
   filesIn: async () => [],
   headCarries: async () => null,
-  committed: async (_workspace, _repository, commit) => {
+  committed: async (_workspace, _repository, commit, keep) => {
+    const written = `commit_${github.commits.length + 2}`;
+
+    await keep?.(written);
     github.commits.push(commit);
-    return `commit_${github.commits.length + 1}`;
+    return written;
   },
 };
 
