@@ -12,5 +12,7 @@ export class ChatMessageSent implements DomainEvent {
     readonly workspaceId: WorkspaceId,
     readonly position: MessagePosition,
     readonly by: UserId,
+    // The one person who can read the chat. Null when its team can.
+    readonly reader: UserId | null,
   ) {}
 }

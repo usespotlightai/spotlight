@@ -141,6 +141,7 @@ describe('the open setup lists of a team', () => {
       {
         at: NOW,
         voice: Voice.station(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: [],
         members: TeamMembers.of([]),

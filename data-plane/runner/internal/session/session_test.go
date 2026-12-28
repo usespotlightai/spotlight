@@ -361,6 +361,15 @@ func (j *journal) GrantAttachment(
 	return protocol.AttachmentGrant{}, errors.New("422 Unprocessable Entity: nowhere to store one")
 }
 
+func (j *journal) PublishArtifact(
+	_ context.Context, _ string, publication protocol.ArtifactPublication,
+) (json.RawMessage, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.calls = append(j.calls, "artifact "+publication.Title)
+	return json.Marshal(protocol.PublishedArtifact{Title: publication.Title, Version: 1})
+}
+
 func (j *journal) CompleteArchive(_ context.Context, _ string, archiveID string) error {
 	return j.archives.complete(archiveID)
 }

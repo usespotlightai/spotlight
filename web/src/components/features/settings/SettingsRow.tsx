@@ -53,7 +53,14 @@ export function SettingsRow({
         </div>
 
         {Boolean(children) && (
-          <div className="flex shrink-0 items-center">{children}</div>
+          <div
+            className={cn(
+              'flex shrink-0 items-center',
+              stack && '@max-md/pane:w-full',
+            )}
+          >
+            {children}
+          </div>
         )}
       </div>
     </div>

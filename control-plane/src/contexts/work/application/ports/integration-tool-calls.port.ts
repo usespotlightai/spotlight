@@ -66,4 +66,12 @@ export interface IntegrationToolCallsPort {
     run: RunAttemptDto,
     requester: string | null,
   ): Promise<IntegrationTool | null>;
+
+  // For a named agent, which works in a chat and on no task.
+  resolveWithoutTask(
+    tool: string,
+    team: { readonly teamId: string; readonly workspaceId: string },
+    run: RunAttemptDto,
+    requester: string | null,
+  ): Promise<IntegrationTool | null>;
 }

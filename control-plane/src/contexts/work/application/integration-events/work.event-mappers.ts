@@ -39,6 +39,10 @@ import {
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
 import {
+  TASK_ASK_LEFT_TO_PEOPLE,
+  type TaskAskLeftToPeopleIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
+import {
   TASK_ASKED,
   type TaskAskedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-asked.integration-event';
@@ -115,6 +119,7 @@ import type { NoticeReopened } from '@work/domain/events/notice-reopened.event';
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
@@ -384,6 +389,15 @@ export const WORK_EVENT_MAPPERS = [
     driver: event.driver,
     runAsked: event.runAsked,
   })),
+  mapping<TaskAskLeftToPeople>(
+    'task.ask-left-to-people',
+    (event): TaskAskLeftToPeopleIntegrationEvent => ({
+      kind: TASK_ASK_LEFT_TO_PEOPLE,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      at: event.at.toISOString(),
+    }),
+  ),
   mapping<ChatStarted>(
     'chat.started',
     (event): ChatStartedIntegrationEvent => ({

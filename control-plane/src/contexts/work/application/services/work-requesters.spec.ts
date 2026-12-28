@@ -1,7 +1,9 @@
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -71,11 +73,22 @@ describe('WorkRequesters', () => {
       rejoinable: true,
       restores: 'always',
     });
-    expect(WorkRequesters.chatWorkingCopy(ChatId.of('chat_1'))).toEqual({
+    expect(
+      WorkRequesters.chatWorkingCopy(ChatId.of('chat_1'), ChatScope.private()),
+    ).toEqual({
       key: 'work/chat-chat_1',
       rejoinable: true,
       restores: 'when-continuing',
     });
+  });
+
+  it('keeps the files of an agent also when its session is renewed', () => {
+    expect(
+      WorkRequesters.chatWorkingCopy(
+        ChatId.of('chat_1'),
+        ChatScope.main(AgentId.of('agent_1')),
+      ).restores,
+    ).toBe('always');
   });
 
   it('knows which task or chat holds a working copy it named', () => {

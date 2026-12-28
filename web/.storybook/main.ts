@@ -30,6 +30,8 @@ const config: StorybookConfig = {
           'Landing',
           'Agent',
           ['Chats', 'Chat'],
+          'Agents',
+          ['Agent page', 'Sidebar', 'Avatar'],
           'Lines',
           [
             'Board',

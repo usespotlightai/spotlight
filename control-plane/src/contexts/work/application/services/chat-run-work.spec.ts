@@ -1,8 +1,10 @@
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -16,6 +18,7 @@ import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-11-07T09:00:00.000Z');
@@ -32,6 +35,8 @@ const chat = Chat.start({
   newId: () => 'chat_1',
 });
 
+const CLOCK: ClockPort = { now: () => NOW, sleep: async () => {} };
+
 const onBranch = vi.fn(async () => null);
 
 const work = new ChatRunWork(
@@ -40,6 +45,7 @@ const work = new ChatRunWork(
   partial<ChatRepository>({}),
   partial<TaskRepository>({ onBranch }),
   defaultBranchIs('main'),
+  CLOCK,
 );
 
 const pushed = (ref: string) =>
@@ -71,6 +77,7 @@ describe('the work of a chat run', () => {
       partial<ChatRepository>({}),
       partial<TaskRepository>({ onBranch }),
       partial<RepositorySettingsPort>({ defaultBranchNameOf: asked }),
+      CLOCK,
     );
 
     await expect(
@@ -90,6 +97,7 @@ describe('the work of a chat run', () => {
           throw new Error('rate limited');
         },
       }),
+      CLOCK,
     );
 
     await expect(
@@ -112,20 +120,38 @@ describe('the work of a chat run', () => {
     );
   });
 
+  const callOf = (declared: DeclaredTool) =>
+    declared.callWith(ToolInputs.of({}));
+
   it('uses a tool that needs no approval', async () => {
-    expect((await work.clearFor(tool(null))).kind).toBe('approved');
+    const free = tool(null);
+
+    expect((await work.clearFor(free, callOf(free), null)).kind).toBe(
+      'approved',
+    );
   });
 
-  it('refuses a tool a person has to approve, because a chat has nobody to put it to', async () => {
-    expect(
-      await work.clearFor(
-        tool(ApprovalNeeded.of('linear.comment', 'It posts publicly.')),
-      ),
-    ).toEqual({
-      kind: 'dismissed',
-      reason:
-        'linear.comment has to be approved by a person on a task, and a chat has nobody to put it to.',
+  it('asks in the chat before a call that a person has to approve', async () => {
+    const save = vi.fn<ChatRepository['save']>(async () => {});
+    const runId = RunId.of('run_1');
+    const asking = new ChatRunWork(
+      partial<LeasedRunFacts>({ runId }),
+      chat.assignRun(runId, NOW),
+      partial<ChatRepository>({ save }),
+      partial<TaskRepository>({ onBranch }),
+      defaultBranchIs('main'),
+      CLOCK,
+    );
+    const declared = tool(
+      ApprovalNeeded.of('linear.comment', 'It posts publicly.'),
+    );
+
+    expect(await asking.clearFor(declared, callOf(declared), null)).toEqual({
+      kind: 'pending',
     });
+    expect(save.mock.calls[0]?.[0].messages[1]?.approval?.because).toBe(
+      'It posts publicly.',
+    );
   });
 
   it('asks nobody to connect an integration', async () => {
@@ -140,7 +166,7 @@ describe('the work of a chat run', () => {
     ).toEqual({
       kind: 'denied',
       reason:
-        'Linear acts as each person who starts a task, and a chat has no task to ask anyone to connect it on',
+        'Linear acts as the person this is for, and they have not connected it. Ask them to connect it in their settings and to reply here.',
     });
   });
 

@@ -17,6 +17,8 @@ const note = (over: Partial<Note>): Note => ({
   attachments: [],
   at: '2026-11-16T09:00:00.000Z',
   author: { id: 'user_1', name: 'Sam Rivera', image: null },
+  agent: null,
+  tagged: [],
   coAuthors: [],
   source: null,
   deferredTo: null,

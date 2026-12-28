@@ -67,6 +67,8 @@ export class TrialRunWork implements RunWork {
     return trialRepositoryNamed(this.trial.repositories, name);
   }
 
+  readonly artifactSource = null;
+
   readonly limitsPushes = false;
 
   async pushRefusal(): Promise<string | null> {

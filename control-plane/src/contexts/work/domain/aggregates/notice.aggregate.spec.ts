@@ -263,6 +263,25 @@ describe('who can resolve or reopen a notice', () => {
   });
 });
 
+describe('what an agent asks', () => {
+  const shownTo = (joined: boolean, form: 'asked' | 'advice' = 'asked') =>
+    Notice.shownTo({
+      form,
+      teamId: 'team_1',
+      addressee: null,
+      person: UserId.of('user_1'),
+      teamsSeen: new Set(['team_1']),
+      teamsJoined: new Set(joined ? ['team_1'] : []),
+      isAdmin: true,
+    });
+
+  it('is only for the team, also when an admin sees its tasks', () => {
+    expect(shownTo(true)).toBe(true);
+    expect(shownTo(false)).toBe(false);
+    expect(shownTo(false, 'advice')).toBe(true);
+  });
+});
+
 describe('a notice about the whole workspace', () => {
   const aboutWorkspace = (addressee: UserId | null, autoResolve = false) =>
     Notice.create({
@@ -286,10 +305,12 @@ describe('a notice about the whole workspace', () => {
   it('goes to the owners and admins, and to nobody else, whatever teams they see', () => {
     const shown = (isAdmin: boolean) =>
       Notice.shownTo({
+        form: 'advice',
         teamId: null,
         addressee: null,
         person: UserId.of('user_1'),
         teamsSeen: new Set(['team_1']),
+        teamsJoined: new Set(),
         isAdmin,
       });
 

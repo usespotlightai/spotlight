@@ -3,14 +3,19 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { TaskProposal } from '@work/domain/entities/task-proposal.entity';
+import type { Approval } from '@work/domain/value-objects/approval.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import type { ChatRenewal } from '@work/domain/value-objects/chat-renewal.vo';
+import type { ChatRunPurpose } from '@work/domain/value-objects/chat-run-purpose';
+import type { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 
@@ -20,6 +25,15 @@ export const CHAT_MESSAGE_KINDS = [
   'opened',
   'happened',
   'failed',
+  'task-ended',
+  'greeting',
+  // What the agent must know, and what starts no run.
+  'noted',
+  'wake-up',
+  'renewed',
+  // The agent asks before it calls a tool, and what a person said to it.
+  'approval',
+  'decided',
 ] as const;
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
@@ -38,6 +52,14 @@ export class ChatMessage {
     readonly acknowledgedAt: Date | null,
     readonly acknowledgedBy: RunId | null,
     readonly pullRequest: ChatPullRequest | null,
+    readonly taskEnding: TaskEnding | null = null,
+    readonly wakeUp: ChatWakeUp | null = null,
+    readonly renewal: ChatRenewal | null = null,
+    // Where its author was, as in Europe/Luxembourg.
+    readonly timeZone: string | null = null,
+    readonly approval: Approval | null = null,
+    // What happened to a task, in words that anybody can have written.
+    private readonly toldFromOutside: boolean = false,
   ) {}
 
   static sent(input: {
@@ -46,6 +68,7 @@ export class ChatMessage {
     body: ChatMessageBody;
     attachments?: readonly Attachment[];
     traces?: readonly TraceReference[];
+    timeZone?: string | null;
     at: Date;
   }): ChatMessage {
     return new ChatMessage(
@@ -61,6 +84,10 @@ export class ChatMessage {
       null,
       null,
       null,
+      null,
+      null,
+      null,
+      input.timeZone ?? null,
     );
   }
 
@@ -121,7 +148,9 @@ export class ChatMessage {
   static happened(input: {
     position: MessagePosition;
     body: ChatMessageBody;
-    wakes: boolean;
+    // Null when a run must take it up.
+    readAt: Date | null;
+    fromOutside: boolean;
     at: Date;
   }): ChatMessage {
     return new ChatMessage(
@@ -134,7 +163,34 @@ export class ChatMessage {
       [],
       [],
       null,
-      input.wakes ? null : input.at,
+      input.readAt,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      input.fromOutside,
+    );
+  }
+
+  static noted(input: {
+    position: MessagePosition;
+    body: ChatMessageBody;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'noted',
+      input.body,
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
       null,
       null,
     );
@@ -162,6 +218,145 @@ export class ChatMessage {
     );
   }
 
+  static taskEnded(input: {
+    position: MessagePosition;
+    ending: TaskEnding;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'task-ended',
+      ChatMessageBody.of(input.ending.title.value),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+      input.ending,
+    );
+  }
+
+  // Nobody wrote yet. It makes the agent say hello.
+  static greeting(input: { position: MessagePosition; at: Date }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'greeting',
+      ChatMessageBody.of('Joined the team'),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+    );
+  }
+
+  static wokenBy(input: {
+    position: MessagePosition;
+    wakeUp: ChatWakeUp;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'wake-up',
+      ChatMessageBody.of(input.wakeUp.subject),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+      null,
+      input.wakeUp,
+    );
+  }
+
+  // Where the chat went on in a new session. The run that wrote the summary made it.
+  static renewed(input: {
+    position: MessagePosition;
+    runId: RunId;
+    renewal: ChatRenewal;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'renewed',
+      ChatMessageBody.of('Summarized the conversation so far'),
+      input.at,
+      null,
+      input.runId,
+      [],
+      [],
+      null,
+      input.at,
+      null,
+      null,
+      null,
+      null,
+      input.renewal,
+    );
+  }
+
+  static asksApproval(input: {
+    position: MessagePosition;
+    runId: RunId;
+    body: ChatMessageBody;
+    approval: Approval;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'approval',
+      input.body,
+      input.at,
+      null,
+      input.runId,
+      [],
+      [],
+      null,
+      input.at,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      input.approval,
+    );
+  }
+
+  // It starts a run, for nobody: the approval lends the access of a person to one call only.
+  static decided(input: {
+    position: MessagePosition;
+    body: ChatMessageBody;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'decided',
+      input.body,
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+    );
+  }
+
   static rehydrate(input: {
     position: MessagePosition;
     kind: ChatMessageKind;
@@ -175,7 +370,48 @@ export class ChatMessage {
     acknowledgedAt: Date | null;
     acknowledgedBy: RunId | null;
     pullRequest: ChatPullRequest | null;
+    taskEnding?: TaskEnding | null;
+    wakeUp?: ChatWakeUp | null;
+    renewal?: ChatRenewal | null;
+    timeZone?: string | null;
+    approval?: Approval | null;
+    fromOutside?: boolean;
   }): ChatMessage {
+    if (input.body.notice !== null && input.kind !== 'message') {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message with a notice`,
+      );
+    }
+
+    if (input.fromOutside === true && input.kind !== 'happened') {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message that a task told from outside`,
+      );
+    }
+
+    if ((input.kind === 'approval') !== Boolean(input.approval)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.approval ? 'with' : 'without'} an approval`,
+      );
+    }
+
+    if ((input.kind === 'wake-up') !== Boolean(input.wakeUp)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.wakeUp ? 'with' : 'without'} a wake-up`,
+      );
+    }
+
+    if ((input.kind === 'renewed') !== Boolean(input.renewal)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.renewal ? 'with' : 'without'} a renewal`,
+      );
+    }
+
     if (
       input.proposal &&
       input.proposal.position.value !== input.position.value
@@ -240,6 +476,33 @@ export class ChatMessage {
       );
     }
 
+    if ((input.kind === 'task-ended') !== Boolean(input.taskEnding)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.taskEnding ? 'with' : 'without'} how a task ended`,
+      );
+    }
+
+    if (
+      input.kind === 'task-ended' &&
+      (input.runId !== null || input.author !== null)
+    ) {
+      throw new InconsistentStateError(
+        'chat message',
+        'is the end of a task with a person or a run as its author',
+      );
+    }
+
+    if (
+      input.kind === 'greeting' &&
+      (input.runId !== null || input.author !== null)
+    ) {
+      throw new InconsistentStateError(
+        'chat message',
+        'is a greeting with a person or a run as its author',
+      );
+    }
+
     if (
       input.kind === 'failed' &&
       (input.runId === null || input.author !== null)
@@ -270,13 +533,50 @@ export class ChatMessage {
       input.acknowledgedAt,
       input.acknowledgedBy,
       input.pullRequest,
+      input.taskEnding ?? null,
+      input.wakeUp ?? null,
+      input.renewal ?? null,
+      input.timeZone ?? null,
+      input.approval ?? null,
+      input.fromOutside ?? false,
     );
+  }
+
+  /** Whether its words are from outside and came with a task, not with a plan of the agent. */
+  get tellsFromOutside(): boolean {
+    return this.toldFromOutside;
   }
 
   get unacknowledged(): boolean {
     return (
-      (this.kind === 'message' || this.kind === 'happened') &&
+      (this.kind === 'message' ||
+        this.kind === 'happened' ||
+        this.kind === 'task-ended' ||
+        this.kind === 'noted' ||
+        this.kind === 'greeting' ||
+        this.kind === 'decided' ||
+        this.kind === 'wake-up') &&
       this.acknowledgedAt === null
+    );
+  }
+
+  // Whether it needs a run now. The end of a task is only read by the next run.
+  get waitsForRun(): boolean {
+    return (
+      this.unacknowledged && this.kind !== 'task-ended' && this.kind !== 'noted'
+    );
+  }
+
+  // A person does not need to be told what they said or did themself.
+  isNewsTo(person: UserId | null): boolean {
+    return (
+      this.kind !== 'message' &&
+      this.kind !== 'greeting' &&
+      this.kind !== 'noted' &&
+      this.kind !== 'wake-up' &&
+      this.kind !== 'renewed' &&
+      this.kind !== 'decided' &&
+      !(person !== null && (this.taskEnding?.by?.equals(person) ?? false))
     );
   }
 
@@ -305,6 +605,36 @@ export class ChatMessage {
     return this.with({ acknowledgedAt: null, acknowledgedBy: null });
   }
 
+  // No run reads it any more.
+  leftBehind(at: Date): ChatMessage {
+    return this.unacknowledged ? this.with({ acknowledgedAt: at }) : this;
+  }
+
+  // Whether it starts a run that nobody waits for and that acts for nobody.
+  get startsRunOfItsOwn(): boolean {
+    return this.kind === 'wake-up' || this.tellsFromOutside;
+  }
+
+  // A wake-up has its one run, so another run never takes it over. Nor does one that acts for a person read text from outside.
+  takenBy(purpose: ChatRunPurpose): boolean {
+    switch (purpose) {
+      case 'answering':
+        return !this.startsRunOfItsOwn;
+      case 'waking':
+        return true;
+      case 'summarizing':
+        return false;
+    }
+  }
+
+  staysQuiet(checked: string): ChatMessage {
+    if (!this.wakeUp) {
+      throw new InconsistentStateError('chat message', 'is no wake-up');
+    }
+
+    return this.with({ wakeUp: this.wakeUp.staysQuiet(checked) });
+  }
+
   withProposal(proposal: TaskProposal): ChatMessage {
     if (!this.proposal?.equals(proposal)) {
       throw new InconsistentStateError(
@@ -316,6 +646,17 @@ export class ChatMessage {
     return this.with({ proposal });
   }
 
+  withApproval(approval: Approval): ChatMessage {
+    if (!this.approval?.subject.equals(approval.subject)) {
+      throw new InconsistentStateError(
+        'chat message',
+        'cannot take an approval it did not ask for',
+      );
+    }
+
+    return this.with({ approval });
+  }
+
   equals(other: ChatMessage): boolean {
     return this.position.equals(other.position);
   }
@@ -324,6 +665,8 @@ export class ChatMessage {
     acknowledgedAt?: Date | null;
     acknowledgedBy?: RunId | null;
     proposal?: TaskProposal | null;
+    wakeUp?: ChatWakeUp;
+    approval?: Approval;
   }): ChatMessage {
     return new ChatMessage(
       this.position,
@@ -342,6 +685,12 @@ export class ChatMessage {
         ? part.acknowledgedBy
         : this.acknowledgedBy,
       this.pullRequest,
+      this.taskEnding,
+      part.wakeUp ?? this.wakeUp,
+      this.renewal,
+      this.timeZone,
+      part.approval ?? this.approval,
+      this.toldFromOutside,
     );
   }
 }

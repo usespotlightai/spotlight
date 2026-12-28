@@ -27,6 +27,8 @@ export interface NoticeRepository {
 
   ofTeam(teamId: TeamId): Promise<Notice[]>;
 
+  openOfTeam(teamId: TeamId, form: NoticeForm): Promise<readonly Notice[]>;
+
   // The notices about the whole workspace, which belong to no team.
   aboutWorkspace(workspaceId: WorkspaceId): Promise<Notice[]>;
 

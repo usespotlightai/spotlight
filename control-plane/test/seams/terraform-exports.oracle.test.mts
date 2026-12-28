@@ -223,6 +223,33 @@ const judge = (teamKey: string): ResourceOf<'team-judge'> => ({
   effort: 'high',
 });
 
+const JUNO: ResourceOf<'agent'> = {
+  kind: 'agent',
+  ownedBy: 'team',
+  id: 'agent_1',
+  address: 'core/team',
+  teamKey: 'core',
+  agent: {
+    id: 'agent_1',
+    version: 1,
+    teamId: 'team_core',
+    key: 'team',
+    name: 'Juno',
+    role: '',
+    avatar: { shape: 'clover', color: 'teal' },
+    prompt: '',
+    harness: null,
+    model: null,
+    effort: null,
+    repositories: null,
+    tools: [],
+    tasks: { lines: [], file: 'automatic', maxOpen: 2 },
+    monthlyCeiling: 50,
+    routines: [],
+    managedBy: 'app',
+  },
+};
+
 const HOME: ResourceOf<'workspace'> = {
   kind: 'workspace',
   id: WORKSPACE,
@@ -301,6 +328,7 @@ const REST: readonly ExportableResourceDto[] = [
   PROFILE,
   judge('core'),
   judge('3d'),
+  JUNO,
 ];
 
 const nameOf = (resource: ExportableResourceDto): string =>
@@ -516,6 +544,25 @@ const SENDING: ResourceOf<'hook'>['steps'] = [
   },
 ];
 
+const ROUTINES: ResourceOf<'agent'>['agent']['routines'] = [
+  {
+    key: 'morning',
+    cron: '0 9 * * 1-5',
+    timezone: 'Europe/Luxembourg',
+    on: null,
+    match: {},
+    instruction: 'Look.',
+  },
+  {
+    key: 'red-main',
+    cron: null,
+    timezone: null,
+    on: 'github.checks.failed',
+    match: { branch: 'main' },
+    instruction: 'Look.',
+  },
+];
+
 const OTHER_SETTINGS = {
   hosts: on('workspace', (each) => ({
     ...each,
@@ -594,6 +641,26 @@ const OTHER_SETTINGS = {
   'a hook that sends': on('hook', (each) => ({
     ...each,
     steps: SENDING,
+  })),
+  'an agent with rights': on('agent', (each) => ({
+    ...each,
+    agent: {
+      ...each.agent,
+      harness: 'codex',
+      model: 'gpt-5',
+      effort: 'high',
+      repositories: ['acme/api'],
+      tools: ['linear', 'linear.comment', 'sentry'],
+      tasks: { lines: ['delivery', 'gone'], file: 'propose', maxOpen: 3 },
+    },
+  })),
+  'an agent of no repository': on('agent', (each) => ({
+    ...each,
+    agent: { ...each.agent, repositories: [] },
+  })),
+  'an agent with routines': on('agent', (each) => ({
+    ...each,
+    agent: { ...each.agent, routines: ROUTINES },
   })),
   'an empty profile': on('harness-profile', (each) => ({
     ...each,
@@ -705,6 +772,20 @@ const PLACES: Readonly<
         env: { ...server.env, LEVEL: text },
       })),
       native: { codex: { [text]: text } },
+    })),
+  'an agent': (text) =>
+    on('agent', (each) => ({
+      ...each,
+      agent: {
+        ...each.agent,
+        role: text,
+        prompt: text,
+        routines: ROUTINES.map((routine) => ({
+          ...routine,
+          match: { [text]: text },
+          instruction: text,
+        })),
+      },
     })),
   'the model of a judge': (model) =>
     on('team-judge', (each) => ({ ...each, model })),
@@ -889,6 +970,15 @@ const LEFT_OUT: Readonly<Partial<Record<string, Settings>>> = {
   spotlight_line: { warm_sandboxes: 0 },
   spotlight_memories: { line: null, station: null, source: null },
   spotlight_harness_profile: { secrets: [], env: {} },
+  spotlight_agent: {
+    role: '',
+    prompt: '',
+    harness: null,
+    model: null,
+    effort: null,
+    repositories: null,
+    tools: [],
+  },
   spotlight_hook: {
     match: {},
     when: null,
@@ -1102,6 +1192,45 @@ const settingsOf = (
         secrets: resource.secrets,
         env: resource.env,
       };
+    case 'agent': {
+      const { agent } = resource;
+
+      return {
+        key: agent.key,
+        name: agent.name,
+        role: agent.role,
+        prompt: agent.prompt,
+        harness: agent.harness,
+        model: agent.model,
+        effort: agent.effort,
+        repositories: agent.repositories,
+        tools: agent.tools,
+        monthly_ceiling: agent.monthlyCeiling,
+        avatar: [agent.avatar],
+        tasks: [
+          {
+            lines: agent.tasks.lines,
+            file: agent.tasks.file,
+            max_open: agent.tasks.maxOpen,
+          },
+        ],
+        ...(agent.routines.length === 0
+          ? {}
+          : {
+              routine: agent.routines.map((each) => ({
+                key: each.key,
+                instruction: each.instruction,
+                ...(each.cron === null
+                  ? {}
+                  : { cron: each.cron, timezone: each.timezone }),
+                ...(each.on === null ? {} : { on: each.on }),
+                ...(Object.keys(each.match).length === 0
+                  ? {}
+                  : { match: each.match }),
+              })),
+            }),
+      };
+    }
     case 'team-judge':
       return {
         harness: resource.harness,
@@ -1143,6 +1272,11 @@ const namedBy = (resource: ExportableResourceDto): readonly string[] => {
             'call' in each ? [each.call] : [],
           ),
         ]);
+      case 'agent':
+        return [
+          ...tools(resource.agent.tools),
+          ...resource.agent.tasks.lines.map((key) => own('line', key)),
+        ];
       case 'team-judge':
         return [own('harness-profile', resource.profile)];
       case 'integration':

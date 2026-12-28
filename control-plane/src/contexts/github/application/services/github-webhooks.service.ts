@@ -92,7 +92,9 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     const read = await Promise.all(
       activities.map(async (activity) => {
-        if (await this.isOutsideComment(delivery, activity)) {
+        const heard = await this.withoutOutsiders(delivery, activity);
+
+        if (!heard) {
           return null;
         }
 
@@ -113,7 +115,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
           return null;
         }
 
-        const checked = await this.withFailedChecks(delivery, activity);
+        const checked = await this.withFailedChecks(delivery, heard);
 
         return checked && this.withAuthorBelonging(delivery, checked);
       }),
@@ -122,10 +124,11 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     return read.filter((each) => each !== null);
   }
 
-  private async isOutsideComment(
+  // Null for a comment that nobody here may hear. Whom GitHub finds in the repository is no outsider any more.
+  private async withoutOutsiders(
     delivery: GitHubDelivery,
     activity: PullRequestActivity,
-  ): Promise<boolean> {
+  ): Promise<PullRequestActivity | null> {
     const { speaker, details, pullRequest, sentByBot } = activity;
 
     if (
@@ -133,7 +136,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       sentByBot ||
       !requiresMembership(activity.activity, speaker, details?.author ?? null)
     ) {
-      return false;
+      return activity;
     }
 
     const workspaceId = await this.workspaceOf(delivery);
@@ -146,7 +149,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
         'retry',
       ))
     ) {
-      return false;
+      return { ...activity, speaker: { ...speaker, outside: false } };
     }
 
     this.logger.info(
@@ -154,7 +157,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       'Passed over a comment or review of somebody outside the repository',
     );
 
-    return true;
+    return null;
   }
 
   // GitHub lists no pull request for a suite that ran for a fork, and names the fork's branch like one of the repository.

@@ -82,6 +82,7 @@ const outcomesOf = (chat: Chat | null, lastWordsAt: Date | null = null) => {
     }),
     { takenUp },
     partial<RunJournalReaderPort>({ lastWordsReceivedAt }),
+    { finished: async (each) => each },
   );
 
   return { outcomes, save, takenUp, lastWordsReceivedAt };

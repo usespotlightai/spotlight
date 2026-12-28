@@ -31,11 +31,32 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/lines/infrastructure/persistence/drizzle/readers/applied-commits.reader.ts',
     ],
   },
+  artifact_version: {
+    why: 'the versions of an artifact, persisted with the Artifact',
+    childOf: 'artifact',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/repositories/artifact.repository.ts',
+    ],
+  },
   attachment_claim: {
-    why: 'Work ledger that holds each stored file to one task or chat, written by the repositories of tasks, chats and task proposals',
-    childOf: 'chat, task',
+    why: 'Work ledger that holds each stored file to one task, chat or artifact, written by the repositories of tasks, chats, task proposals and artifacts',
+    childOf: 'artifact, chat, task',
     writers: [
       'contexts/work/infrastructure/persistence/drizzle/attachment-claims.ts',
+    ],
+  },
+  chat_reading: {
+    why: 'Work ledger of when each person last read a chat that a team shares, written when they read it',
+    childOf: 'chat',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger.ts',
+    ],
+  },
+  chat_reply: {
+    why: 'Work ledger of the last words of each run in a chat with a named agent, written when the run ends',
+    childOf: 'chat',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger.ts',
     ],
   },
   chat_record: {
@@ -228,6 +249,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
   },
   run_usage: {
     why: 'Runs ledger of model usage per run, appended when a run ends; a rebuild counts its spend from the journal where it was not kept',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
+    ],
+  },
+  run_session_total: {
+    why: 'Runs ledger of what each harness session had cost when a run ended, written with the usage of the run',
+    childOf: 'run',
     writers: [
       'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
     ],

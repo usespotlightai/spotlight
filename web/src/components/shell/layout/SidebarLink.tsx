@@ -16,9 +16,12 @@ import { cn } from '@/lib/utils';
 type SidebarLinkProps = {
   to: string;
   icon?: ComponentType<{ className?: string }>;
+  lead?: ReactNode;
   className?: string;
   trailing?: ReactNode;
   hint?: string;
+  // What pointing at it says, for a link without a shortcut.
+  detail?: string;
   active?: boolean;
   children: ReactNode;
 };
@@ -26,9 +29,11 @@ type SidebarLinkProps = {
 export function SidebarLink({
   to,
   icon: Icon,
+  lead,
   className,
   trailing,
   hint,
+  detail,
   active,
   children,
 }: SidebarLinkProps) {
@@ -48,6 +53,7 @@ export function SidebarLink({
       }
     >
       {Icon && <Icon className="size-3.5 shrink-0" />}
+      {lead}
       <span className="truncate">{children}</span>
       {trailing !== undefined && (
         <span className="ml-auto shrink-0 tabular-nums">{trailing}</span>
@@ -56,7 +62,16 @@ export function SidebarLink({
   );
 
   if (!command) {
-    return link;
+    return nonEmpty(detail) ? (
+      <Tooltip>
+        <TooltipTrigger render={link} />
+        <TooltipContent side="right" align="center">
+          {detail}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      link
+    );
   }
 
   return (

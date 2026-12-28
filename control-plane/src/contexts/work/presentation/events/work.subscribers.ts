@@ -1,4 +1,24 @@
 import {
+  AGENT_ACTIVE_AGAIN,
+  type AgentActiveAgainIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-active-again.integration-event';
+import {
+  AGENT_CHANGED,
+  type AgentChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-changed.integration-event';
+import {
+  AGENT_CREATED,
+  type AgentCreatedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-created.integration-event';
+import {
+  AGENT_DELETED,
+  type AgentDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
+import {
+  CEILING_REACHED,
+  type CeilingReachedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
+import {
   CONFIGURATION_CHANGED_AS_CODE,
   type ConfigurationChangedAsCodeIntegrationEvent,
 } from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
@@ -27,6 +47,10 @@ import {
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
 import {
+  ROUTINE_CANCELLED,
+  type RoutineCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/routine-cancelled.integration-event';
+import {
   RUN_ENDED,
   type RunEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-ended.integration-event';
@@ -34,6 +58,10 @@ import {
   RUN_SUSPENDED,
   type RunSuspendedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-suspended.integration-event';
+import {
+  RUN_USAGE_RECORDED,
+  type RunUsageRecordedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import {
   RUNNER_ACCESS_CREATED,
   type RunnerAccessCreatedIntegrationEvent,
@@ -47,6 +75,22 @@ import {
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
 import {
+  WAKE_UP_ADMITTED,
+  type WakeUpAdmittedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import {
+  WAKE_UP_CANCELLED,
+  type WakeUpCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
+import {
+  WAKE_UP_LAPSED,
+  type WakeUpLapsedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
+import {
+  WAKE_UP_REFUSED,
+  type WakeUpRefusedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
+import {
   WORKSPACE_CONNECTED,
   type WorkspaceConnectedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/workspace-connected.integration-event';
@@ -59,6 +103,7 @@ import {
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -71,9 +116,12 @@ import type { DeleteTaskDraft } from '@work/application/events/handlers/delete-t
 import type { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
 import type { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import type { DeleteTeamChats } from '@work/application/events/handlers/delete-team-chats.handler';
+import type { DiscardArtifactFiles } from '@work/application/events/handlers/discard-artifact-files.handler';
 import type { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import type { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import type { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
+import type { KeepAgentWords } from '@work/application/events/handlers/keep-agent-words.handler';
+import type { LetGoArtifacts } from '@work/application/events/handlers/let-go-artifacts.handler';
 import type { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import type { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
 import type { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
@@ -90,6 +138,7 @@ import {
   type TaskProposalsChanged,
 } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import type { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
+import type { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
 import type { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
 import type { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import {
@@ -97,13 +146,22 @@ import {
   type WelcomeTeam,
 } from '@work/application/events/handlers/welcome-team.handler';
 import { NOTICED_TASK_EVENT_KINDS } from '@work/application/mappers/bindable-task-event.mapper';
+import type { AgentChats } from '@work/application/services/agent-chats.service';
+import type { AgentInbox } from '@work/application/services/agent-inbox.service';
+import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
+import type { SessionRenewals } from '@work/application/services/session-renewals.service';
 import type { TakeTurn } from '@work/application/services/take-turn.service';
+import type { TaskQuestions } from '@work/application/services/task-questions.service';
 import type { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
+import type { ArtifactDeleted } from '@work/domain/events/artifact-deleted.event';
+import type { ChatApprovalAsked } from '@work/domain/events/chat-approval-asked.event';
+import type { ChatApprovalDecided } from '@work/domain/events/chat-approval-decided.event';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
+import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import type { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
@@ -114,18 +172,26 @@ import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event
 import type { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import type { NoticeRaised } from '@work/domain/events/notice-raised.event';
+import type { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
 import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
+import type { ProposalRestored } from '@work/domain/events/proposal-restored.event';
+import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
+import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
+import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
+import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
 import type { NoticedTaskEvent } from '@work/domain/services/outside-notices';
 
@@ -176,7 +242,15 @@ export const workSubscribers = (reactions: {
   unorderedRuns: DropUnorderedRun;
   dispatchEndings: DispatchRunEndings;
   setup: ReconcileSetup;
+  agentChats: AgentChats;
+  renewals: SessionRenewals;
+  agentWakeUps: AgentWakeUps;
+  agentInbox: AgentInbox;
+  taskQuestions: TaskQuestions;
+  agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
+  artifacts: LetGoArtifacts;
+  artifactFiles: DiscardArtifactFiles;
   taskInboxRequests: DeleteTaskInboxRequests;
   deletedTaskProposals: DeleteTaskProposals;
   taskProposals: TaskProposalInbox;
@@ -189,6 +263,7 @@ export const workSubscribers = (reactions: {
   taskPullRequests: TrackTaskPullRequests;
   stackedTasks: RetargetStackedTasks;
   chatsOfTasks: TellChatOfTask;
+  chatsOfTaskEndings: TellChatOfTaskEnding;
   blockedTasks: ReleaseBlockedTasks;
   hostOutages: TellAdminsOfHostOutages;
 }): readonly DomainEventSubscriber[] => [
@@ -222,10 +297,209 @@ export const workSubscribers = (reactions: {
         : Promise.resolve(),
     { callsOut: true },
   ),
+  // A new agent gets its main chat. One that got a harness starts what waited for it.
+  subscribing<AgentCreatedIntegrationEvent | AgentChangedIntegrationEvent>(
+    'work.follow-agent',
+    [AGENT_CREATED, AGENT_CHANGED],
+    (event) =>
+      reactions.agentChats.follow({
+        id: AgentId.of(event.agentId),
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        teamId: TeamId.of(event.teamId),
+        name: event.name,
+      }),
+  ),
+  subscribing<AgentDeletedIntegrationEvent>(
+    'work.let-go-chats-of-deleted-agent',
+    [AGENT_DELETED],
+    // The chats first: after that nobody can publish for the agent.
+    async (event) => {
+      await reactions.agentChats.letGo(AgentId.of(event.agentId));
+      await reactions.artifacts.ofAgent(AgentId.of(event.agentId));
+    },
+    { callsOut: true },
+  ),
+  subscribing<ChatDeleted>(
+    'work.delete-artifacts-of-deleted-chat',
+    ['chat.deleted'],
+    (event) => reactions.artifacts.ofChat(event.chatId),
+    { callsOut: true },
+  ),
+  subscribing<ArtifactDeleted>(
+    'work.discard-files-of-deleted-artifact',
+    ['artifact.deleted'],
+    (event) => reactions.artifactFiles.on(event),
+    { callsOut: true },
+  ),
+  subscribing<AgentActiveAgainIntegrationEvent>(
+    'work.follow-agent-active-again',
+    [AGENT_ACTIVE_AGAIN],
+    (event) => reactions.agentChats.activeAgain(event),
+    { callsOut: true },
+  ),
+  subscribing<RoutineCancelledIntegrationEvent>(
+    'work.tell-chat-of-cancelled-plan',
+    [ROUTINE_CANCELLED],
+    (event) => reactions.agentChats.planCancelled(event),
+  ),
+  subscribing<WakeUpAdmittedIntegrationEvent>(
+    'work.wake-agent',
+    [WAKE_UP_ADMITTED],
+    (event) => reactions.agentWakeUps.onAdmitted(event),
+    { callsOut: true },
+  ),
+  subscribing<ChatRunEnded | ChatRunNotStarted>(
+    'work.tell-agent-how-wake-up-ended',
+    ['chat.run-ended', 'chat.run-not-started'],
+    (event) =>
+      reactions.agentWakeUps.ended(
+        event.chatId,
+        event.runId,
+        event.kind === 'chat.run-ended' && event.keptSession,
+      ),
+    { callsOut: true },
+  ),
+  subscribing<TaskAskedAgent>(
+    'work.wake-agent-for-question',
+    ['task.asked-agent'],
+    (event) => reactions.taskQuestions.onAsked(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskAgentsTagged>(
+    'work.wake-tagged-agents',
+    ['task.agents-tagged'],
+    (event) => reactions.taskQuestions.onTagged(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskToldAgent>(
+    'work.tell-agent-of-answer',
+    ['task.told-agent'],
+    (event) => reactions.taskQuestions.onTold(event),
+  ),
+  subscribing<TaskEndingReported>(
+    'work.wake-agent-for-ended-task',
+    ['task.ending-reported'],
+    (event) => reactions.taskQuestions.onEnded(event),
+    { callsOut: true },
+  ),
+  subscribing<
+    | WakeUpRefusedIntegrationEvent
+    | WakeUpLapsedIntegrationEvent
+    | WakeUpCancelledIntegrationEvent
+  >(
+    'work.leave-question-of-lost-wake-up',
+    [WAKE_UP_REFUSED, WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
+    (event) => reactions.taskQuestions.wakeUpOver(event.causes),
+    { callsOut: true },
+  ),
+  subscribing<WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent>(
+    'work.drop-wake-up-that-is-over',
+    [WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
+    (event) => reactions.agentWakeUps.over(event),
+  ),
+  subscribing<ChatRunEnded | ChatRunNotStarted>(
+    'work.leave-unanswered-question',
+    ['chat.run-ended', 'chat.run-not-started'],
+    async (event) =>
+      reactions.taskQuestions.wakeUpOver(
+        await reactions.agentWakeUps.causesOf(event.chatId, event.runId),
+      ),
+    { callsOut: true },
+  ),
+  subscribing<ChatMessageSent>(
+    'work.answer-agent-in-inbox',
+    ['chat.message-sent'],
+    (event) => reactions.agentInbox.answered(event),
+  ),
+  subscribing<TaskProposed | ProposalAcceptanceFailed | ProposalRestored>(
+    'work.show-agent-proposal-in-inbox',
+    [
+      'chat.task-proposed',
+      'chat.proposal-acceptance-failed',
+      'chat.proposal-restored',
+    ],
+    (event) => reactions.agentInbox.proposed(event.chatId, event.position),
+  ),
+  subscribing<ChatApprovalAsked>(
+    'work.show-agent-approval-in-inbox',
+    ['chat.approval-asked'],
+    (event) => reactions.agentInbox.asksApproval(event.chatId, event.position),
+  ),
+  subscribing<ChatApprovalDecided>(
+    'work.settle-agent-approval',
+    ['chat.approval-decided'],
+    (event) => reactions.agentInbox.decided(event.chatId, [event.position]),
+  ),
+  subscribing<ProposalAccepted>(
+    'work.settle-accepted-agent-proposal',
+    ['proposal.accepted'],
+    ({ origin }) =>
+      origin.kind === 'chat'
+        ? reactions.agentInbox.decided(origin.chatId, [origin.position])
+        : Promise.resolve(),
+  ),
+  subscribing<ProposalDismissed>(
+    'work.settle-dismissed-agent-proposal',
+    ['chat.proposal-dismissed'],
+    (event) => reactions.agentInbox.decided(event.chatId, [event.position]),
+  ),
+  subscribing<ProposalsReplaced>(
+    'work.settle-replaced-agent-proposals',
+    ['chat.proposals-replaced'],
+    (event) => reactions.agentInbox.decided(event.chatId, event.positions),
+  ),
+  subscribing<ChatDeleted>(
+    'work.settle-questions-of-deleted-chat',
+    ['chat.deleted'],
+    (event) => reactions.agentInbox.chatGone(event),
+  ),
+  subscribing<CeilingReachedIntegrationEvent>(
+    'work.tell-team-of-ceiling',
+    [CEILING_REACHED],
+    (event) => reactions.agentInbox.reachedCeiling(event),
+  ),
+  subscribing<AgentActiveAgainIntegrationEvent | AgentDeletedIntegrationEvent>(
+    'work.settle-ceiling-notice',
+    [AGENT_ACTIVE_AGAIN, AGENT_DELETED],
+    (event) => reactions.agentInbox.belowCeiling(event),
+  ),
+  subscribing<TeamCreatedIntegrationEvent>(
+    'work.offer-naming-agent',
+    [TEAM_CREATED],
+    (event) =>
+      reactions.agentInbox.offerNaming(
+        WorkspaceId.of(event.workspaceId),
+        TeamId.of(event.teamId),
+      ),
+  ),
+  subscribing<AgentCreatedIntegrationEvent>(
+    'work.settle-naming-agent',
+    [AGENT_CREATED],
+    (event) => reactions.agentInbox.named(TeamId.of(event.teamId)),
+  ),
+  subscribing<ChatMessageSent>(
+    'work.let-person-go-first',
+    ['chat.message-sent'],
+    (event) => reactions.agentWakeUps.letPersonGoFirst(event.chatId),
+    { callsOut: true },
+  ),
+  subscribing<ChatRunEnded>(
+    'work.keep-agent-words',
+    ['chat.run-ended'],
+    (event) => reactions.agentWords.on(event),
+  ),
+  subscribing<RunUsageRecordedIntegrationEvent>(
+    'work.renew-full-session',
+    [RUN_USAGE_RECORDED],
+    (event) => reactions.renewals.onUsage(event),
+  ),
   subscribing<TeamDeletedIntegrationEvent>(
     'work.delete-chats-of-deleted-team',
     [TEAM_DELETED],
-    (event) => reactions.deletingChats.deleteForTeam(TeamId.of(event.teamId)),
+    async (event) => {
+      await reactions.deletingChats.deleteForTeam(TeamId.of(event.teamId));
+      await reactions.artifacts.ofTeam(TeamId.of(event.teamId));
+    },
     { callsOut: true },
   ),
   subscribing<WorkspaceDeletedIntegrationEvent>(
@@ -303,6 +577,17 @@ export const workSubscribers = (reactions: {
     'work.tell-chat-of-task',
     ['task.noted-for-chat'],
     (event) => reactions.chatsOfTasks.on(event),
+  ),
+  subscribing<TaskEndingReported>(
+    'work.tell-chat-of-task-ending',
+    ['task.ending-reported'],
+    (event) => reactions.chatsOfTaskEndings.on(event),
+  ),
+  subscribing<TaskEndingReported>(
+    'work.notify-channel.task-ending-reported',
+    ['task.ending-reported'],
+    (event) => reactions.channel.onTaskEnding(event),
+    { callsOut: true },
   ),
   subscribing<TaskOpened>(
     'work.complete-accepted-proposal',

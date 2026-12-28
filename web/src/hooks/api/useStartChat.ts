@@ -12,6 +12,7 @@ import { forgetOnDevice, uploadFromDevice } from '@/lib/device-files';
 import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { nonEmpty } from '@/lib/non-empty';
+import { timeZone } from '@/lib/time-zone';
 
 type StartChatInput = {
   teamId: string;
@@ -23,6 +24,8 @@ type StartChatInput = {
   attachments: string[];
   traces: string[];
   targetStation?: string;
+  // The named agent to talk to, which brings its own model.
+  agentId?: string;
 };
 
 export function useStartChat(): UseMutationResult<
@@ -38,7 +41,7 @@ export function useStartChat(): UseMutationResult<
 
       const { data, response } = await startChat({
         path: { teamId },
-        body,
+        body: { ...body, timeZone: timeZone() },
         throwOnError: true,
       });
       void forgetOnDevice(body.attachments);

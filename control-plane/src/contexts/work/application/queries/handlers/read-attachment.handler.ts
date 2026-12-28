@@ -47,7 +47,7 @@ export class ReadAttachmentHandler implements QueryHandlerPort<
         (found.holder.kind === 'chat' &&
           !(await this.access.opensChat(
             {
-              startedBy: UserId.of(found.holder.startedById),
+              ...found.holder.ownership,
               teamId: TeamId.of(found.holder.teamId),
             },
             viewer,

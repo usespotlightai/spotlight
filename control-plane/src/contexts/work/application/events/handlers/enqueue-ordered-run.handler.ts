@@ -4,6 +4,7 @@ import type {
 } from '@runs/application/ports/runs.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
+import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -16,6 +17,7 @@ export class EnqueueOrderedRun {
     private readonly tasks: TaskRepository,
     private readonly chats: ChatRepository,
     private readonly runs: RunsPort,
+    private readonly wakeUps: Pick<AgentWakeUps, 'starting'>,
   ) {}
 
   async on(event: DispatchOrdered): Promise<void> {
@@ -41,6 +43,15 @@ export class EnqueueOrderedRun {
 
     if (!order) {
       return;
+    }
+
+    if (dispatch.subject.kind === 'chat') {
+      const chat = await this.chats.find(dispatch.subject.chatId);
+
+      if (chat && !(await this.wakeUps.starting(chat, dispatch.id))) {
+        await this.dispatches.save(dispatch.refusedFor('withdrawn'));
+        return;
+      }
     }
 
     const enqueueing = await this.runs.enqueue(

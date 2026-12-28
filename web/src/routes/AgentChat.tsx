@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { type Location, Navigate, useLocation, useParams } from 'react-router';
 
 import { AgentChatSkeleton } from '@/components/features/agent/AgentChatSkeleton';
 import { ChatComposer } from '@/components/features/agent/ChatComposer';
 import { ChatThread } from '@/components/features/agent/ChatThread';
+import { RepliesLost } from '@/components/features/agent/RepliesLost';
 import { OpenInEditor } from '@/components/features/editor/OpenInEditor';
 import { FileDropZone } from '@/components/shared/attachment/FileDropZone';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
@@ -14,14 +15,9 @@ import {
   Breadcrumbs,
 } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
-import { useChat } from '@/hooks/api/useChat';
-import { useChatJournal } from '@/hooks/api/useChatJournal';
-import { useChatRefresh } from '@/hooks/api/useChatRefresh';
-import { useMarkChatReadOnView } from '@/hooks/api/useMarkChatReadOnView';
-import type { RunJournals } from '@/hooks/api/useRunJournals';
+import { useOpenChat } from '@/hooks/api/useOpenChat';
 import { useAgentChatTrail } from '@/hooks/useAgentChatTrail';
-import { useInboxWrites } from '@/hooks/useInboxWrites';
-import { withMessagesOnTheirWay } from '@/lib/chat';
+import { useAgentPlace } from '@/hooks/useAgentPlace';
 import { notFound } from '@/lib/error';
 import { t } from '@/lib/i18n';
 import { JournalDemandContext } from '@/lib/journal-demand';
@@ -74,36 +70,12 @@ function ChatNotLoaded({
   );
 }
 
-function RepliesLost({ journal }: { journal: RunJournals }) {
-  if (!failed(journal) && !journal.someLost) {
-    return null;
-  }
-
-  return (
-    <CouldNotLoad
-      what={
-        failed(journal)
-          ? t('pages.agentChat.repliesLoadErrorSubject')
-          : t('pages.agentChat.partialLoadErrorSubject')
-      }
-      retrying={journal.isFetching}
-      onRetry={journal.refetch}
-      className="mt-6"
-    />
-  );
-}
-
 export function AgentChat() {
   const { slug, teamId, chatId } = useParams();
-  const thread = useChat(teamId, chatId);
-  const onTheirWay = useInboxWrites().flatMap((each) =>
-    each.kind === 'chat-message' && each.chatId === chatId ? [each] : [],
-  );
-  const chat = thread.data && withMessagesOnTheirWay(thread.data, onTheirWay);
-  const journal = useChatJournal(teamId, chatId, [chat?.runId]);
+  const { query: thread, chat, journal } = useOpenChat(slug, teamId, chatId);
 
-  useChatRefresh(chatId, chat);
-  useMarkChatReadOnView(slug, teamId, thread.data);
+  const location: Location<unknown> = useLocation();
+  const place = useAgentPlace(slug, teamId, chat);
 
   const [openedId, setOpenedId] = useState<string>();
   if (chat && !loading(journal) && openedId !== chat.id) {
@@ -138,6 +110,10 @@ export function AgentChat() {
 
   if (!chat) {
     return null;
+  }
+
+  if (place !== null) {
+    return <Navigate replace to={place} state={location.state} />;
   }
 
   const editing = { kind: 'chat', id: chat.id } as const;

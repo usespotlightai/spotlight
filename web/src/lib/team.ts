@@ -1,11 +1,14 @@
 import { ChartNoAxesColumn, MousePointer2, Play, Spool } from 'lucide-react';
 
 import { t } from '@/lib/i18n';
+import type { TeamAgent } from '@/lib/team-agent';
 
 export type Team = {
   readonly id: string;
   readonly name: string;
   readonly avatarUrl?: string | null;
+  // A team that has named agents shows them in the sidebar's own section, not the plain agent.
+  readonly agents?: readonly TeamAgent[];
 };
 
 export const TEAM_SECTIONS = {

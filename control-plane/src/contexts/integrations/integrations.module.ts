@@ -1,3 +1,4 @@
+import { AgentsModule } from '@agents/agents.module';
 import { HOOK_CONFIGS } from '@configuration/application/ports/hook-configs.port';
 import { INTEGRATION_CONFIGS } from '@configuration/application/ports/integration-configs.port';
 import { ConfigurationModule } from '@configuration/configuration.module';
@@ -35,6 +36,7 @@ const BINDINGS = contextBindings([
 
 @Module({
   imports: [
+    AgentsModule,
     IdentityModule,
     SecretsModule,
     GitHubModule,

@@ -146,7 +146,7 @@ describe('ChatThread', () => {
   });
 
   it('reserves no row for a run without steps', () => {
-    render(thread([], [run({ stepCount: 0 })]));
+    render(thread([], [run({ stepCount: 0, messageCount: 0 })]));
 
     expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
   });

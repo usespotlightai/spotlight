@@ -1,4 +1,21 @@
 import {
+  AGENT_SPENDING,
+  type AgentSpendingPort,
+} from '@agents/application/ports/agent-spending.port';
+import { AGENTS, type AgentsPort } from '@agents/application/ports/agents.port';
+import {
+  NOTEBOOKS,
+  type NotebooksPort,
+} from '@agents/application/ports/notebooks.port';
+import {
+  ROUTINES,
+  type RoutinesPort,
+} from '@agents/application/ports/routines.port';
+import {
+  WAKE_UPS,
+  type WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
+import {
   CATALOG,
   type CatalogPort,
 } from '@catalog/application/ports/catalog.port';
@@ -43,7 +60,10 @@ import {
   MEMBER_DIRECTORY,
   type MemberDirectoryPort,
 } from '@identity/application/ports/member-directory.port';
-import { PERSON_READER } from '@identity/application/ports/person-reader.port';
+import {
+  PERSON_READER,
+  type PersonReaderPort,
+} from '@identity/application/ports/person-reader.port';
 import {
   TEAM_DIRECTORY,
   type TeamDirectoryPort,
@@ -52,6 +72,10 @@ import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
+import {
+  WORKSPACE_DIRECTORY,
+  type WorkspaceDirectoryPort,
+} from '@identity/application/ports/workspace-directory.port';
 import {
   WORKSPACE_READER,
   type WorkspaceReaderPort,
@@ -75,6 +99,7 @@ import { IntegrationEventMappers } from '@platform/events/integration-event-mapp
 import { PayloadTypes } from '@platform/events/payload-types';
 import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { ReadinessChecks } from '@platform/health/readiness-checks';
+import { API_PREFIX } from '@platform/http/routes';
 import { ChangeNotices } from '@platform/live/change-notices';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Leadership } from '@platform/redis/leadership';
@@ -208,6 +233,11 @@ import {
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
+import {
+  DeleteArtifactCommand,
+  PublishArtifactCommand,
+  ShareArtifactCommand,
+} from '@work/application/commands/artifact.commands';
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
 import { AssignTaskCommand } from '@work/application/commands/assign-task.command';
 import { BlockTaskCommand } from '@work/application/commands/block-task.command';
@@ -215,12 +245,14 @@ import { CarryBaseGitCallCommand } from '@work/application/commands/carry-base-g
 import { CarryGitCallCommand } from '@work/application/commands/carry-git-call.command';
 import {
   AcceptProposalCommand,
+  DecideChatApprovalCommand,
   DismissProposalCommand,
   RestoreProposalCommand,
   MarkChatReadCommand,
   ReopenChatCommand,
   ResolveChatCommand,
   SendChatMessageCommand,
+  ReplyInThreadCommand,
   StartChatCommand,
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
@@ -245,6 +277,8 @@ import { BlockTaskHandler } from '@work/application/commands/handlers/block-task
 import { CarryBaseGitCallHandler } from '@work/application/commands/handlers/carry-base-git-call.handler';
 import { CarryGitCallHandler } from '@work/application/commands/handlers/carry-git-call.handler';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
+import { DecideChatApprovalHandler } from '@work/application/commands/handlers/decide-chat-approval.handler';
+import { DeleteArtifactHandler } from '@work/application/commands/handlers/delete-artifact.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
 import { DismissTaskProposalHandler } from '@work/application/commands/handlers/dismiss-task-proposal.handler';
@@ -256,10 +290,12 @@ import { MarkChatReadHandler } from '@work/application/commands/handlers/mark-ch
 import { MarkConversationReadHandler } from '@work/application/commands/handlers/mark-conversation-read.handler';
 import { MarkInboxRequestReadHandler } from '@work/application/commands/handlers/mark-inbox-request-read.handler';
 import { MoveTaskHandler } from '@work/application/commands/handlers/move-task.handler';
+import { PublishArtifactHandler } from '@work/application/commands/handlers/publish-artifact.handler';
 import { ReopenChatHandler } from '@work/application/commands/handlers/reopen-chat.handler';
 import { ReopenConversationHandler } from '@work/application/commands/handlers/reopen-conversation.handler';
 import { ReopenInboxRequestHandler } from '@work/application/commands/handlers/reopen-inbox-request.handler';
 import { ReopenNoticeHandler } from '@work/application/commands/handlers/reopen-notice.handler';
+import { ReplyInThreadHandler } from '@work/application/commands/handlers/reply-in-thread.handler';
 import { ReplyToReviewCommentHandler } from '@work/application/commands/handlers/reply-to-review-comment.handler';
 import { ResolveChatHandler } from '@work/application/commands/handlers/resolve-chat.handler';
 import { ResolveConversationHandler } from '@work/application/commands/handlers/resolve-conversation.handler';
@@ -271,6 +307,7 @@ import { ResumeLineHandler } from '@work/application/commands/handlers/resume-li
 import { SendChatMessageHandler } from '@work/application/commands/handlers/send-chat-message.handler';
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
+import { ShareArtifactHandler } from '@work/application/commands/handlers/share-artifact.handler';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
 import { StartServerHandler } from '@work/application/commands/handlers/start-server.handler';
 import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
@@ -304,11 +341,14 @@ import { DeleteTaskDraft } from '@work/application/events/handlers/delete-task-d
 import { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
 import { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import { DeleteTeamChats } from '@work/application/events/handlers/delete-team-chats.handler';
+import { DiscardArtifactFiles } from '@work/application/events/handlers/discard-artifact-files.handler';
 import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
 import { HandOver } from '@work/application/events/handlers/hand-over.handler';
+import { KeepAgentWords } from '@work/application/events/handlers/keep-agent-words.handler';
 import { LetGoArchivesOfDeletedWork } from '@work/application/events/handlers/let-go-archives-of-deleted-work.handler';
+import { LetGoArtifacts } from '@work/application/events/handlers/let-go-artifacts.handler';
 import { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
 import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
@@ -323,10 +363,26 @@ import { RetireTaskSandbox } from '@work/application/events/handlers/retire-task
 import { TakeUpAnsweredRun } from '@work/application/events/handlers/take-up-answered-run.handler';
 import { TaskProposalInbox } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
+import { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
 import { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
 import { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import { WelcomeTeam } from '@work/application/events/handlers/welcome-team.handler';
 import { WORK_EVENT_MAPPERS } from '@work/application/integration-events/work.event-mappers';
+import type { AgentCausedTasksPort } from '@work/application/ports/agent-caused-tasks.port';
+import { AGENT_PRESENCE_READER } from '@work/application/ports/agent-presence-reader.port';
+import {
+  AGENT_TASKS_READER,
+  type AgentTasksReaderPort,
+} from '@work/application/ports/agent-tasks-reader.port';
+import {
+  ARTIFACT_FILES,
+  type ArtifactFilesPort,
+} from '@work/application/ports/artifact-files.port';
+import { ARTIFACT_LINKS } from '@work/application/ports/artifact-links.port';
+import {
+  ARTIFACT_READER,
+  type ArtifactReaderPort,
+} from '@work/application/ports/artifact-reader.port';
 import {
   ATTACHMENT_READER,
   type AttachmentReaderPort,
@@ -360,6 +416,11 @@ import {
   CHAT_READER,
   type ChatReaderPort,
 } from '@work/application/ports/chat-reader.port';
+import { CHAT_READINGS } from '@work/application/ports/chat-readings.port';
+import {
+  CHAT_REPLIES,
+  type ChatRepliesPort,
+} from '@work/application/ports/chat-replies.port';
 import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
@@ -372,6 +433,7 @@ import {
   type DispatchedRunsPort,
 } from '@work/application/ports/dispatched-runs.port';
 import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
+import { HAPPENING_ORIGINS } from '@work/application/ports/happening-origins.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import {
   INBOX_READER,
@@ -595,13 +657,24 @@ import {
   type WorkTitlesReaderPort,
 } from '@work/application/ports/work-titles-reader.port';
 import {
+  LinkArtifactContentQuery,
+  ListArtifactsQuery,
+  OpenArtifactContentQuery,
+  ReadArtifactQuery,
+} from '@work/application/queries/artifact.queries';
+import {
   ListChatJournalRunsQuery,
   ListChatsQuery,
   ReadChatJournalQuery,
   ReadChatQuery,
+  ListThreadsQuery,
+  ReadMainChatQuery,
 } from '@work/application/queries/chat.queries';
 import { ReadEditorConnectionQuery } from '@work/application/queries/editor-connection.query';
 import { JoinTaskDraftHandler } from '@work/application/queries/handlers/join-task-draft.handler';
+import { LinkArtifactContentHandler } from '@work/application/queries/handlers/link-artifact-content.handler';
+import { ListAgentPresenceHandler } from '@work/application/queries/handlers/list-agent-presence.handler';
+import { ListArtifactsHandler } from '@work/application/queries/handlers/list-artifacts.handler';
 import { ListChatJournalRunsHandler } from '@work/application/queries/handlers/list-chat-journal-runs.handler';
 import { ListChatsHandler } from '@work/application/queries/handlers/list-chats.handler';
 import {
@@ -626,8 +699,11 @@ import {
   ListTeamRunsHandler,
   ReadTeamRunHandler,
 } from '@work/application/queries/handlers/list-team-runs.handler';
+import { ListThreadsHandler } from '@work/application/queries/handlers/list-threads.handler';
 import { OnboardingHandler } from '@work/application/queries/handlers/onboarding.handler';
+import { OpenArtifactContentHandler } from '@work/application/queries/handlers/open-artifact-content.handler';
 import { PendingMessagesHandler } from '@work/application/queries/handlers/pending-messages.handler';
+import { ReadArtifactHandler } from '@work/application/queries/handlers/read-artifact.handler';
 import { ReadAttachmentHandler } from '@work/application/queries/handlers/read-attachment.handler';
 import { ReadBoardChangesHandler } from '@work/application/queries/handlers/read-board-changes.handler';
 import { ReadChatChangesHandler } from '@work/application/queries/handlers/read-chat-changes.handler';
@@ -635,6 +711,7 @@ import { ReadChatJournalHandler } from '@work/application/queries/handlers/read-
 import { ReadChatHandler } from '@work/application/queries/handlers/read-chat.handler';
 import { ReadEditorConnectionHandler } from '@work/application/queries/handlers/read-editor-connection.handler';
 import { ReadInboxChangesHandler } from '@work/application/queries/handlers/read-inbox-changes.handler';
+import { ReadMainChatHandler } from '@work/application/queries/handlers/read-main-chat.handler';
 import { ReadRunAttachmentHandler } from '@work/application/queries/handlers/read-run-attachment.handler';
 import { ReadRunChangesHandler } from '@work/application/queries/handlers/read-run-changes.handler';
 import { ReadRunConfigHandler } from '@work/application/queries/handlers/read-run-config.handler';
@@ -645,6 +722,7 @@ import { ReadTaskDraftHandler } from '@work/application/queries/handlers/read-ta
 import { ReadTaskJournalHandler } from '@work/application/queries/handlers/read-task-journal.handler';
 import { ReadTaskNotesHandler } from '@work/application/queries/handlers/read-task-notes.handler';
 import { ReadTaskTraceHandler } from '@work/application/queries/handlers/read-task-trace.handler';
+import { ListAgentPresenceQuery } from '@work/application/queries/list-agent-presence.query';
 import {
   ListInboxQuery,
   ReadInboxItemQuery,
@@ -688,6 +766,20 @@ import {
   JoinTaskDraftQuery,
   ReadTaskDraftQuery,
 } from '@work/application/queries/task-draft.queries';
+import { AgentChats } from '@work/application/services/agent-chats.service';
+import { AgentInbox } from '@work/application/services/agent-inbox.service';
+import { AgentTags } from '@work/application/services/agent-tags.service';
+import { AgentThreads } from '@work/application/services/agent-threads.service';
+import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
+import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
+import { ReadArtifactTool } from '@work/application/services/agent-tools/read-artifact.tool';
+import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
+import { StartTaskTool } from '@work/application/services/agent-tools/start-task.tool';
+import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
+import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
+import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { ArtifactLoader } from '@work/application/services/artifact-loader.service';
+import { ArtifactViewing } from '@work/application/services/artifact-viewing.service';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { BuiltInTools } from '@work/application/services/built-in-tools.service';
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
@@ -702,6 +794,7 @@ import { ChatToolExtensions } from '@work/application/services/chat-tool-extensi
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import { ConnectionsMade } from '@work/application/services/connections-made.service';
+import { ContinueChat } from '@work/application/services/continue-chat.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import { CreateTask } from '@work/application/services/create-task';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
@@ -709,6 +802,7 @@ import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { HappeningOrigins } from '@work/application/services/happening-origins.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
 import { InboxRequestLoader } from '@work/application/services/inbox-request-loader.service';
 import { InboxRequests } from '@work/application/services/inbox-requests.service';
@@ -718,9 +812,11 @@ import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { MemberInboxes } from '@work/application/services/member-inboxes.service';
 import { MessageSending } from '@work/application/services/message-sending.service';
+import { NamedAgents } from '@work/application/services/named-agents.service';
 import { NoteFiles } from '@work/application/services/note-files.service';
 import { NoticeLoader } from '@work/application/services/notice-loader.service';
 import { Notices } from '@work/application/services/notices.service';
+import { OfferNamingAgents } from '@work/application/services/offer-naming-agents.service';
 import { OpenHeldPullRequests } from '@work/application/services/open-held-pull-requests.service';
 import { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import { OpenTasksToolUse } from '@work/application/services/open-tasks.tool-use';
@@ -746,7 +842,9 @@ import { RunToolUses } from '@work/application/services/run-tool-uses.service';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SentBackRuns } from '@work/application/services/sent-back-runs.service';
+import { SessionRenewals } from '@work/application/services/session-renewals.service';
 import { SetupStatus } from '@work/application/services/setup-status.service';
+import { StartAgentTasks } from '@work/application/services/start-agent-tasks.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
 import { StationPlacements } from '@work/application/services/station-placements.service';
@@ -757,11 +855,13 @@ import { StationTrials } from '@work/application/services/station-trials.service
 import { TakeTurn } from '@work/application/services/take-turn.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
+import { TaskQuestions } from '@work/application/services/task-questions.service';
 import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
 import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
 import { TeamIntegrations } from '@work/application/services/team-integrations.service';
+import { ThreadWords } from '@work/application/services/thread-words.service';
 import { ToolSources } from '@work/application/services/tool-sources.service';
 import { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { TouchedFiles } from '@work/application/services/touched-files';
@@ -776,6 +876,10 @@ import { WorkRunLabels } from '@work/application/services/work-run-labels';
 import { WorkRunLookup } from '@work/application/services/work-run-lookup.service';
 import { WorkTaskLookup } from '@work/application/services/work-task-lookup.service';
 import { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
+import {
+  ARTIFACT_REPOSITORY,
+  type ArtifactRepository,
+} from '@work/domain/repositories/artifact.repository';
 import {
   CHAT_REPOSITORY,
   type ChatRepository,
@@ -812,7 +916,10 @@ import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-typ
 import { GitReceivePack } from '@work/infrastructure/git/receive-pack';
 import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull-request-checks';
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
+import { SignedArtifactLinks } from '@work/infrastructure/links/signed-artifact-links';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
+import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
+import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/ledgers/team-welcomes.ledger';
@@ -820,6 +927,10 @@ import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledger
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
 import { DrizzleWorkStations } from '@work/infrastructure/persistence/drizzle/projections/work-stations.projection';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
+import { DrizzleAgentCausedTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-caused-tasks.reader';
+import { DrizzleAgentPresenceReader } from '@work/infrastructure/persistence/drizzle/readers/agent-presence.reader';
+import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
+import { DrizzleArtifactReader } from '@work/infrastructure/persistence/drizzle/readers/artifact.reader';
 import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzle/readers/attachment.reader';
 import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/readers/board-changes.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
@@ -850,6 +961,7 @@ import { DrizzleVariantRuns } from '@work/infrastructure/persistence/drizzle/rea
 import { DrizzleWorkArchiveHolders } from '@work/infrastructure/persistence/drizzle/readers/work-archive-holders.reader';
 import { DrizzleWorkChanges } from '@work/infrastructure/persistence/drizzle/readers/work-changes.reader';
 import { DrizzleWorkTitlesReader } from '@work/infrastructure/persistence/drizzle/readers/work-titles.reader';
+import { DrizzleArtifactRepository } from '@work/infrastructure/persistence/drizzle/repositories/artifact.repository';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
 import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/drizzle/repositories/inbox-request.repository';
@@ -864,6 +976,12 @@ import { TaskDraftCollab } from '@work/presentation/collab/task-draft.collab';
 import { workStationSubscribers } from '@work/presentation/events/work-stations.subscribers';
 import { workProjections } from '@work/presentation/events/work.projections';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
+import { AgentPresenceController } from '@work/presentation/http/controllers/agent-presence.controller';
+import {
+  ARTIFACT_CONTENT_PATH,
+  ArtifactContentController,
+} from '@work/presentation/http/controllers/artifact-content.controller';
+import { ArtifactController } from '@work/presentation/http/controllers/artifact.controller';
 import { AttachmentController } from '@work/presentation/http/controllers/attachment.controller';
 import { BaseGitController } from '@work/presentation/http/controllers/base-git.controller';
 import { ChatController } from '@work/presentation/http/controllers/chat.controller';
@@ -876,9 +994,12 @@ import { ServerForwardController } from '@work/presentation/http/controllers/ser
 import { ServerStartController } from '@work/presentation/http/controllers/server-start.controller';
 import { TaskController } from '@work/presentation/http/controllers/task.controller';
 import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices';
+import { LeaveQuestionsWorker } from '@work/presentation/workers/leave-questions.worker';
+import { OfferNamingAgentsWorker } from '@work/presentation/workers/offer-naming-agents.worker';
 import { OpenHeldPullRequestsWorker } from '@work/presentation/workers/open-held-pull-requests.worker';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
 import { ReconcileTaskPullRequestsWorker } from '@work/presentation/workers/reconcile-task-pull-requests.worker';
+import { RenewQuietSessionsWorker } from '@work/presentation/workers/renew-quiet-sessions.worker';
 import { ToolUsesWorker } from '@work/presentation/workers/tool-uses.worker';
 import { TurnsWorker } from '@work/presentation/workers/turns.worker';
 
@@ -890,6 +1011,8 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   RunWorkController,
   InboxController,
   AttachmentController,
+  ArtifactController,
+  ArtifactContentController,
   GitController,
   BaseGitController,
   TaskController,
@@ -898,6 +1021,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   ServerForwardController,
   ServerStartController,
   OnboardingController,
+  AgentPresenceController,
 ];
 
 export const WORK_PROVIDERS: readonly Provider[] = [
@@ -1367,6 +1491,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       return work;
     },
   },
+  { provide: CHAT_READINGS, useClass: DrizzleChatReadings },
   { provide: TEAM_WELCOMES, useClass: DrizzleTeamWelcomes },
   { provide: TURN_RETAKES, useClass: DrizzleTurnRetakes },
   {
@@ -1374,6 +1499,46 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     useClass: DrizzlePullRequestOpeningHolds,
   },
   { provide: CHAT_READER, useClass: DrizzleChatReader },
+  DrizzleArtifactRepository,
+  { provide: ARTIFACT_REPOSITORY, useExisting: DrizzleArtifactRepository },
+  { provide: ARTIFACT_READER, useClass: DrizzleArtifactReader },
+  {
+    provide: ARTIFACT_LINKS,
+    inject: [ENV],
+    useFactory: (env: Env) =>
+      new SignedArtifactLinks(
+        env.BETTER_AUTH_SECRET,
+        `/${API_PREFIX}/${ARTIFACT_CONTENT_PATH}`,
+      ),
+  },
+  {
+    provide: ArtifactLoader,
+    inject: [ARTIFACT_REPOSITORY, WorkAccess],
+    useFactory: (artifacts: ArtifactRepository, access: WorkAccess) =>
+      new ArtifactLoader(artifacts, access),
+  },
+  {
+    provide: ArtifactViewing,
+    inject: [ARTIFACT_READER, WorkAccess],
+    useFactory: (artifacts: ArtifactReaderPort, access: WorkAccess) =>
+      new ArtifactViewing(artifacts, access),
+  },
+  {
+    provide: LetGoArtifacts,
+    inject: [ARTIFACT_REPOSITORY, TRANSACTION],
+    useFactory: (artifacts: ArtifactRepository, transaction: TransactionPort) =>
+      new LetGoArtifacts(artifacts, transaction),
+  },
+  {
+    provide: ARTIFACT_FILES,
+    inject: [ENV],
+    useFactory: (env: Env) => new S3AttachmentStore(s3ClientsOf(env)),
+  },
+  {
+    provide: DiscardArtifactFiles,
+    inject: [ARTIFACT_FILES],
+    useFactory: (files: ArtifactFilesPort) => new DiscardArtifactFiles(files),
+  },
 
   { provide: CHAT_MARKS, useClass: DrizzleChatMarks },
 
@@ -1729,6 +1894,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: AgentTags,
+    inject: [AGENTS, WorkAccess],
+    useFactory: (agents: AgentsPort, access: WorkAccess) =>
+      new AgentTags(agents, access),
+  },
+
+  {
     provide: MessageSending,
     inject: [
       TASK_REPOSITORY,
@@ -1742,6 +1914,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       TASK_LINE_RUNS,
       PROCESSED_EVENTS,
+      AgentTags,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1755,6 +1928,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       runs: TaskLineRunsPort,
       processed: ProcessedEventsPort,
+      tags: AgentTags,
     ) =>
       new MessageSending(
         tasks,
@@ -1768,8 +1942,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         ids,
         runs,
         processed,
+        tags,
       ),
   },
+
+  {
+    provide: HAPPENING_ORIGINS,
+    inject: [DrizzleAgentCausedTasks, LINE_MAPS],
+    useFactory: (tasks: AgentCausedTasksPort, lines: LineMapsPort) =>
+      new HappeningOrigins(tasks, lines),
+  },
+
+  DrizzleAgentCausedTasks,
 
   {
     provide: HAPPENING_REACTIONS,
@@ -1793,6 +1977,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_FACTS,
       PULL_REQUEST_REVIEW_LOCKS,
       PULL_REQUESTS,
+      AGENTS,
+      NamedAgents,
+      CHAT_REPLIES,
+      PERSON_READER,
+      AgentTags,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1814,6 +2003,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       runFacts: RunFactsPort,
       reviewLocks: PullRequestReviewLocksPort,
       pullRequests: PullRequestPort,
+      agents: AgentsPort,
+      namedAgents: NamedAgents,
+      chatReplies: ChatRepliesPort,
+      people: PersonReaderPort,
+      tags: AgentTags,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -1839,11 +2033,25 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           clock,
           ids,
           logger,
+          new AgentThreads(
+            agents,
+            namedAgents,
+            chats,
+            lines,
+            access,
+            new ContinueChat(chats, chatDispatch, clock),
+            chatDispatch,
+            clock,
+            ids,
+            new ThreadWords(chatReplies, agents, people),
+          ),
+          new ContinueChat(chats, chatDispatch, clock),
         ),
         runFacts,
         access,
         reviewLocks,
         pullRequests,
+        tags,
       ),
   },
 
@@ -1897,6 +2105,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DISPATCH_REPOSITORY,
       REPOSITORY_SETTINGS,
       CLOCK,
+      NamedAgents,
     ],
     useFactory: (
       leases: RunLeasesPort,
@@ -1907,6 +2116,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       dispatches: DispatchRepository,
       settings: RepositorySettingsPort,
       clock: ClockPort,
+      agents: NamedAgents,
     ) =>
       new RunWorks(
         leases,
@@ -1917,6 +2127,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         dispatches,
         settings,
         clock,
+        agents,
       ),
   },
 
@@ -2003,6 +2214,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       LOGGER,
       SAVEPOINT,
       ChatToolExtensions,
+      NamedAgents,
     ],
     useFactory: (
       ids: IdGeneratorPort,
@@ -2016,6 +2228,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       savepoint: SavepointPort,
       extensions: ChatToolExtensions,
+      agents: NamedAgents,
     ) =>
       new DispatchChat(
         ids,
@@ -2029,6 +2242,84 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         logger,
         savepoint,
         extensions,
+        agents,
+      ),
+  },
+
+  {
+    provide: NamedAgents,
+    inject: [
+      AGENTS,
+      LINE_MAPS,
+      PERSON_READER,
+      TEAM_DIRECTORY,
+      TEAM_INTEGRATIONS,
+      CHAT_READER,
+    ],
+    useFactory: (
+      agents: AgentsPort,
+      lines: LineMapsPort,
+      people: PersonReaderPort,
+      teams: TeamDirectoryPort,
+      integrations: TeamIntegrationsPort,
+      chats: ChatReaderPort,
+    ) => new NamedAgents(agents, lines, people, teams, integrations, chats),
+  },
+
+  {
+    provide: AgentInbox,
+    inject: [
+      CHAT_REPOSITORY,
+      AGENTS,
+      Notices,
+      TEAM_DIRECTORY,
+      PERSON_READER,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      agents: AgentsPort,
+      notices: Notices,
+      teams: TeamDirectoryPort,
+      people: PersonReaderPort,
+      clock: ClockPort,
+    ) => new AgentInbox(chats, agents, notices, teams, people, clock),
+  },
+
+  {
+    provide: AgentChats,
+    inject: [
+      CHAT_REPOSITORY,
+      DispatchChat,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+      NamedAgents,
+      PERSON_READER,
+      WAKE_UPS,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      dispatch: DispatchChat,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+      agents: NamedAgents,
+      people: PersonReaderPort,
+      wakeUps: WakeUpsPort,
+    ) =>
+      new AgentChats(
+        chats,
+        dispatch,
+        ids,
+        clock,
+        transaction,
+        logger,
+        agents,
+        people,
+        wakeUps,
       ),
   },
 
@@ -2326,13 +2617,240 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: TRACE_SCOPES, useExisting: TraceScopes },
 
+  { provide: AGENT_TASKS_READER, useClass: DrizzleAgentTasksReader },
+
+  {
+    provide: StartAgentTasks,
+    inject: [
+      CHAT_REPOSITORY,
+      AGENTS,
+      LINE_MAPS,
+      PERSON_READER,
+      AGENT_TASKS_READER,
+      TASK_REPOSITORY,
+      AttachmentCopies,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      agents: AgentsPort,
+      lines: LineMapsPort,
+      people: PersonReaderPort,
+      own: AgentTasksReaderPort,
+      tasks: TaskRepository,
+      copies: AttachmentCopies,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new StartAgentTasks(
+        chats,
+        agents,
+        lines,
+        people,
+        own,
+        new ChatTaskProposer(chats, lines, tasks, copies, clock, transaction),
+        clock,
+      ),
+  },
+
   {
     provide: ChatToolExtensions,
-    inject: [CHAT_REPOSITORY],
-    useFactory: (chats: ChatRepository) => new ChatToolExtensions(chats),
+    inject: [
+      CHAT_REPOSITORY,
+      CHAT_READER,
+      NOTEBOOKS,
+      ROUTINES,
+      CHAT_REPLIES,
+      PERSON_READER,
+      TRANSACTION,
+      CLOCK,
+      TaskQuestions,
+      StartAgentTasks,
+      ARTIFACT_READER,
+      ATTACHMENT_STORE,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      chatReader: ChatReaderPort,
+      notebooks: NotebooksPort,
+      routines: RoutinesPort,
+      replies: ChatRepliesPort,
+      people: PersonReaderPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      questions: TaskQuestions,
+      ownTasks: StartAgentTasks,
+      artifacts: ArtifactReaderPort,
+      files: AttachmentStorePort,
+    ) => {
+      const extensions = new ChatToolExtensions(chats);
+
+      extensions.register(new UpdateNotebookTool(notebooks));
+      extensions.register(
+        new SearchConversationTool(chats, chatReader, replies, people),
+      );
+      extensions.register(
+        new ReadArtifactTool(chats, chatReader, artifacts, files),
+      );
+      extensions.register(new PlanWakeUpTool(routines, chats, clock));
+      extensions.register(new StayQuietTool(chats, transaction));
+      extensions.register(new AnswerTaskTool(questions));
+      extensions.register(new StartTaskTool(ownTasks));
+
+      return extensions;
+    },
   },
 
   { provide: CHAT_TOOL_EXTENSIONS, useExisting: ChatToolExtensions },
+
+  { provide: CHAT_REPLIES, useClass: DrizzleChatReplies },
+
+  {
+    provide: SessionRenewals,
+    inject: [
+      CHAT_REPOSITORY,
+      DispatchChat,
+      NamedAgents,
+      NOTEBOOKS,
+      RUN_JOURNAL_READER,
+      RUN_JOURNAL_READINGS,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      dispatch: DispatchChat,
+      agents: NamedAgents,
+      notebooks: NotebooksPort,
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new SessionRenewals(
+        chats,
+        dispatch,
+        agents,
+        notebooks,
+        journals,
+        readings,
+        transaction,
+        clock,
+        logger,
+      ),
+  },
+
+  {
+    provide: TaskQuestions,
+    inject: [
+      TASK_REPOSITORY,
+      CHAT_REPOSITORY,
+      LINE_MAPS,
+      AGENTS,
+      WAKE_UPS,
+      DispatchTask,
+      TRANSACTION,
+      CLOCK,
+      PERSON_READER,
+    ],
+    useFactory: (
+      tasks: TaskRepository,
+      chats: ChatRepository,
+      lines: LineMapsPort,
+      agents: AgentsPort,
+      wakeUps: WakeUpsPort,
+      dispatch: DispatchTask,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      people: PersonReaderPort,
+    ) =>
+      new TaskQuestions(
+        tasks,
+        chats,
+        lines,
+        agents,
+        wakeUps,
+        dispatch,
+        transaction,
+        clock,
+        people,
+      ),
+  },
+
+  {
+    provide: OfferNamingAgents,
+    inject: [WORKSPACE_DIRECTORY, TEAM_DIRECTORY, AgentInbox, TRANSACTION],
+    useFactory: (
+      workspaces: WorkspaceDirectoryPort,
+      teams: TeamDirectoryPort,
+      inbox: AgentInbox,
+      transaction: TransactionPort,
+    ) => new OfferNamingAgents(workspaces, teams, inbox, transaction),
+  },
+
+  {
+    provide: OfferNamingAgentsWorker,
+    inject: [OfferNamingAgents, Leadership, LOGGER],
+    useFactory: (
+      offers: OfferNamingAgents,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new OfferNamingAgentsWorker(offers, leadership, logger),
+  },
+
+  {
+    provide: LeaveQuestionsWorker,
+    inject: [TaskQuestions, Leadership, LOGGER],
+    useFactory: (
+      questions: TaskQuestions,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new LeaveQuestionsWorker(questions, leadership, logger),
+  },
+
+  {
+    provide: RenewQuietSessionsWorker,
+    inject: [SessionRenewals, Leadership, LOGGER],
+    useFactory: (
+      renewals: SessionRenewals,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new RenewQuietSessionsWorker(renewals, leadership, logger),
+  },
+
+  {
+    provide: AgentWakeUps,
+    inject: [
+      CHAT_REPOSITORY,
+      DispatchChat,
+      WAKE_UPS,
+      AGENT_SPENDING,
+      RUNS,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      dispatch: DispatchChat,
+      wakeUps: WakeUpsPort,
+      spending: AgentSpendingPort,
+      runs: RunsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new AgentWakeUps(
+        chats,
+        dispatch,
+        wakeUps,
+        spending,
+        runs,
+        transaction,
+        clock,
+      ),
+  },
 
   {
     provide: HistoryAccesses,
@@ -2478,6 +2996,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       EFFECTS,
       GONE_ARCHIVE_HOLDERS,
       TEAM_DIRECTORY,
+      AgentChats,
+      LetGoArtifacts,
+      DiscardArtifactFiles,
+      AGENTS,
+      SessionRenewals,
+      AgentWakeUps,
+      CHAT_REPLIES,
+      AgentInbox,
+      TaskQuestions,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2522,6 +3049,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       effects: EffectsPort,
       goneArchiveHolders: GoneArchiveHoldersPort,
       teams: TeamDirectoryPort,
+      agentChats: AgentChats,
+      artifacts: LetGoArtifacts,
+      artifactFiles: DiscardArtifactFiles,
+      agents: AgentsPort,
+      renewals: SessionRenewals,
+      agentWakeUps: AgentWakeUps,
+      replies: ChatRepliesPort,
+      agentInbox: AgentInbox,
+      taskQuestions: TaskQuestions,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2552,13 +3088,19 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             clock,
           ),
           turns,
-          chatOutcomes: new ChatOutcomes(chats, chatDispatch, journals),
+          chatOutcomes: new ChatOutcomes(
+            chats,
+            chatDispatch,
+            journals,
+            renewals,
+          ),
           channel: new NotifyChannel(
             chats,
             lines,
             channelNotices,
             journals,
             readings,
+            agents,
           ),
           welcoming: new WelcomeTeam(
             teams,
@@ -2596,11 +3138,26 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             tasks,
             chats,
             runsFacade,
+            agentWakeUps,
           ),
           unorderedRuns: new DropUnorderedRun(tasks, chats),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),
           setup,
+          agentChats,
+          renewals,
+          agentWakeUps,
+          agentInbox,
+          taskQuestions,
+          agentWords: new KeepAgentWords(
+            chats,
+            journals,
+            readings,
+            replies,
+            agentInbox,
+          ),
           deletingChats: new DeleteTeamChats(chats),
+          artifacts,
+          artifactFiles,
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
           taskProposals: new TaskProposalInbox(
             askedInInbox,
@@ -2623,6 +3180,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             clock,
           ),
           chatsOfTasks: new TellChatOfTask(chats, chatDispatch, transaction),
+          chatsOfTaskEndings: new TellChatOfTaskEnding(chats, transaction),
           hostOutages: new TellAdminsOfHostOutages(hostOutages, notices),
           stackedTasks: new RetargetStackedTasks(
             tasks,
@@ -2750,6 +3308,69 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ListChatsQuery, ListChatsHandler, [
     WorkAccess,
     CHAT_READER,
+    AGENTS,
+  ]),
+
+  ...bindQueryHandler(ListArtifactsQuery, ListArtifactsHandler, [
+    ARTIFACT_READER,
+    ArtifactViewing,
+  ]),
+
+  ...bindQueryHandler(ReadArtifactQuery, ReadArtifactHandler, [
+    ArtifactViewing,
+  ]),
+
+  ...bindQueryHandler(LinkArtifactContentQuery, LinkArtifactContentHandler, [
+    ArtifactViewing,
+    ARTIFACT_LINKS,
+  ]),
+
+  ...bindQueryHandler(OpenArtifactContentQuery, OpenArtifactContentHandler, [
+    ARTIFACT_LINKS,
+    ArtifactViewing,
+    ATTACHMENT_STORE,
+  ]),
+
+  ...bindCommandHandler(PublishArtifactCommand, PublishArtifactHandler, [
+    RunWorks,
+    CHAT_REPOSITORY,
+    CHAT_READER,
+    ARTIFACT_REPOSITORY,
+    FilesLoader,
+    ID_GENERATOR,
+    CLOCK,
+    TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(ShareArtifactCommand, ShareArtifactHandler, [
+    ArtifactLoader,
+    ARTIFACT_REPOSITORY,
+    TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(DeleteArtifactCommand, DeleteArtifactHandler, [
+    ArtifactLoader,
+    ARTIFACT_REPOSITORY,
+    TRANSACTION,
+  ]),
+
+  { provide: AGENT_PRESENCE_READER, useClass: DrizzleAgentPresenceReader },
+
+  ...bindQueryHandler(ListAgentPresenceQuery, ListAgentPresenceHandler, [
+    WORKSPACE_ACCESS,
+    AGENTS,
+    AGENT_PRESENCE_READER,
+    CLOCK,
+  ]),
+
+  ...bindQueryHandler(ListThreadsQuery, ListThreadsHandler, [
+    WorkAccess,
+    CHAT_READER,
+  ]),
+
+  ...bindQueryHandler(ReadMainChatQuery, ReadMainChatHandler, [
+    CHAT_READER,
+    WorkAccess,
   ]),
 
   ...bindQueryHandler(ReadChatChangesQuery, ReadChatChangesHandler, [
@@ -2883,6 +3504,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     TASK_REPOSITORY,
     LineLoader,
     TRANSACTION,
+    CLOCK,
   ]),
 
   ...bindCommandHandler(AnswerConversationCommand, AnswerConversationHandler, [
@@ -2894,6 +3516,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     FilesLoader,
     DraftSending,
     PROCESSED_EVENTS,
+    AgentTags,
   ]),
 
   ...bindQueryHandler(JoinTaskDraftQuery, JoinTaskDraftHandler, [
@@ -3088,9 +3711,16 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       return [
         new PullRequestToolUse(opening, proposer),
         new ChecksToolUse(tasks, checkRuns),
-        new OpenTasksToolUse(lines, openTasks),
+        new OpenTasksToolUse(lines, openTasks, clock),
         new ProposeTaskToolUse(
-          new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
+          new ChatTaskProposer(
+            chats,
+            lines,
+            taskRepository,
+            copies,
+            clock,
+            transaction,
+          ),
           proposer,
         ),
         new ChatPullRequestToolUse(
@@ -3130,6 +3760,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       IntegrationTaskViews,
       INTEGRATION_TOOL_CALLS,
       RunWorks,
+      CHAT_REPOSITORY,
+      NamedAgents,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -3137,7 +3769,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       taskViews: IntegrationTaskViews,
       calls: IntegrationToolCallsPort,
       works: RunWorks,
-    ) => new IntegrationTools(tasks, lines, taskViews, calls, works),
+      chats: ChatRepository,
+      agents: NamedAgents,
+    ) =>
+      new IntegrationTools(
+        tasks,
+        lines,
+        taskViews,
+        calls,
+        works,
+        chats,
+        agents,
+      ),
   },
 
   ...bindCommandHandler(CarryGitCallCommand, CarryGitCallHandler, [
@@ -3204,9 +3847,25 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     LINE_MAPS,
     DispatchChat,
     HARNESS_LAUNCH,
+    AGENTS,
     ID_GENERATOR,
     CLOCK,
     TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(ReplyInThreadCommand, ReplyInThreadHandler, [
+    WorkAccess,
+    CHAT_REPOSITORY,
+    FilesLoader,
+    LINE_MAPS,
+    DispatchChat,
+    HARNESS_LAUNCH,
+    AGENTS,
+    NamedAgents,
+    ID_GENERATOR,
+    CLOCK,
+    TRANSACTION,
+    PROCESSED_EVENTS,
   ]),
 
   ...bindCommandHandler(SendChatMessageCommand, SendChatMessageHandler, [
@@ -3245,6 +3904,16 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     [TaskProposalDecisions],
   ),
 
+  ...bindCommandHandler(DecideChatApprovalCommand, DecideChatApprovalHandler, [
+    ChatLoader,
+    CHAT_REPOSITORY,
+    WorkAccess,
+    PERSON_READER,
+    DispatchChat,
+    CLOCK,
+    TRANSACTION,
+  ]),
+
   ...bindCommandHandler(DismissProposalCommand, DismissProposalHandler, [
     ChatLoader,
     CHAT_REPOSITORY,
@@ -3272,6 +3941,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(MarkChatReadCommand, MarkChatReadHandler, [
     ChatLoader,
     CHAT_REPOSITORY,
+    CHAT_READINGS,
     CLOCK,
     LOGGER,
   ]),

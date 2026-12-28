@@ -97,6 +97,8 @@ const note = (body: string, seconds: number): Note => ({
   runId: 'run_background',
   attachments: [],
   author: null,
+  agent: null,
+  tagged: [],
   coAuthors: [],
   source: null,
   deferredTo: null,

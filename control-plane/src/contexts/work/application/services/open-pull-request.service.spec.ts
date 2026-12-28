@@ -573,6 +573,7 @@ describe('OpenPullRequest', () => {
           {
             at: NOW,
             voice: Voice.world(),
+            fromOutside: false,
             attachments: [],
             ranksAtDestination: [],
             members: TeamMembers.of([]),

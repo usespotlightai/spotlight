@@ -10,10 +10,17 @@ export interface InboxRequestNoticeDto {
   readonly form: InboxRequestFormName;
 }
 
+// What a named agent said on the task.
+export interface AgentWordsDto {
+  readonly agent: string;
+  readonly body: string;
+}
+
 export interface TaskNoticesPort {
   notify(
     task: IntegrationTaskViewDto,
     event: BindableTaskEvent,
+    said: AgentWordsDto | null,
   ): Promise<readonly TaskMark[]>;
 
   notifyRequest(

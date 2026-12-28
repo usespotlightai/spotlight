@@ -1,0 +1,106 @@
+import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
+import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
+import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import { JUNO, NOON } from '@agents/domain/woken-agent.fake-spec';
+import { describe, expect, it } from 'vitest';
+
+const fresh = () =>
+  AgentSpend.start({
+    agentId: JUNO.id,
+    workspaceId: JUNO.workspaceId,
+    teamId: JUNO.teamId,
+    month: SpendingMonth.at(NOON),
+  });
+
+const priced = (amount: number) =>
+  RunPrice.of({ amount, currency: 'USD' }, { calls: 0, cost: null });
+
+const spentOn = (...amounts: readonly number[]) =>
+  amounts.reduce(
+    (spend, amount, at) =>
+      spend.reserve(`w${at}`, NOON).settle(`w${at}`, priced(amount), NOON),
+    fresh(),
+  );
+
+const under = (dollars: number) => ({
+  name: AgentName.of('Juno'),
+  managedBy: 'app' as const,
+  monthlyCeiling: MonthlyCeiling.of(dollars),
+});
+
+const kinds = (spend: AgentSpend) => spend.pullEvents().map((e) => e.kind);
+
+describe('AgentSpend', () => {
+  it('has room as long as one more wake-up fits under the ceiling', () => {
+    expect(spentOn(0.5).roomUnder(MonthlyCeiling.of(1))).toBe('yes');
+    expect(spentOn(0.51).roomUnder(MonthlyCeiling.of(1))).toBe('no');
+  });
+
+  it('waits for the price of a run in flight before it says that there is no room', () => {
+    const reserved = spentOn(0.4).reserve('next', NOON);
+
+    expect(reserved.roomUnder(MonthlyCeiling.of(1))).toBe('not-yet');
+    expect(
+      reserved
+        .settle('next', priced(0.1), NOON)
+        .roomUnder(MonthlyCeiling.of(1)),
+    ).toBe('yes');
+  });
+
+  it('counts only what is settled as spent', () => {
+    expect(spentOn(2).reserve('next', NOON).spent).toBe(2);
+  });
+
+  it('reserves and settles each wake-up once', () => {
+    const settled = fresh()
+      .reserve('w', NOON)
+      .reserve('w', NOON)
+      .settle('w', priced(3), NOON);
+
+    expect(settled.settle('w', priced(9), NOON)).toBe(settled);
+    expect(settled.release('w', NOON)).toBe(settled);
+    expect(settled.reserve('w', NOON)).toBe(settled);
+    expect(settled.spent).toBe(3);
+  });
+
+  it('charges at least the reservation for a run without a known price, and says that it is an estimate', () => {
+    const spend = fresh()
+      .reserve('w', NOON)
+      .settle('w', RunPrice.unknown, NOON);
+
+    expect(spend.spent).toBe(0.5);
+    expect(spend.estimated).toBe(true);
+    expect(spentOn(1).estimated).toBe(false);
+  });
+
+  it('gives a reservation back when no run began', () => {
+    expect(fresh().reserve('w', NOON).release('w', NOON).charges).toEqual([]);
+  });
+
+  it('says once per ceiling that it is reached', () => {
+    const reached = spentOn(50).weigh(under(50), NOON);
+
+    expect(reached.stopped).toBe(true);
+    expect(reached.weigh(under(50), NOON)).toBe(reached);
+
+    const raised = reached.weigh(under(60), NOON);
+
+    expect(raised.stopped).toBe(false);
+
+    const lowered = raised.weigh(under(50), NOON);
+
+    expect(lowered.stopped).toBe(true);
+    expect(
+      kinds(lowered).filter((kind) => kind !== 'agent-spend.charge-settled'),
+    ).toEqual(['agent-spend.ceiling-reached', 'agent-spend.ceiling-lifted']);
+  });
+
+  it('lets the agent go on when the month is over', () => {
+    const spend = spentOn(50).weigh(under(50), NOON);
+
+    expect(spend.lift(NOON).stopped).toBe(false);
+    expect(fresh().lift(NOON).pullEvents()).toEqual([]);
+  });
+});

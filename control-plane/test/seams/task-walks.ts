@@ -396,6 +396,7 @@ const reacted = async (
   const updated = task.reactTo(outcome, {
     at: world.now,
     voice: Voice.fromHappening(payload.happening),
+    fromOutside: false,
     members: TEAM,
     attachments: [],
     ranksAtDestination: [],
@@ -524,7 +525,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
       return run ? task.dropUnstartedRun(run) : task;
     }
     case 'delete':
-      return task.deleted(LINE);
+      return task.deleted(LINE, world.now);
   }
 };
 

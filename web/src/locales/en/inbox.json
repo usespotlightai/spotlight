@@ -256,9 +256,6 @@
   "noticeSkeleton": {
     "loading": "Loading notice"
   },
-  "personMessage": {
-    "writtenBy": "{{authors}} wrote this"
-  },
   "promptDisclosure": {
     "label": "Prompt"
   },
@@ -344,9 +341,7 @@
   "worldMessage": {
     "deferredTo": "Received during a run. If the run doesn’t move the task, it will move to {{deferredTo}} when the run ends.",
     "bodyLabel": "Update from {{from}}",
-    "receivedFrom": "From {{from}}",
-    "writtenByWithSource": "{{authors}} wrote this in {{from}}",
-    "writtenBy": "{{authors}} wrote this",
+    "authorsIn": "{{authors}} in {{from}}",
     "bodyLabelUnknownSource": "What came in"
   },
   "connectionSentence": {
@@ -363,5 +358,20 @@
   "failureCount": {
     "failedTimes_one": "Failed {{count}} time",
     "failedTimes_other": "Failed {{count}} times"
+  },
+  "nameAgentActions": {
+    "dismiss": "Dismiss",
+    "dismissError": "Couldn’t dismiss the notice. Try again."
+  },
+  "agentNote": {
+    "answered": "<agent>{{name}}</agent> answered {{station}}",
+    "toTeam": "<agent>{{name}}</agent> to the team",
+    "working": "<agent>{{name}}</agent> is working on this",
+    "bodyLabel": "{{name}}’s message"
+  },
+  "correctAnswer": {
+    "correct": "Correct",
+    "label": "Correct {{name}}’s answer",
+    "placeholder": "What is the right answer?"
   }
 }

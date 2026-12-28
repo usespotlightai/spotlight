@@ -1,5 +1,6 @@
 import { HistoryExtension } from '@lexical/history';
 import { PlainTextExtension } from '@lexical/plain-text';
+import { AutoFocusPlugin } from '@lexical/react/LexicalAutoFocusPlugin';
 import { LexicalCollaboration } from '@lexical/react/LexicalCollaborationContext';
 import { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -14,6 +15,7 @@ import {
 import { type RefObject, useState } from 'react';
 
 import { EditorHandle } from '@/components/shared/chat-input/EditorHandle';
+import { MentionMenu } from '@/components/shared/chat-input/MentionMenu';
 import {
   $spacedReferences,
   ReferenceNode,
@@ -24,6 +26,7 @@ import { WatchMessage } from '@/components/shared/chat-input/WatchMessage';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { SharedDraft } from '@/hooks/useSharedDraft';
 import type { Reference, Written } from '@/lib/chat-input';
+import type { Mention } from '@/lib/mention';
 
 type ChatEditorProps = {
   label: string;
@@ -35,10 +38,14 @@ type ChatEditorProps = {
   disabled: boolean;
   onEnter: () => void;
   blank?: boolean;
+  focusOnOpen?: boolean;
   onWritten: (written: Written) => void;
   shared?: SharedDraft | null;
   cursors?: RefObject<HTMLDivElement | null>;
+  mentions?: readonly Mention[];
 };
+
+const NOBODY: readonly Mention[] = [];
 
 export function ChatEditor({
   label,
@@ -50,9 +57,11 @@ export function ChatEditor({
   disabled,
   onEnter,
   blank = false,
+  focusOnOpen = false,
   onWritten,
   shared,
   cursors,
+  mentions = NOBODY,
 }: ChatEditorProps) {
   const [extension] = useState(() =>
     defineExtension({
@@ -113,7 +122,9 @@ export function ChatEditor({
             <SharedWriting onWrote={shared.wrote} />
           </>
         ) : null}
+        {focusOnOpen && <AutoFocusPlugin />}
         <EditorHandle editorRef={handle} editable={editable} />
+        {mentions.length > 0 && editable && <MentionMenu mentions={mentions} />}
         <SendOnEnter send={onEnter} blank={blank} />
         <WatchMessage onChange={onWritten} />
       </LexicalExtensionComposer>

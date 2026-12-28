@@ -1119,6 +1119,7 @@ export class TaskController {
         clientIdInput(body.id),
         afterInput(body.after),
         body.stationId ?? null,
+        body.corrects ?? false,
       ),
     );
 

@@ -1,3 +1,4 @@
+import type { AgentRecordsPort } from '@agents/application/ports/agent-records.port';
 import type {
   ExportableConfigurationDto,
   ExportableResourceDto,
@@ -38,6 +39,7 @@ export class ExportableConfigurations {
     private readonly runners: RunnerConfigurationPort,
     private readonly oidcTrusts: OidcTrustConfigurationPort,
     private readonly pin: TerraformProviderPinPort,
+    private readonly agents: AgentRecordsPort,
     private readonly spotlightUrl: string,
   ) {}
 
@@ -81,16 +83,25 @@ export class ExportableConfigurations {
   private async ownedByTeam(
     team: TeamProfile,
   ): Promise<readonly ExportableResourceDto[]> {
-    const [lines, skills, memorySets, integrations, hooks, profiles, judge] =
-      await Promise.all([
-        this.lines.ofTeam(team.id),
-        this.skills.ofTeam(team.id),
-        this.memorySets.ofTeam(team.id),
-        this.integrations.ofTeam(team.id),
-        this.hooks.ofTeam(team.id),
-        this.profiles.ofTeam(team.id),
-        this.judges.ofTeam(team.id),
-      ]);
+    const [
+      lines,
+      skills,
+      memorySets,
+      integrations,
+      hooks,
+      profiles,
+      judge,
+      agents,
+    ] = await Promise.all([
+      this.lines.ofTeam(team.id),
+      this.skills.ofTeam(team.id),
+      this.memorySets.ofTeam(team.id),
+      this.integrations.ofTeam(team.id),
+      this.hooks.ofTeam(team.id),
+      this.profiles.ofTeam(team.id),
+      this.judges.ofTeam(team.id),
+      this.agents.ofTeam(team.id),
+    ]);
 
     return [
       ExportableResourceMapper.team(team),
@@ -117,6 +128,7 @@ export class ExportableConfigurations {
             ),
           ]
         : []),
+      ...agents.map((each) => ExportableResourceMapper.agent(team.key, each)),
     ];
   }
 }

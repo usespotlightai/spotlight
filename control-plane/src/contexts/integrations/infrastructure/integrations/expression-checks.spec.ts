@@ -423,13 +423,13 @@ describe('the positions an expression is written at', () => {
 
   it('names what can call the expression, and what each caller gives', () => {
     expect(listed('integration.on[*][*].to[*]')?.calls).toEqual([
-      { by: 'task', variables: ['ask', 'task'] },
+      { by: 'task', variables: ['ask', 'said', 'task'] },
       { by: 'chat', variables: ['chat', 'reply'] },
       { by: 'inbox-request', variables: ['request', 'task'] },
       { by: 'notice', variables: ['notice'] },
     ]);
     expect(listed('integration.actions[*].request.body')?.calls).toEqual([
-      { by: 'task', variables: ['ask', 'task', 'target', 'uploaded'] },
+      { by: 'task', variables: ['ask', 'said', 'task', 'target', 'uploaded'] },
       { by: 'chat', variables: ['chat', 'reply', 'target', 'uploaded'] },
       {
         by: 'inbox-request',
@@ -465,6 +465,7 @@ describe('the positions an expression is written at', () => {
     ]);
     expect(names('integration.actions[*].uploads.each')).toEqual([
       'ask',
+      'said',
       'target',
       'task',
     ]);
@@ -473,6 +474,7 @@ describe('the positions an expression is written at', () => {
       'capture',
       'request',
       'response',
+      'said',
       'target',
       'task',
       'uploaded',
@@ -578,7 +580,7 @@ describe('the positions an expression is written at', () => {
       raise: {
         happening,
         message: NOPE,
-        opens: { chat: { by: { email: NOPE } } },
+        opens: { chat: { by: { email: NOPE }, surroundings: NOPE } },
         marks: [{ kind: 'kitchen.thread', value: NOPE }],
       },
     });

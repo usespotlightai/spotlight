@@ -54,6 +54,8 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return forget(args[1:], in, out)
 	case "show":
 		return showCmd(args[1:], out)
+	case "artifact":
+		return artifactCmd(args[1:], out)
 	case "hook":
 		return hook(args[1:], in, out)
 	case "candidate":
