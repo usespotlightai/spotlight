@@ -48,6 +48,7 @@ import {
 } from '@platform/expressions/expression.errors';
 import { isTrue, required } from '@platform/expressions/readings';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import { MOST_ADDRESS_CHARACTERS } from '@shared-kernel/domain/address-without-password';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -160,6 +161,18 @@ const unwritable = (name: HookStepName, error: unknown): WrittenStep => ({
   name,
   failure: HookFailure.unwritable(reasoned(error)),
 });
+
+const addressOf = (text: string): URL => {
+  const address = new URL(text);
+
+  if (address.href.length > MOST_ADDRESS_CHARACTERS) {
+    throw new Error(
+      `its address has more than ${MOST_ADDRESS_CHARACTERS} characters`,
+    );
+  }
+
+  return address;
+};
 
 type Identified = Pick<ListeningHook, 'id' | 'key' | 'teamId'> & {
   readonly address: HookAddress;
@@ -363,7 +376,7 @@ export class CompiledHookRuntime implements HookRuntimePort {
       return {
         kind: 'request',
         name,
-        url: new URL(requiredTextOf(step.url, variables) ?? ''),
+        url: addressOf(requiredTextOf(step.url, variables) ?? ''),
         headers: Object.fromEntries(
           step.headers.map((header) => [
             header.name,

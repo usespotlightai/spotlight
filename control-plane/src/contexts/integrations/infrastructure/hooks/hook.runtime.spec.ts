@@ -225,6 +225,36 @@ describe('CompiledHookRuntime', () => {
     }
   });
 
+  it('cannot write an address of more than 8,192 characters', async () => {
+    const writing = async (length: number) => {
+      const { hooked } = setUp({
+        ...DOCUMENT,
+        steps: [
+          {
+            name: 'far',
+            request: { url: 'https://a.example.com/'.padEnd(length, 'x') },
+          },
+        ],
+      });
+
+      return hooked.written(
+        await listened(hooked),
+        HookStepName.of('far'),
+        INSTANCE,
+        [],
+      );
+    };
+
+    expect(await writing(8_192)).toMatchObject({ kind: 'request' });
+    expect(await writing(8_193)).toMatchObject({
+      kind: 'unwritable',
+      failure: {
+        reason:
+          'could not be written: its address has more than 8192 characters',
+      },
+    });
+  });
+
   it('reads no team where no hook listens', async () => {
     const { hooked, directory } = setUp();
 

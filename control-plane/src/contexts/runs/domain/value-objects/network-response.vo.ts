@@ -21,6 +21,7 @@ export class NetworkResponse {
     readonly body: Uint8Array,
     readonly ms: number,
     readonly error: string | null,
+    private readonly isErrorCut = false,
   ) {}
 
   get mayBeCut(): boolean {
@@ -34,13 +35,9 @@ export class NetworkResponse {
     }
 
     const redact = redacting(secrets);
-    const redactBytes = redacting([
-      ...secrets,
-      ...secrets.map((each) => asLatin1(new TextEncoder().encode(each))),
-    ]);
     const body = new Uint8Array(
       Buffer.from(
-        redactBytes(asLatin1(this.body), { isCut: this.mayBeCut }),
+        redact(asLatin1(this.body), { isCut: this.mayBeCut }),
         'latin1',
       ),
     );
@@ -69,7 +66,7 @@ export class NetworkResponse {
       this.ms,
       this.error === null
         ? null
-        : redact(this.error, { isCut: this.error.length >= MAX_ERROR }),
+        : redact(this.error, { isCut: this.isErrorCut }),
     );
   }
 
@@ -96,7 +93,8 @@ export class NetworkResponse {
       );
     }
 
-    const written = startOf(input.error?.trim() ?? '', MAX_ERROR);
+    const said = input.error?.trim() ?? '';
+    const written = startOf(said, MAX_ERROR);
     const error = !nonEmpty(written) ? null : written;
 
     if (input.status === 0 && error === null) {
@@ -109,6 +107,7 @@ export class NetworkResponse {
       (input.body ?? new Uint8Array()).slice(0, MAX_BODY_BYTES),
       input.ms,
       error,
+      written.length < said.length,
     );
   }
 }

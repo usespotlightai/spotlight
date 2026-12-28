@@ -1,4 +1,4 @@
-import { isDeeperThan } from '@platform/persistence/received-json';
+import { isDeeperThan } from '@platform/json/json-depth';
 import { describe, expect, it } from 'vitest';
 
 describe('how deep a value is', () => {

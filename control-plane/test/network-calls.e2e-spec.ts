@@ -50,6 +50,7 @@ const queued = async (
       headers: { 'content-type': 'application/json' },
       body: new TextEncoder().encode(`{"call":${ids}}`),
       timeoutMs: 10_000,
+      confidentialHeaders: [],
     }),
     placement: over.placement ?? RunnerPlacement.anywhere(),
     expiresAt: over.expiresAt ?? new Date(at.getTime() + 15_000),

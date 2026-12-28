@@ -12,7 +12,6 @@ import type { StepResult } from '@integrations/application/ports/hook-runtime.po
 import type { HookSigningSecretsPort } from '@integrations/application/ports/hook-signing-secrets.port';
 import type { HookTokensPort } from '@integrations/application/ports/hook-tokens.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
-import { HOOK_CREDENTIAL_HEADERS } from '@integrations/domain/services/hook-credential-headers';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import {
   HookReply,
@@ -39,6 +38,7 @@ import type {
 } from '@runs/application/ports/network-calls.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import {
+  addressWithoutPassword,
   passwordsIn,
   withoutPasswords,
 } from '@shared-kernel/domain/address-without-password';
@@ -49,6 +49,13 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type Fetch = typeof globalThis.fetch;
+
+// By these the service knows that Spotlight sent a request, or calls back with them.
+const CREDENTIAL_HEADERS: readonly string[] = [
+  'authorization',
+  'spotlight-callback-token',
+  'webhook-signature',
+];
 
 const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
 
@@ -125,7 +132,16 @@ const described = (error: unknown): string => {
 const storedBody = (text: string): unknown => parsed(startOfBytes(text));
 
 const shownAddress = ({ url }: RequestOnItsWay): string | null =>
-  url === null ? null : withoutPasswords(url);
+  url === null ? null : addressWithoutPassword(url);
+
+const redactingOf = (
+  { url }: HookRequest,
+  headers: Readonly<Record<string, string>>,
+): Redact =>
+  redacting([
+    ...secretsInHeaders(headers, CREDENTIAL_HEADERS),
+    ...passwordsIn(url),
+  ]);
 
 const unansweredFor = (error: string, redact: Redact): Answered => ({
   reply: HookReply.unanswered(),
@@ -237,9 +253,7 @@ export class HookRequests implements HookRequestsPort {
       );
     }
 
-    const redact = redacting(
-      secretsInHeaders(headers, HOOK_CREDENTIAL_HEADERS),
-    );
+    const redact = redactingOf(request, headers);
     let answer: HookAnswer;
 
     try {
@@ -353,7 +367,7 @@ export class HookRequests implements HookRequestsPort {
         1_000,
       ),
       secrets: [],
-      confidentialHeaders: HOOK_CREDENTIAL_HEADERS,
+      confidentialHeaders: CREDENTIAL_HEADERS,
       runners: request.placement.requiredLabels,
     };
     const call = await this.network.queue(
@@ -376,10 +390,7 @@ export class HookRequests implements HookRequestsPort {
     }
 
     const state = await this.network.answered(call, timeout);
-    const redact = redacting([
-      ...secretsInHeaders(headers, HOOK_CREDENTIAL_HEADERS),
-      ...passwordsIn(request.url),
-    ]);
+    const redact = redactingOf(request, headers);
 
     return this.resultOf(
       request,
@@ -442,7 +453,7 @@ export class HookRequests implements HookRequestsPort {
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
       Object.entries(headers).filter(
-        ([name]) => !HOOK_CREDENTIAL_HEADERS.includes(name.toLowerCase()),
+        ([name]) => !CREDENTIAL_HEADERS.includes(name.toLowerCase()),
       ),
     );
 
@@ -495,7 +506,7 @@ export class HookRequests implements HookRequestsPort {
         hook: request.hook.key.value,
         step: request.step.value,
         kind: 'request',
-        target: withoutPasswords(request.url),
+        target: addressWithoutPassword(request.url),
         request: { body: storedBody(request.body) },
         response: failure.reason,
         status: null,

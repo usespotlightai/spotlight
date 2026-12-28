@@ -1,7 +1,8 @@
 import { InvalidNetworkCallError } from '@runs/domain/exceptions/invalid-network-call.error';
 import {
+  addressWithoutPassword,
+  MOST_ADDRESS_CHARACTERS,
   passwordsIn,
-  withoutPasswords,
 } from '@shared-kernel/domain/address-without-password';
 import { secretsInHeaders } from '@shared-kernel/domain/secrets-in-headers';
 import {
@@ -71,12 +72,18 @@ export class NetworkRequest implements Secret {
     headers: Readonly<Record<string, string>>;
     body: Uint8Array;
     timeoutMs: number;
-    confidentialHeaders?: readonly string[];
+    confidentialHeaders: readonly string[];
   }): NetworkRequest {
     const method = input.method.trim().toUpperCase();
 
     if (!METHOD.test(method)) {
       throw new InvalidNetworkCallError(`cannot be sent with ${input.method}`);
+    }
+
+    if (input.url.length > MOST_ADDRESS_CHARACTERS) {
+      throw new InvalidNetworkCallError(
+        `address can be at most ${MOST_ADDRESS_CHARACTERS} characters`,
+      );
     }
 
     if (!isHttpUrl(input.url)) {
@@ -105,7 +112,7 @@ export class NetworkRequest implements Secret {
       Object.freeze({ ...input.headers }),
       input.body.slice(),
       input.timeoutMs,
-      Object.freeze([...(input.confidentialHeaders ?? [])]),
+      Object.freeze([...input.confidentialHeaders]),
     );
   }
 
@@ -116,7 +123,7 @@ export class NetworkRequest implements Secret {
   spent(): NetworkRequest {
     return new NetworkRequest(
       this.method,
-      withoutPasswords(this.url),
+      addressWithoutPassword(this.url),
       {},
       new Uint8Array(),
       this.timeoutMs,

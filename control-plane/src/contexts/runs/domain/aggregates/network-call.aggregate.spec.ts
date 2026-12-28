@@ -30,6 +30,7 @@ const REQUEST = NetworkRequest.of({
   headers: { 'content-type': 'application/json' },
   body: new TextEncoder().encode('{"hook":"core/audit"}'),
   timeoutMs: 10_000,
+  confidentialHeaders: [],
 });
 
 const OK = NetworkResponse.of({
@@ -195,6 +196,7 @@ describe('NetworkCall', () => {
         headers: {},
         body: new Uint8Array(),
         timeoutMs: 10_000,
+        confidentialHeaders: [],
       }),
       expiresAt: later(15_000),
       now: NOW,
@@ -395,6 +397,7 @@ describe('NetworkRequest', () => {
       body: new Uint8Array(),
       timeoutMs: 1_000,
       ...over,
+      confidentialHeaders: [],
     });
 
   it('sends with the method named, in capitals', () => {
@@ -598,6 +601,16 @@ describe('NetworkAnswer', () => {
     );
     expect(response.mayBeCut).toBe(true);
     expect(response.error).toBe('x'.repeat(994));
+  });
+
+  it('ends an error in no part of a secret, also where a letter does not fit', () => {
+    const { error } = NetworkResponse.of({
+      status: 0,
+      ms: 5,
+      error: `${'x'.repeat(989)}token_1234👩‍👩‍👧‍👦`,
+    }).without(['token_1234👩‍👩‍👧‍👦']);
+
+    expect(error).toBe('x'.repeat(989));
   });
 
   it('may still be cut once less is left of it', () => {

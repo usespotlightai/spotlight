@@ -630,6 +630,45 @@ describe('HookRequests', () => {
     );
   });
 
+  it('takes out its token and password from an error that comes with an answer', async () => {
+    const url = 'http://user:pa55word@dba.internal/';
+    const calls = network();
+    vi.mocked(calls.answered).mockResolvedValueOnce(
+      answeredWith('{}', { error: `bad ${TOKEN} for ${url}, me:x@y` }),
+    );
+    const { requests: sending } = requests(
+      async () => new Response('{}'),
+      calls,
+    );
+
+    const stepResult = await sending.sent(
+      hookRequest({ fromNetwork: true, url }),
+      TOKEN,
+      NOW,
+    );
+
+    expect(fieldOf(stepResult.outcome, 'reason')).toMatch(
+      /read the answer: bad \[secret\] for \[secret\],/,
+    );
+    expect(JSON.stringify(stepResult)).not.toMatch(/pa55word|callback_token/);
+  });
+
+  it.each([
+    [1_000, 'done'],
+    [1_001, 'failed'],
+  ])('reads JSON of %d levels: %s', async (levels, status) => {
+    const { requests: sending } = requests(
+      async () =>
+        new Response(
+          `{"a":${'['.repeat(levels - 1)}${']'.repeat(levels - 1)}}`,
+        ),
+    );
+
+    expect(
+      (await sending.sent(hookRequest(), TOKEN, NOW)).outcome,
+    ).toMatchObject({ status });
+  });
+
   it('says which headers of a request from the network are confidential, and takes out a password sent back', async () => {
     const calls = network();
     vi.mocked(calls.answered).mockResolvedValueOnce(

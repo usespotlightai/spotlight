@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { redactedIn, redacting } from '@shared-kernel/domain/secrets-in-text';
 import { describe, expect, it } from 'vitest';
 
@@ -42,12 +46,87 @@ describe('redacting', () => {
     expect(cut('callback_token callback', { isCut: true })).toBe('[secret] ');
   });
 
-  it('is quick over a long text that looks like the start of a secret', () => {
-    const started = performance.now();
+  it.each([
+    'callback%5Ftoken',
+    '%2563allback_token',
+    String.raw`callback\u00255ftoken`,
+    'callback%5Cu005ftoken',
+    String.raw`\\\\\\\\u0063allback_token`,
+  ])('takes out %s, with an escape inside another', (spelled) => {
+    expect(redacting(['callback_token'])(`<${spelled}>`)).toBe('<[secret]>');
+  });
 
-    redacting(['a'.repeat(40), `${'\\"'.repeat(20)}x`])('\\'.repeat(1_000_000));
+  it('leaves valid JSON behind backslashes', () => {
+    const plain = redacting(['nabc_token', String.raw`tail\token\\`]);
 
-    expect(performance.now() - started).toBeLessThan(2_000);
+    for (const value of [
+      '\nabc_token nabc_token',
+      String.raw`\nabc_token \\nabc_token`,
+      String.raw`"tail\token\\"`,
+    ]) {
+      const left = plain(JSON.stringify({ value }));
+
+      expect(JSON.parse(left)).toEqual({
+        value: expect.stringContaining('[secret]') as unknown,
+      });
+      expect(left).not.toContain('abc_token');
+      expect(left).not.toContain('tail');
+    }
+  });
+
+  it('takes out a secret with letters beyond the first plane', () => {
+    const odd = redacting(['pä🔑word']);
+
+    for (const spelled of [
+      'pä🔑word',
+      encodeURIComponent('pä🔑word'),
+      String.raw`p\u00e4\ud83d\uDD11word`,
+      Buffer.from('pä🔑word').toString('latin1'),
+    ]) {
+      expect(odd(`<${spelled}>`)).toBe('<[secret]>');
+    }
+  });
+
+  it('puts one mark for secrets that overlap, and one for each that does not', () => {
+    const both = redacting(['Bearer token_1', 'token_1', '1abc']);
+
+    expect(both('Bearer token_1abc, token_1token_1')).toBe(
+      '[secret], [secret][secret]',
+    );
+  });
+
+  describe('in time that grows with the text alone', () => {
+    const MB = 1024 * 1024;
+    const long = (unit: string): string =>
+      unit.repeat(Math.ceil(MB / unit.length)).slice(0, MB);
+    const inPercents = (text: string): string =>
+      [...text].map((each) => `%${each.charCodeAt(0).toString(16)}`).join('');
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9'.repeat(45);
+    const redact = redacting([
+      `${'a'.repeat(1_500)}b`,
+      `b${'a'.repeat(1_500)}`,
+      `${'a'.repeat(200)}%b`,
+      `${'\\'.repeat(1_500)}b`,
+      `${'%'.repeat(1_500)}b`,
+      jwt,
+      `Bearer ${jwt}`,
+    ]);
+
+    it.each([
+      ['%', long('%')],
+      ['%61', long('%61')],
+      ['a backslash', long('\\')],
+      [String.raw`\u0061`, long(String.raw`\u0061`)],
+      ['a', long('a')],
+      ['one letter too few', long(jwt.slice(0, -1))],
+      ['the same in percents', long(inPercents(jwt.slice(0, -1)))],
+      ['escapes in escapes', long('%2525252525')],
+      ['backslashes in backslashes', long(`${'\\'.repeat(16)}u0061`)],
+    ])('reads 1 MB of %s', (_name, text) => {
+      expect(cpuMsOf(() => redact(text, { isCut: true }))).toBeLessThan(
+        LINEAR_WITHIN_MS,
+      );
+    });
   });
 
   it('looks into lists, objects and the names of fields', () => {

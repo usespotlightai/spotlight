@@ -1,4 +1,5 @@
 import {
+  addressWithoutPassword,
   passwordsIn,
   withoutPasswords,
 } from '@shared-kernel/domain/address-without-password';
@@ -29,9 +30,33 @@ describe('withoutPasswords', () => {
   });
 });
 
+describe('addressWithoutPassword', () => {
+  it.each([
+    'https://me:pass word9@a.example.com/x',
+    'https://me:pass\tword9@a.example.com/x',
+    'https:me:password9@a.example.com/x',
+    'https:/me:password9@a.example.com/x',
+    String.raw`https:\\me:password9@a.example.com/x`,
+    'https://me@a.example.com/x',
+  ])('shows no user and no password of %s', (address) => {
+    expect(addressWithoutPassword(address)).toBe('https://a.example.com/x');
+  });
+
+  it('leaves any other address as it is written', () => {
+    expect(addressWithoutPassword('https://A.example.com')).toBe(
+      'https://A.example.com',
+    );
+    expect(addressWithoutPassword('no address //me:x@b')).toBe(
+      'no address //b',
+    );
+  });
+});
+
 describe('passwordsIn', () => {
   it('finds a password as it is written, as it is read and as a request carries it', () => {
     expect(passwordsIn('https://me:p%40ssword@a.example.com/')).toEqual([
+      'https://me:p%40ssword@a.example.com/',
+      'https://me:p%40ssword@a.example.com/',
       'p%40ssword',
       'p@ssword',
       btoa('me:p@ssword'),
@@ -48,6 +73,8 @@ describe('passwordsIn', () => {
     expect(passwordsIn('https://a.example.com/')).toEqual([]);
     expect(passwordsIn('no address')).toEqual([]);
     expect(passwordsIn('https://u:deny@a.example.com/')).toEqual([
+      'https://u:deny@a.example.com/',
+      'https://u:deny@a.example.com/',
       btoa('u:deny'),
     ]);
   });

@@ -7,159 +7,322 @@ interface CutText {
 
 export type Redact = (text: string, how?: CutText) => string;
 
-const NOT_THERE = -1;
+// A text as it reads once some escapes in it are undone.
+interface Reading {
+  readonly units: Uint16Array;
+  // Where each unit starts in the text, and where the last one ends.
+  readonly starts: Int32Array;
+}
 
-// The text ends before the secret does.
-const CUT_OFF = -2;
+interface Span {
+  readonly start: number;
+  readonly end: number;
+}
 
-// As many as JSON puts before one character once it is written into JSON three times.
-const MOST_BACKSLASHES = 8;
+interface Needle {
+  readonly units: Uint16Array;
+  // For each start of the secret, how much of its end is a start of the secret again.
+  readonly borders: Int32Array;
+}
 
-const SHORT_ESCAPES: ReadonlyMap<string, string> = new Map([
-  ['\b', 'b'],
-  ['\f', 'f'],
-  ['\n', 'n'],
-  ['\r', 'r'],
-  ['\t', 't'],
-]);
+type Escapes = 'json' | 'address' | 'both';
 
-const hexOf = (value: number, digits: number): string =>
-  value.toString(16).padStart(digits, '0');
+// How often an escape can be written with escapes, as in JSON inside JSON inside an address.
+const MOST_NESTED = 5;
 
-const percentOf = (char: string): string =>
-  [...new TextEncoder().encode(char)]
-    .map((byte) => `%${hexOf(byte, 2)}`)
-    .join('');
+const NO_ESCAPE = -1;
 
-const afterEscape = (text: string, at: number, escape: string): number => {
-  const there = text.slice(at, at + escape.length).toLowerCase();
+const codeOf = (char: string): number => char.charCodeAt(0);
 
-  if (there === escape) {
-    return at + escape.length;
+const BACKSLASH = codeOf('\\');
+const PERCENT = codeOf('%');
+const LETTER_U = codeOf('u');
+
+const SHORT_ESCAPES: ReadonlyMap<number, number> = new Map(
+  [
+    ['"', '"'],
+    ['\\', '\\'],
+    ['/', '/'],
+    ['b', '\b'],
+    ['f', '\f'],
+    ['n', '\n'],
+    ['r', '\r'],
+    ['t', '\t'],
+  ].map(([written = '', char = '']) => [codeOf(written), codeOf(char)]),
+);
+
+const unitsOf = (text: string): Uint16Array => {
+  const units = new Uint16Array(text.length);
+
+  for (let at = 0; at < text.length; at += 1) {
+    units[at] = text.charCodeAt(at);
   }
 
-  return there.length < escape.length && escape.startsWith(there)
-    ? CUT_OFF
-    : NOT_THERE;
+  return units;
 };
 
-const afterBackslashes = (text: string, at: number): number => {
-  let end = at;
-
-  while (end - at < MOST_BACKSLASHES && text[end] === '\\') {
-    end += 1;
+const digitOf = (unit: number): number => {
+  if (unit >= 0x30 && unit <= 0x39) {
+    return unit - 0x30;
   }
 
-  return end;
+  const lower = unit | 0x20;
+
+  return lower >= 0x61 && lower <= 0x66 ? lower - 0x57 : NO_ESCAPE;
 };
 
-// An address writes a character as %2F. Elsewhere a % is only a %.
-type Writing = 'address' | 'other';
+const hexAt = (units: Uint16Array, from: number, digits: number): number => {
+  if (from + digits > units.length) {
+    return NO_ESCAPE;
+  }
 
-// Where one character of a secret ends in a text, however JSON or an address spells it.
-const afterChar = (
-  text: string,
+  let value = 0;
+
+  for (let at = from; at < from + digits; at += 1) {
+    const digit = digitOf(units[at]);
+
+    if (digit === NO_ESCAPE) {
+      return NO_ESCAPE;
+    }
+
+    value = value * 16 + digit;
+  }
+
+  return value;
+};
+
+const isUnicodeAt = (units: Uint16Array, at: number): boolean =>
+  units[at] === BACKSLASH && units[at + 1] === LETTER_U;
+
+const escapedAt = (
+  units: Uint16Array,
   at: number,
-  char: string,
-  writing: Writing,
+  escapes: Escapes,
 ): number => {
-  if (at >= text.length) {
-    return CUT_OFF;
+  if (units[at] === PERCENT && escapes !== 'json') {
+    // One byte. A secret is looked for in its bytes too.
+    return hexAt(units, at + 1, 2);
   }
 
-  const there = text.charAt(at);
-
-  if (there === '%' && writing === 'address') {
-    return afterEscape(text, at, percentOf(char));
+  if (units[at] !== BACKSLASH || escapes === 'address') {
+    return NO_ESCAPE;
   }
 
-  if (there === '\\') {
-    const end = afterBackslashes(text, at);
-
-    if (char === '\\') {
-      return end;
-    }
-
-    if (end === text.length) {
-      return CUT_OFF;
-    }
-
-    return text[end] === (SHORT_ESCAPES.get(char) ?? char)
-      ? end + 1
-      : afterEscape(text, end, `u${hexOf(char.charCodeAt(0), 4)}`);
-  }
-
-  return there === char || (there === '+' && char === ' ') ? at + 1 : NOT_THERE;
+  return isUnicodeAt(units, at)
+    ? hexAt(units, at + 2, 4)
+    : (SHORT_ESCAPES.get(units[at + 1]) ?? NO_ESCAPE);
 };
 
-const afterWritten = (
+const widthAt = (units: Uint16Array, at: number): number => {
+  if (units[at] === PERCENT) {
+    return 3;
+  }
+
+  return isUnicodeAt(units, at) ? 6 : 2;
+};
+
+const asWritten = (text: string): Reading => {
+  const starts = new Int32Array(text.length + 1);
+
+  for (let at = 0; at <= text.length; at += 1) {
+    starts[at] = at;
+  }
+
+  return { units: unitsOf(text), starts };
+};
+
+// Undoes each escape once. Null where there is none.
+const unescaped = (
+  { units, starts }: Reading,
+  escapes: Escapes,
+): Reading | null => {
+  const read = new Uint16Array(units.length);
+  const from = new Int32Array(units.length + 1);
+  let size = 0;
+
+  for (let at = 0; at < units.length; size += 1) {
+    const escaped = escapedAt(units, at, escapes);
+
+    from[size] = starts[at];
+    read[size] = escaped === NO_ESCAPE ? units[at] : escaped;
+    at += escaped === NO_ESCAPE ? 1 : widthAt(units, at);
+  }
+
+  if (size === units.length) {
+    return null;
+  }
+
+  from[size] = starts[units.length];
+
+  return { units: read.subarray(0, size), starts: from.subarray(0, size + 1) };
+};
+
+const readingsOf = function* (
   text: string,
-  start: number,
-  secret: string,
-  writing: Writing,
+  ways: readonly Escapes[],
+): Generator<Reading> {
+  const written = asWritten(text);
+
+  yield written;
+
+  for (const escapes of ways) {
+    let reading = unescaped(written, escapes);
+
+    for (let nested = 1; reading !== null; nested += 1) {
+      yield reading;
+      reading = nested < MOST_NESTED ? unescaped(reading, escapes) : null;
+    }
+  }
+};
+
+const needleOf = (secret: string): Needle => {
+  const units = unitsOf(secret);
+  const borders = new Int32Array(units.length);
+
+  for (let at = 1, same = 0; at < units.length; at += 1) {
+    while (same > 0 && units[at] !== units[same]) {
+      same = borders[same - 1];
+    }
+
+    same += units[at] === units[same] ? 1 : 0;
+    borders[at] = same;
+  }
+
+  return { units, borders };
+};
+
+// Where an escape starts that the end of the text breaks off.
+const brokenEscapeIn = (units: Uint16Array): number => {
+  for (let at = Math.max(units.length - 5, 0); at < units.length; at += 1) {
+    const end = String.fromCharCode(...units.subarray(at));
+
+    if (/^(\\(u[0-9a-f]{0,3})?|%[0-9a-f]?)$/i.test(end)) {
+      return at;
+    }
+  }
+
+  return units.length;
+};
+
+/**
+ * Finds a secret in time that grows with the text alone, however often its letters repeat (Knuth, Morris and Pratt).
+ * Tells where the start of one begins that the end of the text breaks off.
+ */
+const found = (
+  { units, starts }: Reading,
+  { units: secret, borders }: Needle,
+  spans: Span[],
 ): number => {
+  const broken = brokenEscapeIn(units);
+  let cut = starts[broken];
+  let last: Span | null = null;
+  let same = 0;
+
+  for (let at = 0; at < units.length; at += 1) {
+    if (at === broken) {
+      cut = starts[at - same];
+    }
+
+    while (same > 0 && units[at] !== secret[same]) {
+      same = borders[same - 1];
+    }
+
+    same += units[at] === secret[same] ? 1 : 0;
+
+    if (same === secret.length) {
+      const start = starts[at + 1 - same];
+      const end = starts[at + 1];
+
+      if (last !== null && start < last.end) {
+        last = { start: last.start, end };
+      } else {
+        if (last !== null) {
+          spans.push(last);
+        }
+
+        last = { start, end };
+      }
+
+      same = borders[same - 1];
+    }
+  }
+
+  if (last !== null) {
+    spans.push(last);
+  }
+
+  return Math.min(cut, starts[units.length - same]);
+};
+
+// A letter behind an odd number of backslashes is part of an escape, so the escape goes with it. What is left stays JSON.
+const beforeEscape = (text: string, start: number): number => {
   let at = start;
 
-  for (let index = 0; index < secret.length && at >= 0; index += 1) {
-    at = afterChar(text, at, secret.charAt(index), writing);
+  while (at > 0 && text.charCodeAt(at - 1) === BACKSLASH) {
+    at -= 1;
   }
 
-  return at;
+  return (start - at) % 2 === 0 ? start : start - 1;
 };
 
-const afterSecret = (text: string, start: number, secret: string): number => {
-  const ends = [
-    text.startsWith(secret, start) ? start + secret.length : NOT_THERE,
-    afterWritten(text, start, secret, 'other'),
-    afterWritten(text, start, secret, 'address'),
-  ];
+const withoutSpans = (
+  text: string,
+  spans: readonly Span[],
+  cut: number,
+): string => {
+  const kept: string[] = [];
+  let from = 0;
 
-  return (
-    ends.find((each) => each >= 0) ??
-    (ends.includes(CUT_OFF) ? CUT_OFF : NOT_THERE)
+  for (const { start, end } of [...spans].sort(
+    (one, other) => one.start - other.start || other.end - one.end,
+  )) {
+    if (start >= from && start < cut) {
+      kept.push(text.slice(from, beforeEscape(text, start)), REDACTED);
+      from = end;
+    } else if (start < from) {
+      from = Math.max(from, end);
+    }
+  }
+
+  return [...kept, text.slice(from, Math.max(from, cut))].join('');
+};
+
+// As it is written, as its bytes, and as a form writes its spaces.
+const writingsOf = (secret: string): readonly string[] => [
+  secret,
+  Array.from(new TextEncoder().encode(secret), (byte) =>
+    String.fromCharCode(byte),
+  ).join(''),
+  secret.replaceAll(' ', '+'),
+];
+
+/** Takes these secrets out of a text, however JSON or an address spells them, also one inside the other. */
+export const redacting = (secrets: readonly string[]): Redact => {
+  const writings = [...new Set(secrets.flatMap(writingsOf))].filter(
+    (each) => each !== '',
   );
-};
 
-const startsOf = (secrets: readonly string[]): RegExp => {
-  const first = secrets.map((each) => `\\u${hexOf(each.charCodeAt(0), 4)}`);
-
-  return new RegExp(`[${first.join('')}%+\\\\]`, 'g');
-};
-
-/** Takes these secrets out of a text, however JSON or an address spells them. */
-export const redacting = (given: readonly string[]): Redact => {
-  const secrets = [...new Set(given)]
-    .filter((each) => each !== '')
-    .sort((one, other) => other.length - one.length);
-
-  if (secrets.length === 0) {
+  if (writings.length === 0) {
     return (text) => text;
   }
 
+  const needles = writings.map(needleOf);
+  // Undoing both at once could undo what belongs to a secret with such letters in it.
+  const ways: readonly Escapes[] = writings.some((each) => /[%\\]/.test(each))
+    ? ['both', 'json', 'address']
+    : ['both'];
+
   return (text, { isCut } = { isCut: false }) => {
-    const starts = startsOf(secrets);
-    const kept: string[] = [];
-    let from = 0;
+    const spans: Span[] = [];
+    let cut = text.length;
 
-    for (
-      let start = starts.exec(text);
-      start !== null;
-      start = starts.exec(text)
-    ) {
-      const at = start.index;
-      const ends = secrets.map((each) => afterSecret(text, at, each));
-      const end = ends.find((each) => each >= 0);
-
-      if (end !== undefined) {
-        kept.push(text.slice(from, at), REDACTED);
-        from = end;
-        starts.lastIndex = end;
-      } else if (isCut && ends.includes(CUT_OFF)) {
-        return [...kept, text.slice(from, at)].join('');
+    for (const reading of readingsOf(text, ways)) {
+      for (const needle of needles) {
+        cut = Math.min(cut, found(reading, needle, spans));
       }
     }
 
-    return [...kept, text.slice(from)].join('');
+    return withoutSpans(text, spans, isCut ? cut : text.length);
   };
 };
 

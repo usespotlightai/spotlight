@@ -2,10 +2,7 @@ import {
   HookReply,
   type Packing,
 } from '@integrations/domain/value-objects/hook-reply.vo';
-import {
-  isDeeperThan,
-  MOST_RECEIVED_LEVELS,
-} from '@platform/persistence/received-json';
+import { isDeeperThan, MOST_RECEIVED_LEVELS } from '@platform/json/json-depth';
 import type { NetworkResponse } from '@runs/application/ports/network-calls.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Redact } from '@shared-kernel/domain/secrets-in-text';
