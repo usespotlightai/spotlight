@@ -235,7 +235,9 @@ describe('the mock members', () => {
     });
     const again = await acceptInvite({ path: { token: 'invite_platform' } });
 
+    expect(preview).not.toHaveProperty('email');
     expect(preview).toMatchObject({
+      viewerIsInvitee: false,
       workspaceName: 'Acme',
       role: 'member',
       teamNames: ['Platform'],

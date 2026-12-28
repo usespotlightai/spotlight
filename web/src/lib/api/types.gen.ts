@@ -1098,9 +1098,9 @@ export type InviteOutcomesResponseDto = {
 
 export type InvitePreviewResponseDto = {
   /**
-   * The address it was sent to, which is who may accept it.
+   * Whether it was sent to the signed-in account, or null when nobody is signed in.
    */
-  email: string;
+  viewerIsInvitee: boolean | null;
   workspaceName: string;
   /**
    * Who invited them, or null once their account is deleted.

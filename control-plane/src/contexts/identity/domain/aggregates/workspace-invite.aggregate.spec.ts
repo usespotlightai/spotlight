@@ -119,7 +119,7 @@ describe('WorkspaceInvite', () => {
 
   it('rejects somebody signed in as anybody else', () => {
     expect(() => acceptedBy(created(), 'someone@example.com')).toThrow(
-      /Sign in as ada@example.com/,
+      'This invitation is for another account. Sign in with the invited address.',
     );
   });
 

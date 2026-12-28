@@ -77,10 +77,13 @@ export class WorkspaceInviteResponseDto {
 
 export class InvitePreviewResponseDto {
   @ApiProperty({
-    description: 'The address it was sent to, which is who may accept it.',
-    example: 'ada@example.com',
+    description:
+      'Whether it was sent to the signed-in account, or null when nobody is signed in.',
+    type: Boolean,
+    nullable: true,
+    example: true,
   })
-  readonly email!: string;
+  readonly viewerIsInvitee!: boolean | null;
 
   @ApiProperty({ example: 'Acme' })
   readonly workspaceName!: string;
