@@ -249,7 +249,7 @@ const WAYS: Readonly<Record<string, Way>> = {
 
 interface Sent {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  readonly raw: string | null;
+  readonly raw: string | Buffer | null;
 }
 
 interface Alteration {
@@ -278,17 +278,18 @@ const signedAt = (
   way: Way,
   time: string,
   by: 'ours' | 'others' = 'ours',
+  body = BODY,
 ): Sent => ({
   headers: {
     'x-time': time,
     'x-signature': way.signed(
       way.family === 'bytes' || way.family === 'key over the bytes'
-        ? BODY
-        : `${time}.${BODY}`,
+        ? body
+        : `${time}.${body}`,
       by,
     ),
   },
-  raw: BODY,
+  raw: body,
 });
 
 const genuine = (way: Way): Sent => signedAt(way, String(NOW));
@@ -317,6 +318,19 @@ const SIGNATURES: Readonly<Record<string, Alteration>> = {
     of: SIGNED,
     sent: (way) => ({ ...genuine(way), raw: CHANGED }),
     // A token says who sends, and nothing about what.
+    isTaken: (family) => family === 'token',
+  },
+  'with a character that stands for unreadable bytes': {
+    of: SIGNED,
+    sent: (way) => signedAt(way, String(NOW), 'ours', '{"a":"\uFFFD"}'),
+    isTaken: true,
+  },
+  'with unreadable bytes for that character': {
+    of: SIGNED,
+    sent: (way) => ({
+      ...signedAt(way, String(NOW), 'ours', '{"a":"\uFFFD"}'),
+      raw: Buffer.from('{"a":"\xFF"}', 'latin1'),
+    }),
     isTaken: (family) => family === 'token',
   },
   'without a signature': {
@@ -679,7 +693,7 @@ const deliveryOf = ({ headers, raw }: Sent): UnverifiedDelivery => ({
   headers,
   raw: raw === null ? null : Buffer.from(raw),
   hasMoreValuesThan: (most) => most < 3,
-  read: (): unknown => (raw === null ? {} : JSON.parse(raw)),
+  read: (): unknown => (raw === null ? {} : JSON.parse(raw.toString())),
 });
 
 const runtimeOf = (

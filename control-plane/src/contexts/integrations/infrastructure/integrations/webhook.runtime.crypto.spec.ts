@@ -105,6 +105,21 @@ ${EVENT}`;
     );
   });
 
+  it('rejects other bytes that read as the text that was signed', async () => {
+    const delivery = signed('\uFFFD');
+    const bytes = Buffer.concat([
+      Buffer.from('"'),
+      Buffer.from([0xff]),
+      Buffer.from('"'),
+    ]);
+
+    expect(await runtime().verifies(unverified(delivery))).toBe(true);
+    expect(bytes.toString('utf8')).toBe(delivery.raw.toString('utf8'));
+    expect(
+      await runtime().verifies(unverified({ ...delivery, raw: bytes })),
+    ).toBe(false);
+  });
+
   it('rejects one signed by another key', async () => {
     const other = generateKeyPairSync('ed25519').privateKey;
     const message = Buffer.concat([Buffer.from('170'), raw({ type: 1 })]);
