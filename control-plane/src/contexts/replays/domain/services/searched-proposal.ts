@@ -19,6 +19,10 @@ import type { StationHashes } from '@replays/domain/value-objects/station-hashes
 import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
+import {
+  changeableRunFields,
+  type SearchableField,
+} from '@shared-kernel/domain/value-objects/searchable-field';
 
 export type ProposedBlock =
   | {
@@ -47,6 +51,11 @@ export interface SearchSeedConfig {
   readonly hashes: StationHashes;
 }
 
+const eitherOf = (fields: readonly string[]): string =>
+  fields.length > 1
+    ? `${fields.slice(0, -1).join(', ')} or ${fields.slice(-1).join('')}`
+    : fields.join('');
+
 const changesNothing = (
   proposed: Extract<ProposedBlock, { ok: true }>,
   seed: SearchSeedConfig,
@@ -54,12 +63,12 @@ const changesNothing = (
   proposed.hashes.runsAs(proposed.liveHashes) ||
   proposed.hashes.runsAs(seed.hashes);
 
-const UNCHANGED = ConfigurationProblem.of({
-  path: '',
-  at: FieldPath.of(['station']),
-  reason:
-    'changes nothing the station runs with: it runs as the live config does, so replaying it would only measure the live config again. Change the prompt, harness, model, effort, profile, skills, tools, decisions or memories',
-});
+const unchanged = (keep: readonly SearchableField[]): ConfigurationProblem =>
+  ConfigurationProblem.of({
+    path: '',
+    at: FieldPath.of(['station']),
+    reason: `changes nothing the station runs with: it runs as the live config does, so replaying it would only measure the live config again. Change the ${eitherOf(changeableRunFields(keep))}`,
+  });
 
 const NOT_LOW_RISK = ConfigurationProblem.of({
   path: '',
@@ -159,15 +168,21 @@ export const searchedProposalOf = (input: {
   // The skills and tools the pattern proved unused, which the fix may remove.
   readonly removable?: readonly UnusedPart[];
   readonly aimed?: AimedProposal;
+  // The fields the search leaves as they are.
+  readonly keep: readonly SearchableField[];
 }): SearchedProposal =>
   searchedOf(
     input,
     [
       ...(input.proposed.ok
-        ? unsearchableChanges(input.seed.block, input.proposed.block)
+        ? unsearchableChanges(
+            input.seed.block,
+            input.proposed.block,
+            input.keep,
+          )
         : input.proposed.problems),
       ...(input.proposed.ok && changesNothing(input.proposed, input.seed)
-        ? [UNCHANGED]
+        ? [unchanged(input.keep)]
         : []),
       ...(input.proposed.ok ? lowRiskProblems(input.aimed) : []),
       ...(input.proposed.ok ? ladderProblems(input.aimed) : []),
@@ -209,6 +224,7 @@ export const searchedRequestOf = <Requester>(input: {
   readonly proposed: ProposedBlock;
   readonly askedAbout: readonly string[];
   readonly requester: Requester | null;
+  readonly keep: readonly SearchableField[];
 }): SearchedRequest<Requester> => {
   const asks =
     input.mode === 'search' &&

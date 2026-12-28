@@ -23,10 +23,7 @@ import { SearchBriefing } from '@replays/application/rendering/search-briefing';
 import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { sameField } from '@replays/domain/services/field-comparison';
-import {
-  SEARCHABLE_FIELDS,
-  unsearchableChanges,
-} from '@replays/domain/services/searchable-changes';
+import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -37,6 +34,7 @@ import {
 } from '@shared-kernel/application/ports/clock.port';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { SEARCHABLE_FIELDS } from '@shared-kernel/domain/value-objects/searchable-field';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { ReadRunnerHistoryHandler } from '@work/application/queries/handlers/read-runner-history.handler';
@@ -195,6 +193,7 @@ export const proposeFor = async (
     ceiling,
     searchedTasks: SEARCH_SHAPE.searchedTasks,
     heldOutTasks: SEARCH_SHAPE.heldOutTasks,
+    keep: [],
     objective: aim ? 'pattern' : 'success',
     configCauses: [],
     asks: [hypothesis],
@@ -270,7 +269,7 @@ export const proposeFor = async (
       }
 
       const candidate = StationBlock.of(block);
-      const problems = unsearchableChanges(live.block, candidate).map(
+      const problems = unsearchableChanges(live.block, candidate, []).map(
         (each) => ({
           path: each.field.rendered,
           reason: each.reason,

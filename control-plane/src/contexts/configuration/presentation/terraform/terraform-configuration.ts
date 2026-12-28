@@ -467,6 +467,7 @@ const line = (
             ? undefined
             : set.requestsPerDay,
         ),
+        ...present('keep', set.keep),
         ...(set.agent
           ? [
               block(
@@ -654,6 +655,7 @@ const line = (
             ? undefined
             : policy.gateWaitDays,
         ),
+        ...present('keep', policy.keep),
       ],
     );
 

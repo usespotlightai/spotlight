@@ -91,6 +91,7 @@ const searchOf = (station: PublishedStationView): SearchPolicy | null =>
     catastropheMargin: station.search.catastropheMargin,
     gateTasks: station.search.gateTasks,
     gateWaitDays: station.search.gateWaitDays,
+    keep: station.search.keep,
   });
 
 const agentOf = (station: PublishedStationView): SearchAgent | null =>

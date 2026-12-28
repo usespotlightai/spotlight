@@ -71,6 +71,7 @@ import type {
   StoredSelfAgreement,
   StoredTightenedClaim,
 } from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -883,6 +884,10 @@ export const replaySearch = pgTable(
     repeats: integer('repeats').notNull(),
     agentRuns: boolean('agent_runs').notNull(),
     objective: replaySearchObjective('objective').notNull(),
+    keep: jsonb('keep')
+      .$type<readonly SearchableField[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     aim: jsonb('aim').$type<StoredPatternAim>(),
     gate: jsonb('gate').$type<StoredSearchGate>(),
     split: jsonb('split').$type<StoredSplit>().notNull(),

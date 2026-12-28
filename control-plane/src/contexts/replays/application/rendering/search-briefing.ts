@@ -1,6 +1,5 @@
 import type { SearchLesson } from '@replays/application/ports/search-lessons.port';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
-import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { SEED_NAME } from '@replays/domain/value-objects/candidate-name.vo';
 import type { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
@@ -8,6 +7,10 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { hidingFixRules } from '@shared-kernel/domain/hiding-fixes';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import {
+  changeableFields,
+  type SearchableField,
+} from '@shared-kernel/domain/value-objects/searchable-field';
 
 export const SEED_HYPOTHESIS =
   'The live config the search started from, replayed as it is.';
@@ -25,6 +28,8 @@ export interface SearchBriefingFacts {
   readonly searchedTasks: number;
   readonly heldOutTasks: number;
   readonly objective: SearchObjective;
+  // The fields the search leaves as they are.
+  readonly keep: readonly SearchableField[];
   readonly configCauses: readonly FailureCause[];
   readonly asks: readonly string[];
   readonly pattern: PatternEvidence | null;
@@ -55,18 +60,43 @@ const lowRiskAimOf = (parts: readonly string[]): string =>
   `## What counts as better\n\nThis station's replays do not track live work, so a canary on the station's live tasks proves the fix, and Spotlight takes only a low-risk change. Propose one candidate that removes only these unused parts and changes nothing else: ${parts.map((each) => `\`${each}\``).join(', ')}. Spotlight rejects any other change.`;
 
 // A cost pattern's search steps down the cost ladder: one candidate per cheaper model, replayed cheapest first until one holds (R11-P2-75).
-const ladderOf = (ladder: readonly string[] | undefined): string[] =>
+const ladderOf = (
+  ladder: readonly string[] | undefined,
+  keep: readonly SearchableField[],
+): string[] =>
   ladder === undefined || ladder.length === 0
     ? []
     : [
-        `## The models to try\n\nThis search tries cheaper models on the same work, one candidate each: ${ladder.map((each) => `\`${each}\``).join(', ')}. Propose them in that order, cheapest first. Each candidate changes only the block's \`model\`, and its \`effort\` where that model needs another. Spotlight replays them one at a time and stops at the first that cuts the pattern within the regression limit. It rejects any other change.`,
+        `## The models to try\n\nThis search tries cheaper models on the same work, one candidate each: ${ladder.map((each) => `\`${each}\``).join(', ')}. Propose them in that order, cheapest first. Each candidate changes only the block's \`model\`${keep.includes('effort') ? '' : ', and its `effort` where that model needs another'}. Spotlight replays them one at a time and stops at the first that cuts the pattern within the regression limit. It rejects any other change.`,
       ];
 
-const AIMS: Readonly<Record<SearchObjective, string>> = {
+// Where a station may spend without needing to, of the fields the search may change.
+const savingsOf = (keep: readonly SearchableField[]): string => {
+  const may = (field: SearchableField, saving: string): string[] =>
+    keep.includes(field) ? [] : [saving];
+  const savings = [
+    [...may('model', 'a cheaper model'), ...may('effort', 'a lower effort')],
+    may('prompt', 'a shorter prompt'),
+    [...may('tools', 'tools'), ...may('skills', 'skills')].map((each, at) =>
+      at === 0 ? `fewer ${each}` : each,
+    ),
+  ].flatMap((each) => (each.length === 0 ? [] : [each.join(' or ')]));
+
+  return savings.length === 0 ? '' : `: ${savings.join(', ')}`;
+};
+
+const aimOf = (
+  objective: SearchObjective,
+  keep: readonly SearchableField[],
+): string =>
+  objective === 'cost' ? `${COST_AIM}${savingsOf(keep)}.` : AIMS[objective];
+
+const AIMS: Readonly<Record<Exclude<SearchObjective, 'cost'>, string>> = {
   success: `## What counts as better\n\nA candidate is better when it succeeds on more tasks. Where two succeed as often, the cheaper one per run is better.`,
   pattern: `## What counts as better\n\nThis search was asked to fix one pattern of the station, and compares candidates on it. Spotlight scores every replay run on whether it shows the pattern. A candidate is better when its replays show the pattern on fewer of the pattern's tasks than the live config's replays did: at least 2 tasks fewer, or at most half as many. Success on the station's tasks only guards: a candidate that succeeds clearly less often than the live config is out, however much less it shows the pattern.`,
-  cost: `## What counts as better\n\nThe live config already succeeds on nearly every task, so this search looks for the same success at less cost. A candidate is better when it costs less per run and succeeds as often as the live config, within noise. One that succeeds clearly less often is out, however cheap. Look for what the station spends without needing to: a cheaper model or a lower effort, a shorter prompt, fewer tools or skills.`,
 };
+
+const COST_AIM = `## What counts as better\n\nThe live config already succeeds on nearly every task, so this search looks for the same success at less cost. A candidate is better when it costs less per run and succeeds as often as the live config, within noise. One that succeeds clearly less often is out, however cheap. Look for what the station spends without needing to`;
 
 const foundOf = (causes: readonly FailureCause[]): string[] =>
   causes.length === 0
@@ -146,6 +176,17 @@ const HIDING_FIXES = [
 const money = (spend: Money): string =>
   `${spend.amount.toFixed(2)} ${spend.currency}`;
 
+const named = (fields: readonly string[]): string =>
+  fields.map((each) => `\`${each}\``).join(', ');
+
+const keptOf = (keep: readonly SearchableField[]): string[] =>
+  keep.length === 0
+    ? []
+    : [
+        '',
+        `The team keeps these fields as they are: ${named(keep)}. Do not change them, also where a problem, a lesson or a suggestion above asks for it. Look for the improvement in the fields that may change.`,
+      ];
+
 const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
 
@@ -164,9 +205,9 @@ export const SearchBriefing = {
           ? facts.pattern.reproduction !== null
             ? SEEDED_CANARY_AIM
             : CANARY_AIM
-          : AIMS[facts.objective],
+          : aimOf(facts.objective, facts.keep),
       ...patternOf(facts.pattern),
-      ...ladderOf(facts.pattern?.ladder),
+      ...ladderOf(facts.pattern?.ladder, facts.keep),
       ...askedOf(facts.asks),
       ...lessonsOf(facts.lessons),
       ...foundOf(facts.configCauses),
@@ -182,7 +223,8 @@ export const SearchBriefing = {
       [
         '## What may change',
         '',
-        `A candidate may change only the station's ${SEARCHABLE_FIELDS.map((each) => `\`${each}\``).join(', ')}. Keep every other field exactly as the block above has it: its key, name, kind, check, judge, alerts, passesTo, ends, runners and the rest. Spotlight rejects a candidate that changes one of them.`,
+        `A candidate may change only the station's ${named(changeableFields(facts.keep))}. Keep every other field exactly as the block above has it: its key, name, kind, check, judge, alerts, passesTo, ends, runners and the rest. Spotlight rejects a candidate that changes one of them.`,
+        ...keptOf(facts.keep),
       ].join('\n'),
       HIDING_FIXES,
       [
