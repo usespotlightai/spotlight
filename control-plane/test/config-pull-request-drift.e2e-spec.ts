@@ -190,6 +190,7 @@ describe('a picked change whose config pull request the repository stops (DOP-15
       errorCode: null,
       url: `https://github.com/${CONFIG}/pull/1`,
     });
+    expect(github.opened).toHaveLength(1);
     expect(
       await eventually(async () => {
         const notices = await teamNotices();

@@ -31,6 +31,8 @@ import { DispatchReplayRuns } from '@replays/application/services/dispatch-repla
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { heldOutShareOf } from '@replays/domain/value-objects/held-out-split.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { changeRoundOf } from '@replays/infrastructure/judging/assist-rounds';
@@ -1135,8 +1137,18 @@ export const withoutOracles = (
       partial<StartOracleReplay>({ baselineEnded: async () => undefined }),
     );
 
-// The fewest tasks a candidate can pass every gate on: a search holds out five of them, and fewer prove no gain.
-export const PROVABLE_TASKS = 14;
+const fewestProvableTasks = (): number => {
+  let tasks = 1;
+
+  while (heldOutShareOf(tasks) < MIN_PAIRED_TASKS) {
+    tasks += 1;
+  }
+
+  return tasks;
+};
+
+// The fewest tasks a candidate can pass every gate on: enough that a search holds out as many as a proven gain needs.
+export const PROVABLE_TASKS = fewestProvableTasks();
 
 export const openSearchFlow = (
   overriding: (module: TestingModuleBuilder) => TestingModuleBuilder = (
