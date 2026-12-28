@@ -504,7 +504,11 @@ export class StationChangeTests {
     }
 
     // A pick that could not land on the declared source as tested is not worth searching for.
-    const drift = await this.drifts.of(request.lineId, stationId);
+    const drift = await this.drifts.of(
+      request.lineId,
+      stationId,
+      'proposal' in opening ? opening.proposal.validated.block : undefined,
+    );
 
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });

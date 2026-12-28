@@ -104,6 +104,8 @@ let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let liveBlock: Record<string, unknown>;
 let drift: SourceDrift;
+// The change that the check of the source was asked about.
+let checkedWith: StationBlock | null;
 // The models the workspace's runners report for the station's harness.
 let harnessModels: readonly string[];
 // Who may start a search now, asked by team and person.
@@ -219,7 +221,12 @@ const tests = () => {
     IDS,
     clock,
     TRANSACTION,
-    { of: async () => drift },
+    {
+      of: async (_line, _station, candidate) => {
+        checkedWith = candidate ?? null;
+        return drift;
+      },
+    },
     new CancelSearch(
       memory.searchRepository,
       memory.replayRepository,
@@ -388,6 +395,7 @@ beforeEach(async () => {
   harnessModels = [];
   mayStart = () => true;
   drift = { kind: 'matches' };
+  checkedWith = null;
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -1382,13 +1390,16 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'source-drifted',
       reason: expect.stringContaining(
-        'Spotlight cannot edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
+        'Spotlight can’t apply the change as tested, because it can’t edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
       ) as unknown,
     });
 
     drift = { kind: 'unknown' };
 
     expect(await asked()).toMatchObject({ outcome: 'started' });
+    // With the change itself, so that one that cannot be written is refused before anything is paid.
+    expect(checkedWith?.value).toMatchObject({ key: 'build' });
+    expect(checkedWith?.value).not.toEqual(liveBlock);
   });
 
   it('refuses while a config pull request of the station is open, or the last search has not given its result', async () => {

@@ -11,6 +11,7 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { SourceDrifts } from '@replays/application/services/source-drifts.service';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -67,7 +68,7 @@ const logger: LoggerPort = {
   error: () => {},
 };
 
-const drifts = () =>
+const drifts = (candidate?: StationBlock) =>
   new SourceDrifts(
     suppliers.lines,
     suppliers.configs,
@@ -83,7 +84,7 @@ const drifts = () =>
       },
     },
     logger,
-  ).of(STATION_VIEW.lineId, STATION_VIEW.stationId);
+  ).of(STATION_VIEW.lineId, STATION_VIEW.stationId, candidate);
 
 beforeEach(() => {
   suppliers = new FakeSuppliers();
@@ -98,6 +99,7 @@ beforeEach(() => {
     drifted: [],
     cautions: [],
     leftFiles: [],
+    movedComments: [],
   };
   edits = [];
   warned = [];
@@ -122,6 +124,15 @@ describe('SourceDrifts', () => {
     expect(folderLimits).toEqual([200]);
   });
 
+  it('runs the edit of a change that is known already', async () => {
+    const candidate = StationBlock.of({ key: 'build', prompt: 'Ship it.\n' });
+
+    await drifts(candidate);
+
+    expect(edits[0]?.candidate).toBe(candidate);
+    expect(edits[0]?.seed).not.toBe(candidate);
+  });
+
   it('leaves the source unchecked, reading none of it, and warns that it did not check, when its folder holds more than config', async () => {
     folderTooLarge = true;
 
@@ -139,6 +150,7 @@ describe('SourceDrifts', () => {
       unchecked: [],
       cautions: [],
       leftFiles: [],
+      movedComments: [],
       drifted: [
         {
           field: 'prompt',
