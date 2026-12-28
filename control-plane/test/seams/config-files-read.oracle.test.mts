@@ -554,7 +554,7 @@ oracleProperty({
       "The answers in hcl/answers.jsonl come from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how. hcl-edit.spec.ts: 'reads literals, heredocs, file() calls and references, and leaves other expressions computed'.",
     limits:
       // oxlint-disable-next-line no-template-curly-in-string -- what a customer may write
-      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It takes ${1} for something that Terraform works out. It takes [for a inb: a] for [for a in b: a].',
+      'Files with one or two attributes and at most two levels of blocks; quoted texts of up to three pieces and heredocs of up to three lines from a small set. Not held: that the comments of a file are noticed, where a block opens and closes inside, and the source text of a list item. Left out are the texts that Spotlight reads wrongly today, all known faults. It takes ${1} for something that Terraform works out. It takes a heredoc whose line begins with its own marker and goes on with a reference, such as EOT${x.y.z}, for plain text. It takes [for a inb: a] for [for a in b: a].',
   },
   owns: [
     'src/platform/hcl/hcl.parse.ts#parsedHcl',
