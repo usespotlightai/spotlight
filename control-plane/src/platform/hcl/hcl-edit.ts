@@ -1528,6 +1528,18 @@ const resourcesIn = (parsed: ParsedBody): readonly ParsedBlock[] =>
       each.labels.every((label) => label !== null),
   );
 
+// The time to read a file grows with its size, and files that people write have a few kilobytes.
+const LARGEST_FILE_BYTES = 1_000_000;
+
+const checkSize = ({ path, content }: HclFile): void => {
+  if (Buffer.byteLength(content) > LARGEST_FILE_BYTES) {
+    fail(
+      'unparsable',
+      `The file ${quotedKey(path)} is larger than 1 MB, and Spotlight doesn't read Terraform files above that size. Split it into smaller files, or make the change manually in the Terraform source.`,
+    );
+  }
+};
+
 const moduleOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
   const sources: TerraformSource[] = [];
 
@@ -1535,6 +1547,7 @@ const moduleOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
     const content = path === edit.file.path ? null : await edit.read(path);
 
     if (content !== null) {
+      checkSize({ path, content });
       sources.push({ path, body: await parsedOrFailed(content, path) });
     }
   }
@@ -1553,6 +1566,8 @@ const insideOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
       isTerraform(path) &&
       !path.endsWith('.json')
     ) {
+      checkSize({ path, content });
+
       try {
         sources.push({ path, body: await parsedHcl(content) });
       } catch (error) {
@@ -1567,6 +1582,8 @@ const insideOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
 };
 
 const edited = async (edit: HclBlockEdit) => {
+  checkSize(edit.file);
+
   const module = await moduleOf(edit);
   const inside = await insideOf(edit);
   const editing = new Editing(
