@@ -4,11 +4,16 @@ import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { WakeUpRefusal } from '@agents/domain/value-objects/wake-up-state';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
-/** What a person asked for goes first, and neither a pause nor the ceiling holds it back. */
+/** What a person asked for goes first, and neither a pause nor the ceiling holds it back. A look back goes last. */
 export const WakeUpAdmission = {
   /** The one that goes next, from those that wait, oldest first. */
   nextOf(waiting: readonly WakeUp[]): WakeUp | null {
-    return waiting.find((each) => each.isAnswer) ?? firstOf(waiting) ?? null;
+    return (
+      waiting.find((each) => each.isAnswer) ??
+      waiting.find((each) => !each.isLookBack) ??
+      firstOf(waiting) ??
+      null
+    );
   },
 
   /** Why it may not go, when something stops what the agent does by itself. */

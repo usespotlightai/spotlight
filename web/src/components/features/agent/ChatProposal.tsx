@@ -6,7 +6,10 @@ import { useDismissProposal } from '@/hooks/api/useDismissProposal';
 import { useRestoreProposal } from '@/hooks/api/useRestoreProposal';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { useProposalOutcome } from '@/hooks/useProposalOutcome';
-import type { ProposalWaits } from '@/hooks/useProposalWaits';
+import {
+  type ProposalWaits,
+  useDismissalReason,
+} from '@/hooks/useProposalWaits';
 import type { Attachment } from '@/lib/attachment';
 import type { Proposal } from '@/lib/chat';
 
@@ -37,6 +40,7 @@ export function ChatProposal({
   const dismiss = useDismissProposal();
   const restore = useRestoreProposal();
   const pending = accept.isPending || dismiss.isPending || restore.isPending;
+  const reason = useDismissalReason(waits, position);
   const card = useRef<HTMLElement>(null);
   const decided = useFocusAfterDecision(card, `${proposal.state}:${pending}`);
   const outcome = useProposalOutcome(slug, teamId, proposal, card, {
@@ -54,6 +58,8 @@ export function ChatProposal({
       replacement={replacement}
       attachments={attachments}
       pending={pending}
+      reason={reason}
+      onReason={(changed) => waits.setReason(position, changed)}
       onCreate={() => {
         decided();
         outcome.sent();
@@ -63,10 +69,16 @@ export function ChatProposal({
       }}
       onDismiss={(because) => {
         decided();
-        dismiss.mutate({ teamId, chatId, position, because });
+        void dismiss.mutateAsync({ teamId, chatId, position, because }).then(
+          () => waits.setReason(position, null),
+          () => {
+            // It is open again, with what the person wrote.
+          },
+        );
       }}
       onRestore={() => {
         decided();
+        waits.setReason(position, null);
         restore.mutate({ teamId, chatId, position });
       }}
     />

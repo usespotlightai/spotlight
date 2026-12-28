@@ -255,6 +255,11 @@ export class WakeUp extends EventRecorder {
     return this.causes.some((each) => each.isByPerson);
   }
 
+  /** Nobody waits for it. */
+  get isLookBack(): boolean {
+    return this.causes[0].isLookBack;
+  }
+
   /** Something else woke the agent too, so its cost counts against the ceiling. */
   get isCharged(): boolean {
     return !this.causes.every((each) => each.isByPerson);

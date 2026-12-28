@@ -20,7 +20,7 @@ vi.mock('@/hooks/api/useAcceptProposal', () => ({
   useAcceptProposal: () => ({ mutateAsync: created, isPending: false }),
 }));
 vi.mock('@/hooks/api/useDismissProposal', () => ({
-  useDismissProposal: () => ({ mutate: dismissed, isPending: false }),
+  useDismissProposal: () => ({ mutateAsync: dismissed, isPending: false }),
 }));
 vi.mock('@/hooks/api/useRestoreProposal', () => ({
   useRestoreProposal: () => ({ mutate: restored, isPending: false }),
@@ -107,6 +107,7 @@ beforeEach(() => {
       }),
   );
   dismissed.mockReset();
+  dismissed.mockResolvedValue(undefined);
   restored.mockReset();
   vi.restoreAllMocks();
 });
@@ -202,33 +203,40 @@ describe('ChatProposal', () => {
     );
   });
 
-  it('keeps the reason when the dismissal fails, and drops it when it is restored', async () => {
-    const shown = showing();
-    const reason = () =>
-      screen.queryByRole('textbox', {
-        name: 'Reason for dismissing Back off exponentially',
-      });
-    const dismissing = { ...OPEN, state: 'dismissed' } as const;
-
+  const dismissingWith = async (reason: string) => {
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     await userEvent.type(
       screen.getByRole('textbox', {
         name: 'Reason for dismissing Back off exponentially',
       }),
-      'Too risky{Enter}',
+      `${reason}{Enter}`,
     );
-    shown.rerender(proposing(dismissing));
+  };
+
+  it('keeps the reason when the dismissal fails, also where the card went away meanwhile', async () => {
+    dismissed.mockRejectedValue(new Error('Refused'));
+    const docked = showing();
+
+    await dismissingWith('Too risky');
+    docked.unmount();
+    showing();
+
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      }),
+    ).toHaveValue('Too risky');
+  });
+
+  it('asks anew once a dismissed proposal is open again, whoever restored it', async () => {
+    const shown = showing();
+
+    await dismissingWith('Too risky');
+    shown.rerender(proposing({ ...OPEN, state: 'dismissed' }));
     shown.rerender(proposing(OPEN));
 
-    expect(reason()).toHaveValue('Too risky');
-
-    shown.rerender(proposing(dismissing));
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Restore Back off exponentially' }),
-    );
-    shown.rerender(proposing(OPEN));
-
-    expect(reason()).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
   });
 
   it('shows why it was dismissed, until it is open again', () => {

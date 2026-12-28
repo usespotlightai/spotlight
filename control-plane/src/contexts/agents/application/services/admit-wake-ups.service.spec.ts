@@ -66,6 +66,21 @@ describe('AdmitWakeUps', () => {
     expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
   });
 
+  it('lets a look back at completed tasks go last', async () => {
+    const { wakeUps, next } = begun();
+
+    await wakeUps.waiting('wake_1', NOON, causeOf('look', 'team-task-ended'));
+    await wakeUps.waiting(
+      'wake_2',
+      minutesAfter(1),
+      causeOf('question', 'task-asked'),
+    );
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+    expect(wakeUps.state('wake_2')).toBe('admitted');
+  });
+
   it('refuses while the agent is paused, and reserves nothing', async () => {
     const { wakeUps, spends, next } = begun(juno({ paused: true }));
 

@@ -36,6 +36,9 @@ type ProposedTaskCardProps = {
   replacement?: string | null;
   attachments: readonly Attachment[];
   pending: boolean;
+  // Null until the person starts to dismiss it.
+  reason: string | null;
+  onReason: (reason: string | null) => void;
   onCreate: () => void;
   onDismiss: (because: string) => void;
   onRestore: () => void;
@@ -50,6 +53,8 @@ export function ProposedTaskCard({
   replacement = null,
   attachments,
   pending,
+  reason,
+  onReason,
   onCreate,
   onDismiss,
   onRestore,
@@ -58,8 +63,6 @@ export function ProposedTaskCard({
   const titleId = useId();
   const docked = use(DockedContext) !== null;
   const [unfolded, setUnfolded] = useState(false);
-  // Null until the person starts to dismiss it. Kept while it is dismissed, so that a dismissal that fails loses no text.
-  const [reason, setReason] = useState<string | null>(null);
   const dismissed =
     proposal.state === 'dismissed' || proposal.state === 'replaced';
   const folded = dismissed && !unfolded;
@@ -107,7 +110,6 @@ export function ProposedTaskCard({
                 focusNext
                 onClick={() => {
                   setUnfolded(false);
-                  setReason(null);
                   onRestore();
                 }}
               >
@@ -155,7 +157,7 @@ export function ProposedTaskCard({
             pending={pending}
             titleId={titleId}
             reason={reason}
-            onReason={setReason}
+            onReason={onReason}
             onCreate={onCreate}
             onDismiss={onDismiss}
           />
@@ -167,12 +169,8 @@ export function ProposedTaskCard({
 
 type ProposalOutcomeProps = Pick<
   ProposedTaskCardProps,
-  'proposal' | 'pending' | 'onCreate' | 'onDismiss'
-> & {
-  titleId: string;
-  reason: string | null;
-  onReason: (reason: string | null) => void;
-};
+  'proposal' | 'pending' | 'reason' | 'onReason' | 'onCreate' | 'onDismiss'
+> & { titleId: string };
 
 function ProposalOutcome({
   proposal,

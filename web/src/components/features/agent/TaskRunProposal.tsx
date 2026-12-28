@@ -6,7 +6,10 @@ import { useDismissTaskProposal } from '@/hooks/api/useDismissTaskProposal';
 import { useRestoreTaskProposal } from '@/hooks/api/useRestoreTaskProposal';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { useProposalOutcome } from '@/hooks/useProposalOutcome';
-import type { ProposalWaits } from '@/hooks/useProposalWaits';
+import {
+  type ProposalWaits,
+  useDismissalReason,
+} from '@/hooks/useProposalWaits';
 import type { TaskProposal } from '@/lib/task-proposal';
 
 type TaskRunProposalProps = {
@@ -32,6 +35,7 @@ export function TaskRunProposal({
   const dismiss = useDismissTaskProposal();
   const restore = useRestoreTaskProposal();
   const pending = accept.isPending || dismiss.isPending || restore.isPending;
+  const reason = useDismissalReason(waits, number);
   const card = useRef<HTMLElement>(null);
   const decided = useFocusAfterDecision(card, `${proposal.state}:${pending}`);
   const outcome = useProposalOutcome(slug, teamId, proposal, card, {
@@ -50,6 +54,8 @@ export function TaskRunProposal({
       replacement={replacement}
       attachments={attachments}
       pending={pending}
+      reason={reason}
+      onReason={(changed) => waits.setReason(number, changed)}
       onCreate={() => {
         decided();
         outcome.sent();
@@ -57,10 +63,16 @@ export function TaskRunProposal({
       }}
       onDismiss={(because) => {
         decided();
-        dismiss.mutate({ ...about, because });
+        void dismiss.mutateAsync({ ...about, because }).then(
+          () => waits.setReason(number, null),
+          () => {
+            // It is open again, with what the person wrote.
+          },
+        );
       }}
       onRestore={() => {
         decided();
+        waits.setReason(number, null);
         restore.mutate(about);
       }}
     />
