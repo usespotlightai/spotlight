@@ -98,9 +98,11 @@ import {
 } from '@work/domain/services/conversation-audience';
 import {
   type Conversation,
+  lastAskIn,
   notesIn,
   openAskIn,
   reopenable,
+  turnsToPeople,
   worksOn,
 } from '@work/domain/services/conversations';
 import {
@@ -1102,6 +1104,25 @@ export class Task extends EventRecorder {
           .reverse()
           .find((note) => note.failure !== null)
       : undefined;
+  }
+
+  private turnedToPeopleSince(earlier: TaskNote): boolean {
+    return this.notes.some(
+      (note) =>
+        turnsToPeople(note.kind) &&
+        !note.position.isAtOrBefore(earlier.position),
+    );
+  }
+
+  private lastAskUnread(): Task {
+    const open = this.trail.open;
+    const asked = open ? lastAskIn(notesIn(open, this.notes)) : null;
+
+    return this.with({
+      notes: this.notes.map((note) =>
+        note === asked ? note.unreadAgain() : note,
+      ),
+    });
   }
 
   private relocated(
@@ -4113,16 +4134,23 @@ export class Task extends EventRecorder {
         .detachRun(this.currentRunId);
     }
 
-    const free = by ? this : this.stopped(newNote.at);
-    const earlier = free.openFailure;
+    const stopped = by ? this : this.stopped(newNote.at);
+    const earlier = stopped.openFailure;
+    const comesAgain =
+      stopped.awaitingReview && earlier?.failure?.sameAs(failure) === true;
+    const free = comesAgain ? stopped.lastAskUnread() : stopped;
 
-    if (free.awaitingReview && earlier?.failure?.sameAs(failure)) {
+    // Counted on its own note while that is the last that people heard. After a later question, or once somebody opened the
+    // conversation again, it is said again.
+    if (comesAgain && !free.turnedToPeopleSince(earlier)) {
       const recurred = failure.following(earlier.failure);
 
       return free
         .with({
           notes: free.notes.map((note) =>
-            note.equals(earlier) ? note.recurred(recurred) : note,
+            note.position.equals(earlier.position)
+              ? note.recurred(recurred)
+              : note,
           ),
         })
         .failing(recurred, by, newNote.at, line.teamId);

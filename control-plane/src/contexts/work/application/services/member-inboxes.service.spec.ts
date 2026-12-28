@@ -197,6 +197,7 @@ describe('MemberInboxes', () => {
         unread: true,
         seenByThem: false,
         askedAt: ASKED_AT,
+        movedAt: LATER,
       }),
     ]);
   });

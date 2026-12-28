@@ -84,12 +84,20 @@ describe('hasSeenLastAskIn', () => {
     kind: 'asked' as const,
     readBy: readBy?.value ?? null,
     authorId: null,
+    failure: null,
   });
   const by = (kind: 'answered' | 'passed' | 'reopened', person: UserId) => ({
     kind,
     readBy: null,
     authorId: person.value,
+    failure: null,
   });
+  const failed = {
+    kind: 'message' as const,
+    readBy: null,
+    authorId: null,
+    failure: 'exited',
+  };
 
   it('is so for who opened the question first', () => {
     expect(hasSeenLastAskIn([asked(ADA)], ADA)).toBe(true);
@@ -123,6 +131,15 @@ describe('hasSeenLastAskIn', () => {
 
     expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
     expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+  });
+
+  it('is not so for who opened it again before it failed, and is so for who does after', () => {
+    const notes = [asked(), by('passed', ADA), by('reopened', ADA), failed];
+
+    expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+    expect(
+      hasSeenLastAskIn([...notes, by('passed', BEA), by('reopened', BEA)], BEA),
+    ).toBe(true);
   });
 
   it('is so for nobody where nothing was asked', () => {

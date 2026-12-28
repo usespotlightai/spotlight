@@ -23,6 +23,9 @@ export const TURNING_NOTE_KINDS: readonly TaskNoteKind[] = [
   REOPENS_A_CONVERSATION,
 ];
 
+export const turnsToPeople = (kind: TaskNoteKind): boolean =>
+  kind === OPENS_A_CONVERSATION || kind === REOPENS_A_CONVERSATION;
+
 export interface Conversation {
   readonly from: NotePosition;
   readonly to: NotePosition | null;
@@ -70,26 +73,30 @@ export const lastAskIn = <T extends { readonly kind: TaskNoteKind }>(
   [...notes].reverse().find((each) => each.kind === OPENS_A_CONVERSATION) ??
   null;
 
-// Whoever opens a question first has seen it, and so has whoever last opened its conversation again. Of nobody else it is known.
+// Whoever opens a question first has seen it, and so has whoever last opened its conversation again, unless something failed
+// since. Of nobody else it is known.
 export const hasSeenLastAskIn = (
   notes: readonly {
     readonly kind: TaskNoteKind;
     readonly readBy: string | null;
     readonly authorId: string | null;
+    readonly failure: unknown;
   }[],
   person: UserId,
 ): boolean => {
   const asked = notes
     .map((each) => each.kind)
     .lastIndexOf(OPENS_A_CONVERSATION);
-  const reopening = notes
+  const last = notes
     .slice(asked + 1)
     .reverse()
-    .find((each) => each.kind === REOPENS_A_CONVERSATION);
+    .find(
+      (each) => each.kind === REOPENS_A_CONVERSATION || each.failure !== null,
+    );
 
   return (
     itemAt(notes, asked)?.readBy === person.value ||
-    reopening?.authorId === person.value
+    (last?.kind === REOPENS_A_CONVERSATION && last.authorId === person.value)
   );
 };
 

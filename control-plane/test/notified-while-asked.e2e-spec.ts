@@ -20,6 +20,7 @@ import {
 } from '@work/application/ports/notices.port';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -415,6 +416,36 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     expect(before).toEqual([1, 1]);
     expect(textsOf(title, cy.endpoint)).toHaveLength(2);
     expect(textsOf(title, ben.endpoint)).toHaveLength(1);
+  });
+
+  it('tells also the person who opened the conversation again, once it fails as before', async () => {
+    const ben = await member();
+    const title = 'Opened again, fails again';
+    const { id: taskId } = await storedTask(title);
+    const failed = (task: Task): Task =>
+      task.failed(
+        TaskFailure.fromHook('notify', 'loop'),
+        questionOf('The hook ran in a loop.', new Date()),
+        null,
+        team.line,
+      );
+    await changedAtOnce(taskId.value, (task) => failed(task).unassign());
+    await timesPushed(title, ben.endpoint);
+    const { conversationId } = await entryOf(
+      ben.person,
+      (each) => each.taskId === taskId.value,
+    );
+    await onConversation(ben.person, taskId.value, 'read');
+    await onConversation(ben.person, taskId.value, 'resolve');
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await recounted();
+    const before = textsOf(title, ben.endpoint).length;
+
+    await changedAtOnce(taskId.value, failed);
+    await recounted();
+
+    expect(before).toBe(1);
+    expect(textsOf(title, ben.endpoint)).toHaveLength(2);
   });
 
   it('says what is asked then, not what is answered already', async () => {

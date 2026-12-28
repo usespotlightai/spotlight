@@ -404,9 +404,13 @@ export class TaskNote {
     return this.unread ? this.with({ readAt: at, readBy: by }) : this;
   }
 
+  unreadAgain(): TaskNote {
+    return this.with({ readAt: null, readBy: null });
+  }
+
   private with(part: {
-    readAt?: Date;
-    readBy?: UserId;
+    readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     answeredAt?: Date;
     approval?: Approval;
@@ -422,8 +426,8 @@ export class TaskNote {
       this.anchor,
       part.answeredAt ?? this.answeredAt,
       this.kind,
-      part.readAt ?? this.readAt,
-      part.readBy ?? this.readBy,
+      part.readAt === undefined ? this.readAt : part.readAt,
+      part.readBy === undefined ? this.readBy : part.readBy,
       part.acknowledgedAt === undefined
         ? this.acknowledgedAt
         : part.acknowledgedAt,

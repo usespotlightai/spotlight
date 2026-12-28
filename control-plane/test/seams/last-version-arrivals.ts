@@ -35,6 +35,22 @@ export const countedByLastVersion = (
   inboxes: readonly MemberInbox[],
   readAt: Date,
 ): { readonly row: LedgerRow; readonly told: readonly ItemArrived[] } => {
+  // A count that read the inboxes no later than the last one, by the clocks of their servers, is not taken.
+  if (row.sightedAt && readAt <= row.sightedAt) {
+    return {
+      row: {
+        ...row,
+        announced: asItKnows(row),
+        recountRequestedAt: null,
+        jobAttempts: 0,
+        jobDueAt: null,
+        waitingSince: null,
+        version: row.version + 2,
+      },
+      told: [],
+    };
+  }
+
   const watched = new Set(row.watching);
   const before = new Map(
     row.announced.map((each) => [
