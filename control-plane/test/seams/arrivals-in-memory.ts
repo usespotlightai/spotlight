@@ -32,6 +32,7 @@ const snapshotOf = (
   watching: [...ledger.watching],
   announced: ledger.announced.map((each) => ({ ...each })),
   sightedAt: ledger.sightedAt,
+  sightedFrom: ledger.sightedFrom,
   recount: ledger.recount && { ...ledger.recount },
   version,
 });
@@ -67,7 +68,8 @@ export class ArrivalsInMemory {
     return recount ? (recount.dueAt?.getTime() ?? this.#now) : null;
   }
 
-  server(): ArrivalRecounts {
+  // How far its clock is ahead, or behind when below zero.
+  server(ahead = 0): ArrivalRecounts {
     const own = Symbol('server');
     const transaction: TransactionPort = {
       inTransaction: async (work) => {
@@ -90,7 +92,7 @@ export class ArrivalsInMemory {
             : Promise.reject(new Error(`No workspace ${workspaceId}`)),
         itemOf: () => Promise.reject(new Error('A count reads all inboxes')),
       },
-      { now: () => new Date((this.#now += 1)), sleep: async () => {} },
+      { now: () => new Date((this.#now += 1) + ahead), sleep: async () => {} },
       transaction,
       partial<LoggerPort>({
         info: () => {},

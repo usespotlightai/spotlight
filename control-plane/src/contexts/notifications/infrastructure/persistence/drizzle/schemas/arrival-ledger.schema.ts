@@ -15,6 +15,8 @@ export const arrivalLedger = pgTable(
     watching: jsonb('watching').$type<string[]>().notNull(),
     announced: jsonb('announced').$type<InboxAnnouncementRow[]>().notNull(),
     sightedAt: timestamptz('sighted_at'),
+    // The version of this row from which the last count began.
+    sightedFrom: integer('sighted_from'),
     recountRequestedAt: timestamptz('recount_requested_at'),
     jobAttempts: integer('job_attempts').notNull().default(0),
     jobDueAt: timestamptz('job_due_at'),

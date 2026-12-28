@@ -32,7 +32,8 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
         unread: part.unread,
         isReadTogether: TaskInbox.isConversation(part.kind),
         waitsForThem: part.waitsForViewer,
-        askedAt: part.interactedAt,
+        // A message of a person moves the item, but asks nothing.
+        askedAt: part.arrivedAt,
       }));
     case 'notice':
       return [

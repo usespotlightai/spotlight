@@ -26,6 +26,8 @@ interface ArrivalLedgerState {
   readonly watching: readonly string[];
   readonly announced: readonly InboxAnnouncement[];
   readonly sightedAt: Date | null;
+  // The version from which the count began that this ledger took last. Null when none did, or one did that noted no version.
+  readonly sightedFrom: number | null;
   readonly recount: Recount | null;
   readonly version: number;
 }
@@ -35,6 +37,7 @@ export interface ArrivalLedgerSnapshot {
   readonly watching: readonly string[];
   readonly announced: readonly InboxAnnouncement[];
   readonly sightedAt: Date | null;
+  readonly sightedFrom: number | null;
   readonly recount: InboxRecount | null;
   readonly version: number;
 }
@@ -53,6 +56,7 @@ export class ArrivalLedger
       watching: [],
       announced: [],
       sightedAt: null,
+      sightedFrom: null,
       recount: null,
       version: 0,
     });
@@ -112,6 +116,10 @@ export class ArrivalLedger
 
   get sightedAt(): Date | null {
     return this.state.sightedAt;
+  }
+
+  get sightedFrom(): number | null {
+    return this.state.sightedFrom;
   }
 
   get recount(): InboxRecount | null {
@@ -182,14 +190,20 @@ export class ArrivalLedger
     return this.with({ recount: null });
   }
 
+  // Servers do not agree on the time, so the order of the counts is that of the versions they began from: what is read
+  // after a version was stored holds everything that was asked for up to it.
   sighted(input: {
     readonly people: readonly ArrivalLedgerer[];
     readonly sightings: readonly InboxSighting[];
+    readonly readFrom: number;
     readonly readAt: Date;
   }): ArrivalLedger {
-    const recount = this.recountAfterReadingAt(input.readAt);
+    const recount = this.recountAfterReadingFrom(input.readFrom);
 
-    if (this.state.sightedAt && input.readAt <= this.state.sightedAt) {
+    if (
+      this.state.sightedFrom !== null &&
+      input.readFrom <= this.state.sightedFrom
+    ) {
       return this.with({ recount });
     }
 
@@ -205,7 +219,7 @@ export class ArrivalLedger
       const last = before.get(announcementKey(each.person.value, each.itemId));
 
       if (last !== undefined) {
-        return each.askedAt.getTime() > last;
+        return this.hasAskedAgain(each.askedAt.getTime(), last);
       }
 
       return (
@@ -223,6 +237,7 @@ export class ArrivalLedger
         askedAt: each.askedAt,
       })),
       sightedAt: input.readAt,
+      sightedFrom: input.readFrom,
       recount,
     });
 
@@ -244,10 +259,16 @@ export class ArrivalLedger
     return next;
   }
 
-  private recountAfterReadingAt(readAt: Date): Recount | null {
+  // At another time, not only at a later one: the server that asked again may have a clock behind. What a count without a
+  // version announced can have the time of another note, so there only a later time is a new question.
+  private hasAskedAgain(askedAt: number, last: number): boolean {
+    return this.state.sightedFrom === null ? askedAt > last : askedAt !== last;
+  }
+
+  private recountAfterReadingFrom(version: number): Recount | null {
     const recount = this.state.recount;
 
-    return recount && recount.requestedAt >= readAt
+    return recount && this.state.version !== version
       ? { requestedAt: recount.requestedAt, job: PendingJob.fresh() }
       : null;
   }

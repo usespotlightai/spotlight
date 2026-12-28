@@ -5,7 +5,9 @@
 //   an old task is handed to ada                     // → ada is told, however old it is
 //   ada leaves; a question asks                      // → only bea is told
 //   a question asks; its server stops as it counts   // → told once, half an hour later
+//   a question asks; it asks again on a server whose clock is behind // → told twice
 //   a question asks; it settles as its count is read // → told: the count had read it before
+import type { ArrivalRecounts } from '@notifications/application/services/arrival-recounts.service';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -64,7 +66,15 @@ interface History {
   readonly isCountedBefore: boolean;
   readonly changes: readonly Change[];
   readonly trouble: { readonly at: number; readonly is: Trouble } | null;
+  // How far the clock of the second server is ahead. The two take turns.
+  readonly ahead: number;
 }
+
+// More than lies between two changes, so that what comes later can say an earlier time.
+const AHEAD = 150 * SECOND;
+
+const asOf = (now: number, server: number, ahead: number): number =>
+  server === 0 ? now : now + ahead;
 
 const PEOPLE = ['ada', 'bea'] as const;
 
@@ -161,25 +171,52 @@ const isShown = (world: World, item: Item, person: Person): boolean =>
   item.to.includes(person) &&
   (item.id !== 'notice' || world.admins.includes(person));
 
+const canMeet = (
+  trouble: Trouble,
+  changes: readonly Change[],
+  at: number,
+): boolean =>
+  trouble !== 'the next change comes as it is counted' ||
+  (at + 1 < changes.length && changes[at + 1] !== 'a quiet quarter of an hour');
+
 const HISTORIES: readonly History[] = [
   ...sequences(CHANGES, 4).map((changes) => ({
     isCountedBefore: true,
     changes,
     trouble: null,
+    ahead: 0,
   })),
+  ...sequences(CHANGES, 3).flatMap((changes) =>
+    [AHEAD, -AHEAD].flatMap((ahead): History[] => [
+      { isCountedBefore: true, changes, trouble: null, ahead },
+      ...changes.flatMap((change, at) =>
+        COUNTED.includes(change)
+          ? (
+              [
+                'both servers hear of it',
+                'the next change comes as it is counted',
+              ] as const
+            )
+              .filter((is) => canMeet(is, changes, at))
+              .map((is) => ({
+                isCountedBefore: true,
+                changes,
+                trouble: { at, is },
+                ahead,
+              }))
+          : [],
+      ),
+    ]),
+  ),
   ...sequences(CHANGES, 3).flatMap((changes): History[] => [
-    { isCountedBefore: false, changes, trouble: null },
+    { isCountedBefore: false, changes, trouble: null, ahead: 0 },
     ...changes.flatMap((change, at) =>
       COUNTED.includes(change)
-        ? TROUBLES.filter(
-            (is) =>
-              is !== 'the next change comes as it is counted' ||
-              (at + 1 < changes.length &&
-                changes[at + 1] !== 'a quiet quarter of an hour'),
-          ).map((is) => ({
+        ? TROUBLES.filter((is) => canMeet(is, changes, at)).map((is) => ({
             isCountedBefore: true,
             changes,
             trouble: { at, is },
+            ahead: 0,
           }))
         : [],
     ),
@@ -212,8 +249,10 @@ class Arrivals {
   #isStopping = false;
   #meanwhile: Change | null = null;
 
-  take(change: Change, now: number): void {
-    this.#world = changed(this.#world, change, now);
+  constructor(private readonly ahead: number) {}
+
+  take(change: Change, now: number, by: number): void {
+    this.#world = changed(this.#world, change, asOf(now, by, this.ahead));
 
     if (COUNTED.includes(change)) {
       this.#waits ??= { at: now, tries: 0 };
@@ -268,7 +307,7 @@ class Arrivals {
     this.#waits = null;
 
     if (meanwhile) {
-      this.take(meanwhile, at + SECOND);
+      this.take(meanwhile, at + SECOND, 1);
     }
 
     this.count(read, at, meanwhile ? at + SECOND : at);
@@ -292,7 +331,7 @@ class Arrivals {
           here(before).includes(person) &&
           (item.id !== 'notice' || before.admins.includes(person));
         const isNews = waitedBefore
-          ? item.askedAt > (last?.askedAt ?? 0)
+          ? item.askedAt !== last?.askedAt
           : wasWatched || readAt - item.askedAt < NEW_FOR_MS;
 
         if (isUnread && isNews) {
@@ -309,19 +348,20 @@ const everHeard = ({
   isCountedBefore,
   changes,
   trouble,
+  ahead,
 }: History): readonly string[] => {
-  const arrivals = new Arrivals();
+  const arrivals = new Arrivals(ahead);
   let now = START;
 
   if (isCountedBefore) {
-    arrivals.take('something else happens', now);
+    arrivals.take('something else happens', now, 0);
     arrivals.until(now);
   }
 
   for (let at = 0; at < changes.length; at += 1) {
     now += waitFor(changes[at]);
     arrivals.until(now);
-    arrivals.take(changes[at], now);
+    arrivals.take(changes[at], now, at % 2);
 
     if (trouble?.at === at) {
       arrivals.meet(trouble.is, changes[at + 1] ?? null);
@@ -389,8 +429,8 @@ const MOST_READS = 20;
 class Servers {
   readonly arrivals = new ArrivalsInMemory(START, () => this.read());
   #world = BEGUN;
-  #servers = [this.arrivals.server(), this.arrivals.server()];
-  #counting: ReturnType<ArrivalsInMemory['server']> | null = null;
+  #servers: ArrivalRecounts[];
+  #counting: ArrivalRecounts | null = null;
   #reads = 0;
   #failing = 0;
   #isStopping = false;
@@ -399,8 +439,17 @@ class Servers {
   #ends: (() => Promise<void>) | null = null;
   #meanwhile: Change | null = null;
 
+  constructor(private readonly ahead: number) {
+    this.#servers = [this.arrivals.server(), this.arrivals.server(ahead)];
+  }
+
+  // The first of them asks, and each of them hears of it.
   async take(change: Change, by: readonly number[]): Promise<void> {
-    this.#world = changed(this.#world, change, this.second());
+    this.#world = changed(
+      this.#world,
+      change,
+      asOf(this.second(), by[0], this.ahead),
+    );
 
     if (COUNTED.includes(change)) {
       await Promise.all(
@@ -459,7 +508,7 @@ class Servers {
     await server.processDue();
 
     if ((await Promise.race([server.idle(), stopped])) === 'stopped') {
-      this.#servers[by] = this.arrivals.server();
+      this.#servers[by] = this.arrivals.server(asOf(0, by, this.ahead));
       return;
     }
 
@@ -519,11 +568,11 @@ oracleProperty({
   id: 'notifications-arrivals',
   law: {
     statement:
-      'Each time that something comes into the inboxes of a workspace, Spotlight counts what is in them. A person hears once of each item that waits for them unread, and once more each time that it asks again. They hear of an item that was handed to them however old it is. A person whose inbox was not counted before, since they are new, came back or just became an admin, hears only of what asked in the last ten minutes. Nobody hears of what they read, of what settled before it was counted, of what is not theirs, or of anything that comes in after they left. None of this changes when two servers hear of the same thing, when a count cannot read the inboxes, when its server stops, when a slow server ends its count after another one has counted, or when something else comes in as it reads: what came in is told once, by a later count.',
+      'Each time that something comes into the inboxes of a workspace, Spotlight counts what is in them. A person hears once of each item that waits for them unread, and once more each time that it asks again. They hear of an item that was handed to them however old it is. A person whose inbox was not counted before, since they are new, came back or just became an admin, hears only of what asked in the last ten minutes. Nobody hears of what they read, of what settled before it was counted, of what is not theirs, or of anything that comes in after they left. None of this changes when the clock of one server is ahead of or behind that of another, when two servers hear of the same thing, when a count cannot read the inboxes, when its server stops, when a slow server ends its count after another one has counted, or when something else comes in as it reads: what came in is told once, by a later count.',
     authority:
-      "arrival-ledger.aggregate.spec.ts: 'takes a silent baseline of a person it sees for the first time, except items that just came in', 'announces any new item to a person it already ledgers, however old the item is', 'announces an item once, however often it is read', 'announces an item again when it asks again', 'does not announce an item that is already read', 'leaves a due recount when one was asked for after the read began', 'ignores a read that is older than the one it already took' and 'announces a notice about the whole workspace to an admin it already ledgers as one, however old it is'. When a count is tried again is from pending-job.vo.ts. That an item which left somebody and comes back is told again is the code's own.",
+      "arrival-ledger.aggregate.spec.ts: 'takes a silent baseline of a person it sees for the first time, except items that just came in', 'announces any new item to a person it already ledgers, however old the item is', 'announces an item once, however often it is read', 'announces an item again when it asks again', 'takes a count that began later on a server whose clock is behind', 'does not announce an item that is already read', 'leaves a due recount when one was asked for after the count began, whatever the clocks say', 'ignores a second count that began from the same version' and 'announces a notice about the whole workspace to an admin it already ledgers as one, however old it is'. When a count is tried again is from pending-job.vo.ts. That an item which left somebody and comes back is told again is the code's own.",
     limits:
-      'One workspace, one team, two people and three items, up to four changes, or three with one trouble. Changes are a minute apart, or a quarter of an hour. All servers have the same clock: what a server with a clock behind another one does is not held here, and it can tell of an arrival only at the next count. An item that waits unread and asks again with an earlier time than before, as such a server writes it, is not told again: that is how it is today, not a rule. An item exactly ten minutes old, a count given up after four tries, somebody on more than one team and a deleted workspace are not here. What makes an item unread is taken from the inbox. Reaching the browser is in notifications-pushes.oracle.test.mts.',
+      'One workspace, one team, two people and three items, up to four changes, or three with one trouble. Changes are a minute apart, or a quarter of an hour. Clocks are at most two and a half minutes apart, in histories of up to three changes without a failed count: a retry, and what counts as the last ten minutes, still go by the clock of the server that looks. An item that asks again at the very time, by its clock, at which it asked before is not here. An item exactly ten minutes old, a count given up after four tries, somebody on more than one team and a deleted workspace are not here. What makes an item unread is taken from the inbox. Reaching the browser is in notifications-pushes.oracle.test.mts.',
   },
   owns: [
     'src/contexts/notifications/domain/aggregates/arrival-ledger.aggregate.ts#ArrivalLedger.sighted',
@@ -534,8 +583,8 @@ oracleProperty({
     'src/contexts/notifications/domain/value-objects/inbox-sighting.vo.ts#watcherKeysOf',
   ],
   histories: HISTORIES,
-  label: ({ isCountedBefore, changes, trouble }) =>
-    `${isCountedBefore ? '' : 'never counted before; '}${
+  label: ({ isCountedBefore, changes, trouble, ahead }) =>
+    `${isCountedBefore ? '' : 'never counted before; '}${ahead === 0 ? '' : `the clock of the second server is ${ahead / SECOND}s ahead; `}${
       changes
         .map((each, at) =>
           trouble?.at === at ? `${each} (${trouble.is})` : each,
@@ -543,50 +592,60 @@ oracleProperty({
         .join('; ') || 'nothing happens'
     }`,
   model: everHeard,
-  driver: noting(async ({ isCountedBefore, changes, trouble }, observe) => {
-    const servers = new Servers();
-    let now = START;
+  driver: noting(
+    async ({ isCountedBefore, changes, trouble, ahead }, observe) => {
+      const servers = new Servers(ahead);
+      let now = START;
 
-    if (isCountedBefore) {
-      await servers.take('something else happens', [0]);
-      await servers.until(now, [0]);
-    }
-
-    for (let at = 0; at < changes.length; at += 1) {
-      now += waitFor(changes[at]);
-      await servers.until(now, [at % 2]);
-
-      const isHit = trouble?.at === at;
-      const by = isHit && trouble.is === TROUBLES[0] ? [0, 1] : [at % 2];
-
-      await servers.take(changes[at], by);
-
-      if (isHit) {
-        servers.meet(trouble.is, changes[at + 1] ?? null);
-
-        if (trouble.is === 'the next change comes as it is counted') {
-          at += 1;
-        }
+      if (isCountedBefore) {
+        await servers.take('something else happens', [0]);
+        await servers.until(now, [0]);
       }
 
-      await servers.until(now, by);
-    }
+      for (let at = 0; at < changes.length; at += 1) {
+        now += waitFor(changes[at]);
+        await servers.until(now, [at % 2]);
 
-    await servers.until(now + 24 * 60 * MINUTE, [0]);
+        const isHit = trouble?.at === at;
+        const by =
+          isHit && trouble.is === TROUBLES[0]
+            ? [at % 2, 1 - (at % 2)]
+            : [at % 2];
 
-    const { told, reported, dueAt } = servers.arrivals;
+        await servers.take(changes[at], by);
 
-    observe(
-      'heard',
-      told
-        .map(({ event, at }) =>
-          heard(at, event.person.value, event.itemId, event.askedAt.getTime()),
-        )
-        .sort(),
-    );
-    observe('whole', told.every(isWhole));
-    observe('left', [...reported, ...(dueAt === null ? [] : ['a count'])]);
-  }),
+        if (isHit) {
+          servers.meet(trouble.is, changes[at + 1] ?? null);
+
+          if (trouble.is === 'the next change comes as it is counted') {
+            at += 1;
+          }
+        }
+
+        await servers.until(now, by);
+      }
+
+      await servers.until(now + 24 * 60 * MINUTE, [0]);
+
+      const { told, reported, dueAt } = servers.arrivals;
+
+      observe(
+        'heard',
+        told
+          .map(({ event, at }) =>
+            heard(
+              at,
+              event.person.value,
+              event.itemId,
+              event.askedAt.getTime(),
+            ),
+          )
+          .sort(),
+      );
+      observe('whole', told.every(isWhole));
+      observe('left', [...reported, ...(dueAt === null ? [] : ['a count'])]);
+    },
+  ),
   check: (_history, observations, expected: readonly string[]): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(

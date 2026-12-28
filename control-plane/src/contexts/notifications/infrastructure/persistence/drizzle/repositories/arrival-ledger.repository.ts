@@ -24,6 +24,7 @@ const toLedger = (row: Row): ArrivalLedger =>
       askedAt: new Date(each.askedAt),
     })),
     sightedAt: row.sightedAt,
+    sightedFrom: row.sightedFrom,
     recount: row.recountRequestedAt
       ? {
           requestedAt: row.recountRequestedAt,
@@ -43,6 +44,7 @@ const changing = (ledger: ArrivalLedger) => ({
     askedAt: each.askedAt.toISOString(),
   })),
   sightedAt: ledger.sightedAt,
+  sightedFrom: ledger.sightedFrom,
   recountRequestedAt: ledger.recount?.requestedAt ?? null,
   jobAttempts: ledger.recount?.attempts ?? 0,
   jobDueAt: ledger.recount?.dueAt ?? null,

@@ -86,6 +86,7 @@ const grouped = groupedWith([
     kind: 'question',
     form: null,
     about: null,
+    arrivedAt: ASKED_AT,
     interactedAt: LATER,
   }),
 ]);
@@ -191,7 +192,7 @@ describe('MemberInboxes', () => {
         summary: 'Which queue?',
         unread: true,
         isReadTogether: true,
-        askedAt: LATER,
+        askedAt: ASKED_AT,
       }),
     ]);
   });

@@ -111,6 +111,7 @@ export class ArrivalRecounts implements PendingJobsPort {
   }
 
   private async recounted(ledger: ArrivalLedger): Promise<ArrivalLedger> {
+    const readFrom = ledger.version;
     const readAt = this.clock.now();
     const inboxes = await this.inboxes.of(ledger.workspaceId.value);
     const sightings = inboxes.flatMap(sightingsOf);
@@ -122,7 +123,7 @@ export class ArrivalRecounts implements PendingJobsPort {
 
     for (let attempt = 1; ; attempt += 1) {
       const latest = (await this.ledgers.find(ledger.workspaceId)) ?? ledger;
-      const sighted = latest.sighted({ people, sightings, readAt });
+      const sighted = latest.sighted({ people, sightings, readFrom, readAt });
 
       try {
         await this.ledgers.save(sighted);
