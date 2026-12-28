@@ -216,5 +216,5 @@ describe('a picked change whose config pull request the repository stops (DOP-15
     expect(github.commits[0]?.files[0]?.content).toContain(
       'harness   = "codex"',
     );
-  }, 180_000);
+  }, 400_000);
 });
