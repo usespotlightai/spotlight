@@ -226,9 +226,7 @@ export class InviteController {
   @ApiOkResponse({ type: JoinedWorkspaceResponseDto })
   @ApiUnauthorizedResponse({ description: 'No valid session' })
   @ApiForbiddenResponse({ description: 'Signed in as somebody else' })
-  @ApiConflictResponse({
-    description: 'Already accepted, revoked or run out, or no longer working',
-  })
+  @ApiConflictResponse({ description: 'Already accepted, revoked or run out' })
   @ApiNotFoundResponse({ description: 'No invitation by that link' })
   async accept(
     @Param('token') token: string,

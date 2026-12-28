@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { useEndMemberAccess } from '@/hooks/api/useEndMemberAccess';
 import { useOidcTrusts } from '@/hooks/api/useOidcTrusts';
+import { useWorkspaceInvites } from '@/hooks/api/useWorkspaceInvites';
 import { useWorkspaceTokens } from '@/hooks/api/useWorkspaceTokens';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { t } from '@/lib/i18n';
@@ -23,13 +24,14 @@ import {
   describeUnread,
   type LeftAccess,
   madeAccessOf,
+  NOTHING_TO_REVOKE,
   nothingLeft,
+  type RevocableAccess,
   wordingOf,
 } from '@/lib/member-access';
 import type { WorkspaceMember } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
-import type { WorkspaceToken } from '@/lib/token';
 
 const CLOSING_MS = 150;
 
@@ -54,7 +56,7 @@ export function EndAccessDialog({
   const shown = useDelayedValue(question, CLOSING_MS);
   const end = useEndMemberAccess(slug, workspaceId);
 
-  // Closed while it works, it could tell nobody that a token was not revoked.
+  // Closed while it works, it could tell nobody that something was not revoked.
   return (
     <Dialog
       open={question !== null}
@@ -94,6 +96,13 @@ const FIRST_ROUND: Round = {
   trustsRead: false,
 };
 
+const toggled = (
+  ids: ReadonlySet<string>,
+  id: string,
+  on: boolean,
+): ReadonlySet<string> =>
+  new Set(on ? [...ids, id] : [...ids].filter((each) => each !== id));
+
 type EndAccessProps = {
   slug: string;
   workspaceId: string | undefined;
@@ -112,33 +121,46 @@ function useEndAccess({
 }: EndAccessProps) {
   const tokens = useWorkspaceTokens(workspaceId);
   const trusts = useOidcTrusts(slug);
+  const invites = useWorkspaceInvites(slug);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const [unwanted, setUnwanted] = useState<ReadonlySet<string>>(new Set());
   const [round, setRound] = useState<Round>(FIRST_ROUND);
   const { left } = round;
   const unread = describeUnread(
-    left?.unread ?? { tokens: failed(tokens), trusts: failed(trusts) },
+    left?.unread ?? {
+      tokens: failed(tokens),
+      trusts: failed(trusts),
+      invites: failed(invites),
+    },
   );
   const made =
-    left ?? madeAccessOf(member.id, tokens.data ?? [], trusts.data ?? []);
-  const revoke = made.tokens.filter((each) => !kept.has(each.id));
+    left ??
+    madeAccessOf(member.id, {
+      tokens: tokens.data ?? [],
+      trusts: trusts.data ?? [],
+      invites: invites.data ?? [],
+    });
+  const revoke: RevocableAccess = {
+    tokens: made.tokens.filter((each) => !kept.has(each.id)),
+    invites: made.invites.filter((each) => unwanted.has(each.id)),
+  };
 
   const keep = (tokenId: string, keeps: boolean) => {
-    const next = new Set(kept);
-    if (keeps) {
-      next.add(tokenId);
-    } else {
-      next.delete(tokenId);
-    }
-    setKept(next);
+    setKept(toggled(kept, tokenId, keeps));
+  };
+
+  const revokeInvite = (inviteId: string, revokes: boolean) => {
+    setUnwanted(toggled(unwanted, inviteId, revokes));
   };
 
   const work = (picked: {
-    revoke: readonly WorkspaceToken[];
-    unrevoked: readonly WorkspaceToken[];
+    revoke: RevocableAccess;
+    unrevoked: RevocableAccess;
   }) => {
     const tried = new Set([
       ...round.tried,
-      ...picked.revoke.map((each) => each.id),
+      ...picked.revoke.tokens.map((each) => each.id),
+      ...picked.revoke.invites.map((each) => each.id),
     ]);
     const seen = new Set([
       ...round.seen,
@@ -154,7 +176,11 @@ function useEndAccess({
         change,
         changed: left !== null,
         ...picked,
-        keep: new Set([...kept, ...seen]),
+        keep: new Set([
+          ...kept,
+          ...seen,
+          ...made.invites.flatMap(({ id }) => (unwanted.has(id) ? [] : [id])),
+        ]),
       },
       {
         onSuccess: (now) => {
@@ -176,7 +202,7 @@ function useEndAccess({
 
   const checkAgain = () => {
     if (left) {
-      work({ revoke: [], unrevoked: revoke });
+      work({ revoke: NOTHING_TO_REVOKE, unrevoked: revoke });
       return;
     }
     if (failed(tokens)) {
@@ -185,18 +211,23 @@ function useEndAccess({
     if (failed(trusts)) {
       void trusts.refetch();
     }
+    if (failed(invites)) {
+      void invites.refetch();
+    }
   };
 
   return {
     left,
     round: round.number,
     found: left && describeLeft(change, member.name, left, round),
-    checking: loading(tokens) || loading(trusts),
-    rechecking: tokens.isFetching || trusts.isFetching,
+    checking: loading(tokens) || loading(trusts) || loading(invites),
+    rechecking: tokens.isFetching || trusts.isFetching || invites.isFetching,
     unread,
     made,
     kept,
     keep,
+    unwanted,
+    revokeInvite,
     revoke,
     work,
     checkAgain,
@@ -232,10 +263,12 @@ function EndAccess(props: EndAccessProps) {
       <MadeAccessList
         name={member.name}
         made={made}
-        certain={!left?.unread.tokens}
+        unread={left?.unread}
         kept={access.kept}
+        unwanted={access.unwanted}
         disabled={busy}
         onKeep={access.keep}
+        onRevokeInvite={access.revokeInvite}
       />
 
       {!left && (
@@ -297,13 +330,13 @@ function EndAccessActions({
       <DialogClose disabled={busy} render={<Button variant="outline" />}>
         {left ? t('common.action.close') : t('common.action.cancel')}
       </DialogClose>
-      {(!left || revoke.length > 0) && (
+      {(!left || revoke.tokens.length + revoke.invites.length > 0) && (
         <Button
           variant="destructive"
           disabled={busy || (!left && checking)}
-          onClick={() => work({ revoke, unrevoked: [] })}
+          onClick={() => work({ revoke, unrevoked: NOTHING_TO_REVOKE })}
         >
-          {busy ? working : confirmLabel(change, revoke.length, left !== null)}
+          {busy ? working : confirmLabel(change, revoke, left !== null)}
         </Button>
       )}
     </DialogFooter>

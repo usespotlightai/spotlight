@@ -191,13 +191,6 @@ export const expiryOfInvite = (expiresAt: string, now = Date.now()): string => {
     : t('members.members.expiresInDays', { count: days });
 };
 
-export const describeInviteLink = (
-  invite: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
-): string =>
-  invite.status === 'stopped'
-    ? t('members.members.inviteStopped')
-    : expiryOfInvite(invite.expiresAt);
-
 export const joiningAs = (
   role: InviteRole,
   teamNames: readonly string[],

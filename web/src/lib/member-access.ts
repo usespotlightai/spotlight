@@ -1,5 +1,6 @@
 import { t } from '@/lib/i18n';
 import { listOf } from '@/lib/list-format';
+import type { WorkspaceInvite } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import type { OidcTrust } from '@/lib/oidc-trust';
 import type { WorkspaceToken } from '@/lib/token';
@@ -9,25 +10,35 @@ export type AccessChange = 'suspend' | 'make-member';
 export type MadeAccess = {
   readonly tokens: readonly WorkspaceToken[];
   readonly trusts: readonly OidcTrust[];
+  readonly invites: readonly WorkspaceInvite[];
 };
 
-/** Which of the two lists could not be read. */
-export type UnreadAccess = {
-  readonly tokens: boolean;
-  readonly trusts: boolean;
-};
+/** What the dialog can revoke. */
+export type RevocableAccess = Pick<MadeAccess, 'tokens' | 'invites'>;
 
-export type LeftAccess = MadeAccess & { readonly unread: UnreadAccess };
+export const NOTHING_TO_REVOKE: RevocableAccess = { tokens: [], invites: [] };
+
+/** Which of the lists could not be read. */
+export type UnreadAccess = Readonly<Record<keyof MadeAccess, boolean>>;
+
+export type LeftAccess = MadeAccess & {
+  readonly unread: UnreadAccess;
+  /** Invites that were accepted before they could be revoked. */
+  readonly accepted: readonly WorkspaceInvite[];
+};
 
 export const nothingLeft = (left: LeftAccess): boolean =>
-  left.tokens.length + left.trusts.length === 0 &&
+  left.tokens.length === 0 &&
+  left.trusts.length === 0 &&
+  left.invites.length === 0 &&
+  left.accepted.length === 0 &&
   !left.unread.tokens &&
-  !left.unread.trusts;
+  !left.unread.trusts &&
+  !left.unread.invites;
 
 export const madeAccessOf = (
   personId: string,
-  tokens: readonly WorkspaceToken[],
-  trusts: readonly OidcTrust[],
+  { tokens, trusts, invites }: MadeAccess,
   now = Date.now(),
 ): MadeAccess => ({
   tokens: tokens.filter(
@@ -36,6 +47,7 @@ export const madeAccessOf = (
       (!nonEmpty(each.expiresAt) || new Date(each.expiresAt).getTime() > now),
   ),
   trusts: trusts.filter((each) => each.createdBy.id === personId),
+  invites: invites.filter((each) => each.invitedBy?.id === personId),
 });
 
 export const withoutKnown = (
@@ -44,6 +56,7 @@ export const withoutKnown = (
 ): MadeAccess => ({
   tokens: found.tokens.filter((each) => !known.has(each.id)),
   trusts: found.trusts.filter((each) => !known.has(each.id)),
+  invites: found.invites.filter((each) => !known.has(each.id)),
 });
 
 export const tokensHeading = (
@@ -54,6 +67,15 @@ export const tokensHeading = (
   certain
     ? t('members.memberAccess.tokensCreated', { name, count })
     : t('members.memberAccess.tokensCreatedUncertain', { name, count });
+
+export const invitesHeading = (
+  name: string,
+  count: number,
+  certain: boolean,
+): string =>
+  certain
+    ? t('members.memberAccess.invitesSent', { name, count })
+    : t('members.memberAccess.invitesSentUncertain', { name, count });
 
 export const trustsHeading = (name: string, count: number): string =>
   t('members.memberAccess.trustsCreated', { name, count });
@@ -66,6 +88,8 @@ type ChangeWording = {
   readonly description: string;
   readonly confirm: string;
   readonly confirmAndRevoke: (count: number) => string;
+  readonly confirmAndRevokeInvites: (count: number) => string;
+  readonly confirmAndRevokeSelected: string;
   readonly busy: string;
   readonly done: (name: string) => string;
   readonly doneBut: (name: string, found: string) => string;
@@ -79,6 +103,11 @@ const CHANGE: Record<AccessChange, ChangeWording> = {
     confirm: t('members.memberAccess.suspend.confirm'),
     confirmAndRevoke: (count) =>
       t('members.memberAccess.suspend.confirmAndRevoke', { count }),
+    confirmAndRevokeInvites: (count) =>
+      t('members.memberAccess.suspend.confirmAndRevokeInvites', { count }),
+    confirmAndRevokeSelected: t(
+      'members.memberAccess.suspend.confirmAndRevokeSelected',
+    ),
     busy: t('members.memberAccess.suspend.pending'),
     done: (name) => t('members.memberAccess.suspend.success', { name }),
     doneBut: (name, found) =>
@@ -92,6 +121,11 @@ const CHANGE: Record<AccessChange, ChangeWording> = {
     confirm: t('members.memberAccess.makeMember.confirm'),
     confirmAndRevoke: (count) =>
       t('members.memberAccess.makeMember.confirmAndRevoke', { count }),
+    confirmAndRevokeInvites: (count) =>
+      t('members.memberAccess.makeMember.confirmAndRevokeInvites', { count }),
+    confirmAndRevokeSelected: t(
+      'members.memberAccess.makeMember.confirmAndRevokeSelected',
+    ),
     busy: t('members.memberAccess.makeMember.pending'),
     done: (name) => t('members.memberAccess.makeMember.success', { name }),
     doneBut: (name, found) =>
@@ -108,34 +142,50 @@ export const wordingOf = (change: AccessChange): ChangeWording =>
 
 export const confirmLabel = (
   change: AccessChange,
-  revoked: number,
+  { tokens, invites }: RevocableAccess,
   changed: boolean,
 ): string => {
+  const wording = CHANGE[change];
+
+  if (tokens.length > 0 && invites.length > 0) {
+    return changed
+      ? t('members.memberAccess.revokeSelected')
+      : wording.confirmAndRevokeSelected;
+  }
+  if (invites.length > 0) {
+    return changed
+      ? t('members.memberAccess.revokeInvites', { count: invites.length })
+      : wording.confirmAndRevokeInvites(invites.length);
+  }
   if (changed) {
-    return t('members.memberAccess.revokeTokens', { count: revoked });
+    return t('members.memberAccess.revokeTokens', { count: tokens.length });
   }
 
-  return revoked === 0
-    ? CHANGE[change].confirm
-    : CHANGE[change].confirmAndRevoke(revoked);
+  return tokens.length === 0
+    ? wording.confirm
+    : wording.confirmAndRevoke(tokens.length);
 };
 
-export const describeUnread = ({
-  tokens,
-  trusts,
-}: UnreadAccess): string | null => {
-  if (tokens && trusts) {
-    return t('members.memberAccess.loadError');
-  }
-  if (tokens) {
-    return t('members.memberAccess.tokensLoadError');
-  }
+const UNREAD = {
+  tokens: t('members.memberAccess.loadErrorSubject.tokens'),
+  trusts: t('members.memberAccess.loadErrorSubject.trusts'),
+  invites: t('members.memberAccess.loadErrorSubject.invites'),
+} satisfies Record<keyof MadeAccess, string>;
 
-  return trusts ? t('members.memberAccess.trustsLoadError') : null;
+export const describeUnread = (unread: UnreadAccess): string | null => {
+  const missing = (['tokens', 'trusts', 'invites'] as const).filter(
+    (each) => unread[each],
+  );
+
+  return missing.length === 0
+    ? null
+    : t('members.memberAccess.loadError', {
+        what: listOf(missing.map((each) => UNREAD[each])),
+      });
 };
 
 type BeforeRound = {
-  /** The tokens that were to be revoked in this round or an earlier one. */
+  /** The tokens and invites that were to be revoked in this round or an earlier one. */
   readonly tried: ReadonlySet<string>;
   /** Whether the trusts were read before, so that one found now is new. */
   readonly trustsRead: boolean;
@@ -171,6 +221,26 @@ const describeTrusts = (
     : t('members.memberAccess.trustsStillWork', named);
 };
 
+const inviteNames = (invites: readonly WorkspaceInvite[]) => ({
+  count: invites.length,
+  emails: listOf(invites.map((each) => each.email)),
+});
+
+const describeInvites = (
+  { invites, unread }: LeftAccess,
+  { tried }: BeforeRound,
+): string => {
+  const named = inviteNames(invites);
+
+  if (unread.invites) {
+    return t('members.memberAccess.invitesMayStillWork', named);
+  }
+
+  return invites.some((each) => tried.has(each.id))
+    ? t('members.memberAccess.invitesNotRevoked', named)
+    : t('members.memberAccess.invitesStillWork', named);
+};
+
 /** What still works, or null when nothing is known to. */
 export const describeLeft = (
   change: AccessChange,
@@ -178,12 +248,21 @@ export const describeLeft = (
   left: LeftAccess,
   before: BeforeRound,
 ): string | null => {
-  const tokens = left.tokens.length > 0 ? describeTokens(left, before) : null;
-  const trusts = left.trusts.length > 0 ? describeTrusts(left, before) : null;
-  const found =
-    tokens !== null && trusts !== null
-      ? t('members.memberAccess.tokensAndTrusts', { tokens, trusts })
-      : (tokens ?? trusts);
+  const found = [
+    ...(left.tokens.length > 0 ? [describeTokens(left, before)] : []),
+    ...(left.invites.length > 0 ? [describeInvites(left, before)] : []),
+    ...(left.accepted.length > 0
+      ? [t('members.memberAccess.invitesAccepted', inviteNames(left.accepted))]
+      : []),
+    ...(left.trusts.length > 0 ? [describeTrusts(left, before)] : []),
+  ];
 
-  return found === null ? null : CHANGE[change].doneBut(name, found);
+  return found.length === 0
+    ? null
+    : CHANGE[change].doneBut(
+        name,
+        found.reduce((first, next) =>
+          t('members.memberAccess.alsoFound', { first, next }),
+        ),
+      );
 };

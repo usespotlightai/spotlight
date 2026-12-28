@@ -1,9 +1,6 @@
 import type { PersonRef } from '@identity/application/read-models/person-ref';
 import type { TeamRef } from '@identity/application/read-models/team-ref';
-import type {
-  InviteStatus,
-  WaitingInviteStatus,
-} from '@identity/domain/lifecycles/workspace-invite.lifecycle';
+import type { InviteStatus } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import type { InvitableRoleName } from '@identity/domain/value-objects/invite-spec.vo';
 
 export type InviteOutcome =
@@ -25,7 +22,6 @@ export interface WorkspaceInviteDto {
   readonly invitedBy: PersonRef | null;
   readonly invitedAt: string;
   readonly expiresAt: string;
-  readonly status: WaitingInviteStatus;
 }
 
 export interface InvitePreviewDto {
