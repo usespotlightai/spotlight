@@ -12,6 +12,7 @@ import {
   type PartItem,
   type Piece,
 } from '@work/application/read-models/task-inbox-item';
+import { TaskInbox } from '@work/domain/services/task-inbox';
 
 import { noting, saying, seen, sequences } from './histories';
 import {
@@ -180,7 +181,8 @@ const pieceOf = (facts: PartFacts, follows: boolean): Piece => {
       arrivedAt: new Date(facts.arrivedAt),
       interactedAt: new Date(facts.interactedAt),
       resolvedAt: facts.resolvedAt === null ? null : new Date(facts.resolvedAt),
-      resolvable: facts.open && facts.isTheirs,
+      // Also said of what is closed, which nobody can resolve again.
+      resolvable: facts.isTheirs,
       reopenable: facts.comesBack,
     },
     firstUnreadAt: null,
@@ -270,7 +272,7 @@ oracleProperty({
     authority:
       "The comments of task-inbox.ts and its spec: 'counts three station alerts and a station question on one task as four unread', 'keeps a task listed while a closed conversation on it is still unread', 'previews a station question before newer station alerts, since it blocks the line', 'previews what still waits once everything is read, not a conversation whose run works on the answer', 'opens on the newest conversation when none is open', 'opens on a conversation whose first unread ask came before a station alert, though it asked again since', 'reopens what a person resolved, not what was answered where it was asked' and 'reopens nothing while something is still open'; task-inbox-item.spec.ts: 'does not open on an older conversation that it does not show' and 'files a task the viewer follows under Following only while nothing on it is new for them'.",
     limits:
-      'Up to three parts of a task, that arrive ten minutes apart; two that arrive at the same moment are not here. An open conversation is always the newest one, as on a real task. What makes a part unread, open or somebody’s to resolve is given: inbox-readings.e2e-spec.mts holds what the reader takes from the database. Station, texts, attachments and the reason that a run waits are in the unit tests. A link that names an older conversation is in task-inbox-item.spec.ts.',
+      'Up to three parts of a task, that arrive ten minutes apart; two that arrive at the same moment, as a question and a request at one instant, are not here: which of them comes first is then the order in which they are read. An open conversation is always the newest one, as on a real task. What makes a part unread, open or somebody’s to resolve is given: inbox-readings.e2e-spec.mts holds what the reader takes from the database. Station, texts, attachments and the reason that a run waits are in the unit tests. A link that names an older conversation is in task-inbox-item.spec.ts.',
   },
   owns: [
     'src/contexts/work/domain/services/task-inbox.ts#TaskInbox.standingOf',
@@ -298,6 +300,12 @@ oracleProperty({
     observe('item', item);
     observe('reversed', shown(history, [...facts].reverse()));
     observe(
+      'resolvedAt',
+      TaskInbox.standingOf(
+        facts.map((each) => pieceOf(each, history.follows).part),
+      )?.resolvedAt?.getTime() ?? null,
+    );
+    observe(
       'flags',
       flagsOf(
         groupOf({
@@ -321,6 +329,12 @@ oracleProperty({
       'the same in another order',
       seen(observations, 'reversed'),
       expected,
+    ) ??
+    differs(
+      'resolvedAt',
+      'when the item was resolved',
+      seen(observations, 'resolvedAt'),
+      expected?.resolvedAt ?? null,
     ) ??
     differs(
       'flags',

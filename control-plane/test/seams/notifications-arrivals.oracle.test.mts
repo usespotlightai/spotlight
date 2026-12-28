@@ -26,6 +26,7 @@ const CHANGES = [
   'a question asks',
   'ada reads the question',
   'the question settles',
+  'the question asks with an earlier time',
   'an old task is handed to ada',
   'the old task is handed to bea',
   'a notice to the admins',
@@ -41,6 +42,7 @@ type Change = (typeof CHANGES)[number];
 // The changes that bring something, after which Spotlight counts what is in the inboxes.
 const COUNTED: readonly Change[] = [
   'a question asks',
+  'the question asks with an earlier time',
   'an old task is handed to ada',
   'the old task is handed to bea',
   'a notice to the admins',
@@ -52,6 +54,7 @@ const TROUBLES = [
   'its count cannot read the inboxes',
   'its count cannot read the inboxes twice',
   'its server stops as it counts',
+  'its server is so slow that another one counts before it ends',
   'the next change comes as it is counted',
 ] as const;
 
@@ -117,6 +120,13 @@ const changed = (world: World, change: Change, now: number): World => {
         ...world,
         items: world.items.filter(({ id }) => id !== 'question'),
       };
+    case 'the question asks with an earlier time':
+      return having(world, {
+        id: 'question',
+        askedAt: START - 5 * MINUTE,
+        to: PEOPLE,
+        readBy: [],
+      });
     case 'an old task is handed to ada':
       return having(world, oldTask('ada'));
     case 'the old task is handed to bea':
@@ -217,7 +227,11 @@ class Arrivals {
         : trouble === 'its count cannot read the inboxes twice'
           ? 2
           : 0;
-    this.#isStopping = trouble === 'its server stops as it counts';
+    // What a slow server read long ago changes nothing once another one has counted.
+    this.#isStopping =
+      trouble === 'its server stops as it counts' ||
+      trouble ===
+        'its server is so slow that another one counts before it ends';
     this.#meanwhile =
       trouble === 'the next change comes as it is counted' ? next : null;
   }
@@ -374,10 +388,13 @@ class Servers {
   readonly arrivals = new ArrivalsInMemory(START, () => this.read());
   #world = BEGUN;
   #servers = [this.arrivals.server(), this.arrivals.server()];
+  #counting: ReturnType<ArrivalsInMemory['server']> | null = null;
   #reads = 0;
   #failing = 0;
   #isStopping = false;
+  #isSlow = false;
   #stopped: (() => void) | null = null;
+  #ends: (() => Promise<void>) | null = null;
   #meanwhile: Change | null = null;
 
   async take(change: Change, by: readonly number[]): Promise<void> {
@@ -400,6 +417,9 @@ class Servers {
           ? 2
           : 0;
     this.#isStopping = trouble === 'its server stops as it counts';
+    this.#isSlow =
+      trouble ===
+      'its server is so slow that another one counts before it ends';
     this.#meanwhile =
       trouble === 'the next change comes as it is counted' ? next : null;
   }
@@ -430,10 +450,20 @@ class Servers {
       };
     });
 
+    const slow = this.#ends;
+
+    this.#counting = server;
+
     await server.processDue();
 
     if ((await Promise.race([server.idle(), stopped])) === 'stopped') {
       this.#servers[by] = this.arrivals.server();
+      return;
+    }
+
+    if (slow) {
+      this.#ends = null;
+      await slow();
     }
   }
 
@@ -456,6 +486,20 @@ class Servers {
     }
 
     const read = inboxesIn(this.#world);
+
+    if (this.#isSlow) {
+      this.#isSlow = false;
+      return new Promise((resolve) => {
+        const server = this.#counting;
+
+        this.#ends = async () => {
+          resolve(read);
+          await server?.idle();
+        };
+        this.#stopped?.();
+      });
+    }
+
     const meanwhile = this.#meanwhile;
 
     this.#meanwhile = null;
@@ -473,11 +517,11 @@ oracleProperty({
   id: 'notifications-arrivals',
   law: {
     statement:
-      'Each time that something comes into the inboxes of a workspace, Spotlight counts what is in them. A person hears once of each item that waits for them unread, and once more each time that it asks again. They hear of an item that was handed to them however old it is. A person whose inbox was not counted before, since they are new, came back or just became an admin, hears only of what asked in the last ten minutes. Nobody hears of what they read, of what settled before it was counted, of what is not theirs, or of anything after they left. None of this changes when two servers hear of the same thing, when a count cannot read the inboxes, when its server stops, or when something else comes in as it reads: what came in is told once, by a later count.',
+      'Each time that something comes into the inboxes of a workspace, Spotlight counts what is in them. A person hears once of each item that waits for them unread, and once more each time that it asks again. They hear of an item that was handed to them however old it is. A person whose inbox was not counted before, since they are new, came back or just became an admin, hears only of what asked in the last ten minutes. Nobody hears of what they read, of what settled before it was counted, of what is not theirs, or of anything that comes in after they left. None of this changes when two servers hear of the same thing, when a count cannot read the inboxes, when its server stops, when a slow server ends its count after another one has counted, or when something else comes in as it reads: what came in is told once, by a later count.',
     authority:
-      "arrival-ledger.aggregate.spec.ts: 'takes a silent baseline of a person it sees for the first time, except items that just came in', 'announces any new item to a person it already ledgers, however old the item is', 'announces an item once, however often it is read', 'announces an item again when it asks again', 'does not announce an item that is already read', 'leaves a due recount when one was asked for after the read began' and 'announces a notice about the whole workspace to an admin it already ledgers as one, however old it is'. When a count is tried again is from pending-job.vo.ts. That an item which left somebody and comes back is told again is the code's own.",
+      "arrival-ledger.aggregate.spec.ts: 'takes a silent baseline of a person it sees for the first time, except items that just came in', 'announces any new item to a person it already ledgers, however old the item is', 'announces an item once, however often it is read', 'announces an item again when it asks again', 'does not announce an item that is already read', 'leaves a due recount when one was asked for after the read began', 'ignores a read that is older than the one it already took' and 'announces a notice about the whole workspace to an admin it already ledgers as one, however old it is'. When a count is tried again is from pending-job.vo.ts. That an item which left somebody and comes back is told again is the code's own.",
     limits:
-      'One workspace, one team, two people and three items, up to four changes, or three with one trouble. Changes are a minute apart, or a quarter of an hour. All servers have the same clock: what a server with a clock behind another one does is not held here, and it can lose an arrival. An item exactly ten minutes old, a count given up after four tries, somebody on more than one team and a deleted workspace are not here. What makes an item unread is taken from the inbox. Reaching the browser is in notifications-pushes.oracle.test.mts.',
+      'One workspace, one team, two people and three items, up to four changes, or three with one trouble. Changes are a minute apart, or a quarter of an hour. All servers have the same clock: what a server with a clock behind another one does is not held here, and it can tell of an arrival only at the next count. An item that waits unread and asks again with an earlier time than before, as such a server writes it, is not told again: that is how it is today, not a rule. An item exactly ten minutes old, a count given up after four tries, somebody on more than one team and a deleted workspace are not here. What makes an item unread is taken from the inbox. Reaching the browser is in notifications-pushes.oracle.test.mts.',
   },
   owns: [
     'src/contexts/notifications/domain/aggregates/arrival-ledger.aggregate.ts#ArrivalLedger.sighted',

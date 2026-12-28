@@ -35,7 +35,12 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { inboxRequest } from '@work/infrastructure/persistence/drizzle/schemas/inbox-request.schema';
-import { eq } from 'drizzle-orm';
+import {
+  task as taskTable,
+  taskNote,
+} from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 const STEPS = [
   'the run asks',
@@ -374,6 +379,58 @@ export const inboxHistories = (
   }
 
   return all;
+};
+
+// Moves stored tasks to the same line of another team or workspace. The aggregates know one line only.
+export const storePlaces = async (
+  db: DrizzleDatabase,
+  tasks: readonly {
+    readonly id: string;
+    readonly workspace: string;
+    readonly team: string;
+  }[],
+): Promise<void> => {
+  const places = new Map(
+    tasks.map((each) => [`${each.workspace}_${each.team}`, each]),
+  );
+
+  for (const [place, { workspace, team }] of places) {
+    const ids = tasks
+      .filter((each) => each.workspace === workspace && each.team === team)
+      .map(({ id }) => id);
+    const there = (stationId: string) => `${place}_${stationId}`;
+
+    await db.insert(workStation).values(
+      LINE.stations.map((each) => ({
+        stationId: there(each.id.value),
+        workspaceId: workspace,
+        teamId: team,
+        lineId: `${place}_line`,
+        lineKey: 'delivery',
+        lineName: 'Delivery',
+        key: each.key.value,
+        name: each.name.value,
+        kind: each.kind,
+        color: '#7a7a7a',
+        position: each.position,
+      })),
+    );
+    await db
+      .update(taskTable)
+      .set({
+        workspaceId: workspace,
+        stationId: sql`${there('')} || ${taskTable.stationId}`,
+      })
+      .where(inArray(taskTable.id, ids));
+    await db
+      .update(taskNote)
+      .set({ stationId: sql`${there('')} || ${taskNote.stationId}` })
+      .where(inArray(taskNote.taskId, ids));
+    await db
+      .update(inboxRequest)
+      .set({ workspaceId: workspace })
+      .where(inArray(inboxRequest.taskId, ids));
+  }
 };
 
 // As another server closes or opens a request while somebody reads the list.

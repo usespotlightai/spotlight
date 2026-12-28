@@ -75,6 +75,8 @@ const idsOf = (parts: readonly PartFacts[]): readonly string[] =>
 export const shownOf = (
   parts: readonly PartFacts[],
   viewer: { readonly follows: boolean; readonly isRunning: boolean },
+  // The conversation that a link names, on which the item then opens.
+  named: string | null = null,
 ): ShownItem | null => {
   if (parts.length === 0) {
     return null;
@@ -88,6 +90,7 @@ export const shownOf = (
     unread.length > 0 ? unread : open.filter((each) => !each.isWorkedOn);
   const spoken = newestOf(said.filter(isConversation)) ?? newestOf(said);
   const anchor =
+    conversations.find(({ id }) => id === named) ??
     newestOf(conversations.filter((each) => each.open)) ??
     newestOf(conversations) ??
     newestOf(parts);

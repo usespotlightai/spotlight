@@ -5,10 +5,11 @@
 //   the task is deleted                          // → nobody has it
 //
 // Not here: a task on hold, a move that waits, a run that was stopped or suspended, a message with several authors, a question about a task
-// that was completed and opened again, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
+// that was completed and opened again, what else an opened item shows than its notes, texts and stations, and more things closed at one instant than a page reads, where the pages stop.
 //
 // As it is today, which nothing else says: a question that was answered before anybody opened it stays unread, and a conversation in which a run
-// failed is shown as a failure, also once a later run asks a question in it.
+// failed is shown as a failure, also once a later run asks a question in it. Who has a task finds its memories and proposals also once they no
+// longer see its team.
 //
 // The expected inbox comes from plain facts of each task, chat and notice and from the rules in test/seams/inbox-items.ts, never from the reader.
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -28,7 +29,7 @@ import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { type PartFacts, shownOf } from './seams/inbox-items';
+import { type PartFacts, type ShownItem, shownOf } from './seams/inbox-items';
 import { openDatabase, type TestDatabase } from './support/database';
 import {
   factsOf,
@@ -36,6 +37,7 @@ import {
   inboxStateAfter,
   type InboxStep,
   type NoteFacts,
+  storePlaces,
   storeResolvedAt,
   type TaskFacts,
 } from './support/inbox-histories';
@@ -227,10 +229,17 @@ const waitsOnAPerson = ({ notes }: Conversation): boolean => {
   return waits;
 };
 
+interface Place {
+  readonly workspace: string;
+  readonly team: string;
+}
+
+type PlacedTask = TaskFacts & Place;
+
 type Standing = 'assignee' | 'team' | 'asked' | 'following';
 
-const standingOf = (task: TaskFacts, viewer: Viewer): Standing | null => {
-  if (!viewer.sees.includes(TEAM)) {
+const standingOf = (task: PlacedTask, viewer: Viewer): Standing | null => {
+  if (!viewer.sees.includes(task.team)) {
     return null;
   }
 
@@ -238,7 +247,7 @@ const standingOf = (task: TaskFacts, viewer: Viewer): Standing | null => {
     return 'assignee';
   }
 
-  if (task.assignee === null && viewer.joined.includes(TEAM)) {
+  if (task.assignee === null && viewer.joined.includes(task.team)) {
     return 'team';
   }
 
@@ -255,7 +264,7 @@ const standingOf = (task: TaskFacts, viewer: Viewer): Standing | null => {
 };
 
 const conversationPartsOf = (
-  task: TaskFacts,
+  task: PlacedTask,
   viewer: Viewer,
   standing: Standing | null,
 ): readonly PartFacts[] => {
@@ -264,46 +273,48 @@ const conversationPartsOf = (
   }
 
   const all = conversationsIn(task.notes);
-  const acts = viewer.actsOn.includes(TEAM);
+  const acts = viewer.actsOn.includes(task.team);
 
-  return all
-    .filter(({ to }) =>
-      to === null ? !task.isFinished : standing === 'assignee',
-    )
-    .map((each) => {
-      const open = each.to === null;
-      const closing = itemAt(each.notes, each.notes.length - 1);
-      const unread = each.notes.filter(
-        ({ kind, isRead }) => kind === 'asked' && !isRead,
-      );
-      const last = open ? itemAt(task.notes, task.notes.length - 1) : closing;
+  return all.map((each) => {
+    const open = each.to === null;
+    const closing = itemAt(each.notes, each.notes.length - 1);
+    const unread = each.notes.filter(
+      ({ kind, isRead }) => kind === 'asked' && !isRead,
+    );
+    const last = open ? itemAt(task.notes, task.notes.length - 1) : closing;
 
-      return {
-        id: `${task.id}:${each.from}`,
-        kind: each.notes.some(({ isFailure }) => isFailure)
-          ? 'failure'
-          : 'question',
-        open,
-        isWorkedOn: open && task.run !== null && !waitsOnAPerson(each),
-        unread:
-          unread.length > 0 && !task.isFinished && standing !== 'following',
-        asks: 1,
-        unreadSince: itemAt(unread, 0)?.at ?? null,
-        arrivedAt: newestAsk(each)?.at ?? 0,
-        interactedAt: last?.at ?? 0,
-        resolvedAt: open ? null : (closing?.at ?? null),
-        isTheirs:
-          open && acts && (standing === 'assignee' || standing === 'team'),
-        comesBack:
-          !open &&
-          acts &&
-          standing !== 'following' &&
-          each === itemAt(all, all.length - 1) &&
-          closing?.isResolving === true &&
-          closing.by.length > 0,
-      };
-    });
+    return {
+      id: `${task.id}:${each.from}`,
+      kind: each.notes.some(({ isFailure }) => isFailure)
+        ? 'failure'
+        : 'question',
+      open,
+      isWorkedOn: open && task.run !== null && !waitsOnAPerson(each),
+      unread: unread.length > 0 && !task.isFinished && standing !== 'following',
+      asks: 1,
+      unreadSince: itemAt(unread, 0)?.at ?? null,
+      arrivedAt: newestAsk(each)?.at ?? 0,
+      interactedAt: last?.at ?? 0,
+      resolvedAt: open ? null : (closing?.at ?? null),
+      isTheirs:
+        open && acts && (standing === 'assignee' || standing === 'team'),
+      comesBack:
+        !open &&
+        acts &&
+        standing !== 'following' &&
+        each === itemAt(all, all.length - 1) &&
+        closing?.isResolving === true &&
+        closing.by.length > 0,
+    };
+  });
 };
+
+// What the item of the task has of them. The others open only by a link that names them.
+const isOnItem = (
+  { open }: PartFacts,
+  task: PlacedTask,
+  standing: Standing | null,
+): boolean => (open ? !task.isFinished : standing === 'assignee');
 
 const PART_OF = {
   memories: 'memories',
@@ -312,17 +323,17 @@ const PART_OF = {
 } as const;
 
 const requestPartsOf = (
-  task: TaskFacts,
+  task: PlacedTask,
   viewer: Viewer,
 ): readonly PartFacts[] => {
-  const acts = viewer.actsOn.includes(TEAM);
+  const acts = viewer.actsOn.includes(task.team);
 
   return task.requests
     .filter(({ form }) =>
       form === 'alert'
         ? acts
         : task.assignee === null
-          ? viewer.sees.includes(TEAM)
+          ? viewer.sees.includes(task.team)
           : task.assignee === viewer.person,
     )
     .map((each) => {
@@ -345,22 +356,46 @@ const requestPartsOf = (
     });
 };
 
-const expectedOf = (task: TaskFacts, viewer: Viewer): readonly Expected[] => {
-  if (task.isDeleted || viewer.workspace !== WORKSPACE) {
+const ofTask = (id: string, item: ShownItem): Shown => ({
+  id,
+  kind: 'task',
+  section: item.section,
+  isResolved: item.resolved,
+  unreadCount: item.unreadCount,
+  latest: item.latest && `${item.latest.count} ${item.latest.kind}`,
+  opensOn: item.opensOn,
+  firstUnread: item.firstUnread,
+  parts: item.parts.join(),
+  resolves: [...item.resolves].sort().join(),
+  reopens: [...item.reopens].sort().join(),
+});
+
+const expectedOf = (
+  task: PlacedTask,
+  viewer: Viewer,
+  named: string | null = null,
+): readonly Expected[] => {
+  if (task.isDeleted || viewer.workspace !== task.workspace) {
     return [];
   }
 
   const standing = standingOf(task, viewer);
-  const conversations = conversationPartsOf(task, viewer, standing);
+  const conversations = conversationPartsOf(task, viewer, standing).filter(
+    (each) => isOnItem(each, task, standing),
+  );
   const isAsked = conversations.some(({ open }) => open);
   const showsRun =
     task.run !== null &&
     !isAsked &&
     (standing === 'assignee' || standing === 'following');
-  const item = shownOf([...conversations, ...requestPartsOf(task, viewer)], {
-    follows: standing === 'following' && conversations.length > 0,
-    isRunning: showsRun,
-  });
+  const item = shownOf(
+    [...conversations, ...requestPartsOf(task, viewer)],
+    {
+      follows: standing === 'following' && conversations.length > 0,
+      isRunning: showsRun,
+    },
+    named,
+  );
   const newest =
     itemAt(task.notes, task.notes.length - 1)?.at ?? task.createdAt;
 
@@ -385,19 +420,7 @@ const expectedOf = (task: TaskFacts, viewer: Viewer): readonly Expected[] => {
     ...(item
       ? [
           {
-            shown: {
-              id: task.id,
-              kind: 'task',
-              section: item.section,
-              isResolved: item.resolved,
-              unreadCount: item.unreadCount,
-              latest: item.latest && `${item.latest.count} ${item.latest.kind}`,
-              opensOn: item.opensOn,
-              firstUnread: item.firstUnread,
-              parts: item.parts.join(),
-              resolves: [...item.resolves].sort().join(),
-              reopens: [...item.reopens].sort().join(),
-            },
+            shown: ofTask(task.id, item),
             isOpenlyListed: item.listedAsOpen,
             rankedAt:
               item.section === 'open' ? item.arrivedAt : item.interactedAt,
@@ -406,6 +429,65 @@ const expectedOf = (task: TaskFacts, viewer: Viewer): readonly Expected[] => {
         ]
       : []),
   ];
+};
+
+interface Opened {
+  readonly shown: Shown;
+  // The places of its notes on the task.
+  readonly notes: string;
+}
+
+const linksTo = (task: PlacedTask): readonly string[] => [
+  task.id,
+  ...task.requests.map(({ id }) => id),
+  ...conversationsIn(task.notes).map(({ from }) => `${task.id}:${from}`),
+  // Nothing was ever asked there.
+  `${task.id}:999`,
+];
+
+// What somebody finds who follows a link to a task, to a request on it or to a conversation of it.
+const openedBy = (
+  link: string,
+  task: PlacedTask,
+  viewer: Viewer,
+): Opened | null => {
+  if (task.isDeleted || viewer.workspace !== task.workspace) {
+    return null;
+  }
+
+  if (
+    task.requests.some(({ id }) => id === link) &&
+    !requestPartsOf(task, viewer).some(({ id }) => id === link)
+  ) {
+    return null;
+  }
+
+  const standing = standingOf(task, viewer);
+  const alone = conversationPartsOf(task, viewer, standing).find(
+    (each) => each.id === link && !isOnItem(each, task, standing),
+  );
+  const item =
+    alone &&
+    shownOf([alone], { follows: standing === 'following', isRunning: false });
+  const shown = item
+    ? ofTask(link, item)
+    : expectedOf(task, viewer, link).find((each) => each.shown.kind === 'task')
+        ?.shown;
+
+  if (!shown) {
+    return null;
+  }
+
+  const conversation = conversationsIn(task.notes).find(
+    ({ from }) => `${task.id}:${from}` === shown.opensOn,
+  );
+
+  return {
+    shown,
+    notes: (conversation?.notes ?? [])
+      .map((_note, index) => (conversation?.from ?? 0) + index)
+      .join(),
+  };
 };
 
 const bool = [false, true] as const;
@@ -514,16 +596,25 @@ const expectedNotices = (viewer: Viewer): readonly Expected[] =>
 
 interface History {
   readonly steps: readonly InboxStep[];
-  readonly facts: TaskFacts;
+  readonly facts: PlacedTask;
   readonly task: Task;
   readonly requests: readonly InboxRequest[];
 }
 
-// Every sequence of up to three steps that can come to a task, and of four where a question comes first.
+const OURS: Place = { workspace: WORKSPACE, team: TEAM };
+
+// Every sequence of up to three steps that can come to a task, and of four where a question comes first. The short ones come to a task of another
+// team and to one of another workspace too.
 const HISTORIES: readonly History[] = [
-  ...inboxHistories(3),
-  ...inboxHistories(4, 'the run asks').filter(({ length }) => length === 4),
-].map((steps, index) => {
+  ...[
+    ...inboxHistories(3),
+    ...inboxHistories(4, 'the run asks').filter(({ length }) => length === 4),
+  ].map((steps) => ({ steps, place: OURS })),
+  ...[
+    { workspace: WORKSPACE, team: OTHER_TEAM },
+    { workspace: 'ws_2', team: TEAM },
+  ].flatMap((place) => inboxHistories(2).map((steps) => ({ steps, place }))),
+].map(({ steps, place }, index) => {
   const state = inboxStateAfter(
     `task_${index}`,
     steps,
@@ -536,7 +627,7 @@ const HISTORIES: readonly History[] = [
 
   return {
     steps,
-    facts: factsOf(state),
+    facts: { ...factsOf(state), ...place },
     task: state.task,
     requests: state.requests,
   };
@@ -672,6 +763,12 @@ beforeAll(async () => {
       }),
     ),
   );
+  await storePlaces(
+    database.db,
+    HISTORIES.map(({ facts }) => facts).filter(
+      ({ workspace, team }) => workspace !== WORKSPACE || team !== TEAM,
+    ),
+  );
   // The database plans by what it counted, and it has not counted the new rows yet.
   await database.db.execute('analyze');
   reader = new DrizzleInboxReader(
@@ -759,6 +856,41 @@ const resolvedPagesFor = async (
   throw new Error(`more than ${MOST_PAGES} pages of ${limit}`);
 };
 
+// Several at a time, as most of it is waiting for the database.
+const inLanes = async <T,>(
+  all: readonly T[],
+  work: (each: T) => Promise<void>,
+): Promise<void> => {
+  const left = [...all];
+
+  await Promise.all(
+    Array.from({ length: LANES }, async () => {
+      for (let each = left.pop(); each !== undefined; each = left.pop()) {
+        await work(each);
+      }
+    }),
+  );
+};
+
+// Some of all, and more of those with several conversations, of which an item shows one.
+const SAMPLED = HISTORIES.filter(({ facts }, index) =>
+  conversationsIn(facts.notes).length > 1 ? index % 7 === 0 : index % 47 === 0,
+);
+
+it('reads as many tasks, chats and notices as it says', () => {
+  // A new refusal of the domain would leave tasks out in silence.
+  const ours = HISTORIES.filter(
+    ({ facts }) => facts.workspace === WORKSPACE && facts.team === TEAM,
+  );
+
+  expect({
+    ours: ours.length,
+    elsewhere: HISTORIES.length - ours.length,
+    chats: CHATS.length,
+    notices: NOTICES.length,
+  }).toEqual({ ours: 3233, elsewhere: 282, chats: 192, notices: 36 });
+});
+
 describe.each(Object.entries(VIEWERS))(
   'the inbox of %s, read from the database (e2e)',
   { timeout: SLOW_MS },
@@ -814,36 +946,30 @@ describe.each(Object.entries(VIEWERS))(
       },
     );
 
-    it('opens the item of a task as it is listed, and nothing that is not theirs', async () => {
-      const sampled = HISTORIES.filter((_each, index) => index % 47 === 0);
+    it('opens by each link what it names, with the notes of that conversation alone, and nothing that is not theirs', async () => {
       const wrong: unknown[] = [];
 
-      for (const { facts, steps } of sampled) {
-        const expected = expectedOf(facts, viewer).find(
-          ({ shown }) => shown.kind === 'task',
-        );
-        const links = [
-          facts.id,
-          ...facts.requests.map(({ id }) => id),
-          ...conversationsIn(facts.notes).map(
-            ({ from }) => `${facts.id}:${from}`,
-          ),
-        ];
-        const mayOpen =
-          expected !== undefined ||
-          (!facts.isDeleted &&
-            viewer.workspace === WORKSPACE &&
-            standingOf(facts, viewer) !== null);
-
-        for (const link of mayOpen ? [facts.id] : links) {
+      await inLanes(
+        SAMPLED.flatMap(({ facts, steps }) =>
+          linksTo(facts).map((link) => ({ link, facts, steps })),
+        ),
+        async ({ link, facts, steps }) => {
           const found = await reader.item(scopeOf(viewer), link);
-          const shown = found && inWords(shownBy(found));
+          const expected = openedBy(link, facts, viewer);
+          const opened =
+            found &&
+            `${inWords(shownBy(found))}; notes ${found.notes.map(({ position }) => position).join()}`;
 
-          if (shown !== (expected ? inWords(expected.shown) : null)) {
-            wrong.push({ link, steps: steps.join(', '), shown });
+          if (
+            found?.id !== expected?.shown.id ||
+            opened !==
+              (expected &&
+                `${inWords(expected.shown)}; notes ${expected.notes}`)
+          ) {
+            wrong.push({ link, steps: steps.join(', '), opened, expected });
           }
-        }
-      }
+        },
+      );
 
       expect(wrong.slice(0, 5)).toEqual([]);
     });
