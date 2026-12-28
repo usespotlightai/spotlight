@@ -844,6 +844,43 @@ describe('StationChangeTests', () => {
     });
   });
 
+  it('refuses a change to a field the search keeps', async () => {
+    policy = policyOf({ keep: ['model'] });
+
+    expect(
+      await asked({ fields: { model: 'claude-haiku-5-5' } }),
+    ).toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          path: 'station.model',
+          reason: expect.stringContaining(
+            'This search keeps the station’s model',
+          ) as unknown,
+        },
+      ],
+    });
+    expect(searches()).toEqual([]);
+  });
+
+  it('holds a change that joins a running search to the fields that search kept as it started, whatever the line keeps now', async () => {
+    policy = policyOf({ keep: ['effort'] });
+    await asked({ mode: 'search' });
+    policy = policyOf({ keep: ['model'] });
+
+    const joining = (name: string, fields: Record<string, unknown>) =>
+      asked({ name, requester: UserId.of('user_other'), fields });
+
+    expect(searches()[0]?.keep).toEqual(['effort']);
+    expect(await joining('second', { effort: 'low' })).toMatchObject({
+      outcome: 'invalid',
+      problems: [{ path: 'station.effort' }],
+    });
+    expect(await joining('third', { model: 'claude-haiku-5-5' })).toMatchObject(
+      { outcome: 'joined' },
+    );
+  });
+
   it('adds a change to a running search, and refuses a name another candidate has', async () => {
     await asked({ mode: 'search' });
 
@@ -1559,6 +1596,29 @@ describe('StationChangeTests', () => {
       });
     });
 
+    it('does not go on to remove an unused skill when the search keeps the skills', async () => {
+      policy = policyOf({ keep: ['skills'] });
+      liveBlock = { ...liveBlock, skills: ['deploy-runbook'] };
+      unchanged();
+
+      expect(
+        await asked(
+          patternAsk(
+            PatternAim.of({
+              code: '{"mode":"unused-skill"}',
+              shows: 'The skill deploy-runbook is never read',
+              gate: 'no',
+              proof: 'canary',
+              tasks: [],
+              runs: [],
+              unused: [{ part: 'skill', name: 'deploy-runbook' }],
+            }),
+          ),
+        ),
+      ).toMatchObject({ outcome: 'refused', code: 'replay-off-live' });
+      expect(searches()).toEqual([]);
+    });
+
     it('refuses removing an unused part the live config no longer has, whatever the newest run had (R11-P1-73)', async () => {
       unchanged();
 
@@ -1645,6 +1705,19 @@ describe('StationChangeTests', () => {
       ]);
       expect(search.budget.iterations).toBe(1);
       expect(search.budget.perIteration).toBe(2);
+    });
+
+    it('steps down no ladder when the search keeps the model, and searches the other fields', async () => {
+      policy = policyOf({ keep: ['model'] });
+      unchanged();
+
+      expect(await asked(costAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim?.stepsDownTheLadder).toBe(false);
+      expect(search.keep).toEqual(['model']);
+      expect(search.budget.iterations).toBe(policy.iterations ?? 3);
     });
 
     it('searches as before where the harness runs no cheaper model', async () => {

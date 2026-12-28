@@ -57,6 +57,7 @@ import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -433,6 +434,7 @@ export const aSearch = (
     requestedBy?: string;
     at?: Date;
     aim?: PatternAim;
+    keep?: readonly SearchableField[];
   } = {},
 ): Search => {
   const set = input.set ?? aSet(input.count ?? 10);
@@ -444,6 +446,7 @@ export const aSearch = (
     budget: input.budget ?? aBudget(),
     calibrates: input.calibrates ?? false,
     objective: input.objective ?? (input.aim ? 'pattern' : 'success'),
+    ...(input.keep ? { keep: input.keep } : {}),
     ...(input.aim ? { aim: input.aim } : {}),
     split: HeldOutSplit.drawn({
       searchId: id,
@@ -668,6 +671,7 @@ export const concludedAll = (
   options: {
     changedLines?: number;
     judged?: boolean;
+    endedAt?: Date;
   } = {},
 ): Replay => {
   let built = replay.reserving(
@@ -696,7 +700,11 @@ export const concludedAll = (
       .recordReview(run, CONCLUDING_CHECKS, null, later(62_000));
 
     if (options.judged ?? true) {
-      built = built.recordVerdict(run, CONCLUDING_VERDICT, later(63_000));
+      built = built.recordVerdict(
+        run,
+        CONCLUDING_VERDICT,
+        options.endedAt ?? later(63_000),
+      );
     }
   }
 

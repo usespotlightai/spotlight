@@ -97,6 +97,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -297,7 +298,12 @@ export class StationChangeTests {
       );
     }
 
-    const checked = await this.checked(request, live, station);
+    const checked = await this.checked(
+      request,
+      live,
+      station,
+      live.search.keep,
+    );
 
     if (!checked.ok) {
       return checked.outcome;
@@ -397,7 +403,7 @@ export class StationChangeTests {
       return this.refused('station-gone');
     }
 
-    const checked = await this.checked(request, seed, station);
+    const checked = await this.checked(request, seed, station, active.keep);
 
     if (!checked.ok) {
       return checked.outcome;
@@ -452,11 +458,12 @@ export class StationChangeTests {
       requestedAimOf(pattern, byPerson ? 'person' : 'spotlight', {
         needed: policy.gateTasks,
         waitDays: policy.gateWaitDays,
-      });
+      }).keeping(policy.keep);
     const stepped =
       proven?.mayStepDown({
         askedBySpotlight: 'ask' in opening,
         agentless: request.mode === 'test',
+        keep: policy.keep,
       }) === true
         ? await this.ladderOf(proven, live, request)
         : proven;
@@ -937,6 +944,7 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     seed: SearchSeedConfig,
     station: StationView,
+    keep: readonly SearchableField[],
   ): Promise<Checked> {
     const teamKey = await this.people.teamKey(request.teamId);
     const validated = await this.configs.validate(
@@ -962,6 +970,7 @@ export class StationChangeTests {
       proposed: validated,
       askedAbout: [],
       requester: request.requester,
+      keep,
     });
 
     if (!proposal.ok) {
