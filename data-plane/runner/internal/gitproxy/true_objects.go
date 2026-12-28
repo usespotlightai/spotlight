@@ -34,8 +34,9 @@ var errMissing = errors.New("the repository does not have the object")
 func readingGit(ctx context.Context, repository string, args ...string) *exec.Cmd {
 	command := exec.CommandContext(ctx, "git", append([]string{
 		"-c", "safe.directory=*", "-c", "core.commitGraph=false", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never",
-		"--no-replace-objects", "-C", repository,
+		"--no-replace-objects",
 	}, args...)...)
+	command.Dir = repository
 	command.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE="+os.DevNull, "GIT_NO_LAZY_FETCH=1", "GIT_PROTOCOL_FROM_USER=0")
 
 	return command
@@ -149,7 +150,9 @@ func parentsIn(commit []byte) []string {
 // chainTo is the shortest way git tells of from descendant back to ancestor, without the ancestor. It is nil when git
 // knows none. Git reads the commits without hashing them, so the chain still has to be checked.
 func chainTo(ctx context.Context, repository, ancestor, descendant string) []string {
-	listed, err := readingGit(ctx, repository, "rev-list", "--parents", "--ancestry-path", descendant, "^"+ancestor).Output()
+	listing := readingGit(ctx, repository, "rev-list", "--parents", "--ancestry-path", "--stdin")
+	listing.Stdin = strings.NewReader(descendant + "\n^" + ancestor + "\n")
+	listed, err := listing.Output()
 	if err != nil || len(listed) == 0 {
 		return nil
 	}
