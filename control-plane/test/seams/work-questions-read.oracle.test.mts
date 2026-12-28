@@ -464,7 +464,7 @@ oracleProperty({
   id: 'work-questions-read',
   law: {
     statement:
-      'A question is unread until somebody opens its conversation or an answer to it is accepted, however the answer comes. Either reads all questions so far in the newest conversation, at that time and for everybody, and the one who opened or answered first is kept as who read it: nobody where an agent, a rule of the line or somebody without an account answers. Words read nothing while an approval or an account is asked for, and closing a conversation or opening it again reads nothing either. A failure that comes again before anybody answered is news: the last question is unread again, also where somebody opened the conversation again since. A server of the last version takes an answer and leaves the question unread; the next answer reads it too.',
+      'A question is unread until somebody opens its conversation or an answer to it is accepted, however the answer comes. Either reads all questions so far in the newest conversation, at that time and for everybody, and the one who opened or answered first is kept as who read it: nobody where an agent, a rule of the line or somebody without an account answers. Words mark nothing as read while an approval or an account is asked for, and neither does closing a conversation or opening it again. A failure that comes again before anybody answered is news: the last question is unread again, also where somebody opened the conversation again since. A server of the last version takes an answer and leaves the question unread; the next answer reads it too.',
     authority:
       "task.asks.spec.ts: 'what an answer reads'. task.aggregate.spec.ts: 'that comes again after something else'. The comment on Task.askedNotesRead.",
     limits:
