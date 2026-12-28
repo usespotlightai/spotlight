@@ -74,7 +74,12 @@ const COSTS = {
   'runs without a price': [null],
 } as const satisfies Record<string, readonly (number | null)[]>;
 
-const ENDS = ['the oldest run ends', 'the newest run ends', 'all runs end'];
+const ENDS = [
+  'the oldest run ends',
+  'the newest run ends',
+  'all runs end',
+  'the oldest run ends at every other look',
+];
 
 interface History {
   readonly replays: keyof typeof REPLAYS;
@@ -104,8 +109,14 @@ const costOf = (costs: keyof typeof COSTS, task: number): number | null => {
   return its[task % its.length];
 };
 
-const ended = <T,>(out: readonly T[], ends: string): readonly T[] => {
+const ended = <T,>(
+  out: readonly T[],
+  ends: string,
+  look: number,
+): readonly T[] => {
   switch (ends) {
+    case 'the oldest run ends at every other look':
+      return out.slice(0, look % 2);
     case 'the oldest run ends':
       return out.slice(0, 1);
     case 'the newest run ends':
@@ -192,7 +203,7 @@ const startsOwed = ({
     }
     told.push(started.sort().join(' '));
     for (const each of all) {
-      for (const task of ended(each.out, ends)) {
+      for (const task of ended(each.out, ends, look)) {
         const cost = costOf(costs, task);
 
         each.out = each.out.filter((other) => other !== task);
@@ -292,7 +303,7 @@ oracleProperty({
       }
       told.push(started.sort().join(' '));
       for (const [id, mine] of out) {
-        const over = ended(mine, ends);
+        const over = ended(mine, ends, look);
 
         for (const { run, task } of over) {
           shared.ends(run, costOf(costs, task));
