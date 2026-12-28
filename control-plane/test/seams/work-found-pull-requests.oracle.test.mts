@@ -246,6 +246,9 @@ const owed = ({ tasks, trouble, isChangedFirst }: History) => {
 
   return {
     ticks,
+    // Only what is no trouble with GitHub, nor another's change.
+    faults:
+      trouble?.is === 'a mistake of Spotlight' && asks >= trouble.at ? 1 : 0,
     owning: known.flatMap(({ openedAt }, index) =>
       openedAt === null ? [] : [`task_${index + 1}`],
     ),
@@ -256,7 +259,7 @@ oracleProperty({
   id: 'work-found-pull-requests',
   law: {
     statement:
-      'Every 10 minutes Spotlight asks GitHub for each pull request that a task has waited on for more than 10 minutes, and for each branch pushed between 10 minutes and 3 days ago for which it knows none. A task takes the one that is there before its merge is applied, and each merge is applied once. Once GitHub is at its limit for a workspace or gives no access to it, that workspace is asked for no more until the next tick, and the others go on. Any other trouble with one task holds up no other, except that the database is gone. A task that another changed first is asked for again.',
+      'Every 10 minutes Spotlight asks GitHub for each pull request that a task has waited on for more than 10 minutes, and for each branch pushed between 10 minutes and 3 days ago for which it knows none. A task takes the one that is there before its merge is applied, and each merge is applied once. Once GitHub is at its limit for a workspace or gives no access to it, that workspace is asked for no more until the next tick, and the others go on. Any other trouble with one task holds up no other, except that the database is gone, and only a mistake of Spotlight is reported as one. A task that another changed first is asked for again.',
     authority:
       "reconcile-task-pull-requests.service.ts: 'This asks GitHub about the open pull requests the tasks wait on, and about the branches they pushed with no pull request known, and applies what GitHub never reported', 'GitHub’s allowance is each workspace’s own, so one that spent it is left for the next tick', 'The task takes the pull request first, so the close that reconciling it then applies reaches the task' and 'Another writer of the task was first: no fault of the task, so the next tick asks about it again.'",
     limits:
@@ -283,7 +286,7 @@ oracleProperty({
             which(kind) ? [`task_${index + 1}`] : [],
           ),
         );
-      const { tick, owning } = asksGitHub({
+      const { tick, owning, faults } = asksGitHub({
         tasks: tasks.map((kind, index) => {
           const { has: _has, ...facts } = KINDS[kind];
 
@@ -328,7 +331,7 @@ oracleProperty({
         ticks.push({ asked, news });
       }
 
-      observe('outcome', { ticks, owning: owning() });
+      observe('outcome', { ticks, owning: owning(), faults: faults() });
     },
   ),
   check: (_history, observations, expected): Verdict =>

@@ -143,6 +143,8 @@ export const asksGitHub = (input: {
 }): {
   readonly tick: (minutes: number) => Promise<number>;
   readonly owning: () => readonly string[];
+  // How many failures were reported as faults of Spotlight.
+  readonly faults: () => number;
 } => {
   const stored = new Map(input.tasks.map((each) => [each.id.value, each]));
   const applied = new Set<string>();
@@ -237,6 +239,7 @@ export const asksGitHub = (input: {
       return input.onGitHub.has(task.id.value) ? urlOf(task.id.value) : null;
     },
   };
+  const entries = entriesApart(() => at(now));
   const service = new ReconcileTaskPullRequests(
     tasks,
     partial<LineMapsPort>({
@@ -246,7 +249,7 @@ export const asksGitHub = (input: {
     { inTransaction: (work) => work() },
     clock,
     logger,
-    entriesApart(() => at(now)).apart,
+    entries.apart,
   );
 
   return {
@@ -255,6 +258,7 @@ export const asksGitHub = (input: {
 
       return service.reconcile();
     },
+    faults: () => entries.reported.length,
     owning: () =>
       [...stored.values()]
         .filter((each) => each.ownedPullRequests.length > 0)
