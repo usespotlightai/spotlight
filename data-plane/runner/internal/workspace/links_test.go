@@ -120,3 +120,22 @@ func TestHandsOverNothingOutsideTheWorkspace(t *testing.T) {
 		_ = os.Lchown(space.Dir, 0, 0)
 	}
 }
+
+// The folder can become a link between the look at it and the clearing of what is in it.
+func TestClearsNothingBehindALink(t *testing.T) {
+	space, private, file := outside(t)
+	link(t, private, filepath.Join(space.Dir, "folder"))
+	root, err := os.OpenRoot(space.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for _, kept := range []string{"folder/other", "folder/file"} {
+		if err := clearAt(root, "folder", []string{kept}); err == nil {
+			t.Errorf("looked into a folder that leads outside, to keep %s", kept)
+		}
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Error("removed a file outside the workspace")
+	}
+}

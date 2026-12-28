@@ -51,9 +51,9 @@ func SetupInputs(ctx context.Context, tree, command string) (string, error) {
 	hash := sha256.New()
 	fmt.Fprintf(hash, "command %d\n%s\n", len(command), command)
 	for _, name := range names {
-		content, err := readInside(files, name)
-		if link, linked := files.Readlink(filepath.FromSlash(name)); err != nil && linked == nil {
-			// It leads out of the checkout, or nowhere, so where it leads is all there is to depend on.
+		content, err := readInside(files, tree, name)
+		if link, linked := files.Readlink(filepath.FromSlash(name)); os.IsNotExist(err) && linked == nil {
+			// It leads nowhere yet, so where it leads is all there is to depend on.
 			content, err = []byte(link), nil
 		}
 		if os.IsNotExist(err) {
@@ -70,9 +70,29 @@ func SetupInputs(ctx context.Context, tree, command string) (string, error) {
 
 const largestInput = 256 << 20
 
-// readInside reads a plain file of a checkout. It follows no link out of the checkout and waits for no pipe.
-func readInside(files *os.Root, name string) ([]byte, error) {
-	name = filepath.FromSlash(name)
+// readInside reads a plain file of the checkout at tree, which files has open. It waits for no pipe, and it fails for
+// a file that a link leads to outside the checkout. A link to a whole path is followed when that path is inside.
+func readInside(files *os.Root, tree, name string) ([]byte, error) {
+	content, err := readPlain(files, filepath.FromSlash(name))
+	if err == nil {
+		return content, nil
+	}
+	whole, linked := filepath.EvalSymlinks(filepath.Join(tree, filepath.FromSlash(name)))
+	if linked != nil {
+		return nil, linked
+	}
+	root, linked := filepath.EvalSymlinks(tree)
+	if linked != nil {
+		return nil, linked
+	}
+	within, outside := filepath.Rel(root, whole)
+	if outside != nil || !filepath.IsLocal(within) {
+		return nil, err
+	}
+	return readPlain(files, within)
+}
+
+func readPlain(files *os.Root, name string) ([]byte, error) {
 	file, err := files.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -94,5 +114,5 @@ func readIn(dir, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer files.Close()
-	return readInside(files, name)
+	return readInside(files, dir, name)
 }

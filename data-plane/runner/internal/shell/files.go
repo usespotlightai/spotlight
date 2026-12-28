@@ -59,7 +59,7 @@ func onFile(ctx context.Context, op, path, stdin string, as *account.User, scrip
 	defer stop()
 
 	output, err := Output(running, Command{
-		Dir: "/", Stdin: stdin, Env: map[string]string{"LC_ALL": "C"}, RunAs: as,
+		Dir: "/", Stdin: stdin, Env: map[string]string{"LC_ALL": "C"}, RunAs: as, Bare: true,
 		Name: "/bin/sh", Args: append([]string{"-c", script, "sh"}, args...),
 	})
 	switch {

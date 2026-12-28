@@ -149,6 +149,17 @@ func TestAPipeDoesNotHoldTheRunner(t *testing.T) {
 	}
 }
 
+func TestRefusesAFileThatIsTooLarge(t *testing.T) {
+	root := t.TempDir()
+	written(t, filepath.Join(root, "large"), "", 0o644)
+	if err := os.Truncate(filepath.Join(root, "large"), 64<<20+1); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(t, root, nil, reads("large"))[0]; got.Error == nil || !strings.Contains(got.Error.Message, "file too large") {
+		t.Errorf("a file of more than 64 MB gave no refusal: %+v", got.Error)
+	}
+}
+
 // Runs as root with an agent user, as in the runner image.
 func TestAFileOfTheRunnerStaysClosedBehindALink(t *testing.T) {
 	name := os.Getenv("SPOTLIGHT_AGENT_USER")
@@ -160,6 +171,7 @@ func TestAFileOfTheRunnerStaysClosedBehindALink(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Setenv("HTTPS_PROXY", "http://run:made-up-password@127.0.0.1:1")
 	root, private := t.TempDir(), t.TempDir()
 	for dir := root; dir != os.TempDir() && dir != "/"; dir = filepath.Dir(dir) {
 		_ = os.Chmod(dir, 0o755)
@@ -183,8 +195,10 @@ func TestAFileOfTheRunnerStaysClosedBehindALink(t *testing.T) {
 			t.Errorf("the agent %s", what)
 		}
 	}
-	if got := answers[2]; got.Result != nil && strings.Contains(got.Result.Content, "SPOTLIGHT_RUN_TOKEN=") {
-		t.Error("the agent read the runner's token")
+	for _, private := range []string{"SPOTLIGHT_", "made-up-password", "PROXY"} {
+		if got := answers[2]; got.Result != nil && strings.Contains(got.Result.Content, private) {
+			t.Errorf("the agent read the runner's %s", private)
+		}
 	}
 	if got, _ := os.ReadFile(settings); string(got) != "of the runner" {
 		t.Error("the agent wrote a file of root")
