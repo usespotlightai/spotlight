@@ -675,6 +675,27 @@ describe('editedHclBlock', () => {
       });
     });
 
+    it('says that a file is there, but cannot be read', async () => {
+      for (const [isLink, what] of [
+        [false, 'executable'],
+        [true, 'a symbolic link'],
+      ] as const)
+        expect(
+          await errorOf(
+            editOf(
+              { prompt: 'Ship it.\n' },
+              {
+                file: { path: 'teams/core/lines.tf', content: own },
+                repository: [{ path: OWN_PROMPT, isLink }],
+              },
+            ),
+          ),
+        ).toMatchObject({
+          code: 'file-missing',
+          message: `\`prompt\` reads "${OWN_PROMPT}". Spotlight can't read this file because it's ${what}. Make it a regular file, or edit it manually in the Terraform source.`,
+        });
+    });
+
     it('edits it in place beside files that cannot read it', async () => {
       expect(
         await promptPathBeside({

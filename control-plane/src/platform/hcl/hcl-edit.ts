@@ -619,21 +619,31 @@ class Editing {
         const path = inRepository(this.edit.file.path, read.path);
         const content = await this.read(path);
 
-        const folder = posix.dirname(this.edit.file.path);
-
         return content === null
-          ? fail(
-              'file-missing',
-              folder === '.' || path.startsWith(`${folder}/`)
-                ? `\`${name}\` reads ${quotedKey(path)}. The repository doesn't have this file.`
-                : `\`${name}\` reads ${quotedKey(path)}. Spotlight reads only the files in ${quotedKey(folder)} and its subfolders. Edit it manually in the Terraform source.`,
-              { attribute: name, expression: existing.sourceText },
-            )
+          ? fail('file-missing', this.whyMissing(name, path), {
+              attribute: name,
+              expression: existing.sourceText,
+            })
           : { ok: true, value: content, path };
       }
       case 'computed':
         return computed;
     }
+  }
+
+  private whyMissing(name: string, path: string): string {
+    const folder = posix.dirname(this.edit.file.path);
+    const reads = `\`${name}\` reads ${quotedKey(path)}.`;
+
+    if (folder !== '.' && !path.startsWith(`${folder}/`)) {
+      return `${reads} Spotlight reads only the files in ${quotedKey(folder)} and its subfolders. Edit it manually in the Terraform source.`;
+    }
+
+    const listed = this.edit.repository?.find((each) => each.path === path);
+
+    return listed
+      ? `${reads} Spotlight can't read this file because it's ${listed.isLink ? 'a symbolic link' : 'executable'}. Make it a regular file, or edit it manually in the Terraform source.`
+      : `${reads} The repository doesn't have this file.`;
   }
 
   private referenceFor(
