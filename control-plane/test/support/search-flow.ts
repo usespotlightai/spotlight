@@ -980,7 +980,13 @@ const ORACLE_SCORE = 5;
 
 const ORACLE_COST = 0.1;
 
-const heldSearchRuns: Claimed[] = [];
+interface Held {
+  readonly claim: Claimed;
+  // What the control plane answered once the run was no longer this runner's.
+  refusedWith: number | null;
+}
+
+const heldSearchRuns: Held[] = [];
 
 const runRowOf = async (runId: string) =>
   firstOf(await db.select().from(schema.run).where(eq(schema.run.id, runId)));
@@ -992,7 +998,30 @@ const heldBack = async (assignment: Claimed): Promise<void> => {
     throw new Error(`claimed ${assignment.runId}, which is no replay run`);
   }
 
-  heldSearchRuns.push(assignment);
+  heldSearchRuns.push({ claim: assignment, refusedWith: null });
+};
+
+const NO_LONGER_LEASED = [401, 404];
+
+// A runner that works on a run says so all the time, or the lease runs out and its token with it.
+const renewed = async (held: Held): Promise<void> => {
+  if (held.refusedWith !== null) {
+    return;
+  }
+
+  const { status } = await bearing(held.claim.token).post(
+    `/api/runs/${held.claim.runId}/lease`,
+  );
+
+  if (NO_LONGER_LEASED.includes(status)) {
+    held.refusedWith = status;
+  }
+};
+
+const heldRunsRenewed = async (): Promise<void> => {
+  for (const each of heldSearchRuns) {
+    await renewed(each);
+  }
 };
 
 const takenHeld = async (
@@ -1000,14 +1029,23 @@ const takenHeld = async (
   iteration: number,
 ): Promise<Claimed | null> => {
   for (const [place, each] of heldSearchRuns.entries()) {
-    const row = await runRowOf(each.runId);
+    const { runId } = each.claim;
+    const row = await runRowOf(runId);
 
     if (
       row?.requesterId === searchId &&
       row.requesterToken === String(iteration)
     ) {
       heldSearchRuns.splice(place, 1);
-      return each;
+      await renewed(each);
+
+      if (each.refusedWith !== null) {
+        throw new Error(
+          `search run ${runId} (iteration ${iteration} of search ${searchId}) was held back and is no longer claimed: it is ${row.state}, and renewing its lease answered ${each.refusedWith}`,
+        );
+      }
+
+      return each.claim;
     }
   }
 
@@ -1024,6 +1062,7 @@ const settled = async (): Promise<boolean> => {
   const waitsOnFor = patienceOf(SETTLE_PATIENCE);
 
   for (;;) {
+    await heldRunsRenewed();
     await judged();
     await app.get(DispatchReplayRuns).processDue();
 
@@ -1059,6 +1098,7 @@ export const drained = async (plan: Plan): Promise<void> => {
   await eventually(replaysStarted, WITHIN);
 
   for (let turn = 0; turn < 200; turn += 1) {
+    await heldRunsRenewed();
     await app.get(DispatchReplayRuns).processDue();
 
     if ((await queuedReplayRuns()).length === 0) {
