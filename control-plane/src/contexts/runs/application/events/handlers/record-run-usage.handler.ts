@@ -24,7 +24,23 @@ export class RecordRunUsage {
     await this.recordUsageOf(event.runId);
   }
 
-  recordUsageOf(runId: RunId): Promise<UsageRecording> {
+  /** Records earlier runs of the same chat or task first: a run counts its cost from where they left their sessions. */
+  async recordUsageOf(runId: RunId): Promise<UsageRecording> {
+    for (const earlier of await this.usages.earlierDueOf(runId)) {
+      try {
+        await this.recordOnly(earlier);
+      } catch (error) {
+        this.logger.error(
+          { runId: earlier.value, before: runId.value, error },
+          'Spotlight could not record the usage of an earlier run yet, so the next run may count its cost too',
+        );
+      }
+    }
+
+    return this.recordOnly(runId);
+  }
+
+  private recordOnly(runId: RunId): Promise<UsageRecording> {
     return this.usages.record(runId, (read) => {
       const recorded = RecordedRunUsage.of({
         run: read.run,

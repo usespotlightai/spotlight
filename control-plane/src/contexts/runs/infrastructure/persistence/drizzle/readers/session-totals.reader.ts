@@ -5,51 +5,92 @@ import {
   run,
   runSessionTotal,
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
-import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, asc, eq, exists, inArray, lt, type SQL } from 'drizzle-orm';
+import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 
-const earlier = alias(run, 'earlier');
+const asked = alias(run, 'asked');
+
+type RunColumns = Record<
+  'requesterOwner' | 'requesterKind' | 'requesterId' | 'createdAt',
+  PgColumn
+>;
+
+const forTheSame = (one: RunColumns, other: RunColumns): SQL | undefined =>
+  and(
+    eq(one.requesterOwner, other.requesterOwner),
+    eq(one.requesterKind, other.requesterKind),
+    eq(one.requesterId, other.requesterId),
+  );
+
+export const startedEarlierForTheSame = (
+  earlier: RunColumns,
+): SQL | undefined =>
+  and(forTheSame(earlier, run), lt(earlier.createdAt, run.createdAt));
+
+const requesterOf = (row: {
+  readonly requesterOwner: string;
+  readonly requesterKind: string;
+  readonly requesterId: string;
+}): string =>
+  JSON.stringify([row.requesterOwner, row.requesterKind, row.requesterId]);
 
 /** For each run, what the sessions of its chat or task had cost before it started. */
 export const sessionTotalsBefore = async (
-  db: Pick<DrizzleDatabase, 'selectDistinctOn'>,
+  db: Pick<DrizzleDatabase, 'select'>,
   runIds: readonly string[],
 ): Promise<ReadonlyMap<string, SessionTotals>> => {
-  const rows = await db
-    .selectDistinctOn([run.id, runSessionTotal.session], {
-      runId: run.id,
+  const requester = {
+    requesterOwner: run.requesterOwner,
+    requesterKind: run.requesterKind,
+    requesterId: run.requesterId,
+    createdAt: run.createdAt,
+  };
+  // One after the other: inside a transaction both share one connection.
+  const runs = await db
+    .select({ id: run.id, ...requester })
+    .from(run)
+    .where(inArray(run.id, [...runIds]))
+    .orderBy(asc(run.createdAt));
+  const totals = await db
+    .select({
+      ...requester,
       session: runSessionTotal.session,
       amount: runSessionTotal.amount,
       currency: runSessionTotal.currency,
     })
-    .from(run)
-    .innerJoin(
-      earlier,
-      and(
-        eq(earlier.requesterOwner, run.requesterOwner),
-        eq(earlier.requesterKind, run.requesterKind),
-        eq(earlier.requesterId, run.requesterId),
-        lt(earlier.createdAt, run.createdAt),
+    .from(runSessionTotal)
+    .innerJoin(run, eq(run.id, runSessionTotal.runId))
+    .where(
+      exists(
+        db
+          .select({ id: asked.id })
+          .from(asked)
+          .where(and(inArray(asked.id, [...runIds]), forTheSame(asked, run))),
       ),
     )
-    .innerJoin(runSessionTotal, eq(runSessionTotal.runId, earlier.id))
-    .where(inArray(run.id, [...runIds]))
-    .orderBy(
-      asc(run.id),
-      asc(runSessionTotal.session),
-      desc(earlier.createdAt),
-      desc(earlier.id),
-    );
-  const byRun = new Map<string, Map<string, Money>>();
+    .orderBy(asc(run.createdAt), asc(run.id));
+  const before = new Map<string, SessionTotals>();
+  const bySession = new Map<string, Map<string, Money>>();
+  let next = 0;
 
-  for (const row of rows) {
-    const totals = byRun.get(row.runId) ?? new Map<string, Money>();
+  // Both are in the order of their start, so each total is taken once.
+  for (const each of runs) {
+    while (next < totals.length && totals[next].createdAt < each.createdAt) {
+      const total = totals[next];
+      const of = requesterOf(total);
+      const sessions = bySession.get(of) ?? new Map<string, Money>();
 
-    totals.set(row.session, Money.of(row.amount, row.currency));
-    byRun.set(row.runId, totals);
+      sessions.set(total.session, Money.of(total.amount, total.currency));
+      bySession.set(of, sessions);
+      next += 1;
+    }
+
+    const sessions = bySession.get(requesterOf(each));
+
+    if (sessions) {
+      before.set(each.id, SessionTotals.of(sessions));
+    }
   }
 
-  return new Map(
-    [...byRun].map(([runId, totals]) => [runId, SessionTotals.of(totals)]),
-  );
+  return before;
 };

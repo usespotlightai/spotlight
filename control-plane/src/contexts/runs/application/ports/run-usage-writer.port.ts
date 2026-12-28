@@ -43,6 +43,9 @@ export interface RunUsageWriterPort {
     usageOf: (read: UsageReadings) => RecordedRunUsage,
   ): Promise<UsageRecording>;
 
+  // The ended runs without usage that the same chat or task started before this run, oldest first.
+  earlierDueOf(runId: RunId): Promise<readonly RunId[]>;
+
   recordUnread(
     runId: RunId,
     usageOf: (run: UsingRun) => RecordedRunUsage,

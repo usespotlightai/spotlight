@@ -162,11 +162,8 @@ const inTimeOrder = <T extends { readonly at: Date }>(
 ): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
 
 // A guessed cost is the price of another model, so the run has no price rather than a wrong one.
-const priced = (cost: ContextChanged['cost']): Money | null =>
-  cost !== undefined &&
-  cost.guessed !== true &&
-  cost.currency !== '' &&
-  Money.isCurrency(cost.currency)
+const moneyOf = (cost: ContextChanged['cost']): Money | null =>
+  cost !== undefined && cost.currency !== '' && Money.isCurrency(cost.currency)
     ? Money.maybe(cost.amount, cost.currency)
     : null;
 
@@ -418,7 +415,7 @@ export class JournalBuilder {
   #workingCopyDiff: readonly CheckoutDiff[] | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   readonly #spending: TrailSpend[] = [];
-  readonly #sessionTotals = new Map<string, Money>();
+  readonly #sessionTotals = new Map<string, Money | null>();
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
@@ -1029,8 +1026,8 @@ export class JournalBuilder {
     ]);
   }
 
-  /** The running total that the harness last reported for each session. */
-  sessionTotals(): ReadonlyMap<string, Money> {
+  /** The running total of each session as the harness last reported it, also a guessed one; null where it then named no cost. */
+  sessionTotals(): ReadonlyMap<string, Money | null> {
     return new Map([
       ...this.#sessionTotals,
       ...[...this.#subagents.values()].flatMap(({ journal }) => [
@@ -1056,12 +1053,13 @@ export class JournalBuilder {
   }
 
   private cost(changed: ContextChanged, session: string, at: Date): void {
-    const total = priced(changed.cost);
-    const cost = total && this.before.spentSince(session, total);
+    const total = moneyOf(changed.cost);
+    const cost =
+      total && changed.cost?.guessed !== true
+        ? this.before.spentSince(session, total)
+        : null;
 
-    if (total) {
-      this.#sessionTotals.set(session, total);
-    }
+    this.#sessionTotals.set(session, total);
 
     this.#spent = { used: changed.used, size: changed.size, cost };
     this.#spentBySession.set(session, this.#spent);

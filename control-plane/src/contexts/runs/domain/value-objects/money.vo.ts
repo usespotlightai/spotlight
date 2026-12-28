@@ -46,14 +46,6 @@ export class Money {
     return new Money(this.amount + other.amount, this.currency);
   }
 
-  minus(other: Money): Money {
-    if (this.currency !== other.currency) {
-      throw new InvalidMoneyError('cannot be subtracted across currencies');
-    }
-
-    return Money.of(this.amount - other.amount, this.currency);
-  }
-
   equals(other: Money): boolean {
     return this.amount === other.amount && this.currency === other.currency;
   }

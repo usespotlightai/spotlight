@@ -49,11 +49,24 @@ afterAll(async () => {
 const total = (
   amount: unknown,
   session = 'session_1',
-  currency = 'USD',
+  cost: Record<string, unknown> = {},
 ): HarnessEvent => ({
   type: 'context.changed',
-  data: { session, used: 1_000, size: 200_000, cost: { amount, currency } },
+  data: {
+    session,
+    used: 1_000,
+    size: 200_000,
+    cost: { amount, currency: 'USD', ...cost },
+  },
 });
+
+const guessed = (amount: number) =>
+  total(amount, 'session_1', { guessed: true });
+
+const unsaid: HarnessEvent = {
+  type: 'context.changed',
+  data: { session: 'session_1', used: 1_000, size: 200_000 },
+};
 
 let minute = 0;
 
@@ -80,6 +93,10 @@ const runOf = async (
     spec: {},
   });
 
+  if (ended) {
+    await db.insert(schema.runUsageDue).values({ runId: id, notedAt: at });
+  }
+
   for (const [index, events] of attempts.entries()) {
     await journal.append(
       RunAttempt.of(RunId.of(id), index + 1),
@@ -95,6 +112,10 @@ const runOf = async (
 const recordedOf = async (runId: RunId) => {
   await recording.recordUsageOf(runId);
 
+  return keptOf(runId);
+};
+
+const keptOf = async (runId: RunId) => {
   const [row] = await db
     .select({ cost: schema.runUsage.harnessCost, spent: schema.runUsage.spent })
     .from(schema.runUsage)
@@ -176,6 +197,72 @@ describe('what a run costs that continues a session', () => {
     );
   });
 
+  it('counts the cost of a run that ended without naming one with the next run', async () => {
+    const chatId = randomUUID();
+
+    await recordedOf(await runOf(chatId, [[total(0.5)]]));
+    expect(
+      await recordedOf(await runOf(chatId, [[total(0.75), unsaid]])),
+    ).toEqual({ cost: null, spent: { costs: [], unpriced: 1 } });
+
+    expect(await recordedOf(await runOf(chatId, [[total(1)]]))).toEqual(
+      usd(0.5),
+    );
+  });
+
+  it('does not count a guessed cost of an earlier run', async () => {
+    const chatId = randomUUID();
+
+    expect(await recordedOf(await runOf(chatId, [[guessed(0.5)]]))).toEqual({
+      cost: null,
+      spent: { costs: [], unpriced: 1 },
+    });
+    expect(await recordedOf(await runOf(chatId, [[total(0.75)]]))).toEqual(
+      usd(0.25),
+    );
+  });
+
+  it('records an earlier run first where that is still due', async () => {
+    const chatId = randomUUID();
+    const first = await runOf(chatId, [[total(0.5)]]);
+    const second = await runOf(chatId, [[total(0.75)]]);
+    const third = await runOf(chatId, [[total(1.75)]]);
+
+    expect(await recordedOf(third)).toEqual(usd(1));
+    expect(await keptOf(first)).toEqual(usd(0.5));
+    expect(await keptOf(second)).toEqual(usd(0.25));
+    expect(await recordedOf(first)).toEqual(usd(0.5));
+  });
+
+  it('is nothing where the total stayed the same, also after rounding', async () => {
+    const chatId = randomUUID();
+
+    await recordedOf(await runOf(chatId, [[total(0.7999999999999999)]]));
+
+    expect(
+      await recordedOf(await runOf(chatId, [[total(0.7999999999999999)]])),
+    ).toEqual(usd(0));
+  });
+
+  it('keeps chats apart that are read together', async () => {
+    const [one, other] = [randomUUID(), randomUUID()];
+
+    await recordedOf(await runOf(one, [[total(0.5)]]));
+    await recordedOf(await runOf(other, [[total(2)]]));
+    const working = [
+      await runOf(one, [[total(0.75)]], false),
+      await runOf(other, [[total(3)]], false),
+    ];
+    const read = await runJournalsOver(db).ofRuns(working);
+
+    expect(
+      working.map(
+        ({ value }) =>
+          read.find((each) => each.runId === value)?.spent?.cost?.amount,
+      ),
+    ).toEqual([0.25, 1]);
+  });
+
   it('shows the same cost while the run works, and in its trail', async () => {
     const chatId = randomUUID();
 
@@ -185,8 +272,8 @@ describe('what a run costs that continues a session', () => {
     const [read] = await journals.ofRuns([working]);
     const trail = await journals.trailOf(working, 1);
 
-    expect(read?.spent?.cost).toEqual(Money.of(0.25, 'USD'));
-    expect(read?.runSpend).toMatchObject({
+    expect(read.spent?.cost).toEqual(Money.of(0.25, 'USD'));
+    expect(read.runSpend).toMatchObject({
       known: true,
       totalCost: Money.of(0.25, 'USD'),
     });
@@ -206,6 +293,6 @@ describe('what a run costs that continues a session', () => {
 
     const [read] = await runJournalsOver(db).ofRuns([second]);
 
-    expect(read?.spent?.cost).toEqual(Money.of(0.25, 'USD'));
+    expect(read.spent?.cost).toEqual(Money.of(0.25, 'USD'));
   });
 });

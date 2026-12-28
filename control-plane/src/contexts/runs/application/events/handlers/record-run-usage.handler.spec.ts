@@ -62,6 +62,7 @@ const recording = (
         tokens: Tokens.of({ input: 1_200, output: 900 }),
         metered: ModelUsage.none(),
         calls: [],
+        sessionTotals: new Map(),
         usageUnreadable: false,
         contextOverflowed: false,
         workingCopyChangedLines: null,
@@ -69,7 +70,11 @@ const recording = (
     ],
     ...journal,
   };
-  const usages: Pick<RunUsageWriterPort, 'record' | 'recordUnread'> = {
+  const usages: Pick<
+    RunUsageWriterPort,
+    'earlierDueOf' | 'record' | 'recordUnread'
+  > = {
+    earlierDueOf: async () => [],
     record: async (_, usageOf) => {
       if (outcome === 'recorded') {
         const event = usageOf(readings).recordedFirst(true);
@@ -190,6 +195,7 @@ describe('RecordRunUsage', () => {
           tokens: Tokens.UNREPORTED,
           metered: ModelUsage.none(),
           calls: [],
+          sessionTotals: new Map(),
           usageUnreadable: true,
           contextOverflowed: false,
           workingCopyChangedLines: null,
@@ -205,6 +211,35 @@ describe('RecordRunUsage', () => {
     expect(error).toHaveBeenCalledWith(
       { runId: 'run_1', reason: 'usage-entry-unreadable' },
       'Spotlight could not read what a run used, so its usage is unknown',
+    );
+  });
+
+  it('records earlier runs of the same chat or task first, and goes on where one cannot be recorded', async () => {
+    const asked: string[] = [];
+    const error = vi.fn();
+    const broken = new Error('the journal store is unavailable');
+    const handler = new RecordRunUsage(
+      partial<RunUsageWriterPort>({
+        earlierDueOf: async () => [RunId.of('run_a'), RunId.of('run_b')],
+        record: async (run) => {
+          asked.push(run.value);
+
+          if (run.value === 'run_a') {
+            throw broken;
+          }
+
+          return 'recorded';
+        },
+      }),
+      partial<HarnessLaunchPort>({}),
+      partial<LoggerPort>({ error }),
+    );
+
+    expect(await handler.recordUsageOf(RUN)).toBe('recorded');
+    expect(asked).toEqual(['run_a', 'run_b', 'run_1']);
+    expect(error).toHaveBeenCalledWith(
+      { runId: 'run_a', before: 'run_1', error: broken },
+      'Spotlight could not record the usage of an earlier run yet, so the next run may count its cost too',
     );
   });
 

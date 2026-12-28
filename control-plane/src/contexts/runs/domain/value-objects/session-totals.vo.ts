@@ -1,4 +1,7 @@
-import type { Money } from '@runs/domain/value-objects/money.vo';
+import { Money } from '@runs/domain/value-objects/money.vo';
+
+// A stored total is rounded, so it can be a hair above the total that the harness reports again.
+const ROUNDING = 1e-9;
 
 /** What each harness session had cost by a point in time. A harness reports a session's cost as a running total, also when a later run continues the session. */
 export class SessionTotals {
@@ -15,10 +18,14 @@ export class SessionTotals {
     const before = this.bySession.get(session);
 
     // A total below the earlier one, or in another currency, is a count that the harness started again.
-    return before &&
-      before.currency === total.currency &&
-      before.amount <= total.amount
-      ? total.minus(before)
-      : total;
+    if (
+      !before ||
+      before.currency !== total.currency ||
+      total.amount < before.amount - ROUNDING
+    ) {
+      return total;
+    }
+
+    return Money.of(Math.max(0, total.amount - before.amount), total.currency);
   }
 }

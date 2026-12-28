@@ -17,6 +17,12 @@ describe('SessionTotals.spentSince', () => {
     );
   });
 
+  it('takes a total that is a rounding below the earlier one as the same', () => {
+    expect(
+      before.spentSince('session_1', Money.of(0.4999999999999, 'USD')),
+    ).toEqual(Money.of(0, 'USD'));
+  });
+
   it('counts the whole total of a session that no earlier run had', () => {
     expect(before.spentSince('session_2', Money.of(0.75, 'USD'))).toEqual(
       Money.of(0.75, 'USD'),

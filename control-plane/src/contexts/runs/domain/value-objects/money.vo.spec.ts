@@ -31,16 +31,6 @@ describe('Money', () => {
     expect(Money.of(1, 'USD').plus(Money.of(0.5, 'USD')).amount).toBe(1.5);
   });
 
-  it('subtracts what is counted the same way, and never below nothing', () => {
-    expect(Money.of(1, 'USD').minus(Money.of(0.25, 'USD')).amount).toBe(0.75);
-    expect(() => Money.of(1, 'USD').minus(Money.of(2, 'USD'))).toThrow(
-      InvalidMoneyError,
-    );
-    expect(() => Money.of(1, 'USD').minus(Money.of(1, 'EUR'))).toThrow(
-      InvalidMoneyError,
-    );
-  });
-
   it('does not add what is counted differently', () => {
     expect(() => Money.of(1, 'USD').plus(Money.of(1, 'EUR'))).toThrow(
       InvalidMoneyError,
