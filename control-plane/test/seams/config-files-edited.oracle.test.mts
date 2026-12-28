@@ -98,6 +98,10 @@ const PROMPTS: readonly string[] = [
   '\n\n',
   'Say "hi" \\ \\n \\u0041.\n',
   `Use ${D}{x} and %{if y}, ${D}5 at 100% ${D} %.`,
+  `Use ${D}${D}{x}, ${D}${D}${D}{x} and %%{if y}, ${D}%{ %${D}{ ${D}${D} %%.`,
+  `${D}${D}{x}\n%%{if y}\n%%%{ ${D}${D}${D}${D}{\n`,
+  `%${D}`,
+  String.raw`\u0024{x} \${D}{x}`,
   `Use ${D}{x}\nand %{if y}, ${D}5 at 100% ${D} %.\n`,
   '# a\n}\n"\n*/\n',
   'EOT\n  EOT1\nEOT2 \n',
@@ -604,7 +608,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with $${ or %%{ is refused.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away stays as an attribute that is null, unless it stands where an edit adds one: behind all others and a blank line, without a comment. An edit that would lose a comment is refused, which config-files-refused holds.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

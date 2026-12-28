@@ -137,7 +137,7 @@ export const refusedIn = (root: HclNode, text: string): Refused | null => {
         const worked = partsOf(node).find(
           (each) =>
             each.type === 'string_lit' &&
-            /[$%]\{/.test(each.text.replace(/\$\$\{|%%\{/g, '')),
+            /[$%]\{/.test(each.text.replace(/\$\$\{|%%\{/g, ' ')),
         );
 
         return worked

@@ -6,9 +6,10 @@ type Around =
 // Each takes one token, with what is covered of it and the marker of a heredoc. A name and a comment are tokens too,
 // so that nothing in them is taken for another one.
 const CODE =
-  /()[\p{ID_Start}_][\p{ID_Continue}-]*|(?:#|\/\/)[^\n]*|\/\*(?:[^]*?\*\/|[^]*)|<<-?([\p{ID_Start}_][\p{ID_Continue}-]*)\r?\n|[^]/uy;
-const QUOTED = /\\[^]|([ \t]+)|\$\$\{|%%\{|[$%]\{|[^\\"$% \t]+|[^]/uy;
-const HEREDOC = /\$\$\{|%%\{|[$%]\{|\n|[^$%\n]+|[^]/uy;
+  /(\d+(?:\.\d*)?[eE][+-]?\d+)(?!\.?\d|[eE][+-]?\d)|\d[\d.]*|[\p{ID_Start}_][\p{ID_Continue}-]*|(?:#|\/\/)[^\n]*|\/\*(?:[^]*?\*\/|[^]*)|<<-?([\p{ID_Start}_][\p{ID_Continue}-]*)\r?\n|[^]/uy;
+const QUOTED =
+  /\\[^]|([ \t]+|\$\$\{|%%\{|[$%](?!\{))|[$%]\{|[^\\"$% \t]+|[^]/uy;
+const HEREDOC = /(\$\$\{|%%\{|[$%](?!\{))|[$%]\{|\n|[^$%\n]+|[^]/uy;
 
 const TOKENS = { code: CODE, quoted: QUOTED, heredoc: HEREDOC };
 
@@ -21,8 +22,9 @@ const matchAt = (pattern: RegExp, text: string, at: number) => {
 };
 
 /**
- * The file with dots over what the grammar misreads in it, each at its place: the spaces in a quoted text, as the
- * grammar drops those at its ends. It splits a file into tokens as Terraform does.
+ * The file with something plain over what the grammar misreads in it, each at its place: the spaces in a quoted text,
+ * as the grammar drops those at its ends, a dollar or a percent sign that begins nothing, and a number such as 1e3. It
+ * splits a file into tokens as Terraform does.
  */
 export const coveredHcl = (text: string): string => {
   const around: Around[] = [{ kind: 'code', braces: 0 }];
@@ -30,8 +32,8 @@ export const coveredHcl = (text: string): string => {
   let copied = 0;
   let at = 0;
 
-  const cover = (from: number, to: number) => {
-    pieces.push(text.slice(copied, from), '.'.repeat(to - from));
+  const cover = (from: number, to: number, sign: string) => {
+    pieces.push(text.slice(copied, from), sign.repeat(to - from));
     copied = to;
   };
 
@@ -58,7 +60,8 @@ export const coveredHcl = (text: string): string => {
     const [, covered = '', marker] = found as readonly (string | undefined)[];
 
     if (covered !== '') {
-      cover(at, at + covered.length);
+      // Any digit does, as the value is read from the file itself.
+      cover(at, at + covered.length, here.kind === 'code' ? '1' : '.');
     }
     at += token.length;
 

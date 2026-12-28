@@ -177,14 +177,14 @@ const unescapedTemplate = (text: string): string =>
   text.replace(/\$\$\{/g, '${').replace(/%%\{/g, '%{');
 
 export const unescapedQuoted = (text: string): string =>
-  unescapedTemplate(
-    text.replace(
-      /\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/g,
-      (raw: string, sequence: string) =>
-        sequence.length > 1
+  text.replace(
+    /\$\$\{|%%\{|\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/g,
+    (raw: string, sequence?: string) =>
+      sequence === undefined
+        ? raw.slice(1)
+        : sequence.length > 1
           ? String.fromCodePoint(Number.parseInt(sequence.slice(1), 16))
           : (ESCAPES[sequence] ?? raw),
-    ),
   );
 
 const literalTemplate = (
