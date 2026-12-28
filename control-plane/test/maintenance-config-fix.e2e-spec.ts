@@ -135,8 +135,10 @@ const work = partial<WorkPort>({
 });
 
 const fixChanges: FixChangesPort = {
-  changedIn: async (_workspaceId, pullRequest) =>
-    changed.get(pullRequest) ?? [],
+  changedIn: async (_workspaceId, pullRequest) => ({
+    files: changed.get(pullRequest) ?? [],
+    complete: true,
+  }),
 };
 
 let maintained: MaintainedLine | null = null;

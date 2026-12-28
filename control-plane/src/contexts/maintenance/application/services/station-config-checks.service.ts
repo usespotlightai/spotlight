@@ -40,7 +40,7 @@ export class StationConfigChecks {
     private readonly logger: LoggerPort,
   ) {}
 
-  // The files of the line's station config that the merged pull requests of a pattern's fix changed. When GitHub does not answer, it throws so that the caller asks again, until it gives up and answers null: which files changed is then not known, which is not the same as none.
+  // The files of the line's station config that the merged pull requests of a pattern's fix changed. When GitHub does not answer, it throws so that the caller asks again, until it gives up and answers null: which files changed is then not known, which is not the same as none. Nor is it known when none is among the files GitHub named and it may have left some out.
   async configFilesOf(
     pattern: Pattern,
     merged: readonly string[],
@@ -54,14 +54,18 @@ export class StationConfigChecks {
 
     try {
       const files: ChangedFile[] = [];
+      let complete = true;
 
       for (const each of merged) {
-        files.push(
-          ...(await this.changes.changedIn(pattern.workspaceId, each)),
-        );
+        const changed = await this.changes.changedIn(pattern.workspaceId, each);
+
+        files.push(...changed.files);
+        complete &&= changed.complete;
       }
 
-      return stationConfigFilesOf(line.source, files);
+      const configFiles = stationConfigFilesOf(line.source, files);
+
+      return configFiles.length > 0 || complete ? configFiles : null;
     } catch (error) {
       if (!givingUp) {
         throw error;

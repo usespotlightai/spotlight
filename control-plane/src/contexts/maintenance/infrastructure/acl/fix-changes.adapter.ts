@@ -1,6 +1,8 @@
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import type { FixChangesPort } from '@maintenance/application/ports/fix-changes.port';
-import type { ChangedFile } from '@maintenance/domain/value-objects/config-source';
+import type {
+  FixChangesDto,
+  FixChangesPort,
+} from '@maintenance/application/ports/fix-changes.port';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -10,20 +12,23 @@ export class FixChanges implements FixChangesPort {
   async changedIn(
     workspaceId: WorkspaceId,
     pullRequest: string,
-  ): Promise<readonly ChangedFile[]> {
+  ): Promise<FixChangesDto> {
     const url = PullRequestUrl.of(pullRequest);
     const repository = url.repository;
 
     if (!repository) {
-      return [];
+      return { files: [], complete: true };
     }
 
-    const paths = await this.pullRequests.changedIn(
+    const { paths, complete } = await this.pullRequests.changedIn(
       workspaceId,
       repository,
       url,
     );
 
-    return paths.map((path) => ({ repository: repository.value, path }));
+    return {
+      files: paths.map((path) => ({ repository: repository.value, path })),
+      complete,
+    };
   }
 }

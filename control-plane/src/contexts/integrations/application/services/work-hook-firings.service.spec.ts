@@ -129,7 +129,10 @@ const setUp = (
       notes.movedOn(taskId.value, stationKey.value),
   } satisfies HookTaskNotesPort;
   const causation = causationInMemory();
-  const changedIn = vi.fn(async () => ['db/migrations/1.sql']);
+  const changedIn = vi.fn(async () => ({
+    paths: ['db/migrations/1.sql'],
+    complete: true,
+  }));
 
   return {
     runtime,

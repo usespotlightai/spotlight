@@ -13686,7 +13686,7 @@ export type HookMatchDto = {
    */
   repositories: Array<string>;
   /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing
    */
   paths: Array<string>;
 };
@@ -13761,6 +13761,9 @@ export type HookDefinitionRequestDto = {
   key: string;
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   */
   when?: string;
   vars?: {
     [key: string]: string;
@@ -13817,7 +13820,7 @@ export type HookResourceResponseDto = {
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
    */
   when?: string;
   /**
@@ -13896,6 +13899,9 @@ export type HookDefinitionRequestDtoWritable = {
   key: string;
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met.
+   */
   when?: string;
   vars?: {
     [key: string]: string;

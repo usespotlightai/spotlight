@@ -47,6 +47,7 @@ import { openApp } from './support/app';
 import * as schema from './support/schema';
 
 const HOOK = Hook.of({
+  when: null,
   key: HookKey.of('audit'),
   event: HookEvent.of('task.opened'),
   match: HookMatch.anything(HookEvent.of('task.opened')),
