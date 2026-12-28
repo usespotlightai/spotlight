@@ -266,6 +266,30 @@ const DECIDING = WRITTEN.filter(
   ({ does }) => does === 'lets it go on' || does === 'denies it',
 );
 
+// Other ways to say what another behaviour says already. Two of them are not tried together.
+const WAYS_TO_SAY: ReadonlySet<Doing> = new Set([
+  'denies it with true',
+  'denies it with a space',
+  'denies it with an object',
+  'denies it with false',
+  'denies it with nothing',
+  'denies it after a byte order mark',
+  'denies it with our token',
+  'denies it at the end of a long answer',
+  'denies it from the network at the end of a long answer',
+  'lets it go on in a long answer',
+  'answers more than Spotlight reads',
+  'answers more from the network than a host sends',
+  'does not stop answering',
+  'answers with JSON that ends early',
+  'answers in words that say they are JSON',
+  'answers in bytes that are no text',
+  'answers from the network with an error',
+  'sends our token and signature back',
+  'sends our token back from the network',
+  'fails with our token in the error',
+] satisfies readonly Doing[]);
+
 const QUICK_OR_SLOW: readonly Written[] = (
   [
     'lets it go on',
@@ -283,7 +307,11 @@ const HISTORIES: readonly History[] = [
       ).map((c) => historyOf(a, b, { c })),
     ),
   ),
-  ...WRITTEN.flatMap((a) => WRITTEN.map((b) => historyOf(a, b))),
+  ...WRITTEN.flatMap((a) =>
+    WRITTEN.filter(
+      (b) => !WAYS_TO_SAY.has(a.does) || !WAYS_TO_SAY.has(b.does),
+    ).map((b) => historyOf(a, b)),
+  ),
   ...WRITTEN.filter(takesTime).flatMap((a) =>
     WRITTEN.map((b) => historyOf(a, b, { within: 'the time of one hook' })),
   ),
