@@ -217,7 +217,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 
 	var serving *gitproxy.Serving
 	if len(run.Spec.Checkouts) > 0 {
-		serving, err = gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, replays(run), opts.Transport)
+		serving, err = gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, repositoriesOf(run), replays(run), opts.Transport)
 		if err != nil {
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 		}
@@ -1647,6 +1647,17 @@ func missingCheckouts(dir string, checkouts []protocol.Checkout) []string {
 		}
 	}
 	return missing
+}
+
+// repositoriesOf names the checkouts of a run whose git goes through the control plane.
+func repositoriesOf(run protocol.Run) []string {
+	var names []string
+	for _, checkout := range run.Spec.Checkouts {
+		if checkout.Remote == protocol.RemoteViaGitProxy {
+			names = append(names, checkout.Path)
+		}
+	}
+	return names
 }
 
 func viaGitProxy(checkouts []protocol.Checkout, remote string) []protocol.Checkout {

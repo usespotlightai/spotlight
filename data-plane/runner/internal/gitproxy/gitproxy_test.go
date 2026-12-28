@@ -45,13 +45,13 @@ func TestCarriesTheRunnerTokenTheWorkspaceNeverSees(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
 	defer func() { _ = served.Close() }()
 
-	response, err := http.Get(served.Remote + "/info/refs?service=git-upload-pack")
+	response, err := http.Get(served.Remote + "/api/info/refs?service=git-upload-pack")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestCarriesTheRunnerTokenTheWorkspaceNeverSees(t *testing.T) {
 	if seen.auth != "Bearer runner-token" {
 		t.Errorf("authorization = %q, want the runner's own token", seen.auth)
 	}
-	if seen.path != "/api/git/run_1/info/refs" {
+	if seen.path != "/api/git/run_1/api/info/refs" {
 		t.Errorf("path = %q, want the run's git path", seen.path)
 	}
 	if seen.gitService != "git-upload-pack" {
@@ -76,7 +76,7 @@ func TestRejectsAnotherRunsPath(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestRejectsAnotherRunsPath(t *testing.T) {
 
 	base := strings.TrimSuffix(served.Remote, "/run_1")
 
-	response, err := http.Get(base + "/run_2/info/refs?service=git-upload-pack")
+	response, err := http.Get(base + "/run_2/api/info/refs?service=git-upload-pack")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -103,14 +103,14 @@ func TestCarriesAPackBothWays(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
 	defer func() { _ = served.Close() }()
 
 	response, err := http.Post(
-		served.Remote+"/git-receive-pack",
+		served.Remote+"/api/git-receive-pack",
 		"application/x-git-receive-pack-request",
 		strings.NewReader("PACK-contents"),
 	)
@@ -122,7 +122,7 @@ func TestCarriesAPackBothWays(t *testing.T) {
 	if seen.body != "PACK-contents" {
 		t.Errorf("body = %q, want the pack carried through", seen.body)
 	}
-	if seen.path != "/api/git/run_1/git-receive-pack" {
+	if seen.path != "/api/git/run_1/api/git-receive-pack" {
 		t.Errorf("path = %q, want the receive-pack path", seen.path)
 	}
 
@@ -137,7 +137,7 @@ func TestStopsServingWhenTheRunIsOver(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestAFetchOnlyRunFetchesButNeverPushes(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", true, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -198,13 +198,13 @@ func TestAFrozenRemoteRefusesFetchesAndPushes(t *testing.T) {
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", true, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api"}, true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
 	defer func() { _ = served.Close() }()
 
-	before, err := http.Get(served.Remote + "/info/refs?service=git-upload-pack")
+	before, err := http.Get(served.Remote + "/api/info/refs?service=git-upload-pack")
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -216,14 +216,14 @@ func TestAFrozenRemoteRefusesFetchesAndPushes(t *testing.T) {
 	served.Freeze()
 	seen.path = ""
 
-	advertised, err := http.Get(served.Remote + "/info/refs?service=git-upload-pack")
+	advertised, err := http.Get(served.Remote + "/api/info/refs?service=git-upload-pack")
 	if err != nil {
 		t.Fatalf("advertise: %v", err)
 	}
 	said, _ := io.ReadAll(advertised.Body)
 	_ = advertised.Body.Close()
 
-	fetched, err := http.Post(served.Remote+"/git-upload-pack", "application/x-git-upload-pack-request", strings.NewReader("0000"))
+	fetched, err := http.Post(served.Remote+"/api/git-upload-pack", "application/x-git-upload-pack-request", strings.NewReader("0000"))
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -248,7 +248,7 @@ func TestALocallyServedRemoteTakesFetchesAndPushesWithoutTheControlPlane(t *test
 	control := upstream(t, seen)
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", true, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api", "web"}, true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -301,7 +301,7 @@ func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", true, nil)
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", []string{"api"}, true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -339,7 +339,7 @@ func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
 }
 
 func TestALocallyServedRemoteAnswersOnlyGitServices(t *testing.T) {
-	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", true, nil)
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", []string{"api"}, true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -352,7 +352,7 @@ func TestALocallyServedRemoteAnswersOnlyGitServices(t *testing.T) {
 		t.Fatalf("get: %v", err)
 	}
 	_ = answered.Body.Close()
-	if answered.StatusCode != http.StatusForbidden {
-		t.Errorf("another service answered %d, want 403", answered.StatusCode)
+	if answered.StatusCode != http.StatusNotFound {
+		t.Errorf("another service answered %d, want 404", answered.StatusCode)
 	}
 }
