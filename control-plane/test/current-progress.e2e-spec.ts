@@ -12,6 +12,7 @@ import type {
   InboxItemSummary,
   InboxRunSummary,
 } from '@work/application/ports/inbox-reader.port';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
@@ -176,6 +177,7 @@ const inboxWith = async (
     teamsActedOn: new Set(actsOnTeam ? ['team_1'] : []),
     teamsJoined: new Set(onTeam ? ['team_1'] : []),
     isAdmin: false,
+    teamActors: new Map([['team_1', TeamActors.of([UserId.of(viewer)])]]),
   });
 
   const onBoard = await tasks.findInTeam(
@@ -530,6 +532,7 @@ const movedOnWith = async (
     teamsActedOn: new Set(),
     teamsJoined: new Set(),
     isAdmin: false,
+    teamActors: new Map([['team_1', TeamActors.of([UserId.of(viewer)])]]),
   });
 
   return {

@@ -151,6 +151,7 @@ describe('a ledger that servers of two versions count', () => {
             waitsForThem: true,
             askedAt: at(0),
             movedAt,
+            standsIn: false,
           },
         ],
       }));
@@ -175,6 +176,7 @@ describe('a ledger that servers of two versions count', () => {
             openedAt: null,
             askedAt: item.askedAt,
             movedAt: item.movedAt,
+            standsIn: false,
           })),
         ),
         readFrom: ledger.version,

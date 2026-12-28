@@ -264,6 +264,19 @@ export class Workspace extends EventRecorder {
     return this.permissionsFor(PersonPrincipal.of(userId)).reads;
   }
 
+  // Those who have access now, each with whether they administer the workspace.
+  get activeMembers(): readonly {
+    readonly userId: UserId;
+    readonly isAdmin: boolean;
+  }[] {
+    return this.isDeleted
+      ? []
+      : this.members.filter(isActive).map(({ userId, role }) => ({
+          userId,
+          isAdmin: Permissions.ofRole(role).isAdmin,
+        }));
+  }
+
   permissionsFor(principal: Principal): Permissions {
     if (this.isDeleted) {
       return Permissions.none;

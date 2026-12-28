@@ -49,7 +49,16 @@ interface TeamAccessEntry {
   readonly sees: boolean;
   readonly actsOn: boolean;
   readonly joined: boolean;
+  // Everybody who acts on the team now: its members and the admins of the workspace, without those who are suspended.
+  readonly actors: readonly UserId[];
 }
+
+export type TeamAccessOfPerson = Pick<TeamAccessEntry, 'actsOn' | 'joined'>;
+
+export type TeamAccessAmongActors = Pick<
+  TeamAccessEntry,
+  'actsOn' | 'joined' | 'actors'
+>;
 
 export interface WorkspaceTeamAccess {
   readonly workspaceId: WorkspaceId;
@@ -121,7 +130,13 @@ export interface WorkspaceAccessPort {
   accessOnTeam(
     teamId: TeamId,
     principal: Principal,
-  ): Promise<Pick<TeamAccessEntry, 'actsOn' | 'joined'>>;
+  ): Promise<TeamAccessOfPerson>;
+
+  // With everybody else who acts on the team. That takes a look at each member of the workspace.
+  accessAmongActors(
+    teamId: TeamId,
+    principal: Principal,
+  ): Promise<TeamAccessAmongActors>;
 
   mayPlan(principal: Principal): boolean;
 }

@@ -23,6 +23,7 @@ import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-
 import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 import type { Progress } from '@work/domain/value-objects/progress';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import type { VoiceKind } from '@work/domain/value-objects/voice.vo';
 
 interface InboxAuthor {
@@ -119,6 +120,8 @@ export interface InboxPartSummary extends InboxPart {
   readonly seenByViewer: boolean;
   // When the question it asked last was opened first. Null for one that nobody opened, and for a request.
   readonly openedAt: Date | null;
+  // It asks this person only because the assignee of the task cannot act on the team now.
+  readonly standsIn: boolean;
 }
 
 interface InboxFirstUnread {
@@ -266,6 +269,8 @@ export interface InboxScope {
   readonly teamsSeen: ReadonlySet<string>;
   readonly teamsActedOn: ReadonlySet<string>;
   readonly teamsJoined: ReadonlySet<string>;
+  // Per team, everybody who can act on it now.
+  readonly teamActors: ReadonlyMap<string, TeamActors>;
   // The viewer is an owner or an admin of the workspace, and sees its notices about the whole workspace.
   readonly isAdmin: boolean;
 }

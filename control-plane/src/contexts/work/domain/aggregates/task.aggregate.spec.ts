@@ -79,6 +79,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -92,6 +93,7 @@ const senderOf = (
 ): Parameters<Task['receiveMessage']>[3] => ({
   person: note.voice.author ?? UserId.of('user_nobody'),
   team,
+  actors: everybodyActs,
 });
 
 const ACTING = TeamStanding.of({
@@ -100,7 +102,11 @@ const ACTING = TeamStanding.of({
   memberOfTeam: true,
 });
 
-const OWNER = { person: UserId.of('user_1'), team: ACTING };
+const OWNER = {
+  person: UserId.of('user_1'),
+  team: ACTING,
+  actors: everybodyActs,
+};
 
 const NOTHING_HELD = { line: null, ranksAtHeldMove: [] };
 
@@ -1099,6 +1105,7 @@ describe('Task, what it is doing', () => {
         actsOnTeam: true,
         memberOfTeam: MEMBERS.includes(person),
       }),
+      actors: everybodyActs,
     });
     const unowned = () =>
       Task.add({
@@ -1126,6 +1133,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBe('team');
       expect(
@@ -1136,6 +1144,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: false,
             memberOfTeam: false,
           }),
+          actors: everybodyActs,
         }),
       ).toBeNull();
     });
@@ -1157,6 +1166,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBeNull();
     });
@@ -1195,6 +1205,7 @@ describe('Task, what it is doing', () => {
           actsOnTeam: false,
           memberOfTeam: false,
         }),
+        actors: everybodyActs,
       };
 
       expect(() =>
@@ -1316,7 +1327,7 @@ describe('Task, what it is doing', () => {
         [SEES_ONLY, TeamMembershipRequiredError],
         [OUTSIDE, UnknownTaskError],
       ] as const) {
-        const viewer = { person: BEN, team };
+        const viewer = { person: BEN, team, actors: everybodyActs };
 
         expect(() => unowned().answerAs(viewer, ASKED, said(BEN))).toThrow(
           error,
@@ -1335,16 +1346,24 @@ describe('Task, what it is doing', () => {
 
       expect(() =>
         resolved.reopenAs(
-          { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+          { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
           ASKED,
           said(ADMIN),
         ),
       ).toThrow(NotOnTheTeamAskedError);
       expect(() =>
-        resolved.reopenAs({ person: BEN, team: SEES_ONLY }, ASKED, said(BEN)),
+        resolved.reopenAs(
+          { person: BEN, team: SEES_ONLY, actors: everybodyActs },
+          ASKED,
+          said(BEN),
+        ),
       ).toThrow(TeamMembershipRequiredError);
       expect(() =>
-        resolved.reopenAs({ person: BEN, team: OUTSIDE }, ASKED, said(BEN)),
+        resolved.reopenAs(
+          { person: BEN, team: OUTSIDE, actors: everybodyActs },
+          ASKED,
+          said(BEN),
+        ),
       ).toThrow(UnknownTaskError);
       expect(
         resolved.reopenAs(onTeam(BEN), ASKED, said(BEN)).openConversation,
@@ -1366,7 +1385,7 @@ describe('Task, what it is doing', () => {
         [SEES_ONLY, TeamMembershipRequiredError],
         [OUTSIDE, UnknownTaskError],
       ] as const) {
-        const viewer = { person: BEN, team };
+        const viewer = { person: BEN, team, actors: everybodyActs };
 
         expect(() =>
           unowned().receiveMessage(RUN, said(BEN), HERE, viewer),
@@ -1407,7 +1426,7 @@ describe('Task, what it is doing', () => {
 
       expect(() =>
         unowned().resolveAs(
-          { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+          { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
           ASKED,
           said(ADMIN),
         ),
@@ -1448,6 +1467,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBe('following');
       expect(
@@ -1458,6 +1478,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBe('assignee');
     });

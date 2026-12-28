@@ -64,6 +64,7 @@ const part = (
   resolvable: true,
   reopenable: false,
   ...over,
+  standsIn: false,
 });
 
 const groupedWith = (parts: InboxPartSummary[]) =>
@@ -100,13 +101,29 @@ const inboxesWith = (entries: InboxEntrySummary[] = [notice, chat]) => {
       workspaceId: WorkspaceId.of('ws_1'),
       viewer: UserId.of('admin_1'),
       isAdmin: true,
-      teams: [{ teamId: PLATFORM, sees: true, actsOn: true, joined: false }],
+      teams: [
+        {
+          teamId: PLATFORM,
+          sees: true,
+          actsOn: true,
+          joined: false,
+          actors: [UserId.of('admin_1')],
+        },
+      ],
     },
     {
       workspaceId: WorkspaceId.of('ws_1'),
       viewer: UserId.of('member_1'),
       isAdmin: false,
-      teams: [{ teamId: PLATFORM, sees: true, actsOn: false, joined: false }],
+      teams: [
+        {
+          teamId: PLATFORM,
+          sees: true,
+          actsOn: false,
+          joined: false,
+          actors: [UserId.of('admin_1')],
+        },
+      ],
     },
   ];
   const access = partial<WorkspaceAccessPort>({
@@ -162,6 +179,7 @@ describe('MemberInboxes', () => {
           waitsForThem: true,
           askedAt: ASKED_AT,
           movedAt: ASKED_AT,
+          standsIn: false,
         },
       ],
     });

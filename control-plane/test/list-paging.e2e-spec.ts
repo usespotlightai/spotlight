@@ -21,6 +21,7 @@ import type {
 } from '@work/application/ports/inbox-reader.port';
 import { conversationsOf } from '@work/domain/services/conversations';
 import { anyUnread } from '@work/domain/services/unread';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
@@ -211,6 +212,7 @@ const inboxOf = (workspaceId: string, teamId: string) => {
     teamsActedOn: new Set([teamId]),
     teamsJoined: new Set<string>(),
     isAdmin: false,
+    teamActors: new Map([[teamId, TeamActors.of([viewer])]]),
   });
 
   return {

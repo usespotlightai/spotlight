@@ -193,7 +193,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     private readonly logger: LoggerPort,
     private readonly channels: ChannelChats,
     private readonly runs: RunFactsPort,
-    private readonly teams: Pick<WorkAccess, 'membersOf' | 'standingOn'>,
+    private readonly teams: Pick<WorkAccess, 'membersOf' | 'viewerOn'>,
     private readonly reviewLocks: PullRequestReviewLocksPort,
     private readonly pullRequests: Pick<PullRequestPort, 'comment'>,
     private readonly tags: Pick<AgentTags, 'tagged'>,
@@ -671,10 +671,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
         voice: Voice.person(author),
         attachments,
       },
-      {
-        person: author,
-        team: await this.teams.standingOn(line.teamId, author),
-      },
+      await this.teams.viewerOn(line.teamId, author),
     );
   }
 
@@ -1027,6 +1024,10 @@ export class ReactToHappenings implements HappeningReactionsPort {
         author,
       }),
       members: members ?? TeamMembers.of([]),
+      actors:
+        reaction.kind === 'answers' && author && task.assignee
+          ? (await this.teams.viewerOn(line.teamId, author)).actors
+          : null,
       attachments,
       ranksAtDestination: destination
         ? (await this.placements.placementsAt(destination)).map(

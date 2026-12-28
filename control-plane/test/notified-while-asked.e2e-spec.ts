@@ -24,6 +24,7 @@ import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -196,6 +197,33 @@ const hookFailed = (task: Task): Task =>
     team.line,
   );
 
+const answeredByTheLine = (task: Task): Task => {
+  const answered = task.reactTo(
+    {
+      kind: 'answers',
+      to: NotePosition.of(0),
+      aside: null,
+      line: team.line,
+      body: TaskNoteBody.of('The checks passed.'),
+      anchor: null,
+    },
+    {
+      at: new Date(),
+      voice: Voice.station(),
+      fromOutside: false,
+      members: TeamMembers.of([team.owner]),
+      attachments: [],
+      ranksAtDestination: [],
+    },
+  );
+
+  if (!answered) {
+    throw new Error('The line did not answer');
+  }
+
+  return answered;
+};
+
 const givenTo = async (
   person: UserId | null,
   taskId: string,
@@ -216,6 +244,39 @@ const askedOfAColleague = async (
   await changedAtOnce(taskId, (task) =>
     askedOnceMore(task).assign(team.owner, TeamMembers.of([team.owner])),
   );
+};
+
+const suspensionOf = (person: UserId): string =>
+  `/api/workspaces/${team.slug}/members/${person.value}/suspension`;
+
+const suspended = async (person: UserId): Promise<void> => {
+  await served(app)
+    .put(suspensionOf(person))
+    .set(TEST_USER_HEADER, team.owner.value)
+    .expect(204);
+};
+
+// The person has the task, which asked so long ago, or not yet.
+const askedOf = async (
+  person: UserId,
+  title: string,
+  ago: number | null,
+): Promise<string> => {
+  const at = new Date(Date.now() - (ago ?? 0));
+  const task = taskTitled(title, at).assign(person, TeamMembers.of([person]));
+
+  await app
+    .get(DrizzleTaskRepository)
+    .add(
+      ago === null
+        ? task
+        : task.askedAbout(
+            questionOf('Which region does the alert come from?', at),
+            null,
+          ),
+    );
+
+  return task.id.value;
 };
 
 const noticed = (title: string, addressee: UserId) =>
@@ -415,6 +476,7 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
               actsOnTeam: true,
               memberOfTeam: true,
             }),
+            actors: TeamActors.of([team.owner]),
           },
           NotePosition.of(0),
           {
@@ -493,6 +555,152 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
 
     expect(before).toBe(1);
     expect(textsOf(title, ben.endpoint)).toHaveLength(2);
+  });
+
+  it('tells the team what somebody was asked just before they were suspended, or is asked since, and lists the rest in silence', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const old = 'Asked long before';
+    const fresh = 'Asked just before';
+    const since = 'Asked since';
+    const taskIds = [
+      await askedOf(cy.person, old, 20 * 60_000),
+      await askedOf(cy.person, fresh, 0),
+      await askedOf(cy.person, since, null),
+    ];
+    await recounted();
+    // Somebody new also hears of what others were asked a moment ago.
+    const told = () =>
+      [old, fresh, since].flatMap((each) =>
+        textsOf(each, ben.endpoint).map(() => each),
+      );
+    const before = told();
+
+    await suspended(cy.person);
+    await changedAtOnce(taskIds[2], askedOnceMore);
+    await recounted();
+
+    expect(before).toEqual([]);
+    expect(told()).toEqual([fresh, since]);
+    expect(sent).not.toContain(pushOf(cy.endpoint, since));
+    expect(
+      (await inboxOf(ben.person)).flatMap(({ taskId }) => taskId ?? []),
+    ).toEqual(expect.arrayContaining(taskIds));
+
+    await changedAtOnce(taskIds[0], (task) =>
+      askedOnceMore(answeredByTheLine(task)),
+    );
+    await recounted();
+
+    expect(textsOf(old, ben.endpoint)).toEqual(['And which account?']);
+
+    // Whoever answers first gets the task, as if nobody had it.
+    await onConversation(ben.person, taskIds[0], 'answer');
+    const answered = await app
+      .get(DrizzleTaskRepository)
+      .find(TaskId.of(taskIds[0]));
+
+    expect(answered?.awaitingReview).toBe(false);
+    expect(answered?.assignee).toEqual(ben.person);
+  });
+
+  it('tells nobody of old questions when somebody is back after a week', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Asked a week ago';
+    const taskId = await askedOf(cy.person, title, 7 * 24 * 60 * 60_000);
+    await suspended(cy.person);
+    await noticed('The first station drifted', ben.person);
+    await recounted();
+    const before = sent.length;
+
+    await served(app)
+      .delete(suspensionOf(cy.person))
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+    await noticed('The second station drifted', ben.person);
+    await recounted();
+
+    expect(sent.slice(before)).not.toContain(pushOf(cy.endpoint, title));
+    expect(sent.slice(before)).not.toContain(pushOf(ben.endpoint, title));
+    expect(
+      (await inboxOf(cy.person)).some((each) => each.taskId === taskId),
+    ).toBe(true);
+    expect(
+      (await inboxOf(ben.person)).some((each) => each.taskId === taskId),
+    ).toBe(false);
+  });
+
+  it('takes the open and the resolved tasks of an admin out of their inbox while they lost the role, and leaves them the task page', async () => {
+    const { person } = await member();
+    await db
+      .delete(schema.teamMember)
+      .where(eq(schema.teamMember.userId, person.value));
+    const hasRole = (role: 'admin' | 'member') =>
+      served(app)
+        .patch(`/api/workspaces/${team.slug}/members/${person.value}`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .send({ role })
+        .expect(204);
+    const reads = (path: string) =>
+      served(app).get(path).set(TEST_USER_HEADER, person.value);
+    const inbox = `/api/workspaces/${team.slug}/inbox`;
+
+    await hasRole('admin');
+    const open = await askedOf(person, 'Asked of an admin', 0);
+    const resolved = await askedOf(person, 'Resolved by an admin', 0);
+    const opened = await entryOf(person, (each) => each.taskId === open);
+    const link = `${inbox}/${opened.conversationId}`;
+    await onConversation(person, resolved, 'read');
+    await onConversation(person, resolved, 'resolve');
+    const tasksOf = (entries: readonly Entry[]) =>
+      entries.flatMap(({ taskId }) => taskId ?? []);
+    const listed = async () => ({
+      open: tasksOf(await inboxOf(person)),
+      resolved: tasksOf(
+        bodyOf<{ readonly items: Entry[] }>(
+          await reads(`${inbox}?state=resolved`).expect(200),
+        ).items,
+      ),
+    });
+    const before = await listed();
+
+    await hasRole('member');
+
+    expect(before).toEqual({ open: [open], resolved: [resolved] });
+    expect(await listed()).toEqual({ open: [], resolved: [] });
+    // The link still shows it, without asking them.
+    const shown = bodyOf<Record<string, unknown>>(
+      await reads(link).expect(200),
+    );
+    await putTo(person, opened.conversationId ?? '', 'read');
+
+    expect(shown).toMatchObject({
+      standing: null,
+      answerable: false,
+      resolvable: false,
+      unread: false,
+      notes: [{ body: 'Which region does the alert come from?' }],
+    });
+
+    for (const taskId of [open, resolved]) {
+      const page = `/api/teams/${team.teamId.value}/tasks/${taskId}`;
+      const notes = bodyOf<readonly { readonly body: string }[]>(
+        await reads(`${page}/notes?from=0&to=0`).expect(200),
+      );
+
+      await reads(page).expect(200);
+      expect(notes.map(({ body }) => body)).toEqual([
+        'Which region does the alert come from?',
+      ]);
+    }
+
+    await hasRole('admin');
+
+    expect(await listed()).toEqual(before);
+    expect(bodyOf(await reads(link).expect(200))).toMatchObject({
+      standing: 'assignee',
+      answerable: true,
+      unread: true,
+    });
   });
 
   it('says what is asked then, not what is answered already', async () => {

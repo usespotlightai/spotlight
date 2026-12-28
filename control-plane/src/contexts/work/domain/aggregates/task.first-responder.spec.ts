@@ -27,6 +27,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
@@ -209,6 +210,30 @@ describe('Task on which a person tags an agent', () => {
     expect(
       tagged.pullEvents().filter((event) => event instanceof TaskAgentsTagged),
     ).toMatchObject([{ agents: [MILO], note: { value: 1 } }]);
+  });
+
+  it('becomes the person’s who tags or corrects an agent while its assignee cannot act on the team', () => {
+    const maya = {
+      ...actingAs(PEOPLE.maya),
+      actors: TeamActors.of([PEOPLE.maya]),
+    };
+    const leons = (task: Task) =>
+      task.assign(PEOPLE.leon, TeamMembers.of([PEOPLE.leon]));
+    const words = said('No, the accounts table.', Voice.person(PEOPLE.maya));
+    const answered = leons(asking(taskOf(JUNO))).answeredByAgent(
+      said('The users table.', Voice.agent(JUNO)),
+    );
+
+    expect(
+      leons(asking(taskOf(null))).tagAgents([MILO], words, maya, MEMBERS)
+        .assignee,
+    ).toEqual(PEOPLE.maya);
+    expect(answered.corrected(words, maya, MEMBERS).assignee).toEqual(
+      PEOPLE.maya,
+    );
+    expect(
+      answered.corrected(words, actingAs(PEOPLE.maya), MEMBERS).assignee,
+    ).toEqual(PEOPLE.leon);
   });
 
   it('tells the line nothing of a tag or of advice', () => {

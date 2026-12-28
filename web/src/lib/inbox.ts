@@ -395,6 +395,10 @@ export const followed = (entry: InboxEntry): boolean =>
   (entry.kind === 'task' || entry.kind === 'run') &&
   entry.standing === 'following';
 
+// The server shows a question or a request to somebody it does not ask only while the task has nobody who can act on it. An alert it shows whoever has the task.
+export const asksTheTeam = (item: Pick<InboxItem, 'parts'>): boolean =>
+  item.parts.some(({ open, form }) => open && form !== 'alert');
+
 export const resolvable = (entry: InboxEntry): entry is ResolvableEntry =>
   entry.kind === 'task' || entry.kind === 'notice'
     ? entry.resolvable

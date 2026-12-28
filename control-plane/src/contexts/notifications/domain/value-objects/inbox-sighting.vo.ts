@@ -19,6 +19,8 @@ export interface InboxSighting {
   readonly askedAt: Date;
   // When anything last happened to it, such as a message, which asks nothing.
   readonly movedAt: Date;
+  // It asks this person only because who should answer it cannot act now.
+  readonly standsIn: boolean;
 }
 
 export interface InboxAnnouncement {

@@ -3289,6 +3289,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     BOARD_CHANGES,
     WorkAccess,
     LINE_MAPS,
+    CONTENT_HASH,
   ]),
 
   ...bindQueryHandler(ReadTaskQuery, ReadTaskHandler, [
@@ -3332,6 +3333,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WORK_CHANGES,
     RunAccess,
     LINE_MAPS,
+    CONTENT_HASH,
   ]),
 
   ...bindQueryHandler(ReadTeamRunQuery, ReadTeamRunHandler, [

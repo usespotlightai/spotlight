@@ -18,6 +18,8 @@ export interface MemberInboxItem {
   readonly askedAt: Date;
   // When anything last happened to it, such as a message, which asks nothing.
   readonly movedAt: Date;
+  // It asks this person only because the assignee of the task cannot act on the team now.
+  readonly standsIn: boolean;
 }
 
 export interface MemberInbox {

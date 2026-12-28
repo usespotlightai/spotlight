@@ -1010,14 +1010,14 @@ describe('InboxItem', () => {
       waiting.mockReturnValue([{ ...only, standing: null, answerable: false }]);
     });
 
-    it('leaves the answer to its assignee', () => {
+    it('leaves the answer to the team', () => {
       renderItem();
 
       expect(
         screen.queryByRole('textbox', { name: /Answer/ }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByText(/Only the assignee can reply here/),
+        screen.getByText(/Only team members can reply here/),
       ).toBeInTheDocument();
     });
   });

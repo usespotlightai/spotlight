@@ -55,6 +55,7 @@ import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -64,8 +65,15 @@ const NO_TAGS = { tagged: async () => null };
 
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
-  standingOn: async () =>
-    TeamStanding.of({ seesTeam: true, actsOnTeam: true, memberOfTeam: true }),
+  viewerOn: async (_teamId: TeamId, person: UserId) => ({
+    person,
+    team: TeamStanding.of({
+      seesTeam: true,
+      actsOnTeam: true,
+      memberOfTeam: true,
+    }),
+    actors: everybodyActs,
+  }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });

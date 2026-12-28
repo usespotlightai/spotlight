@@ -109,6 +109,7 @@ const item = (failure: InboxItemSummary['failure']): InboxItemSummary => ({
       resolvedAt: null,
       resolvable: true,
       reopenable: false,
+      standsIn: false,
     },
   ],
   firstUnread: { partId: 'task_1:0', position: 0 },
@@ -133,6 +134,7 @@ const SCOPE: InboxScope = {
   teamsActedOn: new Set(),
   teamsJoined: new Set(),
   isAdmin: false,
+  teamActors: new Map(),
 };
 
 const access = (scope: InboxScope | null = SCOPE): WorkAccess =>

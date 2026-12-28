@@ -464,6 +464,7 @@ oracleProperty({
                 openedAt: null,
                 askedAt: new Date(PAYLOAD.at),
                 movedAt: new Date(PAYLOAD.at),
+                standsIn: false,
               }
             : null;
         },

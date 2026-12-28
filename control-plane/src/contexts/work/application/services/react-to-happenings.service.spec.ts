@@ -67,6 +67,8 @@ import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -78,8 +80,15 @@ const NO_TAGS = { tagged: async () => null };
 
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
-  standingOn: async () =>
-    TeamStanding.of({ seesTeam: true, actsOnTeam: true, memberOfTeam: true }),
+  viewerOn: async (_teamId: TeamId, person: UserId) => ({
+    person,
+    team: TeamStanding.of({
+      seesTeam: true,
+      actsOnTeam: true,
+      memberOfTeam: true,
+    }),
+    actors: everybodyActs,
+  }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
@@ -760,66 +769,80 @@ describe('ReactToHappenings', () => {
     expect(saved?.notes[1]?.voice.author?.value).toBe('user_9');
   });
 
-  it('assigns a task without an assignee to the member of the team whose Slack reply answers it', async () => {
-    const asked = Task.add({
-      line: line(),
-      at: StationId.of('station_2'),
-      title: TaskTitle.of('Alert fired'),
-      rank: TaskRank.of('i'),
-      now: NOW,
-      newId: () => 'task_1',
-    }).askedAbout(
-      {
-        voice: Voice.station(),
-        line: null,
-        body: TaskNoteBody.of('Which region does the alert come from?'),
-        at: NOW,
-      },
-      null,
-    );
-
-    await new ReactToHappenings(
-      tasks(asked),
-      tasks(asked),
-      lines(),
-      dispatch,
-      transaction,
-      clock,
-      ids,
-      { byEmail: async () => UserId.of('user_9') },
-      files,
-      processedEventsInMemory(),
-      logger,
-      channels,
-      NO_RUNS,
-      TEAMMATES,
-      NO_REVIEW_LOCKS,
-      NO_COMMENTS,
-      NO_TAGS,
-    ).react(
-      WorkspaceId.of('ws_1'),
-      null,
-      [
+  it.each([
+    ['nobody has it', null, ['user_9'], 'user_9'],
+    ['its assignee cannot act on the team', 'user_1', ['user_9'], 'user_9'],
+    ['its assignee can act', 'user_1', ['user_1', 'user_9'], 'user_1'],
+  ])(
+    'answers a task by a Slack reply of a member of the team, where %s',
+    async (_where, createdBy, actors, assignee) => {
+      const asked = Task.add({
+        line: line(),
+        at: StationId.of('station_2'),
+        title: TaskTitle.of('Alert fired'),
+        rank: TaskRank.of('i'),
+        createdBy: createdBy === null ? undefined : UserId.of(createdBy),
+        now: NOW,
+        newId: () => 'task_1',
+      }).askedAbout(
         {
-          happening: 'slack.message.replied',
-          summary: 'Replied in a Slack thread.',
-          answers: true,
-          state: 'raised',
-          correlationKeys: {
-            branch: null,
-            marks: [{ kind: 'slack.thread', value: '1789022375.833389' }],
-          },
-          message: { body: 'From eu-west-1.' },
-          authorEmail: 'ada@example.com',
-          ourOwn: false,
-          opens: null,
+          voice: Voice.station(),
+          line: null,
+          body: TaskNoteBody.of('Which region does the alert come from?'),
+          at: NOW,
         },
-      ],
-      'received-as',
-    );
+        null,
+      );
 
-    expect(saved?.assignee?.value).toBe('user_9');
-  });
+      await new ReactToHappenings(
+        tasks(asked),
+        tasks(asked),
+        lines(),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        { byEmail: async () => UserId.of('user_9') },
+        files,
+        processedEventsInMemory(),
+        logger,
+        channels,
+        NO_RUNS,
+        {
+          ...TEAMMATES,
+          viewerOn: async (teamId, person) => ({
+            ...(await TEAMMATES.viewerOn(teamId, person)),
+            actors: TeamActors.of(actors.map((each) => UserId.of(each))),
+          }),
+        },
+        NO_REVIEW_LOCKS,
+        NO_COMMENTS,
+        NO_TAGS,
+      ).react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [
+          {
+            happening: 'slack.message.replied',
+            summary: 'Replied in a Slack thread.',
+            answers: true,
+            state: 'raised',
+            correlationKeys: {
+              branch: null,
+              marks: [{ kind: 'slack.thread', value: '1789022375.833389' }],
+            },
+            message: { body: 'From eu-west-1.' },
+            authorEmail: 'ada@example.com',
+            ourOwn: false,
+            opens: null,
+          },
+        ],
+        'received-as',
+      );
+
+      expect(saved?.assignee?.value).toBe(assignee);
+    },
+  );
 
   describe('a comment that tags a named agent', () => {
     const JUNO = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
@@ -2069,7 +2092,11 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       {
         membersOf: async () => TeamMembers.of([]),
-        standingOn: async () => TeamStanding.outside(),
+        viewerOn: async (_teamId, person) => ({
+          person,
+          team: TeamStanding.outside(),
+          actors: everybodyActs,
+        }),
       },
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
@@ -2369,7 +2396,11 @@ describe('ReactToHappenings assigning a task it opens', () => {
         {
           membersOf: async () =>
             TeamMembers.of([UserId.of('user_dev'), UserId.of('user_lead')]),
-          standingOn: async () => TeamStanding.outside(),
+          viewerOn: async (_teamId, person) => ({
+            person,
+            team: TeamStanding.outside(),
+            actors: everybodyActs,
+          }),
         },
         NO_REVIEW_LOCKS,
         NO_COMMENTS,

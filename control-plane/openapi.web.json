@@ -2036,7 +2036,7 @@
             "description": "Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with"
           }
         },
-        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee",
+        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task, or to one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -2122,7 +2122,7 @@
             "description": "The conversation is already closed, or another person is the assignee of the task and the caller is a member of the team who follows it"
           }
         },
-        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee",
+        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task, or one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -13548,7 +13548,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -14233,7 +14233,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",

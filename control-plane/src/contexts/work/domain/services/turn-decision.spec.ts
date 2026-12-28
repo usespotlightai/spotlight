@@ -29,6 +29,7 @@ import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -87,6 +88,7 @@ const OWNER = {
     actsOnTeam: true,
     memberOfTeam: true,
   }),
+  actors: everybodyActs,
 };
 
 const handed = () =>

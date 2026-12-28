@@ -1,5 +1,7 @@
 import type {
   MemberTeamAccess,
+  TeamAccessAmongActors,
+  TeamAccessOfPerson,
   TeamPermissions,
   TeamActor,
   WorkspaceTeamAccess,
@@ -56,17 +58,45 @@ const membershipOf = (
   isAdmin: permissions.isAdmin,
 });
 
-const teamAccessOf = (
+interface PlacedTeam {
+  readonly team: Team;
+  readonly workspace: Workspace;
+}
+
+const accessOf = (
+  { team, workspace }: PlacedTeam,
+  principal: Principal,
+): TeamAccessOfPerson => ({
+  actsOn: TeamAccess.actsOnTeam(team, workspace, principal),
+  joined: TeamAccess.joinedTeam(team, workspace, principal),
+});
+
+interface StaffedTeam {
+  readonly team: Team;
+  readonly actors: readonly UserId[];
+}
+
+const staffed = (
   workspace: Workspace,
   teams: readonly Team[],
+): readonly StaffedTeam[] => {
+  const actors = TeamAccess.actorsOnEach(teams, workspace);
+
+  return teams.map((team, index) => ({ team, actors: actors[index] }));
+};
+
+const teamAccessOf = (
+  workspace: Workspace,
+  teams: readonly StaffedTeam[],
   principal: Principal,
 ): WorkspaceTeamAccess => ({
   workspaceId: workspace.id,
-  teams: teams.map((team) => ({
+  teams: teams.map(({ team, actors }) => ({
     teamId: team.id,
     sees: TeamAccess.permissionsInWorkspaceOf(team, workspace, principal).reads,
     actsOn: TeamAccess.actsOnTeam(team, workspace, principal),
     joined: TeamAccess.joinedTeam(team, workspace, principal),
+    actors,
   })),
   isAdmin: workspace.permissionsFor(principal).isAdmin,
 });
@@ -139,7 +169,10 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
       return [];
     }
 
-    const teams = await this.teams.ofWorkspace(workspace.id);
+    const teams = staffed(
+      workspace,
+      await this.teams.ofWorkspace(workspace.id),
+    );
 
     return workspace.members.flatMap((member): MemberTeamAccess[] => {
       const principal = PersonPrincipal.of(member.userId);
@@ -225,18 +258,26 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
   async accessOnTeam(
     teamId: TeamId,
     principal: Principal,
-  ): Promise<{ readonly actsOn: boolean; readonly joined: boolean }> {
-    const team = await this.teams.find(teamId);
-    const workspace = team
-      ? await this.workspaces.find(team.workspaceId)
-      : null;
+  ): Promise<TeamAccessOfPerson> {
+    const placed = await this.placed(teamId);
 
-    return team && workspace
-      ? {
-          actsOn: TeamAccess.actsOnTeam(team, workspace, principal),
-          joined: TeamAccess.joinedTeam(team, workspace, principal),
-        }
+    return placed
+      ? accessOf(placed, principal)
       : { actsOn: false, joined: false };
+  }
+
+  async accessAmongActors(
+    teamId: TeamId,
+    principal: Principal,
+  ): Promise<TeamAccessAmongActors> {
+    const placed = await this.placed(teamId);
+
+    return placed
+      ? {
+          ...accessOf(placed, principal),
+          actors: TeamAccess.actorsOnEach([placed.team], placed.workspace)[0],
+        }
+      : { actsOn: false, joined: false, actors: [] };
   }
 
   mayPlan(principal: Principal): boolean {
@@ -252,7 +293,7 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
     return workspace?.permissionsFor(principal).reads === true
       ? teamAccessOf(
           workspace,
-          await this.teams.ofWorkspace(workspace.id),
+          staffed(workspace, await this.teams.ofWorkspace(workspace.id)),
           principal,
         )
       : null;
@@ -262,12 +303,20 @@ export class WorkspaceAccess implements WorkspaceAccessPort {
     teamId: TeamId,
     granted: (team: Team, workspace: Workspace) => WorkspacePermissions | null,
   ): Promise<TeamPermissions | null> {
+    const placed = await this.placed(teamId);
+    const permissions = placed && granted(placed.team, placed.workspace);
+
+    return placed && permissions
+      ? { ...permissions, teamId: placed.team.id }
+      : null;
+  }
+
+  private async placed(teamId: TeamId): Promise<PlacedTeam | null> {
     const team = await this.teams.find(teamId);
     const workspace = team
       ? await this.workspaces.find(team.workspaceId)
       : null;
-    const permissions = team && workspace ? granted(team, workspace) : null;
 
-    return team && permissions ? { ...permissions, teamId: team.id } : null;
+    return team && workspace ? { team, workspace } : null;
   }
 }

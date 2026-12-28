@@ -320,7 +320,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'answerInboxItem',
     summary:
-      'Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee',
+      'Reply to a conversation to resume it. The first team member to reply to an unassigned task, or to one whose assignee cannot act on its team, becomes its assignee',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'itemId', type: String, example: 'task_1:0' })
@@ -388,7 +388,7 @@ export class InboxController {
   @ApiOperation({
     operationId: 'resolveInboxItem',
     summary:
-      'Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee',
+      'Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task, or one whose assignee cannot act on its team, becomes its assignee',
   })
   @ApiParam({ name: 'slug', type: String, example: 'acme' })
   @ApiParam({ name: 'itemId', type: String, example: 'task_1:0' })

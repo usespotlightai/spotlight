@@ -30,6 +30,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
@@ -400,6 +401,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
       teamsSeen: new Set([line.teamId.value]),
       teamsActedOn: new Set([line.teamId.value]),
       teamsJoined: new Set([line.teamId.value]),
+      teamActors: new Map([[line.teamId.value, TeamActors.of([owner])]]),
     });
 
     expect(asked.blocked).toBe(false);

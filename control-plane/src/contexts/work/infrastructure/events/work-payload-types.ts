@@ -202,6 +202,7 @@ import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolActingAs } from '@work/domain/value-objects/tool-acting-as.vo';
@@ -309,6 +310,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskRevision,
   TaskTitle,
   TeamMembers,
+  TeamActors,
   TeamStanding,
   ToolCall,
   ToolActingAs,

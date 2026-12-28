@@ -59,6 +59,7 @@ import { PullRequestChecks } from '@work/domain/value-objects/pull-request-check
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -523,7 +524,7 @@ describe('HandOver', () => {
             voice: Voice.person(by),
           },
           StationId.of('station_1'),
-          { person: by, team: MEMBER },
+          { person: by, team: MEMBER, actors: everybodyActs },
         )
         .assignRun(RunId.of('run_1'), OPENING);
       const after = await routed(driven);
@@ -848,7 +849,7 @@ describe('HandOver', () => {
       ).task;
 
       return asked.answerAs(
-        { person: UserId.of('user_1'), team: MEMBER },
+        { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
         NotePosition.of(1),
         {
           line: null,

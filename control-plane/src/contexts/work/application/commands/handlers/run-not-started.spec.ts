@@ -43,6 +43,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -302,7 +303,7 @@ describe('a task whose agent did not start', () => {
           voice: Voice.person(UserId.of('maya')),
         },
         REVIEW,
-        { person: UserId.of('maya'), team: MEMBER },
+        { person: UserId.of('maya'), team: MEMBER, actors: everybodyActs },
       )
       .assignRun(turn, line)
       .leaveRun(turn, NOW)

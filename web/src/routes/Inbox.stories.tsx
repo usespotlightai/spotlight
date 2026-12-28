@@ -63,7 +63,7 @@ const GITHUB_INSTALLED_PATH = `/github/installed?installation_id=58213907&state=
 
 const SETTING_UP = { arg: 'opened', eq: SETUP_ITEM_ID };
 
-type Standing = 'seeded' | 'assignee' | 'team' | 'following';
+type Standing = 'seeded' | 'assignee' | 'team' | 'following' | 'cannot act';
 
 type InboxArgs = {
   readonly opened: string;
@@ -123,6 +123,7 @@ const meta = {
         assignee: 'Assignee',
         team: 'Team, nobody assigned',
         following: 'Follower',
+        'cannot act': 'Assignee who cannot act on the team',
       }),
     },
     world: ({
@@ -140,7 +141,8 @@ const meta = {
       if (standing !== 'seeded') {
         for (const entry of inboxStore().entries) {
           if (entry.kind === 'task' && entry.id === opened) {
-            entry.standing = standing;
+            entry.standing = standing === 'cannot act' ? null : standing;
+            entry.unread = entry.unread && standing !== 'cannot act';
           }
         }
       }
@@ -395,6 +397,15 @@ export const AsFollower: Story = {
       await canvas.findByText(
         'You’re following this task. Only the assignee can reply here.',
       ),
+    ).toBeVisible();
+  },
+};
+
+export const AsAssigneeWhoCannotAct: Story = {
+  args: { opened: 'task_latency:0', standing: 'cannot act' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Only team members can reply here.'),
     ).toBeVisible();
   },
 };

@@ -187,6 +187,7 @@ const pieceOf = (facts: PartFacts, follows: boolean): Piece => {
       // Also said of what is closed, which nobody can resolve again.
       resolvable: facts.isTheirs,
       reopenable: facts.comesBack,
+      standsIn: false,
     },
     firstUnreadAt: null,
     resolutionKey:

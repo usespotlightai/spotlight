@@ -93,6 +93,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { progressOfCurrentRun } from '@work/domain/value-objects/progress';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import {
   chatResolvedWhere,
@@ -147,10 +148,22 @@ import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 const PAGES_TO_SKIP_OVER = 5;
 
-const requestAudience = (audience: InboxRequestAudience): SQL | undefined =>
+// Nobody has the task who can act on its team now. One parameter, however many people there are.
+const withoutAssigneeWhoCounts = (scope: InboxScope): SQL => {
+  const actors = Object.fromEntries(
+    [...scope.teamActors].map(([teamId, each]) => [teamId, each.ids]),
+  );
+
+  return sql`(${task.assigneeId} is null or not coalesce(${JSON.stringify(actors)}::jsonb -> ${workStation.teamId} ? ${task.assigneeId}, false))`;
+};
+
+const requestAudience = (
+  scope: InboxScope,
+  audience: InboxRequestAudience,
+): SQL | undefined =>
   or(
     eq(task.assigneeId, audience.assignee.value),
-    audience.unassigned ? isNull(task.assigneeId) : undefined,
+    audience.unassigned ? withoutAssigneeWhoCounts(scope) : undefined,
     audience.formsForTeamActors.length > 0
       ? inArray(inboxRequest.form, [...audience.formsForTeamActors])
       : undefined,
@@ -298,6 +311,23 @@ const teamStandingOf = (scope: InboxScope, teamId: string): TeamStanding =>
     memberOfTeam: scope.teamsJoined.has(teamId),
   });
 
+const teamActorsOf = (scope: InboxScope, teamId: string): TeamActors =>
+  scope.teamActors.get(teamId) ?? TeamActors.nobody();
+
+const assignedTo = (row: {
+  readonly assigneeId: string | null;
+}): UserId | null =>
+  nonEmpty(row.assigneeId) ? UserId.of(row.assigneeId) : null;
+
+// The viewer is asked as one of the team, though somebody has the task.
+const standsIn = (
+  scope: InboxScope,
+  row: { readonly teamId: string; readonly assigneeId: string | null },
+  standing: ConversationStanding | null,
+): boolean =>
+  standing === 'team' &&
+  teamActorsOf(scope, row.teamId).standInFor(assignedTo(row));
+
 const noticeStandingOf = (
   scope: InboxScope,
   teamId: string | null,
@@ -331,15 +361,13 @@ const standingOf = (
   },
   ask: OpenAsk | null,
 ): ConversationStanding | null =>
-  ConversationAudience.standingOf(
-    nonEmpty(row.assigneeId) ? UserId.of(row.assigneeId) : null,
-    {
-      person: scope.viewer,
-      takesTasks: teamStandingOf(scope, row.teamId).takesTasks,
-      wroteIn: row.wroteIn,
-      asked: ConversationAudience.asks(ask, scope.viewer),
-    },
-  );
+  ConversationAudience.standingOf(assignedTo(row), {
+    person: scope.viewer,
+    takesTasks: teamStandingOf(scope, row.teamId).takesTasks,
+    wroteIn: row.wroteIn,
+    asked: ConversationAudience.asks(ask, scope.viewer),
+    actors: teamActorsOf(scope, row.teamId),
+  });
 
 const taskRowsWhere = (
   db: DrizzleDatabase,
@@ -388,7 +416,7 @@ const taskRowsWhere = (
         eq(task.workspaceId, scope.workspaceId),
         or(
           eq(task.assigneeId, scope.viewer.value),
-          and(isNull(task.assigneeId), inTeamsJoined(scope)),
+          and(withoutAssigneeWhoCounts(scope), inTeamsJoined(scope)),
           wroteIn,
           openlyAsked,
         ),
@@ -403,6 +431,7 @@ const tasksWhere = async (
   progress: RunProgressPort,
   scope: InboxScope,
   narrowedTo: SQL,
+  openedBy: 'list' | 'link',
 ) => {
   const rows = await taskRowsWhere(db, scope, narrowedTo);
   const ids = [
@@ -418,7 +447,10 @@ const tasksWhere = async (
   const asks = await openAsksOf(
     db,
     rows.flatMap((row) =>
-      row.openlyAsked && row.assigneeId !== scope.viewer.value
+      row.openlyAsked &&
+      teamActorsOf(scope, row.teamId)
+        .assigneeWhoCounts(assignedTo(row))
+        ?.equals(scope.viewer) !== true
         ? [row.taskId]
         : [],
     ),
@@ -428,11 +460,24 @@ const tasksWhere = async (
     const working = nonEmpty(row.working) ? facts.get(row.working) : undefined;
     const standing = standingOf(scope, row, asks.get(row.taskId) ?? null);
 
-    return standing
+    const kept =
+      openedBy === 'link'
+        ? ConversationAudience.keepsLink(assignedTo(row), {
+            person: scope.viewer,
+            team: teamStandingOf(scope, row.teamId),
+            actors: teamActorsOf(scope, row.teamId),
+            wroteIn: row.wroteIn,
+          })
+        : null;
+    const shownAs = standing ?? kept;
+
+    return shownAs
       ? [
           {
             ...row,
             standing,
+            shownAs,
+            standsIn: standsIn(scope, row, standing),
             drives: drivesHold(scope, row),
             team: teamStandingOf(scope, row.teamId),
             workingReading: RunReadingMapper.reading(working ?? null),
@@ -446,8 +491,7 @@ const tasksWhere = async (
 
 const requestsWhere = (
   db: DrizzleDatabase,
-  workspaceId: string,
-  userId: UserId,
+  scope: InboxScope,
   narrowedTo: SQL | undefined,
   limit: number | null,
   orderedBy: AnyPgColumn = inboxRequest.openedAt,
@@ -481,15 +525,15 @@ const requestsWhere = (
       inboxRequestRead,
       and(
         eq(inboxRequestRead.inboxRequestId, inboxRequest.id),
-        eq(inboxRequestRead.userId, userId.value),
+        eq(inboxRequestRead.userId, scope.viewer.value),
       ),
     )
     .innerJoin(task, eq(task.id, inboxRequest.taskId))
     .innerJoin(workStation, eq(workStation.stationId, task.stationId))
     .where(
       and(
-        eq(inboxRequest.workspaceId, workspaceId),
-        requestAudience(InboxRequest.audienceOf(userId)),
+        eq(inboxRequest.workspaceId, scope.workspaceId),
+        requestAudience(scope, InboxRequest.audienceOf(scope.viewer)),
         narrowedTo,
       ),
     )
@@ -734,6 +778,7 @@ const conversationPiece = (
   conversation: MarkedConversation<ConversationMark>,
   resolutionKey: string | null,
   seenByViewer: boolean,
+  standsIn: boolean,
 ): Piece => {
   const firstUnread = item.unread
     ? conversation.notes.find(unreadNote)
@@ -754,6 +799,7 @@ const conversationPiece = (
         ConversationAudience.notifies(item.standing),
       seenByViewer,
       openedAt: lastAskIn(conversation.notes)?.readAt ?? null,
+      standsIn,
       unread: item.unread,
       asks: 1,
       unreadSince: firstUnread?.at ?? null,
@@ -818,8 +864,9 @@ const requestVisibilityOf = (
 ): InboxRequestVisibility => ({
   form: row.form,
   viewer: scope.viewer,
-  assignee: nonEmpty(row.assigneeId) ? UserId.of(row.assigneeId) : null,
+  assignee: assignedTo(row),
   team: teamStandingOf(scope, row.teamId),
+  actors: teamActorsOf(scope, row.teamId),
 });
 
 type NoticeRow = Awaited<ReturnType<typeof noticesWhere>>[number];
@@ -948,7 +995,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
       and(listable, among(task.id, subjects?.taskIds)) ?? sql`false`;
 
     const [tasks, notices, chats] = await Promise.all([
-      this.tasksIn(scope, { tasks: listed, requests: listed }),
+      this.tasksIn(scope, { tasks: listed, requests: listed }, 'list'),
       noticesWhere(
         this.db,
         workspaceId,
@@ -1029,7 +1076,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
   async item(scope: InboxScope, itemId: string): Promise<InboxItemView | null> {
     const trailed = trailsFor(this.db, this.people, candidatesOf(itemId));
     const [found, trails, briefings] = await Promise.all([
-      this.tasksIn(scope, amongItem(this.db, itemId)),
+      this.tasksIn(scope, amongItem(this.db, itemId), 'link'),
       trailed,
       trailed.then((each) =>
         briefingsFor(this.db, [...each.values()].flatMap(runsOpening)),
@@ -1121,7 +1168,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
       return found?.resolved === false ? found : null;
     }
 
-    const found = await this.tasksIn(scope, amongItem(this.db, id));
+    const found = await this.tasksIn(scope, amongItem(this.db, id), 'list');
     const pieces = found.get(taskOfItem(found, id) ?? id);
     const group = pieces ? groupOf(pieces) : null;
 
@@ -1143,6 +1190,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
     const tasks = await this.tasksIn(
       scope,
       amongTasks(unique([...conversations.taskIds, ...requests.taskIds])),
+      'list',
     );
     const groups = [...tasks.values()].flatMap((found): Keyed[] => {
       const group = groupOf(found);
@@ -1229,8 +1277,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
   ): Promise<Sighted> {
     const rows = await requestsWhere(
       this.db,
-      scope.workspaceId,
-      scope.viewer,
+      scope,
       and(
         isNotNull(inboxRequest.resolvedAt),
         before
@@ -1317,15 +1364,15 @@ export class DrizzleInboxReader implements InboxReaderPort {
   private async tasksIn(
     scope: InboxScope,
     among: TasksAmong,
+    openedBy: 'list' | 'link',
   ): Promise<Map<string, TaskPieces>> {
     const [conversations, requests] = await Promise.all([
-      tasksWhere(this.db, this.progress, scope, among.tasks).then((rows) =>
-        this.conversationPieces(scope.viewer, rows),
+      tasksWhere(this.db, this.progress, scope, among.tasks, openedBy).then(
+        (rows) => this.conversationPieces(scope.viewer, rows),
       ),
       requestsWhere(
         this.db,
-        scope.workspaceId,
-        scope.viewer,
+        scope,
         among.requests,
         null,
         inboxRequest.resolvedAt,
@@ -1386,7 +1433,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
                   withAgent: withAgent(row, conversation),
                 },
                 { finished: row.finishedAt !== null },
-                row.standing,
+                row.shownAs,
               ),
             ),
           ] as const,
@@ -1432,10 +1479,12 @@ export class DrizzleInboxReader implements InboxReaderPort {
             conversation,
             closing === null ? null : (closingKeys.get(closing) ?? null),
             hasSeenLastAskIn(conversation.notes, viewer),
+            row.standsIn,
           );
         });
         const run =
           nonEmpty(row.working) &&
+          row.standing !== null &&
           ConversationAudience.listsRuns(row.standing) &&
           !pieces.some((each) => each.part.open)
             ? runItem(row, row.standing, row.working, context)
@@ -1464,6 +1513,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           this.progress,
           scope,
           eq(task.id, conversationId.taskId.value),
+          'link',
         ),
       );
 
@@ -1491,6 +1541,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           null,
           // Nobody is told of what opens only by its own link.
           false,
+          row.standsIn,
         ),
       ],
       run: null,
@@ -1525,6 +1576,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           this.progress,
           scope,
           eq(task.id, conversationId.taskId.value),
+          'link',
         ),
       );
 
@@ -1609,6 +1661,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
         position: row.currentStationPosition,
       };
       const team = teamStandingOf(scope, row.teamId);
+      const visibility = requestVisibilityOf(scope, row);
       const unread = InboxRequest.unread(row);
       const resolvable = InboxRequest.resolvableBy(team, row.resolvedAt);
       const reopenable = InboxRequest.reopenableBy(team, row.resolvedAt);
@@ -1644,7 +1697,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
             running: false,
             following: false,
           }),
-          standing: InboxRequest.standingOf(requestVisibilityOf(scope, row)),
+          standing: InboxRequest.standingOf(visibility),
           answerable: false,
           resolvable,
           reopenable,
@@ -1663,9 +1716,10 @@ export class DrizzleInboxReader implements InboxReaderPort {
           about: row.about,
           open: row.resolvedAt === null,
           waits: row.resolvedAt === null,
-          waitsForViewer: row.resolvedAt === null,
+          waitsForViewer: InboxRequest.waitsFor(visibility, row.resolvedAt),
           seenByViewer: !unread,
           openedAt: null,
+          standsIn: InboxRequest.standsIn(visibility),
           unread,
           asks: row.asks,
           unreadSince: unread ? row.requestOpenedAt : null,

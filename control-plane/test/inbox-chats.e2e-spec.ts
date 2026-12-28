@@ -65,6 +65,7 @@ const scopeOf = (viewer: string): InboxScope => ({
   teamsActedOn: new Set(),
   teamsJoined: new Set(),
   isAdmin: false,
+  teamActors: new Map(),
 });
 
 const startedBy = (
