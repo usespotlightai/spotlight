@@ -46,8 +46,6 @@ interface Change {
   readonly undoes?: true;
   // What a new value is written as: the name of the resource that has it.
   readonly names?: string;
-  // Adds a text of several lines.
-  readonly addsLines?: true;
 }
 
 interface History {
@@ -59,7 +57,7 @@ const changed = (
   written: Written,
   from: Fields,
   to: Fields,
-  more: Pick<Change, 'undoes' | 'names' | 'addsLines'> = {},
+  more: Pick<Change, 'undoes' | 'names'> = {},
 ): Change => ({
   name: `${JSON.stringify(written)} from ${JSON.stringify(from)} to ${JSON.stringify(to)}`,
   written,
@@ -138,7 +136,6 @@ const CHANGES: readonly Change[] = [
       { station: { prompt: null }, end: '«»' },
       { prompt: null },
       { prompt: to },
-      /\n[^]*\n$/.test(to) ? { addsLines: true } : {},
     ),
   ),
   changed(
@@ -509,12 +506,7 @@ const histories: readonly History[] = [
   ...SPREAD,
   ...JUDGES,
   ...RAISES,
-].flatMap((change) =>
-  STYLES.filter(({ crlf }) => !(crlf && change.addsLines)).map((style) => ({
-    style,
-    change,
-  })),
-);
+].flatMap((change) => STYLES.map((style) => ({ style, change })));
 
 // The parts of the file that no edit may touch, in their order.
 const keptOf = ({ style, change }: History): readonly string[] => {
@@ -545,7 +537,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. An edit that would lose a comment is refused, which config-files-refused holds. Left out are the known faults. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

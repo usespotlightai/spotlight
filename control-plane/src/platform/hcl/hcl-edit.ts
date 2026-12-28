@@ -909,7 +909,9 @@ class Editing {
     return {
       start: at,
       end: at,
-      text: `${this.eol}${this.eol}${lines.map((each) => `${indent}${each}`).join(this.eol)}`,
+      text: this.lined(
+        `\n\n${lines.map((each) => `${indent}${each}`).join('\n')}`,
+      ),
     };
   }
 
