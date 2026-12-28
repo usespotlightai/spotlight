@@ -28,7 +28,9 @@ const reads = (name: string, source: string): boolean =>
 
 /** What an expression reads of a delivery, or null where its texts are written in a way that this does not follow. */
 const readsOf = (source: string): DeliveryReads | null => {
-  if (/\\|'''|"""|\/\//.test(source.replace(NAMED_HEADER, ''))) {
+  const unnamed = source.replace(NAMED_HEADER, '');
+
+  if (/\\|'''|"""/.test(unnamed) || unnamed.replace(TEXT, '').includes('//')) {
     return null;
   }
 
@@ -52,20 +54,22 @@ const freshnessGap = (
 ): string | null => {
   const read = readsOf(time);
   const covered = signed === undefined ? null : readsOf(signed);
+  const uncovered = [...(read?.headers ?? [])].filter(
+    (each) => !covered?.headers.has(each),
+  );
 
   if (
     !read ||
     read.body ||
     read.allHeaders ||
-    read.headers.size === 0 ||
+    uncovered.length === 0 ||
     (signed !== undefined && !covered) ||
-    covered?.allHeaders ||
-    [...read.headers].some((name) => covered?.headers.has(name))
+    covered?.allHeaders
   ) {
     return null;
   }
 
-  const [name] = read.headers;
+  const [name] = uncovered;
 
   return `reads the time from the header ${name}, which the signature does not cover. Anyone with an old delivery could send it again with a new time. Add the header to signed, or read the time from the body`;
 };

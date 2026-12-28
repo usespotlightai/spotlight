@@ -71,6 +71,16 @@ describe('verificationGaps', () => {
       hmac('headers["x-id"] + raw', TIME),
       [AT],
     ],
+    [
+      'a time from two headers of which one is signed',
+      hmac(`${TIME} + raw`, `${TIME} + headers["x-day"]`),
+      [AT],
+    ],
+    [
+      'a time in a header with a dot, beside a signed text with //',
+      hmac('"https://" + raw', 'headers.host'),
+      [AT],
+    ],
     ['a signed text without the body', hmac(TIME, TIME), [SIGNED]],
     [
       'a body that is only named in a text',
@@ -94,6 +104,8 @@ describe('verificationGaps', () => {
   it.each([
     ['no signed text', hmac()],
     ['a signed time', hmac(`${TIME} + "." + raw`, TIME)],
+    ['a signed header with a dot', hmac('headers.host + raw', 'headers.host')],
+    ['a comment', hmac('headers["x-id"] // + raw', TIME)],
     ['another spelling', hmac("headers['X-Time'] + raw", TIME)],
     ['a time in the body', hmac(undefined, 'string(body.time)')],
     ['all headers', hmac('headers.map(name, name).join(",") + raw', TIME)],
