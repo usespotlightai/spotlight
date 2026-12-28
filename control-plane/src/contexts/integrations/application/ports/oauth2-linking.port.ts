@@ -88,6 +88,8 @@ export interface OAuth2LinkingPort {
   begin(
     input: OAuth2LinkInput,
     client: OAuth2Client,
+    // The address that the client was found for. The offer changed where the integration names another one by now.
+    authorize: string,
   ): Promise<OAuth2Start | 'offer-changed' | null>;
 
   authorized(
