@@ -28,7 +28,9 @@ import { OpenHeldPullRequests } from '@work/application/services/open-held-pull-
 import { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import type { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import {
   lineMapOf,
   repositoryOf,
@@ -37,6 +39,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { RequestedBase } from '@work/domain/value-objects/requested-base.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -55,6 +58,8 @@ const STEPS = [
   'GitHub will not answer the next time',
   '30 minutes pass',
   'the task finishes',
+  'a person opens one from the branch',
+  'a person points it at another base',
 ] as const;
 
 type Step = (typeof STEPS)[number];
@@ -75,6 +80,8 @@ interface InPlace {
   readonly gitHub: Title | null;
   // It was there for 30 minutes or more.
   readonly isOlder: boolean;
+  // A person opened it, or pointed it at another base.
+  readonly odd: 'by a person' | 'another base' | null;
   readonly isTasks: boolean;
   readonly hold: Hold | null;
 }
@@ -103,6 +110,7 @@ interface After {
 const NOTHING: InPlace = {
   gitHub: null,
   isOlder: false,
+  odd: null,
   isTasks: false,
   hold: null,
 };
@@ -227,7 +235,7 @@ const findsOut = (facts: Facts): After => {
     return { facts, says: 'nothing to find out' };
   }
   const { place, title, isOfBefore } = unanswered;
-  const { gitHub, isTasks } = facts[place];
+  const { gitHub, odd, isTasks } = facts[place];
 
   if (isTasks) {
     return { facts, says: 'safe to ask again' };
@@ -236,7 +244,7 @@ const findsOut = (facts: Facts): After => {
     return { facts, says: 'an error' };
   }
 
-  return gitHub === title && !isOfBefore
+  return gitHub === title && !isOfBefore && odd === null
     ? {
         facts: inPlace(facts, place, { isTasks: true }),
         says: `the one in ${place}`,
@@ -289,12 +297,37 @@ const after = (facts: Facts, step: Step, meanwhile = asIs): After => {
     }
     case 'the task finishes':
       return { facts: { ...facts, isFinished: true }, says: 'done' };
+    case 'a person opens one from the branch':
+      return {
+        facts: inPlace(facts, 'web', {
+          gitHub: 'Fix the queue',
+          odd: 'by a person',
+        }),
+        says: 'done',
+      };
+    case 'a person points it at another base':
+      return {
+        facts: inPlace(facts, 'web', { odd: 'another base' }),
+        says: 'done',
+      };
   }
 };
 
 // Once the task finished, its run is over.
-const mayCome = (facts: Facts, step: Step): boolean =>
-  !facts.isFinished || (!isOfTheRun(step) && step !== 'the task finishes');
+const mayCome = (facts: Facts, step: Step): boolean => {
+  if (step === 'a person opens one from the branch') {
+    return facts.web.gitHub === null;
+  }
+  if (step === 'a person points it at another base') {
+    return (
+      facts.web.gitHub !== null && !facts.web.isTasks && facts.web.odd === null
+    );
+  }
+
+  return (
+    !facts.isFinished || (!isOfTheRun(step) && step !== 'the task finishes')
+  );
+};
 
 const WALKS = walksFrom<Facts, Step>({
   start: BEGUN,
@@ -308,6 +341,8 @@ const WALKS = walksFrom<Facts, Step>({
     return mayCome(facts, step) &&
       next.notes < 2 &&
       (next.api.hold?.tries ?? 0) < 2 &&
+      // One that a person opened or changed matters to what Spotlight finds out, not to what it holds.
+      (next.web.odd === null || (next.web.hold === null && next.limit === 0)) &&
       (!isRefusedOften || !isOfTheRun(step))
       ? next
       : null;
@@ -317,6 +352,7 @@ const WALKS = walksFrom<Facts, Step>({
   apart: ({ web, api, limit, isSilent, unanswered, isFinished, notes }) => [
     web.gitHub,
     web.isOlder && !web.isTasks,
+    web.isTasks ? null : web.odd,
     web.isTasks,
     web.hold && [
       web.hold.title,
@@ -365,7 +401,9 @@ const opensOne = (facts: Facts, step: Step): boolean =>
 
 // These show only in what comes after them.
 const isSeen = (step: Step): boolean =>
-  !step.startsWith('GitHub') && step !== 'the task finishes';
+  !step.startsWith('GitHub') &&
+  !step.startsWith('a person') &&
+  step !== 'the task finishes';
 
 const histories = WALKS.flatMap(({ steps, state }) =>
   STEPS.filter((last) => mayCome(state, last) && isSeen(last)).flatMap(
@@ -426,6 +464,8 @@ interface OnGitHub {
   readonly url: string;
   readonly repository: string;
   title: string;
+  base: string;
+  readonly isByAPerson: boolean;
   readonly at: Date;
 }
 
@@ -441,6 +481,7 @@ const aTask = () => {
     title: TaskTitle.of('Fix the queue'),
     rank: TaskRank.of('i'),
     createdBy: UserId.of('user_ann'),
+    base: RequestedBase.of(Branch.of('release'), [Branch.of('main')]),
     now: new Date(START),
     newId: () => 'task_1',
   }).assignRun(RUN, LINE);
@@ -460,7 +501,7 @@ const aTask = () => {
     );
   const pullRequests = partial<PullRequestPort>({
     // GitHub has one open pull request for a branch at most, and the port returns that one.
-    open: async ({ workspaceId, repository, branch: from, title }) => {
+    open: async ({ workspaceId, repository, branch: from, title, base }) => {
       assertWithinLimit();
 
       if (workspaceId.value !== 'ws_1') {
@@ -471,6 +512,8 @@ const aTask = () => {
         url: `https://github.com/${repository.value}/pull/${number}`,
         repository: repository.value,
         title,
+        base: base ?? 'main',
+        isByAPerson: false,
         at: new Date(now),
       };
 
@@ -515,10 +558,10 @@ const aTask = () => {
             number: 1,
             title: found.title,
             body: null,
-            author: 'spotlight[bot]',
-            authorIsBot: true,
+            author: found.isByAPerson ? 'bob' : 'spotlight[bot]',
+            authorIsBot: !found.isByAPerson,
             branch,
-            base: 'main',
+            base: found.base,
             size: null,
             openedAt: found.at,
             draft: false,
@@ -548,7 +591,10 @@ const aTask = () => {
     partial<TaskRepository>({
       find: async ({ value }) => (value === 'task_1' ? stored : null),
       save: async (task) => {
-        stored = task;
+        if (stored.version !== task.version) {
+          throw new TaskVersionConflictError(task.id.value);
+        }
+        stored = Task.rehydrate({ ...task, version: task.version + 1 });
       },
     }),
     partial<LineMapsPort>({
@@ -642,6 +688,24 @@ const aTask = () => {
           at: new Date(now),
           voice: Voice.station(RUN),
         });
+        stored = Task.rehydrate({ ...stored, version: stored.version + 1 });
+        return 'done';
+      case 'a person opens one from the branch':
+        onGitHub.push({
+          url: `https://github.com/acme/web/pull/${onGitHub.length + 1}`,
+          repository: 'acme/web',
+          title: 'Fix the queue',
+          base: 'release',
+          isByAPerson: true,
+          at: new Date(now),
+        });
+        return 'done';
+      case 'a person points it at another base':
+        for (const each of onGitHub) {
+          if (each.repository === 'acme/web') {
+            each.base = 'main';
+          }
+        }
         return 'done';
     }
   };
@@ -692,11 +756,11 @@ oracleProperty({
   id: 'work-opened-pull-requests',
   law: {
     statement:
-      'A task has one pull request in each repository at most, however often its run asks, and whoever else opens it at the same moment: asking again changes the one there is. What GitHub’s limit stops is held, once for each repository with the last title, and Spotlight opens it when the limit is over. It gives up after six refusals, and the task says so. A task that has finished takes no more. An ask that got no answer is settled by what GitHub has, and only a pull request that is no older than the ask, with the title that was asked for, counts as opened.',
+      'A task has one pull request in each repository at most, however often its run asks, and whoever else opens it at the same moment: asking again changes the one there is. What GitHub’s limit stops is held, once for each repository with the last title, and Spotlight opens it when the limit is over. It gives up after six refusals, and the task says so. A task that has finished takes no more. An ask that got no answer is settled by what GitHub has, and only a pull request that is no older than the ask, with the title that was asked for, against the base of the task and opened by Spotlight, counts as opened.',
     authority:
       "open-pull-request.service.ts: 'Opens the task's pull request, or edits the one open; GitHub's API limit holds an opening for Spotlight to make once it resets.' pull-request-opening-holds.port.ts: 'one a task and repository, until Spotlight opens them'. pull-request-opening-hold.vo.ts: 'A limit GitHub keeps past this many resets is no limit Spotlight waits out.'",
     limits:
-      'One task on a line with two repositories, and pull requests that nobody closes. That GitHub has one open pull request for a branch is the rule of the stand-in, as of GitHub, and the port returns that one. If the task finishes while one is opened, that one stays on GitHub without a task; GitHub’s webhook brings it. Hooks allow every opening, and the database never fails. Which pull requests a task owns is in work-task-pull-requests.',
+      'One task on a line with two repositories, and pull requests that nobody closes. Only a bot is told from a person: another app’s pull request would count as Spotlight’s. That GitHub has one open pull request for a branch is the rule of the stand-in, as of GitHub, and the port returns that one. If the task finishes while one is opened, that one stays on GitHub without a task; GitHub’s webhook brings it. Hooks allow every opening, and the database never fails. Which pull requests a task owns is in work-task-pull-requests.',
   },
   owns: [
     'src/contexts/work/application/services/open-pull-request.service.ts#OpenPullRequest',
