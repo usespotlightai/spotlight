@@ -111,6 +111,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -1278,6 +1279,16 @@ describe('ProposeSearchCandidateHandler', () => {
 
     expect(search.unwritableFor(search.asks[0])).toBe(
       'The value holds a comment.',
+    );
+
+    await runEnds(activeRun());
+    expect(
+      itemAt(
+        suppliers.dispatch.searchesDispatched,
+        suppliers.dispatch.searchesDispatched.length - 1,
+      )?.briefing,
+    ).toContain(
+      "could not write an earlier candidate of this search into the station's config file: “The value holds a comment.”",
     );
 
     memory = new InMemoryReplays();

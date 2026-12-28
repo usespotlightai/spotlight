@@ -276,6 +276,16 @@ const agentFits = (state: {
   (state.agent !== null ||
     (state.trigger === 'request' && state.budget.iterations === 1));
 
+const lastUnwritable = (
+  iterations: readonly SearchIteration[],
+): string | null => {
+  const reasons = iterations.flatMap((each) =>
+    each.unwritable === null ? [] : [each.unwritable],
+  );
+
+  return itemAt(reasons, reasons.length - 1) ?? null;
+};
+
 export class Search extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -829,11 +839,14 @@ export class Search extends EventRecorder {
 
   // Why the station's file takes none of what the agent proposed for the ask, when Spotlight refused it for that.
   unwritableFor(ask: SearchAsk): string | null {
-    const reasons = this.agentIterationsFor(ask).flatMap((each) =>
-      each.unwritable === null ? [] : [each.unwritable],
-    );
+    return lastUnwritable(this.agentIterationsFor(ask));
+  }
 
-    return itemAt(reasons, reasons.length - 1) ?? null;
+  // The same for its next agent, while such a change is still refused.
+  get unwritable(): string | null {
+    return this.somebodyAskedForIt
+      ? null
+      : lastUnwritable(this.state.iterations);
   }
 
   private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
