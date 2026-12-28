@@ -41,9 +41,9 @@ import {
   leasedSearchRun,
   liveBlock,
   openSearchFlow,
-  oraclesForgotten,
   PROMPT_FILE,
   proposing,
+  PROVABLE_TASKS,
   replayEnded,
   replayRow,
   type SearchRead,
@@ -56,9 +56,10 @@ import {
   teamNotices,
   tenTasks,
   WITHIN,
+  withoutOracles,
 } from './support/search-flow';
 
-openSearchFlow();
+openSearchFlow(withoutOracles);
 
 describe('a search for a better station config, ranking and picking its candidates', () => {
   it('looks for the same success at less cost on a set its live config saturates, ranks the cheapest candidate that succeeds as often first, leaves out a cheaper one that succeeds less, and picks the cheapest', async () => {
@@ -182,11 +183,10 @@ describe('a search for a better station config, ranking and picking its candidat
 
   it('opens one config pull request for a candidate that passes every gate, tells the team, waits to search the station again while it is open, and searches again once it merged', async () => {
     const tasks = [];
-    for (let each = 0; each < 17; each += 1) {
+    for (let each = 0; each < PROVABLE_TASKS; each += 1) {
       tasks.push(await anOriginal());
     }
     await createSet(tasks);
-    await oraclesForgotten();
     github.files.set(CONFIG_FILE, CONFIG_LINE);
     github.files.set(PROMPT_FILE, 'Build it.');
     const noticedBefore = (await teamNotices()).map((each) => each.id);
