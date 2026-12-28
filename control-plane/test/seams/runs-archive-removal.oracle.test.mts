@@ -390,6 +390,8 @@ const aTask = ({ kept, fails }: History) => {
   // The runs that started from an archive, and when.
   const starts: { run: RunId; archive: string; at: Date }[] = [];
   let told: readonly SnapshotRemoval[] = [];
+  // When the hosts were told of any.
+  const toldAt = new Set<number>();
   let isTellingFailing = fails && kept !== 'in Spotlight';
   let notFound: readonly string[] = [];
   let afterReading: (() => Promise<void>) | null = null;
@@ -504,6 +506,7 @@ const aTask = ({ kept, fails }: History) => {
           throw new Error('the database is gone');
         }
         told = [...told, each];
+        toldAt.add(now);
       },
       due: async () => told,
       forget: async () => true,
@@ -609,7 +612,10 @@ const aTask = ({ kept, fails }: History) => {
       [
         ...store.removed,
         ...told.map((each) =>
-          each.store.value === 's3://team-a' ? each.archiveId.value : 'lost',
+          each.store.value === 's3://team-a' &&
+          toldAt.has(each.queuedAt.getTime())
+            ? each.archiveId.value
+            : 'lost',
         ),
       ].sort(),
   };

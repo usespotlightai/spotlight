@@ -363,17 +363,23 @@ const opensOne = (facts: Facts, step: Step): boolean =>
       after(facts, step).facts.api.isTasks,
     ]);
 
+// These show only in what comes after them.
+const isSeen = (step: Step): boolean =>
+  !step.startsWith('GitHub') && step !== 'the task finishes';
+
 const histories = WALKS.flatMap(({ steps, state }) =>
-  STEPS.filter((last) => mayCome(state, last)).flatMap((last): History[] => [
-    { steps, last, meanwhile: null },
-    ...(opensOne(state, last)
-      ? MEANWHILE.filter((each) => mayCome(state, each)).map((meanwhile) => ({
-          steps,
-          last,
-          meanwhile,
-        }))
-      : []),
-  ]),
+  STEPS.filter((last) => mayCome(state, last) && isSeen(last)).flatMap(
+    (last): History[] => [
+      { steps, last, meanwhile: null },
+      ...(opensOne(state, last) && state.unanswered === null
+        ? MEANWHILE.filter((each) => mayCome(state, each)).map((meanwhile) => ({
+            steps,
+            last,
+            meanwhile,
+          }))
+        : []),
+    ],
+  ),
 );
 
 const START = Date.parse('2026-12-01T09:00:00.000Z');
