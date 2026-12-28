@@ -19,9 +19,10 @@ import {
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
+import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
 import {
   aSearch,
   BY,
@@ -151,20 +152,50 @@ const pickedIn = (name: Name, repicked: boolean): Search => {
     );
 };
 
-// News that comes when the pick it tells of does not stand any more, or while another server asks for the same: Spotlight does not see either. That is a bug, told in the limits.
-const actsOnOldNews = (incidents: readonly Incident[]): boolean =>
-  incidents.some(
-    ({ kind, point }) =>
-      kind === 'the open pull request is given up' ||
-      (kind === 'another server hears the news too' &&
-        point === 'before an open one is looked for'),
-  ) ||
-  // The other of the other pick is this one.
-  (incidents.length > 1 &&
-    incidents.every(
-      ({ kind }) => kind === 'the news of the other pick comes',
-    ) &&
-    firstOf(incidents)?.point === 'before an open one is looked for');
+// News that comes when the pick it tells of does not stand any more, or while another server asks for the same: Spotlight does not see either. That is a bug, told in the limits: a pick may then be said to wait though it has its pull request, and nothing else.
+const mayActOnOldNews = ({ begins, incidents }: History): boolean => {
+  const kinds = incidents.map(({ kind }) => kind);
+  const isGivenUp = kinds.includes('the open pull request is given up');
+  const isHeardAtOnce = kinds.includes('another server hears the news too');
+
+  return begins === 'a pull request is open there'
+    ? isGivenUp &&
+        (isHeardAtOnce || kinds.includes('the news of the other pick comes'))
+    : (isHeardAtOnce &&
+        incidents.some(
+          ({ kind, point }) =>
+            kind === 'another server hears the news too' &&
+            (point === 'before an open one is looked for' ||
+              (point === 'before the pick is taken back' && isGivenUp)),
+        )) ||
+        // The other of the other pick is this one.
+        (incidents.length > 1 &&
+          kinds.every((kind) => kind === 'the news of the other pick comes') &&
+          incidents[0].point === 'before an open one is looked for');
+};
+
+// The search as the database hands it out: a copy at the version it is kept at.
+const searchAt = (search: Search, version: number): Search =>
+  Search.rehydrate({
+    id: search.id,
+    station: search.station,
+    setId: search.setId,
+    agent: search.agent,
+    budget: search.budget,
+    objective: search.objective,
+    aim: search.aim,
+    gate: search.gate,
+    split: search.split,
+    calibrates: search.calibrates,
+    seed: search.seed,
+    iterations: search.iterations,
+    stage: search.stage,
+    asks: search.asks,
+    trigger: search.trigger,
+    startedAt: search.startedAt,
+    judgeSpends: [],
+    version,
+  });
 
 oracleProperty({
   id: 'search-picks-proposed',
@@ -174,7 +205,7 @@ oracleProperty({
     authority:
       "pick-search-candidates.service.ts, at candidatePicked and opened; config-pull-requests.spec.ts: 'opens one pull request as Spotlight however often the pick is heard', 'withdraws a pick as pull-request-open when another config pull request is open at its station, so it waits for that one (R11-P1-104)'.",
     limits:
-      'Two searches of one station whose picks are made; which candidate is picked is in search-scores and search-gate-rounds. News comes again until it is heard to its end, as events do. That a station holds one open pull request is kept by an index of the database, assumed here. Two things are not asked of what the search says, as they do not hold. When the same news is heard at two servers and one asks for the pull request before the other looks for an open one, the other takes the pick back though its own pull request is the open one. And old news of a pick that was taken back opens its pull request once the station is free, without another look at the pick. How a pick that waits is made again is in the specs of waiting picks.',
+      'Two searches of one station whose picks are made; which candidate is picked is in search-scores and search-gate-rounds. News comes again until it is heard to its end, as events do. That a station holds one open pull request is kept by an index of the database, assumed here. Two things do not hold: in the histories where they can come, a pick may be said to wait though it has its pull request. When the same news is heard at two servers and one asks for the pull request before the other looks for an open one, the other takes the pick back though its own pull request is the open one. And old news of a pick that was taken back opens its pull request once the station is free, without another look at the pick. After a pull request was given up, how many more are asked for is only bounded: one for each that was given up, as it hangs on which news came before that. How a pick that waits is made again is in the specs of waiting picks.',
   },
   owns: [
     'src/contexts/replays/application/services/pick-search-candidates.service.ts#PickSearchCandidates.candidatePicked',
@@ -186,12 +217,9 @@ oracleProperty({
     [begins, ...incidents.map(({ kind, point }) => `${kind} ${point}`)].join(
       '; ',
     ),
-  model: ({ begins, incidents }) => ({
-    begins,
-    isGivenUp: incidents.some(
-      ({ kind }) => kind === 'the open pull request is given up',
-    ),
-    isSaidRight: !actsOnOldNews(incidents),
+  model: (history) => ({
+    begins: history.begins,
+    mayBeSaidToWait: mayActOnOldNews(history),
   }),
   driver: noting(async ({ begins, incidents }: History, observe) => {
     const memory = new InMemoryReplays();
@@ -200,6 +228,7 @@ oracleProperty({
     const servers = new Servers();
     const left = [...incidents];
     let mostOpen = 0;
+    let givenUp = 0;
     const others: Record<Name, Name> = { one: 'two', two: 'one' };
     const searchOf = (name: Name): Search => {
       const found = memory.searches.get(`search_${name}`);
@@ -209,6 +238,11 @@ oracleProperty({
       }
 
       return found;
+    };
+    const read = (id: SearchId): Search | null => {
+      const found = memory.searches.get(id.value);
+
+      return found ? searchAt(found, found.version) : null;
     };
     const openOnes = () =>
       [...pullRequests.stored.values()].filter((each) => each.isOpen);
@@ -228,7 +262,7 @@ oracleProperty({
         await new PickSearchCandidates(
           partial<SearchRepository>({
             find: async (id) => {
-              const found = await memory.searchRepository.find(id);
+              const found = read(id);
 
               await at('once the search is read', name);
 
@@ -239,9 +273,17 @@ oracleProperty({
                 await at('before the pick is taken back', name);
               }
 
-              return memory.searchRepository.locked(id);
+              return read(id);
             },
-            save: (search) => memory.searchRepository.save(search),
+            save: async (search) => {
+              if (read(search.id)?.version !== search.version) {
+                throw new SearchVersionConflictError(search.id.value);
+              }
+              memory.searches.set(
+                search.id.value,
+                searchAt(search, search.version + 1),
+              );
+            },
           }),
           memory.replayRepository,
           partial<ConfigPullRequestRepository>({
@@ -338,6 +380,7 @@ oracleProperty({
           const open = firstOf(openOnes());
 
           if (open) {
+            givenUp += 1;
             await pullRequests.save(
               open.failed(
                 ConfigPullRequestReason.noSource('delivery'),
@@ -407,12 +450,18 @@ oracleProperty({
             : 'lost';
       }),
     );
+    observe('given up', givenUp);
     observe('most open', Math.max(mostOpen, openOnes().length) <= 1);
   }),
   check: (_history, observations, expected): Verdict => {
     const asked = seen(observations, 'asked for');
+    const picks = seen(observations, 'picks');
+    const said: readonly unknown[] = Array.isArray(picks) ? picks : [];
     const counts = Array.isArray(asked) ? asked.map(Number) : [];
     const all = counts.reduce((sum, each) => sum + each, 0);
+    const first = expected.begins === 'a pull request is open there' ? 0 : 1;
+    // Each one that was given up left the station free for one more pick, which may have been heard before that.
+    const most = first + Number(seen(observations, 'given up'));
 
     return (
       differs('error', 'no failure', seen(observations, 'error'), null) ??
@@ -428,22 +477,22 @@ oracleProperty({
         seen(observations, 'most open'),
         true,
       ) ??
-      (expected.isGivenUp
-        ? null
-        : differs(
-            'asked for',
-            'the first pick has the free station',
-            all,
-            expected.begins === 'a pull request is open there' ? 0 : 1,
-          )) ??
-      (expected.isSaidRight
-        ? differs(
-            'picks',
-            'a pick has its pull request, or waits',
-            seen(observations, 'picks'),
-            counts.map((each) => (each === 1 ? 'picked' : 'waits')),
-          )
-        : null) ??
+      differs(
+        'asked for',
+        'the first pick has the free station',
+        all,
+        Math.min(most, Math.max(first, all)),
+      ) ??
+      differs(
+        'picks',
+        'a pick has its pull request, or waits',
+        picks,
+        counts.map((each, at) =>
+          each === 1 && !(expected.mayBeSaidToWait && said[at] === 'waits')
+            ? 'picked'
+            : 'waits',
+        ),
+      ) ??
       pass
     );
   },
