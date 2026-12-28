@@ -42,10 +42,10 @@ export const SILENT: LoggerPort = {
   error: () => undefined,
 };
 
-// A change of as many files, with one hunk in each: h1 in a.ts, h2 in b.ts.
+// A change of as many files, with one hunk in each: h1 in a.ts, h2 in b.ts. Another `turn` of it wrote other code.
 const PATHS = ['a.ts', 'b.ts', 'c.ts', 'd.ts'] as const;
 
-const changeOf = (files: number): Diff =>
+const changeOf = (files: number, turn = 0): Diff =>
   Diff.of(
     PATHS.slice(0, files).map((path, at): DiffFile => ({
       path,
@@ -59,7 +59,7 @@ const changeOf = (files: number): Diff =>
           oldLines: 1,
           newStart: 1,
           newLines: 1,
-          patch: `@@ -1 +1 @@\n-before\n+after in ${path}`,
+          patch: `@@ -1 +1 @@\n-before\n+after in ${path}${turn === 0 ? '' : `, turn ${turn}`}`,
         },
       ],
     })),
@@ -96,9 +96,9 @@ export const begunStack = (
   id: string,
   now: Date,
   taskStacks: readonly ChangeStack[] = [],
-  over: { request?: CheckRequest; bound?: boolean } = {},
+  over: { request?: CheckRequest; bound?: boolean; turn?: number } = {},
 ): ChangeStack => {
-  const diff = changeOf(2);
+  const diff = changeOf(2, over.turn);
 
   return ChangeStack.startGeneration({
     id: ChangeStackId.of(id),

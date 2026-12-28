@@ -18,7 +18,8 @@ const LAST_OWN_SESSION = MAX_JOB_ATTEMPTS;
  * null when the next session is still to be numbered.
  *
  * Spotlight's own sessions have the number of the attempt that asks for them, so none is higher than
- * `LAST_OWN_SESSION`. A higher number is of the one session a person asked for: every attempt goes on with it.
+ * `LAST_OWN_SESSION`. A higher number says that a person asked, either for this session, with which every attempt goes
+ * on, or for the one whose layers it took from another stack. The second kind of number may belong to no session.
  */
 export class DraftingJob {
   private constructor(
@@ -68,7 +69,7 @@ export class DraftingJob {
     return new DraftingJob(job, isLeftOver ? null : session);
   }
 
-  /** Whether a person asked for its session, which is the only one it may cost. */
+  /** Whether a person asked for its session or for the layers it took. Neither may lead to another session by itself. */
   get byPerson(): boolean {
     return this.session !== null && this.session > LAST_OWN_SESSION;
   }

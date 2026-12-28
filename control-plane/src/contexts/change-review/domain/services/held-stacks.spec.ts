@@ -72,6 +72,21 @@ describe('held stacks', () => {
     expect(idsOf(settledStacks(stacks))).toEqual(['newer']);
   });
 
+  it('releases held stacks for one with layers of its own, also next to one a person generated again', () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(NOON)
+        .generateAgain(),
+    );
+    const own = draftedStack(heldStack('own', { minute: 2 }));
+    const held = heldStack('held');
+    const stacks = [held, again, own];
+
+    expect(heldTwinsOf(again, stacks)).toEqual([]);
+    expect(heldTwinsOf(own, stacks)).toEqual([held]);
+  });
+
   it('tells a stack a newer one of its repository superseded from the newest', () => {
     const older = heldStack('older', { minute: 1 });
     const newer = heldStack('newer', { minute: 2 });

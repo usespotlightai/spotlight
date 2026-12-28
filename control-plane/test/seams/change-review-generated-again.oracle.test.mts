@@ -7,6 +7,8 @@
 //   another stack of the change is ready    // → its layers, and no session
 //   another one is being drafted    // → it waits for that one, and still has its session when that fails
 //   another one took its layers    // → they lead to no more sessions there either, through however many copies
+//   the next run changes nothing    // → it takes those layers, and they lead to no session there either
+//   the next run changes something else    // → drafted and mended as if nobody had asked
 //   another one is held    // → it stays held, and takes the layers once it is wanted for a reason of its own
 import { GenerateChangeStackAgainCommand } from '@change-review/application/commands/generate-change-stack-again.command';
 import { GenerateChangeStackAgainHandler } from '@change-review/application/commands/handlers/generate-change-stack-again.handler';
@@ -55,7 +57,8 @@ import { noting, saying, seen, sequences } from './histories';
 
 const NAMES = ['first', 'second'] as const;
 
-type Name = (typeof NAMES)[number] | 'third';
+// `later`: the stacks of all later runs.
+type Name = (typeof NAMES)[number] | 'third' | 'later';
 
 // `loses its server`: every server that looks at a session dies before it saves what it saw. `and its server is lost`:
 // the server that takes up the click asks for the session and dies.
@@ -78,9 +81,16 @@ const STEPS = [
 // What else makes Spotlight draft a held stack.
 const WANTS = ['someone opens the second', 'the agent stops'] as const;
 
+// The agent goes on, and stops with a new stack.
+const RUNS = [
+  'the next run changes nothing',
+  'the next run changes something else',
+] as const;
+
 type Step =
   | (typeof STEPS)[number]
   | (typeof WANTS)[number]
+  | (typeof RUNS)[number]
   | 'someone opens the third'
   | 'only the first gets layers';
 
@@ -97,9 +107,15 @@ interface History {
   // A second stack that Spotlight drafts by itself, newer than the first, and maybe a third one that is held.
   readonly drafting?: {
     readonly third: 'none' | 'oldest' | 'newest';
-    // As above, with the code of the second stack.
-    readonly but: 'all is well' | 'a layer fails' | 'they do not fit';
+    // As above, with the code of the second stack. Its own sessions break its rules as well, or only those of others do.
+    readonly but:
+      | 'all is well'
+      | 'a layer fails'
+      | 'they do not fit'
+      | 'only its own fit';
   };
+  // Only one stack that failed, and later runs of the task.
+  readonly later?: { readonly but: 'all is well' | 'a layer fails' };
 }
 
 const NOTHING: Step = 'sessions give nothing';
@@ -140,30 +156,57 @@ const HISTORIES: readonly History[] = [
   ),
   // A stack that Spotlight drafts by itself, for the first time or for the last, and all sessions that could mend one.
   ...(['none', 'oldest', 'newest'] as const).flatMap((third) =>
-    (['all is well', 'a layer fails', 'they do not fit'] as const).flatMap(
-      (but) =>
-        sequences<Step>(
-          [
-            'first again',
-            'first again, and its server is lost',
-            'only the first gets layers',
-            NOTHING,
-            'sessions give layers',
-            third === 'none' ? 'loses its server' : 'someone opens the third',
+    (
+      [
+        'all is well',
+        'a layer fails',
+        'they do not fit',
+        'only its own fit',
+      ] as const
+    ).flatMap((but) =>
+      sequences<Step>(
+        [
+          'first again',
+          'first again, and its server is lost',
+          'only the first gets layers',
+          NOTHING,
+          'sessions give layers',
+          third === 'none' ? 'loses its server' : 'someone opens the third',
+        ],
+        3,
+      ).flatMap((steps) =>
+        [0, 2, 3].map((failures): History => ({
+          begins: 'failed',
+          drafting: { third, but },
+          steps: [
+            ...Array.from({ length: failures }, () => NOTHING),
+            ...steps,
+            // The layers of a click do not fit, so the second stack still gets its own after them.
+            ...(but === 'only its own fit'
+              ? (['sessions give layers'] as const)
+              : []),
+            ...Array.from({ length: 5 }, () => NOTHING),
           ],
-          3,
-        ).flatMap((steps) =>
-          [0, 2, 3].map((failures): History => ({
-            begins: 'failed',
-            drafting: { third, but },
-            steps: [
-              ...Array.from({ length: failures }, () => NOTHING),
-              ...steps,
-              ...Array.from({ length: 5 }, () => NOTHING),
-            ],
-          })),
-        ),
+        })),
+      ),
     ),
+  ),
+  // Later runs, with the same change or another one, and all sessions that could mend their layers.
+  ...(['all is well', 'a layer fails'] as const).flatMap((but) =>
+    sequences<Step>(
+      [
+        'first again',
+        'first again, and its server is lost',
+        ...RUNS,
+        NOTHING,
+        'sessions give layers',
+      ],
+      4,
+    ).map((steps): History => ({
+      begins: 'failed',
+      later: { but },
+      steps: [...steps, ...Array.from({ length: 5 }, () => NOTHING)],
+    })),
   ),
 ];
 
@@ -288,6 +331,8 @@ const after = (model: Model, step: Step): Model => {
     case 'the agent stops':
     case 'someone opens the third':
     case 'only the first gets layers':
+    case 'the next run changes nothing':
+    case 'the next run changes something else':
       return model;
   }
 };
@@ -327,6 +372,8 @@ const answersTo = (model: Model, step: Step): readonly string[] => {
     case 'the agent stops':
     case 'someone opens the third':
     case 'only the first gets layers':
+    case 'the next run changes nothing':
+    case 'the next run changes something else':
       return [];
   }
 };
@@ -361,40 +408,56 @@ const modelled = ({ begins, steps }: History): readonly string[] => {
 
 const MINUTE = 60_000;
 
-const draftOf = (hunks: readonly number[]): readonly DraftedCohort[] => [
-  {
+// One layer for each of these hunks, in one cohort for each group of them. The layers say which session drafted them, also
+// when another stack takes them.
+const draftOf = (
+  cohorts: readonly (readonly number[])[],
+  by: string,
+): readonly DraftedCohort[] =>
+  cohorts.map((hunks) => ({
     kind: 'change',
-    title: 'Sign messages',
+    title: `Sign messages ${hunks.join(' and ')}`,
     intent: 'Sign messages as their member',
     layers: hunks.map((hunk) => ({
       title: `Sign ${hunk}`,
-      summary: 'Signs them',
+      summary: by,
       dependsOn: [],
       hunks: [{ hunk: `h${hunk}` }],
       notes: [{ path: hunk === 1 ? 'a.ts' : 'b.ts', note: 'Why it changes' }],
       questions: [],
     })),
-  },
-];
+  }));
 
-const GIVES: Partial<
-  Record<Step, Awaited<ReturnType<ChangeStackGeneratorPort['generate']>>>
-> = {
-  'sessions give nothing': {
-    status: 'failed',
-    failure: SessionFailure.of('run-failed'),
-  },
-  'sessions break the rules': {
-    status: 'drafted',
-    cohorts: draftOf([1]),
-    usage: null,
-  },
-  'sessions give layers': {
-    status: 'drafted',
-    cohorts: draftOf([1, 2]),
-    usage: null,
-  },
-};
+const drafterOf = (stack: ChangeStack): string | null =>
+  stack.state === 'ready'
+    ? (stack.cohorts[0]?.layers[0]?.summary ?? null)
+    : null;
+
+type Answered = Awaited<ReturnType<ChangeStackGeneratorPort['generate']>>;
+
+const drafts = (
+  cohorts: readonly (readonly number[])[],
+  by: string,
+): Answered => ({
+  status: 'drafted',
+  cohorts: draftOf(cohorts, by),
+  usage: null,
+});
+
+// What a session gives after a step, and null when it still works. `apart`: with a cohort for each hunk, which breaks the
+// rules for code that belongs in one layer. In one cohort, Spotlight puts such layers together by itself.
+const givenBy = (
+  key: string,
+  gave: Step | null,
+  apart: boolean,
+): Answered | null =>
+  gave === 'sessions give nothing'
+    ? { status: 'failed', failure: SessionFailure.of('run-failed') }
+    : gave === 'sessions break the rules'
+      ? drafts([[1]], key)
+      : gave === 'sessions give layers'
+        ? drafts(apart ? [[1], [2]] : [[1, 2]], key)
+        : null;
 
 interface Ran {
   readonly said: readonly string[];
@@ -403,13 +466,20 @@ interface Ran {
   readonly unclear: readonly string[];
   readonly sessions: Readonly<Record<Name, number>>;
   readonly unasked: readonly string[];
-  // After each step: how many people were heard, all sessions, whether a stack is still held, and whether a session that a
-  // person asked for gave layers.
+  // The sessions that were to mend layers from a session a person asked for.
+  readonly ledOn: readonly string[];
+  // After each step: how many people were heard, all sessions, whether a stack is still held, whether a session that a
+  // person asked for gave layers, whether a stack is ready with layers from a session of Spotlight's own, whether the
+  // stack of a later run or the one that Spotlight drafts had to wait for the session of a person, and the stacks of
+  // later runs that changed something else.
   readonly after: readonly {
     readonly heard: number;
     readonly sessions: number;
     readonly held: boolean;
     readonly gaveLayers: boolean;
+    readonly ownReady: boolean;
+    readonly waited: boolean;
+    readonly others: string;
   }[];
 }
 
@@ -462,21 +532,26 @@ const checksInMemory = (fails: boolean, now: () => Date) => {
 
 // Without the clicks, it is what Spotlight does by itself in the same time.
 const run = async (
-  { begins, steps, held, drafting }: History,
+  { begins, steps, held, drafting, later }: History,
   hears = true,
 ): Promise<Ran> => {
   let now = Date.UTC(2026, 11, 16, 10);
   const clock = { now: () => new Date(now), sleep: async () => undefined };
   const stacks = stacksInMemory();
   const sessions = new Map<string, Step | null>();
-  const asked = { first: 0, second: 0, third: 0 };
-  const accepted = { first: 0, second: 0, third: 0 };
+  const asked = { first: 0, second: 0, third: 0, later: 0 };
+  const accepted = { first: 0, second: 0, third: 0, later: 0 };
   const unclear: string[] = [];
+  const but = held?.but ?? drafting?.but ?? later?.but;
   const unasked: string[] = [];
-  const nameOf = (stack: Pick<ChangeStack, 'id'>): Name =>
-    stack.id.value === 'first' || stack.id.value === 'third'
-      ? stack.id.value
-      : 'second';
+  const ledOn: string[] = [];
+  const nameOf = ({ id: { value } }: Pick<ChangeStack, 'id'>): Name =>
+    value === 'first' || value === 'second' || value === 'third'
+      ? value
+      : 'later';
+  // The first stack failed after its own sessions, so all that it has from then on are of a person.
+  const fromPerson = (by: string | null): boolean =>
+    by?.startsWith('first') === true;
 
   const generator: ChangeStackGeneratorPort = {
     generate: async ({ round }) => {
@@ -489,8 +564,19 @@ const run = async (
         sessions.set(key, null);
         asked[name] += 1;
 
+        const mended = stacks.all().find(({ id }) => id.equals(round.stackId));
+
+        if (
+          round.redrafting &&
+          begins === 'failed' &&
+          mended &&
+          fromPerson(drafterOf(mended))
+        ) {
+          ledOn.push(`${key}, with the layers of ${drafterOf(mended)}`);
+        }
+
         // What it may ask for by itself, and one for each time a person asked.
-        if (drafting) {
+        if (drafting || later) {
           const alike = [...sessions.keys()].filter((each) =>
             each.startsWith(key.slice(0, key.lastIndexOf(' '))),
           );
@@ -510,7 +596,14 @@ const run = async (
         }
       }
 
-      return (gave && GIVES[gave]) ?? SESSION_WAITING;
+      return (
+        givenBy(
+          key,
+          gave ?? null,
+          but === 'they do not fit' ||
+            (but === 'only its own fit' && !key.startsWith('second')),
+        ) ?? SESSION_WAITING
+      );
     },
   };
   let last: Promise<unknown> = Promise.resolve();
@@ -532,7 +625,6 @@ const run = async (
     clock,
     SILENT,
   );
-  const but = held?.but ?? drafting?.but;
   const checks = checksInMemory(but === 'a layer fails', clock.now);
   const redrafting = new RedraftChangeStack(
     stacks.repository,
@@ -682,12 +774,17 @@ const run = async (
         ? ['third', ...NAMES]
         : named;
 
-  for (const name of begins === 'new' ? NAMES.slice(0, 1) : order) {
+  // The sessions that the stacks had when they failed.
+  const before = new Set<string>();
+
+  for (const name of begins === 'new' || later ? NAMES.slice(0, 1) : order) {
     const isHeld = name === 'third' || (held && name === 'second');
     const isOwn = drafting && name === 'second';
     const begun = begunStack(name, clock.now(), [], {
       request: but && CheckRequest.of('npm test', null),
-      bound: name === 'second' && but === 'they do not fit',
+      bound:
+        name === 'second' &&
+        (but === 'they do not fit' || but === 'only its own fit'),
     });
 
     await stacks.repository.add(
@@ -705,13 +802,47 @@ const run = async (
       number += 1
     ) {
       sessions.set(`${name} drafts ${number}`, NOTHING);
+      before.add(`${name} drafts ${number}`);
     }
     now += 1;
   }
   await looks();
 
+  // How often a run changed something else, and the stacks of the runs since the first time.
+  let turn = 0;
+  const others: string[] = [];
+  const runs = async (): Promise<void> => {
+    const id = `run ${stacks.all().length + 1}`;
+
+    await stacks.repository.add(
+      begunStack(id, clock.now(), stacks.all(), {
+        request: but && CheckRequest.of('npm test', null),
+        turn,
+      }),
+    );
+    if (turn > 0) {
+      others.push(id);
+    }
+    await holding.settled(TASK);
+  };
+
   const said: string[] = [];
   const outcomes: Ran['after'][number][] = [];
+
+  const stateOf = (id: string): string => {
+    const stack = stacks.all().find((each) => each.id.value === id);
+    const costs = [...sessions].filter(
+      ([key]) => key.startsWith(`${id} `) && !before.has(key),
+    );
+
+    return `${stack?.state ?? 'none'}, ${costs.length}`;
+  };
+
+  const isDrafted = (id: string): boolean =>
+    [...sessions].some(
+      ([key, gave]) => key.startsWith(`${id} `) && gave === null,
+    );
+  let waited = false;
 
   for (const step of steps) {
     const answers: string[] = [];
@@ -745,6 +876,13 @@ const run = async (
       case 'the agent stops':
         await holding.settled(TASK);
         break;
+      case 'the next run changes something else':
+        turn += 1;
+        await runs();
+        break;
+      case 'the next run changes nothing':
+        await runs();
+        break;
       case 'only the first gets layers':
         for (const [key, gave] of sessions) {
           sessions.set(
@@ -762,23 +900,39 @@ const run = async (
         }
     }
     await looks();
+    waited ||=
+      Boolean(later ?? drafting) &&
+      isDrafted('first') &&
+      stacks
+        .all()
+        .some(
+          (each) =>
+            nameOf(each) === (later ? 'later' : 'second') &&
+            !others.includes(each.id.value) &&
+            each.state === 'generating' &&
+            !each.held &&
+            !isDrafted(each.id.value),
+        );
     said.push(
-      `${step}${told(answers)}: ${named
-        .map((name) => {
-          const stack = stacks.all().find((each) => nameOf(each) === name);
-
-          return `${stack?.state ?? 'none'}, ${asked[name]}`;
-        })
-        .join('; ')}`,
+      `${step}${told(answers)}: ${(later
+        ? stacks.all().map((each) => stateOf(each.id.value))
+        : named.map(stateOf)
+      ).join('; ')}`,
     );
     outcomes.push({
       heard: accepted.first + accepted.second,
-      sessions: asked.first + asked.second + asked.third,
+      sessions: asked.first + asked.second + asked.third + asked.later,
       held: stacks.all().some((each) => each.held),
       gaveLayers: [...sessions].some(
-        ([key, gave]) =>
-          key.startsWith('first') && gave === 'sessions give layers',
+        ([key, gave]) => fromPerson(key) && gave === 'sessions give layers',
       ),
+      ownReady: stacks.all().some((each) => {
+        const by = drafterOf(each);
+
+        return by !== null && !each.redrafting && !fromPerson(by);
+      }),
+      waited,
+      others: others.map(stateOf).join('; '),
     });
   }
 
@@ -788,6 +942,7 @@ const run = async (
     unclear,
     sessions: asked,
     unasked,
+    ledOn,
     after: outcomes,
   };
 };
@@ -796,11 +951,11 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
   id: 'change-review-generated-again',
   law: {
     statement:
-      'Each time a person generates a failed change stack again costs one session at most. A stack never costs more than four sessions that Spotlight asks for by itself and one for each time a person was heard. A person is heard only when the stack failed: while it generates and once it is ready they are refused, and of two at once one is heard. A session that gives nothing or breaks the rules ends it, and a lost server never costs another session: after the fourth lost server the stack fails. The new session has a number that was never used, so its layers count. When another stack of the change is ready, its layers are taken and there is no session. When another one is being drafted, the stack waits for that one for half an hour, takes its layers, and still has its own session when the other gives nothing. Layers from a session a person asked for lead to no further sessions by themselves, in no stack that copies them, through however many copies: they are not mended, and they release no held stack. So over all the stacks of the change, with those that Spotlight drafts and mends by itself, there is never more than one session for each time a person was heard above what there would be without them, except for what waiting moves: when a stack of Spotlight waited for that session and it gave nothing, its own sessions come later and may be other ones than without the wait, but never more than four to draft and four to mend it. A held stack is never released because a person had another one generated. It is released for the same reasons as without that, but stays held when Spotlight’s own layers would have released it and a person’s came instead.',
+      'Each time a person generates a failed change stack again costs one session at most. A stack never costs more than four sessions that Spotlight asks for by itself and one for each time a person was heard. A person is heard only when the stack failed: while it generates and once it is ready they are refused, and of two at once one is heard. A session that gives nothing or breaks the rules ends it, and a lost server never costs another session: after the fourth lost server the stack fails. The new session has a number that was never used, so its layers count. When another stack of the change is ready, its layers are taken and there is no session. When another one is being drafted, the stack waits for that one for half an hour, takes its layers, and still has its own session when the other gives nothing. Layers from a session a person asked for lead to no further sessions by themselves, in no stack that takes them, through however many of them, also not in those of later runs while the change stays the same: they are not mended, and they release no held stack. Once a run changes something else, its stack is drafted and mended as if nobody had asked. So over all the stacks of the change, with those that Spotlight drafts and mends by itself, there is never more than one session for each time a person was heard above what there would be without them, except for what waiting moves: when a stack of Spotlight waited for that session and it gave nothing, or only layers that break the rules for its code, its own sessions come later and may be other ones than without the wait, but never more than four to draft and four to mend it. A held stack is never released because a person had another one generated, except through that wait: layers that Spotlight gets later than without it release the held stack then. It is released for the same reasons as without that, but stays held when Spotlight’s own layers would have released it and a person’s came instead, for as long as no stack has layers of Spotlight’s own.',
     authority:
       'The owner of the product: one paid session for each click, never more, and nothing starts by itself. That stacks of one change share a draft is the law of change-review-shared-drafts.',
     limits:
-      'Two stacks of one change that failed, with every history of up to four steps, and one new stack that uses up its own four sessions or some of them. With a held stack, every history of up to three steps, and five failing sessions after each; whether a layer fails its check is the same for every draft, so it says nothing of a held stack that would have had better layers of its own. With a stack that Spotlight drafts by itself for the first, third or fourth time, alone or with a held one, every history of up to three steps and five failing sessions after them. In none of these does waiting move a session to where it gives something else, so the number of sessions is compared without that exception. One server at a time looks once a minute, and a lost one dies after it asked. Who may ask is in the specs of the handler, real transactions and the sessions of a harness are in the database tests, and a session that is silent for a day is in the spec of the stack.',
+      'Two stacks of one change that failed, with every history of up to four steps, and one new stack that uses up its own four sessions or some of them. With a held stack, every history of up to three steps, and five failing sessions after each; whether a layer fails its check is the same for every draft, so it says nothing of a held stack that would have had better layers of its own. With a stack that Spotlight drafts by itself for the first, third or fourth time, alone or with a held one, every history of up to three steps and five failing sessions after them. With later runs, of the same change or another one, every history of up to four steps and five failing sessions after them. The number of sessions is compared without that exception but for two cases. With later runs, a server that is lost during the wait costs the stack that waits none of its own tries, so one session more is let through for each such server. After waiting for layers that do not fit, a stack may use all four of its own tries. A held stack may be released by a wait only when that was of no use to the stack that waited and Spotlight’s own session gave layers after it. One server at a time looks once a minute, and a lost one dies after it asked. Who may ask is in the specs of the handler, real transactions and the sessions of a harness are in the database tests, and a session that is silent for a day is in the spec of the stack.',
   },
   owns: [
     'src/contexts/change-review/application/commands/handlers/generate-change-stack-again.handler.ts#GenerateChangeStackAgainHandler.execute',
@@ -810,11 +965,14 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
     'src/contexts/change-review/domain/services/held-stacks.ts#heldTwinsOf',
   ],
   histories: HISTORIES,
-  label: ({ begins, steps, held, drafting }) =>
-    `${begins}${drafting ? `, one is drafted, ${drafting.but}, held: ${drafting.third}` : ''}${held ? `, one held is ${held.than}, ${held.but}` : ''}; ${steps.join('; ')}`,
+  label: ({ begins, steps, held, drafting, later }) =>
+    `${begins}${later ? `, with later runs, ${later.but}` : ''}${drafting ? `, one is drafted, ${drafting.but}, held: ${drafting.third}` : ''}${held ? `, one held is ${held.than}, ${held.but}` : ''}; ${steps.join('; ')}`,
   // With a stack that is held or drafted by itself, the same code without the clicks says what Spotlight does by itself.
   model: (history) => ({
-    said: history.held || history.drafting ? null : modelled(history),
+    said:
+      history.held || history.drafting || history.later
+        ? null
+        : modelled(history),
   }),
   driver: noting(async (history, observe) => {
     const ran = await run(history);
@@ -822,34 +980,70 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
     observe('said', ran.said);
     observe('unasked', ran.unasked);
     observe('unclear', ran.unclear);
+    observe('led on', ran.ledOn);
 
     const alone =
-      history.held || history.drafting ? await run(history, false) : ran;
+      history.held || history.drafting || history.later
+        ? await run(history, false)
+        : ran;
+
+    const misfits = history.drafting?.but === 'only its own fit';
 
     observe(
       'too many',
       alone !== ran
-        ? ran.after.flatMap(({ heard, sessions }, at) =>
-            sessions > (alone.after[at]?.sessions ?? 0) + heard
+        ? ran.after.flatMap(({ heard, sessions, waited, gaveLayers }, at) => {
+            // While a stack waits, a lost server costs it none of its own four tries, so it may have a session more.
+            const moved =
+              history.later && waited && !gaveLayers
+                ? history.steps
+                    .slice(0, at + 1)
+                    .filter((step) => step.endsWith('server is lost')).length
+                : 0;
+
+            const without = (alone.after[at]?.sessions ?? 0) + moved;
+            // It waited for layers that do not fit, and may still use all its own tries after them.
+            const own =
+              waited && misfits ? Math.max(without, OWN_SESSIONS) : without;
+
+            return sessions > own + heard
               ? [`${ran.said[at]}, and ${alone.said[at]} without it`]
-              : [],
-          )
+              : [];
+          })
         : [],
     );
     observe(
       'held otherwise',
-      ran.after.flatMap(({ held, gaveLayers }, at) => {
+      ran.after.flatMap(({ held, gaveLayers, ownReady, waited }, at) => {
         const opened = history.steps
           .slice(0, at + 1)
           .includes('someone opens the third');
-        // The layers of Spotlight's own session would have released it, and those a person paid for do not.
+        // The layers of Spotlight's own session would have released it, and those a person paid for do not. Once
+        // Spotlight has layers of its own after all, they release it whatever a person asked for.
         const staysHeld =
-          Boolean(history.drafting) && held && gaveLayers && !opened;
+          Boolean(history.drafting) &&
+          held &&
+          gaveLayers &&
+          !ownReady &&
+          !opened;
 
-        return staysHeld || held === alone.after[at]?.held
+        // After a wait that was of no use, its own sessions come later, and one that would have given nothing may give
+        // layers by then.
+        const releasedLater =
+          waited && !held && ownReady && (!gaveLayers || misfits);
+
+        return staysHeld || releasedLater || held === alone.after[at]?.held
           ? []
           : [ran.said[at]];
       }),
+    );
+    observe(
+      'another change',
+      ran.after.flatMap(({ others }, at) =>
+        others === alone.after[at]?.others
+          ? []
+          : [`${ran.said[at]}, and ${alone.said[at]} without it`],
+      ),
     );
   }),
   check: (_history, observations, expected) =>
@@ -876,6 +1070,18 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
       'held otherwise',
       'a held stack is released when it would be without a person, and not before',
       seen(observations, 'held otherwise'),
+      [],
+    ) ??
+    differs(
+      'led on',
+      'layers from a session a person asked for are never mended',
+      seen(observations, 'led on'),
+      [],
+    ) ??
+    differs(
+      'another change',
+      'the stacks of another change are drafted and mended as without a person',
+      seen(observations, 'another change'),
       [],
     ) ??
     differs(
@@ -915,6 +1121,18 @@ oracleProperty<History, { readonly said: readonly string[] | null }>({
       law: 'a held stack is released when it would be without a person, and not before',
       history: { enumerated: 1 },
       corrupt: saying('held otherwise', ['first again: ready, 1; ready, 0']),
+    },
+    {
+      name: 'a later run that mends the layers of a click',
+      law: 'layers from a session a person asked for are never mended',
+      history: { enumerated: 1 },
+      corrupt: saying('led on', ['run 2 mends 1']),
+    },
+    {
+      name: 'a click that still counts for another change',
+      law: 'the stacks of another change are drafted and mended as without a person',
+      history: { enumerated: 1 },
+      corrupt: saying('another change', ['ready, 1']),
     },
     {
       name: 'a click that does nothing',
