@@ -16,9 +16,20 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
-const largestCommit = 64 << 20
+// limits is how much of a history one push is checked across. Past any of them the push counts as a rewrite.
+type limits struct {
+	// commits is how many commits may lie between the two ends of one branch.
+	commits int
+	// commit is how many bytes one commit may have.
+	commit int
+	// time is for all the branches of the push together.
+	time time.Duration
+}
+
+var pushLimits = limits{commits: 100_000, commit: 64 << 20, time: 30 * time.Second}
 
 // falseObjectError is an object whose content is not what its id names. Git does not notice when it reads one.
 type falseObjectError struct{ id string }
@@ -132,10 +143,15 @@ func idOf(kind string, content []byte, digits int) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// parentsIn names the parents in the content of a commit.
+// parentsIn names the parents in the content of a commit. A commit begins with its tree, then its parents, then the
+// rest; anything else, such as a "parent " line in the message or a signature, is not a parent. An object that does
+// not begin with a tree line is no commit this reads parents from.
 func parentsIn(commit []byte) []string {
+	first, rest, _ := bytes.Cut(commit, []byte("\n"))
+	if !bytes.HasPrefix(first, []byte("tree ")) {
+		return nil
+	}
 	var parents []string
-	_, rest, _ := bytes.Cut(commit, []byte("\n"))
 	for {
 		line, after, _ := bytes.Cut(rest, []byte("\n"))
 		parent, ok := bytes.CutPrefix(line, []byte("parent "))
@@ -148,18 +164,39 @@ func parentsIn(commit []byte) []string {
 }
 
 // chainTo is the shortest way git tells of from descendant back to ancestor, without the ancestor. It is nil when git
-// knows none. Git reads the commits without hashing them, so the chain still has to be checked.
-func chainTo(ctx context.Context, repository, ancestor, descendant string) []string {
+// knows none, or more than most commits lie between them. Git reads the commits without hashing them, so the chain still has to be checked.
+func chainTo(ctx context.Context, repository, ancestor, descendant string, most int) []string {
+	ctx, cancel := context.WithCancel(ctx)
 	listing := readingGit(ctx, repository, "rev-list", "--parents", "--ancestry-path", "--stdin")
 	listing.Stdin = strings.NewReader(descendant + "\n^" + ancestor + "\n")
-	listed, err := listing.Output()
-	if err != nil || len(listed) == 0 {
+	out, err := listing.StdoutPipe()
+	if err != nil {
+		cancel()
 		return nil
 	}
+	if err := listing.Start(); err != nil {
+		cancel()
+		return nil
+	}
+	// The cancel comes first: it ends a listing that was not read to its end, which Wait would wait for.
+	defer func() { _ = listing.Wait() }()
+	defer cancel()
+
 	parents := map[string][]string{}
-	for line := range strings.Lines(string(listed)) {
-		ids := strings.Fields(line)
+	lines := bufio.NewScanner(out)
+	lines.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	for lines.Scan() {
+		ids := strings.Fields(lines.Text())
+		if len(ids) == 0 {
+			continue
+		}
 		parents[ids[0]] = ids[1:]
+		if len(parents) > most {
+			return nil
+		}
+	}
+	if lines.Err() != nil || len(parents) == 0 {
+		return nil
 	}
 
 	child := map[string]string{descendant: ""}
@@ -187,15 +224,21 @@ func chainTo(ctx context.Context, repository, ancestor, descendant string) []str
 // contains says whether descendant has ancestor in its history. The chain of commits git tells of has to lead from
 // one to the other by their true content too. A history that is not all there says no; a commit that is not what its
 // id names is a falseObjectError.
-func contains(ctx context.Context, repository, ancestor, descendant string) (bool, error) {
+func (l limits) contains(ctx context.Context, repository, ancestor, descendant string) (bool, error) {
 	if ancestor == descendant {
 		return true, nil
 	}
 
-	chain := chainTo(ctx, repository, ancestor, descendant)
+	chain := chainTo(ctx, repository, ancestor, descendant, l.commits)
 	if chain == nil {
 		return false, nil
 	}
+	return l.leads(ctx, repository, ancestor, chain)
+}
+
+// leads says whether the true content of the commits of a chain leads from each to the next, and from the last to
+// ancestor.
+func (l limits) leads(ctx context.Context, repository, ancestor string, chain []string) (bool, error) {
 	objects, err := openObjects(ctx, repository)
 	if err != nil {
 		return false, nil
@@ -204,7 +247,7 @@ func contains(ctx context.Context, repository, ancestor, descendant string) (boo
 	go objects.ask(chain...)
 
 	for at, id := range chain {
-		commit, err := objects.next(id, "commit", largestCommit)
+		commit, err := objects.next(id, "commit", l.commit)
 		if wrong := (*falseObjectError)(nil); errors.As(err, &wrong) {
 			return false, wrong
 		}
