@@ -589,6 +589,55 @@ const linePatterns = async (): Promise<LineBody> =>
       .expect(200),
   );
 
+// A run of the station that ended before then, with the config it used.
+const ranBefore = async (at: Date): Promise<void> => {
+  const endedAt = new Date(at.getTime() - 60_000);
+  const beganAt = new Date(endedAt.getTime() - 60_000);
+
+  await db.insert(schema.runFact).values({
+    runId: `run_${randomUUID()}`,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    lineId,
+    stationId: work.stationId.value,
+    taskId: `task_${randomUUID()}`,
+    harness: 'claude-code',
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    repositories: ['acme/api'],
+    skills: [],
+    fingerprint: 'a'.repeat(64),
+    agentFingerprint: 'a'.repeat(64),
+    startedAt: beganAt,
+    endedAt,
+    beganAt,
+    queuedMs: 0,
+    runningMs: 60_000,
+    endedAs: 'completed',
+    ending: 'completed',
+    resolution: 'other',
+    ran: true,
+    ranAConfig: false,
+    runNumber: 1,
+    asked: false,
+    usageRecorded: true,
+    steps: 10,
+    errors: 0,
+    changedLines: 0,
+    tools: { servers: [], skillsRead: [] },
+    dismissals: [],
+    memories: {
+      briefed: [],
+      cut: [],
+      read: [],
+      recalled: [],
+      delivered: [],
+      cutThenRead: [],
+      used: false,
+    },
+  });
+};
+
 beforeAll(async () => {
   work = new FakeWork();
   lines = new FakeLines();
@@ -964,6 +1013,8 @@ describe('maintenance from corrections', () => {
       expect((await linePatterns()).open).toBe(open + 1);
 
       const appliedAt = new Date(Date.now() - 30_000);
+      // The sweep may read the config of the fix at any moment. With no run from before the fix to compare with, it stops checking and lets go of when the fix was applied.
+      await ranBefore(appliedAt);
       await db.insert(schema.appliedCommit).values({
         lineId,
         lineVersion: 2,
