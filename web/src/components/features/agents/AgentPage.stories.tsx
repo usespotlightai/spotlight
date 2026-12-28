@@ -97,6 +97,7 @@ export const ArtifactOpen: Story = {
     const about = await canvas.findByRole('complementary', {
       name: 'About Juno',
     });
+    const { width } = about.getBoundingClientRect();
     await userEvent.click(
       await within(about).findByRole('link', {
         name: /^Flaky tests this month/,
@@ -120,6 +121,11 @@ export const ArtifactOpen: Story = {
         ),
       ).toBeVisible(),
     );
+    await expect(
+      canvas
+        .getByRole('complementary', { name: 'Flaky tests this month' })
+        .getBoundingClientRect().width,
+    ).toBe(width);
   },
 };
 

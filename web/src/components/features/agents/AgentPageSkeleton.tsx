@@ -1,5 +1,5 @@
 import {
-  DETAILS_PANE,
+  AGENT_PANE,
   PANEL_ROOM,
 } from '@/components/features/agents/agent-panel';
 import { AgentConversationSkeleton } from '@/components/features/agents/AgentConversationSkeleton';
@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 
 export function AgentPageSkeleton() {
   const [collapsed] = useStoredState(DETAILS_COLLAPSED_KEY, 'false');
-  const { width } = usePaneWidth(DETAILS_PANE);
+  const { width } = usePaneWidth(AGENT_PANE);
 
   return (
     <LoadingStatus

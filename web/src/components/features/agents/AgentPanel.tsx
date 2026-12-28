@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 
 import {
-  ARTIFACT_PANE,
-  DETAILS_PANE,
+  AGENT_PANE,
   PANEL_ROOM,
 } from '@/components/features/agents/agent-panel';
 import { PANE_CARD } from '@/components/shared/pane-card';
@@ -43,18 +42,11 @@ export function AgentPanel({
   children,
 }: AgentPanelProps) {
   const view = views.at(-1) ?? DETAILS_VIEW;
-  const { paneRef: detailsRef, ...details } = usePaneWidth({
-    ...DETAILS_PANE,
+  const { paneRef, width, resizing, handleProps } = usePaneWidth({
+    ...AGENT_PANE,
     edge: 'left',
-    property: '--details-w',
+    property: '--panel-w',
   });
-  const { paneRef: artifactRef, ...artifact } = usePaneWidth({
-    ...ARTIFACT_PANE,
-    edge: 'left',
-    property: '--artifact-w',
-  });
-  const inArtifact = view.kind === 'artifact';
-  const { resizing, handleProps } = inArtifact ? artifact : details;
   const { leaving, back } = usePaneSwap(view, views.length);
   const current = viewKey(view);
   const layers = new Map(
@@ -64,10 +56,8 @@ export function AgentPanel({
     ]),
   );
   // Set here as well, so the panel does not grow to its width when the page loads.
-  const widths: CSSProperties & Record<`--${string}`, string> = {
-    '--details-w': `${details.width}px`,
-    '--artifact-w': `${artifact.width}px`,
-    '--panel-w': inArtifact ? 'var(--artifact-w)' : 'var(--details-w)',
+  const style: CSSProperties & Record<`--${string}`, string> = {
+    '--panel-w': `${width}px`,
   };
 
   return (
@@ -83,12 +73,11 @@ export function AgentPanel({
       <aside
         ref={(node) => {
           ref.current = node;
-          detailsRef.current = node;
-          artifactRef.current = node;
+          paneRef.current = node;
         }}
         aria-label={label}
         data-slot={AGENT_PANE_SLOT}
-        style={widths}
+        style={style}
         className={cn(
           'shrink-0 overflow-hidden',
           '@4xl/pane:relative @4xl/pane:max-w-[calc(100cqw-24rem)] @4xl/pane:[--shown-w:min(var(--panel-w),calc(100cqw-24rem))]',

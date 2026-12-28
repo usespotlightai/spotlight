@@ -1,20 +1,12 @@
 import type { PaneConfig } from '@/components/shared/SidePane';
 import { t } from '@/lib/i18n';
 
-// One width for the details and a thread, so going between them moves nothing.
-export const DETAILS_PANE: PaneConfig = {
+// One width for all it shows, so going to an artifact and back moves nothing.
+export const AGENT_PANE: PaneConfig = {
   storageKey: 'spotlight.agent-panel-width',
   min: 320,
-  max: 640,
-  initial: 360,
-  label: t('agents.agentPanel.resize'),
-};
-
-export const ARTIFACT_PANE: PaneConfig = {
-  storageKey: 'spotlight.agent-artifact-width',
-  min: 320,
   max: 960,
-  initial: 480,
+  initial: 360,
   label: t('agents.agentPanel.resize'),
 };
 
