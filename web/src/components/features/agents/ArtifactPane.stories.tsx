@@ -67,13 +67,13 @@ export const Markdown: Story = {
     await expect(
       await canvas.findByText(/^Four tests caused 31/),
     ).toBeVisible();
-    await expect(
-      canvas.queryByRole('button', { name: 'Share with team' }),
-    ).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
     await waitFor(() =>
       expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeVisible(),
     );
+    await expect(
+      screen.queryByRole('menuitem', { name: 'Share with team' }),
+    ).toBeNull();
   },
 };
 
@@ -108,7 +108,13 @@ export const Sharing: Story = {
   args: { artifactId: BUILD_TIMES.id },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Share with team' }),
+      await canvas.findByRole('button', { name: 'More actions' }),
+    );
+    await expect(
+      screen.queryByRole('menuitem', { name: 'Copy link' }),
+    ).toBeNull();
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Share with team' }),
     );
     const dialog = await screen.findByRole('dialog', {
       name: 'Share Where build time goes with the team?',
@@ -120,13 +126,13 @@ export const Sharing: Story = {
       within(dialog).getByRole('button', { name: 'Share with team' }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await expect(
-      canvas.queryByRole('button', { name: 'Share with team' }),
-    ).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
     await waitFor(() =>
       expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeVisible(),
     );
+    await expect(
+      screen.queryByRole('menuitem', { name: 'Share with team' }),
+    ).toBeNull();
   },
 };
 

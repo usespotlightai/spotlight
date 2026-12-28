@@ -1,4 +1,4 @@
-import { Download, File, Link2, Trash2 } from 'lucide-react';
+import { Download, File, Link2, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useHref, useLocation } from 'react-router';
 
@@ -13,7 +13,6 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { MenuPicker } from '@/components/shared/MenuPicker';
 import { Notice } from '@/components/shared/Notice';
 import { RowActions } from '@/components/shared/RowActions';
-import { Button } from '@/components/ui/button';
 import { useDownloadArtifact } from '@/hooks/api/useArtifactContent';
 import { useArtifact } from '@/hooks/api/useArtifacts';
 import { useDeleteArtifact } from '@/hooks/api/useDeleteArtifact';
@@ -87,30 +86,23 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
               }}
               onChange={(id) => setChosen(Number(id))}
             />
-            {!artifact.sharedWithTeam && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setChange('share')}
-              >
-                {t('agents.artifactPane.share')}
-              </Button>
-            )}
             <RowActions
               label={t('agents.artifactPane.more')}
               actions={[
-                ...(artifact.sharedWithTeam
-                  ? [
-                      {
-                        label: t('agents.artifactPane.copyLink'),
-                        icon: Link2,
-                        onSelect: () =>
-                          void copyLink(
-                            new URL(href, window.location.origin).href,
-                          ),
-                      },
-                    ]
-                  : []),
+                artifact.sharedWithTeam
+                  ? {
+                      label: t('agents.artifactPane.copyLink'),
+                      icon: Link2,
+                      onSelect: () =>
+                        void copyLink(
+                          new URL(href, window.location.origin).href,
+                        ),
+                    }
+                  : {
+                      label: t('agents.artifactPane.share'),
+                      icon: Users,
+                      onSelect: () => setChange('share'),
+                    },
                 {
                   label: t('agents.artifactPane.download'),
                   icon: Download,
