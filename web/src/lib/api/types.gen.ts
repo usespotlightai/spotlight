@@ -13686,7 +13686,7 @@ export type HookMatchDto = {
    */
   repositories: Array<string>;
   /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing
    */
   paths: Array<string>;
 };
