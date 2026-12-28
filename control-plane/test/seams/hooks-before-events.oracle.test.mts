@@ -1,0 +1,944 @@
+// Whether a call of a tool goes on, when two hooks of the team are asked before it and the services behind them allow it, deny it, fail or do not answer.
+//
+//   a lets it go on; b denies it   // → it does not go on, because of b
+//   a has no answer, and blocks    // → it does not go on, and b is not asked
+//   a has no answer, and continues; b denies it   // → it does not go on, because of b
+import { createHmac } from 'node:crypto';
+
+import { OutboundHostsUnreadError } from '@identity/application/errors/outbound-hosts-unread.error';
+import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
+import type { HookCall } from '@integrations/application/ports/hook-calls.port';
+import type {
+  CallAttempt,
+  CallAuth,
+  IntegrationRuntimePort,
+  ResolvedTool,
+} from '@integrations/application/ports/integration-runtime.port';
+import { taskViewOf } from '@integrations/application/ports/tasks-for-hooks.fake-spec';
+import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import type { HookCallbackTokens } from '@integrations/application/services/hook-callback-tokens.service';
+import { HookSteps } from '@integrations/application/services/hook-steps.service';
+import { RunBeforeHooks } from '@integrations/application/services/run-before-hooks.service';
+import type { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
+import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
+import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
+import { usingTool } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
+import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { Integration } from '@integrations/domain/value-objects/integration.vo';
+import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
+import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
+import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
+import { HookRequests } from '@integrations/infrastructure/hooks/hook-requests';
+import { CompiledHookRuntime } from '@integrations/infrastructure/hooks/hook.runtime';
+import { allowingOutbound } from '@integrations/infrastructure/outbound/outbound-policy.fake-spec';
+import type {
+  DrizzleHookDefinitionsReader,
+  StoredHookDefinition,
+} from '@integrations/infrastructure/persistence/drizzle/readers/hook-definitions.reader';
+import { headersOf } from '@integrations/integrations.requests.fake-spec';
+import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import type {
+  NetworkCallsPort,
+  NetworkCallState,
+} from '@runs/application/ports/network-calls.port';
+import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
+import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import { vi } from 'vitest';
+
+import { noting, saying, seen } from './histories';
+
+const NOW = Date.UTC(2026, 11, 28, 10);
+const SECOND = 1_000;
+
+// How long one hook may take as it is written here, and all of them together.
+const HOOK_MS = 10 * SECOND;
+const ALL_MS = 60 * SECOND;
+
+type Key = 'a' | 'b';
+
+type Mode = 'block' | 'continue';
+
+type StepName = 'first' | 'second';
+
+type Way = 'request' | 'network' | 'call';
+
+// What one step comes to by the rule: it does its work, denies the event, or fails, after it has taken its time.
+interface Step {
+  readonly name: StepName;
+  readonly way: Way;
+  // The service is asked. Otherwise Spotlight stops before it sends anything.
+  readonly isAsked: boolean;
+  readonly ends: 'done' | 'denied' | 'failed';
+  readonly takes: 'a moment' | 'all its time';
+}
+
+// What a hook does by the rule, before its steps are asked.
+interface Behaviour {
+  readonly reads?: 'broken' | 'another tool' | 'does not hold' | 'a condition';
+  readonly steps: readonly Step[];
+}
+
+const step = (
+  way: Way,
+  ends: Step['ends'],
+  more: Partial<Step> = {},
+): Behaviour => ({
+  steps: [
+    { name: 'first', way, isAsked: true, ends, takes: 'a moment', ...more },
+  ],
+});
+
+const unsent = (way: Way): Behaviour => step(way, 'failed', { isAsked: false });
+
+const BEHAVIOURS = {
+  'lets it go on': step('request', 'done'),
+  'denies it': step('request', 'denied'),
+  'denies it, with an error': step('request', 'failed'),
+  'answers without a body': step('request', 'done'),
+  'answers in plain words': step('request', 'done'),
+  'answers 500': step('request', 'failed'),
+  'sends it elsewhere': step('request', 'failed'),
+  'cannot be reached': step('request', 'failed'),
+  'stops in the middle of a denial': step('request', 'failed'),
+  'has no answer in time': step('request', 'failed', { takes: 'all its time' }),
+  'first lets it go on, then denies it': {
+    steps: [
+      ...step('request', 'done').steps,
+      ...step('request', 'denied', { name: 'second' }).steps,
+    ],
+  },
+  'first fails, then would let it go on': {
+    steps: [
+      ...step('request', 'failed').steps,
+      ...step('request', 'done', { name: 'second' }).steps,
+    ],
+  },
+  'first takes all its time, then would let it go on': {
+    steps: [
+      ...step('request', 'done', { takes: 'all its time' }).steps,
+      ...step('request', 'done', { name: 'second' }).steps,
+    ],
+  },
+  'does not read any more': { reads: 'broken', steps: [] },
+  'is for another tool': {
+    reads: 'another tool',
+    steps: step('request', 'denied').steps,
+  },
+  'has a condition that does not hold': {
+    reads: 'does not hold',
+    steps: step('request', 'denied').steps,
+  },
+  'has a condition that fails': {
+    reads: 'does not hold',
+    steps: step('request', 'denied').steps,
+  },
+  'has a condition about a name that cannot be read': {
+    reads: 'a condition',
+    steps: step('request', 'done').steps,
+  },
+  'cannot be written': unsent('request'),
+  'goes to a host that nobody allowed': unsent('request'),
+  'goes to a host that the workspace does not allow': unsent('request'),
+  'goes out while the hosts of the workspace cannot be read': unsent('request'),
+  'goes out after too many others': unsent('request'),
+  'has lost its secret': unsent('request'),
+  'gets no token to call back with': unsent('request'),
+  'lets it go on from the network': step('network', 'done'),
+  'denies it from the network': step('network', 'denied'),
+  'cannot be reached from the network': step('network', 'failed'),
+  'has no host in the network in time': step('network', 'failed', {
+    takes: 'all its time',
+  }),
+  'calls a tool': step('call', 'done'),
+  'calls a tool that refuses': step('call', 'failed'),
+  'calls a tool that breaks': step('call', 'failed'),
+  'calls a tool that takes too long': step('call', 'failed', {
+    takes: 'all its time',
+  }),
+  'calls a tool that nobody offers any more': unsent('call'),
+} as const satisfies Record<string, Behaviour>;
+
+type Doing = keyof typeof BEHAVIOURS;
+
+const isDoing = (name: string): name is Doing => name in BEHAVIOURS;
+
+const DOINGS = Object.keys(BEHAVIOURS).filter(isDoing);
+
+const MODES: readonly Mode[] = ['block', 'continue'];
+
+interface Written {
+  readonly does: Doing;
+  readonly mode: Mode;
+}
+
+interface History {
+  readonly a: Written;
+  readonly b: Written;
+  // How long whoever asks can wait for both.
+  readonly within: 'a minute' | 'the time of one hook';
+  // While a is asked, somebody changes b to do the contrary, or deletes it.
+  readonly meanwhile: 'nothing' | 'b is changed' | 'b is deleted';
+}
+
+const WRITTEN = DOINGS.flatMap((does) =>
+  MODES.map((mode): Written => ({ does, mode })),
+);
+
+const historyOf = (
+  a: Written,
+  b: Written,
+  more: Partial<History> = {},
+): History => ({
+  a,
+  b,
+  within: 'a minute',
+  meanwhile: 'nothing',
+  ...more,
+});
+
+const takesTime = ({ does }: Written): boolean => {
+  const { steps }: Behaviour = BEHAVIOURS[does];
+
+  return steps.some((each) => each.takes === 'all its time');
+};
+
+const DECIDING = WRITTEN.filter(
+  ({ does }) => does === 'lets it go on' || does === 'denies it',
+);
+
+const HISTORIES: readonly History[] = [
+  ...WRITTEN.flatMap((a) => WRITTEN.map((b) => historyOf(a, b))),
+  ...WRITTEN.filter(takesTime).flatMap((a) =>
+    WRITTEN.map((b) => historyOf(a, b, { within: 'the time of one hook' })),
+  ),
+  ...WRITTEN.flatMap((a) =>
+    DECIDING.flatMap((b) =>
+      (['b is changed', 'b is deleted'] as const).map((meanwhile) =>
+        historyOf(a, b, { meanwhile }),
+      ),
+    ),
+  ),
+];
+
+const UNREADABLE = 'has a condition about a name that cannot be read';
+
+const hasCondition = (does: Doing): boolean =>
+  does.startsWith('has a condition');
+
+interface Expected {
+  readonly decision: 'goes on' | `stopped by ${Key}`;
+  readonly asked: readonly string[];
+}
+
+const expectedOf = (history: History): Expected => {
+  const unreadable = [history.a, history.b].some(
+    ({ does }) => does === UNREADABLE,
+  );
+  const until = history.within === 'a minute' ? ALL_MS : HOOK_MS;
+  const asked: string[] = [];
+  let now = 0;
+
+  for (const key of ['a', 'b'] as const) {
+    const { does, mode } = history[key];
+    const { reads, steps }: Behaviour = BEHAVIOURS[does];
+    const stopped: Expected = { decision: `stopped by ${key}`, asked };
+
+    if (
+      reads === 'broken' ||
+      (unreadable && hasCondition(does) && mode === 'block')
+    ) {
+      if (mode === 'block') {
+        return stopped;
+      }
+
+      continue;
+    }
+
+    if (reads === 'another tool' || reads === 'does not hold') {
+      continue;
+    }
+
+    const deadline = Math.min(now + HOOK_MS, until);
+
+    for (const each of steps) {
+      const left = deadline - now;
+
+      if (left > 0 && each.isAsked) {
+        asked.push(`${key} ${each.name} by ${each.way} for ${left} ms`);
+        now += each.takes === 'all its time' ? left : 0;
+      }
+
+      if (left > 0 && each.ends === 'done') {
+        continue;
+      }
+
+      if ((left > 0 && each.ends === 'denied') || mode === 'block') {
+        return stopped;
+      }
+
+      break;
+    }
+  }
+
+  return { decision: 'goes on', asked };
+};
+
+const secretOf = (key: string): SigningSecret =>
+  SigningSecret.of(
+    `whsec_${Buffer.from(key.repeat(32).slice(0, 32)).toString('base64')}`,
+  );
+
+const callbackOf = (key: string): string => `callback-token-of-${key}`;
+
+const ALLOWED = '*.example.com';
+const IN_WORKSPACE = ['a.example.com', 'b.example.com'];
+
+const urlOf = (key: Key, does: Doing, name: StepName): string => {
+  const others: Partial<Record<Doing, string>> = {
+    'goes to a host that nobody allowed': `https://${key}.example.org/${name}`,
+    'goes to a host that the workspace does not allow': `https://${key}.others.example.com/${name}`,
+    'cannot be written': `https://${key}.example.com/\${{ event.inputs.missing }}`,
+  };
+
+  return others[does] ?? `https://${key}.example.com/${name}`;
+};
+
+const CONDITIONS: Partial<Record<Doing, string>> = {
+  'has a condition that does not hold': "event.inputs.query == 'memory'",
+  'has a condition that fails': "event.inputs.missing == 'memory'",
+  [UNREADABLE]: "event.inputs.query == 'cpu'",
+};
+
+const definitionOf = (
+  key: Key,
+  { does, mode }: Written,
+): StoredHookDefinition => {
+  const { reads, steps }: Behaviour = BEHAVIOURS[does];
+  const when = CONDITIONS[does];
+
+  return {
+    id: HookDefinitionId.of(`hook_${key}`),
+    key: HookKey.of(key),
+    teamId: TeamId.of('team_1'),
+    blocks: mode === 'block',
+    version: 1,
+    document: {
+      key,
+      on: 'tool.using',
+      match: {
+        tools: [reads === 'another tool' ? 'grafana.other' : 'grafana.search'],
+      },
+      ...(when === undefined ? {} : { when }),
+      // A field that a version of Spotlight took away.
+      ...(reads === 'broken' ? { urgency: 'high' } : {}),
+      steps:
+        reads === 'broken'
+          ? [{ name: 'first', call: `desk.look-${key}` }]
+          : steps.map(({ name, way }) =>
+              way === 'call'
+                ? { name, call: `desk.look-${key}`, with: { asked: key } }
+                : {
+                    name,
+                    request: {
+                      url: urlOf(key, does, name),
+                      ...(way === 'network' ? { from: 'network' } : {}),
+                    },
+                  },
+            ),
+      signing: { secretVersion: 1 },
+      failure: mode,
+    },
+  };
+};
+
+const lookOf = (key: Key): ProvidedTool =>
+  ProvidedTool.of({
+    readOnly: true,
+    integration: IntegrationKey.of('desk'),
+    name: `look-${key}`,
+    description: 'Look',
+    inputs: [
+      {
+        name: 'asked',
+        schema: InputSchema.of({ type: 'string' }),
+        description: 'Who',
+        required: true,
+        defaulted: false,
+        stdin: false,
+      },
+    ],
+    backing: ToolBacking.action('look'),
+    approval: null,
+  });
+
+const DESK = Integration.of({
+  key: IntegrationKey.of('desk'),
+  apiSpecs: ['mcp'],
+  connectsOver: null,
+  actsAs: ActsAs.team(),
+});
+
+const isKey = (raw: unknown): raw is Key => raw === 'a' || raw === 'b';
+
+const keyOf = (raw: unknown): Key => {
+  if (!isKey(raw)) {
+    throw new Error(`nobody named ${String(raw)} here`);
+  }
+
+  return raw;
+};
+
+const expressions = new CelExpressionEngine();
+
+const ANSWERS: Partial<Record<Doing, () => Response>> = {
+  'denies it, with an error': () =>
+    new Response('{"deny":"no"}', { status: 422 }),
+  'answers without a body': () => new Response(null, { status: 204 }),
+  'answers in plain words': () => new Response('deny', { status: 200 }),
+  'answers 500': () => new Response('{"allow":true}', { status: 500 }),
+  'sends it elsewhere': () =>
+    new Response(null, {
+      status: 307,
+      headers: { location: 'https://a.example.com/second' },
+    }),
+  'cannot be reached': () => {
+    throw Object.assign(new TypeError('fetch failed'), {
+      cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }),
+    });
+  },
+  'stops in the middle of a denial': () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"deny":"n'));
+          controller.error(new Error('the connection reset'));
+        },
+      }),
+      { status: 200 },
+    ),
+};
+
+class World {
+  now = NOW;
+
+  readonly asked: string[] = [];
+
+  // What a person could read of it afterwards.
+  readonly told: unknown[] = [];
+
+  readonly #calls = new Map<
+    string,
+    { readonly key: Key; readonly timeoutMs: number }
+  >();
+
+  #stored: readonly StoredHookDefinition[];
+
+  // Whose step it is. Spotlight asks for a token to call back with before it sends a request.
+  #turn: Key | null = null;
+
+  constructor(private readonly history: History) {
+    this.#stored = [
+      definitionOf('b', history.b),
+      { ...definitionOf('a', history.a), teamId: TeamId.of('team_2') },
+      definitionOf('a', history.a),
+    ];
+  }
+
+  async decided(): Promise<Expected['decision']> {
+    const clock = {
+      now: () => new Date(this.now),
+      sleep: async () => {},
+    };
+    const runtime = new CompiledHookRuntime(
+      partial<DrizzleHookDefinitionsReader>({
+        listening: async (teamId, on) =>
+          this.#stored
+            .filter(
+              (each) => each.teamId.equals(teamId) && each.document.on === on,
+            )
+            .map((each) => structuredCloneOf(each))
+            .sort((one, other) => (one.key.value < other.key.value ? -1 : 1)),
+      }),
+      expressions,
+      { generate: () => 'planned' },
+    );
+    const logged = (...said: unknown[]): void => {
+      this.told.push(said);
+    };
+    const logger: LoggerPort = {
+      debug: logged,
+      info: logged,
+      warn: logged,
+      error: logged,
+    };
+    const steps = new HookSteps(
+      runtime,
+      this.#requests(clock),
+      partial<DefinedIntegrationsPort>({ ofTeam: async () => [] }),
+      partial<IntegrationRuntimePort>({
+        tool: async (_definitions, tool) =>
+          this.#resolved(keyOf(tool.value.replace('desk.look-', ''))),
+      }),
+      partial<CallAuthResolver>({ of: async () => partial<CallAuth>({}) }),
+      partial<HookCallbackTokens>({
+        issued: async ({ workspaceId, taskId, hook }) => {
+          if (
+            workspaceId.value !== 'workspace_1' ||
+            taskId.value !== 'task_1'
+          ) {
+            throw new Error('a token for another task');
+          }
+
+          this.#turn = keyOf(hook.value);
+
+          if (this.#doing(this.#turn) === 'gets no token to call back with') {
+            throw new Error('the database is away');
+          }
+
+          return callbackOf(hook.value);
+        },
+      }),
+      {
+        record: async (_run, call: HookCall) => {
+          this.told.push(call);
+        },
+      },
+      { record: async () => 'journalled' },
+      partial<UnmeteredCalls>({}),
+      clock,
+      logger,
+      partial<EffectsPort>({}),
+    );
+    const { within, a, b } = this.history;
+    const inputs: Readonly<Record<string, unknown>> =
+      a.does === UNREADABLE || b.does === UNREADABLE
+        ? { query: 'cpu', ['constructor']: 'x' }
+        : { query: 'cpu' };
+    let ids = 0;
+    const decision = await new RunBeforeHooks(
+      runtime,
+      steps,
+      { generate: () => `occurrence_${++ids}` },
+      clock,
+      logger,
+      {
+        currentOf: async (runId) => RunAttemptRef.of(runId, 1),
+      },
+    ).decide(
+      taskViewOf(),
+      usingTool('grafana.search', inputs),
+      within === 'a minute' ? null : new Date(NOW + HOOK_MS),
+    );
+
+    this.told.push(decision.denyReason);
+
+    if (!decision.denies) {
+      return 'goes on';
+    }
+
+    return `stopped by ${keyOf(/hook (\w+)/i.exec(decision.denyReason ?? '')?.[1])}`;
+  }
+
+  #doing(key: Key): Doing {
+    return this.history[key].does;
+  }
+
+  #askedOf(key: Key, name: string, way: Way, ms: number): void {
+    this.asked.push(`${key} ${name} by ${way} for ${ms} ms`);
+
+    if (key === 'a' && this.history.meanwhile !== 'nothing') {
+      const others = this.#stored.filter((each) => each.key.value !== 'b');
+      const { does, mode } = this.history.b;
+
+      this.#stored =
+        this.history.meanwhile === 'b is deleted'
+          ? others
+          : [
+              ...others,
+              {
+                ...definitionOf('b', {
+                  mode,
+                  does:
+                    does === 'denies it'
+                      ? 'is for another tool'
+                      : 'does not read any more',
+                }),
+                version: 2,
+              },
+            ];
+    }
+  }
+
+  // The step of the behaviour as the model has it, and the time it takes.
+  #answering(key: Key, name: string, ms: number): Step {
+    const { steps }: Behaviour = BEHAVIOURS[this.#doing(key)];
+    const found = steps.find((each) => each.name === name);
+
+    if (!found) {
+      throw new Error(`hook ${key} has no step ${name}`);
+    }
+
+    this.now += found.takes === 'all its time' ? ms : 0;
+
+    return found;
+  }
+
+  #requests(clock: { now(): Date; sleep(): Promise<void> }): HookRequests {
+    return new HookRequests(
+      {
+        callbackUrl: 'https://spotlight.example.com/api/hook-callbacks',
+        policy: allowingOutbound([ALLOWED]),
+      },
+      {
+        signingSecretOf: async (id) => {
+          const key = keyOf(id.value.replace('hook_', ''));
+
+          return this.#doing(key) === 'has lost its secret'
+            ? null
+            : secretOf(key);
+        },
+      },
+      {
+        signs: false,
+        issuer: 'https://spotlight.example.com/api',
+        signed: async () => {
+          throw new Error('there is no key to sign with');
+        },
+        keys: async () => ({ keys: [] }),
+      },
+      this.#network(),
+      {
+        perSecond: 5,
+        take: async (workspaceId) => {
+          if (workspaceId !== 'workspace_1') {
+            throw new Error('the limit of another workspace');
+          }
+
+          return (
+            this.#turn === null ||
+            this.#doing(this.#turn) !== 'goes out after too many others'
+          );
+        },
+      },
+      {
+        within: async (workspaceId, work) => {
+          if (workspaceId.value !== 'workspace_1') {
+            throw new Error('the hosts of another workspace');
+          }
+
+          if (
+            this.#turn !== null &&
+            this.#doing(this.#turn) ===
+              'goes out while the hosts of the workspace cannot be read'
+          ) {
+            throw new OutboundHostsUnreadError(
+              workspaceId.value,
+              'the database is away',
+            );
+          }
+
+          return scopedTo(...IN_WORKSPACE).within(workspaceId, work);
+        },
+        withinFresh: async () => {
+          throw new Error('nobody reads the hosts afresh here');
+        },
+      },
+      clock,
+      (url, init) => {
+        if (typeof url !== 'string' || typeof init?.body !== 'string') {
+          throw new Error('sent in another way');
+        }
+
+        return this.#fetched(url, init, init.body);
+      },
+    );
+  }
+
+  async #fetched(
+    url: string,
+    init: RequestInit,
+    body: string,
+  ): Promise<Response> {
+    const { hostname, pathname } = new URL(url);
+    const key = keyOf(hostname.split('.')[0]);
+    const name = pathname.slice(1);
+    const ms = init.signal ? TIMEOUTS.get(init.signal) : undefined;
+
+    if (ms === undefined || init.redirect !== 'manual') {
+      throw new Error('it would wait for ever, or go wherever it is sent');
+    }
+
+    this.#askedOf(key, name, 'request', ms);
+    guardSigned(key, headersOf(init), body);
+
+    const does = this.#doing(key);
+    const { ends, takes } = this.#answering(key, name, ms);
+
+    const answer = ANSWERS[does];
+
+    if (answer) {
+      return answer();
+    }
+
+    if (ends === 'denied') {
+      return new Response('{"deny":" no "}', { status: 200 });
+    }
+
+    if (ends === 'done') {
+      return new Response('{"allow":true}', { status: 200 });
+    }
+
+    if (takes === 'all its time') {
+      throw new DOMException('timed out', 'TimeoutError');
+    }
+
+    return new Response('', { status: 503 });
+  }
+
+  #network(): NetworkCallsPort {
+    return {
+      queue: async (workspaceId, request, expiresAt) => {
+        const { hostname, pathname } = new URL(request.url);
+        const key = keyOf(hostname.split('.')[0]);
+
+        if (
+          workspaceId !== 'workspace_1' ||
+          expiresAt.getTime() !== this.now + request.timeoutMs
+        ) {
+          throw new Error('for another workspace, or for another time');
+        }
+
+        this.#askedOf(key, pathname.slice(1), 'network', request.timeoutMs);
+        guardSigned(
+          key,
+          request.headers,
+          Buffer.from(request.body).toString('utf8'),
+        );
+        const callId = `call_${this.#calls.size}`;
+        this.#calls.set(callId, { key, timeoutMs: request.timeoutMs });
+
+        return callId;
+      },
+      stateOf: async () => {
+        throw new Error('nobody comes back to a call before an event');
+      },
+      answered: async (callId, until): Promise<NetworkCallState> => {
+        const call = this.#calls.get(callId);
+
+        if (!call || until.getTime() !== this.now + call.timeoutMs) {
+          throw new Error(`no such call as ${callId} until then`);
+        }
+
+        const { ends, takes } = this.#answering(
+          call.key,
+          'first',
+          call.timeoutMs,
+        );
+
+        if (takes === 'all its time') {
+          return { kind: 'expired', claimed: false };
+        }
+
+        const isReached = ends !== 'failed';
+
+        return {
+          kind: 'answered',
+          response: {
+            status: isReached ? 200 : 0,
+            headers: {},
+            body: new TextEncoder().encode(
+              ends === 'denied' ? '{"deny":"no"}' : '{}',
+            ),
+            ms: 5,
+            error: isReached ? null : 'nothing answered there',
+          },
+        };
+      },
+    };
+  }
+
+  #resolved(key: Key): ResolvedTool | null {
+    const does = this.#doing(key);
+
+    if (does === 'calls a tool that nobody offers any more') {
+      return null;
+    }
+
+    return partial<ResolvedTool>({
+      integration: DESK,
+      provided: lookOf(key),
+      injectedSecrets: [],
+      defaultFor: () => undefined,
+      attempt: async (inputs, _auth, ms): Promise<CallAttempt> => {
+        if (inputs.asked !== key || ms === null) {
+          throw new Error('called for another hook, or for ever');
+        }
+
+        this.#askedOf(key, 'first', 'call', ms);
+        this.#answering(key, 'first', ms);
+
+        if (does === 'calls a tool that breaks') {
+          throw new Error('the client broke');
+        }
+
+        if (does === 'calls a tool that takes too long') {
+          return { kind: 'timed-out', late: Promise.resolve(null) };
+        }
+
+        return does === 'calls a tool that refuses'
+          ? {
+              kind: 'failed',
+              fact: {
+                kind: 'upstream',
+                status: 403,
+                transient: false,
+                reason: 'may not',
+              },
+              usage: null,
+            }
+          : // Only an endpoint denies: what a tool puts out is no answer to the event.
+            { kind: 'answered', output: { deny: 'no' }, usage: null };
+      },
+    });
+  }
+}
+
+const structuredCloneOf = (
+  definition: StoredHookDefinition,
+): StoredHookDefinition => ({
+  ...definition,
+  document: structuredClone(definition.document),
+});
+
+const guardSigned = (
+  key: Key,
+  headers: Readonly<Record<string, string>>,
+  body: string,
+): void => {
+  const signed = createHmac(
+    'sha256',
+    Buffer.from(secretOf(key).revealed().replace('whsec_', ''), 'base64'),
+  )
+    .update(`${headers['webhook-id']}.${headers['webhook-timestamp']}.${body}`)
+    .digest('base64');
+
+  if (
+    headers['webhook-signature'] !== `v1,${signed}` ||
+    headers['spotlight-callback-token'] !== callbackOf(key)
+  ) {
+    throw new Error(`the request of ${key} is not signed with its secret`);
+  }
+};
+
+// How long each signal waits, as nobody waits here.
+const TIMEOUTS = new WeakMap<AbortSignal, number>();
+
+vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+  const { signal } = new AbortController();
+  TIMEOUTS.set(signal, ms);
+
+  return signal;
+});
+
+// The secret as it is written and as it signs, and what goes only to the service.
+const secretsOf = (key: Key): readonly string[] => [
+  secretOf(key).revealed(),
+  secretOf(key).revealed().replace('whsec_', ''),
+  callbackOf(key),
+  'v1,',
+];
+
+oracleProperty({
+  id: 'hooks-before-events',
+  law: {
+    statement:
+      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature and its token to call back with are in nothing that is recorded, logged or answered.',
+    authority:
+      "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
+    limits:
+      'Two hooks before one call of a tool, each with one of the behaviours in BEHAVIOURS and up to two steps, and the second one changed or deleted while the first is asked. Every hook here has ten seconds. A condition that fails, as over an input that is not there, does not hold: the hook is then not asked, also where it blocks. Three answers are left out, as Spotlight lets the call go on with them: a denial in an answer of more than 16 KB, a deny that is not a text, and one that is only spaces. Left out too: a condition that takes too long (run-before-hooks.service.spec.ts), OIDC tokens, a service that sends the secrets back in its answer, replays, the other events, and what the callers do where the hooks cannot be read at all.',
+  },
+  owns: [
+    'src/contexts/integrations/application/services/run-before-hooks.service.ts#RunBeforeHooks.decide',
+    'src/contexts/integrations/domain/value-objects/hook.vo.ts#Hook.decisionOn',
+    'src/contexts/integrations/domain/value-objects/hook.vo.ts#Hook.deadlineFrom',
+    'src/contexts/integrations/domain/value-objects/hook-reply.vo.ts#HookReply.denyReason',
+    'src/contexts/integrations/infrastructure/hooks/hook-requests.ts#HookRequests.sent',
+  ],
+  histories: [...HISTORIES],
+  label: ({ a, b, within, meanwhile }) =>
+    `a ${a.does} (${a.mode}); b ${b.does} (${b.mode}); within ${within}; meanwhile ${meanwhile}`,
+  resolve: (history: History) => history,
+  model: expectedOf,
+  driver: noting(async (history, observe) => {
+    const world = new World(history);
+
+    observe('decision', await world.decided());
+    observe('asked', world.asked);
+
+    const told = JSON.stringify(world.told, (_key, each: unknown) =>
+      each instanceof Error ? `${each.message} ${each.stack}` : each,
+    );
+
+    observe(
+      'secrets told',
+      (['a', 'b'] as const)
+        .flatMap(secretsOf)
+        .filter((secret) => told.includes(secret)),
+    );
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'decision',
+      'it goes on only where every hook lets it',
+      seen(observations, 'decision'),
+      expected.decision,
+    ) ??
+    differs(
+      'asked',
+      'each is asked in turn, for the time that is left',
+      seen(observations, 'asked'),
+      expected.asked,
+    ) ??
+    differs(
+      'secrets told',
+      'nobody is told a secret',
+      seen(observations, 'secrets told'),
+      [],
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'it is stopped where both let it go on',
+      law: 'it goes on only where every hook lets it',
+      history: { enumerated: 0 },
+      corrupt: saying('decision', 'stopped by a'),
+    },
+    {
+      name: 'nobody is asked',
+      law: 'each is asked in turn, for the time that is left',
+      history: { enumerated: 0 },
+      corrupt: saying('asked', []),
+    },
+    {
+      name: 'a secret is told',
+      law: 'nobody is told a secret',
+      history: { enumerated: 0 },
+      corrupt: saying('secrets told', ['v1,']),
+    },
+  ],
+});
