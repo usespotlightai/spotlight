@@ -27,6 +27,7 @@ import {
   NOTHING_TO_REVOKE,
   nothingLeft,
   type RevocableAccess,
+  revokedByDefault,
   wordingOf,
 } from '@/lib/member-access';
 import type { WorkspaceMember } from '@/lib/members';
@@ -123,7 +124,8 @@ function useEndAccess({
   const trusts = useOidcTrusts(slug);
   const invites = useWorkspaceInvites(slug);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  const [unwanted, setUnwanted] = useState<ReadonlySet<string>>(new Set());
+  // The invites whose box somebody changed from its default.
+  const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
   const [round, setRound] = useState<Round>(FIRST_ROUND);
   const { left } = round;
   const unread = describeUnread(
@@ -140,6 +142,11 @@ function useEndAccess({
       trusts: trusts.data ?? [],
       invites: invites.data ?? [],
     });
+  const unwanted: ReadonlySet<string> = new Set(
+    made.invites
+      .filter((each) => revokedByDefault(each) !== changed.has(each.id))
+      .map((each) => each.id),
+  );
   const revoke: RevocableAccess = {
     tokens: made.tokens.filter((each) => !kept.has(each.id)),
     invites: made.invites.filter((each) => unwanted.has(each.id)),
@@ -149,8 +156,8 @@ function useEndAccess({
     setKept(toggled(kept, tokenId, keeps));
   };
 
-  const revokeInvite = (inviteId: string, revokes: boolean) => {
-    setUnwanted(toggled(unwanted, inviteId, revokes));
+  const toggleInvite = (inviteId: string) => {
+    setChanged(toggled(changed, inviteId, !changed.has(inviteId)));
   };
 
   const work = (picked: {
@@ -227,7 +234,7 @@ function useEndAccess({
     kept,
     keep,
     unwanted,
-    revokeInvite,
+    toggleInvite,
     revoke,
     work,
     checkAgain,
@@ -268,7 +275,7 @@ function EndAccess(props: EndAccessProps) {
         unwanted={access.unwanted}
         disabled={busy}
         onKeep={access.keep}
-        onRevokeInvite={access.revokeInvite}
+        onToggleInvite={access.toggleInvite}
       />
 
       {!left && (

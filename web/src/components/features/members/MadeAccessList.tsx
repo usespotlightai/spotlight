@@ -26,7 +26,7 @@ type MadeAccessListProps = {
   unwanted: ReadonlySet<string>;
   disabled: boolean;
   onKeep: (tokenId: string, keep: boolean) => void;
-  onRevokeInvite: (inviteId: string, revoke: boolean) => void;
+  onToggleInvite: (inviteId: string) => void;
 };
 
 export function MadeAccessList({
@@ -37,7 +37,7 @@ export function MadeAccessList({
   unwanted,
   disabled,
   onKeep,
-  onRevokeInvite,
+  onToggleInvite,
 }: MadeAccessListProps) {
   return (
     <>
@@ -105,9 +105,7 @@ export function MadeAccessList({
                   aria-describedby={`role-${invite.id}`}
                   checked={unwanted.has(invite.id)}
                   disabled={disabled}
-                  onCheckedChange={(checked) =>
-                    onRevokeInvite(invite.id, checked)
-                  }
+                  onCheckedChange={() => onToggleInvite(invite.id)}
                   className="mt-0.5"
                 />
                 <span className="min-w-0">

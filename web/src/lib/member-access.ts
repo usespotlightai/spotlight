@@ -18,6 +18,11 @@ export type RevocableAccess = Pick<MadeAccess, 'tokens' | 'invites'>;
 
 export const NOTHING_TO_REVOKE: RevocableAccess = { tokens: [], invites: [] };
 
+/** An admin invite gives access to everything, so it only stays if somebody unticks it. */
+export const revokedByDefault = ({
+  role,
+}: Pick<WorkspaceInvite, 'role'>): boolean => role === 'admin';
+
 /** Which of the lists could not be read. */
 export type UnreadAccess = Readonly<Record<keyof MadeAccess, boolean>>;
 
